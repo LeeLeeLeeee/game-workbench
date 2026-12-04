@@ -1,13 +1,13 @@
 """Run agy's first design in app-owned scratch space, then collect it for 01 review."""
 import argparse
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import signal
-import stat
 import subprocess
 from tempfile import TemporaryDirectory
 import time
@@ -20,11 +20,16 @@ from step_state import sha256, write_json_atomic
 MODEL = "gemini-4-neon-high"
 STEP = "01-design"
 TIMEOUT = 300
+COLLECT_WAIT = 20
+SHEET = "sheet-v2.png"
+SHEET_RECORD = "sheet-v2.json"
+RAW_FILES = ("sheet-agy-v1.jpg", "sheet-agy-v1.raw.png")
 RUN_ID = re.compile(r"[0-9]{17}-[0-9a-f]{8}")
 SESSION_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CANDIDATE = re.compile(r"candidate[\w.-]*\.(?:jpe?g|png)", re.I)
 CHANGED = "01 디자인이 멈췄거나 다른 시도로 바뀌었습니다."
 TIMED_OUT = "agy 그림을 300초 안에 받지 못했습니다."
+OCCUPIED = "01에 같은 이름의 시트나 기록이 있어 agy 그림을 가져오지 않았습니다."
 
 
 def rgb(code):
@@ -260,6 +265,8 @@ def launch_time(run_id):
 
 
 def run(asset, run_id):
+    deadline = time.monotonic() + TIMEOUT
+    expires_at = time.time() + TIMEOUT
     executable = os.environ.get("WB_AGY_DESIGN_EXECUTABLE")
     app_started = os.environ.get("WB_AGY_DESIGN_STARTED_AT")
     if not executable or not app_started or not Path(executable).is_absolute() or os.environ.get("WB_AGENT_SCOPE"):
@@ -270,7 +277,7 @@ def run(asset, run_id):
         raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
     scratch = root / run_id
     scratch.mkdir(mode=0o700)
-    deadline = time.monotonic() + launch_time(run_id).timestamp() + TIMEOUT - time.time()
+    write_json_atomic(scratch / "deadline.json", {"version": 1, "expiresAt": expires_at})
     started_at = None
     try:
         manifest, spec, design = design_state(asset)
@@ -289,15 +296,19 @@ def run(asset, run_id):
         suffix = ".raw.png" if source.suffix.lower() == ".png" else ".jpg"
         raw = scratch / f"raw{suffix}"
         shutil.copyfile(source, raw)
-        settings = remove_background(raw, scratch / "sheet.png", background)
+        sheet = scratch / "sheet.png"
+        settings = remove_background(raw, sheet, background)
         write_json_atomic(scratch / "sheet.json", {
-            "tool": f"agy {MODEL}", "image": "sheet-v2.png", "prompt": prompt,
+            "tool": f"agy {MODEL}", "image": SHEET, "prompt": prompt,
+            "agyRunId": run_id, "startedAt": started_at, "imageSha256": sha256(sheet),
             "references": [ref["path"] for ref in refs],
             "referenceSha256": [ref["sha256"] for ref in refs],
             "raw": f"sheet-agy-v1{suffix}", "rawSha256": sha256(raw),
             "backgroundRemoval": settings, "at": datetime.now(timezone.utc).isoformat(),
         })
         require_running(asset, started_at)
+        if time.monotonic() >= deadline:
+            raise Stop(TIMED_OUT)
         result = {"ok": True, "attempt": 1, "startedAt": started_at, "suffix": suffix}
     except (Stop, OSError, ValueError, ImportError) as error:
         result = {"ok": False, "reason": str(error), "attempt": 1, "startedAt": started_at}
@@ -305,47 +316,110 @@ def run(asset, run_id):
     return result
 
 
-def publish(asset, scratch, result):
-    suffix = result["suffix"]
-    if suffix not in (".jpg", ".raw.png"):
-        raise Stop("agy 원본의 파일 형식을 확인하지 못했습니다.")
-    files = {"sheet-v2.png": "sheet.png", "sheet-v2.json": "sheet.json", f"sheet-agy-v1{suffix}": f"raw{suffix}"}
+def regular_file(path):
+    return not path.is_symlink() and path.is_file()
+
+
+def verify_published(stage, run_id, started_at):
+    record = stage / SHEET_RECORD
+    image = stage / SHEET
+    if not regular_file(record) or not regular_file(image):
+        raise Stop(OCCUPIED)
+    metadata = json.loads(record.read_text(encoding="utf-8"))
+    if not isinstance(metadata, dict) or metadata.get("agyRunId") != run_id or metadata.get("startedAt") != started_at:
+        raise Stop(OCCUPIED)
+    raw_name = metadata.get("raw")
+    if raw_name not in RAW_FILES:
+        raise Stop(OCCUPIED)
+    raw = stage / raw_name
+    if not regular_file(raw) or sha256(raw) != metadata.get("rawSha256") or sha256(image) != metadata.get("imageSha256"):
+        raise Stop(OCCUPIED)
+    response = {"ok": True, "sheet": f"{STEP}/{SHEET}"}
+    settings = metadata.get("backgroundRemoval")
+    warning = settings.get("fringeWarning") if isinstance(settings, dict) else None
+    if isinstance(warning, str) and warning:
+        response["warning"] = warning
+    return response
+
+
+def require_current_stage(asset, stage, fd, started_at):
+    require_running(asset, started_at)
+    if not os.path.samestat(stage.lstat(), os.fstat(fd)):
+        raise Stop(CHANGED)
+
+
+def publish(asset, scratch, run_id, started_at):
     stage = asset / STEP
-    require_running(asset, result["startedAt"])
+    require_running(asset, started_at)
     stage.mkdir(exist_ok=True)
     fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    # The directory handle also makes rollback safe if a redo moved the step away.
-    linked = {}
+    renamed = {}
     try:
-        require_running(asset, result["startedAt"])
-        if any(os.path.lexists(stage / name) for name in (*files, "sheet-agy-v1.jpg", "sheet-agy-v1.raw.png")):
-            raise Stop("01에 같은 이름의 시트나 기록이 있어 agy 그림을 가져오지 않았습니다.")
-        with TemporaryDirectory(dir=scratch) as copies:
-            for name, src in files.items():
-                source = scratch / src
-                if not stat.S_ISREG(source.lstat().st_mode):
-                    raise Stop("agy 임시 그림이나 기록을 읽지 못했습니다.")
-                copy = Path(copies) / name
-                shutil.copyfile(source, copy)
-                os.link(copy, name, dst_dir_fd=fd, follow_symlinks=False)
-                linked[name] = copy.stat()
-            require_running(asset, result["startedAt"])
-            if not os.path.samestat(stage.lstat(), os.fstat(fd)):
+        # Serialize collectors and keep a handle for rollback if a redo moves the step.
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        require_current_stage(asset, stage, fd, started_at)
+        if scratch.resolve() != scratch:
+            raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
+        if not os.path.lexists(stage / SHEET):
+            result_file = scratch / "result.json"
+            if not regular_file(result_file):
+                raise Stop("agy 임시 기록을 사용할 수 없습니다.")
+            result = read_json(result_file)
+            if result.get("attempt") != 1 or result.get("startedAt") not in (started_at, None):
                 raise Stop(CHANGED)
+            if not result.get("ok"):
+                return {"ok": False, "reason": result["reason"]}
+            if result.get("startedAt") != started_at:
+                raise Stop(CHANGED)
+            suffix = result.get("suffix")
+            raw_name = f"sheet-agy-v1{suffix}"
+            if raw_name not in RAW_FILES:
+                raise Stop("agy 원본의 파일 형식을 확인하지 못했습니다.")
+            if any(os.path.lexists(stage / name) for name in RAW_FILES if name != raw_name):
+                raise Stop(OCCUPIED)
+            # Show the sheet only after both companions exist. A retry can reuse
+            # companions left by a hard stop, but only if they match byte for byte.
+            files = {raw_name: f"raw{suffix}", SHEET_RECORD: "sheet.json", SHEET: "sheet.png"}
+            with TemporaryDirectory(dir=scratch) as copies:
+                staged = {}
+                for name, source_name in files.items():
+                    source = scratch / source_name
+                    if not regular_file(source):
+                        raise Stop("agy 임시 그림이나 기록을 읽지 못했습니다.")
+                    target = stage / name
+                    if os.path.lexists(target):
+                        if name == SHEET or not regular_file(target) or sha256(target) != sha256(source):
+                            raise Stop(OCCUPIED)
+                        continue
+                    staged[name] = Path(copies) / name
+                    shutil.copyfile(source, staged[name])
+                for name, temporary in staged.items():
+                    require_current_stage(asset, stage, fd, started_at)
+                    if os.path.lexists(stage / name):
+                        raise Stop(OCCUPIED)
+                    renamed[name] = temporary.stat()
+                    os.rename(temporary, name, dst_dir_fd=fd)
+        response = verify_published(stage, run_id, started_at)
+        require_current_stage(asset, stage, fd, started_at)
     except BaseException:
-        for name, identity in linked.items():
+        for name, identity in reversed(renamed.items()):
             try:
                 if os.path.samestat(identity, os.stat(name, dir_fd=fd, follow_symlinks=False)):
                     os.unlink(name, dir_fd=fd)
             except FileNotFoundError:
                 pass
         raise
+    else:
+        try:
+            shutil.rmtree(scratch)
+        except FileNotFoundError:
+            pass
+        return response
     finally:
         os.close(fd)
-    return {"ok": True, "sheet": "01-design/sheet-v2.png"}
 
 
-def collect(asset):
+def collect(asset, wait):
     scope = json.loads(os.environ.get("WB_AGENT_SCOPE", "{}"))
     run_id = scope.get("agyDesignRun")
     if run_id == "unavailable":
@@ -363,25 +437,34 @@ def collect(asset):
         raise Stop(CHANGED)
     scratch = asset / ".agy-design" / run_id
     result_file = scratch / "result.json"
+    deadline_file = scratch / "deadline.json"
+    sheet = asset / STEP / SHEET
+    wait_until = time.monotonic() + wait
     # A finished result may still be collected after the agent finishes its own drawing.
     while True:
         require_running(asset, started_at)
         if scratch.resolve() != scratch:
             raise Stop("agy 임시 폴더를 사용할 수 없습니다.")
-        if result_file.is_symlink():
+        if result_file.is_symlink() or deadline_file.is_symlink():
             raise Stop("agy 임시 기록을 사용할 수 없습니다.")
-        if result_file.is_file():
-            result = read_json(result_file)
-            if result.get("attempt") != 1 or result.get("startedAt") not in (started_at, None):
-                raise Stop(CHANGED)
-            if not result.get("ok"):
-                return {"ok": False, "reason": result["reason"]}
-            if result.get("startedAt") != started_at:
-                raise Stop(CHANGED)
-            return publish(asset, scratch, result)
-        if time.time() >= launch.timestamp() + TIMEOUT:
+        if os.path.lexists(sheet) or result_file.is_file():
+            return publish(asset, scratch, run_id, started_at)
+        try:
+            expires_at = read_json(deadline_file).get("expiresAt")
+            if type(expires_at) not in (int, float):
+                raise Stop("agy 시작 시각을 확인하지 못했습니다.")
+        except FileNotFoundError:
+            # Use the run ID only if a worker has yet to record its start.
+            expires_at = launch.timestamp() + TIMEOUT
+        time_left = expires_at - time.time()
+        if time_left <= 0:
+            if os.path.lexists(sheet) or result_file.is_file():
+                return publish(asset, scratch, run_id, started_at)
             raise Stop(TIMED_OUT)
-        time.sleep(0.5)
+        wait_left = wait_until - time.monotonic()
+        if wait_left <= 0:
+            return {"ok": False, "pending": True}
+        time.sleep(min(0.5, time_left, wait_left))
 
 
 def main():
@@ -389,7 +472,10 @@ def main():
     parser.add_argument("action", choices=("run", "collect"))
     parser.add_argument("asset", type=Path)
     parser.add_argument("--run")
+    parser.add_argument("--wait", type=int, default=COLLECT_WAIT, metavar="SECONDS")
     args = parser.parse_args()
+    if args.wait < 0:
+        parser.error("--wait must be zero or greater")
     try:
         asset = args.asset.resolve(strict=True)
         if args.action == "run":
@@ -397,11 +483,11 @@ def main():
                 raise Stop("앱 실행 ID를 확인하지 못했습니다.")
             result = run(asset, args.run)
         else:
-            result = collect(asset)
+            result = collect(asset, args.wait)
     except (Stop, OSError, ValueError) as error:
         result = {"ok": False, "reason": str(error)}
     print(json.dumps(result, ensure_ascii=False))
-    return 0 if result["ok"] else 1
+    return 0 if result["ok"] or result.get("pending") else 1
 
 
 if __name__ == "__main__":
