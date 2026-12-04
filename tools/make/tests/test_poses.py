@@ -174,22 +174,29 @@ def pose_review(tmp_path):
     return d, folder, points, color, step["attempt"]
 
 
-def test_unreflected_pose_save_blocks_run_and_outline_before_changing_review(pose_review):
+@pytest.mark.parametrize(("state", "message"), [
+    ("needs_review", "Aseprite에서 저장한 무기 자세를 먼저 반영하세요."),
+    ("failed", "무기 자세 편집본이 기록과 다릅니다. 무기 자세를 다시 요청하세요."),
+], ids=["needs_review", "failed"])
+def test_unreflected_pose_save_blocks_run_and_outline_before_changing_review(pose_review, state, message):
     d, folder, _, _, _ = pose_review
     editor = folder / "iron_sword-poses.aseprite"
     record = status.read_status(d)["steps"]["06-poses"]
-    status.finish(d, "06-poses", "needs_review", outputs=record["outputs"],
+    status.finish(d, "06-poses", state, outputs=record["outputs"],
                   checks=[{"id": "held.palette", "ok": False, "detail": "팔레트 밖 색"}])
-    assert status.prepare(d)["next"] == "06-poses"
+    assert status.prepare(d)["next"] == ("06-poses" if state == "needs_review" else None)
     editor.write_bytes(b"Aseprite save waiting to be reflected")
     review = (d / "status.json").read_bytes()
+    snapshot = (folder / "export.json").read_bytes()
 
-    with pytest.raises(status.Stop, match="무기 자세를 먼저 반영"):
+    with pytest.raises(status.Stop) as run_refusal:
         poses.run(d, version=2)
-    with pytest.raises(status.Stop, match="무기 자세를 먼저 반영"):
+    with pytest.raises(status.Stop) as outline_refusal:
         poses.pose_outline(d, "held", 2, accept=True)
 
+    assert str(run_refusal.value) == str(outline_refusal.value) == message
     assert (d / "status.json").read_bytes() == review
+    assert (folder / "export.json").read_bytes() == snapshot
     assert editor.read_bytes() == b"Aseprite save waiting to be reflected"
 
 
