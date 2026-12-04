@@ -7,6 +7,7 @@ interface DirectionForm {
   styleId: string | null
   purpose: string
   styleHint?: string
+  hand?: boolean
 }
 
 type DirectionRequest = { form: DirectionForm } & (
@@ -25,7 +26,8 @@ export function directionRequest(character: Pick<CharacterView, 'motions' | 'dir
     custom: !matching,
     styleId: style === null ? 'agent' : savedStyle?.id ?? null,
     purpose: published?.purpose ?? matching?.purpose ?? '',
-    styleHint: style === null ? published?.styleHint : undefined
+    styleHint: style === null ? published?.styleHint : undefined,
+    hand: published?.hand
   }
 
   if (!published) return { form, request: null, reason: '게임에 넣은 요청이 없습니다' }
@@ -40,6 +42,6 @@ export function directionRequest(character: Pick<CharacterView, 'motions' | 'dir
   return { form, reason: null, request: {
     motion, direction, sourceMotion: reference.name, sourceFrame: 0, frameCount: durations.length, durationMs: durations[0],
     loop: base.loop ?? form.preset.loop, purpose: form.purpose, brief: published.brief, route: 'sheet',
-    style: savedStyle ? { title: savedStyle.title, flow: [...savedStyle.flow] } : null, styleHint: form.styleHint
+    style: savedStyle ? { title: savedStyle.title, flow: [...savedStyle.flow] } : null, styleHint: form.styleHint, hand: form.hand
   } }
 }

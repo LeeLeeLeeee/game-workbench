@@ -37,6 +37,12 @@ describe('directionRequest', () => {
     expect(result.request).toMatchObject({ style: null, styleHint: '날갯짓', brief: '발을 끌기' })
   })
 
+  it('preserves a published request that does not hold a weapon in both paths', () => {
+    const result = directionRequest(character, [job({ hand: false })], 'walk', 'n')
+    expect(result.form.hand).toBe(false)
+    expect(result.request?.hand).toBe(false)
+  })
+
   it('keeps the individual form editable when a published request is missing', () => {
     const result = directionRequest(character, [], 'walk', 'n')
     expect(result).toMatchObject({ request: null, reason: '게임에 넣은 요청이 없습니다', form: { styleId: null, purpose: walk.purpose } })

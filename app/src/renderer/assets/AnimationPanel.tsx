@@ -216,7 +216,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     directions, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
     openDirection: (motion, direction) => {
       const { form } = directionRequest(character, jobs, motion, direction)
-      setFields({ ...blank(), motion, direction, purpose: form.purpose, styleHint: form.styleHint })
+      setFields({ ...blank(), motion, direction, purpose: form.purpose, styleHint: form.styleHint, hand: form.hand })
       setNamed(true)
       setPreset(form.preset)
       setCustom(form.custom)

@@ -1776,14 +1776,14 @@ test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', a
   writeFileSync(join(dir, 'idle.png'), clipPng)
   const one = { frameWidth: 80, frameHeight: 96, frameCount: 1 }
   writeFileSync(join(dir, 'asset.json'), JSON.stringify({
-    version: 1, displayName: '방향 묶음 확인', directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
+    version: 1, displayName: '방향 묶음 확인', swapWeapon: true, directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
     motions: { 기준그림: one, '기준그림-s': { ...one, of: '기준그림', dir: 's' }, '기준그림-n': { ...one, of: '기준그림', dir: 'n' },
       idle: { ...one, frameCount: 2 } }
   }))
   for (const motion of ['walk', 'run']) {
     const draft = await page.evaluate(({ asset, motion }) => window.wb.animationCreate('animation', asset, {
       motion, sourceMotion: '기준그림', sourceFrame: 0, frameCount: 2, durationMs: 100,
-      loop: true, route: 'sheet', direction: 'e', brief: '제자리에서 발을 움직임', style: null
+      loop: true, route: 'sheet', direction: 'e', brief: '제자리에서 발을 움직임', style: null, hand: false
     }), { asset, motion })
     if (!draft.ok) throw new Error(draft.message)
     const request = (await page.evaluate(asset => window.wb.animationList('animation', asset), asset)).find(job => job.spec.id === draft.id)!
@@ -1798,7 +1798,11 @@ test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', a
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
   await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
   const list = page.getByRole('navigation', { name: '동작' })
-  await list.getByRole('button', { name: /^walk\s/ }).click()
+  const walk = list.getByRole('button', { name: /^walk\s/ })
+  await walk.click()
+  await walk.locator('..').getByRole('button', { name: '위 방향 요청', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: '이 동작은 무기를 들지 않음' })).toBeChecked()
+  await page.getByRole('button', { name: '새 동작 요청 닫기', exact: true }).click()
   const batch = list.getByRole('button', { name: '빠진 방향 모두 요청 (4건)', exact: true })
   const status = list.locator('.as-direction-batch')
   await expect(batch).toBeVisible()
@@ -1824,7 +1828,9 @@ test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', a
   await dialog.getByRole('button', { name: '4건 요청', exact: true }).click()
   await expect(status.getByRole('status')).toHaveText('3건 요청함 · 아래 실패: 아래 걷기 요청이 이미 있습니다.')
   expect(await pending()).toEqual(['run-n', 'run-s', 'walk-n', 'walk-s'])
+  const jobs = await page.evaluate(asset => window.wb.animationList('animation', asset), asset)
+  for (const motion of ['run-n', 'run-s', 'walk-n']) expect(jobs.find(job => job.spec.motion === motion)?.spec.hand).toBe(false)
   await expect(list.getByRole('button', { name: /^빠진 방향 모두 요청/ })).toHaveCount(0)
-  await expect(list.getByRole('button', { name: /^walk\s/ })).toHaveAttribute('aria-current', 'true')
+  await expect(walk).toHaveAttribute('aria-current', 'true')
   expect(await status.evaluate(element => element.getBoundingClientRect().height)).toBe(height)
 })
