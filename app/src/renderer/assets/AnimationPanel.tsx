@@ -838,13 +838,7 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
     {job.sheet && <PickedWarnings job={job} />}
     {job.facts.open.length > 0 && <section aria-label="남은 문제" className="review-section">
       <h2 className="side-panel-title">남은 문제 <span>{job.facts.open.length}개</span></h2>
-      <ul>{job.facts.open.map((text) => {
-        const coordinates = text.indexOf(' — 칸(x,y): ')
-        if (coordinates === -1) return <li key={text}>{text}</li>
-        return <li key={text}><span>{text.slice(0, coordinates)}</span>
-          <details><summary>좌표 보기</summary><p className="caption">{text.slice(coordinates + 3)}</p></details>
-        </li>
-      })}</ul>
+      <ul>{job.facts.open.map((text) => <ReviewWarning key={text} text={text} />)}</ul>
     </section>}
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}
@@ -860,6 +854,15 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
   return <AnimationClipReview key={job.spec.id} gameId={gameId} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
 }
 
+function ReviewWarning({ text }: { text: string }) {
+  const separator = ' — '
+  const coordinates = text.indexOf(`${separator}칸(x,y): `)
+  if (coordinates === -1) return <li>{text}</li>
+  return <li><span>{text.slice(0, coordinates)}</span>
+    <details><summary>좌표 보기</summary><p className="caption">{text.slice(coordinates + separator.length)}</p></details>
+  </li>
+}
+
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
 function PickedWarnings({ job }: { job: AnimationView }) {
   const { frame: picked } = useContext(PickedFrame)
@@ -867,7 +870,7 @@ function PickedWarnings({ job }: { job: AnimationView }) {
   if (job.facts.warnings.length === 0) return null
   return <section aria-label="기준 그림과 다른 점" className="review-section">
     <h2 className="side-panel-title">기준 그림과 다른 점 <span>고른 프레임 · {picked + 1}번</span></h2>
-    {shown.length > 0 ? <ul>{shown.map((w) => <li key={`${w.frame}-${w.text}`}>{w.frame === 0 ? '전체: ' : ''}{w.text}</li>)}</ul> : <p className="caption">없음</p>}
+    {shown.length > 0 ? <ul>{shown.map((w) => <ReviewWarning key={`${w.frame}-${w.text}`} text={w.frame === 0 ? `전체: ${w.text}` : w.text} />)}</ul> : <p className="caption">없음</p>}
   </section>
 }
 

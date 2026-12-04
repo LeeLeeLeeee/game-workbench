@@ -444,7 +444,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
       const result = join(dir, 'result.json')
       const existing = JSON.parse(readFileSync(result, 'utf8')) as Record<string, unknown>
       writeFileSync(result, JSON.stringify({ ...existing, open: ['3번: 외곽선 기준 위치 2곳 — 칸(x,y): (41,46), (52,55)'], warnings: [
-        { frame: 3, text: '왼발이 뜹니다.' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' },
+        { frame: 3, text: '왼발이 뜹니다. — 칸(x,y): (36,37), (36,38)' }, { frame: 3, text: '손이 바뀝니다.' }, { frame: 6, text: '칼끝이 움직입니다.' },
         { frame: 16, text: '마지막 자세를 확인하세요.' }
       ] }))
     }
@@ -644,7 +644,16 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   expect((await large.getByRole('img').boundingBox())!.width).toBeGreaterThan(80)
   await page.keyboard.press('Escape')
   await expect(large).toBeHidden()
-  await expect(side.getByRole('region', { name: '기준 그림과 다른 점' })).toContainText('왼발이 뜹니다.')
+  const differences = side.getByRole('region', { name: '기준 그림과 다른 점' })
+  await expect(differences.getByText('왼발이 뜹니다.', { exact: true })).toBeVisible()
+  await expect(differences.getByText('손이 바뀝니다.', { exact: true })).toBeVisible()
+  const differenceCoordinates = differences.getByText('칸(x,y): (36,37), (36,38)', { exact: true })
+  const showCoordinates = differences.getByText('좌표 보기', { exact: true })
+  await expect(differenceCoordinates).toBeHidden()
+  await showCoordinates.click()
+  await expect(differenceCoordinates).toBeVisible()
+  await showCoordinates.click()
+  await expect(differenceCoordinates).toBeHidden()
   const beforePlay = await layout()
   await workspace.getByRole('button', { name: '재생', exact: true }).click()
   await expect(workspace.locator('.animation-read-frame')).not.toHaveText('3 / 16')

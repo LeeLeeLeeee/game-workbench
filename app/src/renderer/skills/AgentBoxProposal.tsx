@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { canonical, drawnAtBodyHeight, hurtBoxToFeet, parseSkill, skillDefinition, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts } from '../../shared/skillAgentTools'
@@ -81,13 +81,18 @@ export function AgentBoxProvider({ gameId, skill, enabled, children }: { gameId:
   return <Proposal.Provider value={enabled ? { state, setState, request, weapon: hasAttackBoxes(skill) ? weapon : undefined } : null}>{children}</Proposal.Provider>
 }
 
-export function AgentBoxButton() {
+export function AgentBoxButton({ outsideAttackSpan }: { outsideAttackSpan: boolean }) {
   const proposal = useContext(Proposal)
+  const reasonId = useId()
   if (!proposal) return null
   const { weapon, state, request } = proposal
+  const disabled = state.busy || outsideAttackSpan
+  const describedBy = outsideAttackSpan ? reasonId : undefined
   return <>
-    <Button disabled={state.busy} onClick={() => void request()}>부위에서 제안</Button>
-    {weapon && <Button disabled={state.busy} onClick={() => void request({ item: weapon })}>무기에서 제안</Button>}
+    <Button disabled={disabled} aria-describedby={describedBy} onClick={() => void request()}>부위에서 제안</Button>
+    {weapon && <Button disabled={disabled} aria-describedby={describedBy}
+      onClick={() => void request({ item: weapon })}>무기에서 제안</Button>}
+    {outsideAttackSpan && <span id={reasonId} className="caption">판정 구간을 상자가 있는 프레임까지 늘리면 제안할 수 있습니다.</span>}
   </>
 }
 
