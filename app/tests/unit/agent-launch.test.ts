@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { agentEnv, locateAgent } from '../../src/main/agents/executable'
-import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
+import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, ANIMATE_COMMANDS, GYM_COMMANDS, MAKE_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
+import agentTools from '../../src/shared/rules/agentTools.json'
 import { makeLaunch } from '../../src/main/maker/commands'
 
 const homebrew = vi.hoisted(() => ({ executable: null as string | null }))
@@ -41,12 +42,22 @@ describe('agent launch arguments', () => {
       '--permission-mode', 'dontAsk',
       '--append-system-prompt', expect.stringContaining('tools/agent/run python3 tools/make/status.py prepare'),
       '--allowedTools', 'Read', 'Glob', 'Grep', `Edit(/${CHAR}/**)`,
-      ...['status', 'pixel', 'clean', 'touch', 'split', 'item', 'poses', 'directions', 'prop', 'material_tile', 'tileset', 'tileset_edit', 'map', 'design_sheet', 'aseprite_io']
-        .map((t) => `Bash(tools/agent/run python3 tools/make/${t}.py *)`),
-      'Bash(tools/agent/run tools/make/gen.sh *)',
+      ...Object.keys(agentTools.make).map((tool) => `Bash(tools/agent/run python3 ${tool} *)`),
+      ...Object.keys(agentTools.makeAndAnimate).map((tool) =>
+        `Bash(tools/agent/run ${tool.endsWith('.py') ? 'python3 ' : ''}${tool} *)`),
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge'
     ])
     expect(agentScopeEnv(makeLaunch(REPO, CHAR, '/games/my game'))).toEqual({ WB_AGENT_SCOPE: JSON.stringify({ dirs: [CHAR] }) })
+  })
+
+  it('allows the tool commands mentioned in the RUNBOOKs, steps and make requests', () => {
+    const steps = '../tools/make/steps'
+    const files = ['../tools/make/RUNBOOK.md', '../tools/animate/RUNBOOK.md', '../tools/gym/RUNBOOK.md',
+      'src/shared/maker/requests.ts', ...readdirSync(steps).filter((name) => name.endsWith('.md')).map((name) => join(steps, name))]
+    const documented = files.flatMap((file) =>
+      Array.from(readFileSync(file, 'utf8').matchAll(/python3 (tools\/\w+\/\w+\.py)\b/g), ([, tool]) => tool))
+    const allowed = new Set([...MAKE_COMMANDS, ...ANIMATE_COMMANDS, ...GYM_COMMANDS])
+    expect([...new Set(documented)].filter((tool) => !allowed.has(`tools/agent/run python3 ${tool} *`))).toEqual([])
   })
 
   it('escapes * and [] in Edit rules and refuses folders a rule cannot name exactly', () => {

@@ -17,8 +17,7 @@ function asset(name: string): string {
 }
 const updatedAt = (dir: string): string => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).updatedAt
 
-function run(args: string[], scope: string[] | null) {
-  const env = { ...process.env }
+function run(args: string[], scope: string[] | null, env = { ...process.env }) {
   delete env.WB_AGENT_SCOPE
   if (scope) env.WB_AGENT_SCOPE = JSON.stringify({ dirs: scope })
   const r = spawnSync(join(REPO, 'tools/agent/run'), args, { timeout: 10_000, killSignal: 'SIGKILL', cwd: REPO, env, encoding: 'utf8' })
@@ -33,6 +32,13 @@ describe('tools/agent/run', () => {
   it('runs a RUNBOOK tool on this run\'s folder', () => {
     expect(run(['python3', 'tools/make/status.py', 'heartbeat', mine], [mine]).code).toBe(0)
     expect(updatedAt(mine)).not.toBe('untouched')
+  })
+
+  it('runs the documented wall tool on this run’s folder', () => {
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'python3'), '#!/bin/sh\n[ "${1##*/}" = wall.py ] && [ "$3" = finish ]\n', { mode: 0o755 })
+    expect(run(['python3', 'tools/make/wall.py', mine, 'finish'], [mine], { ...process.env, PATH: `${bin}:${process.env.PATH}` }).code).toBe(0)
   })
 
   it('refuses another asset, a symlink out of the folder, and paths outside it, leaving them unchanged', () => {

@@ -1,3 +1,5 @@
+import agentTools from '../../shared/rules/agentTools.json'
+
 // One launch description per target gives both the copyable terminal commands and the argument arrays the runner
 // spawns, so the two cannot drift apart. Arguments are never joined into a shell string for spawning.
 
@@ -43,10 +45,9 @@ const codexMcp = (l: AgentLaunch): string[] => {
  */
 export const AGENT_RUN = 'tools/agent/run'
 const through = (tools: readonly string[]): string[] => tools.map((tool) => `${AGENT_RUN} ${tool.endsWith('.sh') ? tool : `python3 ${tool}`} *`)
-const MAKE_TOOLS = ['status', 'pixel', 'clean', 'touch', 'split', 'item', 'poses', 'directions', 'prop', 'material_tile', 'tileset', 'tileset_edit', 'map', 'design_sheet', 'aseprite_io'].map((t) => `tools/make/${t}.py`)
-export const MAKE_COMMANDS = through([...MAKE_TOOLS, 'tools/make/gen.sh'])
-export const ANIMATE_COMMANDS = through(['tools/animate/clip.py', 'tools/make/aseprite_io.py', 'tools/make/gen.sh'])
-export const GYM_COMMANDS = through(['tools/gym/gym.py'])
+export const MAKE_COMMANDS = through([...Object.keys(agentTools.make), ...Object.keys(agentTools.makeAndAnimate)])
+export const ANIMATE_COMMANDS = through([...Object.keys(agentTools.animate), ...Object.keys(agentTools.makeAndAnimate)])
+export const GYM_COMMANDS = through(Object.keys(agentTools.gym))
 
 /** The additional RUNBOOK instructions for scoped headless launches. */
 export const SCOPED_HEADLESS_PROMPT = 'Workbench 앱이 비대화형으로 실행한 세션입니다. 질문할 사람이 없으니 막히면 이유를 남기고 끝냅니다. ' +
