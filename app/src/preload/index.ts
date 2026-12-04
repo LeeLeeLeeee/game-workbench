@@ -55,6 +55,7 @@ const assets: AssetsApi = {
   animationGet: invoke('animationGet'),
   animationReviewReference: invoke('animationReviewReference'),
   animationScopeBaseline: invoke('animationScopeBaseline'),
+  animationRevisionBaseline: invoke('animationRevisionBaseline'),
   animationCreate: invoke('animationCreate'),
   animationRetry: invoke('animationRetry'),
   animationMarkupOpen: invoke('animationMarkupOpen'),

@@ -1282,6 +1282,38 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   return (await exportDraftSheet(bytes, spec))?.sheet ?? null
 }
 
+type RevisionBaseline = NonNullable<AnimationView['sheet']>
+const revisionBaselines = new Map<string, Promise<RevisionBaseline>>()
+
+/**
+ * The request's preserved draft as one sheet, for the review stage's 수정 전 next to a redrawn cut (W24-2 V1). Only for
+ * the partial request whose checked sheet the screen shows, while that sheet's revision lists a redrawn cut. One export is
+ * reused while the preserved draft's hash and the cut size stay the same.
+ */
+export async function getAnimationRevisionBaseline(game: string, asset: string, id: string, sheetSha256: string): Promise<RevisionBaseline> {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!spec.targetFrames?.length) throw new Error('부분 수정 요청이 아닙니다.')
+  const checked = reviewedSource(game, dir, spec, true)
+  if (checked.sha256 !== sheetSha256) throw new Error('검토 그림이 바뀌었습니다. 다시 열어 주세요.')
+  if (!reviewFacts(checked.result, spec.targetFrames).revision?.redrawn.length) throw new Error('새로 그린 컷 기록이 없습니다.')
+  // Only this request's own copy: the earlier request's draft that preservedDraft falls back to may have changed since.
+  const saved = preservedDraft(game, dir)
+  if (!saved || saved.from !== join(dir, '.baseline')) throw new Error('수정 전 보존 사본이 없거나 기록과 다릅니다.')
+  const key = JSON.stringify([saved.sha, spec.frameWidth, spec.frameHeight, spec.frameCount])
+  const cached = revisionBaselines.get(key)
+  if (cached) return cached
+  const pending = readFile(saved.draft).then(async (bytes) => {
+    if (hash(bytes) !== saved.sha) throw new Error('수정 전 보존 사본이 기록과 다릅니다.')
+    const exported = await exportDraftSheet(bytes, spec)
+    if (!exported) throw new Error('수정 전 그림의 크기가 요청과 다릅니다.')
+    return exported.sheet
+  })
+  cachePreview(revisionBaselines, key, pending)
+  pending.catch(() => { if (revisionBaselines.get(key) === pending) revisionBaselines.delete(key) })
+  return pending
+}
+
 async function exportDraftSheet(bytes: Buffer, spec: AnimationSpec) {
   const tmp = await mkdtemp(join(tmpdir(), 'wb-preview-'))
   try {
