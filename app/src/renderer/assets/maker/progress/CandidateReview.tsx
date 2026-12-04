@@ -114,7 +114,11 @@ export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }
       {view.designSheet && image(view.designSheet, 'Codex 원본 시트', 640, false, undefined, false)}
       {view.agyDesignSheet && image(view.agyDesignSheet, 'agy 원본 시트', 640, false, undefined, false)}
     </div> : view.designSheet && image(view.designSheet, '자르기 전 원본 시트', 640, false, undefined, false)}
-    <p className="caption">자른 후보가 없어 원본 시트를 보여 줍니다.</p>
+    <p className="caption">{view.designSources && !view.designSheet
+      ? '자른 후보가 없어 agy 원본 시트만 보여 줍니다.'
+      : view.designSources && !view.agyDesignSheet
+        ? '자른 후보가 없어 Codex 원본 시트만 보여 줍니다.'
+        : '자른 후보가 없어 원본 시트를 보여 줍니다.'}</p>
   </>
   return (
     <CandidateGrid view={view} cards={files.map((file, i) => ({
