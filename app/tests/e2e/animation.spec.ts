@@ -1761,3 +1761,70 @@ test('등록 에셋: 방향이 없는 동작에서 기준 그림과 컷별 시�
   await list.getByRole('button', { name: '아래 방향 요청', exact: true }).click()
   await expect(form.getByRole('radio', { name: dashStyle.title })).toHaveAttribute('aria-checked', 'true')
 })
+
+test('등록 에셋: 빠진 방향을 확인하고 한꺼번에 요청한다', async () => {
+  const asset = 'batch-directional'
+  const dir = join(game, 'assets/characters', asset)
+  mkdirSync(dir)
+  const picture = PNG.sync.read(readFileSync(join(game, 'assets/characters/hero/base.png')))
+  const png = PNG.sync.write(picture)
+  for (const name of ['기준그림', '기준그림-s', '기준그림-n']) writeFileSync(join(dir, `${name}.png`), png)
+  const sheet = new PNG({ width: 160, height: 96 })
+  PNG.bitblt(picture, sheet, 0, 0, 80, 96, 0, 0)
+  PNG.bitblt(picture, sheet, 0, 0, 78, 96, 82, 0)
+  const clipPng = PNG.sync.write(sheet)
+  writeFileSync(join(dir, 'idle.png'), clipPng)
+  const one = { frameWidth: 80, frameHeight: 96, frameCount: 1 }
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify({
+    version: 1, displayName: '방향 묶음 확인', directions: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
+    motions: { 기준그림: one, '기준그림-s': { ...one, of: '기준그림', dir: 's' }, '기준그림-n': { ...one, of: '기준그림', dir: 'n' },
+      idle: { ...one, frameCount: 2 } }
+  }))
+  for (const motion of ['walk', 'run']) {
+    const draft = await page.evaluate(({ asset, motion }) => window.wb.animationCreate('animation', asset, {
+      motion, sourceMotion: '기준그림', sourceFrame: 0, frameCount: 2, durationMs: 100,
+      loop: true, route: 'sheet', direction: 'e', brief: '제자리에서 발을 움직임', style: null
+    }), { asset, motion })
+    if (!draft.ok) throw new Error(draft.message)
+    const request = (await page.evaluate(asset => window.wb.animationList('animation', asset), asset)).find(job => job.spec.id === draft.id)!
+    const requestDir = join(game, request.dir)
+    const raw = join(requestDir, 'raw.png')
+    writeFileSync(raw, clipPng)
+    await clip(['import', requestDir, raw, '--columns', '2'])
+    writeFileSync(join(requestDir, 'review.md'), '방향 묶음 요청을 검증하는 합성 프레임입니다.')
+    await clip(['review', requestDir, '--notes', 'review.md', '--verdict', 'draft', '--open', '그림 완성도는 확인하지 않았습니다.'])
+    expect((await page.evaluate(({ asset, id }) => window.wb.animationPublish('animation', asset, id), { asset, id: draft.id })).ok).toBe(true)
+  }
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
+  const list = page.getByRole('navigation', { name: '동작' })
+  await list.getByRole('button', { name: /^walk\s/ }).click()
+  const batch = list.getByRole('button', { name: '빠진 방향 모두 요청 (4건)', exact: true })
+  const status = list.locator('.as-direction-batch')
+  await expect(batch).toBeVisible()
+  const height = await status.evaluate(element => element.getBoundingClientRect().height)
+  await batch.click()
+  const dialog = page.getByRole('dialog', { name: '빠진 방향 모두 요청' })
+  await expect(dialog.getByText('걷기 (walk) · 아래, 위')).toBeVisible()
+  await expect(dialog.getByText('달리기 (run) · 아래, 위')).toBeVisible()
+  await expect(dialog.getByText('대기 (idle) · 게임에 넣은 요청이 없습니다. 목록에서 하나씩 요청하세요.')).toBeVisible()
+  await dialog.getByRole('button', { name: '취소' }).click()
+  await expect(dialog).toHaveCount(0)
+  const pending = () => page.evaluate(asset => window.wb.animationList('animation', asset)
+    .then(jobs => jobs.filter(job => job.state !== 'published').map(job => job.spec.motion).sort()), asset)
+  expect(await pending()).toEqual([])
+
+  await batch.click()
+  const duplicate = await page.evaluate(asset => window.wb.animationCreate('animation', asset, {
+    motion: 'walk', sourceMotion: '기준그림-s', sourceFrame: 0, frameCount: 2, durationMs: 100,
+    loop: true, route: 'sheet', direction: 's', brief: '묶음 창과 동시에 요청', style: null
+  }), asset)
+  expect(duplicate.ok).toBe(true)
+  await expect(page.locator('.as-direction-batch > div > button')).toHaveText('빠진 방향 모두 요청 (3건)')
+  await dialog.getByRole('button', { name: '4건 요청', exact: true }).click()
+  await expect(status.getByRole('status')).toHaveText('3건 요청함 · 아래 실패: 아래 걷기 요청이 이미 있습니다.')
+  expect(await pending()).toEqual(['run-n', 'run-s', 'walk-n', 'walk-s'])
+  await expect(list.getByRole('button', { name: /^빠진 방향 모두 요청/ })).toHaveCount(0)
+  await expect(list.getByRole('button', { name: /^walk\s/ })).toHaveAttribute('aria-current', 'true')
+  expect(await status.evaluate(element => element.getBoundingClientRect().height)).toBe(height)
+})

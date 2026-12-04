@@ -10,7 +10,7 @@ interface DirectionForm {
 }
 
 type DirectionRequest = { form: DirectionForm } & (
-  { request: AnimationRequest; reason: null } | { request: null; reason: string }
+  { request: AnimationRequest & { direction: DirectionId }; reason: null } | { request: null; reason: string }
 )
 
 export function directionRequest(character: Pick<CharacterView, 'motions' | 'directions'>, jobs: readonly Pick<AnimationView, 'state' | 'spec'>[],
