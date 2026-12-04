@@ -161,6 +161,85 @@ def test_pose_outline_warnings_allow_export_and_confirmation(tmp_path, monkeypat
     assert status.prepare(d)["next"] is None
 
 
+@pytest.fixture
+def pose_review(tmp_path):
+    d, points, color = pose_job(tmp_path, "none")
+    folder = d / "06-poses"
+    if not aseprite_io.available(folder):
+        pytest.skip("Aseprite is required for the pose export round trip")
+    for source in (folder / "sources").glob("*-v1.png"):
+        source.rename(source.with_name(source.name.replace("-v1", "-v2")))
+    assert poses.run(d, version=2) == 0
+    step = status.read_status(d)["steps"]["06-poses"]
+    return d, folder, points, color, step["attempt"]
+
+
+def test_reflect_poses_keeps_editor_and_records_hash_even_on_failed_checks(pose_review, monkeypatch):
+    d, folder, points, color, attempt = pose_review
+    ase = folder / "iron_sword-poses.aseprite"
+    png = folder / "iron_sword.poses.png"
+    picture, metadata = aseprite_io.export_animation(ase)
+    x, y = points["raised"]["tip"]
+    picture.putpixel((0, 0), (52, 36, 12, 0))
+    picture.putpixel((16 + x, y), (255, 0, 0, 255))
+    monkeypatch.setattr(poses, "export_animation", lambda _: (picture, metadata))
+    ase.write_bytes(b"Aseprite save with off-palette color")
+
+    assert poses.reflect(d, attempt) == 1
+    record = status.read_status(d)["steps"]["06-poses"]
+    assert record["attempt"] == attempt and record["state"] == "needs_review"
+    assert [c["id"] for c in record["checks"] if not c["ok"]] == ["raised.palette"]
+    assert any(o["file"] == f"06-poses/{ase.name}" for o in record["outputs"])
+    assert read(folder / "export.json") == {"version": 2, "asepriteSha256": status.sha256(ase)}
+    assert ase.read_bytes() == b"Aseprite save with off-palette color"
+    assert read(folder / "patches/raised/patches.json")["patches"] == [
+        {"x": x, "y": y, "before": "#a03030", "after": "#ff0000", "reason": "Aseprite에서 손질"}
+    ]
+    assert Image.open(png).getpixel((0, 0)) == (0, 0, 0, 0)
+    assert Image.open(folder / "review/raised.png").getpixel((x, y)) == (255, 0, 0, 255)
+    with pytest.raises(ValueError, match="이미"):
+        poses.reflect(d, attempt)
+
+    picture.putpixel((16 + x, y), color)
+    ase.write_bytes(b"Aseprite save with corrected color")
+    assert poses.reflect(d, attempt) == 0
+    record = status.read_status(d)["steps"]["06-poses"]
+    assert record["attempt"] == attempt and record["state"] == "needs_review"
+    assert all(c["ok"] for c in record["checks"])
+    assert read(folder / "export.json") == {"version": 2, "asepriteSha256": status.sha256(ase)}
+    assert ase.read_bytes() == b"Aseprite save with corrected color"
+    assert len(read(folder / "patches/raised/patches.json")["patches"]) == 2
+    assert Image.open(png).getpixel((16 + x, y)) == color
+
+
+def test_reflect_poses_refuses_legacy_record_or_invalid_export_without_changing_review(pose_review, monkeypatch):
+    d, folder, points, _, attempt = pose_review
+    ase = folder / "iron_sword-poses.aseprite"
+    picture, metadata = aseprite_io.export_animation(ase)
+    monkeypatch.setattr(poses, "export_animation", lambda _: (picture, metadata))
+    snapshot = read(folder / "export.json")
+    review = (d / "status.json").read_bytes()
+    ase.write_bytes(b"Aseprite save")
+
+    write(folder / "export.json", {"asepriteSha256": snapshot["asepriteSha256"]})
+    with pytest.raises(ValueError, match="다시 요청"):
+        poses.reflect(d, attempt)
+    write(folder / "export.json", snapshot)
+    with pytest.raises(ValueError, match="현재 무기 자세 확인"):
+        poses.reflect(d, attempt + 1)
+    metadata["frames"].reverse()
+    with pytest.raises(ValueError, match="공통 캔버스 좌표"):
+        poses.reflect(d, attempt)
+    metadata["frames"].reverse()
+    picture.putpixel(tuple(points["held"]["tip"]), (160, 48, 48, 128))
+    with pytest.raises(ValueError, match="반투명"):
+        poses.reflect(d, attempt)
+    assert ase.read_bytes() == b"Aseprite save"
+    assert (d / "status.json").read_bytes() == review
+    assert read(folder / "export.json") == snapshot
+    assert not (folder / "patches").exists()
+
+
 def test_pose_outline_cli_reads_accepts_and_rechecks_without_a_new_attempt(tmp_path):
     d, points, _ = pose_job(tmp_path, "darkest")
     folder = d / "06-poses"

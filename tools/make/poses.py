@@ -16,6 +16,7 @@ from clean import darkest
 from item_preview import character_basis, grip_sheet, icon_length, icon_tip, save_held_review
 from kinds.finalize import begin, load_confirmed_picture, picture_checks, record_checks
 from pixel import convert, fits_check, load_rgba, outline_gaps, projected_span
+from reflect import animation_cells, reflected_patches
 from touch import (LIGHT, OUTLINE_FILE, apply_patches, cell_coordinates, colour, edits, format_cells,
                    outline_measure, outline_protected, outline_tidy, sheet)
 
@@ -232,6 +233,71 @@ def check_poses(d, spec, version, item, length, frames, outputs, *, prepare=Fals
     return 0 if ok else 1
 
 
+def reflection_basis(d, attempt):
+    _, spec, _, progress, decisions = status.load(d)
+    steps = progress["steps"]
+    record = steps.get(STEP, {})
+    if (record.get("state") != "needs_review" or record.get("attempt") != attempt
+            or any(r["state"] != "done" for key, r in steps.items() if key != STEP)
+            or any(dec["id"] not in steps[dec["step"]]["handled"] for dec in decisions)):
+        raise ValueError("현재 무기 자세 확인에서만 Aseprite 저장을 반영할 수 있습니다.")
+    if status.aseprite_edited(d) or status.changed_inputs(d, record):
+        raise ValueError("기준 아이콘이나 무기 자세의 검사 입력이 바뀌었습니다.")
+    folder = d / STEP
+    try:
+        snapshot = json.loads((folder / "export.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        snapshot = None
+    if (not isinstance(snapshot, dict) or type(snapshot.get("version")) is not int
+            or snapshot["version"] < 1 or not isinstance(snapshot.get("asepriteSha256"), str)):
+        raise ValueError("편집본의 원본 판 기록을 읽을 수 없습니다. 무기 자세를 다시 요청하세요.")
+    ase = folder / f"{spec['char']}-poses.aseprite"
+    if ase.resolve() != ase:
+        raise ValueError("무기 자세 편집본의 바로가기를 사용할 수 없습니다.")
+    editor_hash = status.sha256(ase)
+    if editor_hash == snapshot["asepriteSha256"]:
+        raise ValueError("이미 Aseprite 저장이 반영되었습니다. 원본을 다시 여세요.")
+    return spec, record.get("inputs", {}), snapshot, ase, editor_hash
+
+
+def reflect(d, attempt):
+    d = d.resolve()
+    basis = reflection_basis(d, attempt)
+    spec, _, snapshot, ase, editor_hash = basis
+    folder = d / STEP
+    version = snapshot["version"]
+    item, length, span = confirmed_item(d, spec)
+    size = spec["item"]["size"]
+    checked = load_rgba(folder / f"{spec['char']}.poses.png")
+    if checked.shape != (size, size * len(ANGLES), 4):
+        raise ValueError("마지막으로 검사한 무기 자세 그림의 크기가 다릅니다.")
+    working = {}
+    for pose, cell in zip(ANGLES, np.split(checked, len(ANGLES), axis=1)):
+        img, patches = patched_pose(folder, spec, pose, version, span)
+        if not np.array_equal(img, cell):
+            raise ValueError(f"{pose}: 작업 그림과 패치가 마지막으로 검사한 무기 자세와 다릅니다.")
+        working[pose] = img, patches
+    if status.sha256(ase) != editor_hash:
+        raise ValueError("내보내기 전에 무기 자세 편집본이 바뀌었습니다. 다시 반영하세요.")
+    picture, metadata = retry_aseprite(export_animation, ase)
+    if status.sha256(ase) != editor_hash:
+        raise ValueError("내보내는 동안 무기 자세 편집본이 바뀌었습니다. 다시 반영하세요.")
+    frames = dict(zip(ANGLES, animation_cells(picture, metadata, size, len(ANGLES))))
+    additions = {}
+    for pose, exported in frames.items():
+        img, patches = working[pose]
+        added = reflected_patches(img, exported)
+        if added:
+            additions[pose] = patches + added
+    if reflection_basis(d, attempt) != basis:
+        raise ValueError("내보내는 동안 무기 자세가 바뀌었습니다. 다시 반영하세요.")
+    for pose, patches in additions.items():
+        patch_dir = folder / "patches" / pose
+        patch_dir.mkdir(parents=True, exist_ok=True)
+        status.write_json_atomic(patch_dir / "patches.json", {"patches": patches})
+    return check_poses(d, spec, version, item, length, frames, [], editor_hash=editor_hash)
+
+
 def look(d, spec, outputs, by):
     from _common.vlm_review import ask_review
     from model_review import run_review_command
@@ -267,6 +333,7 @@ if __name__ == "__main__":
     mode.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="선택한 자세의 현재 색 격자")
     mode.add_argument("--outline", action="store_true", help="선택한 자세의 외곽선 손질 후보")
     mode.add_argument("--outline-accept", action="store_true", help="선택한 자세의 외곽선 후보 적용")
+    mode.add_argument("--reflect-aseprite", type=int, metavar="ATTEMPT", help="현재 시도에서 무기 자세 편집본을 반영하고 다시 검사")
     args = parser.parse_args()
     if args.version < 1:
         parser.error("--version은 1 이상이어야 합니다.")
@@ -282,6 +349,8 @@ if __name__ == "__main__":
         elif args.outline or args.outline_accept:
             result = pose_outline(args.asset, args.pose, args.version, accept=args.outline_accept)
             print(json.dumps(result, ensure_ascii=False, indent=1))
+        elif args.reflect_aseprite is not None:
+            reflect(args.asset, args.reflect_aseprite)
         else:
             sys.exit(run(args.asset, args.version, args.prepare, args.look))
     except (status.Stop, OSError, ValueError, KeyError, TypeError, IndexError) as error:
