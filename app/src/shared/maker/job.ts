@@ -85,7 +85,8 @@ function refusal(job: Pick<MakeJob, 'kind' | 'char' | 'broken'> & { steps: reado
   if (kind === 'pick' && (!s.pick || !(s.state === 'needs_review' || failedAfter(job.steps, s)) || s.candidates.length === 0)) return '고를 후보가 없습니다.'
   const finishedPropLight = job.kind === 'prop' && s.id === '05-prop' && s.state === 'done'
     && edits !== undefined && 'glow' in edits && Object.keys(edits).length === 1
-  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || finishedPropLight || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
+  const failedParts = s.id === '06-parts' && s.state === 'failed'
+  if (kind === 'fix' && (def.fix === null || !(s.state === 'needs_review' || failedParts || finishedPropLight || reopened(job.kind, job.steps, s)) || !s.fixable)) return '내 차례에만 위치를 고칠 수 있습니다.'
   const retryPlacement = s.state === 'pending' && job.steps.some((x) => x.placementRecovery?.step === s.id)
   if (kind === 'redo' && !REDOABLE.includes(s.state) && !retryPlacement) return '내 차례·완료·실패일 때만 다시 할 수 있습니다.'
   return null

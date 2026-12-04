@@ -11,10 +11,11 @@ import { createEditorReflector, unexportedEditors } from './editorReflection'
 import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
-import { applyPartMoves } from './partEdits'
+import { applyPartMoves, partMoveRefusal, preparePartReview, readPartReview, type ToolRun } from './partEdits'
+import { isFixEdits, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { poseAsepriteUnexportedMessage } from '../../shared/contracts/maker'
+import { poseAsepriteUnexportedMessage, type PartMoveBasis } from '../../shared/contracts/maker'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
@@ -425,27 +426,77 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerFix', (gameId, char, step, edits, reason) =>
-    isRecord(edits) && 'transforms' in edits ? tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
-      : pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now())))
-  // 부위 고치기: the moves are saved like any fix, then applied at once with the repository's tools (partEdits.ts).
-  // Refused while an agent works on the asset; a failed apply leaves the decision to the agent (자동 이어서 실행).
-  handle('makerApplyPartMoves', async (gameId, char, moves): Promise<MakerActionResult> => {
-    const target = { kind: 'make' as const, gameId, char }
-    if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
-      return { ok: false, problems: [{ field: 'parts', message: '에이전트가 이 에셋을 작업하는 중입니다. 끝난 뒤 적용하세요.' }] }
+  handle('makerFix', (gameId, char, step, edits, reason) => {
+    if (isRecord(edits) && 'transforms' in edits) return tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
+    if (step === '06-parts' && isRecord(edits) && 'moves' in edits && Array.isArray(edits.moves)
+      && edits.moves.some((move: unknown) => isRecord(move) && move.eraseHidden === true)) {
+      return partMoveRefusal('부위 화면의 가려진 부스러기 지우기를 사용하세요.')
     }
-    const saved = requestFix(store(gameId), char, '06-parts', { moves }, '', now())
-    if (!saved.ok) return saved
-    const repo = dirname(app.getAppPath())
-    const env = await toolEnv()
-    const applied = await applyPartMoves(join(makeDir(getGame(gameId).path), char), char, moves, (script, args) => new Promise((resolve) => {
-      execFile('python3', [join(repo, 'tools', 'make', script), ...args], { cwd: repo, env, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 },
-        (error, stdout, stderr) => resolve({ code: error === null ? 0 : typeof error.code === 'number' ? error.code : null, stdout: String(stdout), stderr: String(stderr) }))
-    }))
-    if (!applied.ok) await agents.continueAfterDecision(target)
-    return applied
+    return pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, requestFix(store(gameId), char, step, edits, reason, now()))
   })
+  handle('makerPartReview', (gameId, char) => {
+    if (!ASSET_NAME.test(char)) return null
+    const view = getMake(store(gameId), char, now())
+    const step = view?.job.steps.find((step) => step.id === '06-parts')
+    if (!view || !step) return null
+    try { return readPartReview(view.dir, char, step.attempt) } catch { return null }
+  })
+  async function editParts(gameId: string, char: string, basis: PartMoveBasis, moves?: PartMove[]): Promise<MakerActionResult> {
+    if (!ASSET_NAME.test(char) || !isRecord(basis) || !Number.isSafeInteger(basis.attempt) || typeof basis.fingerprint !== 'string') {
+      return partMoveRefusal('고칠 부위 시도를 다시 확인하세요.')
+    }
+    const busy = pixelBusy(gameId, char)
+    if (busy) return busy
+    const dir = join(makeDir(getGame(gameId).path), char)
+    const make = store(gameId)
+    const validate = (): string | null => {
+      if (makerAgentBusy(gameId, char)) return '에이전트가 이 에셋을 작업하는 중입니다. 끝난 뒤 적용하세요.'
+      const view = getMake(make, char, now())
+      const step = view?.job.steps.find((item) => item.id === '06-parts')
+      const directions = view?.job.steps.find((item) => item.id === '07-directions')
+      if (!view || view.stale || !step || step.attempt !== basis.attempt
+        || (step.state !== 'needs_review' && step.state !== 'failed') || !step.canFix
+        || (directions !== undefined && directions.state !== 'pending')) {
+        return '부위 시도가 바뀌었거나 지금 칸을 옮길 수 없습니다. 제작 화면을 다시 확인하세요.'
+      }
+      const current = readPartReview(dir, char, step.attempt)
+      if (current.basis.fingerprint !== basis.fingerprint) return '부위 그림이 바뀌었습니다. 다시 읽고 고르세요'
+      return moves === undefined && current.canPrepare ? null : current.problem ?? (moves === undefined ? '이미 준비한 시도입니다.' : null)
+    }
+    pixelSaves.set(dir, moves === undefined ? '부위 그림을 대조하는 중입니다. 잠시 뒤 다시 시도하세요.'
+      : '고친 칸을 다시 검사하고 있습니다. 잠시 뒤 다시 시도하세요.')
+    let saved = false
+    try {
+      const problem = validate()
+      if (problem !== null) return partMoveRefusal(problem)
+      const repo = dirname(app.getAppPath())
+      const env = await toolEnv()
+      const run: ToolRun = (script, args) => new Promise((resolve) => {
+        execFile('python3', [join(repo, 'tools', 'make', script), ...args], { cwd: repo, env, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 },
+          (error, stdout, stderr) => resolve({ code: error === null ? 0 : typeof error.code === 'number' ? error.code : null, stdout: String(stdout), stderr: String(stderr) }))
+      })
+      if (moves === undefined) {
+        const result = await preparePartReview(dir, run, validate)
+        saved = result.ok
+        return result
+      }
+      return await applyPartMoves(dir, char, basis.attempt, moves, run, () => {
+        const changed = validate()
+        if (changed !== null) return partMoveRefusal(changed)
+        const result = requestFix(make, char, '06-parts', { moves }, '', now())
+        saved = result.ok
+        return result
+      })
+    } catch {
+      return partMoveRefusal('부위 지도나 검사 결과를 읽지 못했습니다. 제작 화면을 다시 확인하세요.')
+    } finally {
+      pixelSaves.delete(dir)
+      if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  }
+  handle('makerPreparePartReview', (gameId, char, basis) => editParts(gameId, char, basis))
+  handle('makerApplyPartMoves', (gameId, char, moves, basis) => isFixEdits('06-parts', { moves })
+    ? editParts(gameId, char, basis, moves) : partMoveRefusal('옮길 칸과 부위 시도를 다시 확인하세요.'))
   handle('makerPick', (gameId, char, step, choice, fromRejected) => {
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }

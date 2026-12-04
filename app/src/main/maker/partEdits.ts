@@ -1,50 +1,148 @@
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import type { PartReviewSnapshot } from '../../shared/contracts/maker'
 import type { PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
+import { isRecord } from '../../shared/validators'
 
 /** One run of a repository tool (`tools/make/<script>`): its exit code (null when it could not run) and its output. */
 export type ToolRun = (script: string, args: string[]) => Promise<{ code: number | null; stdout: string; stderr: string }>
 
-/** The 06 pictures the agent's finish lists (06-parts.md step 7), relative to the asset folder. */
+/** The 06 pictures the 06-parts.md finish command lists, relative to the asset folder. */
 const OUTPUTS: readonly [string, string][] = [
   ['06-parts/recompose.png', '다시 합친 그림'], ['06-parts/review/joints-4x.png', '그림에 맞춘 관절'], ['06-parts/review/parts-sheet.png', '부위 하나씩'],
-  ['06-parts/review/order.png', '겹침 순서'], ['06-parts/review/misassigned-4x.png', '잘못 배정 의심'], ['06-parts/review/stand-4x.png', '기본 자세 변환 점검']
+  ['06-parts/review/order.png', '겹침 순서'], ['06-parts/review/misassigned-4x.png', '잘못 배정 의심'], ['06-parts/review/stand-4x.png', '기본 자세 변환 점검'],
+  ['06-parts/review/whole-4x.png', '부위 하나씩(온전한 모양)'], ['06-parts/review/flex-4x.png', '크게 꺾어 보기']
 ]
 
+const partsStep = '06-parts'
 const lastLine = (r: { stdout: string; stderr: string }): string => (r.stderr.trim() || r.stdout.trim()).split('\n').at(-1) ?? ''
+const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'))
+export const partMoveRefusal = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: 'parts', message }] })
 
-/**
- * 부위 고치기 (2026-11-18): handing cells to other parts needs no judgement, so after the move fix is saved the app applies
- * it with the agent's own tools, in the agent's order (06-parts.md): prepare (archives 06 and carries the moves into
- * edits.json), start, split.py --recut, then finish needs_review with the cut's checks. It takes seconds, not a run.
- * A failure leaves the saved decision for the agent.
- */
-export async function applyPartMoves(dir: string, char: string, moves: readonly PartMove[], run: ToolRun): Promise<MakerActionResult> {
-  const fail = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: 'parts', message }] })
-  const prepared = await run('status.py', ['prepare', dir])
-  if (prepared.code !== 0) return fail(`제작 기록을 정리하지 못했습니다: ${lastLine(prepared)}`)
-  let next: unknown = null
-  let stop: unknown = null
+/** The displayed part maps and their fingerprint come from the same reads. */
+export function readPartReview(dir: string, char: string, attempt: number): PartReviewSnapshot {
+  const hash = createHash('sha256')
+  const read = (file: string): Buffer => {
+    const bytes = readFileSync(join(dir, file))
+    hash.update(JSON.stringify([file, bytes.length])).update(bytes)
+    return bytes
+  }
+  const json = (file: string): unknown => JSON.parse(read(file).toString('utf8'))
+  const rig = json(`${partsStep}/rig.json`)
+  const parts = Object.fromEntries(readdirSync(join(dir, partsStep, 'parts')).filter((file) => file.endsWith('.json')).sort()
+    .map((file) => [file.slice(0, -5), json(`${partsStep}/parts/${file}`)]))
+  const checks = join(partsStep, 'checks.json')
+  const review = existsSync(join(dir, checks)) ? json(checks) : null
+  const crumbs = Array.isArray(review) ? review.find((check) => isRecord(check) && check.id === 'crumbs') : undefined
+  for (const file of ['spec.json', 'skeleton.json', '04-touch/base.png', '04-touch/base.aseprite', '04-touch/touch.json', '05-joints/fit.json', '06-parts/edits.json']) {
+    if (existsSync(join(dir, file))) read(file)
+  }
+  const aseprite = join(partsStep, `${char}.aseprite`)
+  const record = join(partsStep, 'aseprite-sha256.json')
+  const saved = existsSync(join(dir, aseprite)) ? createHash('sha256').update(read(aseprite)).digest('hex') : null
+  const receipt = existsSync(join(dir, record)) ? json(record) : undefined
+  const changed = receipt !== undefined && (!isRecord(receipt) || receipt.sha256 !== saved)
+  const hasClusters = isRecord(crumbs) && Array.isArray(crumbs.clusters)
+  const canPrepare = saved !== null && Array.isArray(review) && (receipt === undefined || !hasClusters)
+  if (canPrepare) {
+    for (const name of Object.keys(parts)) {
+      const layer = join(partsStep, 'layers', `${name}.png`)
+      if (existsSync(join(dir, layer))) read(layer)
+    }
+  }
+  const problem = saved === null ? '부위 Aseprite 파일을 읽을 수 없습니다.'
+    : canPrepare ? '칸을 고치려면 이 시도를 먼저 준비하세요.'
+      : changed ? 'Aseprite에서 고친 내용이 있어 칸 옮기기를 막았습니다'
+        : !hasClusters || receipt === undefined ? '부위 검사 기록을 읽을 수 없습니다.' : null
+  return { basis: { attempt, fingerprint: hash.digest('hex') }, rig, parts, checks: review, problem, canPrepare }
+}
+
+export async function preparePartReview(dir: string, run: ToolRun, validate: () => string | null): Promise<MakerActionResult> {
+  const scratch = mkdtempSync(join(dir, '.parts-'))
   try {
-    const out: unknown = JSON.parse(prepared.stdout)
-    if (typeof out === 'object' && out !== null) ({ next = null, stop = null } = out as { next?: unknown; stop?: unknown })
-  } catch {
-    return fail('제작 기록을 읽지 못했습니다.')
+    const staging = join(scratch, 'staged')
+    const result = await run('split.py', [dir, '--prepare-part-review', '--staging', staging])
+    if (result.code !== 0) return partMoveRefusal(lastLine(result) || '이 시도의 부위 그림을 준비하지 못했습니다.')
+    const problem = validate()
+    if (problem !== null) return partMoveRefusal(problem)
+    for (const file of ['checks.json', 'aseprite-sha256.json']) renameSync(join(staging, file), join(dir, partsStep, file))
+    return { ok: true }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
-  if (next !== '06-parts') return fail(typeof stop === 'string' && stop ? stop : '부위 단계를 다시 시작할 수 없습니다.')
-  const started = await run('status.py', ['start', dir, '06-parts'])
-  if (started.code !== 0) return fail(`부위 단계를 시작하지 못했습니다: ${lastLine(started)}`)
-  // 0 = every check holds, 1 = a picture check failed (recorded in checks.json and shown); anything else is a crash.
-  const cut = await run('split.py', [dir, '--recut'])
-  if (cut.code !== 0 && cut.code !== 1) {
-    await run('status.py', ['finish', dir, '06-parts', 'failed', '--message', `부위를 다시 자르지 못했습니다: ${lastLine(cut)}`])
-    return fail(`부위를 다시 자르지 못했습니다: ${lastLine(cut)}`)
+}
+
+/** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
+export async function applyPartMoves(dir: string, char: string, attempt: number, moves: readonly PartMove[], run: ToolRun,
+  saveFix: () => MakerActionResult): Promise<MakerActionResult> {
+  const fail = partMoveRefusal
+  const live = join(dir, partsStep)
+  const archive = `_attempt-${attempt}`
+  const previousFiles = ['rig.json', `${char}.aseprite`].map((file) => join(live, archive, file))
+  const hasArchive = () => previousFiles.every((file) => existsSync(file))
+  const alreadyArchived = hasArchive()
+  const applyFailed = (message: string): MakerActionResult => !alreadyArchived && hasArchive()
+    ? { ok: false, problems: [{ field: 'parts-retry', message: `이전 시도는 ${archive}에 보관했습니다. 부위 단계를 다시 진행해야 합니다. ${message}` }] }
+    : fail(message)
+  let preparing = false
+  const scratch = mkdtempSync(join(dir, '.parts-'))
+  try {
+    const input = join(scratch, 'moves.json')
+    const staging = join(scratch, 'staged')
+    writeFileSync(input, JSON.stringify(moves))
+    const cut = await run('split.py', [dir, '--move-cells', input, '--staging', staging])
+    const checksFile = join(staging, 'checks.json')
+    if ((cut.code !== 0 && cut.code !== 1) || !existsSync(checksFile)) {
+      return fail(`부위를 다시 자르지 못했습니다: ${lastLine(cut) || '검사 결과가 없습니다.'}`)
+    }
+    const checks = readJson(checksFile)
+    const check = (id: string) => (Array.isArray(checks) ? checks : []).filter(isRecord).find((item) => item.id === id)
+    const crumbs = check('crumbs')
+    for (const id of ['recompose', 'aseprite']) {
+      const finding = check(id)
+      if (finding?.ok !== true) {
+        return fail(typeof finding?.detail === 'string' ? finding.detail : '부위 검사 결과를 읽지 못했습니다.')
+      }
+    }
+    if (typeof crumbs?.ok !== 'boolean' || !existsSync(join(staging, `${char}.aseprite`))) {
+      return fail('부위 검사 결과를 읽지 못했습니다.')
+    }
+    const saved = saveFix()
+    if (!saved.ok) return saved
+
+    preparing = true
+    const prepared = await run('status.py', ['prepare', dir])
+    if (prepared.code !== 0) return applyFailed(lastLine(prepared) || '제작 기록을 정리하지 못했습니다.')
+    const next: unknown = JSON.parse(prepared.stdout)
+    if (!isRecord(next) || next.next !== partsStep) {
+      return applyFailed(isRecord(next) && typeof next.stop === 'string' && next.stop ? next.stop : '부위 단계를 다시 시작할 수 없습니다.')
+    }
+
+    const files = readdirSync(staging)
+    const occupied = new Set(readdirSync(live))
+    for (const name of files) {
+      if (!occupied.has(name)) continue
+      if (name === 'edits.json' && isDeepStrictEqual(readJson(join(staging, name)), readJson(join(live, name)))) continue
+      return applyFailed('부위 작업 폴더에 새 파일이 생겼습니다.')
+    }
+    for (const name of files) {
+      if (!occupied.has(name)) renameSync(join(staging, name), join(live, name))
+    }
+    const outputs = [...OUTPUTS, [`${partsStep}/${char}.aseprite`, 'Aseprite 파일'] as const].filter(([file]) => existsSync(join(dir, file)))
+    const moved = moves.map((m) => `${m.part} ${m.cells.length}칸${m.eraseHidden ? ' 가려진 부스러기 지움' : ''}`).join(', ')
+    const state = crumbs.ok ? 'needs_review' : 'failed'
+    const finished = await run('status.py', ['finish', dir, partsStep, state, ...outputs.flatMap(([file, label]) => ['--output', file, label]),
+      '--checks', join(live, 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved}`,
+      ...(state === 'failed' && typeof crumbs.detail === 'string' ? ['--message', crumbs.detail] : [])])
+    if (finished.code !== 0) return applyFailed(lastLine(finished) || '부위 결과를 기록하지 못했습니다.')
+    return { ok: true }
+  } catch (error) {
+    if (!preparing) throw error
+    return applyFailed('부위 결과를 적용하지 못했습니다.')
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
   }
-  const outputs = [...OUTPUTS, [`06-parts/${char}.aseprite`, 'Aseprite 파일'] as const].filter(([file]) => existsSync(join(dir, file)))
-  const moved = moves.map((m) => `${m.part} ${m.cells.length}칸`).join(', ')
-  const finished = await run('status.py', ['finish', dir, '06-parts', 'needs_review', ...outputs.flatMap(([file, label]) => ['--output', file, label]),
-    '--checks', join(dir, '06-parts', 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved}`])
-  if (finished.code !== 0) return fail(`결과를 기록하지 못했습니다: ${lastLine(finished)}`)
-  return { ok: true }
 }

@@ -32,7 +32,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PartMoveBasis, PartReviewSnapshot, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -227,8 +227,10 @@ export interface MakerApi extends RoomDoodleApi {
   makerInspectTileset(gameId: string, char: string, tile?: number): Promise<TilesetInspection>
   makerApplyTileTransform(gameId: string, char: string, attempt: number, edits: TilesetFix): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
-  /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */
-  makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>
+  makerPartReview(gameId: string, char: string): Promise<PartReviewSnapshot | null>
+  makerPreparePartReview(gameId: string, char: string, basis: PartMoveBasis): Promise<MakerActionResult>
+  /** 부위 고치기: checks the scratch cut before recording the fix. */
+  makerApplyPartMoves(gameId: string, char: string, moves: PartMove[], basis: PartMoveBasis): Promise<MakerActionResult>
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
   makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>

@@ -1262,16 +1262,17 @@
   min-width: 0;
 }
 
-/* All views of a failed split share the picture row and the space below it for the layer controls. */
-.review-result .mk-picture > .mk-failed-parts {
+/* All views of an editable or failed split share the picture row and the space below it for the layer controls. */
+.review-result .mk-picture > .mk-parts-fixed {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) min(25%, 160px);
   gap: 8px;
 }
 
-.mk-failed-parts > .mk-layer-view { display: contents; }
-.mk-failed-parts .mk-figure > figcaption {
+.mk-parts-fixed > .mk-layer-view,
+.mk-layer-view[data-layers='false'] { display: contents; }
+.mk-parts-fixed .mk-figure > figcaption {
   order: 1;
   flex: none;
   block-size: 2lh;
@@ -1331,18 +1332,23 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
+
+.mk-edit-bar[data-inactive='true'] { visibility: hidden; }
 
 .mk-edit-bar .mk-canvas-tools {
   align-items: center;
+  flex-wrap: nowrap;
+  min-block-size: 36px;
+  overflow: auto;
 }
 
-.mk-edit-target {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: auto;
-  font-weight: 600;
+.mk-edit-bar .mk-canvas-tools .btn { flex: none; }
+
+.mk-edit-bar .mk-view-purpose {
+  block-size: 3.1em;
+  overflow: auto;
 }
 
 .mk-view-tabs {
@@ -1786,6 +1792,40 @@
   image-rendering: pixelated;
 }
 
+.mk-part-picture[data-editable='true'] > figcaption {
+  block-size: 3.1em;
+  overflow: auto;
+}
+
+.mk-part-lasso-tools {
+  position: absolute;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  block-size: 32px;
+  max-inline-size: calc(100% - 8px);
+  padding-inline: 6px;
+  overflow: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  border: 1px solid var(--iron);
+  border-radius: 8px;
+  background: var(--charcoal);
+  cursor: default;
+}
+
+.mk-part-lasso-tools select,
+.mk-part-lasso-tools .btn {
+  flex: none;
+  min-height: 0;
+  height: 24px;
+  padding-block: 0;
+  font-size: inherit;
+}
+
 .mk-part-name {
   display: inline-flex;
   align-items: baseline;
@@ -1817,6 +1857,8 @@
   pointer-events: none;
 }
 
+.mk-part-tip.mk-part-lasso-tip { background: #000; }
+
 .mk-part-controls,
 .mk-part-controls section,
 .mk-quality-list li {
@@ -1833,6 +1875,18 @@
 .mk-part-controls p {
   margin: 0;
   line-height: 1.6;
+}
+
+.mk-crumb-note {
+  block-size: 3.2em;
+  overflow: auto;
+}
+
+.mk-part-move-note {
+  block-size: 3.2em;
+  margin: 0;
+  line-height: 1.6;
+  overflow: auto;
 }
 
 .mk-part-legend {
@@ -1873,7 +1927,7 @@
 }
 
 .mk-layer-controls { display: contents; }
-.mk-failed-parts .mk-layer-controls {
+.mk-parts-fixed .mk-layer-controls {
   display: flex;
   flex-direction: column;
   gap: 8px;

@@ -147,6 +147,8 @@ export const IPC = {
   makerInspectTileset: 'wb:maker-inspect-tileset',
   makerApplyTileTransform: 'wb:maker-apply-tile-transform',
   makerFix: 'wb:maker-fix',
+  makerPartReview: 'wb:maker-part-review',
+  makerPreparePartReview: 'wb:maker-prepare-part-review',
   makerApplyPartMoves: 'wb:maker-apply-part-moves',
   makerPick: 'wb:maker-pick',
   makerTouchWallOutline: 'wb:maker-touch-wall-outline',
