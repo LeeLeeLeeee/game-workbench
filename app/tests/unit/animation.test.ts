@@ -1089,6 +1089,15 @@ describe('revision baseline for the review stage', () => {
     expect(sources).toEqual(['baseline reused'])
   })
 
+  it('refuses when only this request\'s copy changed, though the earlier draft still matches', async () => {
+    const { old, dir, read } = reviewed('earlier draft kept')
+    exportSheet.mockResolvedValue({ bytes: Buffer.from(''), width: 8, height: 4 })
+    writeFileSync(join(dir, '.baseline', 'draft.aseprite'), 'changed later')
+    expect(readFileSync(join(old.dir, 'draft.aseprite'), 'utf8')).toBe('earlier draft kept')
+    await expect(read()).rejects.toThrow('보존 사본이 없거나 기록과 다릅니다')
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['another asset', 'no such file'], ['sheet changed', '검토 그림이 바뀌었습니다'], ['not partial', '부분 수정 요청이 아닙니다'],
     ['no redrawn cut', '새로 그린 컷 기록이 없습니다'], ['baseline changed', '보존 사본이 없거나 기록과 다릅니다']

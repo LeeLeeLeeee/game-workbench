@@ -1286,8 +1286,9 @@ export async function getAnimationRevisionBaseline(game: string, asset: string, 
   const checked = reviewedSource(game, dir, spec, true)
   if (checked.sha256 !== sheetSha256) throw new Error('검토 그림이 바뀌었습니다. 다시 열어 주세요.')
   if (!reviewFacts(checked.result, spec.targetFrames).revision?.redrawn.length) throw new Error('새로 그린 컷 기록이 없습니다.')
+  // Only this request's own copy: the earlier request's draft that preservedDraft falls back to may have changed since.
   const saved = preservedDraft(game, dir)
-  if (!saved) throw new Error('수정 전 보존 사본이 없거나 기록과 다릅니다.')
+  if (!saved || saved.from !== join(dir, '.baseline')) throw new Error('수정 전 보존 사본이 없거나 기록과 다릅니다.')
   const key = JSON.stringify([saved.sha, spec.frameWidth, spec.frameHeight, spec.frameCount])
   const cached = revisionBaselines.get(key)
   if (cached) return cached

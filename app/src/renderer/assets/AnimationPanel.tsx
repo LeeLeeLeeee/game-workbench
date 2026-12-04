@@ -1110,22 +1110,33 @@ function useRevisionBefore(gameId: string, job: AnimationView, wanted: boolean):
   useEffect(() => {
     if (!wanted || !sheetSha || asked.current === key) return
     asked.current = key
-    // A reply for a request or checked sheet the screen has left is dropped.
+    setRead({ key, sheet: null, failed: false })
+    // A reply for a request or checked sheet the screen has left is dropped. After a failure the next comparison asks again.
     const show = (value: RevisionBefore) => { if (latest.current === key) setRead({ key, ...value }) }
     void window.wb.animationRevisionBaseline(gameId, job.spec.asset, job.spec.id, sheetSha)
-      .then((sheet) => show({ sheet, failed: false }), () => show({ sheet: null, failed: true }))
+      .then((sheet) => show({ sheet, failed: false }), () => {
+        if (asked.current === key) asked.current = ''
+        show({ sheet: null, failed: true })
+      })
   }, [wanted, key, gameId, job.spec.asset, job.spec.id, sheetSha])
   return read?.key === key ? read : { sheet: null, failed: false }
 }
 
-/** 수정 전 in 기준 그림's place: the preserved draft's same cut, or one line while it is read or could not be. */
+/** 수정 전 in 기준 그림's place: the preserved draft's same cut, blank at the same size while it is read or could not be. */
 function BeforePicture({ before, sheet, frame, scale }: { before: RevisionBefore; sheet: SpriteSheet; frame: number; scale: number }) {
   const bitmap = useSheetBitmap(before.sheet?.image ?? null)
-  const caption = before.failed ? `수정 전 · ${frame + 1}번 · 그림을 읽지 못했습니다` : before.sheet ? `수정 전 · ${frame + 1}번` : `수정 전 · ${frame + 1}번 · 읽는 중`
+  const caption = `수정 전 · ${frame + 1}번`
   return <div className="animation-reference animation-compare">
     <FrameCanvas bitmap={before.sheet ? bitmap : null} sheet={before.sheet ?? sheet} frame={frame} scale={scale} label={`수정 전 ${frame + 1}번`} />
     <span className="caption" title={caption}>{caption}</span>
   </div>
+}
+
+/** Reading or failing, in one line across the stage's top: a caption as narrow as a 1× picture would hide it. */
+function BeforeStatus({ before, frame }: { before: RevisionBefore; frame: number }) {
+  if (before.sheet) return null
+  const text = before.failed ? `수정 전 ${frame + 1}번 그림을 읽지 못했습니다 · 재생과 검토는 그대로 됩니다` : `수정 전 ${frame + 1}번 그림을 읽는 중`
+  return <p className="animation-compare-status" role="status" title={text}>{text}</p>
 }
 
 /**
@@ -1155,6 +1166,7 @@ function ClipStage({ gameId, clip, showPose, showPath, before }: { gameId: strin
     : fitScale({ ...sheet, frameWidth: sheet.frameWidth + 2 * pad, frameHeight: sheet.frameHeight + 2 * pad }, 200)
   const after = `수정 뒤 · ${frame + 1}번`
   return <div ref={setStage} className="animation-stage">
+      {before && <BeforeStatus before={before} frame={frame} />}
       {before ? <BeforePicture before={before} sheet={sheet} frame={frame} scale={scale} />
         : <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>}
       <div className={before ? 'animation-output animation-compare' : 'animation-output'}>

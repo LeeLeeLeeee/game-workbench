@@ -84,3 +84,6 @@
 .animation-pose-note { white-space: pre-wrap; }
 /* A stage caption never widens its column, so 수정 전/뒤 captions and the read line leave the pictures where they were (W24-2). */
 .animation-reference > .caption, .animation-output > .caption { width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+/* The 수정 전 reading or failure line sits over the stage's top padding, so it never moves the pictures (W24-2 review). */
+.animation-stage { position: relative; }
+.animation-compare-status { position: absolute; top: 4px; left: 12px; right: 12px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 12px; line-height: 16px; color: var(--fog); }

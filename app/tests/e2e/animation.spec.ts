@@ -938,6 +938,40 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   const reviewStage = workspace.locator('.animation-stage')
   const onionBox = page.getByRole('checkbox', { name: '이전 프레임 겹쳐 보기', exact: true })
   const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!
+  // Narrow, the 수정 전 reading and refusal still read in one line and move nothing; the next comparison asks again.
+  const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 700))
+  const refuseOnce = await app.evaluateHandle(({ ipcMain }, channel) => {
+    type Handler = (...args: unknown[]) => unknown
+    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
+    const ready = new Promise<void>((resolve) => ipcMain.once('test:refuse-revision', () => resolve()))
+    let held = true
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => {
+      if (!held) return original(...args)
+      held = false
+      await ready
+      throw new Error('refused for the test')
+    })
+    return () => ipcMain.emit('test:refuse-revision')
+  }, 'wb:animation-revision-baseline')
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  const narrow = { left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
+    right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })), strip: await box(strip) }
+  const status = reviewStage.getByRole('status')
+  const unclipped = () => status.evaluate((line) => line.scrollWidth <= line.clientWidth)
+  await third.click()
+  await expect(status).toHaveText('수정 전 3번 그림을 읽는 중')
+  expect(await unclipped()).toBe(true)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 전 3번', exact: true }))).toEqual(narrow.left)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true }))).toEqual(narrow.right)
+  await refuseOnce.evaluate((refuse) => refuse())
+  await expect(status).toHaveText('수정 전 3번 그림을 읽지 못했습니다 · 재생과 검토는 그대로 됩니다')
+  expect(await unclipped()).toBe(true)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 전 3번', exact: true }))).toEqual(narrow.left)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true }))).toEqual(narrow.right)
+  expect(await box(strip)).toEqual(narrow.strip)
+  await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), size)
   await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
   await onionBox.check()
   await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toBeVisible()
@@ -950,6 +984,7 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(reviewStage.getByText('수정 뒤 · 3번', { exact: true })).toBeVisible()
   await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toHaveCount(0)
   await expect.poll(() => cutHash(beforeCut)).toBe(sheetCut(join(old, 'sheet.png'), 3))
+  await expect(reviewStage.getByRole('status')).toHaveCount(0)
   expect(await cutHash(afterCut)).toBe(sheetCut(join(revision, 'sheet.png'), 3))
   expect(sheetCut(join(old, 'sheet.png'), 3)).not.toBe(sheetCut(join(revision, 'sheet.png'), 3))
   await expect(onionBox).toBeDisabled()
