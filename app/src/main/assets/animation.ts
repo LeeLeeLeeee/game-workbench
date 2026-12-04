@@ -628,6 +628,17 @@ function sealedDraft(dir: string, sha256: string): string | null {
   } catch { return null }
 }
 
+/** The cut 「되돌리기 취소」 puts back: the last check restored it (clip.py restore-cut), whose files from before are kept. */
+function undoableRestore(dir: string, result: Record<string, unknown>, s: AnimationSpec): number | undefined {
+  const restored = result.restoredCut
+  if (!isRecord(restored) || typeof restored.frame !== 'number' || !s.targetFrames?.includes(restored.frame) ||
+      !digest(restored.fromAsepriteSha256)) return undefined
+  try {
+    resolveInside(dir, '.restore-cut', { mustExist: true })
+    return restored.frame
+  } catch { return undefined }
+}
+
 /** Restores the reviewed draft while retaining the user's current edit. The sealed sheet and result already match. */
 export function revertAnimation(game: string, asset: string, id: string): ActionResult {
   try {
@@ -734,6 +745,7 @@ function output(game: string, dir: string, s: AnimationSpec) {
   }
   if (unique.size < 2) throw new Error('모든 프레임이 같습니다. 실제 동작을 만들어 주세요.')
   return { edited, revertable: edited && sealedDraft(dir, asepriteSha256) !== null,
+    restoredCut: edited ? undefined : undoableRestore(dir, result, s),
     sheet: { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
     frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: s.frameCount },
   hand: s.hand ? reviewedHand(dir, result.handSha256, s.frameCount, s.frameWidth, s.frameHeight) : undefined,
@@ -798,7 +810,7 @@ function interruptedRunMessage(run: AgentRunView | null): string | null {
   return `${runReason(run)} · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.`
 }
 
-type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable'> & { facts: Facts; hand?: MotionHand; messageHasNextAction?: true }
+type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable' | 'restoredCut'> & { facts: Facts; hand?: MotionHand; messageHasNextAction?: true }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {

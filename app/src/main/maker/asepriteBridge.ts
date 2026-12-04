@@ -28,7 +28,8 @@ type PatchFramesRequest = {
   count: number
   frames: { frame: number; duration?: number; pixels: boolean; expected: boolean }[]
 }
-type AsepriteRequest = PatchFramesRequest | BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
+type RestoreFramesRequest = { operation: 'restore-frames'; canvas: [number, number]; count: number; frame: number }
+type AsepriteRequest = PatchFramesRequest | RestoreFramesRequest | BuildRequest | AnimationRequest | RigBuildRequest | { operation: 'export' } | { operation: 'animation-export' }
 type Request = AsepriteRequest | ReviewRequest
 type Result = { ok: boolean; error?: string; stdout?: string; stderr?: string; code?: string | number | null }
 type Runner = (args: string[]) => Promise<void>
@@ -46,9 +47,14 @@ function parse(value: unknown, session: string): Request {
   if (value.operation === 'export') return { operation: 'export' }
   if (value.operation === 'animation-export') return { operation: 'animation-export' }
   if (value.operation === 'review') return parseReviewRequest(value)
-  if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build' && value.operation !== 'patch-frames') throw new Error('지원하지 않는 Aseprite 작업')
+  if (value.operation !== 'build' && value.operation !== 'animation' && value.operation !== 'rig-build' && value.operation !== 'patch-frames' && value.operation !== 'restore-frames') throw new Error('지원하지 않는 Aseprite 작업')
   const { canvas, palette, layers } = value
   if (!Array.isArray(canvas) || canvas.length !== 2 || !canvas.every((n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 4096)) throw new Error('잘못된 캔버스')
+  if (value.operation === 'restore-frames') {
+    const { count, frame } = value
+    if (!integerInRange(count, 2, 16) || !integerInRange(frame, 1, count)) throw new Error('잘못된 되돌릴 프레임')
+    return { operation: 'restore-frames', canvas: canvas as [number, number], count, frame }
+  }
   if (value.operation === 'patch-frames') {
     const { count, frames } = value
     if (!integerInRange(count, 2, 16) || !Array.isArray(frames) || !frames.length || frames.length > count) throw new Error('잘못된 프레임 수')
@@ -216,6 +222,14 @@ async function runAsepriteJob(job: string, request: AsepriteRequest, script: str
     writeFileSync(join(job, 'in.json'), JSON.stringify({ source, file, conflict, canvas: request.canvas, count: request.count, frames }), { flag: 'wx' })
     await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'patch_frames.lua')])
     input(job, existsSync(conflict) ? 'conflict.json' : 'output.aseprite')
+  } else if (request.operation === 'restore-frames') {
+    const source = input(job, 'source.aseprite')
+    const baseline = input(job, 'baseline.aseprite')
+    const file = join(job, 'output.aseprite')
+    const mismatch = join(job, 'mismatch.json')
+    writeFileSync(join(job, 'in.json'), JSON.stringify({ source, baseline, file, mismatch, canvas: request.canvas, count: request.count, frame: request.frame }), { flag: 'wx' })
+    await run(['-b', '--script-param', `in=${join(job, 'in.json')}`, '--script', join(dirname(script), 'restore_frames.lua')])
+    input(job, existsSync(mismatch) ? 'mismatch.json' : 'output.aseprite')
   } else if (request.operation === 'rig-build') {
     const png = (name: string): string => {
       const file = input(job, name)

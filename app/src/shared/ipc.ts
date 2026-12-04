@@ -230,6 +230,7 @@ export const IPC = {
   makerAttach: 'wb:maker-attach',
   makerReflectAseprite: 'wb:maker-reflect-aseprite',
   animationRevert: 'wb:animation-revert',
+  animationRestoreCut: 'wb:animation-restore-cut',
   agentRunEnqueue: 'wb:agent-run-enqueue'
 } as const satisfies Record<InvokeMethod, string>
 

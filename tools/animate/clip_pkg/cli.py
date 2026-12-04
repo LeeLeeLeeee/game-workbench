@@ -16,14 +16,19 @@ from .hold import hold
 from .hand import hand_command
 from .request import UnreviewedSave, elapsed, load, start, status
 from .review import look, recheck, review
+from .restore import restore_cut, undo_restore
 from .scope import patch_import
 from .rig_ops import pose, rig_build, rig_outline, rig_plan, rig_where
+
+
+# The app's own checks of a job in review: a failure leaves the job in review, as it was.
+CHECKS = ("recheck", "restore-cut")
 
 
 def main(description):
     parser = argparse.ArgumentParser(description=description)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "hand", "review", "recheck", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
+    for command in ("start", "heartbeat", "fail", "import", "patch-frames", "hold", "hand", "review", "recheck", "restore-cut", "guide", "pose", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look"):
         p = sub.add_parser(command)
         p.add_argument("folder", type=Path)
         if command in ("rigplan", "rigbuild"):
@@ -46,6 +51,9 @@ def main(description):
             p.add_argument("y", type=int)
         if command == "fail":
             p.add_argument("reason")
+        if command == "restore-cut":
+            p.add_argument("frame", type=int, nargs="?", help="수정 전 그림으로 되돌릴 컷(1부터, 이 요청에서 새로 그린 컷)")
+            p.add_argument("--undo", action="store_true", help="마지막 컷 되돌리기를 취소하고 그 전 검사 결과로")
         if command == "review":
             p.add_argument("--notes", type=Path, required=True)
             p.add_argument("--verdict", choices=("ready", "draft"), required=True)
@@ -124,6 +132,10 @@ def main(description):
             extra = look(folder, spec, args.stage, args.poses, args.by)
         elif args.command == "recheck":
             extra = recheck(folder, spec)
+        elif args.command == "restore-cut":
+            if (args.frame is None) == (not args.undo):
+                raise ValueError("restore-cut에는 컷 번호나 --undo 중 하나만 주세요.")
+            extra = undo_restore(folder, spec) if args.undo else restore_cut(folder, spec, args.frame)
         else:
             extra = review(folder, spec, args.notes, args.verdict, args.open)
         print(json.dumps({"ok": True, "command": args.command, **extra}, ensure_ascii=False))
@@ -133,20 +145,20 @@ def main(description):
             changed = ", ".join(str(frame) for frame in error.details["affectedFrames"])
             message = f"수정 범위 밖의 {changed}번 컷도 바뀌었습니다. 그 컷을 원래대로 되돌리고 다시 검사하세요."
             status(folder, "review", message, cause="recheck-scope", **error.details)
-        else:
+        elif args.command not in CHECKS:
             error.record(folder)
         print(json.dumps({"ok": False, "error": message, "cause": "scope", **error.details}, ensure_ascii=False))
         raise SystemExit(1)
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         # A guide, a pose, a hold plan or a replacement frame that fails leaves the job as it was: the agent tries again.
         message = str(error)
-        if args.command == "recheck" and isinstance(error, (OSError, subprocess.TimeoutExpired)):
+        if args.command in CHECKS and isinstance(error, (OSError, subprocess.TimeoutExpired)):
             print(message, file=sys.stderr)
             message = ("Aseprite 그림을 읽지 못했습니다. 저장을 마치고 다시 검사하세요."
                        if isinstance(error, aseprite_io.AsepriteError) else "검사 결과를 저장하지 못했습니다. 다시 시도하세요.")
-        if folder and args.command != "recheck" and isinstance(error, aseprite_io.AsepriteError):
+        if folder and args.command not in CHECKS and isinstance(error, aseprite_io.AsepriteError):
             status(folder, "failed", message, cause="tool")
-        elif folder and not isinstance(error, UnreviewedSave) and args.command not in ("guide", "pose", "hold", "hand", "patch-frames", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look", "recheck") and not getattr(args, "only", None):
+        elif folder and not isinstance(error, UnreviewedSave) and args.command not in ("guide", "pose", "hold", "hand", "patch-frames", "gait", "rigplan", "rigbuild", "rigwhere", "rigoutline", "look", *CHECKS) and not getattr(args, "only", None):
             status(folder, "failed", message)
         print(json.dumps({"ok": False, "error": message}, ensure_ascii=False))
         raise SystemExit(1)

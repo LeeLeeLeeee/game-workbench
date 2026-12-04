@@ -2,6 +2,7 @@
 import aseprite_io
 import human_check
 import json
+import shutil
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,6 +33,9 @@ from .user_poses import attachment, check_built_poses, compare_fixed_frame, over
 # The same model is asked twice, apart (2026-11-22): small remarks change from one answer to the next, so only what both
 # answers point at (same kind, same body region, frames at most one apart) goes up as a problem; the rest is a note.
 LOOK_PARTS = ["머리", "몸통", "가까운 쪽 팔", "먼 쪽 팔", "가까운 쪽 다리", "먼 쪽 다리", "꼬리", "무기·장비", "몸 전체"]
+
+
+RESTORE_SNAPSHOT = ".restore-cut"   # clip.py restore-cut: the checked files before the last restored cut, for its undo
 
 
 LOOK_ACCEPTED = "look-accepted.json"   # [{part, kind, frames, reason}] in the work folder: remarks passed over, and why
@@ -377,10 +381,11 @@ def review(folder, spec, notes, verdict, open_items):
     return _review_export(folder, spec, text, verdict, open_items)
 
 
-def recheck(folder, spec):
+def reviewed_result(folder, spec, refused):
+    """The last check's result.json, when the job is in review and that check still matches its sheet and request."""
     state = json.loads((folder / "status.json").read_bytes())
     if not isinstance(state, dict) or state.get("state") != "review":
-        raise ValueError("검토 중인 동작에서만 고친 그림을 다시 검사할 수 있습니다.")
+        raise ValueError(refused)
     result_file, sheet_file, draft = (folder / name for name in ("result.json", "sheet.png", "draft.aseprite"))
     if any(file.is_symlink() for file in (result_file, sheet_file, draft)):
         raise ValueError("지난 검사 결과와 작업 그림을 확인할 수 없습니다.")
@@ -393,7 +398,12 @@ def recheck(folder, spec):
             or not all(type(ms) is int and 20 <= ms <= 60000 for ms in previous["durations"])
             or not isinstance(previous.get("asepriteSha256"), str) or len(previous["asepriteSha256"]) != 64):
         raise ValueError("지난 검사 결과를 확인할 수 없습니다.")
-    if digest(draft) == previous["asepriteSha256"]:
+    return previous
+
+
+def recheck(folder, spec):
+    previous = reviewed_result(folder, spec, "검토 중인 동작에서만 고친 그림을 다시 검사할 수 있습니다.")
+    if digest(folder / "draft.aseprite") == previous["asepriteSha256"]:
         raise ValueError("Aseprite에서 새로 저장한 그림이 없습니다.")
     previous_open = previous.get("open")
     open_items = [item for item in previous_open if isinstance(item, str)] if isinstance(previous_open, list) else []
@@ -403,8 +413,8 @@ def recheck(folder, spec):
     return _review_export(folder, spec, previous["review"], "draft", open_items, previous=previous)
 
 
-def _seal_draft(draft, expected, changed):
-    sealed = draft.parent / ".sealed"
+def _seal_draft(draft, expected, changed, sealed=None):
+    sealed = sealed or draft.parent / ".sealed"
     snapshot = sealed / f"{expected}.aseprite"
     if sealed.is_symlink() or snapshot.is_symlink():
         raise ValueError("검사한 그림을 보관할 폴더나 파일이 연결되어 있습니다.")
@@ -421,12 +431,15 @@ def _seal_draft(draft, expected, changed):
         copy.replace(snapshot)
 
 
-def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
+def _review_export(folder, spec, text, verdict, open_items, *, previous=None, extra=None, source=None, hand_source=None,
+                   install=None):
+    """`source` and `hand_source` check files staged outside their place; `install` puts them in place just before the
+    sheet and result, so the screen never reads a draft that its result does not describe (clip.py restore-cut)."""
     verify_attachment_approval(folder, spec)
     if previous is None:
         _check_human_list(folder, spec["frameCount"])
     masks = read_markup_masks(folder, spec)
-    draft = folder / "draft.aseprite"
+    draft = source or folder / "draft.aseprite"
     before = digest(draft)
     changed = ("검사하는 동안 Aseprite 그림이 바뀌었습니다. 저장을 마치고 다시 검사하세요." if previous is not None
                else "내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
@@ -497,15 +510,18 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
             found.insert(0, f"다른 모델: 요청과 다른 동작으로 보임 — {seen['readsAs']}")
         if found or not seen["natural"]:
             verdict, open_items = "draft", [*found, *open_items]
-    hand_record, hand_problem = reviewed_hand(folder, spec)
+    hand_record, hand_problem = reviewed_hand(folder, spec, hand_source)
     if hand_problem and (previous is None or hand_problem not in open_items):
         verdict, open_items = "draft", [*open_items, hand_problem]
-    measured = metrics(folder, spec)
+    # The app's own checks are not agent work: they keep the run's minutes and edits as the agent's review left them.
+    measured = (previous["metrics"] if previous is not None and isinstance(previous.get("metrics"), dict)
+                else metrics(folder, spec))
     result = {"version": 1, "requestSha256": digest(folder / "request.json"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
         **hand_record, **pose_review, **({"revision": revision} if revision is not None else {}),
-        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None}
+        "look": {k: seen[k] for k in ("by", "model", "readsAs", "matchesRequest", "natural", "problems")} if seen else None,
+        **(extra or {})}
     message = ("앱에서 재생 검토 후 등록하세요." if verdict == "ready"
                else f"초안입니다: 남은 문제 {len(open_items)}개. 앱에서 보고 다시 요청하거나 등록하세요.")
     if previous is None:
@@ -527,7 +543,9 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
             if (result["requestSha256"] != previous["requestSha256"] or digest(old_sheet) != previous["pngSha256"]
                     or json.loads(old_result.read_bytes()) != previous):
                 raise ValueError("지난 검사 결과가 바뀌었습니다. 다시 열고 검사하세요.")
-            _seal_draft(draft, before, changed)
+            _seal_draft(draft, before, changed, folder / ".sealed")
+            if install is not None:
+                install()
             (stage / "sheet.png").replace(old_sheet)
             try:
                 staged_result.replace(old_result)
@@ -537,4 +555,7 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None):
                     (stage / "old-result.json").replace(old_result)
                 (stage / "old-sheet.png").replace(old_sheet)
                 raise
+    if not (extra and "restoredCut" in extra):
+        # Any other check replaces the restored result, so its undo is gone.
+        shutil.rmtree(folder / RESTORE_SNAPSHOT, ignore_errors=True)
     return {"verdict": verdict, "warnings": warnings, "metrics": measured}

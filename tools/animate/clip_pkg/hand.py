@@ -109,10 +109,11 @@ def hand_update(folder, spec, source, updates):
     return {"version": 1, "source": source, "frames": frames}
 
 
-def reviewed_hand(folder, spec):
+def reviewed_hand(folder, spec, file=None):
     if spec.get("hand") is not True:
         return {}, None
-    hand, sha = load_hand(folder, spec)
+    hand, sha = (read_hand(file, spec["frameCount"], spec["frameWidth"], spec["frameHeight"]) if file is not None
+                 else load_hand(folder, spec))
     if hand is None:
         return {}, "손 정보(hand.json)가 없거나 프레임 수·좌표·자세가 맞지 않습니다."
     if (selected := target_frames(spec)) is not None:

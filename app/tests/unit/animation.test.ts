@@ -1120,6 +1120,31 @@ describe('revision baseline for the review stage', () => {
     await expect(attempt).rejects.toThrow(message)
     expect(exportSheet).not.toHaveBeenCalled()
   })
+
+  it('offers the undo of a restored cut only while its kept files stay and the draft is the checked one', () => {
+    const { dir } = reviewed('restored cut', { redrawn: [], retimed: [] })
+    const sealed = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+    const restore = (restoredCut: unknown) => writeFileSync(join(dir, 'result.json'), JSON.stringify({ ...sealed, restoredCut }))
+    const view = () => jobs().find(job => join(game, job.dir) === dir)!
+    restore({ frame: 1, fromAsepriteSha256: 'a'.repeat(64) })
+    expect(view()).toMatchObject({ state: 'review' })
+    expect(view().restoredCut).toBeUndefined()
+    mkdirSync(join(dir, '.restore-cut'))
+    expect(view().restoredCut).toBe(1)
+    for (const outside of [{ frame: 2, fromAsepriteSha256: 'a'.repeat(64) }, { frame: 1 }]) {
+      restore(outside)
+      expect(view().restoredCut).toBeUndefined()
+    }
+    restore({ frame: 1, fromAsepriteSha256: 'a'.repeat(64) })
+    writeFileSync(join(dir, 'draft.aseprite'), 'saved after the restore')
+    expect(view()).toMatchObject({ state: 'edited' })
+    expect(view().restoredCut).toBeUndefined()
+    rmSync(join(dir, '.restore-cut'), { recursive: true })
+    symlinkSync(join(dir, '.baseline'), join(dir, '.restore-cut'))
+    writeFileSync(join(dir, 'draft.aseprite'), 'first cut redrawn')
+    expect(view()).toMatchObject({ state: 'review' })
+    expect(view().restoredCut).toBeUndefined()
+  })
 })
 
 describe('animation request run state', () => {

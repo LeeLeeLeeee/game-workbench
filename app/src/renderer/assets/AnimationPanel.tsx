@@ -446,9 +446,9 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState<string | AutoRun>()
-  const [rechecking, setRechecking] = useState(false)
+  const [checking, setChecking] = useState('')
+  const [checkedNote, setCheckedNote] = useState<{ key: string; text: string }>()
   const [recheckError, setRecheckError] = useState('')
-  const [revertedKey, setRevertedKey] = useState<string>()
   const edited = job.state === 'edited'
   const hasReview = edited || job.state === 'review'
   const [manualReason, setManualReason] = useState('')
@@ -526,7 +526,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   useEffect(() => {
     setConfirmed(false)
     setRecheckError('')
-    if (edited) setRevertedKey(undefined)
+    if (edited) setCheckedNote(undefined)
   }, [job.spec.id, edited])
   const perform = async (action: () => Promise<void>): Promise<void> => {
     if (busy) return
@@ -537,20 +537,38 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   }
   const recheck = async (): Promise<void> => {
     if (busy) return
-    setBusy(true); setRechecking(true); setError(''); setRecheckError('')
+    setBusy(true); setChecking('고친 그림을 검사하고 있습니다…'); setError(''); setRecheckError('')
     try {
       const result = await window.wb.animationRecheck(gameId, asset, job.spec.id)
       if (!result.ok) setRecheckError(result.message)
     } catch (e) { setRecheckError(errorText(e)) }
     finally {
       onChanged()
-      setRechecking(false); setBusy(false)
+      setChecking(''); setBusy(false)
+    }
+  }
+  /** 25-2: put one redrawn cut back to the preserved draft (checked at once), or undo that with the files from before. */
+  const changeCut = async (change: CutChange): Promise<void> => {
+    if (busy) return
+    const undo = 'undo' in change
+    const frame = undo ? job.restoredCut : change.frame
+    setBusy(true); setError(''); setRecheckError(''); setCheckedNote(undefined)
+    setChecking(undo ? `${frame}번 되돌리기를 취소하고 있습니다…` : `${frame}번을 수정 전 그림으로 되돌리고 검사하고 있습니다…`)
+    try {
+      const result = await window.wb.animationRestoreCut(gameId, asset, job.spec.id, change)
+      if (!result.ok) setRecheckError(result.message)
+      else setCheckedNote({ key: checkKey, text: `${undo ? `${frame}번 되돌리기를 취소했습니다.` : `${frame}번을 수정 전 그림으로 되돌렸습니다.`} Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.` })
+    } catch (e) { setRecheckError(errorText(e)) }
+    finally {
+      onChanged()
+      setChecking(''); setBusy(false)
     }
   }
   const revert = (): void => void perform(async () => {
     const result = await window.wb.animationRevert(gameId, asset, job.spec.id)
     if (!result.ok) throw new Error(result.message)
-    setRevertedKey(checkKey)
+    // One line for the last finished action: a later cut restore or undo writes over this one.
+    setCheckedNote({ key: checkKey, text: '고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.' })
   })
   const publish = (): void => void perform(async () => {
     const r = await window.wb.animationPublish(gameId, asset, job.spec.id)
@@ -590,6 +608,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const finishing = hasReview && run?.state === 'running'
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canRecheck = edited && !job.stale && !job.running && !finishing && known
+  const cutReady = job.state === 'review' && !job.stale && !job.superseded && !running && !queued && !finishing && known
   const canMark = reviewedSheet !== undefined && !busy && !finishing && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
@@ -723,8 +742,12 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       changeTime: (i, value) => setTimeInput((was) => ({ ...was, [i]: value })),
       previewTimes, timeChanged: timeChanges.length > 0,
       resetTimes: () => setTimeInput({}),
-      openMarkup: canMark ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
+      // While the app works (busy) the button stays in its place, off, so nothing after it in the 읽는 줄 moves.
+      openMarkup: reviewedSheet !== undefined && !finishing && known ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
+      markOff: !canMark,
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
+      cutSlot: job.spec.targetFrames ? { canRestore: cutReady, undo: cutReady ? job.restoredCut : undefined, disabled: busy,
+        title: checking || undefined, change: (change) => void changeCut(change) } : undefined,
     }}
     head={<ScreenHeader back={decision.back} title={decision.title} meta={meta} status={status}
       more={onDeleted ? [{ label: '요청 삭제', onSelect: () => setDeleting(true), disabled: busy || running || queued }] : undefined}
@@ -753,10 +776,10 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     notes={<>
       {shownNotice && <p role="status" className="caption">{shownNotice}</p>}
       {hasReview && <p role="status" aria-label="고친 그림 검사" className={`caption animation-timing-note${recheckError ? ' animation-error' : ''}`}>
-        {rechecking ? '고친 그림을 검사하고 있습니다…' : recheckError ||
+        {checking || recheckError ||
           (edited ? job.scopeFailure ? `수정 범위 밖의 ${job.scopeFailure.affectedFrames.join(', ')}번 컷을 되돌리고 다시 검사하세요.`
             : '지난 검사에서 확인한 그림과 시간을 보여 주고 있습니다.'
-            : revertedKey === checkKey ? '고치기 전 그림으로 되돌렸습니다. Aseprite에 열어 둔 창은 저장하지 말고 닫으세요.' : '')}
+            : checkedNote?.key === checkKey ? checkedNote.text : '')}
       </p>}
       {hasReview && job.spec.targetFrames && <p className="caption">{revisionSummary(job, job.spec.targetFrames)}</p>}
       {edited && job.scopeFailure && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={job.scopeFailure.affectedFrames} />}
@@ -1016,7 +1039,24 @@ interface FrameControls {
   timeChanged: boolean
   resetTimes: () => void
   openMarkup?: (frame: number) => void
+  markOff?: boolean
   compareMarkup?: (frame: number) => void
+  /** Partial requests only: the 읽는 줄's place for 「n번 수정 전으로」 and 「되돌리기 취소」. */
+  cutSlot?: CutSlotControls
+}
+
+type CutChange = { frame: number } | { undo: true }
+interface CutSlotControls { canRestore: boolean; undo?: number; disabled: boolean; title?: string; change: (change: CutChange) => void }
+
+/** One fixed place, as wide as its widest label, so neither label nor a two-digit cut moves the checkboxes after it. */
+function CutSlot({ slot, frame, count }: { slot: CutSlotControls; frame?: number; count: number }) {
+  const restore = frame !== undefined && slot.canRestore ? frame : undefined
+  const label = restore !== undefined ? `${restore}번 수정 전으로` : slot.undo !== undefined ? '되돌리기 취소' : undefined
+  return <span className={`animation-cut-slot${label ? '' : ' animation-slot-hidden'}`}>
+    {[`${count}번 수정 전으로`, '되돌리기 취소'].map(text => <Button key={text} className="animation-cut-sizer" aria-hidden>{text}</Button>)}
+    <Button disabled={!label || slot.disabled} title={slot.title}
+      onClick={() => slot.change(restore !== undefined ? { frame: restore } : { undo: true })}>{label ?? '되돌리기 취소'}</Button>
+  </span>
 }
 
 function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, rootLabel, frames }: {
@@ -1036,7 +1076,8 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
       <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
       <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
       <ClipOnion clip={clip} comparing={comparing} />
-      {frames.openMarkup && <Button onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
+      {frames.cutSlot && <CutSlot slot={frames.cutSlot} frame={comparing ? clip.frame + 1 : undefined} count={sheet.frameCount} />}
+      {frames.openMarkup && <Button disabled={frames.markOff} onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
       {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
         <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
       {job.poseDraft && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPose && !comparing} {...paused} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
