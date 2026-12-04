@@ -435,3 +435,10 @@
 - 26-2a 합침(리뷰 `reviews/W26-2a-final.md`, codex-a): 고칠 것 1건을 codex-b가 1266efae에서 고침.
 - 26-2c 합침(리뷰 `reviews/W26-2c-final.md`, codex-a): 고칠 것 1건(새 관절 시도에 지난 초안 좌표가 남음)을 claude-a가 e59f5447에서 고침. Wave 26 일곱 묶음 모두 합침.
 - 전체 시험(main 2bda0373, 리드 t8): 단위 2,821 통과·0 실패·9 건너뜀, Godot 21, E2E 375 통과·1 실패, Python 1,162. 실패한 E2E `room-editor.spec.ts` 「scatters real Ink Archive floor variants…」는 확정한 `05-tileset`에 `tileset.py`를 직접 돌리다 26-2a의 `require_step`에 거절됐습니다(의도한 동작). codex-b가 시험이 앱의 「마무리 다시 요청」과 `status.py prepare`를 거치게 고침(`app/w26-fix` 3d1900b6, room-editor.spec 71/71). Wave 26 끝.
+
+## Wave 27 (2026-12-04)
+
+- 리드가 새 게임 「등불지기」로 앱을 CUA로 직접 써 보고 힘든 점을 모음(`research/w27-dogfood.md`, 커밋 64c626a3). 사용자가 다음 후보 1·2·3과 Codex 승인 한 줄을 고름("ㄱㄱ").
+- 조사 지시 `brief-w27-research.md`: 27-1 떨어진 디자인 후보 고르기(codex-b), 27-2 부위 실패 그림과 분할(codex-a), 27-3 상세 화면 유지·확정 단추 이름·Codex 승인(claude-a).
+- 조사 셋 도착(`research/w27-rejected-picks.md`, `w27-parts-split.md`, `w27-detail-focus.md`). 계획 `plan-wave27.md`를 쓰고 세 묶음 구현을 동시에 시작함. agy가 계획을 동시에 검토(`reviews/W27-plan-agy.md`).
+- 27-3 상세 유지, 확정 단추 이름, Codex 실행(claude-a, `app/w27-3` f6c4997b: D1 보던 항목은 아직 확인할 것일 때만 유지·결정 뒤 비움, D2 할 일 상세에서만 확정 단추와 디자인 후보 줄에 에셋 이름, D3 앱이 띄운 Codex에 partrig 승인 `default_tools_approval_mode="approve"`·`enabled_tools`와 `shell_environment_policy.set.WB_AGENT_SCOPE`, D4 승인 못 받은 MCP 호출을 막힌 이유로): 실제 Codex(`~/.codex-b`, 사용자 설정 그대로)로 `tools/agent/run`과 `anim_read` 통과, `export`는 목록 밖이라 막힘. 최종 리뷰 codex-b-2(`reviews/W27-3-final.md`) 고칠 것 0, 넘길 것 0. 리드 확인용 판(t9: main + 27-3 + 27-1)에서 27-1과 `maker-review-screens.test.ts` 충돌을 손으로 풀었고, 합친 뒤 캐릭터의 떨어진 후보 화면에 「<이름> 디자인 후보」 줄이 빠지는 것을 찾아 고침(27-1 합칠 때 같이 반영). 화면이 잠겨 CUA 앱 확인은 잠금이 풀린 뒤로 미룸.
