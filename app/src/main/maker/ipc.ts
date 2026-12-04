@@ -457,7 +457,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
       const current = readPartReview(dir, char, step.attempt)
       if (current.problem !== null) return current.problem
-      return current.basis.fingerprint === basis.fingerprint ? null : '부위 지도가 바뀌었습니다. 화면을 다시 열고 칸을 고르세요.'
+      return current.basis.fingerprint === basis.fingerprint ? null : '부위 그림이 바뀌었습니다. 다시 읽고 고르세요'
     }
     pixelSaves.set(dir, '옮긴 칸을 다시 검사하고 있습니다. 잠시 뒤 다시 시도하세요.')
     let saved = false

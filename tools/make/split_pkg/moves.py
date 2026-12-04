@@ -46,7 +46,7 @@ def stage_moves(out, staging, rig, parts, edits, moves):
     if not isinstance(moves, list) or not moves:
         raise ValueError("옮길 칸을 골라 주세요.")
     for move in moves:
-        if (not isinstance(move, dict) or move.get("part") not in maps
+        if (not isinstance(move, dict) or not isinstance(move.get("part"), str) or move["part"] not in maps
                 or not isinstance(move.get("cells"), list) or not move["cells"]):
             raise ValueError("보낼 부위와 옮길 칸을 확인하세요.")
         target = move["part"]
