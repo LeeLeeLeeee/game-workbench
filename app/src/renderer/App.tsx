@@ -108,7 +108,7 @@ export function App() {
   useEffect(() => {
     if (openGameId !== null) void refresh()
   }, [openGameId, refresh])
-  const todo = useTodo(openGameId, tab === 'todo')
+  const { todo, refresh: refreshTodo } = useTodo(openGameId, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
@@ -253,7 +253,7 @@ export function App() {
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
-        {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo}
+        {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
           onOpenMake={(char) => toAssets(null, char)} onOpenAsset={toAssets} onRequestMotion={onRequestMotion} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}

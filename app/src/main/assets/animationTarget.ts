@@ -61,7 +61,7 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
         if (row.state === 'failed') return stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)
         const waiting = queued(target)
         if (row.state === 'requested' && waiting !== null) return { ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }
-        if (row.state === 'requested' && run === null) return item(target, 'idle', title, '실행 전입니다 · 실행하세요', run, at)
+        if (row.state === 'requested' && run === null) return { ...item(target, 'idle', title, '실행 전입니다 · 실행하세요', run, at), enqueueable: true }
         if (row.state === 'requested') return stopped(target, title, runReason(run) ?? '작업이 멈췄습니다', '실행하세요', run, at)
         if (run?.state === 'stopped' && row.message === ANIMATION_STOPPED_MESSAGE) return item(target, 'stopped', title, row.message, run, at)
         const cut = run !== null || row.message.startsWith('20분')

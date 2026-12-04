@@ -27,7 +27,7 @@ function SkillImportNotices({ gameId, imports, working, onRequest }: {
   return <>
     {imports.map((entry, index) => <div className="al-notice" key={entry.source}>
       <div>
-        <span role="status">{entry.source}을 읽는 게임 코드 ({entry.references.join(', ')})</span>
+        <span role="status">스킬 경로를 {entry.source}에서 읽는 게임 코드 ({entry.references.join(', ')})</span>
         {index === 0 && problem && <p role="status" className="caption">{problem}</p>}
         {index === 0 && <PlayAddonUpdate gameId={gameId} addon={addon} install compact />}
       </div>

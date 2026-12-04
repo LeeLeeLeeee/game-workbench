@@ -134,15 +134,15 @@ describe('main result messages', () => {
       { id: 'outlineGaps', ok: false, detail: '04-touch/base.png' },
       { id: 'new_check', ok: false, detail: '' },
       { id: 'review', ok: false, detail: '다시 확인' }
-    ])).toBe('자동 검사 3개 중 2개 안 맞음: 외곽선 빈 곳, 기타 검사')
+    ])).toBe('자동 검사 3개 중 안 맞음 2 · 주의 0 · 외곽선 빈 곳')
   })
 
-  it('groups outline failures across weapon poses', () => {
+  it('counts outline failures across weapon poses and names the first', () => {
     expect(checkSummary([
       { id: 'held.outlineGaps', ok: false, detail: '' },
       { id: 'raised.outlineClumps', ok: false, detail: '' },
       { id: 'swing_a.outlineGaps', ok: true, detail: '' }
-    ], 'item')).toBe('자동 검사 3개 중 2개 안 맞음: 외곽선')
+    ], 'item')).toBe('자동 검사 3개 중 안 맞음 2 · 주의 0 · 들기에서 외곽선 빈 곳')
   })
 
   it('summarizes direction outlines and skips model checks that have not run', () => {
@@ -152,11 +152,11 @@ describe('main result messages', () => {
       { id: 'n.outline2px', ok: false, detail: '' },
       { id: 's.outlineGaps', ok: false, detail: '' },
       skipped,
-    ])).toBe('자동 검사 2개 중 2개 안 맞음: 외곽선')
+    ])).toBe('자동 검사 2개 중 안 맞음 2 · 주의 0 · 위 · 뒷모습에서 2px 외곽선')
     expect(checkSummary([
       { id: 'ne.outlineClumps', ok: true, severity: 'warning', detail: '' },
       skipped,
-    ])).toBe('자동 검사 1개 중 주의: 외곽선')
+    ])).toBe('자동 검사 1개 중 안 맞음 0 · 주의 1 · 오른쪽 위 · 뒷모습에서 외곽선 뭉침')
   })
 
   it('uses user stages and hides protocol paths in relayed messages', () => {

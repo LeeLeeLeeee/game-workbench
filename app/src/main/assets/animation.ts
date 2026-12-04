@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
-import { agentLiveness, type AgentRunView } from '../../shared/agents'
+import { agentLiveness, runReason, startFailed, type AgentRunView } from '../../shared/agents'
 import { ANIMATION_PRESETS, DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
@@ -793,11 +793,19 @@ export function animationRunLaunch(game: string, asset: string, id: string, repo
 
 export const ANIMATION_STOPPED_MESSAGE = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
 
+function interruptedRunMessage(run: AgentRunView | null): string | null {
+  if (run?.state === 'stopped') return ANIMATION_STOPPED_MESSAGE
+  if (run?.state !== 'failed') return null
+  if (startFailed(run)) return `${run.reason ?? '에이전트를 시작하지 못했습니다'} · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.`
+  return `${runReason(run)} · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.`
+}
+
 type JobState = Pick<AnimationView, 'state' | 'toolFailure' | 'scopeFailure' | 'message' | 'stale' | 'superseded' | 'sheet' | 'path' | 'reviewedSheetSha256' | 'durations' | 'checks' | 'review' | 'revertable'> & { facts: Facts; hand?: MotionHand }
 
 /** One request's state from its own files; `source` reads the asset's current motion once per listing. */
 function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView | null, source: (motion: string) => Source | null): JobState {
-  const job: JobState = { state: 'requested', message: run?.state === 'running' ? '요청을 저장했습니다.' : '요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', stale: false, sheet: null, durations: [], checks: [], review: '', facts: NO_FACTS }
+  const job: JobState = { state: 'requested', message: run?.state === 'running' ? '요청을 저장했습니다.'
+    : interruptedRunMessage(run) ?? '요청을 저장했습니다. 실행을 누르면 에이전트가 시작합니다.', stale: false, sheet: null, durations: [], checks: [], review: '', facts: NO_FACTS }
   // A frame of another request is stale once that request's reviewed sheet changes.
   const current = source(s.sourceJob ? `job:${s.sourceJob}` : s.sourceMotion)
   job.stale = current === null || hash(current.bytes) !== s.source.sha256 || current.layout !== s.source.layout || hash(JSON.stringify(current.palette)) !== s.source.paletteSha256
@@ -811,15 +819,18 @@ function jobState(game: string, dir: string, s: AnimationSpec, run: AgentRunView
     } else {
       job.state = status.state as 'working' | 'failed' | 'review'
       job.message = typeof status.message === 'string' ? status.message : ''
+      if (job.state === 'failed' && !job.message.trim()) job.message = interruptedRunMessage(run) ?? '제작이 멈췄습니다. 작업 기록을 확인하세요.'
       job.scopeFailure = scopeFailure(status, s)
       if (isToolFailure(status)) {
         job.toolFailure = true
         job.message = 'Aseprite 저장 또는 내보내기에 실패했습니다'
       }
       const agent = job.state === 'working' ? agentLiveness(run, typeof status.updatedAt === 'string' ? status.updatedAt : null) : null
-      if (agent === 'gone') job.message = run?.state === 'stopped' ? ANIMATION_STOPPED_MESSAGE
-        : '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
-      else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
+      if (!job.toolFailure && !job.scopeFailure) {
+        if (agent === 'gone') job.message = interruptedRunMessage(run)
+          ?? '앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.'
+        else if (agent === null && job.state === 'working' && (typeof status.updatedAt !== 'string' || Date.now() - Date.parse(status.updatedAt) > 20 * 60_000)) job.message = '20분 동안 갱신이 없습니다. 기존 에이전트가 실행 중인지 확인하세요.'
+      }
     }
   }
   if (job.state === 'review') {
@@ -1269,6 +1280,38 @@ export async function getAnimationScopeBaseline(game: string, asset: string, id:
   const bytes = await readFile(saved.draft)
   if (hash(bytes) !== saved.sha) return null
   return (await exportDraftSheet(bytes, spec))?.sheet ?? null
+}
+
+type RevisionBaseline = NonNullable<AnimationView['sheet']>
+const revisionBaselines = new Map<string, Promise<RevisionBaseline>>()
+
+/**
+ * The request's preserved draft as one sheet, for the review stage's 수정 전 next to a redrawn cut (W24-2 V1). Only for
+ * the partial request whose checked sheet the screen shows, while that sheet's revision lists a redrawn cut. One export is
+ * reused while the preserved draft's hash and the cut size stay the same.
+ */
+export async function getAnimationRevisionBaseline(game: string, asset: string, id: string, sheetSha256: string): Promise<RevisionBaseline> {
+  const dir = directory(game, asset, id)
+  const spec = ownedSpec(dir, asset, id)
+  if (!spec.targetFrames?.length) throw new Error('부분 수정 요청이 아닙니다.')
+  const checked = reviewedSource(game, dir, spec, true)
+  if (checked.sha256 !== sheetSha256) throw new Error('검토 그림이 바뀌었습니다. 다시 열어 주세요.')
+  if (!reviewFacts(checked.result, spec.targetFrames).revision?.redrawn.length) throw new Error('새로 그린 컷 기록이 없습니다.')
+  // Only this request's own copy: the earlier request's draft that preservedDraft falls back to may have changed since.
+  const saved = preservedDraft(game, dir)
+  if (!saved || saved.from !== join(dir, '.baseline')) throw new Error('수정 전 보존 사본이 없거나 기록과 다릅니다.')
+  const key = JSON.stringify([saved.sha, spec.frameWidth, spec.frameHeight, spec.frameCount])
+  const cached = revisionBaselines.get(key)
+  if (cached) return cached
+  const pending = readFile(saved.draft).then(async (bytes) => {
+    if (hash(bytes) !== saved.sha) throw new Error('수정 전 보존 사본이 기록과 다릅니다.')
+    const exported = await exportDraftSheet(bytes, spec)
+    if (!exported) throw new Error('수정 전 그림의 크기가 요청과 다릅니다.')
+    return exported.sheet
+  })
+  cachePreview(revisionBaselines, key, pending)
+  pending.catch(() => { if (revisionBaselines.get(key) === pending) revisionBaselines.delete(key) })
+  return pending
 }
 
 async function exportDraftSheet(bytes: Buffer, spec: AnimationSpec) {

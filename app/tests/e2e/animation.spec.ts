@@ -920,6 +920,93 @@ test('할 일 › 애니메이션 확인: 게임에 넣기 and Enter wait for �
   await expect(unchanged).toBeEmpty()
   expect((await unchanged.boundingBox())?.height).toBe((await third.getByText('바뀜', { exact: true }).boundingBox())?.height)
 
+  // W24-2: a redrawn cut, paused, shows the preserved draft's same cut next to the checked sheet's, sheet pixels only.
+  const cutHash = (canvas: ReturnType<Page['locator']>) => canvas.evaluate((element: HTMLCanvasElement) => {
+    const cut = document.createElement('canvas')
+    cut.width = 80; cut.height = 96
+    const ctx = cut.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(element, 0, 0, 80, 96)
+    return Array.from(ctx.getImageData(0, 0, 80, 96).data)
+  }).then((data) => createHash('sha256').update(Buffer.from(data)).digest('hex'))
+  const sheetCut = (file: string, frame: number) => {
+    const sheet = PNG.sync.read(readFileSync(file))
+    const cut = new PNG({ width: 80, height: 96 })
+    PNG.bitblt(sheet, cut, (frame - 1) * 80, 0, 80, 96, 0, 0)
+    return createHash('sha256').update(cut.data).digest('hex')
+  }
+  const reviewStage = workspace.locator('.animation-stage')
+  const onionBox = page.getByRole('checkbox', { name: '이전 프레임 겹쳐 보기', exact: true })
+  const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!
+  // Narrow, the 수정 전 reading and refusal still read in one line and move nothing; the next comparison asks again.
+  const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getContentSize())
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1000, 700))
+  const refuseOnce = await app.evaluateHandle(({ ipcMain }, channel) => {
+    type Handler = (...args: unknown[]) => unknown
+    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
+    const ready = new Promise<void>((resolve) => ipcMain.once('test:refuse-revision', () => resolve()))
+    let held = true
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => {
+      if (!held) return original(...args)
+      held = false
+      await ready
+      throw new Error('refused for the test')
+    })
+    return () => ipcMain.emit('test:refuse-revision')
+  }, 'wb:animation-revision-baseline')
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  const narrow = { left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
+    right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })), strip: await box(strip) }
+  const status = reviewStage.getByRole('status')
+  const unclipped = () => status.evaluate((line) => line.scrollWidth <= line.clientWidth)
+  await third.click()
+  await expect(status).toHaveText('수정 전 3번 그림을 읽는 중')
+  expect(await unclipped()).toBe(true)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 전 3번', exact: true }))).toEqual(narrow.left)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true }))).toEqual(narrow.right)
+  await refuseOnce.evaluate((refuse) => refuse())
+  await expect(status).toHaveText('수정 전 3번 그림을 읽지 못했습니다 · 재생과 검토는 그대로 됩니다')
+  expect(await unclipped()).toBe(true)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 전 3번', exact: true }))).toEqual(narrow.left)
+  expect(await box(reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true }))).toEqual(narrow.right)
+  expect(await box(strip)).toEqual(narrow.strip)
+  await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), size)
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await onionBox.check()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toBeVisible()
+  const plain = { left: await box(reviewStage.getByRole('img', { name: '요청 당시 기준 그림', exact: true })),
+    right: await box(reviewStage.getByRole('img', { name: '만든 동작 미리보기', exact: true })), strip: await box(strip) }
+  await third.click()
+  const beforeCut = reviewStage.getByRole('img', { name: '수정 전 3번', exact: true })
+  const afterCut = reviewStage.getByRole('img', { name: '수정 뒤 3번', exact: true })
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('수정 뒤 · 3번', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toHaveCount(0)
+  await expect.poll(() => cutHash(beforeCut)).toBe(sheetCut(join(old, 'sheet.png'), 3))
+  await expect(reviewStage.getByRole('status')).toHaveCount(0)
+  expect(await cutHash(afterCut)).toBe(sheetCut(join(revision, 'sheet.png'), 3))
+  expect(sheetCut(join(old, 'sheet.png'), 3)).not.toBe(sheetCut(join(revision, 'sheet.png'), 3))
+  await expect(onionBox).toBeDisabled()
+  await expect(onionBox).not.toBeChecked()
+  await expect(onionBox).toHaveAttribute('title', '수정 전과 비교하는 동안은 쓰지 않습니다')
+  await expect(reviewStage.locator('.animation-onion')).toHaveCount(0)
+  expect(await box(beforeCut)).toEqual(plain.left)
+  expect(await box(afterCut)).toEqual(plain.right)
+  expect(await box(strip)).toEqual(plain.strip)
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+  await expect(reviewStage.getByText('기준 그림 · 같은 배율', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toHaveCount(0)
+  await expect(onionBox).toBeEnabled()
+  await expect(onionBox).toBeChecked()
+  await third.click()
+  await expect(reviewStage.getByText('수정 전 · 3번', { exact: true })).toBeVisible()
+  await workspace.getByRole('button', { name: '재생', exact: true }).click()
+  await expect(reviewStage.getByText('만든 동작 · 같은 배율', { exact: true })).toBeVisible()
+  await expect(reviewStage.getByText(/^수정 전 · /)).toHaveCount(0)
+  await onionBox.uncheck()
+  await strip.getByRole('button', { name: '제작 프레임 2', exact: true }).click()
+
   await expect(cli(['import', revision, 'revision.png', '--columns', '16', '--only', '4', '--out', 'outside'])).rejects.toThrow('범위를 넓혀')
   await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await expect(page.getByText('4번 컷에도 변경이 생깁니다.', { exact: true })).toHaveCount(1)
@@ -1904,7 +1991,9 @@ test('등록 에셋: 실행 기다림을 한꺼번에 올리고 요청마다 대
     }
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${asset}"]`).click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ width: 1100, height: 960 }))
     const list = page.getByRole('navigation', { name: '동작' })
+    await expect(list).toHaveCSS('width', '200px')
     const rows = list.getByRole('button', { name: /^step[a-e]\s/ })
     const batch = list.getByRole('button', { name: '실행 기다림 5건 모두 실행', exact: true })
     await expect(rows).toHaveCount(5)
@@ -1913,6 +2002,20 @@ test('등록 에셋: 실행 기다림을 한꺼번에 올리고 요청마다 대
     const rowTop = () => rows.first().evaluate(element => element.getBoundingClientRect().top)
     const top = await rowTop()
     await expect(batch).toHaveAttribute('title', '에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.')
+    await app.evaluate(({ ipcMain }, channel) => {
+      const handler = (ipcMain as unknown as { _invokeHandlers: Map<string, Parameters<Electron.IpcMain['handle']>[1]> })._invokeHandlers.get(channel)
+      if (!handler) throw new Error('Missing batch IPC handler')
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, (event, gameId: string) => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, handler)
+        return handler(event, gameId, [])
+      })
+    }, IPC.agentRunEnqueue)
+    await batch.click()
+    await expect(list.locator('.run-batch-action').getByRole('status')).toHaveText('실행을 기다리는 새 요청이 없습니다.')
+    await expect(batch).toBeEnabled()
+    expect(await rowTop()).toBe(top)
     await batch.click()
     await expect(rows.first()).toHaveAttribute('aria-current', 'true')
     await expect(rows.nth(2)).toContainText('에이전트 작업 중')
@@ -1942,6 +2045,8 @@ test('등록 에셋: 실행 기다림을 한꺼번에 올리고 요청마다 대
     expect(await stop('stepa')).toEqual({ ok: true })
     await expect(rows.nth(4)).toContainText('에이전트 작업 중')
     await expect(rows.first()).toContainText('멈춤')
+    await rows.first().click()
+    await expect(page.locator('.screen-head-status')).toContainText('멈췄습니다. 「실행」을 누르면 이어서 만듭니다.')
     for (const motion of ['stepb', 'stepc', 'stepe']) {
       await waitForSpawn(motion)
       expect(await stop(motion)).toEqual({ ok: true })

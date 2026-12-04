@@ -2,11 +2,13 @@
 import type { CandidatePreview, CheckIssue, StepCheck, StepOutput } from '../../../shared/maker/files'
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
+import { directionView, type DrawDirection } from '../../../shared/maker/directions'
 import type { JointCheck } from './progress/partReview'
 import type { Bone, BoneEnd, BoneSide } from '../../../shared/maker/skeleton3d'
 import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
 import { stageLabel } from '../../../shared/maker/stages'
 import { add, length, scale, sub, type Vec3 } from '../../../shared/maker/vec3'
+import type { WeaponPose } from '../../../shared/weapon'
 
 /** Status heartbeats and check updates do not replace the result being edited. */
 export const reviewEditKey = (step: JobStep | undefined): string => JSON.stringify([step?.id, step?.attempt, step?.endedAt, step?.outputs])
@@ -309,20 +311,87 @@ export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
   })
 }
 
+export const MODEL_LOOK_SKIPPED = '다른 모델 검사 안 함'
+export const WEAPON_POSE_LABELS: Record<WeaponPose, string> = {
+  held: '들기', raised: '치켜들기', swing_a: '휘두르기', swing_b: '내리치기'
+}
+
+const OUTLINE_REASONS: Readonly<Record<string, string>> = {
+  outlineGaps: '외곽선 빠진 곳',
+  outlineClumps: '외곽선 뭉침',
+  outline2px: '두꺼운 외곽선',
+  outlineMix: '외곽선 색 섞임'
+}
+
+function removeCheckPrefix(detail: string, prefix: string): string {
+  return detail.startsWith(`${prefix} · `) ? detail.slice(prefix.length + 3) : detail
+}
+
+export function directionCheckDetail(check: StepCheck, direction: DrawDirection): string {
+  if (!check.ok && check.id === `${direction}.aseprite`) return '편집 파일에서 그림을 확인하지 못했습니다'
+  return removeCheckPrefix(check.detail, directionView(direction).label)
+}
+
+function pictureCheckReason(id: string, detail: string): string {
+  if (id === 'palette') return detail.replace(/^팔레트 밖 색 (\d+)개/, '팔레트 밖 $1칸')
+  if (Object.hasOwn(OUTLINE_REASONS, id)) return detail.replace(/^남은 흠 (\d+)칸$/, `${OUTLINE_REASONS[id]} $1칸`)
+  return detail
+}
+
+export function directionVerdict(checks: readonly StepCheck[], direction: DrawDirection) {
+  const review = checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${direction}.png`)
+  const skipped = !review || review.detail === MODEL_LOOK_SKIPPED
+  const prefix = `${direction}.`
+  const { failures, warnings } = automaticChecks(checks.filter(check => check.id.startsWith(prefix)))
+  const failed = failures.length > 0
+  const passed = skipped ? warnings.length === 0 : review.severity === 'pass'
+  const reasons = failures.map(check => directionCheckDetail(check, direction))
+  if (skipped) {
+    reasons.push(...warnings.map(check => pictureCheckReason(check.id.slice(prefix.length), directionCheckDetail(check, direction))))
+    reasons.push(MODEL_LOOK_SKIPPED)
+  } else if (!failed) {
+    reasons.push(review.detail)
+  }
+  return {
+    text: failed ? '안 맞음' : passed ? '통과' : '주의',
+    tier: failed ? 'stopped' : passed ? 'done' : 'attention',
+    detail: reasons.filter(Boolean).join(' · ')
+  } as const
+}
+
+function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {
+  const [prefix, name] = check.id.split('.', 2)
+  const direction = /^(e|s|n|ne)$/.test(prefix) ? prefix as DrawDirection : null
+  const pose = Object.hasOwn(WEAPON_POSE_LABELS, prefix) ? prefix as WeaponPose : null
+  const scope = name && (direction ? directionView(direction).label : pose ? WEAPON_POSE_LABELS[pose] : null)
+  const id = scope ? name : check.id
+  const detail = checkDetail({ ...check, id, detail: direction ? directionCheckDetail(check, direction) : check.detail }).trim()
+  const explanation = pictureCheckReason(id, scope ? removeCheckPrefix(removeCheckPrefix(detail, scope), prefix) : detail)
+  const useful = explanation && explanation !== check.id && explanation !== id
+    && !/[\r\n]|\S+\.(?:png|json|aseprite|md|txt)\b/i.test(explanation)
+  const reason = useful ? explanation : Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : null
+  if (!reason) return '자세히에서 이유를 확인하세요'
+  if (!scope) return reason
+  return direction && id === 'aseprite' ? `${scope} · ${reason}` : `${scope}에서 ${reason}`
+}
+
+export function automaticChecks(checks: readonly StepCheck[]) {
+  const automatic = checks.filter(({ id, detail }) =>
+    id !== 'review' && !(id === 'directionLook' && detail === MODEL_LOOK_SKIPPED))
+  return {
+    total: automatic.length,
+    failures: automatic.filter(check => !check.ok && check.severity !== 'warning'),
+    warnings: automatic.filter(check => check.severity === 'warning')
+  }
+}
+
 /** A short summary stays beside the result; raw check details live behind 자세히. */
 export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind): string | null {
-  const automatic = checks.filter(({ id, detail }) =>
-    id !== 'review' && !(id === 'directionLook' && detail === '다른 모델 검사 안 함'))
-  if (automatic.length === 0) return null
-  const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
-  if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
-  const labels = [...new Set(failed.map(({ id }) => {
-    if (/^(held|raised|swing_[ab])\.outline(Gaps|Clumps)$/.test(id)) return '외곽선'
-    if (/^(e|s|n|ne)\.outline(2px|Gaps|Mix|Clumps|Thickness|Stairs)$/.test(id)) return '외곽선'
-    return Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : '기타 검사'
-  }))]
-  if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`
-  return `자동 검사 ${automatic.length}개 중 ${failed.length}개 안 맞음: ${labels.join(', ')}`
+  const { total, failures, warnings } = automaticChecks(checks)
+  if (total === 0) return null
+  const first = failures[0] ?? warnings[0]
+  if (!first) return `자동 검사 ${total}개 모두 통과`
+  return `자동 검사 ${total}개 중 안 맞음 ${failures.length} · 주의 ${warnings.length} · ${checkReason(first, kind)}`
 }
 
 /** Agent prose may contain old step names or paths; keep those in the full details only. */

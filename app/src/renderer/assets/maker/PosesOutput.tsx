@@ -5,9 +5,8 @@ import { isWeaponPoseSet, WEAPON_POSES, type WeaponPose, type WeaponPoseSet } fr
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { GripMarker } from './GripMarker'
+import { WEAPON_POSE_LABELS as labels } from './helpers'
 import { WeaponScalePreview } from './WeaponScalePreview'
-
-const labels: Record<WeaponPose, string> = { held: '들기', raised: '치켜들기', swing_a: '휘두르기', swing_b: '내리치기' }
 
 export function PosesOutput({ gameId, view, version, editable, backdrop, edits, onEdits }: FinalOutputProps<'item'>) {
   const [result, setResult] = useState<{ poses: WeaponPoseSet; sheet: string } | null>(null)

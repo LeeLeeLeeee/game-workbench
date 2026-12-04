@@ -988,7 +988,7 @@ test('픽셀 그림 review → 내 확인 차례, 확정 appends a decision and 
   await expect(stage('픽셀 그림')).toContainText('내 차례')
   await expect(nextTask()).toContainText('픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
   await expect(page.getByRole('region', { name: '에이전트 실행' })).toHaveCount(0)
-  const checkSummary = page.getByText('자동 검사 2개 중 1개 안 맞음: 외곽선 빈 곳', { exact: true })
+  const checkSummary = page.getByText('자동 검사 2개 중 안 맞음 1 · 주의 0 · 외곽선 빈 곳', { exact: true })
   const touchDetails = page.getByRole('region', { name: '손질 확인' }).getByText('상세 보기', { exact: true })
   await expect(checkSummary).toBeHidden()
   await touchDetails.click()
@@ -1181,7 +1181,7 @@ test('부위 review → large result first; an old record without layers keeps i
   expect(await makerRow.innerText()).not.toMatch(/\b0[1-5]\b|확인 필요/)
   await makerRow.click()
   await expect(sheetPage().locator('.screen-head')).toContainText('소인')
-  await expect(page.getByText('자동 검사 3개 중 1개 안 맞음: 너무 작은 부위', { exact: true })).toBeVisible()
+  await expect(page.getByText('자동 검사 3개 중 안 맞음 1 · 주의 0 · 먼 발이 작음', { exact: true })).toBeVisible()
   await expect(page.getByText('에이전트의 검토 의견: 결과 파일: foot_far 부위는 그림 때문에 작아 그대로 두었습니다.', { exact: true })).toBeVisible()
   expect(await sheetPage().innerText()).not.toMatch(/\b0[1-5]\b|\.png|\.json/)
   // Without layers there is no part list or rotation note; the layer names were the part list again (removed 2026-11-18).

@@ -1026,18 +1026,21 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
   const clip = useClip(job, sheet, frames.previewTimes)
   const [showPose, setShowPose] = useState(false)
   const [showPath, setShowPath] = useState(false)
+  const comparing = !clip.playing && !!job.spec.targetFrames && !!job.reviewedSheetSha256 && !!job.facts.revision?.redrawn.includes(clip.frame + 1)
+  const before = useRevisionBefore(gameId, job, comparing)
+  const paused = comparing ? { disabled: true, title: COMPARE_PAUSED } : { disabled: false, title: undefined }
   return <PickedFrame.Provider value={{ frame: clip.picked, pick: clip.pick }}><ReviewLayout rootLabel={rootLabel} head={head}
-    stage={<ClipStage gameId={gameId} clip={clip} showPose={showPose} showPath={showPath} />}
+    stage={<ClipStage gameId={gameId} clip={clip} showPose={showPose} showPath={showPath} before={comparing ? before : undefined} />}
     read={<>
       <ClipPlay clip={clip} />
       <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
       <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
-      <ClipOnion clip={clip} />
+      <ClipOnion clip={clip} comparing={comparing} />
       {frames.openMarkup && <Button onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
       {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
         <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
-      {job.poseDraft && <label className="animation-check"><input type="checkbox" checked={showPose} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
-      {job.path && <label className="animation-check"><input type="checkbox" checked={showPath} onChange={(event) => setShowPath(event.target.checked)} />경로와 칼끝 겹쳐 보기</label>}
+      {job.poseDraft && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPose && !comparing} {...paused} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
+      {job.path && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPath && !comparing} {...paused} onChange={(event) => setShowPath(event.target.checked)} />경로와 칼끝 겹쳐 보기</label>}
       <span className="read-gap" />
       {job.facts.metrics && <span className="caption read-shrink" title={`작업 기록 · ${job.facts.metrics}`}>작업 기록 · {job.facts.metrics}</span>}
     </>}
@@ -1092,8 +1095,55 @@ export function stageScale([width, height]: readonly [number, number], sheet: Sp
   return fit >= 1 ? Math.floor(fit) : Math.max(0.01, fit)
 }
 
-/** 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. */
-function ClipStage({ gameId, clip, showPose, showPath }: { gameId: string; clip: Clip; showPose: boolean; showPath: boolean }) {
+const COMPARE_PAUSED = '수정 전과 비교하는 동안은 쓰지 않습니다'
+
+/** The preserved draft before a partial request, read once per checked sheet the first time a redrawn cut is compared (W24-2). */
+type RevisionBefore = { sheet: SpriteSheet | null; failed: boolean }
+
+function useRevisionBefore(gameId: string, job: AnimationView, wanted: boolean): RevisionBefore {
+  const sheetSha = job.reviewedSheetSha256
+  const key = JSON.stringify([gameId, job.spec.asset, job.spec.id, sheetSha ?? null])
+  const [read, setRead] = useState<RevisionBefore & { key: string } | null>(null)
+  const latest = useRef(key)
+  latest.current = key
+  const asked = useRef('')
+  useEffect(() => {
+    if (!wanted || !sheetSha || asked.current === key) return
+    asked.current = key
+    setRead({ key, sheet: null, failed: false })
+    // A reply for a request or checked sheet the screen has left is dropped. After a failure the next comparison asks again.
+    const show = (value: RevisionBefore) => { if (latest.current === key) setRead({ key, ...value }) }
+    void window.wb.animationRevisionBaseline(gameId, job.spec.asset, job.spec.id, sheetSha)
+      .then((sheet) => show({ sheet, failed: false }), () => {
+        if (asked.current === key) asked.current = ''
+        show({ sheet: null, failed: true })
+      })
+  }, [wanted, key, gameId, job.spec.asset, job.spec.id, sheetSha])
+  return read?.key === key ? read : { sheet: null, failed: false }
+}
+
+/** 수정 전 in 기준 그림's place: the preserved draft's same cut, blank at the same size while it is read or could not be. */
+function BeforePicture({ before, sheet, frame, scale }: { before: RevisionBefore; sheet: SpriteSheet; frame: number; scale: number }) {
+  const bitmap = useSheetBitmap(before.sheet?.image ?? null)
+  const caption = `수정 전 · ${frame + 1}번`
+  return <div className="animation-reference animation-compare">
+    <FrameCanvas bitmap={before.sheet ? bitmap : null} sheet={before.sheet ?? sheet} frame={frame} scale={scale} label={`수정 전 ${frame + 1}번`} />
+    <span className="caption" title={caption}>{caption}</span>
+  </div>
+}
+
+/** Reading or failing, in one line across the stage's top: a caption as narrow as a 1× picture would hide it. */
+function BeforeStatus({ before, frame }: { before: RevisionBefore; frame: number }) {
+  if (before.sheet) return null
+  const text = before.failed ? `수정 전 ${frame + 1}번 그림을 읽지 못했습니다 · 재생과 검토는 그대로 됩니다` : `수정 전 ${frame + 1}번 그림을 읽는 중`
+  return <p className="animation-compare-status" role="status" title={text}>{text}</p>
+}
+
+/**
+ * 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. While a redrawn cut is
+ * compared, 수정 전 takes 기준 그림's place and both show sheet pixels only; the scale and pad stay as they were.
+ */
+function ClipStage({ gameId, clip, showPose, showPath, before }: { gameId: string; clip: Clip; showPose: boolean; showPath: boolean; before?: RevisionBefore }) {
   const { job, sheet, bitmap, reference, frame, onion } = clip
   const item = job.heldWeapon?.item
   const hands = job.heldWeapon?.hand.frames
@@ -1114,16 +1164,20 @@ function ClipStage({ gameId, clip, showPose, showPath }: { gameId: string; clip:
   }, [stage])
   const scale = space ? stageScale(space, sheet, job.reference, pad)
     : fitScale({ ...sheet, frameWidth: sheet.frameWidth + 2 * pad, frameHeight: sheet.frameHeight + 2 * pad }, 200)
+  const after = `수정 뒤 · ${frame + 1}번`
   return <div ref={setStage} className="animation-stage">
-      <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>
-      <div className="animation-output">
-        <div className="animation-canvas-stack">
+      {before && <BeforeStatus before={before} frame={frame} />}
+      {before ? <BeforePicture before={before} sheet={sheet} frame={frame} scale={scale} />
+        : <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>}
+      <div className={before ? 'animation-output animation-compare' : 'animation-output'}>
+        {before ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} label={`수정 뒤 ${frame + 1}번`} />
+          : <div className="animation-canvas-stack">
           {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={previous} scale={scale} pad={pad}
             held={heldFrame(item, weapon, hands?.[previous])} /></div>}
           <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} held={held} label="만든 동작 미리보기" />
           {(showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} pad={pad} />}
-        </div>
-        <span className="caption">만든 동작 · 같은 배율</span>
+        </div>}
+        <span className="caption" title={before ? after : undefined}>{before ? after : '만든 동작 · 같은 배율'}</span>
       </div>
       {sheet.frameWidth <= 200 && sheet.frameHeight <= 200 && <div className="animation-actual"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={1} pad={pad} held={held} /><span className="caption">실제 크기</span></div>}
     </div>
@@ -1133,8 +1187,9 @@ function ClipPlay({ clip }: { clip: Clip }) {
   return <Button className="animation-play-toggle" pressed={clip.playing} onClick={clip.toggle}>{clip.playing ? '일시정지' : '재생'}</Button>
 }
 
-function ClipOnion({ clip }: { clip: Clip }) {
-  return <label className="animation-check"><input type="checkbox" checked={clip.onion} onChange={(e) => clip.setOnion(e.target.checked)} />이전 프레임 겹쳐 보기</label>
+function ClipOnion({ clip, comparing = false }: { clip: Clip; comparing?: boolean }) {
+  const paused = comparing ? { disabled: true, title: COMPARE_PAUSED } : { disabled: false, title: undefined }
+  return <label className="animation-check" title={paused.title}><input type="checkbox" checked={clip.onion && !comparing} {...paused} onChange={(e) => clip.setOnion(e.target.checked)} />이전 프레임 겹쳐 보기</label>
 }
 
 /** Viewing pauses playback. Checking a cut only changes the next request's scope. */

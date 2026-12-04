@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, getAnimationLiveFrames, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
+import { animationRunLaunch, compareAnimationMarkup, createAnimation, listAnimationMarkup, openAnimationMarkup, saveAnimationMarkup, getAnimationReviewReference, getAnimationLiveFrames, getAnimationRevisionBaseline, listAnimations, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests } from '../../src/main/assets/animation'
 import { exportAnimationSheet } from '../../src/main/maker/asepriteBridge'
 import { readRegisteredPoseRig } from '../../src/main/assets/animationAttachments'
 import { savePath } from '../../src/main/assets/pathStore'
@@ -16,7 +16,7 @@ import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
 import type { AnimationPathEdit, AnimationRequest } from '../../src/shared/animation'
 import type { PoseEditorDraft } from '../../src/shared/animationPose'
-import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import { START_FAILED, agentTargetKey, type AgentRunView } from '../../src/shared/agents'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 
 vi.mock('../../src/main/config', async (original) => ({
@@ -524,7 +524,12 @@ it('decides an old working request by the app-launched agent run before the 20-m
   const stopped = '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.'
   expect(message(run('stopped'))).toBe(stopped)
   expect(animationTodoItems('g', game, () => run('stopped'), () => null)[0]).toMatchObject({ group: 'stopped', task: stopped })
-  expect(message(run('failed'))).toBe('앱에서 실행한 에이전트가 끝났지만 제작 상태가 작업 중으로 남았습니다. 작업 기록을 확인하고 다시 실행하세요.')
+  const failed = { ...run('failed'), reason: '프로세스가 종료 코드 1을 반환했습니다' }
+  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old, message: '외곽선 검사에 걸렸습니다.' }))
+  expect(message(failed)).toBe('외곽선 검사에 걸렸습니다.')
+  writeFileSync(join(game, j.dir, 'status.json'), JSON.stringify({ version: 1, state: 'failed', updatedAt: old }))
+  expect(message(failed)).toBe('실행 실패: 프로세스가 종료 코드 1을 반환했습니다 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.')
 })
 
 it('uses PNG for new and retried requests while preserving readable legacy GIF history', () => {
@@ -1053,15 +1058,81 @@ describe('live partial animation comparison', () => {
   })
 })
 
+describe('revision baseline for the review stage', () => {
+  const exportSheet = vi.mocked(exportAnimationSheet)
+  beforeEach(() => { exportSheet.mockReset() })
+
+  function reviewed(baseline: string, revision: unknown = { redrawn: [1], retimed: [] }) {
+    const old = result()
+    writeFileSync(join(old.dir, 'draft.aseprite'), baseline)
+    seal(old.dir)
+    const original = { bytes: readFileSync(join(old.dir, 'sheet.png')), width: 8, height: 4 }
+    const next = retryAnimation(game, asset, old.spec.id, '첫 컷 수정', [1])
+    if (!next.ok) throw new Error(next.message)
+    const dir = join(game, jobs().find(job => job.spec.id === next.id)!.dir)
+    const png = PNG.sync.read(original.bytes)
+    png.data.set([48, 64, 80, 255], 2 * 4)
+    writeFileSync(join(dir, 'sheet.png'), PNG.sync.write(png))
+    writeFileSync(join(dir, 'draft.aseprite'), 'first cut redrawn')
+    seal(dir)
+    const sealed = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+    writeFileSync(join(dir, 'result.json'), JSON.stringify({ ...sealed, revision }))
+    const sheet = sha(readFileSync(join(dir, 'sheet.png')))
+    return { old, dir, original, sheet, read: (sheetSha = sheet, id = next.id, owner = asset) => getAnimationRevisionBaseline(game, owner, id, sheetSha) }
+  }
+
+  it('exports the preserved draft once and reuses it while its hash stays the same', async () => {
+    const { original, read } = reviewed('baseline reused')
+    const sources: string[] = []
+    exportSheet.mockImplementation(async source => {
+      sources.push(readFileSync(source, 'utf8'))
+      return original
+    })
+    const first = await read()
+    expect(first).toMatchObject({ frameWidth: 4, frameHeight: 4, frameCount: 2, image: `data:image/png;base64,${original.bytes.toString('base64')}` })
+    await expect(read()).resolves.toEqual(first)
+    expect(sources).toEqual(['baseline reused'])
+  })
+
+  it('refuses when only this request\'s copy changed, though the earlier draft still matches', async () => {
+    const { old, dir, read } = reviewed('earlier draft kept')
+    exportSheet.mockResolvedValue({ bytes: Buffer.from(''), width: 8, height: 4 })
+    writeFileSync(join(dir, '.baseline', 'draft.aseprite'), 'changed later')
+    expect(readFileSync(join(old.dir, 'draft.aseprite'), 'utf8')).toBe('earlier draft kept')
+    await expect(read()).rejects.toThrow('보존 사본이 없거나 기록과 다릅니다')
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['another asset', 'no such file'], ['sheet changed', '검토 그림이 바뀌었습니다'], ['not partial', '부분 수정 요청이 아닙니다'],
+    ['no redrawn cut', '새로 그린 컷 기록이 없습니다'], ['baseline changed', '보존 사본이 없거나 기록과 다릅니다']
+  ])('refuses before exporting (%s)', async (reason, message) => {
+    const { old, dir, read } = reviewed(`refused: ${reason}`, reason === 'no redrawn cut' ? { redrawn: [], retimed: [1] } : undefined)
+    exportSheet.mockResolvedValue({ bytes: Buffer.from(''), width: 8, height: 4 })
+    if (reason === 'baseline changed') for (const folder of [join(dir, '.baseline'), old.dir]) writeFileSync(join(folder, 'draft.aseprite'), 'changed later')
+    const attempt = reason === 'another asset' ? read(undefined, undefined, 'villain')
+      : reason === 'sheet changed' ? read('0'.repeat(64))
+      : reason === 'not partial' ? read(sha(readFileSync(join(old.dir, 'sheet.png'))), old.spec.id)
+      : read()
+    await expect(attempt).rejects.toThrow(message)
+    expect(exportSheet).not.toHaveBeenCalled()
+  })
+})
+
 describe('animation request run state', () => {
   it('distinguishes requests without a run from stopped and failed runs', () => {
     const job = make()
     expect(job.lastRun).toBeUndefined()
     const target = { kind: 'animation', gameId: 'g', asset, id: job.spec.id } as const
-    for (const state of ['stopped', 'failed'] as const) {
-      const run: AgentRunView = { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state, stopping: false,
-        startedAt: '', endedAt: '', exitCode: null, activity: '', reason: null, denied: [] }
-      expect(listAnimations(game, asset, '/repo', () => run)[0]).toMatchObject({ state: 'requested', running: false, lastRun: state })
-    }
+    const stopped: AgentRunView = { id: 'r', key: agentTargetKey(target), target, agent: 'claude', state: 'stopped', stopping: false,
+      startedAt: '', endedAt: '', exitCode: null, activity: '', reason: null, denied: [] }
+    const read = (run: AgentRunView) => listAnimations(game, asset, '/repo', () => run)[0]
+    expect(read(stopped)).toMatchObject({ state: 'requested', running: false, lastRun: 'stopped',
+      message: '멈췄습니다. 「실행」을 누르면 이어서 만듭니다.' })
+    const failed = { ...stopped, state: 'failed' as const, reason: '종료 코드 1' }
+    expect(read(failed)).toMatchObject({ state: 'requested', running: false, lastRun: 'failed',
+      message: '실행 실패: 종료 코드 1 · 작업 기록을 확인하고 「실행」을 눌러 다시 시도하세요.' })
+    expect(read({ ...failed, activity: START_FAILED, reason: '에이전트를 시작하지 못했습니다: 실행 파일 없음' }).message)
+      .toBe('에이전트를 시작하지 못했습니다: 실행 파일 없음 · 이유를 확인한 뒤 「실행」을 눌러 다시 시도하세요.')
   })
 })

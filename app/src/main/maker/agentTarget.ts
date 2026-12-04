@@ -185,7 +185,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   const denied = !denialsAreWarnings && run !== null && !active && run.denied.length > 0
   const idle = stage.state === 'before_run' || stage.state === 'agent_turn'
   if (idle && !finishing(stage) && runProblem === null && !denied) {
-    return at(item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings))
+    const row = item(target, 'idle', title, reason ? `${reason} · ${next}` : next, run, updatedAt, denialsAreWarnings)
+    if (stage.state === 'before_run' && !view.job.started && lastRun === null) row.enqueueable = true
+    return at(row)
   }
   return at(reason ? stopped(target, title, reason, next, run, updatedAt, denialsAreWarnings)
     : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))

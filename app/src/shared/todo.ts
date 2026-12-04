@@ -22,6 +22,8 @@ export interface TodoItem {
   key: string
   target: AgentTarget
   group: TodoGroup
+  /** Eligible for a first run through the manual queue. */
+  enqueueable?: boolean
   /** 늑대인간 · 기사 · 돌진 · 실험 · 내려치기. */
   title: string
   previousAttempt?: { n: number; state: AttemptState }

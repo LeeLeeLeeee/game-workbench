@@ -2,7 +2,7 @@ import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
-import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
+import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
@@ -97,6 +97,8 @@ export interface AssetsApi {
   /** One request (할 일): another request's unreadable files do not hide it. */
   animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
   animationScopeBaseline(gameId: string, asset: string, id: string): Promise<SpriteSheet | null>
+  /** The preserved draft before a partial request, for a redrawn cut of the checked sheet `sheetSha256`. Rejects otherwise. */
+  animationRevisionBaseline(gameId: string, asset: string, id: string, sheetSha256: string): Promise<SpriteSheet>
   animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
   animationCreate(gameId: string, asset: string, request: AnimationCreateRequest): Promise<AnimationResult>
   animationRetry(gameId: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): Promise<AnimationResult>
@@ -369,8 +371,8 @@ export interface AgentsApi {
   agentModels(): Promise<AgentModelsView>
   /** 최신화: asks both CLIs again (`claude --help`, `codex debug models`) and keeps the result. */
   agentModelsRefresh(): Promise<AgentModelsView>
-  /** Adds saved idle animations to the shared queue for up to three concurrent starts. */
-  agentRunEnqueue(gameId: string, targets: AgentTarget[]): Promise<ActionResult>
+  /** Adds eligible first runs for animations, asset production and experiments to the shared queue. */
+  agentRunEnqueue(gameId: string, targets: AgentTarget[]): Promise<AgentEnqueueResult>
 }
 
 export interface EventsApi {

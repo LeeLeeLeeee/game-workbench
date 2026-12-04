@@ -137,6 +137,20 @@ function readImportSources(file: string): ImportSource[] | undefined {
   return data
 }
 
+// Read comments and string literals as whole tokens so the key must appear in code.
+const SKILL_SOURCE_TOKENS = /#[^\r\n]*|(\.\s*skills\b|\[\s*(?:"skills"|'skills')\s*\]|\bget\s*\(\s*(?:"skills"|'skills'))|("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')/g
+
+function readsSkillSource(script: string, source: string): boolean {
+  let hasSource = false
+  let hasSkills = false
+  for (const [, key, literal] of script.matchAll(SKILL_SOURCE_TOKENS)) {
+    if (key) hasSkills = true
+    if (literal === '"res://' + source + '"' || literal === "'res://" + source + "'") hasSource = true
+    if (hasSource && hasSkills) return true
+  }
+  return false
+}
+
 function sourceReferences(game: string, source: string, folder = game): string[] {
   const references: string[] = []
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -144,7 +158,7 @@ function sourceReferences(game: string, source: string, folder = game): string[]
     if (entry.isDirectory() && !entry.name.startsWith('.')) references.push(...sourceReferences(game, source, path))
     if (!entry.isFile() || !entry.name.endsWith('.gd')) continue
     const script = readFileSync(path, 'utf8')
-    if (script.includes(`"res://${source}"`) || script.includes(`'res://${source}'`)) {
+    if (readsSkillSource(script, source)) {
       references.push(relative(game, path).split(sep).join('/'))
     }
   }

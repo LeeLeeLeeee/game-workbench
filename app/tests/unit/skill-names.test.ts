@@ -86,10 +86,25 @@ it('imports only valid new skill paths and reports script references without rew
   json(table, { version: 1, skills: { existing: entry('skill-2') } })
   json(source, { skills: { hero_attack_red: pathFor('skill-1'), existing: pathFor('skill-1'), INVALID: pathFor('skill-1'),
     crab_slam: pathFor('skill-3'), wrong_path: 'res://elsewhere/skill.json' }, sounds: { dig: 'res://sounds/dig.ogg' } })
-  const references = ['scripts/attacks.gd', 'scripts/enemy.gd', 'scripts/mine_hud.gd']
-  for (const file of references) put(file, 'const ASSETS = "res://data/assets.json"\n')
-  put('scripts/map.gd', 'const MAP = "res://data/map.json"\n')
-  const originals = [source, ...references].map(hash)
+  const reads = [
+    ['bracket_double', 'assets["skills"]'],
+    ['bracket_single', "assets['skills']"],
+    ['direct', 'assets.skills'],
+    ['get_double', 'assets.get("skills", {})'],
+    ['get_single', "assets.get('skills', {})"],
+  ]
+  const references = reads.map(([name, read]) => {
+    const file = `scripts/${name}.gd`
+    put(file, `const SOURCE = "res://data/assets.json"\nvar skills = ${read}\n`)
+    return file
+  })
+  const sounds = 'scripts/mine_hud.gd'
+  put(sounds, 'const SOURCE = "res://data/assets.json"\nvar sounds = assets.sounds # assets.skills\n')
+  put('scripts/commented.gd', '# const SOURCE = "res://data/assets.json"\nvar skills = other.skills\n')
+  put('scripts/example.gd', 'const SOURCE = "res://data/assets.json"\nconst EXAMPLE = "assets.skills"\n')
+  put('scripts/map.gd', 'const SOURCE = "res://data/map.json"\nvar skills = assets.skills\n')
+  const untouched = [source, sounds, ...references]
+  const originals = untouched.map(hash)
   expect(previewSkillNamesImport(game, '../assets.json')).toMatchObject({ skills: {}, problems: [expect.any(String)] })
   expect(previewSkillNamesImport(game, source)).toMatchObject({
     count: 5, skills: { hero_attack_red: entry('skill-1') }, problems: ['existing', 'INVALID', 'crab_slam', 'wrong_path']
@@ -100,7 +115,7 @@ it('imports only valid new skill paths and reports script references without rew
   expect(JSON.parse(readFileSync(join(game, table), 'utf8'))).toEqual({
     version: 1, skills: { existing: entry('skill-2'), hero_attack_red: entry('skill-1') }
   })
-  expect([source, ...references].map(hash)).toEqual(originals)
+  expect(untouched.map(hash)).toEqual(originals)
   expect(readSkillNames(game, true).imports).toEqual([{ source, names: ['hero_attack_red'], references }])
 })
 
@@ -110,13 +125,13 @@ it('remembers all imported paths, and shows only paths the game still reads whil
   const another = 'scripts/enemy.gd'
   json(source, { skills: { hero_attack: pathFor('skill-1') } })
   json(custom, { skills: { enemy_attack: pathFor('skill-2') } })
-  put(script, 'const ASSETS = "res://data/assets.json"\n')
+  put(script, 'const SOURCE = "res://data/assets.json"\nvar skills = assets.skills\n')
   expect(importSkillNames(game, './' + source, null)).toEqual({ ok: true, references: [script] })
   expect(importSkillNames(game, custom, hash(table))).toEqual({ ok: true, references: [] })
   expect(readSkillNames(game, true).imports).toEqual([{ source, names: ['hero_attack'], references: [script] }])
 
-  put(script, 'const ASSETS = "res://data/assets.json.copy"\n')
-  put(another, "const ASSETS = 'res://data/actions.json'\n")
+  put(script, 'const SOURCE = "res://data/assets.json"\nvar skill_path = Assets.skill_path("hero_attack")\nvar sounds = assets.sounds\n')
+  put(another, "const SOURCE = 'res://data/actions.json'\nvar skills = assets.get('skills', {})\n")
   expect(readSkillNames(game, true).imports).toEqual([{ source: custom, names: ['enemy_attack'], references: [another] }])
   expect(JSON.parse(readFileSync(join(game, '.workbench/skill-name-imports.json'), 'utf8'))).toEqual([
     { source, names: ['hero_attack'] }, { source: custom, names: ['enemy_attack'] }

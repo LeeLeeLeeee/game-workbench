@@ -3,11 +3,11 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
-import { AUTO_RUN_LIMIT, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
+import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, remainingFlawCount, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -15,7 +15,7 @@ import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRe
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
 import { Button, ReviewLayout, ScreenHeader, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
-import { checkSummary, isImage, reviewEditKey } from './helpers'
+import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
@@ -329,8 +329,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
   // 대기 (AUTO_RUN_LIMIT): no plain 실행 here, which would start it past the limit; the wait can be cancelled instead.
   const waiting = queued !== null && run?.state !== 'running'
-  const queueLine = <div className="mk-queue" role="status">
-    <p>대기 · {queued === 0 ? '다음 차례입니다' : `앞에 ${queued}건`}. 자동 실행은 동시에 {AUTO_RUN_LIMIT}개까지라 앞의 작업이 끝나면 시작합니다.</p>
+  const queueLine = queued !== null && <div className="mk-queue" role="status">
+    <p>{agentQueueNotice(queued)}</p>
     <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>대기 취소</Button>
   </div>
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
@@ -342,7 +342,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
   const runInHead = showRun && needsRun && !finishing && !waiting && run?.state !== 'running' && (!terrainView || !gateStep)
-  const remainingFlaws = remainingFlawCount(gateStep)
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
@@ -433,7 +432,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
   }
   const reflectionBusy = frozen || Boolean(waiting) || run?.state === 'running'
-  const reflectionSummary = reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0'
+  const reflectionChecks = reflection ? automaticChecks(step.checks) : null
+  const reflectionSummary = reflectionChecks
+    ? `다시 검사했습니다 · 안 맞음 ${reflectionChecks.failures.length} · 주의 ${reflectionChecks.warnings.length}`
+    : '\u00a0'
   const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'
@@ -913,11 +915,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
-                requiredReason && `${reasonId}-confirm`, remainingFlaws > 0 && `${reasonId}-flaws`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
+                requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               onClick={confirm}>{confirmLabel}</Button>
-            {remainingFlaws > 0 && <p id={`${reasonId}-flaws`} className="caption">
-              남은 흠 {remainingFlaws}칸 · 그림이 괜찮으면 그대로 확정하세요. 고치려면 고칠 점을 적어 다시 요청합니다.
-            </p>}
             {materialHint}{lastGate && publishHint}
           </div>
         )}
