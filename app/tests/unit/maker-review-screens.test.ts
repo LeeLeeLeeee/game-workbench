@@ -152,10 +152,23 @@ describe('helpers', () => {
       { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' }
     ])).toEqual({ total: 3, failures: [failed], warnings: [warning] })
   })
+  it('summarizes the first failure or warning with its pose or direction and actual reason', () => {
+    const warning = { id: 'ne.outlineGaps', ok: true, severity: 'warning', detail: '오른쪽 위 · 뒷모습 · 남은 흠 1칸' } as const
+    const failure = { id: 'held.palette', ok: false, detail: 'held · 팔레트 밖 색 1개' }
+    const skipped = { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
+    const pass = { id: 'canvas', ok: true, detail: '64×64' }
+    expect(checkSummary([warning, failure, skipped, pass])).toBe('자동 검사 3개 중 안 맞음 1 · 주의 1 · 들기에서 팔레트 밖 1칸')
+    expect(checkSummary([warning, skipped, pass])).toBe('자동 검사 2개 중 안 맞음 0 · 주의 1 · 오른쪽 위 · 뒷모습에서 외곽선 빠진 곳 1칸')
+    expect(checkSummary([skipped, pass])).toBe('자동 검사 1개 모두 통과')
+    expect(checkSummary([skipped])).toBeNull()
+    expect(checkSummary([{ id: 'n.height', ok: false, detail: '' }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 위 · 뒷모습에서 키')
+    expect(checkSummary([{ id: 'custom', ok: false, detail: '그림 한 칸이 비었습니다' }]))
+      .toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 그림 한 칸이 비었습니다')
+  })
   it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
       expect(checkLabel(id)).toBe(id)
-      expect(checkSummary([{ id, ok: false, detail: '' }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0: 기타 검사')
+      expect(checkSummary([{ id, ok: false, detail: id }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 자세히에서 이유를 확인하세요')
     }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
     expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')
