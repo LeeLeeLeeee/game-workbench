@@ -176,6 +176,8 @@ export interface AgentModelList { models: AgentModelOption[]; problem: string | 
 /** 설정's model lists (최신화), kept in userData/agent-models.json; fetchedAt null: never read yet. */
 export interface AgentModelsView { fetchedAt: string | null; lists: Record<AgentId, AgentModelList> }
 
+export type AgentEnqueueResult = { ok: true; accepted: number } | { ok: false; message: string }
+
 export type AgentStartResult = { ok: true; run: AgentRunView } | { ok: false; message: string }
 
 /**
@@ -190,6 +192,8 @@ export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'qu
  * 실행 for a single target outside the line starts immediately.
  */
 export const AUTO_RUN_LIMIT = 3
+export const AGENT_QUEUE_HELP = `에이전트는 한 번에 ${AUTO_RUN_LIMIT}건까지 돌고 나머지는 차례를 기다립니다.`
+export const agentQueueNotice = (ahead: number): string => `대기 ${ahead + 1}번째 · ${AGENT_QUEUE_HELP}`
 
 export function autoRunNotice(auto: AutoRun | undefined, showStarted = true): string | null {
   if (auto?.state === 'failed') return `에이전트를 실행하지 못했습니다: ${auto.message} 직접 실행하기에서 명령을 복사해 실행할 수 있습니다.`

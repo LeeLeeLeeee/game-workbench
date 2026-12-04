@@ -149,7 +149,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const confirmButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter="Enter" disabled={!confirmState || confirmState.disabled || blocked || checking}
     title={blocked ? attempt?.adoptBlock ?? undefined : working ? '에이전트 결과가 오면 켜집니다' : undefined} onClick={() => confirmState?.confirm()}>이 값으로 확정</Button>
   const logicButton = (primary: boolean) => scene ? <Button variant={primary ? 'primary' : 'ghost'} onClick={() => onLogic(scene)}>로직 검사에서 열기</Button> : null
-  const runButton = runState && <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
+  const runButton = queued === null && runState ? <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button> : null
   // One white button: 실행 for a request not run, 확정 once it can be decided, else (logic) 로직 검사에서 열기.
   const canDecide = confirmState !== null && !blocked && !checking
   // Before the first request (V3 lead decision, audit-r2 68): 요청, off until something is written in the foot's field.

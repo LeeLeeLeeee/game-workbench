@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, Notification } from 'electron'
-import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentId, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark } from '../../shared/agents'
+import { AGENT_IDS, AUTO_RUN_LIMIT, agentPathOf, agentTargetKey, modelChoiceOf, type AgentEnqueueResult, type AgentId, type AgentModelsView, type AgentRunLog, type AgentRunView, type AgentSettings, type AgentSettingsView, type AgentStartResult, type AgentTarget, type AutoRun, type DecisionMark } from '../../shared/agents'
 import type { TodoView } from '../../shared/todo'
 import type { ActionResult } from '../../shared/types'
 import type { AssetOverview } from '../../shared/overview'
@@ -31,8 +31,8 @@ export interface AgentOrchestrator {
   /** The 할 일 badge's number (내가 확인할 것) for one game: the game list shows the same count. */
   reviewCount(gameId: string): number
   activeTargets(gameId: string): AgentTarget[]
-  /** Adds idle animation requests to the shared 대기 line, in the given order. */
-  enqueueAnimations(gameId: string, targets: AgentTarget[]): ActionResult
+  /** Adds eligible first runs to the shared 대기 line, in the given order. */
+  enqueue(gameId: string, targets: AgentTarget[]): AgentEnqueueResult
   /** Starts one target by hand (실행). */
   start(target: AgentTarget, agent: AgentId): Promise<AgentStartResult>
   /** 멈추기: a waiting target leaves the line, a start in progress is cancelled, a run is stopped. */
@@ -82,7 +82,13 @@ export function createAgentOrchestrator(deps: {
   const { ctx, repoDir, targets } = deps
   const { todoList } = createTodo(targets)
   // These updates change no game files, so tell 할 일 and 에셋 to query main again.
-  const notifyQueue = (target: AgentTarget): void => ctx.emit(EVENTS.changed, { gameId: target.gameId, scope: 'maker' })
+  function notifyQueues(affected: AgentTarget[]): void {
+    for (const gameId of new Set(affected.map((target) => target.gameId))) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    for (const gameId of new Set(affected.filter((target) => target.kind === 'experiment').map((target) => target.gameId))) {
+      ctx.emit(EVENTS.changed, { gameId, scope: 'gym' })
+    }
+  }
+  const notifyQueue = (target: AgentTarget): void => notifyQueues([target])
   const reportedWarnings = new Map<string, { text: string; denials: number }>()
   const runner = createAgentRunner({ dir: join(deps.userDataDir, 'agent-runs'), onUpdate: (run) => {
     ctx.emit(EVENTS.agentRun, run)
@@ -204,18 +210,18 @@ export function createAgentOrchestrator(deps: {
   }
 
   function removeQueued(index: number) {
-    const affected = new Map(queue.slice(index).map(({ target }) => [target.gameId, target]))
+    const affected = queue.slice(index).map(({ target }) => target)
     const [removed] = queue.splice(index, 1)
-    for (const target of affected.values()) notifyQueue(target)
+    notifyQueues(affected)
     return removed
   }
 
   function dropAutomaticQueue(): void {
     const first = queue.findIndex(({ manual }) => !manual)
     if (first < 0) return
-    const affected = new Map(queue.slice(first).map(({ target }) => [target.gameId, target]))
+    const affected = queue.slice(first).map(({ target }) => target)
     queue = queue.filter(({ manual }) => manual)
-    for (const target of affected.values()) notifyQueue(target)
+    notifyQueues(affected)
   }
 
   function drainQueue(): void {
@@ -223,7 +229,7 @@ export function createAgentOrchestrator(deps: {
     if (!settings.autoContinue) dropAutomaticQueue()
     while (queue.length > 0 && busy() < AUTO_RUN_LIMIT) {
       const { target, manual } = removeQueued(0)
-      if (!agentWanted(target)) continue
+      if (manual ? !canStartQueued(target) : !agentWanted(target)) continue
       void startAgent(target, settings.defaultAgent, () => manual || agentSettings().autoContinue)
         .then((started) => finishQueuedStart(target, settings.defaultAgent, started, manual))
     }
@@ -267,20 +273,30 @@ export function createAgentOrchestrator(deps: {
   const todoOf = (gameId: string): TodoView =>
     todoList(gameId, getGame(gameId).path, repoDir, runOf, undefined, agentSettings().autoContinue, queuedOf)
 
-  function enqueueAnimations(gameId: string, requested: AgentTarget[]): ActionResult {
-    const idle = new Map(todoOf(gameId).items.filter((item) => item.target.kind === 'animation' && item.group === 'idle' && item.run === null)
-      .map(({ key, target }) => [key, target]))
-    let added = false
-    for (const target of requested) {
-      const current = idle.get(agentTargetKey(target))
-      if (!current || waiting(current) !== null || runOf(current) !== null) continue
-      queue.push({ target: current, manual: true })
-      added = true
+  function canStartQueued(target: AgentTarget): boolean {
+    const key = agentTargetKey(target)
+    try {
+      // The entry has just left the queue, so it does not exclude itself from this snapshot.
+      return todoOf(target.gameId).items.some((item) => item.key === key && item.enqueueable)
+    } catch {
+      // A game or its files went away while this entry was waiting.
+      return false
     }
-    if (!added) return { ok: false, message: '실행을 기다리는 새 동작이 없습니다.' }
-    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+  }
+
+  function enqueue(gameId: string, requested: AgentTarget[]): AgentEnqueueResult {
+    const candidates = new Map(todoOf(gameId).items.filter((item) => item.enqueueable).map(({ key, target }) => [key, target]))
+    const accepted: AgentTarget[] = []
+    for (const target of requested) {
+      const current = candidates.get(agentTargetKey(target))
+      if (!current || waiting(current) !== null) continue
+      queue.push({ target: current, manual: true })
+      accepted.push(current)
+    }
+    if (!accepted.length) return { ok: false, message: '실행을 기다리는 새 요청이 없습니다.' }
+    notifyQueues(accepted)
     drainQueue()
-    return { ok: true }
+    return { ok: true, accepted: accepted.length }
   }
 
   /** One OS notification per run that ended with something to decide, while no app window has focus (last run per target). */
@@ -344,7 +360,7 @@ export function createAgentOrchestrator(deps: {
     runOf,
     waiting,
     queuedOf,
-    enqueueAnimations,
+    enqueue,
     reviewCount: (gameId) => todoOf(gameId).items.filter((item) => item.group === 'review').length,
     activeTargets: (gameId) => {
       const targets = [...runner.running().map(({ target }) => target), ...[...starting.values()].map(({ target }) => target), ...queue.map(({ target }) => target)]
@@ -352,7 +368,7 @@ export function createAgentOrchestrator(deps: {
     },
     start: async (target, agent) => {
       const ahead = queuedOf(target)
-      if (ahead !== null && target.kind === 'animation') return { ok: false, message: '먼저 대기를 취소해 주세요.' }
+      if (ahead !== null && (queue[ahead].manual || target.kind === 'animation')) return { ok: false, message: '먼저 대기를 취소해 주세요.' }
       if (ahead !== null) removeQueued(ahead)
       const result = await startAgent(target, agent)
       if (!result.ok) drainQueue()

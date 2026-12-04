@@ -2,7 +2,7 @@ import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
-import type { AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
+import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
 import type { AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
@@ -369,7 +369,7 @@ export interface AgentsApi {
   /** 최신화: asks both CLIs again (`claude --help`, `codex debug models`) and keeps the result. */
   agentModelsRefresh(): Promise<AgentModelsView>
   /** Adds saved idle animations to the shared queue for up to three concurrent starts. */
-  agentRunEnqueue(gameId: string, targets: AgentTarget[]): Promise<ActionResult>
+  agentRunEnqueue(gameId: string, targets: AgentTarget[]): Promise<AgentEnqueueResult>
 }
 
 export interface EventsApi {
