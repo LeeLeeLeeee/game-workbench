@@ -55,8 +55,9 @@ def rig_check(folder, spec, plan_file, out, frames=None, built=None, *, fixed_fr
         cmd += ["--fixed-frames", ",".join(map(str, sorted(fixed_frames)))]
         if contact is not None:
             cmd += ["--fixed-contact", json.dumps(contact)]
-    run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     report = out / "check.json"
+    report.unlink(missing_ok=True)
+    run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if not report.is_file():
         raise ValueError(f"검사를 돌리지 못했습니다: {(run.stderr or run.stdout).strip()[-400:]}")
     r = json.loads(report.read_text(encoding="utf-8"))

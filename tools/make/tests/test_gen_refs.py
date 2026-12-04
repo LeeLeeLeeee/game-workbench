@@ -23,13 +23,19 @@ def run_gen(tmp_path):
         "import json, os, sys\n"
         "from pathlib import Path\n"
         "Path(os.environ['GEN_TEST_CALLS']).write_text(json.dumps(sys.argv[1:]))\n"
+        "if os.environ.get('GEN_TEST_EXIT'): sys.exit(int(os.environ['GEN_TEST_EXIT']))\n"
         "Path(sys.argv[-1].split('prompt in the file ')[1].split('.prompt.txt')[0] + '.png').write_bytes(b'stub')\n"
     )
     stub.chmod(0o755)
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "GEN_TEST_CALLS": str(calls)}
 
-    def run(d, *refs, name="design-v1", error=None):
-        result = subprocess.run([str(MAKE / "gen.sh"), str(d), name, *map(str, refs)], env=env, capture_output=True, text=True)
+    def run(d, *refs, name="design-v1", error=None, codex_exit=None):
+        run_env = {**env, "GEN_TEST_EXIT": str(codex_exit)} if codex_exit is not None else env
+        result = subprocess.run([str(MAKE / "gen.sh"), str(d), name, *map(str, refs)],
+                                env=run_env, capture_output=True, text=True)
+        if codex_exit is not None:
+            assert result.returncode == codex_exit, result.stderr + result.stdout
+            return
         if error:
             assert result.returncode != 0 and error in result.stderr
             assert not calls.exists()
@@ -171,3 +177,16 @@ def test_active_markup_rejects_wrong_reference_and_damaged_mask(char_dir, run_ge
     run_gen(char_dir, wrong, "--mask", markup["mask"], name="sheet-v1", error="확인한 원본")
     Path(markup["mask"]).write_bytes(b"changed")
     run_gen(char_dir, markup["source"], "--mask", markup["mask"], name="sheet-v1", error="보낸 디자인 표시")
+
+
+def test_failed_generation_preserves_previous_provenance(char_dir, run_gen):
+    run_gen(char_dir)
+    out = char_dir / "01-design"
+    png, provenance = out / "design-v1.png", out / "design-v1.json"
+    old_png, old_provenance = png.read_bytes(), provenance.read_bytes()
+    (out / "design-v1.prompt.txt").write_text("A different prompt.")
+
+    run_gen(char_dir, codex_exit=17)
+
+    assert png.read_bytes() == old_png
+    assert provenance.read_bytes() == old_provenance

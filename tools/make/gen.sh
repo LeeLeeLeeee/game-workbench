@@ -144,6 +144,8 @@ codex exec --skip-git-repo-check -s workspace-write -C "$PWD" "${iargs[@]}" -- \
   < /dev/null > "$name.codex.log" 2>&1
 code=$?
 secs=$(( $(date +%s) - start ))
+echo "$name exit=$code seconds=$secs png=$( [ -f $name.png ] && echo yes || echo NO )"
+[[ $code -eq 0 ]] || exit "$code"
 src=$(grep -oE '/Users/[^ ]*/\.codex/generated_images/[^ ]*\.png' "$name.codex.log" | tail -1)
 python3 - "$name" "$secs" "$src" "${refs[@]}" <<'PY'
 import json, sys, pathlib
@@ -154,5 +156,4 @@ rec = {"asset": asset, "version": int(ver), "tool": "codex built-in image_gen",
        "seconds": int(secs), "codexSource": src or None, "raw": f"{name}.png" if pathlib.Path(f"{name}.png").exists() else None}
 pathlib.Path(f"{name}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=2) + "\n")
 PY
-echo "$name exit=$code seconds=$secs png=$( [ -f $name.png ] && echo yes || echo NO )"
 [[ -f $name.png ]]
