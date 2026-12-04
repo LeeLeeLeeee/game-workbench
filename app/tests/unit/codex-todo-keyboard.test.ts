@@ -25,7 +25,7 @@ beforeEach(() => {
   h.effects = []; h.keys = []; h.confirm.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   vi.stubGlobal('window', {
-    wb: { makerConfirm: h.confirm }, matchMedia: () => ({ matches: false }),
+    wb: { makerConfirm: h.confirm, agentWaiting: async () => null, onChanged: () => () => undefined }, matchMedia: () => ({ matches: false }),
     setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, handler: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.push(handler) },
     removeEventListener: () => undefined

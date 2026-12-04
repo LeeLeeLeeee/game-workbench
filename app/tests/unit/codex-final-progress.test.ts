@@ -90,7 +90,7 @@ beforeEach(() => {
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   h.fix.mockReset().mockResolvedValue({ ok: true })
-  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerFix: h.fix }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerFix: h.fix, agentWaiting: async () => null, onChanged: () => () => undefined }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
   const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])

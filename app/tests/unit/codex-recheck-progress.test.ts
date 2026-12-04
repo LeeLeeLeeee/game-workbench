@@ -20,7 +20,15 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     }]
   },
   useRef: (value: unknown) => { const at = h.cursor++; if (!(at in h.slots)) h.slots[at] = { current: value }; return h.slots[at] },
-  useMemo: (fn: () => unknown) => fn(), useId: () => 'final-test', useContext: () => null, useCallback: (fn: unknown) => fn,
+  useMemo: (fn: () => unknown, deps: readonly unknown[]) => {
+    const at = h.cursor++, old = h.deps.get(at)
+    if (!old || deps.length !== old.length || !deps.every((v, i) => Object.is(v, old[i]))) {
+      h.deps.set(at, deps)
+      h.slots[at] = fn()
+    }
+    return h.slots[at]
+  },
+  useId: () => 'final-test', useContext: () => null, useCallback: (fn: unknown) => fn,
   useEffect: (fn: () => void | (() => void), deps?: readonly unknown[]) => {
     const at = h.cursor++, old = h.deps.get(at)
     if (deps && old && deps.length === old.length && deps.every((v, i) => Object.is(v, old[i]))) return
@@ -82,7 +90,7 @@ beforeEach(() => {
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   onRegistered.mockClear(); makerRegister.mockReset().mockResolvedValue({ ok: true })
-  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerRegister }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerRegister, agentWaiting: async () => null, onChanged: () => () => undefined }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
   const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])
@@ -142,9 +150,10 @@ describe('recheck 5: viewed stage and decision behavior', () => {
 })
 
 
-it('shows one destination, beside the active decision or in the run panel on a past stage', () => {
+it('shows one destination, beside the active decision or in the run panel on a past stage', async () => {
   h.run = { state: 'succeeded', denied: [], startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:01:00Z' }
-  render()
+  // Progress shows the run panel after the first waiting status reply.
+  await settle()
   const panel = (): Element => elements(tree).find((e) => e.type === RunPanel)!
   expect(panel().props.showDestination).toBe(false)
   const [, select] = panel().props.selection as [unknown, (id: 'codex') => void]
