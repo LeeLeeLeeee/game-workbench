@@ -635,7 +635,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     setBusy(true)
     setProblems([])
     const done: Outcome[] = []
-    const started = new Set<number>()
+    // The started lines by their text as the start read them, not their line numbers: those move if the box changed.
+    const startLines = lines.split('\n')
+    const started: string[] = []
     const names = new Set<string>()
     const waited = await detailProblem().catch(() => DETAIL_UNSAVED)
     if (waited !== null) {
@@ -654,14 +656,23 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       try {
         const prepared = await makeOne(parsed, null)
         const sent = prepared.problems.length > 0 ? prepared : await send(parsed.char)
-        if (sent.problems.length === 0) started.add(index)
+        if (sent.problems.length === 0) started.push(startLines[index])
         done.push(sent.problems.length > 0 ? { char: parsed.char, text: sent.problems.join(' '), ok: false } : { char: parsed.char, text: notice('auto' in sent ? sent.auto : undefined), ok: true })
       } catch (e) {
         done.push({ char: parsed.char, text: errorText(e), ok: false })
       }
       setOutcomes([...done])
     }
-    setLines((text) => text.split('\n').filter((line, index) => line.trim() !== '' && !started.has(index)).join('\n'))
+    setLines((text) => {
+      const left = [...started]
+      return text.split('\n').filter((line) => {
+        if (line.trim() === '') return false
+        const at = left.indexOf(line)
+        if (at === -1) return true
+        left.splice(at, 1)
+        return false
+      }).join('\n')
+    })
     setBusy(false)
   }
 
@@ -895,7 +906,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         </div>
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">이름</span>
-            <input className="input mono" aria-label="이름" value={char} disabled={locked} placeholder={nameExample} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
+            <input className="input mono" aria-label="이름" value={char} disabled={busy || locked} placeholder={nameExample} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
             {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
           </label>
           <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
@@ -904,7 +915,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         </div>}
         {batch ? <div className="na-field">
           <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
-          <textarea id={`${id}-lines`} aria-label="한 줄에 하나씩" className="input mono" rows={6} value={lines} onChange={(e) => setLines(e.target.value)}
+          {/* Kept in place while hidden, so the box does not move when a start begins or ends. */}
+          <p className="caption na-batch-lock" role="status" style={{ visibility: busy ? 'visible' : 'hidden' }}>만드는 중에는 목록을 고칠 수 없습니다</p>
+          <textarea id={`${id}-lines`} aria-label="한 줄에 하나씩" className="input mono" rows={6} value={lines} disabled={busy} onChange={(e) => setLines(e.target.value)}
             placeholder={'goblin_archer (고블린 궁수): 활을 든 초록 고블린\ngoblin_shield (고블린 방패병): 둥근 나무 방패를 든 고블린'} />
           {entries.length > 0 && <table className="na-batch" aria-label="만들 에셋">
             <thead><tr><th>이름</th><th>보이는 이름</th><th>설명</th></tr></thead>

@@ -206,6 +206,33 @@ describe('single-button creation and batch failure recovery with real files', ()
     await start('2개 만들기 시작')
     expect(existsSync(join(game, 'art/make/second/requests/manifest.json'))).toBe(true)
   })
+  it('locks the batch lines while they start and removes only the started lines afterwards', async () => {
+    await mount(true, 'first: 첫째\nsecond: 둘째')
+    const lock = () => elements(tree).find((e) => e.props.className === 'caption na-batch-lock')!
+    expect(lock().props.style).toEqual({ visibility: 'hidden' })
+    let finish: (() => void) | undefined
+    api.makerCreate.mockImplementationOnce((_id, char, spec) => new Promise((resolve) => { finish = () => resolve(createAsset(store(), char, spec, NOW)) }))
+    click('2개 만들기 시작')
+    for (let n = 0; n < 10; n++) await Promise.resolve()
+    render()
+    const field = () => elements(tree).find((e) => e.props['aria-label'] === '한 줄에 하나씩')!
+    expect(field().props.disabled).toBe(true)
+    expect(lock().props.style).toEqual({ visibility: 'visible' })
+    expect(textOf(lock())).toBe('만드는 중에는 목록을 고칠 수 없습니다')
+    // A line typed at the top anyway (the box was editable before) is not one the start took.
+    input('한 줄에 하나씩', 'third: 셋째\nfirst: 첫째\nsecond: 둘째')
+    finish!(); await flush()
+    expect(field().props.value).toBe('third: 셋째')
+    expect(field().props.disabled).toBe(false)
+  })
+  it('locks the single name while the asset starts', async () => {
+    await mount()
+    api.makerCreate.mockImplementationOnce(() => new Promise(() => undefined))
+    click('만들기 시작')
+    for (let n = 0; n < 10; n++) await Promise.resolve()
+    render()
+    expect(elements(tree).find((e) => e.props['aria-label'] === '이름')!.props.disabled).toBe(true)
+  })
   it('does not discard a duplicate line whose request was refused', async () => {
     await mount(true, 'potion: 첫 설명\npotion: 다른 설명')
     await start('2개 만들기 시작')
