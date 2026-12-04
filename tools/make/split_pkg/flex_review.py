@@ -316,7 +316,7 @@ def aseprite(file, canvas, colors, layers):
 
 
 def bone_line_warnings(rig, slots, images, top):
-    """Warn when a part misses its own bone line and name the part covering the most missed torso samples."""
+    """Warn when a part misses its bone line and name the other part covering the most torso samples."""
     h, w = top.shape
     seg = segments(rig)
     names = [s["part"] for s in slots]
@@ -325,13 +325,13 @@ def bone_line_warnings(rig, slots, images, top):
         pts = [a + t * (b - a) for a, b, _ in (seg[n] for n in bones) if np.hypot(*(b - a)) >= 1 for t in np.linspace(0, 1, 11)]
         cells = np.rint(pts).astype(int)
         inside = [(x, y) for x, y in cells if 0 <= x < w and 0 <= y < h]
-        misses = [(x, y) for x, y in inside if images[i][y, x, 3] == 0]
-        rate = (len(inside) - len(misses)) / len(cells) if len(cells) else 1.0
+        hits = sum(bool(images[i][y, x, 3]) for x, y in inside)
+        rate = hits / len(cells) if len(cells) else 1.0
         if rate >= BONE_ON:
             continue
         warning = f"{name} {rate:.0%}"
         if name == "torso":
-            covers = [top[y, x] for x, y in misses if top[y, x] >= 0]
+            covers = [top[y, x] for x, y in inside if top[y, x] >= 0 and top[y, x] != i]
             if covers:
                 covering = names[np.bincount(covers).argmax()]
                 warning += f" (몸통 뼈 선을 가장 많이 차지한 부위: {covering})"
