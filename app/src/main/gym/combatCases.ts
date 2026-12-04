@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
-import { ARENA_H, ARENA_W, arenaProblems, blocked, deliveryOf, simulateArena, type ArenaPoint, type ArenaRules, type ArenaScene, type ArenaShape, type ArenaTarget, type CombatEvent } from '../../shared/arena'
+import { ARENA_H, arenaProblems, blocked, deliveryOf, simulateArena, type ArenaPoint, type ArenaRules, type ArenaScene, type ArenaShape, type ArenaTarget, type CombatEvent } from '../../shared/arena'
 import { activeHurtboxes, damageForGroup, feedbackTimeBudget, groundAt, itemDamage, objectHitGroups, singleCast } from '../../shared/arenaCombat'
 import { contactPoint, forward, place, rectangle } from '../../shared/arenaGeometry'
 import { DEFAULT_COMBAT, frameAt, type CaseActual, type Expectation, type SkillCase, type SkillChecksFile, type TargetExpectation, type UnavailableCase } from '../../shared/combat'

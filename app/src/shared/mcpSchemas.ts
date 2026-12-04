@@ -296,9 +296,3 @@ export function parseToolArgs<T extends McpToolName>(tool: T, args: unknown): { 
   // safeParse of TOOL_ARGS[tool] returns that tool's own output type; TS only sees the union over all tools.
   return { ok: true, value: parsed.data as ToolArgs<T> }
 }
-
-/** Inferred argument types, for the bridge handlers. */
-export type EffectInput = z.infer<typeof effectInput>
-export type SkillInput = z.infer<typeof skillInput>
-export type BundleInput = z.infer<typeof bundle>
-export type RequestInput = z.infer<typeof request>
