@@ -13,11 +13,11 @@ export function useRunBatch(gameId: string, targets: AgentTarget[], reload: () =
     try {
       const result = await window.wb.agentRunEnqueue(gameId, targets)
       if (!result.ok) setNotice(result.message)
+      else if (result.accepted < targets.length) setNotice(`${result.accepted}건 넣음 · ${targets.length - result.accepted}건은 이미 실행됐거나 바뀌어 뺐습니다`)
     } catch (error) {
       setNotice(errorText(error))
     } finally {
-      await reload()
-      setSending(false)
+      try { await reload() } finally { setSending(false) }
     }
   }
   return { sending, notice, send }
@@ -26,8 +26,8 @@ export function useRunBatch(gameId: string, targets: AgentTarget[], reload: () =
 export function RunBatchAction({ count, sending, notice, send }: {
   count: number; sending: boolean; notice: string; send: () => Promise<void>
 }) {
-  return <div className="run-batch-action">
-    <Button variant="text" style={{ visibility: count >= 2 ? undefined : 'hidden' }} disabled={sending}
+  return <div className="run-batch-action" data-available={count >= 2}>
+    <Button variant="text" disabled={sending}
       title={AGENT_QUEUE_HELP} onClick={() => void send()}>실행 기다림 {count}건 모두 실행</Button>
     <p role="status" className="caption" title={notice || undefined}>{notice}</p>
   </div>

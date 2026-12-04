@@ -306,7 +306,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequ
   const listColumn = <aside ref={list} aria-label="할 일 목록" tabIndex={-1} className="todo-list workspace-list">
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
-        if ((group.id === 'idle' || group.id === 'notice') && rows.length === 0) return null
+        if (rows.length === 0 && (group.id === 'notice' || (group.id === 'idle' && !batch.notice && !batch.sending))) return null
         return <section key={group.id} aria-label={group.label} className="todo-group">
           <h2 className="todo-group-head">{group.label} <span>{rows.length}</span></h2>
           {group.id === 'idle' && <RunBatchAction count={targets.length} {...batch} />}

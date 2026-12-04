@@ -19,10 +19,9 @@
 .as-direction-batch > div { height: 34px; }
 .as-direction-batch > p { height: 1lh; margin: 0; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-direction-batch dialog :is(h2, p, ul) { margin: 0; }
-.as-run-batch { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; height: 34px; padding: 0 6px; }
-.as-run-batch .as-list-head { flex: none; padding: 0; }
-.as-run-batch .btn-text { flex: none; padding: 0 3px; font-size: 12px; }
-.as-run-batch > p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-run-batch { flex: none; padding: 0 6px; }
+.as-run-batch .as-list-head { padding: 0; }
+.as-run-batch .btn-text { font-size: 12px; }
 
 /* ── 무대: the pictures side by side, captions under them ── */
 .as-stage { position: relative; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 40px; overflow: hidden; border-radius: var(--radius-stage);

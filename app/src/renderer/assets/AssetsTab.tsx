@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import type { AutoRun } from '../../shared/agents'
+import type { AgentTarget, AutoRun } from '../../shared/agents'
 import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
+import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
@@ -102,30 +103,13 @@ function DirectionBatch({ gameId, asset, groups, reload }: {
 function AnimationRunBatch({ gameId, asset, jobs, reload }: {
   gameId: string; asset: string; jobs: AnimationView[]; reload: () => Promise<void>
 }) {
-  const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState('')
-  const waiting = jobs.filter(job => job.state === 'requested' && !job.stale && !job.superseded &&
+  const targets = jobs.filter(job => job.state === 'requested' && !job.stale && !job.superseded &&
     !job.running && job.queued === undefined && job.lastRun === undefined)
-  const send = async () => {
-    setSending(true)
-    setProblem('')
-    try {
-      const result = await window.wb.agentRunEnqueue(gameId,
-        waiting.map(job => ({ kind: 'animation', gameId, asset, id: job.spec.id })))
-      if (!result.ok) setProblem(result.message)
-      await reload()
-    } catch (error) {
-      setProblem(errorText(error))
-    } finally {
-      setSending(false)
-    }
-  }
+    .map((job): AgentTarget => ({ kind: 'animation', gameId, asset, id: job.spec.id }))
+  const batch = useRunBatch(gameId, targets, reload)
   return <div className="as-list-group as-run-batch">
     <h2 className="as-list-head">새 동작 {jobs.length}</h2>
-    {problem ? <p role="alert" className="caption" title={problem}>{problem}</p>
-      : <Button variant="text" style={{ visibility: waiting.length >= 2 ? undefined : 'hidden' }} disabled={sending}
-        title="에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다."
-        onClick={() => void send()}>실행 기다림 {waiting.length}건 모두 실행</Button>}
+    <RunBatchAction count={targets.length} {...batch} />
   </div>
 }
 
