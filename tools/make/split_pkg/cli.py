@@ -15,6 +15,7 @@ from .flex_review import review_parts
 from .geometry import fitted, joint_points, on_canvas, read
 from .hidden_fill import DRAW_MATCH, DRAW_MIN, complete, draw_inputs, limbs, take_drawn
 from .joints import joint_checks, joints_image, propose
+from .moves import stage_moves
 from .segment import cut
 
 
@@ -67,7 +68,7 @@ def import_hidden(out, rig, slots, images, take, line):
     return True
 
 
-def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None):
+def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None, moves=None, staging=None):
     d = Path(d)
     try:
         _, spec, sent, progress, _ = status.load(d)
@@ -94,6 +95,13 @@ def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=
         return review_joints(d, out, spec, sent, skeleton, line, joints)
     edits = read(out / "edits.json", [])
     cutting = recut or not (out / "rig.json").exists()
+    if moves is not None:
+        state = progress["steps"]["06-parts"]["state"]
+        directions = progress["steps"].get("07-directions", {})
+        if state not in ("needs_review", "failed") or directions.get("state", "pending") != "pending":
+            sys.exit("확인 대기 중이거나 실패한 부위 그림에서만 칸을 옮길 수 있습니다.")
+        if cutting:
+            sys.exit("현재 부위 지도를 읽을 수 없습니다.")
     if cutting:
         cut(d, out, skeleton, colors, line, material.load(d, spec), edits)
     rig, parts = rig2d.load(out)
@@ -101,6 +109,12 @@ def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=
         sys.exit(f"{fit_step}/fit.json or {step}/edits.json changed after the cut: run again with --recut")
     canvas = rig["canvas"]
     base = load_rgba(d / "04-touch" / "base.png")
+    if moves is not None:
+        try:
+            rig, parts = stage_moves(out, staging, rig, parts, edits, read(moves, None))
+        except (OSError, ValueError) as error:
+            sys.exit(str(error))
+        return review_parts(d, staging, spec, sent, rig, parts, base, line, colors, None)
     if draw is not None or take is not None:
         slots0 = [s for s in rig["slots"] if s["part"]]
         images0 = [on_canvas(parts[s["part"]], canvas) for s in slots0]
@@ -135,7 +149,13 @@ def main(description):
                           "hidden cells, or the parts named (comma separated, e.g. one the look found flat)")
     how.add_argument("--take-drawn", metavar="NAME",
                      help="lay the image model's 06-parts/draw/NAME.png over that part's hidden cells (the picture stays), then check and save")
+    how.add_argument("--move-cells", type=Path, metavar="MOVES",
+                     help="move visible cells on the current part maps and review the result in --staging")
+    ap.add_argument("--staging", type=Path, metavar="DIR", help="new directory for --move-cells results")
     ap.add_argument("--look", nargs="?", const="codex", choices=sorted(LOOK_MODELS),
                     help="after the run, another model judges each part alone (codex unless claude); OUT/look.json")
     a = ap.parse_args()
-    sys.exit(run(a.char_dir, a.recut, a.joints, a.propose, a.fill_hidden, a.look, a.draw_hidden, a.take_drawn))
+    if (a.move_cells is None) != (a.staging is None) or a.move_cells is not None and a.look is not None:
+        ap.error("--move-cells and --staging must be used together, without --look")
+    sys.exit(run(a.char_dir, a.recut, a.joints, a.propose, a.fill_hidden, a.look, a.draw_hidden, a.take_drawn,
+                 a.move_cells, a.staging))
