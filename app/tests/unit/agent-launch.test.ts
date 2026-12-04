@@ -70,9 +70,12 @@ describe('agent launch arguments', () => {
 
   it('spawns Codex with the copied command\'s sandbox and folders, printing JSON', () => {
     const launch = makeLaunch(REPO, CHAR, '/games/my game')
-    expect(codexRunArgs(launch, PROGRAM_DEFAULT)).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', REPO,
+    expect(codexRunArgs(launch, PROGRAM_DEFAULT)).toEqual(['exec', '--json', '--skip-git-repo-check',
+      '-c', `shell_environment_policy.set.WB_AGENT_SCOPE=${JSON.stringify(JSON.stringify({ dirs: [CHAR] }))}`, '-s', 'workspace-write', '-C', REPO,
       '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge', PROMPT])
     expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codexArgs(launch, PROGRAM_DEFAULT)])
+    // The copied command runs in a person's terminal: no run scope in it (tools/agent/run says to run the tools directly there).
+    expect(codexCommand(launch, PROGRAM_DEFAULT)).not.toContain('WB_AGENT_SCOPE')
   })
 
   it('gives both agents the run\'s MCP server and lets a headless Claude Code call only its listed tools', () => {
@@ -86,7 +89,8 @@ describe('agent launch arguments', () => {
     expect(claudeRules(launch)).toEqual(expect.arrayContaining(['mcp__partrig__anim_read', 'mcp__partrig__anim_patch']))
     expect(claudeArgs(launch, PROGRAM_DEFAULT)).toContain('--strict-mcp-config')
     const codex = codexArgs(launch, PROGRAM_DEFAULT)
-    expect(codex[codex.indexOf('-c') + 1]).toBe('mcp_servers.partrig={command="python3",args=["-m","partrig.mcp"],env={PARTRIG_ROOT="/g/a b"}}')
+    expect(codex[codex.indexOf('-c') + 1]).toBe('mcp_servers.partrig={command="python3",args=["-m","partrig.mcp"],env={PARTRIG_ROOT="/g/a b"},' +
+      'default_tools_approval_mode="approve",enabled_tools=["anim_read","anim_patch"]}')
     expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codex])
   })
 
