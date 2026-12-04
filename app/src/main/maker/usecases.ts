@@ -788,8 +788,16 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
   wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 
-export function pickCandidate(store: MakeDecisionWriter, char: string, step: StepId, choice: string, now: string): MakerActionResult {
-  return decide(store, char, now, (job) => Job.pickCandidate(job, step, choice, now))
+export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true): MakerActionResult {
+  return decide(store, char, now, (job) => {
+    if (!fromRejected) return Job.pickCandidate(job, step, choice, now)
+    const files = store.listFiles(char, '01-design')
+    const reason = Job.designReadyForRejectedPick(job) && files.includes(choice) && characterCrop(choice, files)
+      ? visualPickReason(parseCandidatePreview(readJson(store, char, previewFile(choice))), designChecks(store, char).filter(c => c.candidate === choice))
+      : null
+    if (!reason) return refuse([{ field: 'choice', message: '지금 이 후보를 고를 수 없습니다. 후보를 다시 확인하세요.' }])
+    return Job.pickCandidate(job, step, choice, now, reason)
+  })
 }
 
 /** The detail pane; null when the character has no readable spec.json. */
@@ -958,34 +966,49 @@ function candidatePreview(store: Pick<MakeAssetRepo, 'readJson'> & Pick<MakeMedi
   return sha256(Buffer.from(image.slice(PNG_DATA_PREFIX.length), 'base64')) === mapBoundary.source.sha256 ? report : preview
 }
 
-/**
- * 디자인 후보's dry runs, by candidate, also of the tries a check kept off the candidates (`rejected`), and the failed
- * checks 01-design/checks.json holds for those, so a try failed only there still shows why (U2 last check).
- */
-function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks'> {
-  const design = job.steps.find((s) => s.id === '01-design')
-  const checks = parseChecks(readJson(store, char, '01-design/checks.json'))
-  const rejected = rejectedDesigns(store, char, job, checks)
-  const previews = Object.fromEntries([...(design?.candidates ?? []), ...rejected].map((c) => [c, candidatePreview(store, char, c)]))
-  const rejectedChecks = Object.fromEntries(rejected.flatMap((file) => {
-    const failed = checks.filter((c) => c.candidate === file && !c.ok)
-    return failed.length > 0 ? [[file, failed]] : []
-  }))
-  return { previews, rejected, rejectedChecks }
+function characterCrop(file: string, files: readonly string[]): boolean {
+  return /^01-design\/design-v[1-9]\d*(?:\.main)?\.png$/.test(file) && !files.includes(file.replace(/\.png$/, '.main.png'))
 }
 
-/**
- * 디자인's tries the agent kept off the candidates because a check failed (G-069), while the design waits for a pick or
- * has failed: the pictures in 01-design/ whose own record says so, a failed dry run (`<candidate>.preview.json` ok false)
- * or a failed check for it in 01-design/checks.json (U-format `candidate`). A picture that passed is not one, even when
- * the step failed for another reason (U2 review P2-1). A redo archives them into _attempt-<n>/, so only the last try's show.
- */
-function rejectedDesigns(store: Pick<MakeAssetRepo, 'listFiles' | 'readJson'>, char: string, job: Job.MakeJob, checks: readonly StepCheck[]): string[] {
+function designChecks(store: Pick<MakeAssetRepo, 'readJson'>, char: string): StepCheck[] {
+  return parseChecks(readJson(store, char, '01-design/checks.json')).filter(c => !c.ok)
+}
+
+function visualPickReason(preview: CandidatePreview | null, checks: readonly StepCheck[]): string | null {
+  const failures = checks.filter(c => c.severity !== 'warning')
+  if (!preview?.ok || !preview.fits || failures.length !== 1 || failures[0].id !== 'visualExclusion') return null
+  return failures[0].detail.trim() || null
+}
+
+/** The review uses the current step folder. Earlier attempts live in their own subdirectories. */
+function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks' | 'rejectedPickReasons' | 'designSheet'> {
   const design = job.steps.find((s) => s.id === '01-design')
-  if (design === undefined || !['failed', 'needs_review'].includes(design.state)) return []
-  const failed = (file: string): boolean => parseCandidatePreview(readJson(store, char, previewFile(file)))?.ok === false
-    || checks.some((c) => c.candidate === file && !c.ok)
-  return store.listFiles(char, '01-design').filter((f) => /\.png$/i.test(f) && !design.candidates.includes(f) && failed(f))
+  const candidates = design?.candidates ?? []
+  const previews = Object.fromEntries(candidates.map(file => [file, candidatePreview(store, char, file)]))
+  const rejected: string[] = []
+  const rejectedChecks: Record<string, StepCheck[]> = {}
+  const rejectedPickReasons: Record<string, string> = {}
+  if (design?.state !== 'failed' && design?.state !== 'needs_review') return { previews, rejected, rejectedChecks }
+
+  const checks = designChecks(store, char)
+  const files = store.listFiles(char, '01-design')
+  const canPick = Job.designReadyForRejectedPick(job)
+  for (const file of files) {
+    if (!/\.png$/i.test(file) || candidates.includes(file)) continue
+    if (job.kind === 'character' && !characterCrop(file, files)) continue
+    const failures = checks.filter(c => c.candidate === file)
+    const preview = candidatePreview(store, char, file)
+    if (preview?.ok !== false && failures.length === 0 && !(job.kind === 'character' && file.endsWith('.main.png'))) continue
+    rejected.push(file)
+    previews[file] = preview
+    if (failures.length) rejectedChecks[file] = failures
+    const reason = canPick ? visualPickReason(preview, failures) : null
+    if (reason) rejectedPickReasons[file] = reason
+  }
+  const designSheet = job.kind === 'character' && candidates.length + rejected.length === 0
+    ? files.filter(file => /^01-design\/sheet-v[1-9]\d*\.png$/.test(file)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
+    : undefined
+  return { previews, rejected, rejectedChecks, rejectedPickReasons, designSheet }
 }
 
 function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {

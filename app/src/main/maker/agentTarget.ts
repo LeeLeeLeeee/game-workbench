@@ -59,7 +59,7 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
   if (runSinceDecision(lastRun, decision) !== null) return null
   const { id, at, kind, choice } = decision
   if (kind === 'pick') {
-    if (choice === null || !held.candidates.includes(choice)) return null
+    if (choice === null || (!decision.fromRejected && !held.candidates.includes(choice))) return null
     try { resolveInside(dir, choice, { mustBeFile: true }) } catch { return null }
   }
   return { decisionId: id, decisionAt: at, stepId: held.id, nextStepId: next.id }

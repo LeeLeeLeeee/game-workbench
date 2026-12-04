@@ -573,3 +573,70 @@ def test_redo_checks_later_archive_targets_before_moving_any_file(char_dir):
     for file in (pixel, touch, archived):
         assert file.read_bytes() == str(file).encode()
     assert status.read_status(char_dir) == st
+
+
+class TestVisuallyExcludedPick:
+    choice = "01-design/design-v3.main.png"
+    reason = "망토가 팔을 가립니다."
+
+    def write_pick(self, char_dir, state):
+        status.prepare(char_dir, now=NOW)
+        picture = char_dir / self.choice
+        picture.parent.mkdir()
+        picture.write_bytes(b"cropped design")
+        sheet = picture.parent / "sheet-v1.png"
+        sheet.write_bytes(b"original design sheet")
+        status.write_json_atomic(picture.with_suffix(".json"), {"sheet": "01-design/sheet-v1.png",
+                                 "sheetSha256": status.sha256(sheet), "mainSha256": status.sha256(picture)})
+        status.write_json_atomic(picture.with_suffix(".preview.json"), {"version": 1, "ok": True, "fits": True})
+        check = {"id": "visualExclusion", "ok": False, "candidate": self.choice, "detail": self.reason}
+        status.write_json_atomic(picture.parent / "checks.json", [check])
+        st = status.read_status(char_dir)
+        st["steps"]["01-design"].update(state=state, message="이전 실패", cause="design",
+                                         diagnosis="01-design/diagnosis.md", checks=[check])
+        status.write_json_atomic(char_dir / "status.json", st)
+        decide(char_dir, 1)
+        decisions_file = char_dir / "decisions.json"
+        decisions = read(decisions_file)
+        decisions["decisions"][0].update(choice=self.choice, reason=self.reason, fromRejected=True)
+        status.write_json_atomic(decisions_file, decisions)
+        return picture, st
+
+    @pytest.mark.parametrize("state", ["failed", "needs_review"])
+    def test_hands_the_current_crop_to_pixel_without_archiving(self, char_dir, state):
+        picture, before = self.write_pick(char_dir, state)
+        decisions = (char_dir / "decisions.json").read_bytes()
+        out = status.prepare(char_dir, now=NOW)
+        after = status.read_status(char_dir)
+        design = after["steps"]["01-design"]
+        assert out["next"] == "02-pixel" and out["handled"] == ["d1"]
+        assert design["state"] == "done" and design["message"] is None
+        assert "cause" not in design and "diagnosis" not in design
+        assert design["checks"] == before["steps"]["01-design"]["checks"]
+        assert status.input_files(after, "02-pixel", char_dir) == [
+            self.choice, "01-design/design-v3.main.json", "01-design/sheet-v1.png"]
+        assert (char_dir / "decisions.json").read_bytes() == decisions
+        assert picture.read_bytes() == b"cropped design"
+        assert not list(picture.parent.glob("_attempt-*"))
+
+    @pytest.mark.parametrize("change", ["missing crop", "failed preview", "new reason", "pixel started"])
+    def test_consumes_only_the_decision_when_inputs_are_stale(self, char_dir, change):
+        picture, before = self.write_pick(char_dir, "failed")
+        if change == "missing crop":
+            picture.unlink()
+        elif change == "failed preview":
+            status.write_json_atomic(picture.with_suffix(".preview.json"), {"version": 1, "ok": False, "fits": True})
+        elif change == "new reason":
+            checks_file = picture.parent / "checks.json"
+            check, = read(checks_file)
+            status.write_json_atomic(checks_file, [dict(check, detail="다른 이유")])
+        else:
+            before["steps"]["02-pixel"]["startedAt"] = NOW
+            status.write_json_atomic(char_dir / "status.json", before)
+        out = status.prepare(char_dir, now=NOW)
+        after = status.read_status(char_dir)
+        assert out["next"] is None and out["handled"] == ["d1"]
+        assert any("다시 확인" in note for note in out["notes"])
+        before["steps"]["01-design"]["handled"].append("d1")
+        assert after["steps"] == before["steps"]
+        assert not list(picture.parent.glob("_attempt-*"))

@@ -2028,6 +2028,8 @@
 .mk-failure { display: flex; flex-direction: column; gap: var(--space-2); }
 .mk-failure-cause { margin: 0; font-size: var(--text-md); }
 /* G-069: a failed design's picture says it failed in words, beside its reason (no red frame). */
+.mk-rejected-action { display: flex; justify-content: center; align-items: center; min-height: 32px; }
+.mk-rejected-action > .btn { height: 32px; }
 .mk-rejected-word { margin: 0; font-size: var(--text-md); font-weight: 600; color: var(--white); }
 .mk-diagnosis { font-size: var(--text-sm); }
 .mk-diagnosis summary { cursor: pointer; }

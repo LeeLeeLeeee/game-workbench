@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { MANUAL_AGENTS } from './agents-off'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -1060,3 +1060,79 @@ test('opens and reflects a direction that failed its first check', async () => {
   await expect(north.getByText('안 맞음', { exact: true })).toHaveCount(0)
   await expect(confirm).toBeEnabled()
 })
+
+for (const autoContinue of [false, true]) {
+  test(`picks a visually excluded design in place with auto continue ${autoContinue ? 'on' : 'off'}`, async () => {
+    const char = autoContinue ? 'excluded_auto' : 'excluded_manual'
+    const dir = join(root, 'game/art/make', char)
+    const choice = '01-design/design-v3.main.png'
+    const reason = '망토가 팔을 가립니다.'
+    const cli = join(root, `claude-${char}`)
+    const started = `${cli}.started`
+    writeFileSync(cli, '#!/bin/sh\nprintf started > "$0.started"\n', { mode: 0o755 })
+    cpSync(FIXTURE, dir, { recursive: true })
+    const read = (file: string) => readFileSync(join(dir, file))
+    const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+    const write = (file: string, data: unknown) => writeFileSync(join(dir, file), JSON.stringify(data))
+    const spec = JSON.parse(read('spec.json').toString()) as CharacterSpecFile
+    write('spec.json', { ...spec, char })
+    const manifest = JSON.parse(read('requests/manifest.json').toString()) as ManifestFile
+    write('requests/manifest.json', { ...manifest, char, specSha256: digest(read('spec.json')) })
+    write('decisions.json', { version: 1, char, decisions: [] })
+    mkdirSync(join(dir, '01-design'), { recursive: true })
+    const png = new PNG({ width: 48, height: 44 })
+    png.data.fill(255)
+    writeFileSync(join(dir, choice), PNG.sync.write(png))
+    write('01-design/design-v3.main.preview.json', {
+      version: 1, ok: true, fits: true, height: 44, targetHeight: 44, block: [4, 4], problems: [],
+      clusters: { isolated: 0.083, mean: 8, warning: true },
+    })
+    write('01-design/checks.json', [{ id: 'visualExclusion', candidate: choice, detail: reason, ok: false }])
+    const status = JSON.parse(read('status.01-pick.json').toString()) as StatusFile
+    status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [], message: '디자인 후보가 없습니다.' }
+    write('status.json', { ...status, char, manifestSha256: digest(read('requests/manifest.json')), updatedAt: new Date().toISOString() })
+
+    await page.evaluate(settings => window.wb.saveAgentSettings(settings), { ...MANUAL_AGENTS, claudePath: cli, autoContinue })
+    try {
+      const back = page.getByRole('button', { name: '에셋', exact: true }).and(page.locator('.screen-back'))
+      if (await back.isVisible()) await back.click()
+      await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${char}"]`).click()
+      const image = page.getByRole('img', { name: '후보 1', exact: true })
+      const card = page.locator('.mk-candidate').filter({ has: image })
+      const stage = card.locator('.mk-img-stage')
+      const pick = card.getByRole('button', { name: '이 후보로 진행', exact: true })
+      await expect(card.getByText('그림 판단 제외', { exact: true })).toBeVisible()
+      await expect(card.getByText(reason, { exact: true })).toBeVisible()
+      await expect(page.getByText('주의 기준 · 외톨이 칸 8% 초과. 불투명 400칸 이상이면 덩어리당 6칸 미만도 주의.', { exact: true })).toBeVisible()
+      await expect(pick).toBeEnabled()
+      await pick.scrollIntoViewIfNeeded()
+      const cardBox = await card.boundingBox()
+      const stageBox = await stage.boundingBox()
+      expect(cardBox).not.toBeNull()
+      expect(stageBox).not.toBeNull()
+
+      await pick.click()
+      const dialog = page.getByRole('dialog', { name: '후보 1 선택 확인' })
+      await expect(dialog).toBeVisible()
+      await expect(dialog).toContainText(`${reason} 부위를 나눌 때 손질이 필요할 수 있습니다.`)
+      const decisions = () => (JSON.parse(read('decisions.json').toString()) as DecisionsFile).decisions
+      expect(decisions()).toEqual([])
+      await dialog.getByRole('button', { name: '이 후보로 진행', exact: true }).click()
+      await expect(card.getByText('고름', { exact: true })).toBeVisible()
+      await expect(pick).toHaveCount(0)
+      expect(decisions()).toMatchObject([{ step: '01-design', kind: 'pick', choice, reason, fromRejected: true }])
+      expect(await stage.boundingBox()).toEqual(stageBox)
+      expect(await card.boundingBox()).toEqual(cardBox)
+
+      const target = { kind: 'make', gameId: 'preview', char } as const
+      if (!autoContinue) {
+        expect(await page.evaluate(t => window.wb.agentRunGet(t), target)).toBeNull()
+        const queued = await page.evaluate(t => window.wb.agentRunEnqueue(t.gameId, [t]), target)
+        expect(queued).toMatchObject({ ok: true, accepted: 1 })
+      }
+      await expect.poll(() => existsSync(started)).toBe(true)
+    } finally {
+      await page.evaluate(settings => window.wb.saveAgentSettings(settings), MANUAL_AGENTS)
+    }
+  })
+}

@@ -462,6 +462,45 @@ def retry_images(sid, local, dec):
     return tuple(name for name in rule.get("carryImages", (rule.get("carryImage"),)) if name)
 
 
+def rejected_pick_allowed(d, steps, dec, spec):
+    if (dec.get("fromRejected") is not True or dec["step"] != "01-design"
+            or spec.get("kind", "character") != "character"):
+        return False
+    design = steps["01-design"]
+    choice = dec.get("choice")
+    if (design["state"] not in ("failed", "needs_review") or not isinstance(choice, str)
+            or not re.fullmatch(r"01-design/design-v[1-9][0-9]*(?:\.main)?\.png", choice)
+            or choice in design["candidates"]):
+        return False
+    if any(rec["state"] != "pending" or rec.get("startedAt") is not None or rec.get("endedAt") is not None
+           for step, rec in steps.items() if step != "01-design"):
+        return False
+    picture = d / choice
+    if (picture.is_symlink() or not picture.is_file() or not picture.resolve().is_relative_to(d.resolve())
+            or not picture.name.endswith(".main.png") and picture.with_suffix(".main.png").is_file()):
+        return False
+    try:
+        preview = json.loads(picture.with_suffix(".preview.json").read_text(encoding="utf-8"))
+        checks = json.loads((d / "01-design" / "checks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if (not isinstance(preview, dict) or preview.get("version") != 1 or preview.get("ok") is not True
+            or preview.get("fits") is not True or not isinstance(checks, list)):
+        return False
+    failures = [check for check in checks if isinstance(check, dict) and check.get("candidate") == choice
+                and check.get("ok") is False and check.get("severity") != "warning"]
+    if len(failures) != 1 or failures[0].get("id") != "visualExclusion":
+        return False
+    detail = failures[0].get("detail")
+    return isinstance(detail, str) and bool(detail.strip()) and detail.strip() == dec.get("reason")
+
+
+def apply_rejected_pick(rec, choice):
+    rec.update(state="done", outputs=[{"file": choice, "label": PICK_LABEL}], message=None)
+    rec.pop("cause", None)
+    rec.pop("diagnosis", None)
+
+
 def plan_decisions(d, steps, pending, spec, map_errors):
     """Validate pending decisions and all archive destinations before the first mutation."""
     steps = deepcopy(steps)
@@ -479,6 +518,12 @@ def plan_decisions(d, steps, pending, spec, map_errors):
             if allowed:
                 rec["state"] = "done"
             plan.append((dec, "apply" if allowed else "stale", marked))
+            continue
+        if dec["kind"] == "pick" and "fromRejected" in dec:
+            allowed = rejected_pick_allowed(d, steps, dec, spec)
+            if allowed:
+                apply_rejected_pick(rec, dec["choice"])
+            plan.append((dec, "apply" if allowed else "stale_rejected_pick", marked))
             continue
         plan.append((dec, "apply", marked))
         if dec["id"] in map_errors:
@@ -553,9 +598,14 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
         save(d, status, now)
     for dec, action, marked in plan:
         rec = steps[dec["step"]]
+        rejected_pick = dec["kind"] == "pick" and "fromRejected" in dec
+        if rejected_pick and action == "apply" and not rejected_pick_allowed(d, steps, dec, spec):
+            action = "stale_rejected_pick"
         if action != "apply":
             if action == "stale":
                 rec["message"] = "검사 뒤 작업 PNG가 바뀌었거나 검사 기록이 없습니다. 앱에서 다시 검사한 뒤 확정하세요."
+            if action == "stale_rejected_pick" and notes is not None:
+                notes.append("후보나 미리보기, 이후 단계가 바뀌어 고르지 못했습니다. 앱에서 후보를 다시 확인하세요.")
             rec["handled"].append(dec["id"])
             applied.append(dec["id"])
             save(d, status, now)
@@ -570,6 +620,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
             rec["state"] = "done"
             if dec["step"] == "05-map":
                 rec.pop("placementDraft", None)
+        elif rejected_pick:
+            apply_rejected_pick(rec, dec["choice"])
         elif dec["kind"] == "pick":
             # A pick after later steps ran (another candidate after a failed 02) starts them again from the new
             # choice; their results go to _attempt-<n> as a redo leaves them.

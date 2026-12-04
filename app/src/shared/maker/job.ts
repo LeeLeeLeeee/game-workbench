@@ -272,7 +272,23 @@ export function requestSkeletonChange(job: MakeJob, reason: string, at: string, 
   }))
 }
 
-export function pickCandidate(job: MakeJob, step: StepId, choice: string, at: string): Result<DecisionsFile> {
+export function designReadyForRejectedPick(job: MakeJob): boolean {
+  const [design, ...later] = job.steps
+  return job.kind === 'character' && job.broken === null && design?.id === '01-design' &&
+    (design.state === 'failed' || design.state === 'needs_review') &&
+    job.steps.every((s) => s.waiting === null) &&
+    later.every((s) => s.state === 'pending' && s.startedAt === null && s.endedAt === null)
+}
+
+export function pickCandidate(job: MakeJob, step: StepId, choice: string, at: string, rejectedReason?: string): Result<DecisionsFile> {
+  if (rejectedReason !== undefined) {
+    if (step !== '01-design' || !designReadyForRejectedPick(job) || job.steps[0].candidates.includes(choice) || !rejectedReason.trim()) {
+      return fail([{ field: 'choice', message: '지금 이 후보를 고를 수 없습니다. 후보를 다시 확인하세요.' }])
+    }
+    return ok(appendDecision({ version: 1, char: job.char, decisions: job.decisions }, {
+      step, kind: 'pick', choice, at, fromRejected: true, reason: rejectedReason.trim()
+    }))
+  }
   const s = job.steps.find((x) => x.id === step)
   if (s !== undefined && !s.candidates.includes(choice)) return fail([{ field: 'choice', message: '후보 중에서 고릅니다.' }])
   return decide(job, step, 'pick', { reason: null, choice, at })

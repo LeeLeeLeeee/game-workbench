@@ -230,7 +230,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** 부위 고치기: saves the cells handed to other parts as a 06 fix and applies it at once with the repository's tools. */
   makerApplyPartMoves(gameId: string, char: string, moves: PartMove[]): Promise<MakerActionResult>
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
-  makerPick(gameId: string, char: string, step: StepId, choice: string): Promise<MakerActionResult>
+  makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
   makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
   /** art/make/_presets/*.json, sorted by name. */
   makerPresets(gameId: string): Promise<PresetView[]>

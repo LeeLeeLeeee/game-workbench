@@ -634,9 +634,18 @@ def material_grid(source, settings):
     else:
         sx, sy = w / (size * 2), h / (size * 2)
         logical, fit = block_mode(source, sx, 0, sy, 0)
-    ok = exact or (sx >= 1 and sy >= 1 and abs(sx - sy) <= min(sx, sy) * SQUARE_TOL and fit >= 0.85)
+    problem = None
+    expected = f"{size}px 타일용 {size * 2}×{size * 2}칸 격자"
+    if sx < 1 or sy < 1:
+        problem = f"{expected}를 담기에는 견본({w}×{h}px)이 작습니다. 견본을 더 크게 그려 다시 요청하세요."
+    elif abs(sx - sy) > min(sx, sy) * SQUARE_TOL:
+        problem = f"{expected}의 가로세로 비율에 맞지 않습니다. 정사각형 견본으로 다시 요청하세요."
+    elif fit < 0.85:
+        score = f"{fit:.2%}"
+        measured = "85% 미만입니다" if score == "85.00%" else f"{score}입니다"
+        problem = f"{expected}에서 칸 안 색 일치가 {measured}. 85% 이상이어야 합니다. 픽셀 칸이 또렷한 견본으로 다시 요청하세요."
     grid = {"blockSize": [sx, sy], "squareSearch": False, "fitScore": round(fit, 4), "gridContrast": 0,
-            "logicalSize": [logical.shape[1], logical.shape[0]], "ok": ok}
+            "logicalSize": [logical.shape[1], logical.shape[0]], "ok": problem is None, "problem": problem}
     return logical, grid
 
 
@@ -871,7 +880,7 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
     if alpha_failure is not None:
         return failed(alpha_failure["detail"], "design", [alpha_failure])
     if material and not grid["ok"]:
-        detail = f"정한 {spec['material']['tileSize'] * 2}×{spec['material']['tileSize'] * 2}칸 격자와 맞지 않습니다 (칸 안의 색 일치 {grid['fitScore']:.0%}). 디자인의 칸 크기를 맞춰 다시 요청하세요."
+        detail = grid["problem"]
         return failed(detail, "design", [{"id": "grid", "ok": False, "detail": detail}])
     ring = np.concatenate([logical[0, :, 3], logical[-1, :, 3], logical[:, 0, 3], logical[:, -1, 3]])
     if not (material or tileset) and (ring > 0).mean() > 0.5:
