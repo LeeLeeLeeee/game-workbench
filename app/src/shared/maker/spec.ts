@@ -270,6 +270,9 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   const problems: Problem[] = []
   if (options.parts !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'parts', message: '부위로 움직일지는 캐릭터만 고릅니다.' })
   else if (options.parts !== undefined && typeof options.parts !== 'boolean') problems.push({ field: 'parts', message: '부위로 움직일지 고르세요.' })
+  if (options.agyCandidates !== undefined && (!('skeleton' in spec) || typeof options.agyCandidates !== 'boolean')) {
+    problems.push({ field: 'agyCandidates', message: 'agy 후보는 캐릭터에서만 고릅니다.' })
+  }
   if (options.directions !== undefined && (!('skeleton' in spec) ||
     (options.directions !== null && options.directions.set !== 'top-down' && options.directions.set !== 'quarter'))) {
     problems.push({ field: 'directions', message: '방향 세트는 위에서 보는 게임과 쿼터뷰 게임의 캐릭터에서 고릅니다.' })
@@ -300,6 +303,7 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
     ...(options.directions ? { directions: options.directions } : {}),
     ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
     ...(options.parts === undefined ? {} : { parts: options.parts }),
+    ...(options.agyCandidates === undefined ? {} : { agyCandidates: options.agyCandidates }),
     ...(options.view === undefined ? {} : { view: options.view }),
     ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef })
   })

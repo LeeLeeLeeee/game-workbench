@@ -23,7 +23,7 @@ import type { MakerActionResult, MakerView, NewAssetDefaults, PresetView, StyleR
 import { errorText } from '../../input'
 import { Button, FloatingPanel, Icon, ScreenHeader, SidePanel, SideSlotHost, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { Dropdown } from '../../ui/Dropdown'
-import { useAutoContinue } from '../../ui/useAutoContinue'
+import { useAgentSettings } from '../../wb/AgentSettingsContext'
 import { screenOf } from '../maker/kindScreens'
 import { useMakerActions } from '../maker/MakerActions'
 import { RequestPreview } from '../maker/RequestPreview'
@@ -181,7 +181,11 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
    */
   const grounded = useSessionSlot('new-asset-grounded', () => new Map<string, { before: Skeleton; after: string }>())
   const id = useId()
-  const autoContinue = useAutoContinue()
+  const agentSettings = useAgentSettings()
+  const autoContinue = agentSettings?.settings.autoContinue ?? false
+  const agyAvailable = agentSettings?.found.agy?.path != null
+  const agyHelp = agentSettings === null ? 'agy 설치 여부를 확인하는 중입니다.'
+    : agyAvailable ? '첫 디자인에서 같은 참조로 후보를 더 만듭니다.' : 'agy 실행 파일을 찾지 못했습니다. 에이전트 설정에서 경로를 확인하세요.'
   /** The asset already made (a draft, or the form after a start that stopped before the request). */
   const [made, setMade] = useState<MakerView | null>(null)
   const [kind, setKind] = useState<ReadyAssetKind>(alternative?.kind ?? seed?.kind ?? initialKind)
@@ -202,6 +206,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [makeDirections, setMakeDirections] = useState(false)
   const [parts, setParts] = useState(false)
+  const [agyCandidates, setAgyCandidates] = useState<boolean>()
   const [weaponChoice, setWeaponChoice] = useState<WeaponMode | null>(null)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
   const [charView, setCharView] = useState<CharacterCameraView | null>(null)
@@ -382,6 +387,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     if (!keepOptions) {
       setMakeDirections('skeleton' in spec && spec.directions !== undefined)
       setParts('skeleton' in spec && wantsParts(spec))
+      setAgyCandidates('skeleton' in spec ? spec.agyCandidates : undefined)
       setWeaponChoice('skeleton' in spec ? spec.weapon ?? null : null)
       setCharView('skeleton' in spec ? spec.view ?? 'side' : null)
       setStyleRef(spec.styleRef ?? null)
@@ -422,7 +428,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const explicitWeapon = weaponChoice === 'item' && !swapAllowed ? null : weaponChoice
   const weaponFor = (words: string): WeaponMode => explicitWeapon ?? (heldObjectHint(words, equipment) ? 'part' : 'none')
   const options = (camera = game.view, words = description): SpecOptions => kind === 'character'
-    ? { parts, view: direction(camera), styleRef, weapon: weaponFor(words),
+    ? { parts, agyCandidates, view: direction(camera), styleRef, weapon: weaponFor(words),
       directions: makeDirections && camera !== 'side' ? { set: camera } : null }
     : { styleRef: kind === 'wall' ? null : styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
@@ -542,7 +548,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         (spec.weapon === undefined || (weaponChoice !== null && changed('options')))
       const directionsChanged = 'skeleton' in spec && spec.directions?.set !== nextOptions.directions?.set
       const otherOptionsChanged = (changed('options') || directionsChanged) && ((kind === 'character' && 'skeleton' in spec &&
-        (wantsParts(spec) !== parts || characterView(spec) !== shownView || directionsChanged)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
+        (wantsParts(spec) !== parts || (spec.agyCandidates ?? false) !== (agyCandidates ?? false) || characterView(spec) !== shownView || directionsChanged)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
       if (!view.job.started && (weaponChanged || otherOptionsChanged)) {
         const saved = await window.wb.makerSaveOptions(gameId, view.char, {
           ...(otherOptionsChanged ? nextOptions : {}), weapon: weaponChanged ? nextOptions.weapon : undefined
@@ -1039,6 +1045,12 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <label className="na-check"><input id={`${id}-parts`} type="checkbox" checked={parts} disabled={busy || made?.job.started === true || (quarterCharacter && !parts)}
             onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
           {quarterCharacter && <span className="caption">게임 설정의 쿼터뷰로 그립니다. 관절·부위 만들기는 옆모습에서 지원합니다.</span>}
+        </div>}
+        {kind === 'character' && <div className="na-field">
+          <label className="na-check"><input type="checkbox" checked={agyCandidates === true}
+            disabled={busy || made?.job.started === true || (!agyAvailable && agyCandidates !== true)}
+            onChange={(e) => { edited.fields.add('options'); setAgyCandidates(e.target.checked) }} />agy 후보도 만들기</label>
+          <span className="caption mk-lines-2" title={agyHelp}>{agyHelp}</span>
         </div>}
         {kind === 'character' && <div id={`${id}-weapon`} tabIndex={-1} className="na-field" role="radiogroup" aria-label="무기">
           <span className="na-label">무기</span>
