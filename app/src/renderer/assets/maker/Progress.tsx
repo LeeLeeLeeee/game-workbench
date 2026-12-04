@@ -8,7 +8,7 @@ import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationC
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
-import { latestStepCompletion, makerRunOutcome } from '../../../shared/maker/runOutcome'
+import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'

@@ -6,7 +6,7 @@ import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH
 import { attachedStepPending, currentStage, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
-import { latestStepCompletion, makerRunOutcome } from '../../shared/maker/runOutcome'
+import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'

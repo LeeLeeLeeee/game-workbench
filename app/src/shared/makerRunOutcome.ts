@@ -1,5 +1,5 @@
-import { runProgressed, runReason, type AgentRunView } from '../agents'
-import type { JobStep } from './job'
+import { runProgressed, runReason, type AgentRunView } from './agents'
+import type { JobStep } from './maker/job'
 
 export function latestStepCompletion(steps: readonly JobStep[]): string | null {
   const times = steps.filter((step) => step.state === 'done' || step.state === 'needs_review')
