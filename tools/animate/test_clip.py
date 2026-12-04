@@ -2,6 +2,7 @@ import argparse
 from contextlib import redirect_stderr
 from io import StringIO
 import json
+import os
 import re
 import shutil
 import sys
@@ -470,8 +471,21 @@ class ClipTests(unittest.TestCase):
                     pass
             return json.loads(output.getvalue())
 
+        # A hand edit checked again left the general reminder; a restore puts the cut's own in its place.
+        checked["open"].append("손으로 고친 그림을 재생해서 확인하세요.")
+        clip.write_json(result_file, checked)
         protected = [draft, result_file, self.folder / "sheet.png", self.folder / "hand.json", self.folder / "status.json"]
         unchanged = [p.read_bytes() for p in protected]
+
+        def moves_fail_at(n):
+            calls = []
+
+            def move(source, target):
+                calls.append(target)
+                if len(calls) == n:
+                    raise OSError("disk full")
+                os.replace(source, target)
+            return patch("clip_pkg.restore._move", side_effect=move)
         self.assertIn("새로 그린 컷이 아닙니다", run("restore-cut", str(self.folder), "1")["error"])
         self.assertIn("취소할 컷 되돌리기가 없습니다", run("restore-cut", str(self.folder), "--undo")["error"])
         with patch("clip_pkg.restore._review_export", side_effect=ValueError("기준 팔레트 밖 색이 있습니다.")):
@@ -491,8 +505,17 @@ class ClipTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "다시 요청하세요"):
             clip.aseprite_io.restore_frames(grouped, grouped, self.folder / "out.aseprite", (4, 4), 4, 3)
         self.assertEqual([p.read_bytes() for p in protected[:-1]], unchanged[:-1])
+        # A failure once the draft is in place, and a move that fails half way, leave all five files as they were.
+        with patch("clip_pkg.review.status", side_effect=OSError("status write failed")), redirect_stderr(StringIO()):
+            self.assertFalse(run("restore-cut", str(self.folder), "3")["ok"])
+        self.assertEqual([p.read_bytes() for p in protected], unchanged)
+        with moves_fail_at(2):
+            self.assertFalse(run("restore-cut", str(self.folder), "3")["ok"])
+        self.assertEqual([p.read_bytes() for p in protected], unchanged)
+        self.assertFalse((self.folder / ".restore-cut").exists())
 
-        restored = run("restore-cut", str(self.folder), "3")
+        with patch("clip_pkg.review.metrics", return_value={"minutes": 241}):
+            restored = run("restore-cut", str(self.folder), "3")
         self.assertTrue(restored["ok"], restored)
         after_ms, after = clip_scope.split_export(spec, *clip.aseprite_io.export_animation(draft))
         self.assertEqual(after_ms, ms)
@@ -503,9 +526,20 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(result["revision"], {"redrawn": [2], "retimed": []})
         self.assertEqual(result["restoredCut"], {"frame": 3, "fromAsepriteSha256": checked_draft})
         self.assertEqual((result["verdict"], result["open"][-1]), ("draft", "3번을 수정 전 그림으로 되돌렸습니다. 재생해서 확인하세요."))
+        self.assertIn("2번: 팔을 더 올려야 합니다.", result["open"])
+        self.assertNotIn("손으로 고친 그림을 재생해서 확인하세요.", result["open"])
+        self.assertEqual(result["metrics"], checked["metrics"])
         self.assertEqual(json.loads((self.folder / "hand.json").read_bytes())["frames"], [held, raised, held, held])
         self.assertEqual(json.loads((self.folder / "status.json").read_bytes())["state"], "review")
 
+        # A second cut whose check fails leaves the first restore and its undo as they were.
+        first_restore = [p.read_bytes() for p in protected]
+        with patch("clip_pkg.review.status", side_effect=OSError("status write failed")), redirect_stderr(StringIO()):
+            self.assertFalse(run("restore-cut", str(self.folder), "2")["ok"])
+        self.assertEqual([p.read_bytes() for p in protected], first_restore)
+        with moves_fail_at(3):
+            self.assertFalse(run("restore-cut", str(self.folder), "--undo")["ok"])
+        self.assertEqual([p.read_bytes() for p in protected], first_restore)
         undone = run("restore-cut", str(self.folder), "--undo")
         self.assertTrue(undone["ok"], undone)
         self.assertEqual([p.read_bytes() for p in protected], unchanged)

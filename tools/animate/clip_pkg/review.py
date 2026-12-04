@@ -413,8 +413,8 @@ def recheck(folder, spec):
     return _review_export(folder, spec, previous["review"], "draft", open_items, previous=previous)
 
 
-def _seal_draft(draft, expected, changed):
-    sealed = draft.parent / ".sealed"
+def _seal_draft(draft, expected, changed, sealed=None):
+    sealed = sealed or draft.parent / ".sealed"
     snapshot = sealed / f"{expected}.aseprite"
     if sealed.is_symlink() or snapshot.is_symlink():
         raise ValueError("검사한 그림을 보관할 폴더나 파일이 연결되어 있습니다.")
@@ -431,12 +431,15 @@ def _seal_draft(draft, expected, changed):
         copy.replace(snapshot)
 
 
-def _review_export(folder, spec, text, verdict, open_items, *, previous=None, extra=None):
+def _review_export(folder, spec, text, verdict, open_items, *, previous=None, extra=None, source=None, hand_source=None,
+                   install=None):
+    """`source` and `hand_source` check files staged outside their place; `install` puts them in place just before the
+    sheet and result, so the screen never reads a draft that its result does not describe (clip.py restore-cut)."""
     verify_attachment_approval(folder, spec)
     if previous is None:
         _check_human_list(folder, spec["frameCount"])
     masks = read_markup_masks(folder, spec)
-    draft = folder / "draft.aseprite"
+    draft = source or folder / "draft.aseprite"
     before = digest(draft)
     changed = ("검사하는 동안 Aseprite 그림이 바뀌었습니다. 저장을 마치고 다시 검사하세요." if previous is not None
                else "내보내는 동안 Aseprite가 바뀌었습니다. 저장 후 다시 review 하세요.")
@@ -507,10 +510,12 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None, ex
             found.insert(0, f"다른 모델: 요청과 다른 동작으로 보임 — {seen['readsAs']}")
         if found or not seen["natural"]:
             verdict, open_items = "draft", [*found, *open_items]
-    hand_record, hand_problem = reviewed_hand(folder, spec)
+    hand_record, hand_problem = reviewed_hand(folder, spec, hand_source)
     if hand_problem and (previous is None or hand_problem not in open_items):
         verdict, open_items = "draft", [*open_items, hand_problem]
-    measured = metrics(folder, spec)
+    # The app's own checks are not agent work: they keep the run's minutes and edits as the agent's review left them.
+    measured = (previous["metrics"] if previous is not None and isinstance(previous.get("metrics"), dict)
+                else metrics(folder, spec))
     result = {"version": 1, "requestSha256": digest(folder / "request.json"), "asepriteSha256": before,
         "durations": durations, "review": text, "verdict": verdict, "open": open_items,
         "warnings": warnings, "metrics": measured, "frameQuality": frames,
@@ -538,7 +543,9 @@ def _review_export(folder, spec, text, verdict, open_items, *, previous=None, ex
             if (result["requestSha256"] != previous["requestSha256"] or digest(old_sheet) != previous["pngSha256"]
                     or json.loads(old_result.read_bytes()) != previous):
                 raise ValueError("지난 검사 결과가 바뀌었습니다. 다시 열고 검사하세요.")
-            _seal_draft(draft, before, changed)
+            _seal_draft(draft, before, changed, folder / ".sealed")
+            if install is not None:
+                install()
             (stage / "sheet.png").replace(old_sheet)
             try:
                 staged_result.replace(old_result)
