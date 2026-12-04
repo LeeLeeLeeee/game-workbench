@@ -309,20 +309,29 @@ export function issueGroups(issues: readonly CheckIssue[]): IssueGroup[] {
   })
 }
 
+export const MODEL_LOOK_SKIPPED = '다른 모델 검사 안 함'
+
+export function automaticChecks(checks: readonly StepCheck[]) {
+  const automatic = checks.filter(({ id, detail }) =>
+    id !== 'review' && !(id === 'directionLook' && detail === MODEL_LOOK_SKIPPED))
+  return {
+    total: automatic.length,
+    failures: automatic.filter(check => !check.ok),
+    warnings: automatic.filter(check => check.ok && check.severity === 'warning')
+  }
+}
+
 /** A short summary stays beside the result; raw check details live behind 자세히. */
 export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind): string | null {
-  const automatic = checks.filter(({ id, detail }) =>
-    id !== 'review' && !(id === 'directionLook' && detail === '다른 모델 검사 안 함'))
-  if (automatic.length === 0) return null
-  const failed = automatic.filter((c) => !c.ok || c.severity === 'warning')
-  if (failed.length === 0) return `자동 검사 ${automatic.length}개 모두 통과`
-  const labels = [...new Set(failed.map(({ id }) => {
+  const { total, failures, warnings } = automaticChecks(checks)
+  if (total === 0) return null
+  if (failures.length === 0 && warnings.length === 0) return `자동 검사 ${total}개 모두 통과`
+  const labels = [...new Set([...failures, ...warnings].map(({ id }) => {
     if (/^(held|raised|swing_[ab])\.outline(Gaps|Clumps)$/.test(id)) return '외곽선'
     if (/^(e|s|n|ne)\.outline(2px|Gaps|Mix|Clumps|Thickness|Stairs)$/.test(id)) return '외곽선'
     return Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : '기타 검사'
   }))]
-  if (failed.every((c) => c.ok)) return `자동 검사 ${automatic.length}개 중 주의: ${labels.join(', ')}`
-  return `자동 검사 ${automatic.length}개 중 ${failed.length}개 안 맞음: ${labels.join(', ')}`
+  return `자동 검사 ${total}개 중 안 맞음 ${failures.length} · 주의 ${warnings.length}: ${labels.join(', ')}`
 }
 
 /** Agent prose may contain old step names or paths; keep those in the full details only. */

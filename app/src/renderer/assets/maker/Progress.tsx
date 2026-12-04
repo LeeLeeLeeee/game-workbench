@@ -15,7 +15,7 @@ import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRe
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
 import { Button, ReviewLayout, ScreenHeader, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
-import { checkSummary, isImage, reviewEditKey } from './helpers'
+import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
@@ -433,7 +433,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
   }
   const reflectionBusy = frozen || Boolean(waiting) || run?.state === 'running'
-  const reflectionSummary = reflection ? `다시 검사했습니다 · 안 맞음 ${step.checks.filter(check => !check.ok && check.severity !== 'warning').length} · 주의 ${step.checks.filter(check => check.severity === 'warning').length}` : '\u00a0'
+  const reflectionChecks = reflection ? automaticChecks(step.checks) : null
+  const reflectionSummary = reflectionChecks
+    ? `다시 검사했습니다 · 안 맞음 ${reflectionChecks.failures.length} · 주의 ${reflectionChecks.warnings.length}`
+    : '\u00a0'
   const canMarkTouch = touchFile && job.kind !== 'map' && step.canRedo && ['done', 'needs_review'].includes(step.state)
     && !frozen && !waiting && run?.state !== 'running'
   const canCompareTouch = touchFile && job.decisions.some(dec => dec.step === '04-touch'

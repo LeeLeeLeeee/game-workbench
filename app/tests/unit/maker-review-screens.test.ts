@@ -38,7 +38,7 @@ vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
 vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
-import { CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
+import { automaticChecks, CAUSE_WORDS, checkLabel, checkSummary, comparisonLabel, diagnosisLines, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
@@ -143,10 +143,19 @@ describe('helpers', () => {
     ])
     expect(issueGroups([])).toEqual([])
   })
+  it('counts failures and warnings separately and omits review and skipped model checks', () => {
+    const failed = { id: 'palette', ok: false, severity: 'warning', detail: '팔레트 밖 1칸' } as const
+    const warning = { id: 'directionLook', ok: true, severity: 'warning', detail: '뒤를 보는지 확인하세요' } as const
+    expect(automaticChecks([
+      failed, warning, { id: 'size', ok: true, detail: '32×32' },
+      { id: 'review', ok: false, detail: '' },
+      { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' }
+    ])).toEqual({ total: 3, failures: [failed], warnings: [warning] })
+  })
   it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
       expect(checkLabel(id)).toBe(id)
-      expect(checkSummary([{ id, ok: false, detail: '' }])).toBe('자동 검사 1개 중 1개 안 맞음: 기타 검사')
+      expect(checkSummary([{ id, ok: false, detail: '' }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0: 기타 검사')
     }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
     expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')
