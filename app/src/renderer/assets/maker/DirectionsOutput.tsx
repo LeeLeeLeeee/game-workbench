@@ -3,6 +3,7 @@ import { directionInfo, directionView } from '../../../shared/maker/directions'
 import { Badge } from '../../ui'
 import { AsepriteButton } from '../AsepriteButton'
 import type { FinalOutputProps } from './FinalOutput'
+import { directionCheckDetail } from './helpers'
 
 const comparisonFile = '07-directions/review/directions.png'
 
@@ -35,10 +36,9 @@ export function DirectionsOutput({ gameId, view, version, backdrop, directionRev
       {info.draw.map(id => {
         const result = step?.checks.find(check => check.id === 'directionLook' && check.candidate === `07-directions/${id}.png`)
         const label = directionView(id).label
-        const prefix = `${label} · `
         const failures = step?.checks
           .filter(check => check.id.startsWith(`${id}.`) && !check.ok)
-          .map(({ detail }) => detail.startsWith(prefix) ? detail.slice(prefix.length) : detail) ?? []
+          .map(check => directionCheckDetail(check, id)) ?? []
         const failed = failures.length > 0
         const passed = result?.severity === 'pass'
         const motion = `07-directions/${id}`

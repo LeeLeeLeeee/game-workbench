@@ -327,6 +327,11 @@ function removeCheckPrefix(detail: string, prefix: string): string {
   return detail.startsWith(`${prefix} · `) ? detail.slice(prefix.length + 3) : detail
 }
 
+export function directionCheckDetail(check: StepCheck, direction: DrawDirection): string {
+  if (!check.ok && check.id === `${direction}.aseprite`) return '편집 파일에서 그림을 확인하지 못했습니다'
+  return removeCheckPrefix(check.detail, directionView(direction).label)
+}
+
 function pictureCheckReason(id: string, detail: string): string {
   if (id === 'palette') return detail.replace(/^팔레트 밖 색 (\d+)개/, '팔레트 밖 $1칸')
   if (Object.hasOwn(OUTLINE_REASONS, id)) return detail.replace(/^남은 흠 (\d+)칸$/, `${OUTLINE_REASONS[id]} $1칸`)
@@ -339,7 +344,7 @@ function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {
   const pose = Object.hasOwn(WEAPON_POSE_LABELS, prefix) ? prefix as WeaponPose : null
   const scope = name && (direction ? directionView(direction).label : pose ? WEAPON_POSE_LABELS[pose] : null)
   const id = scope ? name : check.id
-  const detail = checkDetail({ ...check, id }).trim()
+  const detail = checkDetail({ ...check, id, detail: direction ? directionCheckDetail(check, direction) : check.detail }).trim()
   const explanation = pictureCheckReason(id, scope ? removeCheckPrefix(removeCheckPrefix(detail, scope), prefix) : detail)
   const useful = explanation && explanation !== check.id && explanation !== id
     && !/[\r\n]|\S+\.(?:png|json|aseprite|md|txt)\b/i.test(explanation)
