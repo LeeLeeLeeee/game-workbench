@@ -32,3 +32,16 @@
 ## 검증 요청 (agy)
 
 빠진 실패 경우, 순서가 틀린 곳, 확정 결과·손수정·보관 시도를 덮어쓸 위험, 더 작은 방법.
+
+## 검증 반영 (agy, `research/w28-lasso-review.md`) · 위 절보다 이 절이 우선
+
+검증의 지적을 모두 받아들입니다. 구현은 다음 순서와 방식으로 합니다.
+
+1. **먼저 확인**: 등불지기 06 네 번째 시도의 부스러기(몸통 3칸, 머리 2칸, 가까운 아래팔 6칸)가 보이는 칸인지, 가려진 층(숨은 채움) 칸인지 셉니다. 가려진 칸 부스러기는 이 도구로 옮길 수 없으므로 화면에 「가려진 층의 칸이라 여기서 옮길 수 없습니다」와 할 수 있는 일(겹쳐 보기 확인, 다시 요청)을 글로 보입니다. 이 결과를 보고에 적습니다.
+2. **Python 한 곳에서 이동과 검증**: `split.py <에셋> --move-cells <moves.json> --staging <임시 폴더>`를 더합니다. 임시 사본에서 현재 부위 지도의 고른 칸만 옮기고, `rig.json["edits"]`와 `06-parts/edits.json`을 같이 맞추고, 합성 대조와 Aseprite 내보내기와 전체 검사를 돌려 `checks.json`을 씁니다. 원래 `06-parts`는 건드리지 않습니다.
+3. **적용 순서 (main `ipc.ts`, `partEdits.ts`)**: ① `pixelSaves` 잠금, 시도 번호와 입력 지문, 06 상태(`needs_review` 또는 `failed`만), `07-directions`가 `pending`인지, `<char>.aseprite` SHA-256이 저장 때 기록과 같은지 확인 → ② 2의 사본 실행 → ③ `checks.json`의 `recompose`와 `aseprite`가 둘 다 ok가 아니면 사본을 버리고 오류 글을 돌려줌(`decisions.json`, `06-parts` 그대로, `continueAfterDecision` 부르지 않음) → ④ 통과했을 때만 반영 직전에 시도 번호, 상태, `agents.runOf`를 다시 확인 → `requestFix` → `status.py prepare`(기존 06을 `_attempt-n`으로) → 사본을 `06-parts`로 옮김(이전 `human-check.json`은 옮기지 않음) → `status.py finish`(`crumbs` ok면 `needs_review`, 아니면 `failed`). 종료 코드만으로 분기하지 않고 `checks.json`으로 분기합니다.
+4. **Aseprite 손수정 보호**: 06을 저장할 때 `<char>.aseprite`의 SHA-256을 기록하고(04-touch의 `aseprite` 해시와 같은 방식), 적용 전 다르면 「Aseprite에서 고친 내용이 있어 칸 옮기기를 막았습니다」로 거절합니다. 레이어별 내보내기 대조는 하지 않습니다.
+5. **실패한 06 열기**: 2–4가 끝난 뒤에 엽니다. `job.ts`의 `canFix`는 `06-parts`일 때만 `failed`도 허용하고, `Progress.tsx`는 `outputs`가 비어 있어도 `rig.json`과 부위 지도가 있으면 부위 화면을 엽니다. 확정된(`done`) 06은 `reopened()`로 `canFix`가 켜져도 상태를 명시적으로 보고 막습니다.
+6. **올가미**: `MarkupEditor`를 끌어오지 않고 `PartReview.tsx`의 `PartPicture` SVG에 `<polygon>` 미리보기와 고르기를 붙입니다. `app/src/main/assets/markup.ts`의 스캔라인 칸 판정만 `shared/` 순수 함수로 빼고, 범위 클램프와 1px 높이 올가미 보정을 넣습니다. 올가미로 고른 칸은 `dropIslands` 되돌리기에서 뺍니다.
+7. **부스러기 좌표**: `flex_review.py`의 `crumbs` 검사 항목에 선택 필드 `clusters: [{hidden, cells}]`만 더하고 화면은 `06-parts/checks.json`에서 읽습니다(`files.ts` 그대로). 좌표가 없는 옛 시도는 지금처럼.
+8. `partEdits.ts`의 `OUTPUTS` 목록을 `flex_review.py`가 실제로 만드는 `review/` 파일과 맞춥니다.
