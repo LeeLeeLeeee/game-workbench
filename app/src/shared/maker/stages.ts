@@ -207,6 +207,27 @@ export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): Failu
 
 export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): StepId | null => failureRoute(step, kind)?.step ?? null
 
+interface StageTaskOptions {
+  canPickRejected?: boolean
+}
+
+/** Failed checks the user can act on in the app without asking the agent to run again. */
+export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, options?: StageTaskOptions): string | null {
+  if (stage.state !== 'failed' || stage.step === null) return null
+  const { id, checks } = stage.step
+  const failures = checks.filter((check) => !check.ok && check.severity !== 'warning')
+  if (failures.length === 0) return null
+  if (id === '06-parts' && failures.every((check) => check.id === 'crumbs') &&
+      checks.some((check) => check.id === 'recompose' && check.ok) &&
+      checks.some((check) => check.id === 'aseprite' && check.ok)) {
+    return '부스러기가 남았습니다. 부위 화면에서 칸을 옮기거나 지워 고치세요'
+  }
+  if (id === '01-design' && options?.canPickRejected && failures.every((check) => check.id === 'visualExclusion')) {
+    return '후보를 모두 뺐습니다. 이유를 보고 직접 고르거나 다시 요청하세요'
+  }
+  return null
+}
+
 export function remainingFlawCount(step: Pick<JobStep, 'id' | 'checks'> | null | undefined): number {
   if (step?.id !== '06-poses' && step?.id !== '07-directions') return 0
   return step.checks.reduce((sum, check) => sum + (check.severity === 'warning' ? check.count ?? 0 : 0), 0)
@@ -217,7 +238,7 @@ export function remainingFlawCount(step: Pick<JobStep, 'id' | 'checks'> | null |
  * point to 실행 when the user needs to start the agent. A queued run waits for its turn. After a start failure the
  * user checks 설정 before trying 실행 again.
  */
-export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto = false, queued = false, startFailed = false): string {
+export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto = false, queued = false, startFailed = false, options?: StageTaskOptions): string {
   const kind = (stage.step?.waiting ?? stage.decided)?.kind
   const saved = kind === 'confirm' ? '확정했습니다. ' : kind === 'pick' ? '후보를 골랐습니다. ' : kind === 'redo' ? '다시 요청을 저장했습니다. ' : kind === 'fix' ? '수정 요청을 저장했습니다. ' : ''
   if (stage.state === 'waiting') return '아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요'
@@ -233,9 +254,8 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   // A decision the agent is taking up: the stage's own picture is done, so not "making" it again.
   if (stage.state === 'running' && saved !== '') return `${saved}에이전트가 이어서 하고 있습니다`
   if (stage.state === 'running') return `에이전트가 ${stage.label}${stage.objectParticle} 만들고 있습니다`
-  const route = stage.state === 'failed' ? failureRoute(stage.step, stage.kind) : null
-  if (route !== null) return route.task
-  if (stage.state === 'failed') return `에이전트가 ‘${stage.label}’ 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요`
+  if (stage.state === 'failed') return failedStageUserTask(stage, options) ?? failureRoute(stage.step, stage.kind)?.task
+    ?? `에이전트가 ‘${stage.label}’ 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요`
   if (stage.state === 'done') return stage.kind === 'map' ? '배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요' : '제작이 끝났습니다. 완성한 그림을 확인하세요'
   if (stage.step?.canPick) return stage.step.candidates.length === 1 ? '후보가 하나입니다. 확인하고 고르세요' : `디자인 후보 ${stage.step.candidates.length}장 중 하나를 고르세요`
   if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return 'Aseprite 파일을 만들지 못했습니다. Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요'
