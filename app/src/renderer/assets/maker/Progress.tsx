@@ -253,8 +253,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const stepDrafts = useRef(new Map<string, StepDraft>())
   /** The step just given its kept edits back by a stage tab: the new review key below must not clear them. */
   const restoring = useRef<{ stepId: string; attempt: number } | null>(null)
-  /** A re-cut's notice (고른 칸 N칸, 함께 정리한 칸 M칸): the new attempt it made must not clear it. Other notices still go. */
-  const partNotice = useRef<{ char: string; stepId: string | undefined; recutFrom: number; notice: string } | null>(null)
+  /** A re-cut's notice (고른 칸 N칸, 함께 정리한 칸 M칸) and the attempt the re-cut made: only that attempt keeps it. */
+  const partNotice = useRef<{ char: string; stepId: string | undefined; attempt: number; notice: string } | null>(null)
   /** Joint edits brought back by a stage tab, with the review they belong to: the 관절 canvas opens with them only there. */
   const [canvasStart, setCanvasStart] = useState<{ version: string; edits: FixEdits } | null>(null)
   const drafts = useSessionSlot('map-placement-drafts', () => new Map<string, PlacementDraft>())
@@ -457,7 +457,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
-      partNotice.current = recutFrom === undefined ? null : { char: view.char, stepId: held?.id, recutFrom, notice }
+      // A re-cut is the next attempt (decisions.py). If a file change already showed it, there is nothing left to keep.
+      const made = recutFrom === undefined ? undefined : recutFrom + 1
+      const now = heldNow.current
+      partNotice.current = made === undefined || now?.attempt === made ? null : { char: view.char, stepId: now?.id, attempt: made, notice }
       setNotice(notice)
     },
     onChanged: () => { reloadParts(); return onChanged() },
@@ -585,6 +588,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
   const held = job.steps.find((s) => s.waiting !== null) ?? active.step
+  const heldNow = useRef(held)
+  heldNow.current = held
 
   useEffect(() => {
     setRedoTarget(null)
@@ -594,7 +599,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setProblems([])
     const kept = partNotice.current
     partNotice.current = null
-    setNotice(kept && kept.char === view.char && kept.stepId === held?.id && (held?.attempt ?? 0) > kept.recutFrom ? kept.notice : undefined)
+    setNotice(kept && kept.char === view.char && kept.stepId === held?.id && held?.attempt === kept.attempt ? kept.notice : undefined)
     setJointView('joints')
     setPictureView(null)
     parts.reset()
