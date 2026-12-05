@@ -435,6 +435,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishDialog = useRef<HTMLDialogElement>(null)
   const publishButton = useRef<HTMLButtonElement>(null)
   const [published, setPublished] = useState(initial.inGame)
+  const publishedPlacement = useRef<RoomPlacement | null>(initial.inGame ? initial.placement : null)
   const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
   const [addonNote, setAddonNote] = useState('')
   const [registered, setRegistered] = useState(initial.registered)
@@ -566,7 +567,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     onAccept?.()
     latest.current = next
     setMap(next)
-    if (current.terrains === next.terrains || !sameRoomPlacementIgnoringTerrainLabels(current, next)) setPublished(false)
+    const installed = publishedPlacement.current
+    setPublished(installed !== null && sameRoomPlacementIgnoringTerrainLabels(installed, next, 'game'))
     setJustPublished(null)
     setAddonNote('')
     setRegistrationReview(null)
@@ -1380,6 +1382,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setScene(room.scene)
         setOutsideFloor(room.outsideFloor)
         setMadeLayout(room.sceneCurrent ? sceneLayout(next) : null)
+        publishedPlacement.current = room.inGame ? next : null
         setPublished(room.inGame)
         setRegistered(room.registered)
         setJustPublished(registered ? 'again' : 'new')

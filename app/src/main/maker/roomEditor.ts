@@ -442,7 +442,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 /** Compare editable fields. Derived preview metadata can differ until export. */
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
-    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
+    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
     equal(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&

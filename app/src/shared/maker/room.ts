@@ -121,7 +121,12 @@ export function roomSceneLayout(map: RoomPlacement): string {
   return JSON.stringify(layout)
 }
 
-export function sameRoomPlacementIgnoringTerrainLabels(before: RoomPlacement, after: RoomPlacement): boolean {
+export function sameRoomPlacementIgnoringTerrainLabels(before: RoomPlacement, after: RoomPlacement, scope: 'draft' | 'game' = 'draft'): boolean {
+  if (scope === 'game') {
+    const groundResize = (map: RoomPlacement) => map.view === 'side' && !map.tilesets.length ? map.resizeChanges ?? [] : []
+    const details = (map: RoomPlacement) => JSON.stringify([map.passEdits, map.seed, map.shadowPalette, groundResize(map)])
+    return roomSceneLayout(before) === roomSceneLayout(after) && details(before) === details(after)
+  }
   return JSON.stringify({ ...before, terrains: mapTerrainsWithoutLabels(before.terrains) }) ===
     JSON.stringify({ ...after, terrains: mapTerrainsWithoutLabels(after.terrains) })
 }
