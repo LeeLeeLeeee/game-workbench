@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync,
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { PartReviewSnapshot } from '../../shared/contracts/maker'
-import type { PartMove } from '../../shared/maker/files'
+import { isFixEdits, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { isRecord } from '../../shared/validators'
 
@@ -77,7 +77,7 @@ export async function preparePartReview(dir: string, run: ToolRun, validate: () 
 
 /** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
 export async function applyPartMoves(dir: string, char: string, attempt: number, moves: readonly PartMove[], run: ToolRun,
-  saveFix: () => MakerActionResult): Promise<MakerActionResult> {
+  saveFix: (moves: PartMove[]) => MakerActionResult): Promise<MakerActionResult> {
   const fail = partMoveRefusal
   const live = join(dir, partsStep)
   const archive = `_attempt-${attempt}`
@@ -110,7 +110,24 @@ export async function applyPartMoves(dir: string, char: string, attempt: number,
     if (typeof crumbs?.ok !== 'boolean' || !existsSync(join(staging, `${char}.aseprite`))) {
       return fail('부위 검사 결과를 읽지 못했습니다.')
     }
-    const saved = saveFix()
+    const editFile = join(live, 'edits.json')
+    const before = existsSync(editFile) ? readJson(editFile) : []
+    const after = readJson(join(staging, 'edits.json'))
+    const rig = readJson(join(staging, 'rig.json'))
+    if (!Array.isArray(before) || !Array.isArray(after) || !isRecord(rig)
+      || !isDeepStrictEqual(after.slice(0, before.length), before) || !isDeepStrictEqual(rig.edits, after)) {
+      return fail('부위 고침 기록을 읽지 못했습니다.')
+    }
+    const edits: unknown = { moves: after.slice(before.length) }
+    if (!isFixEdits(partsStep, edits) || !('moves' in edits) || edits.moves.length !== moves.length
+      || !moves.every((move, i) => {
+        const applied = edits.moves[i]
+        return applied.part === move.part && applied.eraseHidden === move.eraseHidden
+          && isDeepStrictEqual(applied.cells.slice(0, move.cells.length), move.cells)
+      })) {
+      return fail('부위 고침 기록을 읽지 못했습니다.')
+    }
+    const saved = saveFix(edits.moves)
     if (!saved.ok) return saved
 
     preparing = true
@@ -132,13 +149,16 @@ export async function applyPartMoves(dir: string, char: string, attempt: number,
       if (!occupied.has(name)) renameSync(join(staging, name), join(live, name))
     }
     const outputs = [...OUTPUTS, [`${partsStep}/${char}.aseprite`, 'Aseprite 파일'] as const].filter(([file]) => existsSync(join(dir, file)))
-    const moved = moves.map((m) => `${m.part} ${m.cells.length}칸${m.eraseHidden ? ' 가려진 부스러기 지움' : ''}`).join(', ')
+    const chosen = moves.reduce((sum, m) => sum + m.cells.length, 0)
+    const extra = edits.moves.reduce((sum, m) => sum + m.cells.length, 0) - chosen
+    const notice = `고른 칸 ${chosen}칸, 함께 정리한 칸 ${extra}칸`
+    const moved = edits.moves.map((m) => `${m.part} ${m.cells.length}칸${m.eraseHidden ? ' 가려진 부스러기 지움' : ''}`).join(', ')
     const state = crumbs.ok ? 'needs_review' : 'failed'
     const finished = await run('status.py', ['finish', dir, partsStep, state, ...outputs.flatMap(([file, label]) => ['--output', file, label]),
-      '--checks', join(live, 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved}`,
+      '--checks', join(live, 'checks.json'), '--check', 'review', 'ok', `앱의 부위 고치기로 바로 적용: ${moved} · ${notice}`,
       ...(state === 'failed' && typeof crumbs.detail === 'string' ? ['--message', crumbs.detail] : [])])
     if (finished.code !== 0) return applyFailed(lastLine(finished) || '부위 결과를 기록하지 못했습니다.')
-    return { ok: true }
+    return { ok: true, notice }
   } catch (error) {
     if (!preparing) throw error
     return applyFailed('부위 결과를 적용하지 못했습니다.')

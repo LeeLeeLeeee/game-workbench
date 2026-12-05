@@ -480,10 +480,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         saved = result.ok
         return result
       }
-      return await applyPartMoves(dir, char, basis.attempt, moves, run, () => {
+      return await applyPartMoves(dir, char, basis.attempt, moves, run, (appliedMoves) => {
         const changed = validate()
         if (changed !== null) return partMoveRefusal(changed)
-        const result = requestFix(make, char, '06-parts', { moves }, '', now())
+        const result = requestFix(make, char, '06-parts', { moves: appliedMoves }, '', now())
         saved = result.ok
         return result
       })
