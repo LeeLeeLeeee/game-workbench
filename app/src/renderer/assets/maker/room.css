@@ -29,6 +29,17 @@
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button { justify-content: flex-start; }
 .room-terrain-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-terrain .room-terrain-side {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  grid-template-rows: 13px 12px;
+  align-content: center;
+  gap: 0 4px;
+  padding-inline: 6px;
+  line-height: 13px;
+  text-align: left;
+}
+.room-terrain-draw-note { grid-column: 1 / -1; color: var(--fog); font-size: 11px; line-height: 12px; }
 .room-terrain-draw { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .room-terrain-label { display: grid; gap: 2px; font-size: 12px; }
 .room-terrain-label input { min-width: 0; text-overflow: ellipsis; }
