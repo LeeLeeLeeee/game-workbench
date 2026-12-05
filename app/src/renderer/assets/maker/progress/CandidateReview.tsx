@@ -26,7 +26,8 @@ interface CandidateProps {
 interface RejectedPick {
   step: JobStep
   disabled: boolean
-  onPick: (file: string, number: number, reason: string) => void
+  /** name: the card's own words (agy 후보 5), for the confirm window's title. */
+  onPick: (file: string, name: string, reason: string) => void
 }
 
 type CandidateCard = { file: string; content: ReactNode }
@@ -154,7 +155,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
     {checkIssues(more, view.job.kind)}
     {visualOnly && <div className="mk-rejected-action">
       {chosen ? <Badge text="고름" tier="done" /> : pick && reason
-        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, candidateNumber, reason)}>이 후보로 진행</Button> : null}
+        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>이 후보로 진행</Button> : null}
     </div>}
   </div>
 }

@@ -1086,7 +1086,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       <section className="review-section na-order">
         <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
         <ol>{stages.map((s, i) => {
-          const [agent, mine] = (s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'design' ? ['벽 조각 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'finish' ? ['높은 벽과 낮은 벽을 만들어 견본 방을 조립합니다.', '이음과 가림을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
+          const [agent, mine] = (s.id === 'design' && kind === 'character' && agyCandidates === true ? ['디자인 세 안을 그리고, agy도 따로 세 안을 그립니다.', '두 줄의 후보 중 하나를 고릅니다.'] : s.id === 'design' && (kind === 'character' || kind === 'item') ? ['디자인 세 안을 한 장에 그립니다.', '하나를 고릅니다.'] : s.id === 'design' && kind === 'tileset' ? ['경계 타일 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'design' ? ['벽 조각 견본 한 장을 그립니다.', '견본을 확인합니다.'] : kind === 'wall' && s.id === 'finish' ? ['높은 벽과 낮은 벽을 만들어 견본 방을 조립합니다.', '이음과 가림을 확인합니다.'] : kind === 'map' ? MAP_LINES[s.id] : undefined) ?? STEP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
           const action = i === stages.length - 1 ? LAST_LINE
             : kind === 'item' && s.id === 'finish' ? '아이콘의 잡는 점을 확정합니다.' : mine
           return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{action}<span>나</span></b></li>

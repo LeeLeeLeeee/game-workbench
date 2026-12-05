@@ -81,7 +81,7 @@ export function useTodo(gameId: string | null, open: boolean) {
 
 
 /** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
-const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 차례를 열 수 있습니다. 에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 차례를 열 수 있습니다. 에셋 제작 항목에서 후보를 고르거나 확정하거나 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
@@ -470,7 +470,7 @@ function Head({ item }: { item: TodoItem }) {
 
 /** A made asset's stage review: the 제작 screen's own Progress in its decision layout. */
 function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOpenMaterial, onOpenSettings, onRegistrationReceipt, onRegistrationMigrated }: { item: TodoItem; gameId: string; char: string; onDecided: () => void
-  /** 다시 요청 keeps this item on screen (G-103): it leaves 내 차례, so the list's first review item would take its place.
+  /** A pick, a confirm or 다시 요청 keeps this item on screen (G-103, W29): it leaves 내 차례, so the list's first review item would take its place.
    *  Its own key, not the one picked before, which may have left the list (T7 review P2-6). */
   onRegistrationReceipt: (view: MakerView, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void

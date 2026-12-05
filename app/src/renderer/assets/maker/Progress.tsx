@@ -80,9 +80,9 @@ interface ProgressProps {
    * (다시 요청) decide.
    */
   layout: 'decision' | 'page'
-  /** A decision was saved (or the asset was put in the game); 할 일 moves to the next item. */
+  /** The asset was put in the game; 할 일 moves to the next item. */
   onDecided?: () => void
-  /** 다시 요청 or 수정 요청 was saved (G-103): the asset needs its next run, so 할 일 stays on it. */
+  /** A pick, a confirm the asset goes on from, 다시 요청 or 수정 요청 was saved (G-103, W29): 할 일 stays on this asset. */
   onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
@@ -214,7 +214,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const rejectedPickDialog = useRef<HTMLDialogElement>(null)
-  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; number: number; reason: string } | null>(null)
+  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; name: string; reason: string } | null>(null)
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
@@ -397,8 +397,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const rejectedPick = pickStep && {
     step: pickStep,
     disabled: rejectedPickDisabled,
-    onPick: (file: string, number: number, reason: string) => {
-      setPendingRejectedPick({ assetKey, file, number, reason })
+    onPick: (file: string, name: string, reason: string) => {
+      setPendingRejectedPick({ assetKey, file, name, reason })
       rejectedPickDialog.current?.showModal()
     }
   }
@@ -706,8 +706,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       onChanged()
       if (result.register?.ok && !receiptShown) await onRegistered(view.char)
       // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
-      if (request || result.keepSelection) onRequested?.()
-      else if (result.register?.ok !== false && !receiptShown) onDecided?.()
+      // Only a registration moves 할 일 on: after a pick it jumped to another asset's review (W29 밤 도둑).
+      if (request || result.keepSelection || !result.register) onRequested?.()
+      else if (result.register.ok !== false && !receiptShown) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
     } finally {
@@ -880,7 +881,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
-    picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
+    picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview,
+    aseprite: reviewAseprite ? { id: `${reasonId}-aseprite`, text: reviewAseprite.note } : null }
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
   const partsProps = { view, step, image, data: partPreview, loading: partsLoading, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
@@ -969,8 +971,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <dialog ref={rejectedPickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-rejected-pick-title'}
         aria-describedby={reasonId + '-rejected-pick-note'} onClose={() => setPendingRejectedPick(null)} onKeyDown={event => event.stopPropagation()}>
         {pendingRejectedPick?.assetKey === assetKey && <>
-          <h2 id={reasonId + '-rejected-pick-title'}>후보 {pendingRejectedPick.number} 선택 확인</h2>
-          <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason} 부위를 나눌 때 손질이 필요할 수 있습니다.</p>
+          <h2 id={reasonId + '-rejected-pick-title'}>{pendingRejectedPick.name} 선택 확인</h2>
+          {/* Only a character cut into parts (06) has a later step the exclusion can make harder (W29: said to every character). */}
+          <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason}{partsStep ? ' 부위를 나눌 때 손질이 필요할 수 있습니다.' : ''}</p>
           <div className="mk-basis-actions">
             <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
             <Button onClick={confirmRejectedPick}>이 후보로 진행</Button>
@@ -1006,7 +1009,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />
+      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" motion={reviewAseprite.motion} describedBy={`${reasonId}-aseprite`} />
         : !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
