@@ -2,7 +2,6 @@
 import type { ReactNode } from 'react'
 import { STAGE_STATES, stageNote, type MakerStage, type StageId } from '../../../../shared/maker/stages'
 import { Button, Spinner } from '../../../ui'
-import { TOUCH_VIEWS, type TouchView } from '../TouchReview'
 import type { Backdrop } from './MakerImage'
 
 interface PillsProps {
@@ -41,21 +40,16 @@ export function StagePills({ page, narrow = false, stages, active, shown, waitin
 interface ViewsProps {
   /** 디자인 고르기: 실루엣 or 원래 그림 (null: not picking). */
   candidates: { view: 'silhouette' | 'original'; set: (view: 'silhouette' | 'original') => void } | null
-  /** 픽셀 그림 확정's comparison views (null: not shown). */
-  touch: { view: TouchView; set: (view: TouchView) => void } | null
   /** Kinds whose output reads on both backdrops (null: none offered). */
   backdrop: { value: Backdrop; set: (value: Backdrop) => void } | null
 }
 
-export function ResultViews({ candidates, touch, backdrop }: ViewsProps) {
+export function ResultViews({ candidates, backdrop }: ViewsProps) {
   return (
     <>
       {candidates && <div role="group" aria-label="후보 보기" className="light-views">
         <Button variant="segment" pressed={candidates.view === 'silhouette'} onClick={() => candidates.set('silhouette')}>실루엣</Button>
         <Button variant="segment" pressed={candidates.view === 'original'} onClick={() => candidates.set('original')}>원래 그림</Button>
-      </div>}
-      {touch && <div role="group" aria-label="픽셀 그림 보기" className="light-views">
-        {TOUCH_VIEWS.map((v) => <Button key={v.id} variant="segment" pressed={touch.view === v.id} onClick={() => touch.set(v.id)}>{v.label}</Button>)}
       </div>}
       {backdrop && <div role="group" aria-label="바탕" className="light-views">
         <Button variant="segment" pressed={backdrop.value === 'dark'} onClick={() => backdrop.set('dark')}>

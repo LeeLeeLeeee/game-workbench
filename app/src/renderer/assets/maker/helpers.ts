@@ -3,6 +3,7 @@ import type { CandidatePreview, CheckIssue, StepCheck, StepOutput } from '../../
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { directionView, type DrawDirection } from '../../../shared/maker/directions'
+import { jointEndName } from '../../../shared/maker/review'
 import type { JointCheck } from './progress/partReview'
 import type { Bone, BoneEnd, BoneSide } from '../../../shared/maker/skeleton3d'
 import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
@@ -71,10 +72,12 @@ const PART_WORDS = new Map(Object.entries({
   ankle: '발목',
   fl_up: '앞다리 위',
   fl_lo: '앞다리 아래',
+  fl_ankle: '앞다리 발목',
   fl_foot: '앞발',
   hl_thigh: '뒷다리 허벅지',
   hl_shin: '뒷다리 정강이',
   hl_meta: '뒷다리 발목',
+  hl_ankle: '뒷다리 발목',
   hl_foot: '뒷발',
   abdomen: '배'
 }))
@@ -256,16 +259,21 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
 /** The hover text of a 자동 검사 name; undefined for a check without one. */
 export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK_NOTES, id) ? CHECK_NOTES[id] : undefined
 
-const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex'])
+export const JOINT_LOCATION_CHECKS = new Set(['sides', 'boneOnFill', 'offPicture', 'sharedLine', 'boneLength'])
+const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex', ...JOINT_LOCATION_CHECKS])
 
 export function translatePartNames(detail: string): string {
-  return detail.replace(/(?<![\w./-])[a-z][a-z0-9_]*(?![\w./-])/gi, (name) => translatedPartLabel(name) ?? name)
+  return detail.replace(/(?<![\w./-])([a-z][a-z0-9_]*)(\.tip)?(?![\w./-])/gi, (token, name: string, tip: string | undefined) => {
+    const label = translatedPartLabel(name)
+    return label === null ? token : label + (tip ? ' 끝' : '')
+  })
 }
 
 /** The older 04 checks explain their coordinate field in the saved detail. */
 export function checkDetail({ id, detail }: StepCheck): string {
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
+  if (id === 'offPicture') return translatePartNames(detail.replace(/\b(?:arm|leg|fl|hl)_(?:near|far)(?= \(-?\d+, -?\d+\))/g, jointEndName))
   return PART_NAME_CHECKS.has(id) ? translatePartNames(detail) : detail
 }
 

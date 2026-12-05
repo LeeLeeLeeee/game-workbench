@@ -12,9 +12,10 @@ export interface Rect {
 export interface ComparisonImage extends Rect {
   src: string
   silhouette: Rect | null
+  pixels: Uint8ClampedArray | null
 }
 
-async function loadImage(gameId: string, char: string, file: string | null, findSilhouette: boolean): Promise<ComparisonImage | null> {
+async function loadImage(gameId: string, char: string, file: string | null, findSilhouette: boolean, keepPixels: boolean): Promise<ComparisonImage | null> {
   if (file === null) return null
   try {
     const src = await window.wb.makerImage(gameId, char, file)
@@ -22,7 +23,8 @@ async function loadImage(gameId: string, char: string, file: string | null, find
     const bitmap = await createImageBitmap(dataUrlToBlob(src), { colorSpaceConversion: 'none' })
     try {
       const { width, height } = bitmap
-      return { src, x: 0, y: 0, width, height, silhouette: findSilhouette ? alphaBounds(readPixels(bitmap), width, height) : null }
+      const data = findSilhouette || keepPixels ? readPixels(bitmap) : null
+      return { src, x: 0, y: 0, width, height, silhouette: findSilhouette ? alphaBounds(data, width, height) : null, pixels: keepPixels ? data : null }
     } finally {
       bitmap.close()
     }
@@ -40,9 +42,9 @@ export function useComparisonImages(gameId: string, char: string, version: strin
   const key = JSON.stringify([gameId, char, version, design, pixel, base])
   const [loaded, setLoaded] = useState<{ key: string; design: ComparisonImage | null; pixel: ComparisonImage | null; base: ComparisonImage | null } | null>(null)
   useEffect(() => {
-    if (pixel === null) return
+    if (pixel === null && base === null) return
     let alive = true
-    void Promise.all([loadImage(gameId, char, design, true), loadImage(gameId, char, pixel, design !== null), loadImage(gameId, char, base, false)])
+    void Promise.all([loadImage(gameId, char, design, true, false), loadImage(gameId, char, pixel, design !== null, true), loadImage(gameId, char, base, false, true)])
       .then(([designImage, pixelImage, baseImage]) => {
         if (alive) setLoaded({ key, design: designImage, pixel: pixelImage, base: baseImage })
       })

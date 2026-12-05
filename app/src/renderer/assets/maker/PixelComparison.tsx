@@ -1,30 +1,46 @@
-import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import type { StepCheck } from '../../../shared/maker/files'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { Point } from '../../../shared/maker/projection'
 import { Button } from '../../ui'
+import { StageMark, StageTag } from '../../ui/StageOverlay'
 import { checkDetail, checkLabel, pixelScale } from './helpers'
 import { boundsOf, type ComparisonImage, type Rect } from './comparisonImages'
 import type { Backdrop } from './progress/MakerImage'
 import { useStageCamera } from './stageCamera'
-import { TouchPatchOverlay, type TouchView } from './TouchReview'
+import { TOUCH_VIEWS, TouchPatchOverlay, type TouchView } from './TouchReview'
+import './pixel-joint-review.css'
 
 interface ComparisonProps {
-  design: { source: ComparisonImage; image: ComparisonImage; silhouette: Rect } | null
-  pixel: ComparisonImage
-  base: ComparisonImage | null
+  design: { image: ComparisonImage; silhouette: Rect } | null
+  designSource: ComparisonImage | null
+  pixel: ComparisonImage | null
+  picture: ComparisonImage
+  touched: boolean
   backdrop: Backdrop
   view: TouchView
+  onView: (view: TouchView) => void
   selection: { id?: string; regions: Rect[] } | null
   patches?: readonly Rect[] | null
 }
 
-export function PixelComparison({ design, pixel, base, backdrop, view, selection, patches = null }: ComparisonProps) {
+function cellColor(image: ComparisonImage, x: number, y: number): string | null {
+  if (image.pixels === null || x < 0 || y < 0 || x >= image.width || y >= image.height) return null
+  const at = 4 * (y * image.width + x)
+  const [r, g, b, a] = image.pixels.subarray(at, at + 4)
+  if (a === 0) return '투명'
+  const hex = [r, g, b].map((value) => value.toString(16).padStart(2, '0')).join('').toUpperCase()
+  return a === 255 ? `#${hex}` : `#${hex} · 불투명도 ${Math.round(a * 100 / 255)}%`
+}
+
+export function PixelComparison({ design, designSource, pixel, picture, touched, backdrop, view, onView, selection, patches = null }: ComparisonProps) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const [split, setSplit] = useState(50)
-  const [compareDesign, setCompareDesign] = useState(false)
+  const [compare, setCompare] = useState<'pixel' | 'design' | null>(null)
   const [mode, setMode] = useState<'fit' | 'actual' | 'design'>('fit')
+  const [pointer, setPointer] = useState<Point | null>(null)
+  const dividerDrag = useRef<{ id: number; before: number } | null>(null)
   useLayoutEffect(() => {
     if (stage === null) return
     const resize = () => setRoom({ width: stage.clientWidth, height: stage.clientHeight })
@@ -34,9 +50,9 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
     return () => observer.disconnect()
   }, [stage])
 
-  const source = mode === 'design' ? design?.source : undefined
-  const compareWithDesign = design !== null && (base === null || compareDesign)
-  const extent = source ?? boundsOf([pixel, ...(base ? [base] : []), ...(design ? [design.silhouette] : [])])
+  const source = mode === 'design' ? designSource : null
+  const left = compare === 'design' ? design?.image : compare === 'pixel' ? pixel : null
+  const extent = source ?? (left ? boundsOf([picture, compare === 'design' ? design?.silhouette ?? left : left]) : picture)
   const scale = mode === 'fit' ? pixelScale(extent.width, extent.height, Math.max(1, room.width - 32), Math.max(1, room.height - 32)) : 1
   const fit: Point = [extent.width * scale, extent.height * scale]
   const camera = useStageCamera(stage, fit, room, true, undefined, { scale, fixed: mode !== 'fit' })
@@ -45,9 +61,13 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
   const { aim } = camera
   useLayoutEffect(() => aim(null), [aim, scale])
   const [focused, setFocused] = useState<ComparisonProps['selection']>(null)
-  // A warning targets the hand-touched picture, including when the design source is open.
+  // A warning targets the picture under review, including when the design source is open.
   useLayoutEffect(() => {
-    if (selection === null || selection === focused || room.width === 0) return
+    if (selection === focused || room.width === 0) return
+    if (selection === null) {
+      setFocused(null)
+      return
+    }
     if (mode === 'design') {
       setMode('fit')
       return
@@ -59,29 +79,58 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
       room.width / 2 - (target.x + target.width / 2 - extent.x) * next,
       room.height / 2 - (target.y + target.height / 2 - extent.y) * next
     ] })
-    const leftEdge = 50 - 50 * target.width * next / room.width
-    setSplit(Math.max(0, Math.min(35, Math.floor(leftEdge) - 1)))
+    if (left) {
+      const leftEdge = 50 - 50 * target.width * next / room.width
+      setSplit(Math.max(0, Math.min(35, Math.floor(leftEdge) - 1)))
+    }
     setFocused(selection)
-  }, [selection, focused, mode, room.width, room.height, zoom, scale, camera.zoom, extent.x, extent.y, aim])
+  }, [selection, focused, mode, room.width, room.height, zoom, scale, camera.zoom, extent.x, extent.y, aim, left])
 
-  const left = compareWithDesign ? design.image : pixel
-  const right = base ?? pixel
-  const leftLabel = compareWithDesign ? '고른 디자인' : '변환 결과'
-  const rightLabel = base ? '손질한 픽셀 그림' : '변환 결과'
-  const place = (rect: Rect): CSSProperties => ({
-    left: origin[0] + rect.x * zoom, top: origin[1] + rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom
+  const leftLabel = compare === 'design' ? '고른 디자인' : '변환 결과'
+  const rightLabel = touched ? '손질한 픽셀 그림' : '변환 결과'
+  const defaultCompare = touched && pixel ? 'pixel' : design ? 'design' : null
+  const sample = source || pointer === null ? null : left && pointer[0] < room.width * split / 100 ? left : picture
+  const cell = sample && pointer && sample.pixels ? {
+    x: Math.floor((pointer[0] - origin[0]) / zoom - sample.x),
+    y: Math.floor((pointer[1] - origin[1]) / zoom - sample.y)
+  } : null
+  const color = sample && cell ? cellColor(sample, cell.x, cell.y) : null
+  const stageBox = (rect: Rect) => ({
+    x: origin[0] + rect.x * zoom, y: origin[1] + rect.y * zoom, width: rect.width * zoom, height: rect.height * zoom
   })
+  const place = (rect: Rect): CSSProperties => {
+    const box = stageBox(rect)
+    return { left: box.x, top: box.y, width: box.width, height: box.height }
+  }
   const setView = (next: typeof mode) => {
     setMode(next)
+    setPointer(null)
     aim(null)
+  }
+  const setComparison = (next: typeof compare) => {
+    setCompare(next)
+    setFocused(null)
+    setView(mode === 'actual' ? 'actual' : 'fit')
   }
   const slide = (value: number) => setSplit(Math.max(0, Math.min(100, Math.round(value))))
   const dragSplit = (e: PointerEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId) || !stage) return
+    if (dividerDrag.current?.id !== e.pointerId || !stage) return
     const box = stage.getBoundingClientRect()
     slide(100 * (e.clientX - box.left) / box.width)
   }
+  const cancelSplit = (divider: HTMLDivElement, pointerId: number) => {
+    const drag = dividerDrag.current
+    if (drag?.id !== pointerId) return
+    dividerDrag.current = null
+    setSplit(drag.before)
+    if (divider.hasPointerCapture(pointerId)) divider.releasePointerCapture(pointerId)
+  }
   const keySplit = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && dividerDrag.current) {
+      e.stopPropagation()
+      cancelSplit(e.currentTarget, dividerDrag.current.id)
+      return
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       return
@@ -92,49 +141,86 @@ export function PixelComparison({ design, pixel, base, backdrop, view, selection
     slide(value)
   }
 
-  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 비교">
-    <div className="mk-canvas-tools">
-      {!source && base && design && <Button pressed={compareWithDesign} onClick={() => setCompareDesign(!compareDesign)}>고른 디자인과 비교</Button>}
-      {!source && <Button pressed={mode === 'actual'} onClick={() => setView(mode === 'actual' ? 'fit' : 'actual')}>실제 크기 (1배)</Button>}
-      {design && <Button pressed={!!source} onClick={() => setView(source ? 'fit' : 'design')}>디자인 원본 (1배)</Button>}
+  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 보기">
+    <div className="mk-canvas-tools" role="group" aria-label="픽셀 그림 보기 전환">
+      {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" pressed={!source && view === id}
+        onClick={() => { if (source) setView('fit'); onView(id) }}>{label}</Button>)}
+      {defaultCompare && <Button variant="segment" pressed={!source && compare === defaultCompare}
+        onClick={() => setComparison(!source && compare === defaultCompare ? null : defaultCompare)}>
+        {defaultCompare === 'pixel' && design ? '변환 결과와 비교' : '비교'}
+      </Button>}
+      {touched && pixel && design && <Button pressed={!source && compare === 'design'}
+        onClick={() => setComparison(!source && compare === 'design' ? null : 'design')}>고른 디자인과 비교</Button>}
+      <Button pressed={mode === 'actual'} onClick={() => setView(mode === 'actual' ? 'fit' : 'actual')}>실제 크기 (1배)</Button>
+      {designSource && <Button pressed={!!source} onClick={() => setView(source ? 'fit' : 'design')}>디자인 원본 (1배)</Button>}
       <span className="caption mk-split-zoom">{Number(zoom.toFixed(2))}배</span>
     </div>
     <div ref={setStage} className="mk-img-stage mk-split-stage" data-backdrop={backdrop} data-view={view}
-      onPointerDown={(e) => camera.startPan(e)} onPointerMove={camera.movePan} onPointerUp={camera.endPan}
-      onPointerCancel={camera.endPan} onLostPointerCapture={camera.endPan} onDoubleClick={() => aim(null)}>
+      tabIndex={0} aria-label={source ? '디자인 원본' : rightLabel}
+      onPointerDown={(e) => {
+        if (e.button === 0) e.currentTarget.focus({ preventScroll: true })
+        setPointer(null)
+        camera.startPan(e)
+      }} onPointerMove={(e) => {
+        camera.movePan(e)
+        if (e.buttons !== 0 || e.pointerType === 'touch') return
+        const box = e.currentTarget.getBoundingClientRect()
+        setPointer([e.clientX - box.left, e.clientY - box.top])
+      }} onPointerLeave={() => setPointer(null)} onPointerUp={camera.endPan}
+      onPointerCancel={camera.cancelPan} onLostPointerCapture={camera.cancelPan}
+      onKeyDown={(e) => { if (e.key === 'Escape' && camera.cancelPan()) e.stopPropagation() }}
+      onDoubleClick={() => aim(null)}>
       {source ? <img src={source.src} alt="디자인 원본" style={place(source)} draggable={false} /> : <>
-        <div className="mk-split-layer" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
-          <img src={left.src} alt={leftLabel} style={place(left)} data-pixel={!compareWithDesign} draggable={false} />
+        {left && <div className="mk-split-layer" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
+          <img src={left.src} alt={leftLabel} style={place(left)} data-pixel={compare === 'pixel'} draggable={false} />
+        </div>}
+        <div className="mk-split-layer" style={left ? { clipPath: `inset(0 0 0 ${split}%)` } : undefined}>
+          <img src={picture.src} alt={rightLabel} style={place(picture)} data-pixel="true" draggable={false} />
+          {touched && patches && <TouchPatchOverlay regions={patches} width={picture.width} height={picture.height}
+            className="mk-split-patches" style={place(picture)} />}
         </div>
-        <div className="mk-split-layer" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
-          <img src={right.src} alt={rightLabel} style={place(right)} data-pixel="true" draggable={false} />
-          {base && patches && <TouchPatchOverlay regions={patches} width={base.width} height={base.height}
-            className="mk-split-patches" style={place(base)} />}
-        </div>
-        <span className="mk-split-label">{leftLabel}</span>
-        <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
-        {patches === null && selection && <svg className="mk-split-marks" role="img" aria-label={selection.id?.startsWith('human-check/') ? '사람이 볼 위치' : '경고 위치'}>
-          {selection.regions.map((region, index) => <rect key={`${region.x},${region.y},${index}`} x={origin[0] + region.x * zoom} y={origin[1] + region.y * zoom}
-            width={region.width * zoom} height={region.height * zoom} />)}
-        </svg>}
-        <div className="mk-split-divider" data-actual={mode === 'actual' || undefined}
-          role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
-          aria-valuenow={split} aria-valuetext={`${leftLabel} ${split}%`} tabIndex={0} style={{ left: `${split}%` }}
-          onKeyDown={keySplit} onPointerDown={(e) => {
-            if (e.button !== 0) return
-            e.stopPropagation()
-            e.currentTarget.setPointerCapture(e.pointerId)
-          }} onPointerMove={dragSplit} onDoubleClick={(e) => e.stopPropagation()}>
-          <span aria-hidden="true">‹ ›</span>
-        </div>
+        {patches === null && selection && <div role="img" aria-label={selection.id?.startsWith('human-check/') ? '사람이 볼 위치' : '경고 위치'}>
+          {selection.regions.map((region, index) => <StageMark key={`${region.x},${region.y},${index}`} box={stageBox(region)} selected />)}
+        </div>}
+        {left && <>
+          <span className="mk-split-label">{leftLabel}</span>
+          <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
+          <div className="mk-split-divider" data-actual={mode === 'actual' || undefined}
+            role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={split} aria-valuetext={`${leftLabel} ${split}%`} tabIndex={0} style={{ left: `${split}%` }}
+            onKeyDown={keySplit} onPointerDown={(e) => {
+              e.stopPropagation()
+              if (e.button !== 0 || dividerDrag.current) return
+              setPointer(null)
+              dividerDrag.current = { id: e.pointerId, before: split }
+              e.currentTarget.focus({ preventScroll: true })
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }} onPointerMove={dragSplit} onPointerUp={(e) => {
+              if (dividerDrag.current?.id === e.pointerId) dividerDrag.current = null
+            }} onPointerCancel={(e) => cancelSplit(e.currentTarget, e.pointerId)}
+            onLostPointerCapture={(e) => cancelSplit(e.currentTarget, e.pointerId)}
+            onDoubleClick={(e) => e.stopPropagation()}>
+            <span aria-hidden="true">‹ ›</span>
+          </div>
+        </>}
+        {cell && color && sample && pointer && <>
+          <StageMark box={stageBox({ x: cell.x + sample.x, y: cell.y + sample.y, width: 1, height: 1 })} />
+          <StageTag bounds={room} box={{ x: pointer[0] + 8, y: pointer[1], width: 0, height: 0 }}>
+            {cell.x}, {cell.y} · {color}
+          </StageTag>
+        </>}
       </>}
+      <div className="mk-pixel-preview">
+        <span>실제 크기 (1배)</span>
+        <img src={picture.src} alt={rightLabel} width={picture.width} height={picture.height} draggable={false} />
+      </div>
     </div>
   </figure>
 }
 
 export function PixelComparisonLoading({ backdrop }: { backdrop: Backdrop }) {
-  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 비교" aria-busy="true">
-    <div className="mk-canvas-tools"><span role="status" className="caption">비교 그림을 읽고 있습니다.</span></div>
+  return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 보기" aria-busy="true">
+    <div className="mk-canvas-tools"><span role="status" className="caption">픽셀 그림을 불러오고 있습니다.</span></div>
     <div className="mk-img-stage mk-split-stage" data-backdrop={backdrop} />
   </figure>
 }

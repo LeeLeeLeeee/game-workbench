@@ -1,0 +1,54 @@
+.mk-split-comparison .mk-canvas-tools {
+  block-size: 42px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.mk-split-comparison .mk-canvas-tools > * {
+  flex: none;
+}
+
+.mk-pixel-preview {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: var(--radius-key);
+  background: var(--midnight);
+  color: var(--white);
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.mk-split-stage .mk-pixel-preview img {
+  position: static;
+  max-height: none;
+}
+
+.mk-split-stage[data-backdrop='light'] .mk-pixel-preview {
+  background: var(--pearl);
+  color: var(--midnight);
+}
+
+.mk-joint-overlays[data-raised] .stage-tag {
+  z-index: 5;
+}
+
+.mk-review-canvas .stage-toolbar {
+  z-index: 6;
+}
+
+.mk-joint-tag-text {
+  display: block;
+  max-width: 27ch;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.mk-joint-evidence {
+  display: block;
+  color: var(--pearl);
+}

@@ -24,7 +24,7 @@ export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: {
   const cameraNow = useRef<Camera | null>(null)
   const layout = useRef({ fit, room, centre, pixelZoom })
   layout.current = { fit, room, centre, pixelZoom }
-  const pan = useRef<{ x: number; y: number; from: Point; moved: boolean } | null>(null)
+  const pan = useRef<{ x: number; y: number; from: Point; moved: boolean; pointerId: number; before: Camera | null } | null>(null)
   const view: Camera = camera ?? { zoom: 1, at: [room.width / 2 - centre[0], room.height / 2 - centre[1]] }
 
   /** `at` held so that at least KEEP_PX of a picture of `size` stays inside the stage. */
@@ -46,6 +46,7 @@ export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: {
   useEffect(() => {
     if (stage === null || !enabled) return
     const onWheel = (e: WheelEvent): void => {
+      if (e.target instanceof Element && e.target.closest('.stage-toolbar')) return
       e.preventDefault()
       const pixels = layout.current.pixelZoom
       if (pixels?.fixed || e.deltaY === 0) return
@@ -69,14 +70,14 @@ export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: {
 
   /** `button`: the mouse button that pans (0 = left; 부위 고치기 paints with the left and pans with the right, 2). */
   const startPan = (e: PointerEvent<HTMLElement>, button = 0): void => {
-    if (!enabled || e.button !== button) return
+    if (!enabled || e.button !== button || pan.current !== null) return
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
-    pan.current = { x: e.clientX, y: e.clientY, from: currentCamera().at, moved: false }
+    pan.current = { x: e.clientX, y: e.clientY, from: currentCamera().at, moved: false, pointerId: e.pointerId, before: cameraNow.current }
   }
   const movePan = (e: PointerEvent<HTMLElement>): void => {
     const start = pan.current
-    if (start === null) return
+    if (start === null || start.pointerId !== e.pointerId) return
     if (!start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < CLICK_PX) return
     start.moved = true
     const now = currentCamera()
@@ -84,12 +85,21 @@ export function useStageCamera(stage: HTMLDivElement | null, fit: Point, room: {
     aim({ zoom: now.zoom, at: keepIn([start.from[0] + e.clientX - start.x, start.from[1] + e.clientY - start.y], [fw * now.zoom, fh * now.zoom]) })
   }
   /** Lets go of a press: true when it panned the picture, false when it was a click. */
-  const endPan = (): boolean => {
+  const endPan = (e?: PointerEvent<HTMLElement>): boolean => {
+    if (e && e.pointerId !== pan.current?.pointerId) return false
     const moved = pan.current?.moved ?? false
     pan.current = null
     return moved
   }
-  return { view, zoom: enabled ? view.zoom : 1, aim, startPan, movePan, endPan }
+  const cancelPan = (e?: PointerEvent<HTMLElement>): boolean => {
+    const start = pan.current
+    if (start === null || (e && e.pointerId !== start.pointerId)) return false
+    pan.current = null
+    aim(start.before)
+    if (stage?.hasPointerCapture(start.pointerId)) stage.releasePointerCapture(start.pointerId)
+    return true
+  }
+  return { view, zoom: enabled ? view.zoom : 1, aim, startPan, movePan, endPan, cancelPan }
 }
 
 /** One logical pixel is an integer number of screen pixels, except when fitting requires shrinking. */
