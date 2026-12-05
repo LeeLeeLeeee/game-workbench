@@ -15,7 +15,7 @@ import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/mak
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRect } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
-import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
+import { Button, MoreMenu, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
@@ -1087,7 +1087,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{!reviewAseprite && !jointsReview && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{!reviewAseprite && stage.id !== 'joints' && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1291,11 +1291,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
               <p className="caption">게임 폴더의 편집본이 새 제작 편집본과 다릅니다. 게임 편집본을 고쳤거나, 이전 등록의 편집본을 확인할 수 없는 경우입니다.</p>
-              <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
-              <details className="mk-more">
-                <summary>더 보기</summary>
-                <AsepriteButton gameId={gameId} name={view.char} source="maker" label="제작 편집본을 Aseprite로 열기" />
-              </details>
+              {/* 제작 편집본은 겹쳐 뜨는 「더 보기」 메뉴에 두어 펼쳐도 아래 선택지가 밀리지 않습니다(W40-3). */}
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
+                <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
+                <MakerEditorMenu gameId={gameId} name={view.char} />
+              </div>
             </>}
             {pictureApproval && file.path.endsWith('.png') && (choicePaths?.includes(file.path) ||
               (view.spec.kind === 'wall' && fileChoices?.files.some(choice => choice.path === file.path && choice.keep))) &&
@@ -1408,4 +1408,21 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
         onRedo: () => redo(retryTouch ? '02-pixel' : redoStep.id) }} /> : undefined}
   />
+}
+
+function MakerEditorMenu({ gameId, name }: { gameId: string; name: string }) {
+  const [error, setError] = useState<string | null>(null)
+  const open = async (): Promise<void> => {
+    setError(null)
+    try {
+      const result = await window.wb.openAssetInAseprite(gameId, name, 'maker')
+      if (!result.ok) setError(result.message)
+    } catch (e) {
+      setError(errorText(e))
+    }
+  }
+  return <>
+    <MoreMenu items={[{ label: '제작 편집본을 Aseprite로 열기', onSelect: () => void open() }]} />
+    {error && <p className="caption" role="alert">{error}</p>}
+  </>
 }
