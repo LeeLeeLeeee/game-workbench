@@ -478,11 +478,22 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [{ frame: i + 1, time }])
   const [markup, setMarkup] = useState<{ key: string; refs: AnimationMarkupRef[] }>({ key: '', refs: [] })
   const [markupRefresh, refreshMarkup] = useState(0)
+  const [markupDrafts, setMarkupDrafts] = useState<{ key: string; byFrame: Partial<Record<number, MarkupMark[]>> }>()
   const [markupDialog, setMarkupDialog] = useState<{ frame: number; key: string } | null>(null)
   const publishWhy = useId()
   const reviewedSheet = job.state === 'review' && !job.stale ? job.reviewedSheetSha256 : undefined
   const markupKey = JSON.stringify([gameId, asset, job.spec.id, reviewedSheet])
   const marked = markup.key === markupKey ? markup.refs : []
+  const drafts = markupDrafts?.key === markupKey ? markupDrafts.byFrame : {}
+  const unsavedFrames = Object.keys(drafts)
+  const changeMarkupDraft = (frame: number, marks: MarkupMark[] | undefined) => {
+    setMarkupDrafts(previous => {
+      const byFrame = { ...(previous?.key === markupKey ? previous.byFrame : {}) }
+      if (marks === undefined) delete byFrame[frame]
+      else byFrame[frame] = marks
+      return { key: markupKey, byFrame }
+    })
+  }
   const markedFrames = marked.map(ref => ref.frame)
   const selected = Array.from({ length: job.spec.frameCount }, (_, i) => i + 1)
     .filter(frame => selection[frame] ?? markedFrames.includes(frame))
@@ -640,7 +651,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (markupDialog?.key === markupKey || decisionKeyIgnored(e)) return
-      if (e.target instanceof Element && e.target.closest('.animation-stage .markup-stage-drawing, .animation-stage .stage-toolbar')) return
+      if (e.target instanceof Element && e.target.closest('.animation-stage .markup-stage-drawing, .animation-stage .stage-toolbar, .animation-mark-slot')) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
       if (e.code !== 'KeyR' || edited || !canRedo) return
@@ -740,15 +751,17 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const waiting = busy ? '요청을 처리하고 있습니다.' : ''
   const retryBlock = edited ? '고친 그림을 다시 검사하세요.' : pathTimesConflict ? pathBlock : waiting
     || (needsReason ? markBlock || '고칠 점을 적으면 누를 수 있습니다.' : '')
-  const markedRetryBlock = edited ? retryBlock : !canMark ? waiting || '확인할 그림과 실행 상태를 읽는 중입니다.' : markBlock
+  const markedRetryBlock = unsavedFrames.length
+    ? `${unsavedFrames.join(', ')}번 컷의 표시 변경을 저장하거나 버리세요.`
+    : !canMark ? waiting || '확인할 그림과 실행 상태를 읽는 중입니다.' : markBlock
   const redoActions = <>
     <div className="animation-retry-action">
       <p className="caption" role="status">{retryBlock}</p>
       <Button keycapAfter="R" disabled={!!retryBlock} onClick={() => retry()}>{retryLabel}</Button>
     </div>
-    {marked.length > 0 && <div className="animation-retry-action">
-      <p className="caption" role="status">{markedRetryBlock === retryBlock ? '' : markedRetryBlock}</p>
-      <Button disabled={!!markedRetryBlock} onClick={() => {
+    {reviewedSheet && <div className={`animation-retry-action${marked.length || unsavedFrames.length ? '' : ' animation-slot-hidden'}`}>
+      <p className="caption" role="status">{markedRetryBlock}</p>
+      <Button disabled={!!markedRetryBlock || !marked.length} onClick={() => {
         const times = timeChanges.filter(({ frame }) => selected.includes(frame))
         const note = timingAttached && times.length
           ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
@@ -769,7 +782,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       previewTimes, timeChanged: timeChanges.length > 0,
       resetTimes: () => setTimeInput({}),
       marking: reviewedSheet && !job.superseded ? { asset, key: markupKey, sheet: reviewedSheet,
-        disabled: !canMark, onSaving: setBusy, onSaved: saveMarkupRef } : undefined,
+        disabled: !canMark, drafts, changeDraft: changeMarkupDraft, onSaving: setBusy, onSaved: saveMarkupRef } : undefined,
       compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, key: markupKey }) : undefined,
       cutSlot: job.spec.targetFrames ? { canRestore: cutReady, undo: cutReady ? job.restoredCut : undefined, disabled: busy,
         title: checking || undefined, change: (change) => void changeCut(change) } : undefined,
@@ -1066,6 +1079,8 @@ interface FrameControls {
   resetTimes: () => void
   marking?: {
     asset: string; key: string; sheet: string; disabled: boolean
+    drafts: Partial<Record<number, MarkupMark[]>>
+    changeDraft: (frame: number, marks: MarkupMark[] | undefined) => void
     onSaving: (saving: boolean) => void
     onSaved: (ref: AnimationMarkupRef, hasMarks: boolean) => void
   }
@@ -1097,18 +1112,14 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
   const [showPath, setShowPath] = useState(false)
   const [markMode, setMarkMode] = useState<string | null>(null)
   const [markSide, setMarkSide] = useState<HTMLDivElement | null>(null)
-  const [drafts, setDrafts] = useState<{ key: string; byFrame: Record<number, MarkupMark[] | undefined> }>()
   const help = useHelp()
   const marking = frames.marking?.key === markMode ? frames.marking : undefined
   const frame = clip.frame + 1
   const editMarkup = marking && markSide ? (placement: AnimationMarkupPlacement) =>
     <AnimationStageMarkup key={`${marking.key}/${frame}`} gameId={gameId} id={job.spec.id}
       asset={marking.asset} sheet={marking.sheet} frame={frame} placement={placement} side={markSide}
-      draft={drafts?.key === marking.key ? drafts.byFrame[frame] : undefined} disabled={marking.disabled}
-      onDraft={marks => setDrafts(previous => ({
-        key: marking.key,
-        byFrame: { ...(previous?.key === marking.key ? previous.byFrame : {}), [frame]: marks },
-      }))}
+      draft={marking.drafts[frame]} disabled={marking.disabled}
+      onDraft={marks => marking.changeDraft(frame, marks)}
       onSaving={marking.onSaving} onSaved={marking.onSaved} /> : undefined
   const comparing = !clip.playing && !!job.spec.targetFrames && !!job.reviewedSheetSha256 && !!job.facts.revision?.redrawn.includes(clip.frame + 1)
   const before = useRevisionBefore(gameId, job, comparing)

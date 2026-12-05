@@ -31,6 +31,7 @@ export function AnimationStageMarkup({ gameId, asset, id, frame, sheet, placemen
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const [editorVersion, setEditorVersion] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -71,18 +72,25 @@ export function AnimationStageMarkup({ gameId, asset, id, frame, sheet, placemen
     setView(null)
     setReload(n => n + 1)
   }}>검토한 그림 다시 열기</Button>
-  if (!view) return createPortal(<><b>{frame}번 프레임 표시</b>{status}{problem && reopen}</>, side)
+  const actions = <div className="animation-mark-actions">
+    <b>{frame}번 프레임 표시</b>
+    <Button variant="text" disabled={disabled || draft === undefined} onClick={() => {
+      onDraft(undefined)
+      setNotice('')
+      setEditorVersion(n => n + 1)
+    }}>변경 버리기</Button>
+    <Button disabled={disabled || !saveEnabled} onClick={() => void save()}>표시 저장</Button>
+  </div>
+  if (!view) return createPortal(<>{actions}{status}{problem && reopen}</>, side)
 
-  return <MarkupEditor picture={view.picture} marks={marks} onChange={onDraft} disabled={disabled} sendFromReview
+  return <MarkupEditor key={editorVersion} picture={view.picture} marks={marks} disabled={disabled} sendFromReview
+    onChange={next => onDraft(JSON.stringify(next) === JSON.stringify(view.marks) ? undefined : next)}
     stage={{ box: placement.box, render: ({ drawing, tools, notes }) => <>
       {drawing}
       {createPortal(<StageToolbar box={{ x: 12, y: 0, width: 0, height: placement.toolbarOffset }} bounds={placement.bounds}
         label="프레임 표시 도구" actions={tools} />, placement.stage)}
       {createPortal(<>
-        <div className="animation-mark-actions">
-          <b>{frame}번 프레임 표시</b>
-          <Button disabled={disabled || !saveEnabled} onClick={() => void save()}>표시 저장</Button>
-        </div>
+        {actions}
         {status}
         {problem && reopen}
         {view.staleTexts.length > 0 && <>
