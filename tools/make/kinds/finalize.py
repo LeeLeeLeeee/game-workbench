@@ -87,10 +87,10 @@ def review_sheets(d, step, name, draw, label, outputs, scales=(1, 4)):
 
 
 def record_checks(d, step, state, checks, outputs=(), *, message=None, cause=None, work_png_hashes=None,
-                  tile_transform_decision=None):
+                  tile_transform_decision=None, input_hashes=None):
     status.write_json_atomic(Path(d) / step / "checks.json", checks)
     status.finish(d, step, state, outputs, checks=checks, message=message, cause=cause, work_png_hashes=work_png_hashes,
-                  tile_transform_decision=tile_transform_decision)
+                  tile_transform_decision=tile_transform_decision, input_hashes=input_hashes)
 
 
 def save_checks_and_finish(d, step, checks, outputs):

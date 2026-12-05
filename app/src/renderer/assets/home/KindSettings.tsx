@@ -216,7 +216,7 @@ function mapForm({ settings, update, mapAssets }: FormProps) {
 export function kindHelp(kind: ReadyAssetKind, settings: Settings): string[] {
   if (kind === 'item') return ['아이콘 크기: 가장자리 1칸은 투명하게 남깁니다.', '손에 드는 물건: 칼과 도구는 ‘예’를 고릅니다. 마무리할 때 잡는 점(손이 쥐는 자리)을 맞춥니다.']
   if (kind === 'prop') return ['위로 솟는 높이: 나무처럼 바닥보다 높이 솟는 만큼 더합니다.']
-  if (kind === 'material') return ['변형 수: 가장자리는 같게 두고 안쪽 무늬만 조금 바꿉니다.', '빈 곳과 외곽선 없이 면을 채웁니다. 디자인은 한 칸의 두 배 크기로 그립니다.']
+  if (kind === 'material') return ['변형 수: 견본에서 서로 이어 붙일 수 있는 타일을 더 고릅니다.', '빈 곳과 외곽선 없이 면을 채웁니다. 디자인은 한 칸의 두 배 크기로 그립니다.']
   if (kind === 'tileset') {
     const view = settings.tileset.view
     return ['같은 크기로 완성한 재질을 고르거나 ‘글로 적기’로 설명하세요.',

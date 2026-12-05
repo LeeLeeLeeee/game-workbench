@@ -51,6 +51,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 import status
 from _common.files import lock_dir
+from material_geometry import SWATCH, contrast, uses_swatch
 from pixel_components import N4, N8, colour_keys, colour_pieces, components
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "partrig"))
@@ -78,7 +79,7 @@ def load_rgba(path):
 
 
 def load_design(path, kind):
-    if kind not in ("tileset", "map", "wall"):
+    if kind not in ("tileset", "map", "wall", "material"):
         return load_rgba(path), None
     data = path.read_bytes()
     return load_rgba(BytesIO(data)), hashlib.sha256(data).hexdigest()
@@ -602,9 +603,6 @@ def material_pixels(ctx: PlacementContext):
             return None, (size, size), None, f"잘라낼 위치는 가로 0–{w - size}, 세로 0–{h - size} 안에 정하세요."
         tile = fig[y:y + size, x:x + size].copy()
         return tile, (size, size), fits_check(tile, settings), None
-    def contrast(tile):
-        rgb = tile[..., :3].astype(float)
-        return float((np.abs(np.diff(rgb, axis=0)).mean() + np.abs(np.diff(rgb, axis=1)).mean()) / 2)
     target = contrast(fig)
     candidates = [fig[y:y + size, x:x + size] for y in range(h - size + 1) for x in range(w - size + 1)]
     # A blank corner is not representative of a textured swatch, even with a perfect wrap score.
@@ -1173,11 +1171,16 @@ def run(d, offset=None, box=None, touch_outline=None):
         checks = [check for check in checks if check["ok"]]
         checks.append({"id": "wallTouch", "ok": True, "detail": note})
     completed = r["ok"] or touch_outline is not None
+    input_hashes = {str(path): source_hash} if spec.get("kind") == "wall" else None
+    if completed and spec.get("kind") == "material" and uses_swatch(spec["material"]):
+        size = spec["material"]["tileSize"]
+        if (w, h) == (size, size) and min(r["logical"].shape[:2]) >= size * 2:
+            input_hashes = {str(path): source_hash, SWATCH: status.sha256(d / SWATCH)}
     status.finish(d, STEP, "done" if completed else "failed", outputs, [], checks,
                   "사용자가 조각 손질을 선택했습니다. " + note if touch_outline is not None else r["message"],
                   cause=None if completed else r["cause"],
                   extra_inputs=[WEAPON_LENGTH_FILE] if weapon_length is not None else [],
-                  input_hashes={str(path): source_hash} if spec.get("kind") == "wall" else None)
+                  input_hashes=input_hashes)
     if not completed:
         return 1
     if "03-clean" not in st["steps"]:

@@ -18,6 +18,7 @@ from prop_geometry import (
     valid_fix as valid_prop_fix, retry_light as prop_retry_light,
 )
 from material_geometry import valid_settings as valid_material_settings, valid_fix as valid_material_fix
+from material_geometry import CONFIRMED, SWATCH
 from tileset_geometry import valid_settings as valid_tileset_settings, valid_fix as valid_tileset_fix
 
 
@@ -631,6 +632,9 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                     apply_confirmation(Path(d), spec, status, dec)
                 except (ValueError, OSError, KeyError, TypeError) as e:
                     raise Stop(f"칸 색상표를 확정할 수 없습니다: {e}") from e
+            if kind == "material" and dec["step"] == "04-touch":
+                if SWATCH in steps["02-pixel"].get("inputs", {}):
+                    rec.setdefault("inputs", {})[CONFIRMED] = sha256(Path(d) / CONFIRMED)
             rec["state"] = "done"
             if dec["step"] == "05-map":
                 rec.pop("placementDraft", None)
