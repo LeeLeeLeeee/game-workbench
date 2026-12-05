@@ -1,0 +1,75 @@
+.room-stage-shell {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.room-stage-overlays {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.room-stage-overlays .stage-toolbar {
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.room-props button[data-stage-hovered]:not([aria-pressed='true']) {
+  background: var(--graphite);
+}
+
+.room-stage-overlays .stage-tag,
+.room-stage-overlays .room-picked-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+
+.room-cell.room-picked-cell { color: var(--white); }
+
+.room-cell-tools .stage-toolbar {
+  display: grid;
+  grid-template-columns: auto auto;
+  height: auto;
+  padding-block: 3px;
+}
+
+.room-cell-pass-values,
+.stage-toolbar > .room-cell-pass-summary {
+  grid-column: 1 / -1;
+}
+
+.stage-toolbar > .room-cell-pass-values {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 2px;
+  padding: 0;
+}
+
+.stage-toolbar > .room-cell-pass-summary {
+  line-height: 18px;
+}
+
+.room-platform-chip {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: var(--radius-key);
+  background: var(--graphite);
+  color: var(--white);
+}
+
+.room-item-fields-slot {
+  flex: 0 0 144px;
+  overflow: auto;
+}
+
+.room-stage-hint .room-height-warning {
+  block-size: 2lh;
+  overflow: auto;
+}

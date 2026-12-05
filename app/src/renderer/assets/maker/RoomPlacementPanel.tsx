@@ -5,6 +5,10 @@ import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } f
 import { Button } from '../../ui'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
+export function roomAssetName(room: RoomSnapshot, { kind, name }: RoomAsset): string {
+  return (kind === 'prop' ? room.props[name] : room.actors[name])?.displayName || name
+}
+
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '걸음', block: '막힘', platform: '발판' }
@@ -37,15 +41,15 @@ export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }:
             event.dataTransfer.effectAllowed = 'copy'
             event.dataTransfer.setData(roomAssetDrag, name)
             onSelect({ kind, name })
-          }} onDragEnd={onDragEnd}>{name}</Button>)}
+          }} onDragEnd={onDragEnd}>{roomAssetName(room, { kind, name })}</Button>)}
       </section>
     })}
   </>
 }
 
-export function RoomItemFields({ map, room, item, at, move, change, duplicate, remove, disabled }: {
+export function RoomItemFields({ map, room, item, at, move, change, front, duplicate, remove, disabled }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
-  move: (at: Point) => void; change: (next: RoomPlacement) => void; duplicate: () => void; remove: () => void
+  move: (at: Point) => void; change: (next: RoomPlacement) => void; front: (next: boolean) => void; duplicate: () => void; remove: () => void
 }) {
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
@@ -97,7 +101,7 @@ export function RoomItemFields({ map, room, item, at, move, change, duplicate, r
         .map((pass) => <option key={pass} value={pass}>{passes[pass]}</option>)}
     </select></label>}
     {prop && map.view === 'side' && <label><input type="checkbox" checked={!!prop.front} disabled={disabled}
-      onChange={(event) => setProp({ front: event.target.checked })} />캐릭터 앞에 그리기</label>}
+      onChange={(event) => front(event.target.checked)} />캐릭터 앞에 그리기</label>}
     <div><Button disabled={disabled} onClick={duplicate}>복제</Button> <Button disabled={disabled} onClick={remove}>빼기</Button></div>
   </div>
 }
