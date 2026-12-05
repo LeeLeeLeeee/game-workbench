@@ -89,8 +89,16 @@ const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 
 
 /** The state word of a list group, for the 상태 한 줄. */
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
+
+function taskWithoutCommand(task: string): string {
+  // Older run records may still contain the failed or refused command.
+  return task.replace(/주의: 명령 실패\(\d+\):[\s\S]*$/, '주의: 명령 하나가 실패했습니다')
+    .replace(/(명령을 실행할 수 없습니다\((?:126|127)\)\.) [\s\S]*$/, '$1')
+    .replace(/허용되지 않은 도구입니다\. Bash(?::[\s\S]*)?$/, '명령 실행 권한을 받지 못했습니다.')
+}
+
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
-export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: item.task })
+export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
 export function rowStatus(item: TodoItem): string {
   if (item.blockedReason) return '막힘'
   if (item.queued !== undefined) return `대기 ${item.queued + 1}번째`
@@ -98,7 +106,7 @@ export function rowStatus(item: TodoItem): string {
 }
 
 export function rowTask(item: TodoItem): string {
-  const task = item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task
+  const task = taskWithoutCommand(item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task)
   const status = item.queued !== undefined ? '대기' : rowStatus(item)
   if (task === status) return ''
   const rest = task.slice(status.length)
@@ -157,7 +165,7 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
     menu.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   }
   const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'}
-    title={`${item.title} · ${item.task}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
+    title={`${item.title} · ${taskWithoutCommand(item.task)}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
     <StatusChip status={rowStatus(item)} />
     <span className="todo-row-title">{label}</span>
     <RowMeta item={item} />
