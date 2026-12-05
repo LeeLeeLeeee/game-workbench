@@ -1,6 +1,6 @@
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -112,13 +112,18 @@ export type RoomSave = { ok: true; revision: string } | { ok: false; message: st
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
     // Names the user gives terrains do not change the scene, so they stay out of the key.
-    map.terrains.map(({ label: _label, ...terrain }) => terrain), map.tilesets,
+    mapTerrainsWithoutLabels(map.terrains), map.tilesets,
     map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
   if (map.version === 3) layout.push(map.version, map.heightStep, map.heights, map.stairs, map.heightFaces)
   return JSON.stringify(layout)
+}
+
+export function sameRoomPlacementIgnoringTerrainLabels(before: RoomPlacement, after: RoomPlacement): boolean {
+  return JSON.stringify({ ...before, terrains: mapTerrainsWithoutLabels(before.terrains) }) ===
+    JSON.stringify({ ...after, terrains: mapTerrainsWithoutLabels(after.terrains) })
 }
 
 export const roomFootprints = (props: RoomSnapshot['props']): Record<string, Point> =>
