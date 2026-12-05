@@ -191,9 +191,9 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
     {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
     {stroke && <MarkShape mark={{ ...stroke, text: '' }} />}
   </svg>
-  const instructions = <p className="caption">올가미로 둘러 그리거나 붓으로 칠하고, 표시마다 고칠 점을 적으면 {stage
-    ? '[표시하고 다시 요청]을 누를 수 있습니다.'
-    : sendFromReview ? '저장한 뒤 결과 화면에서 [표시대로 다시 요청]을 누를 수 있습니다.'
+  const instructions = <p className="caption">올가미로 둘러 그리거나 붓으로 칠하고, 표시마다 고칠 점을 적으면 {sendFromReview
+    ? '저장한 뒤 [표시대로 다시 요청]을 누를 수 있습니다.'
+    : stage ? '[표시하고 다시 요청]을 누를 수 있습니다.'
       : '[표시대로 다시 요청]을 누를 수 있습니다.'}</p>
   const notes = <>
     {replacing && <p className="caption">그림 위에 표시 {active + 1}의 영역을 그리세요.</p>}

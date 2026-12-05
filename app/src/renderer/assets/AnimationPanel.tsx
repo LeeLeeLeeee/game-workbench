@@ -3,21 +3,23 @@ import { HumanCheck, HumanCheckRedoNote } from './maker/HumanCheck'
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { autoRunNotice, type AgentId, type AutoRun } from '../../shared/agents'
 import { ANIMATION_PRESETS, BODY_MOVEMENT, DIRECTION_LABELS, MOVEMENT_LABELS, directionPicture, fixedDirectionReference, fittingStyle, isBasePicture, isDirectionId, motionDurations, type AnimationLiveFrames, type AnimationMarkupRef, type AnimationRequest, type AnimationRetryOptions, type AnimationReviewReference, type AnimationView, type MotionPreset, type MotionStyle, type Movement } from '../../shared/animation'
+import type { MarkupMark } from '../../shared/markup'
 import type { PoseEditorDraft } from '../../shared/animationPose'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterView, SpriteSheet } from '../../shared/types'
 import { blurOnEscape, errorText } from '../input'
-import { Button, Icon, ReviewLayout, ScreenHeader, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
+import { Button, Icon, ReviewLayout, ScreenHeader, useHelp, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
 import { AgentHandoff, useStartRun } from '../ui/AgentHandoff'
 import { useAgentRunKnown, useMinutesSince } from '../ui/useAgentRun'
 import { decisionKeyIgnored } from '../ui/decisionKeys'
 import { dataUrlToBlob, FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { heldFrame, useWeaponSheet } from './equipment/weaponPreview'
-import { AnimationMarkupDialog } from './AnimationMarkupDialog'
+import { AnimationMarkupDialog, AnimationStageMarkup, type AnimationMarkupPlacement } from './AnimationMarkupDialog'
 import { AnimationPoseEditor } from './AnimationPoseEditor'
 import { directionRequest } from './directionRequest'
 import { AnimationOverlay, AnimationOverlayReadout, AnimationPathPicker, pathFits, type PendingAnimationPath } from './AnimationPath'
 import './animation.css'
+import './animation-review.css'
 
 function freeName(character: CharacterView, name: string): string {
   if (!character.motions.some((m) => m.name === name)) return name
@@ -458,7 +460,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const humanCheck = job.facts.humanCheck
   const oddChecks = humanCheck?.items.filter(item => checkChoices[item.id] === 'odd') ?? []
   const [selection, setSelection] = useState<Record<number, boolean>>({})
-  const [timeInput, setTimeInput] = useState<Record<number, string>>({})
+  const [timeInput, setTimeInput] = useState<Record<number, string | undefined>>({})
   const [timingAttached, setTimingAttached] = useState(false)
   const [editingPose, setEditingPose] = useState<number | null>(null)
   const [poseEdit, setPoseEdit] = useState<PoseEditorDraft | null>(null)
@@ -476,7 +478,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const timeChanges = previewTimes.flatMap((time, i) => time === job.durations[i] ? [] : [{ frame: i + 1, time }])
   const [markup, setMarkup] = useState<{ key: string; refs: AnimationMarkupRef[] }>({ key: '', refs: [] })
   const [markupRefresh, refreshMarkup] = useState(0)
-  const [markupDialog, setMarkupDialog] = useState<{ frame: number; comparing: boolean } | null>(null)
+  const [markupDialog, setMarkupDialog] = useState<{ frame: number; key: string } | null>(null)
+  const publishWhy = useId()
   const reviewedSheet = job.state === 'review' && !job.stale ? job.reviewedSheetSha256 : undefined
   const markupKey = JSON.stringify([gameId, asset, job.spec.id, reviewedSheet])
   const marked = markup.key === markupKey ? markup.refs : []
@@ -493,7 +496,21 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       .then(refs => { if (current) setMarkup({ key: markupKey, refs }) }, error => { if (current) setError(errorText(error)) })
     return () => { current = false }
   }, [gameId, asset, job.spec.id, reviewedSheet, markupKey, markupRefresh])
-  useEffect(() => { setMarkupDialog(null) }, [gameId, asset, job.spec.id])
+  const closeComparison = () => setMarkupDialog(null)
+  const saveMarkupRef = (ref: AnimationMarkupRef, hasMarks: boolean) => {
+    setMarkup(previous => {
+      if (previous.key !== markupKey) return previous
+      const refs = previous.refs.filter(item => item.frame !== ref.frame)
+      return { key: markupKey, refs: hasMarks ? [...refs, ref].sort((a, b) => a.frame - b.frame) : refs }
+    })
+    if (hasMarks) setSelection(previous => {
+      if (previous[ref.frame] !== false) return previous
+      const next = { ...previous }
+      delete next[ref.frame]
+      return next
+    })
+    refreshMarkup(n => n + 1)
+  }
   const correctionFrames = selected.length ? selected : job.state === 'failed' && job.poseConflict ? job.spec.targetFrames : undefined
   const targetFrames = correctionFrames && correctionFrames.length < job.spec.frameCount ? correctionFrames : undefined
   const scopedTimeChanges = timeChanges.filter(({ frame }) => !targetFrames || targetFrames.includes(frame))
@@ -609,7 +626,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const minutes = useMinutesSince(finishing ? run.startedAt : null, finishing)
   const canRecheck = edited && !job.stale && !job.running && !finishing && known
   const cutReady = job.state === 'review' && !job.stale && !job.superseded && !running && !queued && !finishing && known
-  const canMark = reviewedSheet !== undefined && !busy && !finishing && known
+  const canMark = reviewedSheet !== undefined && !job.superseded && !busy && !running && !queued && known
   const canPublish = job.state === 'review' && job.canPublish && confirmed && !busy && !finishing && known
   const conflict = job.state === 'failed' && !job.running && !job.stale ? job.scopeFailure : undefined
   const poseConflict = !job.stale && !job.running ? job.poseConflict : undefined
@@ -622,7 +639,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   const retryTool = job.state === 'failed' && job.toolFailure && !job.running
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (markupDialog || decisionKeyIgnored(e)) return
+      if (markupDialog?.key === markupKey || decisionKeyIgnored(e)) return
+      if (e.target instanceof Element && e.target.closest('.animation-stage .markup-stage-drawing, .animation-stage .stage-toolbar')) return
       if (e.key === 'Enter' && canPublish) { e.preventDefault(); publish() }
       // R retries a tool failure or a written correction. Otherwise it focuses 고칠 점.
       if (e.code !== 'KeyR' || edited || !canRedo) return
@@ -705,9 +723,17 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     {poseChanged && <p className="caption" role="status">고정 자세 변경을 다시 요청에 담습니다.</p>}
   </div>
   const needsReason = !retryTool && !reason.trim() && !hasAttachment
+  const retryFrames = targetFrames ?? (!reason.trim() && hasAttachment && !selected.length ? job.spec.targetFrames : undefined)
   const retryLabel = retryTool && !reason.trim() ? '현재 작업으로 재시도'
-    : targetFrames ? targetFrames.length <= 3 ? `${targetFrames.join(', ')}번만 다시 요청` : `고른 ${targetFrames.length}개만 다시 요청`
-    : selected.length ? `전체 ${job.spec.frameCount}개 다시 요청` : '다시 요청'
+    : retryFrames ? retryFrames.length <= 3 ? `${retryFrames.join(', ')}번만 다시 요청` : `고른 ${retryFrames.length}개만 다시 요청`
+    : job.state === 'review' ? `전체 ${job.spec.frameCount}개 다시 요청` : '다시 요청'
+  const markedScope = selected.length === job.spec.frameCount ? '전체'
+    : selected.length === marked.length && !missingMarks.length ? '표시한 컷만' : `고른 ${selected.length}컷`
+  const publishBlock = finishing ? '에이전트가 마무리하는 중입니다.'
+    : !known ? '실행 상태를 읽는 중입니다.'
+      : busy ? '요청을 처리하는 중입니다.'
+        : !job.canPublish ? '검토할 그림을 확인해 주세요.'
+          : !confirmed ? '재생하고 확인함에 표시하세요.' : ''
   const pathBlock = '컷 시간이 바뀌었습니다. 경로 대응을 다시 확인해 주세요.'
   const markBlock = missingMarks.length ? `${missingMarks.join(', ')}번 표시도 수정 대상에 넣으세요.`
     : markedPathTimesConflict ? '경로에 맞춘 시간을 바꿀 컷도 수정 대상에 넣으세요.' : ''
@@ -728,7 +754,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
           ? `프레임 시간 조정: ${times.map(({ frame, time }) => `${frame}번 ${time}ms`).join(', ')}` : ''
         const markedReason = [manualReason.trimEnd(), note].filter(Boolean).join('\n')
         retry(withHumanCheckReason(markedReason, oddChecks, 4000), selected, marked)
-      }}>표시대로 다시 요청</Button>
+      }}>표시대로 다시 요청 · {markedScope}</Button>
     </div>}
   </>
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
@@ -742,10 +768,9 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       changeTime: (i, value) => setTimeInput((was) => ({ ...was, [i]: value })),
       previewTimes, timeChanged: timeChanges.length > 0,
       resetTimes: () => setTimeInput({}),
-      // While the app works (busy) the button stays in its place, off, so nothing after it in the 읽는 줄 moves.
-      openMarkup: reviewedSheet !== undefined && !finishing && known ? frame => setMarkupDialog({ frame, comparing: false }) : undefined,
-      markOff: !canMark,
-      compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, comparing: true }) : undefined,
+      marking: reviewedSheet && !job.superseded ? { asset, key: markupKey, sheet: reviewedSheet,
+        disabled: !canMark, onSaving: setBusy, onSaved: saveMarkupRef } : undefined,
+      compareMarkup: reviewedSheet ? frame => setMarkupDialog({ frame, key: markupKey }) : undefined,
       cutSlot: job.spec.targetFrames ? { canRestore: cutReady, undo: cutReady ? job.restoredCut : undefined, disabled: busy,
         title: checking || undefined, change: (change) => void changeCut(change) } : undefined,
     }}
@@ -758,7 +783,11 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </>}
       primary={job.state === 'published' ? <Button variant="primary" onClick={() => onPublished(job.spec.motion)}>게임에 넣은 동작 보기</Button>
         : canRecheck ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
-        : job.state === 'review' && !job.stale ? <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} title={finishing ? '에이전트가 마무리하는 중입니다. 끝나면 넣을 수 있습니다.' : !known ? '에이전트 실행 상태를 확인하는 중입니다.' : timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined} onClick={publish}>게임에 넣기</Button>
+        : job.state === 'review' && !job.stale ? <div className="animation-publish-action">
+          <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} aria-describedby={publishBlock ? publishWhy : undefined}
+            title={publishBlock || (timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined)} onClick={publish}>게임에 넣기</Button>
+          <span className="caption" id={publishWhy} title={publishBlock}>{publishBlock}</span>
+        </div>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
     notice={problem || deleting ? <>
       {problem && <p className="animation-error">{problem}</p>}
@@ -797,17 +826,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
       </details> : redoFields}
     </section> : undefined}
     foot={canRedo ? redoActions : undefined} />
-    {markupDialog && reviewedSheet && <AnimationMarkupDialog gameId={gameId} asset={asset} id={job.spec.id} sheet={reviewedSheet}
-      {...markupDialog} onClose={() => setMarkupDialog(null)} onSaved={hasMarks => {
-        if (hasMarks && selection[markupDialog.frame] === false) {
-          setSelection(previous => {
-            const next = { ...previous }
-            delete next[markupDialog.frame]
-            return next
-          })
-        }
-        refreshMarkup(n => n + 1)
-      }} />}
+    {markupDialog?.key === markupKey && reviewedSheet && <AnimationMarkupDialog key={markupKey} gameId={gameId} asset={asset}
+      id={job.spec.id} sheet={reviewedSheet} frame={markupDialog.frame} onClose={closeComparison} />}
   </>
 }
 
@@ -965,11 +985,16 @@ function ReviewWarning({ text }: { text: string }) {
 
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
 function PickedWarnings({ job }: { job: AnimationView }) {
-  const { frame: picked } = useContext(PickedFrame)
+  const { frame: picked, pick } = useContext(PickedFrame)
   const shown = job.facts.warnings.filter((w) => w.frame === 0 || w.frame === picked + 1)
   if (job.facts.warnings.length === 0) return null
+  const warningFrames = [...new Set(job.facts.warnings.map(w => w.frame))]
+    .filter(frame => Number.isInteger(frame) && frame > 0 && frame <= job.spec.frameCount).sort((a, b) => a - b)
   return <section aria-label="기준 그림과 다른 점" className="review-section">
     <h2 className="side-panel-title">기준 그림과 다른 점 <span>고른 프레임 · {picked + 1}번</span></h2>
+    {pick && warningFrames.length > 0 && <div className="animation-warning-frames" role="group" aria-label="지적 있는 프레임">
+      {warningFrames.map(frame => <Button key={frame} pressed={frame === picked + 1} onClick={() => pick(frame - 1)}>{frame}번</Button>)}
+    </div>}
     {shown.length > 0 ? <ul>{shown.map((w) => <ReviewWarning key={`${w.frame}-${w.text}`} text={w.frame === 0 ? `전체: ${w.text}` : w.text} />)}</ul> : <p className="caption">없음</p>}
   </section>
 }
@@ -1034,13 +1059,16 @@ interface FrameControls {
   selected?: number[]
   markedFrames: number[]
   selectFrame: (frame: number, checked: boolean) => void
-  timeInput: Record<number, string>
-  changeTime: (index: number, value: string) => void
+  timeInput: Record<number, string | undefined>
+  changeTime: (index: number, value: string | undefined) => void
   previewTimes: number[]
   timeChanged: boolean
   resetTimes: () => void
-  openMarkup?: (frame: number) => void
-  markOff?: boolean
+  marking?: {
+    asset: string; key: string; sheet: string; disabled: boolean
+    onSaving: (saving: boolean) => void
+    onSaved: (ref: AnimationMarkupRef, hasMarks: boolean) => void
+  }
   compareMarkup?: (frame: number) => void
   /** Partial requests only: the 읽는 줄's place for 「n번 수정 전으로」 and 「되돌리기 취소」. */
   cutSlot?: CutSlotControls
@@ -1067,20 +1095,43 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
   const clip = useClip(job, sheet, frames.previewTimes)
   const [showPose, setShowPose] = useState(false)
   const [showPath, setShowPath] = useState(false)
+  const [markMode, setMarkMode] = useState<string | null>(null)
+  const [markSide, setMarkSide] = useState<HTMLDivElement | null>(null)
+  const [drafts, setDrafts] = useState<{ key: string; byFrame: Record<number, MarkupMark[] | undefined> }>()
+  const help = useHelp()
+  const marking = frames.marking?.key === markMode ? frames.marking : undefined
+  const frame = clip.frame + 1
+  const editMarkup = marking && markSide ? (placement: AnimationMarkupPlacement) =>
+    <AnimationStageMarkup key={`${marking.key}/${frame}`} gameId={gameId} id={job.spec.id}
+      asset={marking.asset} sheet={marking.sheet} frame={frame} placement={placement} side={markSide}
+      draft={drafts?.key === marking.key ? drafts.byFrame[frame] : undefined} disabled={marking.disabled}
+      onDraft={marks => setDrafts(previous => ({
+        key: marking.key,
+        byFrame: { ...(previous?.key === marking.key ? previous.byFrame : {}), [frame]: marks },
+      }))}
+      onSaving={marking.onSaving} onSaved={marking.onSaved} /> : undefined
   const comparing = !clip.playing && !!job.spec.targetFrames && !!job.reviewedSheetSha256 && !!job.facts.revision?.redrawn.includes(clip.frame + 1)
   const before = useRevisionBefore(gameId, job, comparing)
   const paused = comparing ? { disabled: true, title: COMPARE_PAUSED } : { disabled: false, title: undefined }
   return <PickedFrame.Provider value={{ frame: clip.picked, pick: clip.pick }}><ReviewLayout rootLabel={rootLabel} head={head}
-    stage={<ClipStage gameId={gameId} clip={clip} showPose={showPose} showPath={showPath} before={comparing ? before : undefined} />}
+    stage={<ClipStage gameId={gameId} clip={clip} showPose={showPose} showPath={showPath} before={comparing ? before : undefined}
+      marking={!!marking} editMarkup={editMarkup} />}
     read={<>
-      <ClipPlay clip={clip} />
-      <b className="animation-read-frame">{clip.frame + 1} / {sheet.frameCount}</b>
+      <ClipPlay clip={clip} disabled={!!marking} />
+      <b className="animation-read-frame">{frame} / {sheet.frameCount}</b>
       <span className="secondary animation-read-time">{frames.previewTimes[clip.frame]}ms</span>
+      {frames.marking && <Button className="animation-mark-toggle" pressed={!!marking} disabled={frames.marking.disabled}
+        onClick={() => {
+          if (!marking) help?.close()
+          clip.pick(clip.frame)
+          setMarkMode(marking ? null : frames.marking?.key ?? null)
+        }}>고칠 곳 표시</Button>}
+      {frames.compareMarkup && job.spec.attachments?.markup?.length ? <span
+        className={job.spec.attachments.markup.some(ref => ref.frame === frame && ref.sha256) ? '' : 'animation-slot-hidden'}>
+        <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(frame) }}>결과 위에 표시</Button>
+      </span> : null}
       <ClipOnion clip={clip} comparing={comparing} />
-      {frames.cutSlot && <CutSlot slot={frames.cutSlot} frame={comparing ? clip.frame + 1 : undefined} count={sheet.frameCount} />}
-      {frames.openMarkup && <Button disabled={frames.markOff} onClick={() => { clip.pick(clip.frame); frames.openMarkup?.(clip.frame + 1) }}>고칠 곳 표시</Button>}
-      {frames.compareMarkup && job.spec.attachments?.markup?.some(ref => ref.frame === clip.frame + 1 && ref.sha256) &&
-        <Button onClick={() => { clip.pick(clip.frame); frames.compareMarkup?.(clip.frame + 1) }}>결과 위에 표시</Button>}
+      {frames.cutSlot && <CutSlot slot={frames.cutSlot} frame={comparing ? frame : undefined} count={sheet.frameCount} />}
       {job.poseDraft && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPose && !comparing} {...paused} onChange={(event) => setShowPose(event.target.checked)} />고정 자세 관절선</label>}
       {job.path && <label className="animation-check" title={paused.title}><input type="checkbox" checked={showPath && !comparing} {...paused} onChange={(event) => setShowPath(event.target.checked)} />경로와 칼끝 겹쳐 보기</label>}
       <span className="read-gap" />
@@ -1089,7 +1140,13 @@ function AnimationClipReview({ gameId, job, sheet, head, side, notice, foot, roo
     under={<>
       <ClipFrames clip={clip} frames={frames} />
       <AnimationOverlayReadout job={job} frame={clip.frame + 1} pathShown={showPath} />
-    </>} side={side} notice={notice} foot={foot} /></PickedFrame.Provider>
+    </>} side={<>
+      {frames.marking && <section aria-label="프레임 표시" className="animation-mark-slot">
+        <div ref={setMarkSide} />
+        {!marking && <p className="caption">고칠 곳 표시는 무대에서 그립니다.</p>}
+      </section>}
+      {side}
+    </>} notice={notice} foot={foot} /></PickedFrame.Provider>
 }
 
 /** A made clip playing: the frame on screen, play/pause, onion skin, and the frame last picked by hand (its notes stay put while it plays). */
@@ -1185,7 +1242,10 @@ function BeforeStatus({ before, frame }: { before: RevisionBefore; frame: number
  * 기준 그림, the made motion (with the onion skin) and 실제 크기, side by side at one scale. While a redrawn cut is
  * compared, 수정 전 takes 기준 그림's place and both show sheet pixels only; the scale and pad stay as they were.
  */
-function ClipStage({ gameId, clip, showPose, showPath, before }: { gameId: string; clip: Clip; showPose: boolean; showPath: boolean; before?: RevisionBefore }) {
+function ClipStage({ gameId, clip, showPose, showPath, before, marking, editMarkup }: {
+  gameId: string; clip: Clip; showPose: boolean; showPath: boolean; before?: RevisionBefore
+  marking: boolean; editMarkup?: (placement: AnimationMarkupPlacement) => ReactNode
+}) {
   const { job, sheet, bitmap, reference, frame, onion } = clip
   const item = job.heldWeapon?.item
   const hands = job.heldWeapon?.hand.frames
@@ -1212,21 +1272,26 @@ function ClipStage({ gameId, clip, showPose, showPath, before }: { gameId: strin
       {before ? <BeforePicture before={before} sheet={sheet} frame={frame} scale={scale} />
         : <div className="animation-reference"><FrameCanvas bitmap={reference} sheet={job.reference} frame={0} scale={scale} label="요청 당시 기준 그림" /><span className="caption">기준 그림 · 같은 배율</span></div>}
       <div className={before ? 'animation-output animation-compare' : 'animation-output'}>
-        {before ? <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} label={`수정 뒤 ${frame + 1}번`} />
-          : <div className="animation-canvas-stack">
-          {onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={previous} scale={scale} pad={pad}
+        <div className="animation-canvas-stack">
+          {!before && onion && <div className="animation-onion"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={previous} scale={scale} pad={pad}
             held={heldFrame(item, weapon, hands?.[previous])} /></div>}
-          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} held={held} label="만든 동작 미리보기" />
-          {(showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} pad={pad} />}
-        </div>}
+          <FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={scale} pad={pad} held={before ? undefined : held}
+            label={before ? `수정 뒤 ${frame + 1}번` : '만든 동작 미리보기'} />
+          {!before && (showPose || showPath) && <AnimationOverlay job={job} frame={frame + 1} showPath={showPath} showPose={showPose} pad={pad} />}
+          {bitmap && !marking && <button type="button" className="animation-picture-play"
+            aria-label={clip.playing ? '그림 일시정지' : '그림 재생'} onClick={clip.toggle} />}
+          {stage && bitmap && editMarkup?.({ stage, bounds: { width: stage.clientWidth, height: stage.clientHeight },
+            toolbarOffset: before && !before.sheet ? 16 : 0,
+            box: { x: pad * scale, y: pad * scale, width: sheet.frameWidth * scale, height: sheet.frameHeight * scale } })}
+        </div>
         <span className="caption" title={before ? after : undefined}>{before ? after : '만든 동작 · 같은 배율'}</span>
       </div>
       {sheet.frameWidth <= 200 && sheet.frameHeight <= 200 && <div className="animation-actual"><FrameCanvas bitmap={bitmap} sheet={sheet} frame={frame} scale={1} pad={pad} held={held} /><span className="caption">실제 크기</span></div>}
     </div>
 }
 
-function ClipPlay({ clip }: { clip: Clip }) {
-  return <Button className="animation-play-toggle" pressed={clip.playing} onClick={clip.toggle}>{clip.playing ? '일시정지' : '재생'}</Button>
+function ClipPlay({ clip, disabled = false }: { clip: Clip; disabled?: boolean }) {
+  return <Button className="animation-play-toggle" disabled={disabled} pressed={clip.playing} onClick={clip.toggle}>{clip.playing ? '일시정지' : '재생'}</Button>
 }
 
 function ClipOnion({ clip, comparing = false }: { clip: Clip; comparing?: boolean }) {
@@ -1243,6 +1308,17 @@ function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
     <div className={`animation-preview-times${frames.timeChanged ? '' : ' animation-slot-hidden'}`}>
       <span>미리 보기 시간(등록에 반영 안 됨)</span>
       <Button variant="text" onClick={frames.resetTimes}>원래대로</Button>
+    </div>
+    <div className="animation-duration-strip" role="group" aria-label="프레임별 시간 조각">
+      {Array.from({ length: sheet.frameCount }, (_, i) => {
+        const time = frames.previewTimes[i] ?? job.spec.durationMs
+        return <div className="animation-duration-piece" key={i} style={{ width: time }}>
+          <button type="button" aria-pressed={clip.picked === i} onClick={() => clip.pick(i)}
+            aria-label={`${i + 1}번 프레임 · ${time}ms`} title={`${i + 1}번 · ${time}ms`}>{i + 1}</button>
+          <ClipDurationHandle frame={i + 1} time={time} value={frames.timeInput[i]}
+            onPick={() => clip.pick(i)} onChange={next => frames.changeTime(i, next)} />
+        </div>
+      })}
     </div>
     <div className="animation-thumbnails" role="group" aria-label="제작 프레임">
       {Array.from({ length: sheet.frameCount }, (_, i) => {
@@ -1275,4 +1351,55 @@ function ClipFrames({ clip, frames }: { clip: Clip; frames: FrameControls }) {
       })}
     </div>
   </div>
+}
+
+function ClipDurationHandle({ frame, time, value, onPick, onChange }: {
+  frame: number; time: number; value: string | undefined; onPick: () => void; onChange: (value: string | undefined) => void
+}) {
+  const drag = useRef<{ id: number; x: number; time: number; value: string | undefined } | null>(null)
+  const resize = (ms: number) => onChange(String(Math.max(20, Math.min(60_000, ms))))
+  function cancel(id: number) {
+    if (drag.current?.id !== id) return
+    const original = drag.current.value
+    drag.current = null
+    onChange(original)
+  }
+
+  return <span className="animation-duration-handle" role="slider" tabIndex={0}
+    aria-label={`${frame}번 프레임 시간 조절`} aria-valuemin={20} aria-valuemax={60_000} aria-valuenow={time} aria-valuetext={`${time}ms`}
+    onPointerDown={event => {
+      if (event.button !== 0 || drag.current) return
+      event.currentTarget.focus({ preventScroll: true })
+      event.currentTarget.setPointerCapture(event.pointerId)
+      drag.current = { id: event.pointerId, x: event.clientX, time, value }
+      onPick()
+    }}
+    onPointerMove={event => {
+      const start = drag.current
+      if (start?.id !== event.pointerId) return
+      const offset = Math.round((event.clientX - start.x) / 5) * 5
+      if (offset) resize(start.time + offset)
+      else onChange(start.value)
+    }}
+    onPointerUp={event => { if (drag.current?.id === event.pointerId) drag.current = null }}
+    onPointerCancel={event => cancel(event.pointerId)}
+    onLostPointerCapture={event => cancel(event.pointerId)}
+    onKeyDown={event => {
+      if (event.key === 'Enter' || event.code === 'KeyR') event.stopPropagation()
+      const active = drag.current
+      if (active && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        cancel(active.id)
+        if (event.currentTarget.hasPointerCapture(active.id)) event.currentTarget.releasePointerCapture(active.id)
+        return
+      }
+      const step = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0
+      if (active || !step) return
+      event.preventDefault()
+      event.stopPropagation()
+      onPick()
+      resize(time + step)
+    }} />
 }

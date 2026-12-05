@@ -1,87 +1,122 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { AnimationMarkupRef } from '../../shared/animation'
 import type { DesignMarkupComparison, DesignMarkupView, MarkupMark } from '../../shared/markup'
 import { errorText } from '../input'
+import { StageToolbar, type StageBounds, type StageBox } from '../ui/StageOverlay'
+import { Button } from '../ui'
 import { MarkupComparisonPictures, MarkupEditor, canSaveMarkup } from './markup/MarkupEditor'
 
-export function AnimationMarkupDialog({ gameId, asset, id, frame, comparing, sheet, onClose, onSaved }: {
-  gameId: string; asset: string; id: string; frame: number; comparing: boolean; sheet: string
-  onClose: () => void; onSaved: (hasMarks: boolean) => void
+interface FrameMarkup {
+  gameId: string; asset: string; id: string; frame: number; sheet: string
+}
+
+export interface AnimationMarkupPlacement {
+  stage: HTMLDivElement
+  bounds: StageBounds
+  box: StageBox
+  toolbarOffset: number
+}
+
+export function AnimationStageMarkup({ gameId, asset, id, frame, sheet, placement, side, draft, disabled, onDraft, onSaving, onSaved }: FrameMarkup & {
+  placement: AnimationMarkupPlacement
+  side: HTMLDivElement
+  draft?: MarkupMark[]
+  disabled: boolean
+  onDraft: (marks: MarkupMark[] | undefined) => void
+  onSaving: (saving: boolean) => void
+  onSaved: (ref: AnimationMarkupRef, hasMarks: boolean) => void
 }) {
+  const [view, setView] = useState<DesignMarkupView | null>(null)
+  const [problem, setProblem] = useState('')
+  const [notice, setNotice] = useState('')
+  const [reload, setReload] = useState(0)
+
+  useEffect(() => {
+    let current = true
+    void window.wb.animationMarkupOpen(gameId, asset, id, frame, sheet).then(
+      result => { if (current) setView(result) },
+      error => { if (current) setProblem(errorText(error)) },
+    )
+    return () => { current = false }
+  }, [gameId, asset, id, frame, sheet, reload])
+
+  const marks = draft ?? view?.marks ?? []
+  const saveEnabled = view && draft && (canSaveMarkup(marks, view.picture) || (!marks.length && view.marks.length > 0))
+  async function save() {
+    if (!view || !saveEnabled || disabled) return
+    onSaving(true)
+    setProblem('')
+    setNotice('')
+    try {
+      const { attempt, sourceSha256, basisSha256 } = view
+      const ref = await window.wb.animationMarkupSave(gameId, asset, id, frame, { attempt, sourceSha256, basisSha256 }, marks)
+      setView({ ...view, marks, staleTexts: [] })
+      onDraft(undefined)
+      setNotice(marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.')
+      onSaved(ref, marks.length > 0)
+    } catch (error) {
+      setProblem(errorText(error))
+    } finally {
+      onSaving(false)
+    }
+  }
+
+  const status = <>
+    <span role="status" className="caption">{view ? draft ? '저장하지 않은 표시' : notice : problem ? '' : '그림을 여는 중입니다.'}</span>
+    {problem && <p role="alert">{problem}</p>}
+  </>
+  const reopen = <Button disabled={disabled} onClick={() => {
+    setProblem('')
+    setView(null)
+    setReload(n => n + 1)
+  }}>검토한 그림 다시 열기</Button>
+  if (!view) return createPortal(<><b>{frame}번 프레임 표시</b>{status}{problem && reopen}</>, side)
+
+  return <MarkupEditor picture={view.picture} marks={marks} onChange={onDraft} disabled={disabled} sendFromReview
+    stage={{ box: placement.box, render: ({ drawing, tools, notes }) => <>
+      {drawing}
+      {createPortal(<StageToolbar box={{ x: 12, y: 0, width: 0, height: placement.toolbarOffset }} bounds={placement.bounds}
+        label="프레임 표시 도구" actions={tools} />, placement.stage)}
+      {createPortal(<>
+        <div className="animation-mark-actions">
+          <b>{frame}번 프레임 표시</b>
+          <Button disabled={disabled || !saveEnabled} onClick={() => void save()}>표시 저장</Button>
+        </div>
+        {status}
+        {problem && reopen}
+        {view.staleTexts.length > 0 && <>
+          <p className="caption">이전 글을 가져온 뒤 현재 프레임에 영역을 다시 그릴 수 있습니다.</p>
+          <Button disabled={disabled || marks.length > 0} onClick={() =>
+            onDraft(view.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</Button>
+        </>}
+        {notes}
+      </>, side)}
+    </> }} />
+}
+
+export function AnimationMarkupDialog({ gameId, asset, id, frame, sheet, onClose }: FrameMarkup & { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const title = useId()
-  const [view, setView] = useState<DesignMarkupView | null>(null)
   const [comparison, setComparison] = useState<DesignMarkupComparison | null>(null)
-  const [marks, setMarks] = useState<MarkupMark[]>([])
-  const [saved, setSaved] = useState(false)
-  const [dirty, setDirty] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const [reload, setReload] = useState(0)
   const [overlay, setOverlay] = useState(false)
-  const texts = useRef<string[]>([])
-  const initialSheet = useRef(sheet)
 
   useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
     let current = true
-    const failed = (error: unknown) => { if (current) setProblem(errorText(error)) }
-    if (comparing) {
-      void window.wb.animationMarkupCompare(gameId, asset, id, frame, initialSheet.current)
-        .then(result => { if (current) setComparison(result) }, failed)
-    } else {
-      void window.wb.animationMarkupOpen(gameId, asset, id, frame, reload === 0 ? initialSheet.current : undefined).then(result => {
-        if (!current) return
-        setView(texts.current.length ? { ...result, staleTexts: texts.current } : result)
-        setMarks(texts.current.length ? [] : result.marks)
-        setSaved(result.ref !== null && texts.current.length === 0)
-        setDirty(false)
-        texts.current = []
-      }, failed)
-    }
+    void window.wb.animationMarkupCompare(gameId, asset, id, frame, sheet).then(
+      result => { if (current) setComparison(result) },
+      error => { if (current) setProblem(errorText(error)) },
+    )
     return () => { current = false }
-  }, [gameId, asset, id, frame, comparing, reload])
-
-  const edit = (next: MarkupMark[]) => { setMarks(next); setDirty(true) }
-  const saveEnabled = view && dirty && (canSaveMarkup(marks, view.picture) || (!marks.length && (saved || view.ref !== null)))
-  async function save() {
-    if (!view || !saveEnabled || busy) return
-    setBusy(true)
-    setProblem('')
-    try {
-      const { attempt, sourceSha256, basisSha256 } = view
-      await window.wb.animationMarkupSave(gameId, asset, id, frame, { attempt, sourceSha256, basisSha256 }, marks)
-      setView({ ...view, staleTexts: [] })
-      setSaved(true)
-      setDirty(false)
-      onSaved(marks.length > 0)
-    } catch (error) {
-      setProblem(errorText(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  function reopen() {
-    if (dirty) texts.current = marks.map(mark => mark.text).filter(text => text.trim())
-    setProblem('')
-    setView(null)
-    setReload(n => n + 1)
-  }
+  }, [gameId, asset, id, frame, sheet])
 
   return <dialog ref={dialog} className="markup-dialog" aria-labelledby={title}
-    onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
+    onCancel={event => { event.preventDefault(); onClose() }}
     onKeyDown={event => event.stopPropagation()}>
-    <h2 id={title}>{frame}번 프레임 {comparing ? '보낸 표시와 결과' : '고칠 곳 표시'}</h2>
-    {!view && !comparison && !problem && <p role="status">그림을 여는 중입니다.</p>}
-    {view && <>
-      <MarkupEditor picture={view.picture} marks={marks} onChange={edit} disabled={busy} sendFromReview />
-      {view.staleTexts.length > 0 && <>
-        <p>이전 글을 가져온 뒤 현재 프레임에 영역을 다시 그릴 수 있습니다.</p>
-        <button type="button" disabled={busy || marks.length > 0} onClick={() =>
-          edit(view.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</button>
-      </>}
-      {saved && !dirty && <p role="status">{marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.'}</p>}
-    </>}
+    <h2 id={title}>{frame}번 프레임 보낸 표시와 결과</h2>
+    {!comparison && !problem && <p role="status">그림을 여는 중입니다.</p>}
     {comparison && <>
       {comparison.outside
         ? <p>표시 밖에서 바뀐 칸 {comparison.outside.count}개. 분홍색으로 표시합니다.</p>
@@ -93,11 +128,7 @@ export function AnimationMarkupDialog({ gameId, asset, id, frame, comparing, she
     </>}
     {problem && <p role="alert">{problem}</p>}
     <div className="markup-actions">
-      <button type="button" disabled={busy} onClick={onClose}>닫기</button>
-      {!comparing && <>
-        {problem && <button type="button" disabled={busy} onClick={reopen}>원본 다시 열기</button>}
-        <button type="button" disabled={busy || !saveEnabled} onClick={() => void save()}>표시 저장</button>
-      </>}
+      <button type="button" onClick={onClose}>닫기</button>
     </div>
   </dialog>
 }
