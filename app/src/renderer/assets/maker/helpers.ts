@@ -258,14 +258,15 @@ export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK
 
 const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex'])
 
+export function translatePartNames(detail: string): string {
+  return detail.replace(/(?<![\w./-])[a-z][a-z0-9_]*(?![\w./-])/gi, (name) => translatedPartLabel(name) ?? name)
+}
+
 /** The older 04 checks explain their coordinate field in the saved detail. */
 export function checkDetail({ id, detail }: StepCheck): string {
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
-  if (PART_NAME_CHECKS.has(id)) {
-    return detail.replace(/(?<![\w./-])[a-z][a-z0-9_]*(?![\w./-])/gi, (name) => translatedPartLabel(name) ?? name)
-  }
-  return detail
+  return PART_NAME_CHECKS.has(id) ? translatePartNames(detail) : detail
 }
 
 export const checkLabel = (id: string, kind?: ReadyAssetKind): string => {

@@ -7,7 +7,7 @@ import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import type { MakerStage } from '../../../../shared/maker/stages'
 import type { MakerView } from '../../../../shared/types'
 import { Spinner } from '../../../ui'
-import { userMessage } from '../helpers'
+import { translatePartNames, userMessage } from '../helpers'
 import { FailureNote } from '../ReviewNotes'
 import { TouchNotes, type TouchMarks } from '../TouchReview'
 import { TOUCH_MARK_HELP } from './RedoRequest'
@@ -57,6 +57,9 @@ const PICKING = {
 
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
   const { job } = view
+  const reason = stage.reason ?? '이유가 기록되지 않았습니다.'
+  const failureReason = stage.step?.id === '06-parts' && reason.startsWith('부스러기: ')
+    ? translatePartNames(reason) : reason
   const review = step.checks.find((c) => c.id === 'review')
   // An agent that passed \n through a shell quote leaves the two letters in the note (W29 밤 도둑): both break the line.
   const opinion = review ? userMessage(review.detail, job.steps, job.kind).trim().split(/\r?\n|\\n/) : []
@@ -70,7 +73,7 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
   return (
     <div className="mk-review-notes">
     {notes.unsent && <p id={notes.unsent.id} role="alert" className="mk-message">{notes.unsent.message}</p>}
-    {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
+    {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(failureReason, job.steps, job.kind)}</p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
     {partsShown ? <details className="mk-work-notes">
