@@ -5,6 +5,7 @@ import numpy as np
 
 import rig2d
 import status
+from _common.image_ops import N8
 
 from .flex_review import crumbs
 from .geometry import on_canvas, read
@@ -36,6 +37,57 @@ def cell(part, x, y):
     return "."
 
 
+def crumb_changes(maps, painted, x, y, target, erase_hidden):
+    source = painted[-1]
+    if erase_hidden:
+        return {painted[-2]: "."} if source == target and len(painted) >= 2 else {}
+    if source == target:
+        return {}
+    # Keep the visible colour on the target so hiding it also hides the crumb.
+    return {**dict.fromkeys(painted, "."), target: cell(maps[source], x, y)}
+
+
+def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, line):
+    near = [set(map(tuple, move["cells"])) for move in moves]
+    remaining = min(24, 4 * len(seen))
+    current = rig2d.decode_parts(rig, maps)
+    for _ in range(8):
+        images = [on_canvas(current[name], rig["canvas"]) for name in names]
+        lost = dict(zip(names, crumbs(images, line)))
+        accepted = False
+        for move, neighbors in zip(moves, near):
+            target = move["part"]
+            for y, x in np.argwhere(lost[target] & ~lost_before[target]).tolist():
+                if (x, y) in seen or not any((x + dx, y + dy) in neighbors for dy, dx in N8):
+                    continue
+                painted = [name for name, img in zip(names, images) if img[y, x, 3] > 0]
+                if not painted:
+                    continue
+                changes = crumb_changes(maps, painted, x, y, target, move.get("eraseHidden"))
+                if not changes:
+                    continue
+                trial = {name: {**maps[name], "rows": maps[name]["rows"].copy()} for name in changes}
+                for name, symbol in changes.items():
+                    set_cell(trial[name], x, y, symbol)
+                decoded = rig2d.decode_parts(rig, {**maps, **trial})
+                if any(not (decoded[name]["img"][..., 3] > 0).any() for name in trial):
+                    continue
+                if not np.array_equal(original, rig2d.compose(rig, decoded, rig2d.SETUP)[0]):
+                    continue
+                maps.update(trial)
+                current = decoded
+                touched.update(trial)
+                seen.add((x, y))
+                neighbors.add((x, y))
+                move["cells"].append([x, y])
+                accepted = True
+                remaining -= 1
+                if not remaining:
+                    return
+        if not accepted:
+            return
+
+
 def stage_moves(out, staging, rig, parts, edits, moves, line):
     names = [slot["part"] for slot in rig["slots"] if slot["part"]]
     w, h = rig["canvas"]
@@ -63,31 +115,28 @@ def stage_moves(out, staging, rig, parts, edits, moves, line):
                 raise ValueError("그림에서 보이는 칸을 한 번씩만 고르세요.")
             seen.add((x, y))
             source = painted[-1]
-            if move.get("eraseHidden"):
-                if source != target or len(painted) < 2 or not lost[target][y, x]:
-                    raise ValueError("선택한 칸은 가려진 부스러기가 아닙니다.")
-                revealed = painted[-2]
-                set_cell(maps[revealed], x, y, ".")
-                touched.add(revealed)
-                continue
-            if source == target:
+            erase_hidden = move.get("eraseHidden")
+            if erase_hidden and (source != target or len(painted) < 2 or not lost[target][y, x]):
+                raise ValueError("선택한 칸은 가려진 부스러기가 아닙니다.")
+            if not erase_hidden and source == target:
                 raise ValueError("고른 칸이 이미 들어 있는 부위에는 보낼 수 없습니다.")
-            symbol = cell(maps[source], x, y)
             if lost[target][y, x]:
-                # Keep the visible colour on the receiving part so hiding it also hides the selected crumb.
-                for other in painted:
-                    if other != target:
-                        set_cell(maps[other], x, y, ".")
-                        touched.add(other)
-                set_cell(maps[target], x, y, symbol)
-                touched.add(target)
+                changes = crumb_changes(maps, painted, x, y, target, erase_hidden)
+                for name, value in changes.items():
+                    set_cell(maps[name], x, y, value)
+                touched.update(changes)
                 continue
+            symbol = cell(maps[source], x, y)
             previous = cell(maps[target], x, y)
             if rig["symbols"][previous] not in (None, rig["symbols"][symbol]):
                 raise ValueError("보낼 부위에 다른 색의 가려진 칸이 있습니다. 그 칸을 빼고 다시 고르세요.")
             set_cell(maps[target], x, y, symbol)
             set_cell(maps[source], x, y, ".")
             touched.update((source, target))
+
+    original = rig2d.compose(rig, parts, rig2d.SETUP)[0]
+    applied = [{**move, "cells": move["cells"].copy()} for move in moves]
+    extend_moves(rig, names, maps, original, lost, seen, touched, applied, line)
 
     staging = staging.resolve()
     if staging == out.resolve() or out.resolve() in staging.parents:
@@ -96,10 +145,10 @@ def stage_moves(out, staging, rig, parts, edits, moves, line):
     shutil.copytree(out / "parts", staging / "parts")
     for name in touched:
         status.write_json_atomic(staging / "parts" / f"{name}.json", maps[name])
-    saved_edits = [*edits, *moves]
+    saved_edits = [*edits, *applied]
     status.write_json_atomic(staging / "edits.json", saved_edits)
     status.write_json_atomic(staging / "rig.json", {**rig, "edits": saved_edits})
     cut = rig2d.load(staging)
-    if not np.array_equal(rig2d.compose(rig, parts, rig2d.SETUP)[0], rig2d.compose(*cut, rig2d.SETUP)[0]):
+    if not np.array_equal(original, rig2d.compose(*cut, rig2d.SETUP)[0]):
         raise ValueError("고친 뒤 합친 그림이 달라졌습니다. 원래 부위는 바꾸지 않았습니다.")
     return cut
