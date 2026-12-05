@@ -33,6 +33,7 @@ interface NotesProps {
     touch: MakerView['touchReview'] | null
   }
   humanCheck?: ReactNode
+  failureHint?: string
   touchControls?: { marks: TouchMarks | null; onMarks: (marks: TouchMarks | null) => void; details: ReactNode }
   /** How the saved decision goes on. */
   saved: { finishing: boolean; running: boolean; queued: boolean; startFailed: boolean }
@@ -55,7 +56,7 @@ const PICKING = {
   original: '원래 그림에서 색과 얼굴을 보고, 실루엣을 눌러 전체 모양을 확인하세요.'
 } as const
 
-export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
+export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck, failureHint }: NotesProps) {
   const { job } = view
   const reason = stage.reason ?? '이유가 기록되지 않았습니다.'
   const failureReason = stage.step?.id === '06-parts' && reason.startsWith('부스러기: ')
@@ -73,7 +74,9 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
   return (
     <div className="mk-review-notes">
     {notes.unsent && <p id={notes.unsent.id} role="alert" className="mk-message">{notes.unsent.message}</p>}
-    {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(failureReason, job.steps, job.kind)}</p>}
+    {stage.state === 'failed' && <p role="alert" className="mk-message">
+      실패: {userMessage(failureReason, job.steps, job.kind)}{failureHint && ` ${failureHint}`}
+    </p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
     {partsShown ? <details className="mk-work-notes">

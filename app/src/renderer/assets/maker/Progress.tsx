@@ -395,7 +395,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const canRecheckMaterial = canRecheckMaterialDesign(active.step, job.kind, view.materialDesignFiles)
   const failedMaterialDesign = active.state === 'failed' && canRecheckMaterial
   const showRecheck = failedMaterialDesign && !view.stale && !frozen
-  const canRecheck = showRecheck && !rechecking && !agentBusy
+  const recheckAvailable = showRecheck && !agentBusy
+  const canRecheck = recheckAvailable && !rechecking
   const recheckDesign = async (): Promise<void> => {
     if (!canRecheck || !design) return
     select('design')
@@ -498,6 +499,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
     : failedMaterialDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
+  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckMaterial
+    && failureOptions.canPickRejected && task === userFix
+  const failureHint = stage.id !== active.id ? undefined : recheckAvailable
+    ? '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
+    : canPickAfterVisualFailure ? '후보의 「이 후보로 진행」으로 직접 고를 수도 있습니다.' : undefined
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
       // A re-cut is the next attempt (decisions.py). If the reset for it already ran, there is nothing left to keep.
@@ -1173,7 +1179,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {(materialReview || picking) && candidatesTitle}
         {materialReview && pickStep ? (
           <MaterialCandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep}
-            candidateView={candidateView} files={materialReview} frozen={frozen || rechecking} image={image} onPick={pick} />
+            candidateView={candidateView} files={materialReview} frozen={frozen || rechecking} image={image} onPick={pick} canRecheck={recheckAvailable} />
         ) : picking && (
           <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
             repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle}
@@ -1358,7 +1364,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         onPick={(id) => { setJointView('joints'); setJointWarningPick({ id, key: jointWarningKey }) }} />}
       {canMarkTouch && (!canRedo || redoStep.id !== '04-touch') && <Button onClick={() => openTouchMarkup(touchFile, false)}>고칠 곳 표시 · 손질 유지</Button>}
       {canCompareTouch && <Button onClick={() => openTouchMarkup(touchFile, true)}>보낸 표시와 비교</Button>}
-      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails} humanCheck={humanCheck && <HumanCheck review={humanCheck} choices={checkChoices}
+      <StageNotes gameId={gameId} view={view} stage={stage} step={step} image={image} partsShown={partsListed} notes={stageNotes} touchControls={touchDetails} failureHint={failureHint}
+        humanCheck={humanCheck && <HumanCheck review={humanCheck} choices={checkChoices}
         onChoose={(id, choice) => setChecksByAttempt(previous => ({
           ...previous, [checkKey]: { ...previous[checkKey], [id]: choice }
         }))}
