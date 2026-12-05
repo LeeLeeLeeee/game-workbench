@@ -6,14 +6,14 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -292,7 +292,7 @@ const chooseLayoutMessage = '제작본과 설치본의 맵 형식이 다릅니�
 
 type OpenedRoom = {
   room: RoomSnapshot; materialRevisions: RoomMaterialRevisions; installedShadowPalette: unknown
-  installedPreviewOutsideApi: unknown; preparedPreviewOutsideApi: unknown
+  installedTerrains: unknown; installedPreviewOutsideApi: unknown; preparedPreviewOutsideApi: unknown
 }
 
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
@@ -433,6 +433,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   return {
     room: snapshot, materialRevisions: resources.materialRevisions,
     installedShadowPalette: isRecord(inGame) ? inGame.shadowPalette : undefined,
+    installedTerrains: isRecord(inGame) ? inGame.terrains : undefined,
     installedPreviewOutsideApi: isRecord(inGame) ? inGame.previewOutsideApi : undefined,
     preparedPreviewOutsideApi: isRecord(made) ? made.previewOutsideApi : undefined
   }
@@ -440,10 +441,11 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
 function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
-  const editable = ['terrain', 'terrains', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
+  const editable = ['terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
+    equal(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => equal(a[key], b[key]))) &&
     equal(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
@@ -1150,7 +1152,8 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const sameTerrain = equal(current.terrain, validated.terrain)
   const sameTerrainDrawing = sameTerrain && sameHiddenTerrains(current.terrains, validated.terrains)
   const pictures = roomPictures(game, validated, files.sourcePicture, resources.warnings)
-  const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(), inGame: room.inGame && !changed,
+  const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
+    inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
     actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
@@ -1248,7 +1251,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { ino, mtimeNs, ctimeNs } = statSync(files.placement, { bigint: true })
       return sha256(`${ino}:${mtimeNs}:${ctimeNs}`)
     }
-    const { room, materialRevisions, installedShadowPalette, installedPreviewOutsideApi, preparedPreviewOutsideApi, work, resizeId } = inRoom(game, files, () => {
+    const { room, materialRevisions, installedShadowPalette, installedTerrains, installedPreviewOutsideApi, preparedPreviewOutsideApi, work, resizeId } = inRoom(game, files, () => {
       requireSupportedRoom(readRoomData(files))
       const opened = openRoomLocked(game, name, files, readLegacyPaint, undefined, revision)
       return { ...opened, work: readJsonOptional(files.placement),
@@ -1337,7 +1340,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
       (state.record.roomMaterials.propLights || data.view !== 'quarter' || !roomPropNames(data).size) &&
       room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette) &&
-      installedPreviewOutsideApi === previewOutsideApi) {
+      // Explicit republishing also writes terrain labels, even when the layout already matches.
+      equal(installedTerrains, data.terrains) && installedPreviewOutsideApi === previewOutsideApi) {
       return done()
     }
 

@@ -114,6 +114,15 @@ export const mapTerrainLabel = (value: unknown): value is string => {
   return length >= 1 && length <= MAP_TERRAIN_LABEL_MAX
 }
 
+export function mapTerrainsWithoutLabels(terrains: unknown): unknown {
+  if (!Array.isArray(terrains)) return terrains
+  return terrains.map((terrain: unknown) => {
+    if (!isRecord(terrain)) return terrain
+    const { label: _label, ...layout } = terrain
+    return layout
+  })
+}
+
 export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
   const hidden = (terrains: readonly MapTerrain[]) => new Set(terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
   const previous = hidden(before)
