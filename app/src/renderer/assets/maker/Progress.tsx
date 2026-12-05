@@ -362,8 +362,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const waitingKnown = pendingRun?.target === target
   const waitingState = waitingKnown ? pendingRun.state : null
   const preparing = waitingState === 'starting'
-  const waiting = (queued !== null || waitingState !== null) && run?.state !== 'running'
-  const checkingWaiting = !waitingKnown && !waiting && run?.state !== 'running'
+  const agentRunning = run?.state === 'running'
+  const waiting = (queued !== null || waitingState !== null) && !agentRunning
+  const agentBusy = agentRunning || waiting
+  const checkingWaiting = !waitingKnown && !agentBusy
   const queueNotice = agentQueueNotice(queued ?? 0)
   const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
     <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
@@ -386,8 +388,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const recheck = designRecheck?.key === recheckKey ? designRecheck : null
   const rechecking = recheck?.pending === true || (recheck?.promoted === true && design?.state === 'failed')
   const canRecheckMaterial = canRecheckMaterialDesign(active.step, job.kind, view.materialDesignFiles)
-  const showRecheck = active.state === 'failed' && canRecheckMaterial && !view.stale && !frozen
-  const canRecheck = showRecheck && !rechecking && !waiting && run?.state !== 'running'
+  const failedMaterialDesign = active.state === 'failed' && canRecheckMaterial
+  const showRecheck = failedMaterialDesign && !view.stale && !frozen
+  const canRecheck = showRecheck && !rechecking && !agentBusy
   const recheckDesign = async (): Promise<void> => {
     if (!canRecheck || !design) return
     select('design')
@@ -413,7 +416,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const picking = pickStep !== null && pickStep.candidates.length > 0
   const materialReview = view.materialDesignFiles?.length && step.id === '01-design' && (step.state === 'failed' || step.state === 'needs_review')
     ? view.materialDesignFiles : null
-  const recheckMessage = step.waiting === null ? recheck?.message ?? (canRecheckMaterial && !view.stale && !view.fileProblem && !job.broken
+  const recheckMessage = !agentBusy && step.waiting === null ? recheck?.message ?? (canRecheckMaterial && !view.stale && !view.fileProblem && !job.broken
     ? '검사 기준이 바뀌었으면 새로 그리지 않고 지금 후보로 다시 검사할 수 있습니다' : undefined) : undefined
   const confirmsDesignRedo = design?.state === 'done' && job.steps.slice(job.steps.indexOf(design) + 1).some(later => later.state !== 'pending')
   const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
@@ -482,7 +485,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Failures the user can resolve here are still their turn.
   const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, canRecheckMaterial, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
-  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
+  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
+    : failedMaterialDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
+    : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
       // A re-cut is the next attempt (decisions.py). If the reset for it already ran, there is nothing left to keep.
@@ -974,7 +979,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
-    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
+    : active.state === 'running' || (failedMaterialDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
