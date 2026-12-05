@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync,
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { PartReviewSnapshot } from '../../shared/contracts/maker'
+import { partEditOf, type PartEdit } from '../../shared/maker/stages'
 import type { PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { isRecord } from '../../shared/validators'
@@ -21,6 +22,12 @@ const partsStep = '06-parts'
 const lastLine = (r: { stdout: string; stderr: string }): string => (r.stderr.trim() || r.stdout.trim()).split('\n').at(-1) ?? ''
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'))
 export const partMoveRefusal = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: 'parts', message }] })
+
+/** Whether a failed 06 can be fixed in the parts screen now, by the screen's own reading (null on any other step). */
+export function failedPartEdit(dir: string, char: string, step: { id: string; state: string; attempt: number } | undefined): PartEdit {
+  if (step?.id !== partsStep || step.state !== 'failed') return null
+  try { return partEditOf(readPartReview(dir, char, step.attempt)) } catch { return null }
+}
 
 /** The displayed part maps and their fingerprint come from the same reads. */
 export function readPartReview(dir: string, char: string, attempt: number): PartReviewSnapshot {

@@ -116,12 +116,13 @@ function poseWordsOf(preset: Exclude<PosePreset, 'assembly'>, body: BodyKind): s
 
 /**
  * The 01 POSE line's two pose phrases: where the skeleton stands, and how the drawing follows it. Only the exact assembly
- * pose promises limbs clear of the torso; a pose near a preset (matchingPosePreset, a hand touch or an older rule) is
- * called close to it and drawn as Image 1 has it.
+ * pose for a character with parts promises limbs clear of the torso. A pose near a preset (matchingPosePreset, a hand
+ * touch or an older rule) is called close to it and drawn as Image 1 has it.
  */
 function poseWords(spec: CharacterSpec, skeleton: SideSkeleton): { pose: string; follow: string } {
   const exact = exactPosePreset(spec.skeleton)
   if (exact === 'assembly') {
+    if (!wantsParts(spec)) return { pose: 'its assembly pose', follow: 'every limb where Image 1 puts it, allowing limbs to overlap the torso' }
     return { pose: 'its assembly pose', follow: `${POSE_TEXT[skeleton.body]}, every limb fully visible and separated from the torso by background` }
   }
   if (exact !== null) {
@@ -147,7 +148,8 @@ function frameFeet(spec: CharacterSpec, side: SideSkeleton): { row: number; tall
 /** The 01 task's pose, as poseWords, and the part-cutting step's caveat for overlapping limbs (none without parts). */
 function poseLabel(spec: CharacterSpec, partsStep: string | null): string {
   const exact = exactPosePreset(spec.skeleton)
-  if (exact === 'assembly') return '조립 자세(팔다리를 몸에서 떼어 벌린 자세, `skeleton-ref.png`)'
+  if (exact === 'assembly') return wantsParts(spec) ? '조립 자세(팔다리를 몸에서 떼어 벌린 자세, `skeleton-ref.png`)'
+    : '조립 자세(`skeleton-ref.png`의 비율을 따르고, 팔다리와 몸통이 겹쳐도 됨)'
   const near = exact ?? matchingPosePreset(spec.skeleton)
   const name = POSE_PRESETS.find((p) => p.id === near)?.label
   const label = name === undefined ? '직접 바꾼 자세' : exact === null ? `${name}에 가까운 자세` : name
@@ -237,7 +239,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
   const [w, h] = skeleton.canvas
   const sameGrid = w === grid.cols && h === grid.rows
   const hand = weaponHand(skeleton)
-  const weapon = hand === null ? '' : ` The blue line is the weapon in the ${hand} hand: draw it held out clear of the body along that line.`
+  const weapon = hand === null ? '' : ` The blue line is the weapon in the ${hand} hand: draw it ${wantsParts(spec) ? 'held out clear of the body ' : ''}along that line.`
   const { pose, follow } = poseWords(spec, skeleton)
   const feet = frameFeet(spec, skeleton)
   const limbless = isLimblessSkeleton(spec.skeleton, camera === 'quarter')
@@ -266,7 +268,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     `POSE: Image 1 is this character's skeleton in ${pose} on a grid of ${w}x${h} logical pixels${sameGrid ? ' (the same grid as the frame)' : ''}: light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints. ${view}${weapon} Feet on the ground line at row ${feet.row}; the character is about ${feet.tall} logical pixels tall. Every variant follows it. Never draw the grey shapes, lines or red dots of Image 1.`
   ]
   const silhouette = limbless ? 'readable as one solid rounded volume with a clear bottom edge touching the floor.'
-    : camera === 'quarter' ? 'readable as a solid figure, with its forms separated by contour or shading where they overlap in depth.'
+    : camera === 'quarter' || !wantsParts(spec) ? 'readable as a solid figure, with its forms separated by contour or shading where they overlap in depth.'
       : 'filled solid, the figure still reads: the head, every limb and any ears, horns or tail stay distinct shapes separated by background, not one blob.'
   return [
     ...variantsLines(spec, 'sprite', grid),

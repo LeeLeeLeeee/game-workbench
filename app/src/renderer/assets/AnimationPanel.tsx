@@ -790,7 +790,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         <p className="caption">수정 대상 · {targetFrames ? `${targetFrames.length}개 (${targetFrames.join(', ')}번)` : `전체 ${job.spec.frameCount}개`}</p>
         <span className={selected.length ? '' : 'animation-slot-hidden'}><Button variant="text" onClick={() => setSelection(Object.fromEntries(markedFrames.map(frame => [frame, false])))}>선택 해제</Button></span>
       </div>}
-      {hasReview ? <details key={job.spec.id} ref={redoDetails} className="review-fold" inert={edited}>
+      {/* Open from the start: the off 다시 요청 says 고칠 점을 적으면, and an off button takes no click to open it (W29). */}
+      {hasReview ? <details key={job.spec.id} ref={redoDetails} className="review-fold" inert={edited} open>
         <summary>고칠 점 적기</summary>
         {redoFields}
       </details> : redoFields}

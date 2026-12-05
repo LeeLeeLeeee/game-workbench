@@ -58,7 +58,8 @@ const PICKING = {
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
   const { job } = view
   const review = step.checks.find((c) => c.id === 'review')
-  const opinion = review ? userMessage(review.detail, job.steps, job.kind).trim().split(/\r?\n/) : []
+  // An agent that passed \n through a shell quote leaves the two letters in the note (W29 밤 도둑): both break the line.
+  const opinion = review ? userMessage(review.detail, job.steps, job.kind).trim().split(/\r?\n|\\n/) : []
   const checks = review && <>
     <p className="mk-message mk-review-opinion">에이전트의 검토 의견: {opinion.slice(0, 3).join('\n')}</p>
     {opinion.length > 3 && <details className="mk-review-opinion">

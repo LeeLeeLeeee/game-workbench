@@ -11,7 +11,7 @@ import { createEditorReflector, unexportedEditors } from './editorReflection'
 import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
-import { applyPartMoves, partMoveRefusal, preparePartReview, readPartReview, type ToolRun } from './partEdits'
+import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, readPartReview, type ToolRun } from './partEdits'
 import { isFixEdits, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
@@ -115,9 +115,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
     }
     const asepriteUnexported = unexportedEditors(game, make, char, view)
+    const partsStep = view.job.steps.find((step) => step.id === '06-parts')
+    const partEdit = partsStep?.state === 'failed' ? { partEdit: failedPartEdit(join(game, view.dir), char, partsStep) } : {}
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })

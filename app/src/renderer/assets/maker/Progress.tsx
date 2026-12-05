@@ -7,7 +7,7 @@ import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, run
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -80,9 +80,9 @@ interface ProgressProps {
    * (다시 요청) decide.
    */
   layout: 'decision' | 'page'
-  /** A decision was saved (or the asset was put in the game); 할 일 moves to the next item. */
+  /** The asset was put in the game; 할 일 moves to the next item. */
   onDecided?: () => void
-  /** 다시 요청 or 수정 요청 was saved (G-103): the asset needs its next run, so 할 일 stays on it. */
+  /** A pick, a confirm the asset goes on from, 다시 요청 or 수정 요청 was saved (G-103, W29): 할 일 stays on this asset. */
   onRequested?: () => void
   /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
@@ -214,7 +214,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const rejectedPickDialog = useRef<HTMLDialogElement>(null)
-  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; number: number; reason: string } | null>(null)
+  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; name: string; reason: string } | null>(null)
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
@@ -274,6 +274,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const reasonInput = useRef<HTMLTextAreaElement>(null)
   const [doodleDirtyKey, setDoodleDirtyKey] = useState<string | null>(null)
   const requestPanel = useRef<HTMLElement>(null)
@@ -363,7 +368,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>
-  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
   // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
@@ -397,8 +401,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const rejectedPick = pickStep && {
     step: pickStep,
     disabled: rejectedPickDisabled,
-    onPick: (file: string, number: number, reason: string) => {
-      setPendingRejectedPick({ assetKey, file, number, reason })
+    onPick: (file: string, name: string, reason: string) => {
+      setPendingRejectedPick({ assetKey, file, name, reason })
       rejectedPickDialog.current?.showModal()
     }
   }
@@ -445,6 +449,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const directionsPending = directionsStep === undefined || directionsStep.state === 'pending'
   const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
+  // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: view.partEdit ?? null }
+  const userFix = failedStageUserTask(active, failureOptions)
+  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice,
     onChanged: () => { reloadParts(); return onChanged() },
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
@@ -685,6 +693,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const act = async (call: () => Promise<MakerActionResult & { keepSelection?: boolean }>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     setMigrationPrompt(undefined)
+    // 할 일 holds this asset from the start: main saves the decision and readies the agent before it answers, and the list
+    // can change meanwhile (W30-3 review). Only a registration moves on, once it has answered.
+    onRequested?.()
     try {
       const result = await call()
       setProblems(result.ok ? [] : result.problems)
@@ -705,9 +716,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }
       onChanged()
       if (result.register?.ok && !receiptShown) await onRegistered(view.char)
-      // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
-      if (request || result.keepSelection) onRequested?.()
-      else if (result.register?.ok !== false && !receiptShown) onDecided?.()
+      // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete). A pick or
+      // a confirm stays too: it jumped to another asset's review (W29 밤 도둑). An item opened meanwhile keeps the screen.
+      if (mounted.current && !request && !result.keepSelection && result.register?.ok && !receiptShown) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
     } finally {
@@ -919,7 +930,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
-    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
+    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
@@ -969,8 +980,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <dialog ref={rejectedPickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-rejected-pick-title'}
         aria-describedby={reasonId + '-rejected-pick-note'} onClose={() => setPendingRejectedPick(null)} onKeyDown={event => event.stopPropagation()}>
         {pendingRejectedPick?.assetKey === assetKey && <>
-          <h2 id={reasonId + '-rejected-pick-title'}>후보 {pendingRejectedPick.number} 선택 확인</h2>
-          <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason} 부위를 나눌 때 손질이 필요할 수 있습니다.</p>
+          <h2 id={reasonId + '-rejected-pick-title'}>{pendingRejectedPick.name} 선택 확인</h2>
+          {/* Only a character cut into parts (06) has a later step the exclusion can make harder (W29: said to every character). */}
+          <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason}{partsStep ? ' 부위를 나눌 때 손질이 필요할 수 있습니다.' : ''}</p>
           <div className="mk-basis-actions">
             <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
             <Button onClick={confirmRejectedPick}>이 후보로 진행</Button>
@@ -1006,8 +1018,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />
-        : !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{!reviewAseprite && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1037,7 +1048,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && (failedTouch
           ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
-          : <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
+          : <Button variant={canTouchOutline || userFix !== null ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
@@ -1241,6 +1252,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
             onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
       </>}
+      {/* 관절·부위 review: the button and what it changes stay together in the panel, so the one-line header keeps its shape (W29). */}
+      {reviewAseprite && <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />}
       {outputReview && <>
         <p role="status" className="caption">{reflection?.error ?? (editorUnexported
           ? (poseReview ? poseAsepriteUnexportedMessage : 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.')
