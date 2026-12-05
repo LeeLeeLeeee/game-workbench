@@ -369,6 +369,10 @@ export interface CandidatePreview {
   fits: boolean
   /** Korean sentences. */
   problems: string[]
+  /** For materials, the recovered grid before and after any reduction to the requested size. */
+  drawnSize?: [number, number]
+  logicalSize?: [number, number]
+  notice?: string
   /** How much finer than the target the design was drawn (recovered ÷ target rows); missing in old previews. */
   density?: { target: number; recovered: number; ratio: number; warning: boolean } | null
   /** Share of lone cells and mean cells per colour cluster in the recovered picture; missing in old previews. */
@@ -771,6 +775,9 @@ const isCandidatePreview = shape<CandidatePreview>({
   block: nullable(pair(isNum, isNum)),
   fits: isBool,
   problems: arrayOf(isStr),
+  drawnSize: optional(pair(isInt, isInt)),
+  logicalSize: optional(pair(isInt, isInt)),
+  notice: optional(isStr),
   density: optional(nullable(shape<NonNullable<CandidatePreview['density']>>({ target: isNum, recovered: isNum, ratio: isNum, warning: isBool }))),
   clusters: optional(nullable(shape<NonNullable<CandidatePreview['clusters']>>({ isolated: isNum, mean: isNum, warning: isBool }))),
   checks: optional(arrayOf(isStepCheck)),

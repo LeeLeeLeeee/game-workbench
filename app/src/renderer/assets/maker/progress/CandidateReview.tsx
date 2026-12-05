@@ -154,22 +154,29 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
 }
 
 /** Use the attempt's file order and reserve both rows while a material's candidates are rechecked. */
-export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick }: Pick<CandidateProps,
-  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[] }) {
+export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick, canRecheck }: Pick<CandidateProps,
+  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[]; canRecheck: boolean }) {
   const { overlay } = useCandidateOverlay(view, pickStep.attempt)
+  const retryInstruction = /(?:픽셀 )?칸이 또렷한 견본으로 다시 요청하세요\.$/
   const cards = files.map((file, i) => {
     const number = i + 1
     const name = candidateName(view, file, number)
     const proceed = `${name}${[0, 3, 6].includes(number % 10) ? '으로' : '로'} 진행`
     const preview = view.previews[file] ?? null
     const summary = previewSummary(preview)
-    const reasons = [...new Set([...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)])]
     const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
-    const result = passed ? '검사 통과' : reasons.length || preview?.ok === false || preview?.fits === false ? '검사에 떨어짐'
+    const problems = [...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)]
+    const recheckHint = canRecheck && !passed && problems.some(problem => retryInstruction.test(problem))
+      ? '다시 검사하거나 다시 요청할 수 있습니다.' : undefined
+    const reasons = [...new Set(recheckHint ? problems.map(problem => problem.replace(retryInstruction, '').trimEnd()) : problems)]
+    const result = passed ? '검사 통과' : problems.length || preview?.ok === false || preview?.fits === false ? '검사에 떨어짐'
       : preview ? '미리보기 통과 · 후보 선택 대기' : '검사 결과 없음'
+    const { drawnSize, logicalSize } = preview ?? {}
+    const reduction = passed && drawnSize && logicalSize && drawnSize.some((size, i) => size !== logicalSize[i])
+      ? `${drawnSize.join('×')}칸으로 읽어 ${logicalSize.join('×')}칸으로 줄임` : undefined
     const action = passed && pickStep.waiting?.kind !== 'pick' ?
       { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) } : undefined
-    const note = [result, ...reasons, summary?.line].filter(Boolean).join(' · ')
+    const note = [recheckHint, result, reduction, ...reasons, summary?.line].filter(Boolean).join(' · ')
     return { file, content: <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, false, undefined, undefined, overlay(file, name, action, passed ? undefined : note))}
       <p className="caption mk-lines-2 mk-material-candidate-check" title={note}>{note}</p>
