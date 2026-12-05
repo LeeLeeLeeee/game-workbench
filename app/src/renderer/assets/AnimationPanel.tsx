@@ -1001,12 +1001,14 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
 }
 
 function isCheckMeasurement(text: string): boolean {
-  // Match the measurements written by clip review without hiding review notes that mention a frame or a number.
-  const line = text.replace(/^\d+번(?: 컷)?[:.]\s*/, '')
-  return /^(?:2×2 외곽선 덩어리|둘레 8칸과 색이 다른 칸) \d+개 \((?:기준|등록 원본) \d+개\)/.test(line)
-    || /^(?:(?:키|폭) \d+칸|칠한 칸 \d+) \(기준 \d+칸?\)/.test(line)
-    || /^가장 낮은 칸 \d+행 \(기준 바닥 \d+행\)/.test(line)
-    || /^외곽선 기준 .+ \d+곳(?:$|\s+—\s+칸\(x,y\):)/.test(line)
+  // Fold complete measurement lines, including their stock suffixes, so custom repair notes stay visible.
+  const line = text.trim().replace(/^\d+번(?: 컷)?[:.]\s*/, '')
+  return /^(?:2×2 외곽선 덩어리|둘레 8칸과 색이 다른 칸) \d+개 \((?:기준|등록 원본) \d+개\)(?:: 손질 대상)?$/.test(line)
+    || /^키 \d+칸 \(기준 \d+칸\)$/.test(line)
+    || /^폭 \d+칸 \(기준 \d+칸\)(?:: 체형이 바뀌었는지 보세요)?$/.test(line)
+    || /^칠한 칸 \d+ \(기준 \d+\)(?:: 몸집이 바뀌었는지 보세요)?$/.test(line)
+    || /^가장 낮은 칸 \d+행 \(기준 바닥 \d+행\)(?:: 의도한 공중·웅크림이 아니면 고치세요)?$/.test(line)
+    || /^외곽선 기준 (?:두께|닫힘|위치|모서리|가는 부위)\([^)]+\) \d+곳 — 칸\(x,y\): \(\d+,\d+\)(?:, \(\d+,\d+\))*(?: …)?$/.test(line)
     || /^.+ #[0-9a-f]{6} \d+칸 \((?:기준|등록 원본) \d+칸\)$/i.test(line)
 }
 

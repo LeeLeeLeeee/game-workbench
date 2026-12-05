@@ -91,9 +91,10 @@ const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 
 const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
 
 function taskWithoutCommand(task: string): string {
-  // Older run records may still contain the failed command.
+  // Older run records may still contain the failed or refused command.
   return task.replace(/주의: 명령 실패\(\d+\):[\s\S]*$/, '주의: 명령 하나가 실패했습니다')
     .replace(/(명령을 실행할 수 없습니다\((?:126|127)\)\.) [\s\S]*$/, '$1')
+    .replace(/허용되지 않은 도구입니다\. Bash(?::[\s\S]*)?$/, '명령 실행 권한을 받지 못했습니다.')
 }
 
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */

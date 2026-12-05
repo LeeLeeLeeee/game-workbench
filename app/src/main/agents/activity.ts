@@ -77,16 +77,22 @@ function isDesignCollect(command: string): boolean {
   return /^(?:\S*\/(?:ba|z)?sh -l?c ")?(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?python3?\s+)?tools\/make\/agy_design\.py\s+collect(?=\s|$)/.test(command)
 }
 
-function isPendingCollect(command: string, output: string): boolean {
-  if (!isDesignCollect(unwrapShell(command.replace(/^Bash: /, '')))) return false
-  const line = output.trimEnd().split('\n').at(-1)?.trimStart()
-  if (!line?.startsWith('{')) return false
+function isPendingCollect(output: string): boolean {
+  const line = output.split('\n').findLast(line => line.trimStart().startsWith('{'))
+  if (!line) return false
   try {
     const result: unknown = JSON.parse(line)
     return isObject(result) && result.ok === false && result.pending === true
   } catch {
     return false
   }
+}
+
+function designCollectResult(output: string, failure?: LineEvent): LineEvent[] {
+  if (isPendingCollect(output)) return [{ activity: DESIGN_WAITING, log: null }]
+  // The runner records warnings separately from the current activity.
+  if (failure) return [{ activity: '다른 모델의 그림을 받지 못했습니다', log: null }, failure]
+  return [{ activity: '다른 모델의 그림을 받았습니다', log: null }]
 }
 
 const clipActivities = new Map([
@@ -117,7 +123,7 @@ function mcpActivity(server: string, tool: string, log: string): LineEvent {
 function commandEvent(raw: string): LineEvent {
   const command = unwrapShell(raw)
   const log = `명령 실행: ${command}`
-  if (isDesignCollect(command)) return { activity: DESIGN_WAITING, log }
+  if (isDesignCollect(command)) return { activity: '다른 모델의 그림을 확인하는 중', log }
   const clip = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?python3?\s+)?tools\/animate\/clip\.py\s+([\w-]+)(?=\s|$)/.exec(command)?.[1]
   if (clip === 'heartbeat') return { log }
   const clipActivity = clip && clipActivities.get(clip)
@@ -153,8 +159,8 @@ function toolBlock(output: string, command: string): string | undefined {
   return missing ? oneLine(missing) : undefined
 }
 
-function toolWarning(message: string, blockCandidate?: string, activity?: string): LineEvent {
-  return { activity: activity ?? `주의: ${message}`, warning: message, blockCandidate }
+function toolWarning(message: string, blockCandidate?: string): LineEvent {
+  return { activity: `주의: ${message}`, warning: message, blockCandidate }
 }
 
 function withoutExitCode(output: string): string {
@@ -219,14 +225,16 @@ function agyStep(step: Json): LineEvent[] {
   }
   if (step.state === 'DONE' && cmd) {
     const output = text(info.output)
-    const failure = toolBlock(output, cmd)
-    if (failure) return [toolWarning(failure, failure)]
+    const blocker = toolBlock(output, cmd)
     const exit = /^Command exited with code (\d+)\./m.exec(output)?.[1]
-    if (exit && exit !== '0') return [{ log: `명령 실패(${exit}): ${cmd}` }]
+    const failure = blocker ? toolWarning(blocker, blocker) : exit && exit !== '0' ? { log: `명령 실패(${exit}): ${cmd}` } : undefined
+    if (isDesignCollect(unwrapShell(cmd))) return designCollectResult(output, failure)
+    if (failure) return [failure]
   }
   if (step.state !== 'ERROR') return []
   const error = isObject(info.error) ? text(info.error.message) : ''
-  return [toolWarning(oneLine(error) || `${mcp || tool} 호출 실패`)]
+  const failure = toolWarning(oneLine(error) || `${mcp || tool} 호출 실패`)
+  return isDesignCollect(unwrapShell(cmd)) ? designCollectResult('', failure) : [failure]
 }
 
 function agyResult(result: Json): LineEvent[] {
@@ -254,7 +262,7 @@ function agyResult(result: Json): LineEvent[] {
 
 /** One reader per run: Claude refusals refer back to the tool call by id. */
 export function createLineReader(format: StreamFormat): (line: string) => LineEvent[] {
-  const tools = new Map<string, string>()
+  const tools = new Map<string, { description: string; collect: boolean }>()
   const denied = new Set<string>()
   let lastMessage: string | null = null
   let agyState: 'starting' | 'running' | 'ended' = 'starting'
@@ -262,8 +270,9 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
   const deny = (id: string, description: string): LineEvent[] => {
     if (denied.has(id)) return []
     denied.add(id)
-    const reason = `허용되지 않은 도구입니다. ${description}`
-    return [{ ...toolWarning(reason, reason, `권한 없음: ${description}`), denied: description }]
+    const bash = description === 'Bash' || description.startsWith('Bash: ')
+    const reason = bash ? '명령 실행 권한을 받지 못했습니다.' : `허용되지 않은 도구입니다. ${description}`
+    return [{ ...toolWarning(reason, reason), denied: description, log: `권한 없음: ${description}` }]
   }
 
   const claude = (e: Json): LineEvent[] => {
@@ -277,8 +286,9 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         if (block.type !== 'tool_use') return []
         const name = text(block.name)
         const input = isObject(block.input) ? block.input : {}
-        tools.set(text(block.id), deniedTool(name, input))
-        if (name === 'Bash') return [commandEvent(text(input.command))]
+        const command = text(input.command)
+        tools.set(text(block.id), { description: deniedTool(name, input), collect: name === 'Bash' && isDesignCollect(unwrapShell(command)) })
+        if (name === 'Bash') return [commandEvent(command)]
         const log = claudeTool(name, input)
         if (name === 'ToolSearch') return [{ activity: '도구 준비하는 중', log }]
         if (name === 'Skill') {
@@ -297,18 +307,24 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         if (block.type !== 'tool_result') return []
         // A call is described until its result arrives; the map holds only calls still in flight.
         const id = text(block.tool_use_id)
-        const description = tools.get(id) ?? '도구'
+        const tool = tools.get(id)
         tools.delete(id)
-        if (block.is_error !== true) return []
+        const failed = block.is_error === true
+        if (!failed && !tool?.collect) return []
         const output = Array.isArray(block.content) ? block.content.filter(isObject).map((part) => text(part.text)).join('\n') : text(block.content)
-        if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
+        if (!failed) return designCollectResult(output)
+        const description = tool?.description ?? '도구'
+        if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) {
+          const refusals = deny(id, description)
+          return tool?.collect && refusals.length ? designCollectResult('', refusals[0]) : refusals
+        }
         if (description.startsWith('mcp__')) return [{ ...mcpWarning(description, output), log: `주의: ${output || description}` }]
         const body = withoutExitCode(output)
-        if (isPendingCollect(description, body)) return [{ activity: DESIGN_WAITING, log: null }]
         const blocker = toolBlock(body, description)
         const warning = isJsonOutput(body) ? '검사 결과에 실패가 있습니다'
           : description.startsWith('Bash: ') ? COMMAND_FAILED : oneLine(body) || `${description} 호출 실패`
-        return [{ ...toolWarning(blocker ?? warning, blocker), log: `주의: ${output || warning}` }]
+        const failure = { ...toolWarning(blocker ?? warning, blocker), log: `주의: ${output || warning}` }
+        return tool?.collect ? designCollectResult(body, failure) : [failure]
       })
     }
     if (e.type !== 'result') return []
@@ -361,13 +377,15 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       }
       if (result?.isError === true) return [mcpWarning(tool, content)]
     }
-    if (item.type === 'command_execution' && typeof item.exit_code === 'number' && item.exit_code !== 0) {
+    if (item.type === 'command_execution' && typeof item.exit_code === 'number') {
       const command = unwrapShell(text(item.command))
       const output = text(item.aggregated_output)
-      if (isPendingCollect(command, output)) return [{ activity: DESIGN_WAITING, log: null }]
+      const collect = isDesignCollect(command)
+      if (item.exit_code === 0) return collect ? designCollectResult(output) : []
       const blocker = toolBlock(output, command) ??
         (item.exit_code === 126 || item.exit_code === 127 ? `명령을 실행할 수 없습니다(${item.exit_code}).` : undefined)
-      return [{ ...toolWarning(blocker ?? COMMAND_FAILED, blocker), log: `명령 실패(${item.exit_code}): ${command}` }]
+      const failure = { ...toolWarning(blocker ?? COMMAND_FAILED, blocker), log: `명령 실패(${item.exit_code}): ${command}` }
+      return collect ? designCollectResult(output, failure) : [failure]
     }
     if (item.type === 'web_search') return [{ activity: `웹 검색: ${oneLine(text(item.query))}` }]
     return []
