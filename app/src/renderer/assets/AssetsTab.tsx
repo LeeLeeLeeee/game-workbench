@@ -407,6 +407,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
   const focusAfter = useRef<'form' | 'opener' | null>(initialRequestMotion ? 'form' : null)
   const makeButton = useRef<HTMLButtonElement>(null)
+  const moreTrigger = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
   const [created, setCreated] = useState<{ id: string; autoRun?: AutoRun }>()
   const [compare, setCompare] = useState<Compare>('poses')
@@ -562,7 +563,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     if (where === null) return
     focusAfter.current = null
     if (where === 'form') document.querySelector<HTMLElement>('.as-request :is(input, select, textarea)')?.focus()
-    else makeButton.current?.focus()
+    else (makeButton.current ?? moreTrigger.current)?.focus()
   }, [requesting])
 
   // Keyboard per plan-v1 §3; never while typing in a field or using the request form. On a request's review only ↑↓
@@ -652,6 +653,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
+  if (isCharacter && motion) more.push({ label: '검사 장면에서 시험', onSelect: () => onGym({ name: character.name, motion: motion.name, frame: shown }) })
+  if (isCharacter && toReview.length > 0 && !requesting) more.push({ label: '애니메이션 만들기', onSelect: openRequest, disabled: !motion })
   const back = { label: backLabel, onClick: onLibrary }
   const tabs = effectKinds.length > 0 || isMap
     ? <ViewTabs tab={viewTab} onTab={setViewTab} effects={effectKinds.length > 0} room={isMap} /> : null
@@ -764,14 +767,12 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
     : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
-    status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more}
+    status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
       {remakeButton}
       {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}
-      {isCharacter && motion && <Button onClick={() => onGym({ name: character.name, motion: motion.name, frame: shown })}>검사 장면에서 시험</Button>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
-      {isCharacter && toReview.length > 0 && !requesting && <Button ref={makeButton} disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>}
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
