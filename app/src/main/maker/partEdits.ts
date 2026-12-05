@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { PartMoveChange, PartMoveResult, PartReviewSnapshot } from '../../shared/contracts/maker'
 import { partEditOf, type PartEdit } from '../../shared/maker/stages'
-import { isFixEdits, type PartMove } from '../../shared/maker/files'
+import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { isRecord } from '../../shared/validators'
+import type { MakeAssetRepo } from './ports'
 
 /** One run of a repository tool (`tools/make/<script>`): its exit code (null when it could not run) and its output. */
 export type ToolRun = (script: string, args: string[]) => Promise<{ code: number | null; stdout: string; stderr: string }>
@@ -22,7 +23,9 @@ const OUTPUTS: readonly [string, string][] = [
 const partsStep = '06-parts'
 const lastLine = (r: { stdout: string; stderr: string }): string => (r.stderr.trim() || r.stdout.trim()).split('\n').at(-1) ?? ''
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'))
-export const partMoveRefusal = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: 'parts', message }] })
+type PartMoveRefusal = Extract<MakerActionResult, { ok: false }>
+type PartFixRecords = Pick<MakeAssetRepo, 'readStatus' | 'readDecisions' | 'writeDecisions'>
+export const partMoveRefusal = (message: string): PartMoveRefusal => ({ ok: false, problems: [{ field: 'parts', message }] })
 
 /** Whether a failed 06 can be fixed in the parts screen now, by the screen's own reading (null on any other step). */
 export function failedPartEdit(dir: string, char: string, step: { id: string; state: string; attempt: number } | undefined): PartEdit {
@@ -110,19 +113,39 @@ export async function previewPartMoves(dir: string, moves: readonly PartMove[], 
   }
 }
 
+function partFixFailure(records: PartFixRecords, char: string, live: string, attempt: number, decision: Decision,
+  expectedEdits: unknown[], message: string): PartMoveRefusal {
+  let guidance = '고친 칸 결정은 되돌리지 않았으니 같은 칸을 다시 적용하기 전에 부위 단계의 상태를 확인하세요.'
+  try {
+    const status = records.readStatus(char)
+    const handled = status && Object.values(status.steps).some((step) => step.handled.includes(decision.id))
+    const archived = lstatSync(join(live, `_attempt-${attempt}`), { throwIfNoEntry: false }) !== undefined
+    if (archived) {
+      guidance = '이전 시도의 보관이 시작됐으니 같은 칸을 다시 적용하기 전에 부위 단계의 상태를 확인하세요.'
+      if (handled && isDeepStrictEqual(readJson(join(live, 'edits.json')), expectedEdits)) {
+        guidance = '이전 시도는 보관했고 고친 칸은 기록했으니 같은 칸을 다시 적용하지 말고 부위 단계를 다시 실행하세요.'
+      }
+    } else if (handled) {
+      guidance = '고친 칸 결정이 제작 기록에서 처리됐으니 같은 칸을 다시 적용하기 전에 부위 단계의 상태를 확인하세요.'
+    } else if (status) {
+      const current = records.readDecisions(char)
+      // prepare can start archiving before it records the decision in status.json.
+      if (isDeepStrictEqual(current.decisions.at(-1), decision)) {
+        records.writeDecisions(char, { ...current, decisions: current.decisions.slice(0, -1) })
+        return partMoveRefusal(`${message} 고친 칸 결정을 되돌렸으니 다시 적용할 수 있습니다.`)
+      }
+    }
+  } catch { /* Keep the saved decision if its progress cannot be verified or rollback fails. */ }
+  return { ok: false, problems: [{ field: 'parts-retry', message: `${message} ${guidance}` }] }
+}
+
 /** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
 export async function applyPartMoves(dir: string, char: string, attempt: number, moves: readonly PartMove[], run: ToolRun,
-  saveFix: (moves: PartMove[]) => MakerActionResult, includeExtra = false): Promise<MakerActionResult> {
+  records: PartFixRecords, saveFix: (moves: PartMove[]) => PartMoveRefusal | { ok: true; decision: Decision },
+  includeExtra = false): Promise<MakerActionResult> {
   const fail = partMoveRefusal
   const live = join(dir, partsStep)
-  const archive = `_attempt-${attempt}`
-  const previousFiles = ['rig.json', `${char}.aseprite`].map((file) => join(live, archive, file))
-  const hasArchive = () => previousFiles.every((file) => existsSync(file))
-  const alreadyArchived = hasArchive()
-  const applyFailed = (message: string): MakerActionResult => !alreadyArchived && hasArchive()
-    ? { ok: false, problems: [{ field: 'parts-retry', message: `이전 시도는 ${archive}에 보관했습니다. 부위 단계를 다시 진행해야 합니다. ${message}` }] }
-    : fail(message)
-  let preparing = false
+  let applyFailed: ((message: string) => PartMoveRefusal) | undefined
   const scratch = mkdtempSync(join(dir, '.parts-'))
   try {
     const input = join(scratch, 'moves.json')
@@ -165,12 +188,15 @@ export async function applyPartMoves(dir: string, char: string, attempt: number,
     const saved = saveFix(edits.moves)
     if (!saved.ok) return saved
 
-    preparing = true
+    applyFailed = (message) => partFixFailure(records, char, live, attempt, saved.decision, after, message)
     const prepared = await run('status.py', ['prepare', dir])
     if (prepared.code !== 0) return applyFailed(lastLine(prepared) || '제작 기록을 정리하지 못했습니다.')
     const next: unknown = JSON.parse(prepared.stdout)
     if (!isRecord(next) || next.next !== partsStep) {
       return applyFailed(isRecord(next) && typeof next.stop === 'string' && next.stop ? next.stop : '부위 단계를 다시 시작할 수 없습니다.')
+    }
+    if (next.attempt !== attempt + 1 || !Array.isArray(next.handled) || !next.handled.includes(saved.decision.id)) {
+      return applyFailed('고친 칸을 반영할 새 부위 시도를 확인하지 못했습니다.')
     }
 
     const files = readdirSync(staging)
@@ -195,7 +221,7 @@ export async function applyPartMoves(dir: string, char: string, attempt: number,
     if (finished.code !== 0) return applyFailed(lastLine(finished) || '부위 결과를 기록하지 못했습니다.')
     return { ok: true, notice }
   } catch (error) {
-    if (!preparing) throw error
+    if (!applyFailed) throw error
     return applyFailed('부위 결과를 적용하지 못했습니다.')
   } finally {
     rmSync(scratch, { recursive: true, force: true })
