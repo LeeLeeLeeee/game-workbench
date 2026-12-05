@@ -1298,7 +1298,7 @@ def recheck_material_design(d, attempt):
             status.finish(d, step, "needs_review", candidates=passed)
             return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
         best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
-        width, height = best["logicalSize"]
+        width, height = best.get("drawnSize", best["logicalSize"])
         return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
 
 
