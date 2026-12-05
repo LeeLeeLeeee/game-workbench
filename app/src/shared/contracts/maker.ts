@@ -4,7 +4,7 @@ import type { ArtStyleId } from '../maker/artStyles'
 import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
 import type { MakeJob } from '../maker/job'
 import type { CameraView, ReadyAssetKind } from '../maker/kinds'
-import type { SideSkeleton } from '../maker/projection'
+import type { Point, SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
 import type { RoomDoodleAttachment, RoomDoodleSummary } from '../maker/roomDoodle'
@@ -113,6 +113,15 @@ export interface MaterialRegistrationPreview {
 export const poseAsepriteUnexportedMessage = 'Aseprite에서 저장한 무기 자세가 반영되지 않았습니다.'
 
 export interface PartMoveBasis { attempt: number; fingerprint: string }
+export type PartMoveMode = 'preview' | 'selected' | 'together'
+export interface PartMoveChange {
+  cell: Point
+  from: string | null
+  to: string
+  cleared: string[]
+  overwritten: { before: string; after: string } | null
+}
+export type PartMoveResult = MakerActionResult & { changes?: PartMoveChange[] }
 
 export interface PartReviewSnapshot {
   basis: PartMoveBasis

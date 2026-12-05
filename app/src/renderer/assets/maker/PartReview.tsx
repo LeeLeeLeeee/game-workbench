@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { PartMoveBasis } from '../../../shared/contracts/maker'
+import type { PartMoveBasis, PartMoveChange } from '../../../shared/contracts/maker'
 import type { Point } from '../../../shared/maker/projection'
-import { canPush, crumbOnTop, drawnBox, hiddenCells, lassoCells, partColour, partRing, readPartChecks, readPartRig, topLayer, type CrumbCluster, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
+import { canPush, crumbOnTop, drawnBox, hiddenCells, lassoCells, partColour, partMoveSummary, partRing, readPartChecks, readPartRig, topLayer, type CrumbCluster, type JointCheck, type PartChecks, type PartRig, type SuspectCells } from './progress/partReview'
 import { strokeCells } from '../../../shared/maker/review'
 import { Button, Spinner } from '../../ui'
 import { jointFinding, partLabel } from './helpers'
@@ -15,6 +15,7 @@ export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChe
 const LIT = '#ffd24d'
 const SELECTED_CELL = '#27e3d2'
 const COVERED_CELL = '#ff69bd'
+const EXTRA_CELL = '#ff923e'
 /** The outline of the part that suspect cells may belong to. */
 const COUNTERPART = '#5fd4ff'
 
@@ -139,6 +140,7 @@ interface PictureProps {
   /** A hovered suspect from 다른 부위의 픽셀이 섞였나요?: it lights the part its cells are in and the part they may belong to. */
   suspect: SuspectCells | null
   crumb?: CrumbCluster | null
+  previewCells?: readonly Point[]
   backdrop: 'dark' | 'light'
   onHover: (name: string | null) => void
   onPin: (name: string | null) => void
@@ -192,7 +194,7 @@ function changedCells(from: ReadonlyMap<string, string>, to: ReadonlyMap<string,
  * In 부위 고치기 the yellow outline follows the widened part's land as it grows, and the cell under the pointer shows what a
  * drag there would do.
  */
-export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHover, onPin, edit = null, editable = false, shownParts = null, fills = false }: PictureProps) {
+export function PartPicture({ data, tint, active, suspect, crumb, previewCells = [], backdrop, onHover, onPin, edit = null, editable = false, shownParts = null, fills = false }: PictureProps) {
   const { rig, layers, checks, owner } = data
   const drawn = shownParts === null ? layers : layers.filter((l) => shownParts.has(l.name))
   /** Each cell's front-most part among those drawn (the whole owner when all are). */
@@ -471,6 +473,7 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
           fill="#fff" fillOpacity={0.06} fillRule="evenodd" stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
         {crumbVisible.length > 0 && <path d={cellSquares(crumbVisible)} fill={SELECTED_CELL} fillOpacity={0.85} pointerEvents="none" />}
         {crumbCovered.length > 0 && <path d={cellSquares(crumbCovered)} fill={COVERED_CELL} fillOpacity={0.85} pointerEvents="none" />}
+        {previewCells.length > 0 && <path d={cellSquares(previewCells)} fill={EXTRA_CELL} fillOpacity={0.85} pointerEvents="none" />}
         {selected.length > 0 && <path d={cellSquares(selected)} fill={SELECTED_CELL} fillOpacity={0.85} pointerEvents="none" />}
       </svg>
       {edit === null && litName && tipAt && <span role="tooltip" className="mk-part-tip" style={{
@@ -526,6 +529,8 @@ interface ControlsProps {
   actionBusy: boolean
   onPrepare: (() => void) | null
   onEraseHidden: (() => void) | null
+  preview: { erase: boolean; changes: readonly PartMoveChange[] } | null
+  onConfirmMoves: (mode: 'selected' | 'together') => void
   changes?: Record<string, string>
   data: PartReviewData
   pinned: string | null
@@ -578,13 +583,46 @@ export const PART_CONTROLS_HELP = {
   suspects: '항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.'
 } as const
 
+function PartMovePreview({ changes, actionBusy, onConfirmMoves, eraseButton, children }: {
+  changes: readonly PartMoveChange[] | null
+  actionBusy: boolean
+  onConfirmMoves: ControlsProps['onConfirmMoves']
+  eraseButton?: ReactNode
+  children: ReactNode
+}) {
+  return <section aria-label={eraseButton ? '가려진 부스러기 지우기 미리 보기' : '함께 정리 미리 보기'}
+    className={eraseButton ? 'mk-erase-preview' : 'mk-move-preview'}>
+    {!eraseButton && <h3 className="h-card">함께 정리 미리 보기</h3>}
+    <div className="mk-move-preview-body" aria-live="polite">
+      <div>
+        {changes ? <>
+          <p className="caption">무대에서 주황으로 칠한 칸입니다.</p>
+          <ul className="mk-quality-list">{partMoveSummary(changes, partLabel).map((line) => <li key={line}>{line}</li>)}</ul>
+        </> : children}
+      </div>
+    </div>
+    {changes ? <div className="mk-view-tabs">
+      <Button variant="primary" disabled={actionBusy} onClick={() => onConfirmMoves('together')}>함께 적용</Button>
+      <Button variant="ghost" disabled={actionBusy} onClick={() => onConfirmMoves('selected')}>고른 칸만 적용</Button>
+    </div> : eraseButton}
+  </section>
+}
+
 /** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
-export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, pickedCrumb, onHoverCrumb, onPickCrumb, edit, moveNote, actionNote, actionBusy, onPrepare, onEraseHidden }: ControlsProps) {
+export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, pickedCrumb, onHoverCrumb, onPickCrumb, edit, moveNote, actionNote, actionBusy, onPrepare, onEraseHidden, preview, onConfirmMoves }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   const coveredCount = (crumb: CrumbCluster): number => crumb.cells.filter(([x, y]) => data.owner[y * data.rig.canvas[0] + x] === crumb.hidden).length
   const covered = pickedCrumb ? coveredCount(pickedCrumb) : 0
   const crumbs = data.checks.crumbs ?? []
+  const showErase = moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0)
+  const crumbNote = pickedCrumb && (covered > 0
+    ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
+    : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)
   return <div className="mk-part-controls">
+    {moveNote !== null && !data.canPrepare && <PartMovePreview changes={preview && !preview.erase ? preview.changes : null}
+      actionBusy={actionBusy} onConfirmMoves={onConfirmMoves}>
+      <p className="caption">적용하기를 누르면 함께 정리할 칸을 여기서 확인합니다.</p>
+    </PartMovePreview>}
     {crumbs.length > 0 && <section aria-label="부스러기 고르기">
       <h3 className="h-card">부스러기</h3>
       <ul className="mk-quality-list">{crumbs.map((crumb) => {
@@ -598,13 +636,15 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
           </Button>
         </li>
       })}</ul>
-      {moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0) && <Button
-        disabled={onEraseHidden === null || covered === 0 || actionBusy}
-        disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
-        onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>}
-      <p className="caption mk-crumb-note" role="status">{pickedCrumb && (covered > 0
-        ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
-        : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)}</p>
+      {showErase ? <PartMovePreview changes={preview?.erase ? preview.changes : null}
+        actionBusy={actionBusy} onConfirmMoves={onConfirmMoves}
+        eraseButton={<div className="mk-view-tabs">
+          <Button disabled={onEraseHidden === null || covered === 0 || actionBusy}
+            disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
+            onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>
+        </div>}>
+        <p className="caption">{crumbNote}</p>
+      </PartMovePreview> : <p className="caption mk-crumb-note" role="status">{crumbNote}</p>}
     </section>}
     <section aria-label="부위 목록">
       <h3 className="h-card">부위 {data.rig.parts.length}개</h3>
@@ -657,7 +697,7 @@ const SIDE_LABEL: Record<LayerSide, string> = { body: '몸', near: '가까운 �
  * 겹쳐 보기 (2026-11-23, 사용자 요청): every part with a check box. Checked parts are drawn in order (back to front), so
  * turning off a part in front shows what the parts behind it filled there; 채운 칸 표시 marks those filled cells in pink.
  */
-export function PartLayerView({ data, backdrop, active, suspect, crumb, onHover, onPin, shownInLayers, controlsBelow, tint, edit, editable }:
+export function PartLayerView({ data, backdrop, active, suspect, crumb, previewCells, onHover, onPin, shownInLayers, controlsBelow, tint, edit, editable }:
   Omit<PictureProps, 'shownParts' | 'fills'> & { shownInLayers: boolean; controlsBelow: boolean }) {
   const names = data.layers.map((l) => l.name)
   const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(names))
@@ -686,7 +726,7 @@ export function PartLayerView({ data, backdrop, active, suspect, crumb, onHover,
     </div>
   return <div className="mk-layer-view" data-layers={shownInLayers}>
     {shownInLayers && !controlsBelow && tools}
-    <PartPicture data={data} tint={tint} active={active} suspect={suspect} crumb={crumb} edit={edit} editable={editable}
+    <PartPicture data={data} tint={tint} active={active} suspect={suspect} crumb={crumb} previewCells={previewCells} edit={edit} editable={editable}
       backdrop={backdrop} onHover={onHover} onPin={onPin} shownParts={shownInLayers ? shown : null} fills={shownInLayers && fills} />
     {shownInLayers && <div className="mk-layer-controls">
       {controlsBelow && tools}

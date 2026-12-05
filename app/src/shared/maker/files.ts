@@ -243,7 +243,12 @@ export type BoneOp = { op: 'add'; name: string; parent: string; pivot: Point; en
   | { op: 'join'; name: string; into: string | null }
 /** 부위 고치기 (2026-11-18): cells handed to one part; several parts go in one fix. */
 /** A move names its destination. For an erasure, part is the layer covering the selected crumbs. */
-export interface PartMove { part: string; cells: Point[]; eraseHidden?: true }
+export interface PartMove {
+  part: string
+  cells: Point[]
+  eraseHidden?: true
+  clearHidden?: { part: string; cells: Point[] }[]
+}
 export type FixEdits = { joints: Record<string, Point>; bones?: BoneOp[] } | { cells: Point[]; part: string } | { moves: PartMove[] } | { grip: Point } | { poses: Partial<Record<WeaponPose, Point>> } | PropFix | MaterialFix | TilesetFix | MapFix
 
 export interface Decision {
@@ -498,7 +503,18 @@ const isBoneOp = (v: unknown): v is BoneOp => isRecord(v) && (v.op === 'remove'
     ? Object.keys(v).length === 3 && isBoneName(v.name) && (v.into === null || isBoneName(v.into))
     : v.op === 'add' && Object.keys(v).length === 5 && isBoneName(v.name) && isBoneName(v.parent) && isPoint(v.pivot) && isPoint(v.end))
 const isStepId = oneOf(ALL_STEP_IDS)
-const isPartMove = (v: Record<string, unknown>): boolean => arrayOf(isPoint)(v.cells) && v.cells.length > 0 && isStr(v.part) && v.part.trim().length > 0
+const isPartMove = (v: Record<string, unknown>): v is Record<string, unknown> & { cells: Point[]; part: string } =>
+  arrayOf(isPoint)(v.cells) && v.cells.length > 0 && isStr(v.part) && v.part.trim().length > 0
+
+function isRecordedPartMove(v: unknown): boolean {
+  if (!isRecord(v) || !isPartMove(v) || Object.keys(v).some((k) => !['part', 'cells', 'eraseHidden', 'clearHidden'].includes(k))) return false
+  if ('eraseHidden' in v && v.eraseHidden !== true) return false
+  if (!('clearHidden' in v)) return true
+  const cells = new Set(v.cells.map((cell) => cell.join(',')))
+  return Array.isArray(v.clearHidden) && v.clearHidden.length > 0 && v.clearHidden.every((entry: unknown) =>
+    isRecord(entry) && Object.keys(entry).length === 2 && isPartMove(entry) && entry.part !== v.part
+    && entry.cells.every((cell) => cells.has(cell.join(','))))
+}
 const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(isNum)
 /** A turn: four numbers of unit length (a saved one is rounded to 6 decimals, so within 1e-3), never [0, 0, 0, 0]. */
 const isQuat = (v: unknown): v is Quat =>
@@ -578,8 +594,7 @@ const FIX_PARSERS: Record<FixType, (v: Record<string, unknown>) => boolean> = {
     return arrayOf(isBoneOp)(v.bones) && v.bones.length > 0
   },
   cells: (v) => 'moves' in v
-    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every((m: unknown) => isRecord(m)
-      && (Object.keys(m).length === 2 || Object.keys(m).length === 3 && m.eraseHidden === true) && isPartMove(m))
+    ? Object.keys(v).length === 1 && Array.isArray(v.moves) && v.moves.length > 0 && v.moves.every(isRecordedPartMove)
     : Object.keys(v).length === 2 && isPartMove(v),
   grip: (v) => Object.keys(v).length === 1 && isPoint(v.grip),
   poses: (v) => Object.keys(v).length === 1 && isRecord(v.poses) && Object.keys(v.poses).length > 0

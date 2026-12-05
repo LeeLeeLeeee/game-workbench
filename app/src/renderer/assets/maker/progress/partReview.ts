@@ -1,6 +1,7 @@
 // Read-only part review geometry. Positive angles turn counter-clockwise on the picture.
 import { polygonMask } from '../../../../shared/polygonCells'
 import { strokeCells } from '../../../../shared/maker/review'
+import type { PartMoveChange } from '../../../../shared/contracts/maker'
 import type { Point } from '../../../../shared/maker/projection'
 
 export interface ReviewPart { name: string; bone: string; parent: string | null; pivot: Point }
@@ -221,4 +222,29 @@ export function readPartChecks(v: unknown, rig: PartRig): PartChecks {
 export function towardsPart(label: string): string {
   const ending = /[가-힣]$/.test(label) ? (label.charCodeAt(label.length - 1) - 0xac00) % 28 : 0
   return `${label}${ending === 0 || ending === 8 ? '로' : '으로'}`
+}
+
+export function partMoveSummary(changes: readonly PartMoveChange[], label: (name: string) => string): string[] {
+  const moves = new Map<string, Map<string, number>>()
+  const cleared = new Map<string, number>()
+  const overwritten = new Map<string, number>()
+  const add = (counts: Map<string, number>, part: string): void => { counts.set(part, (counts.get(part) ?? 0) + 1) }
+  for (const change of changes) {
+    if (change.from !== null) {
+      const sources = moves.get(change.to) ?? new Map<string, number>()
+      add(sources, change.from)
+      moves.set(change.to, sources)
+    }
+    for (const part of change.cleared) add(cleared, part)
+    if (change.overwritten) add(overwritten, change.to)
+  }
+  return [
+    ...[...moves].map(([part, sources]) => {
+      const total = [...sources.values()].reduce((sum, count) => sum + count, 0)
+      const detail = [...sources].map(([source, count]) => `${label(source)}에서 ${count}칸`).join(', ')
+      return `${towardsPart(label(part))} 옮김 ${total}칸 (${detail})`
+    }),
+    ...[...cleared].map(([part, count]) => `${label(part)}의 가려진 칸 ${count}칸 지움`),
+    ...[...overwritten].map(([part, count]) => `${label(part)}의 숨은 색 ${count}칸 덮음`)
+  ]
 }

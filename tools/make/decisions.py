@@ -229,13 +229,25 @@ def validate_cells_fix(d, spec, edits, rec):
     rig_path = d / "06-parts" / "rig.json"
     rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.exists() else sk
     parts = {s["part"] for s in rig["slots"] if s["part"]}
-    def move(m, allow_erase=False):
-        cells = m.get("cells") if isinstance(m, dict) else None
-        return (isinstance(cells, list) and cells and all(point(p) for p in cells)
-                and (set(m) == {"cells", "part"} or allow_erase and set(m) == {"cells", "part", "eraseHidden"}
-                     and m["eraseHidden"] is True)
-                and isinstance(m.get("part"), str) and m["part"] in parts)
-    # {cells, part} (one part) or {moves: [{part, cells}, ...]} (부위 고치기, several parts in one fix)
+    def move(m, wrapped=False):
+        if not isinstance(m, dict) or not isinstance(m.get("part"), str) or m["part"] not in parts:
+            return False
+        cells = m.get("cells")
+        if not isinstance(cells, list) or not cells or not all(point(p) for p in cells):
+            return False
+        if not wrapped:
+            return set(m) == {"cells", "part"}
+        if set(m) - {"cells", "part", "eraseHidden", "clearHidden"} or m.get("eraseHidden", True) is not True:
+            return False
+        if "clearHidden" not in m:
+            return True
+        cleared = m["clearHidden"]
+        return (isinstance(cleared, list) and bool(cleared)
+                and all(isinstance(entry, dict) and set(entry) == {"part", "cells"}
+                        and isinstance(entry["part"], str) and entry["part"] in parts and entry["part"] != m["part"]
+                        and isinstance(entry["cells"], list) and entry["cells"]
+                        and all(point(p) and p in cells for p in entry["cells"]) for entry in cleared))
+    # A single legacy move or a list of moves from the parts screen.
     moves = edits.get("moves")
     if (move(edits) or set(edits) == {"moves"} and isinstance(moves, list) and moves and all(move(m, True) for m in moves)):
         return edits
@@ -664,6 +676,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                     # A part whose joint was removed on the 관절 stage is gone; its claimed cells cannot be carried.
                     parts = {s["part"] for s in read_json(Path(d) / "skeleton.json")["slots"] if s["part"]}
                     carry = [e for e in carry if isinstance(e, dict) and e.get("part") in parts and e.get("from", e.get("part")) in parts]
+                    for edit in carry:
+                        cleared = [entry for entry in edit.pop("clearHidden", []) if entry["part"] in parts]
+                        if cleared:
+                            edit["clearHidden"] = cleared
                 if fix in ("grip", "poses") and (dec["kind"] != "fix" or sid != dec["step"]):
                     carry = None
                 if fix == "tileset" and dec["kind"] != "fix":

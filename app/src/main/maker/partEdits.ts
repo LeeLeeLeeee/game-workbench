@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { PartReviewSnapshot } from '../../shared/contracts/maker'
+import type { PartMoveChange, PartMoveResult, PartReviewSnapshot } from '../../shared/contracts/maker'
 import { partEditOf, type PartEdit } from '../../shared/maker/stages'
 import { isFixEdits, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
@@ -82,9 +83,36 @@ export async function preparePartReview(dir: string, run: ToolRun, validate: () 
   }
 }
 
+function isMoveChange(value: unknown): value is PartMoveChange {
+  if (!isRecord(value)) return false
+  const { cell, from, to, cleared, overwritten } = value
+  return Array.isArray(cell) && cell.length === 2 && cell.every(Number.isSafeInteger)
+    && (from === null || typeof from === 'string') && typeof to === 'string'
+    && Array.isArray(cleared) && cleared.every((part) => typeof part === 'string')
+    && (overwritten === null || (isRecord(overwritten) && typeof overwritten.before === 'string' && typeof overwritten.after === 'string'))
+}
+
+export async function previewPartMoves(dir: string, moves: readonly PartMove[], run: ToolRun, validate: () => string | null): Promise<PartMoveResult> {
+  const scratch = mkdtempSync(join(tmpdir(), 'wb-part-moves-'))
+  try {
+    const input = join(scratch, 'moves.json')
+    writeFileSync(input, JSON.stringify(moves))
+    const result = await run('split.py', [dir, '--move-cells', input, '--move-mode', 'preview'])
+    if (result.code !== 0) return partMoveRefusal(lastLine(result) || '함께 정리할 칸을 미리 보지 못했습니다.')
+    const preview: unknown = JSON.parse(result.stdout)
+    if (!isRecord(preview) || !Array.isArray(preview.changes) || !preview.changes.every(isMoveChange)) {
+      return partMoveRefusal('함께 정리할 칸을 읽지 못했습니다.')
+    }
+    const problem = validate()
+    return problem === null ? { ok: true, changes: preview.changes } : partMoveRefusal(problem)
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
 /** Check a scratch cut before saving the fix. Only prepare may archive the old 06 files. */
 export async function applyPartMoves(dir: string, char: string, attempt: number, moves: readonly PartMove[], run: ToolRun,
-  saveFix: (moves: PartMove[]) => MakerActionResult): Promise<MakerActionResult> {
+  saveFix: (moves: PartMove[]) => MakerActionResult, includeExtra = false): Promise<MakerActionResult> {
   const fail = partMoveRefusal
   const live = join(dir, partsStep)
   const archive = `_attempt-${attempt}`
@@ -100,7 +128,7 @@ export async function applyPartMoves(dir: string, char: string, attempt: number,
     const input = join(scratch, 'moves.json')
     const staging = join(scratch, 'staged')
     writeFileSync(input, JSON.stringify(moves))
-    const cut = await run('split.py', [dir, '--move-cells', input, '--staging', staging])
+    const cut = await run('split.py', [dir, '--move-cells', input, '--staging', staging, ...(includeExtra ? ['--move-mode', 'together'] : [])])
     const checksFile = join(staging, 'checks.json')
     if ((cut.code !== 0 && cut.code !== 1) || !existsSync(checksFile)) {
       return fail(`부위를 다시 자르지 못했습니다: ${lastLine(cut) || '검사 결과가 없습니다.'}`)

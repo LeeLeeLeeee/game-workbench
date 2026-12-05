@@ -69,7 +69,7 @@ def import_hidden(out, rig, slots, images, take, line):
     return True
 
 
-def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None, moves=None, staging=None, prepare=False):
+def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=None, take=None, moves=None, staging=None, prepare=False, move_mode="selected"):
     d = Path(d)
     try:
         _, spec, sent, progress, _ = status.load(d)
@@ -118,17 +118,21 @@ def run(d, recut=False, joints=False, proposal=False, fill=False, by=None, draw=
             sys.exit(str(error))
         return 0
     canvas = rig["canvas"]
-    base = load_rgba(d / "04-touch" / "base.png")
     if moves is not None:
         try:
             receipt = read(out / "aseprite-sha256.json", {})
             sprite = out / f"{rig['char']}.aseprite"
             if not receipt.get("sha256") or not sprite.is_file() or status.sha256(sprite) != receipt["sha256"]:
                 raise ValueError("Aseprite 파일을 대조할 수 없습니다. 부위 화면에서 이 시도를 확인하세요.")
-            rig, parts = stage_moves(out, staging, rig, parts, edits, read(moves, None), line)
+            planned = stage_moves(out, staging, rig, parts, edits, read(moves, None), line, move_mode)
+            if move_mode == "preview":
+                print(json.dumps({"changes": planned}, ensure_ascii=False))
+                return 0
+            rig, parts = planned
         except (OSError, ValueError) as error:
             sys.exit(str(error))
-        return review_parts(d, staging, spec, sent, rig, parts, base, line, colors, None)
+        return review_parts(d, staging, spec, sent, rig, parts, load_rgba(d / "04-touch" / "base.png"), line, colors, None)
+    base = load_rgba(d / "04-touch" / "base.png")
     if draw is not None or take is not None:
         slots0 = [s for s in rig["slots"] if s["part"]]
         images0 = [on_canvas(parts[s["part"]], canvas) for s in slots0]
@@ -167,12 +171,17 @@ def main(description):
                      help="move visible cells or erase covered crumbs on a copy in --staging")
     how.add_argument("--prepare-part-review", action="store_true",
                      help="verify old Aseprite layers and write only review metadata to --staging")
+    ap.add_argument("--move-mode", choices=("preview", "selected", "together"), default="selected",
+                    help="preview extra moves without writing, or apply selected cells with or without those extra moves")
     ap.add_argument("--staging", type=Path, metavar="DIR", help="new directory for part edit or preparation results")
     ap.add_argument("--look", nargs="?", const="codex", choices=sorted(LOOK_MODELS),
                     help="after the run, another model judges each part alone (codex unless claude); OUT/look.json")
     a = ap.parse_args()
-    stages = a.move_cells is not None or a.prepare_part_review
-    if stages != (a.staging is not None) or stages and a.look is not None:
-        ap.error("--move-cells or --prepare-part-review requires --staging, without --look")
+    editing = a.move_cells is not None or a.prepare_part_review
+    stages = editing and a.move_mode != "preview"
+    if a.move_mode != "selected" and a.move_cells is None:
+        ap.error("--move-mode requires --move-cells")
+    if stages != (a.staging is not None) or editing and a.look is not None:
+        ap.error("part edits require --staging except for preview, and cannot use --look")
     sys.exit(run(a.char_dir, a.recut, a.joints, a.propose, a.fill_hidden, a.look, a.draw_hidden, a.take_drawn,
-                 a.move_cells, a.staging, a.prepare_part_review))
+                 a.move_cells, a.staging, a.prepare_part_review, a.move_mode))
