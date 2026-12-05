@@ -14,6 +14,7 @@ export interface MaterialSettings {
   tileSize: number
   repeat: RepeatDirection
   variants: number
+  variantSource?: 'swatch'
   view?: CameraView
 }
 export interface MaterialFix { edges: MaterialEdge[] }
@@ -33,6 +34,15 @@ export interface MaterialOutput {
   repeat: RepeatDirection
   variants: number
   seams: SeamEdge[][]
+  mixedSeams?: MixedSeam[]
+}
+
+export interface MixedSeam {
+  axis: 'horizontal' | 'vertical'
+  from: number
+  to: number
+  score: number
+  severity: 'pass' | 'warning' | 'fail'
 }
 
 export function isMaterialSettings(value: unknown): value is MaterialSettings {
@@ -40,6 +50,7 @@ export function isMaterialSettings(value: unknown): value is MaterialSettings {
   const v = value as Record<string, unknown>
   return validTileSize(v.tileSize) && REPEAT_DIRECTIONS.some((d) => d.id === v.repeat)
     && typeof v.variants === 'number' && Number.isInteger(v.variants) && v.variants >= 1 && v.variants <= 4
+    && (v.variantSource === undefined || v.variantSource === 'swatch')
     && (v.view === undefined || CAMERA_VIEW_IDS.some((id) => id === v.view))
 }
 
@@ -65,5 +76,17 @@ export function readMaterialOutput(value: unknown, settings: MaterialSettings): 
       && (edge.detail === undefined || typeof edge.detail === 'string')
       && ['difference', 'inside', 'threshold', 'score'].every((key) => typeof edge[key] === 'number' && Number.isFinite(edge[key]) && edge[key] >= 0)
   }))) return null
+  if (v.mixedSeams !== undefined) {
+    const axes = REPEAT_DIRECTIONS.slice(0, 2).filter(({ id }) => settings.repeat === 'both' || settings.repeat === id)
+    const indexes = Array.from({ length: settings.variants }, (_, i) => i + 1)
+    const expected = new Set(axes.flatMap(({ id }) => indexes.flatMap((from) => indexes.filter((to) => from !== to).map((to) => `${id}:${from}:${to}`))))
+    if (!Array.isArray(v.mixedSeams) || v.mixedSeams.length !== expected.size || !v.mixedSeams.every((item: unknown) => {
+      if (typeof item !== 'object' || item === null) return false
+      const { axis, from, to, score, severity } = item as Record<string, unknown>
+      return typeof axis === 'string' && typeof from === 'number' && typeof to === 'number'
+        && typeof score === 'number' && Number.isFinite(score) && score >= 0
+        && (severity === 'pass' || severity === 'warning' || severity === 'fail') && expected.delete(`${axis}:${from}:${to}`)
+    })) return null
+  }
   return v as unknown as MaterialOutput
 }

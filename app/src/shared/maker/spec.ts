@@ -127,7 +127,8 @@ export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: Start
   },
   material: (char, { material }, createdAt) => {
     if (!isMaterialSettings(material)) return fail([{ field: 'material', message: '반복 방향과 변형 수를 정하세요.' }])
-    return ok({ version: 1, kind: 'material', char, createdAt, material, criteria: { ...defaultCriteria(material.tileSize * 2, material.tileSize * 2), outline: 'none' } })
+    const settings = material.variants > 1 ? { ...material, variantSource: 'swatch' as const } : material
+    return ok({ version: 1, kind: 'material', char, createdAt, material: settings, criteria: { ...defaultCriteria(material.tileSize * 2, material.tileSize * 2), outline: 'none' } })
   },
   tileset: (char, { tileset: settings }, createdAt) => {
     if (!isTilesetSettings(settings)) return fail([{ field: 'tileset', message: tilesetSizeProblem(settings) ?? '두 재질과 경계 구성을 정하세요.' }])
