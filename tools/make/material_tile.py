@@ -129,10 +129,13 @@ def pick_swatch_tiles(swatch, anchor, settings, anchor_crop):
                  for axis in left]
         # Keep the order internally so a diagnostic can name the offending sides.
         score, axis, forward = max(joins)
-        diff = variant_difference(tiles[i][1:-1, 1:-1, :3], tiles[j][1:-1, 1:-1, :3]) if score <= 1 else 0
         first_point, second_point = points[i], points[j]
-        distance = (sum((a - b) ** 2 for a, b in zip(first_point, second_point))
-                    if first_point is not None and second_point is not None else 0)
+        distance, far_enough = 0, True
+        if first_point is not None and second_point is not None:
+            dx, dy = abs(first_point[0] - second_point[0]), abs(first_point[1] - second_point[1])
+            distance = dx ** 2 + dy ** 2
+            far_enough = 2 * max(dx, dy) >= size
+        diff = variant_difference(tiles[i][1:-1, 1:-1, :3], tiles[j][1:-1, 1:-1, :3]) if score <= 1 and far_enough else 0
         return score, axis, forward, diff, distance
 
     # Keep exact combinations for ordinary swatches. Bound the wider search without
