@@ -15,7 +15,7 @@ import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, pre
 import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { poseAsepriteUnexportedMessage, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
+import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
@@ -213,7 +213,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     })
   }
   const pixelSaves = new Map<string, string>()
-  const pixelBusy = (gameId: string, char: string): MakerActionResult | null => {
+  const pixelBusy = (gameId: string, char: string): Extract<MakerActionResult, { ok: false }> | null => {
     const message = pixelSaves.get(join(makeDir(getGame(gameId).path), char))
     return message === undefined ? null : { ok: false, problems: [{ field: '02-pixel', message }] }
   }
@@ -266,15 +266,15 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerRecheckMaterialDesign', async (gameId, char, attempt): Promise<MakerActionResult> => {
-    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '01-design', message }] })
+  handle('makerRecheckMaterialDesign', async (gameId, char, attempt): Promise<MaterialDesignRecheckResult> => {
+    const refuse = (message: string): MaterialDesignRecheckResult => ({ ok: false, problems: [{ field: '01-design', message }] })
     if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('재질 후보를 찾을 수 없습니다.')
     const saving = pixelBusy(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
     const design = view?.job.steps.find(step => step.id === '01-design')
-    if (!view?.canRecheckMaterialDesign || view.stale || view.fileProblem || view.job.broken
-        || design?.attempt !== attempt || design.waiting || makerAgentBusy(gameId, char)) {
+    if (!view?.materialDesignFiles?.length || view.stale || view.fileProblem || view.job.broken
+        || design?.state !== 'failed' || design.attempt !== attempt || design.waiting || makerAgentBusy(gameId, char)) {
       return refuse('지금 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.')
     }
     const path = join(makeDir(getGame(gameId).path), char)
@@ -286,7 +286,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--recheck-design', String(attempt)],
           { cwd: repo, env, timeout: 180_000 }, (error, stdout, stderr) =>
             error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())))
-      return { ok: true, notice }
+      const updated = store(gameId).readStatus(char)?.steps['01-design']
+      return { ok: true, notice, promoted: updated?.attempt === attempt && updated.state === 'needs_review' }
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     } finally {

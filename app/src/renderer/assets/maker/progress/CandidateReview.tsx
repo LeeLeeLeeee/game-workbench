@@ -4,6 +4,7 @@ import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
 import { CandidateNote, checkIssues } from '../ReviewNotes'
+import { previewSummary } from '../helpers'
 import type { ImageDoodle, ImageFn } from './MakerImage'
 
 interface CandidateProps {
@@ -69,6 +70,34 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
     </CandidateGrid>
   )
+}
+
+/** Use the attempt's file order and reserve both rows while a material's candidates are rechecked. */
+export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick }: Pick<CandidateProps,
+  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[] }) {
+  const cards = files.map((file, i) => {
+    const number = i + 1
+    const name = candidateName(view, file, number)
+    const proceed = `${name}${[0, 3, 6].includes(number % 10) ? '으로' : '로'} 진행`
+    const preview = view.previews[file] ?? null
+    const summary = previewSummary(preview)
+    const reasons = [...new Set([...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)])]
+    const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
+    const result = passed ? '검사 통과' : reasons.length || preview?.ok === false || preview?.fits === false ? '검사에 떨어짐'
+      : preview ? '미리보기 통과 · 후보 선택 대기' : '검사 결과 없음'
+    const note = [result, ...reasons, summary?.line].filter(Boolean).join(' · ')
+    return { file, content: <div key={file} className="mk-candidate">
+      {image(file, name, 640, false, undefined, false)}
+      <p className="caption mk-lines-2 mk-material-candidate-check" title={note}>{note}</p>
+      <div className="mk-material-candidate-action">
+        {passed && (pickStep.waiting?.kind === 'pick'
+          ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
+          : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick}
+            onClick={() => onPick(file)}>{proceed}</Button>)}
+      </div>
+    </div> }
+  })
+  return <CandidateGrid view={view} candidateView={candidateView} cards={cards}>{null}</CandidateGrid>
 }
 
 function candidateName(view: MakerView, file: string, number: number): string {

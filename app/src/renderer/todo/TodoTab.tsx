@@ -12,6 +12,7 @@ import { FrameCanvas, useSheetBitmap } from '../assets/sprite'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { DeleteDialog } from '../assets/maker/MakerActions'
 import { Progress } from '../assets/maker/Progress'
+import { useMakerView } from '../assets/home/AssetPage'
 import { RegistrationBackups } from '../assets/maker/progress/RegistrationBackups'
 import type { PlayLocation } from '../gym/EffectsLab'
 import { errorText, isEditableTarget } from '../input'
@@ -478,27 +479,14 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   onRegistrationReceipt: (view: MakerView, backups: MakerRegistrationBackup[], notice?: string) => void
   onRegistrationMigrated: (char: string) => void
   onRequested: (key: string) => void; onOpen: () => void; onOpenMaterial: (name: string) => void; onOpenSettings: () => void }) {
-  const [view, setView] = useState<MakerView | null | undefined>(undefined)
-  const [error, setError] = useState<string | null>(null)
+  const { view, error, reload } = useMakerView(gameId, char)
   const autoContinue = useAutoContinue()
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
-  const load = useCallback(async () => {
-    try { setView(await window.wb.makerGet(gameId, char)); setError(null) } catch (e) { setError(errorText(e)) }
-  }, [gameId, char])
-  useEffect(() => {
-    void load()
-    const unsubscribe = window.wb.onChanged((event) => { if (event.gameId === gameId && (event.scope === 'maker' || event.scope === 'assets')) void load() })
-    window.addEventListener('focus', load)
-    return () => {
-      unsubscribe()
-      window.removeEventListener('focus', load)
-    }
-  }, [gameId, load])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
   // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
   if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
-  return <Progress gameId={gameId} view={view} layout="decision" onChanged={() => void load()} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
+  return <Progress gameId={gameId} view={view} layout="decision" onChanged={reload} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
     onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(view, backups, notice)}
     onRegistered={async (name, completion) => { if (completion === 'migration') onRegistrationMigrated(name) }}
     onDecided={onDecided} onRequested={pinItem} onPlacementPaint={pinItem} run={{ autoContinue, queued: item.queued ?? null, onOpenSettings, blocked: item.blockedReason ? itemStatus(item) : null }} />
