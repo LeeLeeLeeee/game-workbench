@@ -14,7 +14,7 @@ import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteS
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
-import { Button, ReadBar, ScreenHeader, Spinner, useHelp, ViewBar } from '../../ui'
+import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, StageToolbar, type StageBox } from '../../ui/StageOverlay'
 import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
@@ -29,6 +29,10 @@ import './room-stage-tools.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 const passMarks = { '.': '걸음', '#': '막힘', '=': '발판' } as const
+const ROOM_HELP: ScreenHelp = {
+  topic: 'room',
+  items: ['게임에서 이 방을 열도록 연결하는 방법은 전체 가이드의 방 연결 안내에서 볼 수 있습니다.']
+}
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const noEdges: [Point, Point][] = []
@@ -1688,8 +1692,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const compatibilityNotice = heightRegistrationProblem
     ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
     : mapCompatibilityWarning(map.version, compatibility)
-  const guide = useHelp()
-  const roomGuide = registered && compatibilityNotice ? guide : null
+  useScreenHelp(ROOM_HELP)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
   const requiredNames = new Set([...requiredMaterials.tilesets, ...(requiredMaterials.wallSets ?? [])])
@@ -1736,7 +1739,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             setFocusFooting(true)
           }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
-          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice}</p>}
+          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice} 방 연결 방법은 위쪽 도움말(?)에서 볼 수 있습니다.</p>}
           {compatibilityError && <div>
             <p className="caption" role="alert">방 호환성을 읽을 수 없습니다. {compatibilityError}</p>
             <Button variant="text" onClick={() => setCompatibilityAttempt(attempt => attempt + 1)}>호환성 다시 확인</Button>
@@ -1744,7 +1747,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
             <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
         </div>}
-        {roomGuide && <Button variant="text" onClick={() => roomGuide.openGuide('room')}>방 연결 안내 보기</Button>}
         {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
         <Button ref={publishButton} disabled={locked || saving || acknowledgingResize || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
           aria-describedby={[heightRegistrationProblem && compatibilityId, passNotice && passHintId,
@@ -1784,11 +1786,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
-          {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>{compatibilityNotice}</p>}
-          {roomGuide && <Button variant="text" onClick={() => {
-            publishDialog.current?.close()
-            roomGuide.openGuide('room')
-          }}>방 연결 안내 보기</Button>}
+          {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>
+            {compatibilityNotice} 방 연결 방법은 이 창을 닫은 뒤 위쪽 도움말(?)에서 볼 수 있습니다.
+          </p>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
             aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
@@ -2010,7 +2010,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {(() => {
             const index = map.terrains.findIndex((entry) => entry.id === terrain)
             const chosen = map.terrains[index]
-            return <TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+            return <><TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
               placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
               onSave={(label) => {
                 remember()
@@ -2021,6 +2021,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   return label ? { ...rest, label } : rest
                 }) })
               }} />
+              {map.view === 'side' && <label className="room-terrain-draw">
+                <input type="checkbox" checked={chosen?.draw === false} disabled={locked || !chosen} onChange={(event) => {
+                  const draw = !event.target.checked
+                  remember()
+                  const current = latest.current
+                  edit({ ...current, terrains: current.terrains.map((item) => item.id === terrain ? { ...item, draw } : item) })
+                }} />
+                그리지 않음(게임 배경이 보임)
+              </label>}
+            </>
           })()}
           {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.tilesets.map(({ name }) => {
@@ -2036,23 +2046,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           })}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-              <span className="room-swatch" style={{ backgroundColor: entry.color }} /><span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
+              <span className="room-swatch" style={{ backgroundColor: entry.color }} /><span className="room-terrain-name">
+                {mapTerrainName(entry, i)}{map.view === 'side' && entry.draw === false && ' · 그리지 않음'}
+              </span>
             </Button>
             <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
               aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
               onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
-            {map.view === 'side' && <label className="room-terrain-draw">
-              <input type="checkbox" aria-label={`${mapTerrainName(entry, i)} 그리지 않음(게임 배경이 보임)`}
-                checked={entry.draw === false} disabled={locked} onChange={(event) => {
-                  const draw = !event.target.checked
-                  remember()
-                  const current = latest.current
-                  edit({ ...current, terrains: current.terrains.map((item) => item.id === entry.id ? { ...item, draw } : item) })
-                }} />
-              그리지 않음(게임 배경이 보임)
-            </label>}
           </div>)}
           {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()

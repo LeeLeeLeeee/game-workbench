@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 're
 import { Icon } from './Icon'
 import './dropdown.css'
 
-interface Option { value: string; label: string; detail?: string }
+interface Option { value: string; label: string; detail?: string; action?: () => void }
 interface Props {
   id: string
   'aria-label': string
@@ -89,7 +89,8 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, on
   function choose(option: Option | undefined): void {
     if (!option) return
     setHighlight(null)
-    if (option.value !== value) onChange(option.value)
+    if (option.action) option.action()
+    else if (option.value !== value) onChange(option.value)
     trigger.current?.focus({ preventScroll: true })
   }
 
