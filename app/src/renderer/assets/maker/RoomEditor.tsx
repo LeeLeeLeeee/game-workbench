@@ -1733,7 +1733,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), wrap: true }
           : { word: gameState, rest: gameDifference, wrap: !!gameDifference }}
       actions={<>{actions}<Button disabled={locked || saving} onClick={() => { setHeightNotice(''); setResizingRoom(true) }}>방 크기 바꾸기</Button>{registered && !actions && <Button disabled={locked || saving} onClick={() => setCreatingRoom(!creatingRoom)}>이 방으로 새 방</Button>}<div className="room-publish">
-        {(passNotice || compatibilityNotice || compatibilityError || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
+        {(passNotice || compatibilityError || materialIssues.length > 0) && <div className="room-publish-notes" tabIndex={0}>
           {passNotice && <p className="caption" id={passHintId}>{passNotice}</p>}
           {needsFooting && <Button variant="text" disabled={locked} onClick={() => {
             chooseTool(footing?.useDefault ? 'terrain' : 'pass')
@@ -1742,7 +1742,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             setFocusFooting(true)
           }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
           {reachability?.warning && <p className="caption">사선 무늬는 갈 수 없는 칸을 표시합니다.</p>}
-          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice} 방 연결 방법은 위쪽 도움말(?)에서 볼 수 있습니다.</p>}
           {compatibilityError && <div>
             <p className="caption" role="alert">방 호환성을 읽을 수 없습니다. {compatibilityError}</p>
             <Button variant="text" onClick={() => setCompatibilityAttempt(attempt => attempt + 1)}>호환성 다시 확인</Button>
@@ -2315,6 +2314,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <p>{materialChanges.length > 0
             ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
+          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice} 방 연결 방법은 위쪽 도움말(?)에서 볼 수 있습니다.</p>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
           {notice && <p role="alert">{notice}</p>}
