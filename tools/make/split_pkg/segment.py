@@ -183,7 +183,7 @@ def claim(owner, edits, slots, step="06-parts"):
     locked = np.zeros((h, w), bool)
     for e in edits:
         if e.get("eraseHidden") is True:
-            continue  # A deletion in the old rows does not assign ownership on a fresh cut.
+            continue  # A hidden-cell deletion is history only. Hidden fills are rebuilt on a fresh cut.
         if e.get("part") not in index or ("box" in e and e.get("from") not in index):
             sys.exit(f"{step}/edits.json: unknown part in {e}")
         cells = np.zeros((h, w), bool)

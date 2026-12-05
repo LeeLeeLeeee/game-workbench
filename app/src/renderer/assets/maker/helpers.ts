@@ -91,15 +91,19 @@ function partWord(stem: string): string | null {
   return words.every((word) => word !== undefined) ? words.join(' ') : null
 }
 
-/** Names only affect display. If any word is unknown, keep the original order and spell out the entire id. */
-export function partLabel(name: string): string {
+function translatedPartLabel(name: string): string | null {
   const tokens = name.split('_')
   const sideIndex = tokens.findIndex((word) => word === 'far' || word === 'near')
   const side = sideIndex < 0 ? '' : tokens.splice(sideIndex, 1)[0] === 'far' ? '먼 ' : '가까운 '
   const stem = tokens.join('_')
   const numbers = /(?:_\d+)+$/.exec(stem)?.[0] ?? ''
   const word = partWord(stem.slice(0, stem.length - numbers.length))
-  return word === null ? name.replaceAll('_', ' ') : `${side}${word}${numbers.replaceAll('_', ' ')}`
+  return word === null ? null : `${side}${word}${numbers.replaceAll('_', ' ')}`
+}
+
+/** Names only affect display. If any word is unknown, keep the original order and spell out the entire id. */
+export function partLabel(name: string): string {
+  return translatedPartLabel(name) ?? name.replaceAll('_', ' ')
 }
 
 /** These are pixel counts around a joint, not the width of a gap or an animation quality score. */
@@ -252,10 +256,15 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
 /** The hover text of a 자동 검사 name; undefined for a check without one. */
 export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK_NOTES, id) ? CHECK_NOTES[id] : undefined
 
+const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex'])
+
 /** The older 04 checks explain their coordinate field in the saved detail. */
 export function checkDetail({ id, detail }: StepCheck): string {
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
+  if (PART_NAME_CHECKS.has(id)) {
+    return detail.replace(/(?<![\w./-])[a-z][a-z0-9_]*(?![\w./-])/gi, (name) => translatedPartLabel(name) ?? name)
+  }
   return detail
 }
 

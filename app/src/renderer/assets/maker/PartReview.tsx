@@ -13,6 +13,8 @@ interface Layer { name: string; src: string; tint: string; mask: Uint8Array; rin
 export interface PartReviewData { rig: PartRig; layers: Layer[]; checks: PartChecks; owner: (string | null)[]; basis: PartMoveBasis | null; moveProblem: string | null; canPrepare: boolean }
 
 const LIT = '#ffd24d'
+const SELECTED_CELL = '#27e3d2'
+const COVERED_CELL = '#ff69bd'
 /** The outline of the part that suspect cells may belong to. */
 const COUNTERPART = '#5fd4ff'
 
@@ -172,7 +174,7 @@ function dragCells(from: Point, to: Point): Point[] {
   return out
 }
 
-function cellOutlines(cells: readonly Point[]): string {
+function cellSquares(cells: readonly Point[]): string {
   return cells.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('')
 }
 
@@ -209,7 +211,6 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
   const [dragging, setDragging] = useState<{ before: ReadonlyMap<string, string>; back: boolean } | null>(null)
   const [trace, setTrace] = useState<Point[]>([])
   const traceRef = useRef<Point[]>([])
-  const [receiving, setReceiving] = useState('')
   const picture = useRef<SVGSVGElement>(null)
   /** The drag's last cell (so a fast drag covers every crossed cell) and whether it gives back; null when no drag. */
   const drag = useRef<{ last: Point; back: boolean } | null>(null)
@@ -225,6 +226,7 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
   const moves = edit?.cells ?? null
   const lasso = edit?.tool === 'lasso'
   const selection = lasso ? edit?.selection ?? null : null
+  const receiving = edit?.receiving ?? ''
   const unavailable = edit?.busy || Boolean(edit?.problem)
   const target = lasso ? null : edit?.target ?? null
   const litName = crumb ? null : edit !== null ? target : suspect?.part ?? active
@@ -467,12 +469,9 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
           width={1} height={1} fill="#fff" fillOpacity={0.06} stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
         {lasso && trace.length > 0 && <polygon points={trace.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(' ')}
           fill="#fff" fillOpacity={0.06} fillRule="evenodd" stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-        {crumbVisible.length > 0 && <path d={cellOutlines(crumbVisible)}
-          fill="#fff" fillOpacity={0.06} stroke="#fff" strokeOpacity={0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-        {crumbCovered.length > 0 && <path d={cellOutlines(crumbCovered)}
-          fill="#fff" fillOpacity={0.06} stroke="#fff" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-        {selected.length > 0 && <path d={cellOutlines(selected)}
-          fill="#fff" fillOpacity={0.06} stroke="#fff" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
+        {crumbVisible.length > 0 && <path d={cellSquares(crumbVisible)} fill={SELECTED_CELL} fillOpacity={0.85} pointerEvents="none" />}
+        {crumbCovered.length > 0 && <path d={cellSquares(crumbCovered)} fill={COVERED_CELL} fillOpacity={0.85} pointerEvents="none" />}
+        {selected.length > 0 && <path d={cellSquares(selected)} fill={SELECTED_CELL} fillOpacity={0.85} pointerEvents="none" />}
       </svg>
       {edit === null && litName && tipAt && <span role="tooltip" className="mk-part-tip" style={{
         top: Math.max(4, Math.min(room.height - 28, view.at[1] + (tipAt[1] + 0.5) * shown - 30)),
@@ -486,7 +485,7 @@ export function PartPicture({ data, tint, active, suspect, crumb, backdrop, onHo
         top: toolbarTop, transform: `translateX(clamp(4px, calc(${anchor}px - 50%), calc(${room.width - 4}px - 100%)))`
       }}>
         <span>{count}칸 고름 · {skipped}칸 건너뜀</span>
-        <select aria-label="보낼 부위" value={receiving} disabled={unavailable} onChange={(e) => setReceiving(e.target.value)}>
+        <select aria-label="보낼 부위" value={receiving} disabled={unavailable} onChange={(e) => edit.onReceive(e.target.value)}>
           <option value="">보낼 부위</option>
           {rig.parts.map((part) => <option key={part.name} value={part.name}>{partLabel(part.name)}</option>)}
         </select>
@@ -559,8 +558,10 @@ export interface PartEdit {
   problem: string | null
   tool: PartTool
   selection: PartSelection | null
+  receiving: string
   onTool: (tool: PartTool) => void
   onSelect: (selection: PartSelection | null) => void
+  onReceive: (part: string) => void
   onMoveSelection: (part: string) => void
   onUndo: () => void
   onClear: () => void
@@ -584,6 +585,27 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
   const covered = pickedCrumb ? coveredCount(pickedCrumb) : 0
   const crumbs = data.checks.crumbs ?? []
   return <div className="mk-part-controls">
+    {crumbs.length > 0 && <section aria-label="부스러기 고르기">
+      <h3 className="h-card">부스러기</h3>
+      <ul className="mk-quality-list">{crumbs.map((crumb) => {
+        const label = partLabel(crumb.hidden)
+        const endsInConsonant = /[가-힣]$/.test(label) && (label.charCodeAt(label.length - 1) - 0xac00) % 28 !== 0
+        return <li key={crumb.hidden}>
+          <Button variant="segment" pressed={pickedCrumb === crumb} disabled={actionBusy}
+            onPointerEnter={() => onHoverCrumb(crumb)} onPointerLeave={() => onHoverCrumb(null)}
+            onFocus={() => onHoverCrumb(crumb)} onBlur={() => onHoverCrumb(null)} onClick={() => onPickCrumb(crumb)}>
+            {label}{endsInConsonant ? '을' : '를'} 숨기면 드러나는 {crumb.cells.length}칸
+          </Button>
+        </li>
+      })}</ul>
+      {moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0) && <Button
+        disabled={onEraseHidden === null || covered === 0 || actionBusy}
+        disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
+        onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>}
+      <p className="caption mk-crumb-note" role="status">{pickedCrumb && (covered > 0
+        ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
+        : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)}</p>
+    </section>}
     <section aria-label="부위 목록">
       <h3 className="h-card">부위 {data.rig.parts.length}개</h3>
       <ol className="mk-part-legend">{data.rig.parts.map((p, i) => {
@@ -615,27 +637,6 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
           </>}
       </div>
       <p className="caption mk-part-move-note" aria-live="polite">{actionNote || moveNote}</p>
-    </section>}
-    {crumbs.length > 0 && <section aria-label="부스러기 고르기">
-      <h3 className="h-card">부스러기</h3>
-      <ul className="mk-quality-list">{crumbs.map((crumb) => {
-        const label = partLabel(crumb.hidden)
-        const endsInConsonant = /[가-힣]$/.test(label) && (label.charCodeAt(label.length - 1) - 0xac00) % 28 !== 0
-        return <li key={crumb.hidden}>
-          <Button variant="segment" pressed={pickedCrumb === crumb} disabled={actionBusy}
-            onPointerEnter={() => onHoverCrumb(crumb)} onPointerLeave={() => onHoverCrumb(null)}
-            onFocus={() => onHoverCrumb(crumb)} onBlur={() => onHoverCrumb(null)} onClick={() => onPickCrumb(crumb)}>
-            {label}{endsInConsonant ? '을' : '를'} 숨기면 드러나는 {crumb.cells.length}칸
-          </Button>
-        </li>
-      })}</ul>
-      {moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0) && <Button
-        disabled={onEraseHidden === null || covered === 0 || actionBusy}
-        disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
-        onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>}
-      <p className="caption mk-crumb-note" role="status">{pickedCrumb && (covered > 0
-        ? `${covered}칸이 다른 층에 가려져 있습니다. 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
-        : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)}</p>
     </section>}
     <section aria-label="부위 배정 확인">
       <h3 className="h-card">다른 부위의 픽셀이 섞였나요?</h3>
