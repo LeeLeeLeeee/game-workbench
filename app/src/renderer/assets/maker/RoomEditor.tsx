@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
@@ -391,9 +391,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const passToggled = useRef(false)
   function showPass(visible: boolean) {
     passToggled.current = true
-    setLayers((current) => ({ ...current, pass: { ...current.pass, visible } }))
+    setLayers((current) => ({ ...current, pass: { visible, opacity: visible ? current.pass.opacity || 100 : current.pass.opacity } }))
   }
   const layerOpacity = (id: keyof typeof layers) => layers[id].visible ? layers[id].opacity / 100 : 0
+  const passOpacity = layerOpacity('pass')
   const groundOpacity = layerOpacity('ground'), outsideOpacity = layerOpacity('outside')
   const lighting = layerOpacity('light'), hatchOpacity = layerOpacity('hatch')
   const [scene, setScene] = useState(initial.scene)
@@ -418,6 +419,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const draggingItem = useRef<{
     pointer: number; item: RoomItem; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
   } | null>(null)
+  const stagePointer = useRef<{ clientX: number; clientY: number; canvas: HTMLCanvasElement } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [keyboardCell, setKeyboardCell] = useState<Point | null>(null)
   const [snap, setSnap] = useState(true)
@@ -817,9 +819,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (picture) changePicture({ ...picture, at })
   }
 
-  function mapPoint(event: PointerEvent<HTMLCanvasElement> | DragEvent<HTMLCanvasElement>): Point {
+  function mapPoint({ clientX, clientY }: { clientX: number; clientY: number }): Point {
     const bounds = boardRef.current!.getBoundingClientRect()
-    return [(event.clientX - bounds.left) / zoom, (event.clientY - bounds.top) / zoom]
+    return [(clientX - bounds.left) / zoom, (clientY - bounds.top) / zoom]
   }
   const cellAt = (at: Point) => mapCellAt(settings, ...at)
   function stageHit(at: Point): { cell: Point; ground: Point } | null {
@@ -1043,14 +1045,29 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       padTop, wallSkipped, directionCell, heightNotice }
     paint([cell])
   }
-  function move(event: PointerEvent<HTMLCanvasElement>) {
-    const at = mapPoint(event)
-    const point = stageHit(at)?.cell ?? null
+  function rememberStagePointer({ clientX, clientY, currentTarget }: PointerEvent<HTMLCanvasElement>) {
+    stagePointer.current = { clientX, clientY, canvas: currentTarget }
+  }
+
+  function updatePointerHover(at: Point | null) {
+    const point = at ? stageHit(at)?.cell ?? null : null
     setHover((current) => current?.[0] === point?.[0] && current?.[1] === point?.[1] ? current : point)
-    if (tool === 'place' && !asset && !draggingItem.current && !inspectingDoodle && !showOriginal) {
-      const hit = placementAt(at)
-      setHoverItem((current) => sameItem(current, hit) ? current : hit)
-    }
+    const hit = at && canInspectPlacement && !draggingItem.current ? placementAt(at) : null
+    setHoverItem((current) => sameItem(current, hit) ? current : hit)
+    return point
+  }
+
+  function refreshPlacementHover() {
+    const pointer = stagePointer.current
+    if (!pointer || !canInspectPlacement || draggingItem.current) return
+    const onCanvas = document.elementFromPoint(pointer.clientX, pointer.clientY) === pointer.canvas
+    updatePointerHover(onCanvas ? mapPoint(pointer) : null)
+  }
+
+  function move(event: PointerEvent<HTMLCanvasElement>) {
+    rememberStagePointer(event)
+    const at = mapPoint(event)
+    const point = updatePointerHover(at)
     if (tool === 'place' && (asset || draggingItem.current)) {
       setTarget(point || (draggingItem.current && stageMap.version === 3) ? at : null)
     }
@@ -1087,23 +1104,27 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function end(event: PointerEvent<HTMLCanvasElement>) {
     const active = stroke.current
     const drag = draggingItem.current
-    if (event.pointerId !== active?.pointer && event.pointerId !== drag?.pointer) return
+    const ownsStroke = active?.pointer === event.pointerId
+    const ownsDrag = drag?.pointer === event.pointerId
     if (event.type !== 'pointerup' || locked) {
-      cancelPointerEdit()
+      if (ownsStroke || ownsDrag) cancelPointerEdit()
       return
     }
-    if (active) {
+    if (ownsStroke) {
       stroke.current = null
       if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
       return
     }
-    if (!drag) return
-    draggingItem.current = null
-    setTarget(null)
-    setHoverItem(null)
-    const at = mapPoint(event)
-    if (Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom < 3) return
-    if (stageMap.version === 3 || stageHit(at)) updatePlacement(dragged(latest.current, at, drag))
+    if (!ownsDrag && (drag || event.button !== 0)) return
+    rememberStagePointer(event)
+    if (ownsDrag) {
+      draggingItem.current = null
+      setTarget(null)
+      const at = mapPoint(event)
+      const movedEnough = Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom >= 3
+      if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
+    }
+    refreshPlacementHover()
   }
   function cancelPointerEdit() {
     const active = stroke.current
@@ -1519,6 +1540,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [cameraPreview, picturePadLeft, picturePadTop])
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
+  const syncPlacementHover = useEffectEvent(refreshPlacementHover)
+  useLayoutEffect(() => { syncPlacementHover() }, [stageView, map])
   const hoverSprite = canInspectPlacement && !drag && hoverItem && !sameItem(hoverItem, item)
     ? sprites.find((sprite) => sprite.kind === hoverItem.kind && sprite.index === hoverItem.index) : undefined
   const pickedSprite = canInspectPlacement && !moving && selectedSprite && layerOpacity(selectedSprite.kind) > 0 ? selectedSprite : null
@@ -1692,6 +1715,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : tool === 'exit' ? ['exit', '출구'] as const
           : tool === 'wall' ? ['wall', '벽'] as const : ['pass', '통행 기호와 닫힌 경계'] as const
   const hiddenTool = !isRoomLayerLocked(activeLayer[0], showOriginal) && layerOpacity(activeLayer[0]) === 0 ? activeLayer[1] : ''
+  const wallSkipNotice = wallSkipped.map((name) => {
+    const last = name.charCodeAt(name.length - 1)
+    const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? '이' : '가'
+    return `${name}${particle} 있는 칸은 건너뛰었습니다.`
+  }).join(' · ')
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} meta={`맵 · ${roomDimensionLabel(map).replace(' / ', ' · ')}`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
@@ -1850,7 +1878,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setFlatView(event.target.checked)
       }} />평면으로 보기</label>}
       <label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} />칸 맞춤</label>
-      <label><input type="checkbox" checked={layers.pass.visible} onChange={(event) => showPass(event.target.checked)} />통행 겹쳐 보기</label>
+      <label><input type="checkbox" checked={passOpacity > 0} onChange={(event) => showPass(event.target.checked)} />통행 겹쳐 보기</label>
       {map.view === 'quarter' && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
         const { brightness: _, ...rest } = map
         const value = Number(event.target.value)
@@ -2096,19 +2124,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
                 </span>}
                 {inspectingDoodle ? <RoomDoodleImportOverlay cells={doodleCells} excluded={excludedDoodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />
-                  : map.view !== 'quarter' && ((layerOpacity('pass') > 0 && !!map.doodleApplied?.pass.length) || doodleExit || doodlePass) &&
-                    <RoomDoodleImportOverlay cells={layerOpacity('pass') > 0
+                  : map.view !== 'quarter' && ((passOpacity > 0 && !!map.doodleApplied?.pass.length) || doodleExit || doodlePass) &&
+                    <RoomDoodleImportOverlay cells={passOpacity > 0
                       ? (map.doodleApplied?.pass ?? []).map((cell) => ({ ...cell, status: 'applied' })) : []}
                       selected={doodleExit ?? doodlePass} tileSize={map.tileSize * zoom} />}
                 {pickedCell && <CellOutline cell={pickedCell.cell} map={stageMap} zoom={zoom} className="room-cell room-picked-cell" />}
                 <RoomOverlay map={stageMap} zoom={zoom} above={above} hitPadding={canInspectPlacement ? hitPadding : undefined}
-                  passOpacity={layerOpacity('pass')} heightLabels={tool === 'height' ? map : null}
+                  passOpacity={passOpacity} heightLabels={tool === 'height' ? map : null}
                   heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
                   aria-describedby={stageHintId} onKeyDown={stageKeys}
                   onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                   onBlur={() => setKeyboardCell(null)}
-                  onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
-                  onPointerLeave={() => { setHover(null); setHoverItem(null); setTarget(null) }}
+                  onPointerEnter={rememberStagePointer} onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
+                  onPointerLeave={() => { stagePointer.current = null; updatePointerHover(null); setTarget(null) }}
                   onDragOver={(event) => {
                     if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
                     event.preventDefault()
@@ -2282,13 +2310,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
       {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
-      {wallSkipped.map((name) => {
-        const last = name.charCodeAt(name.length - 1)
-        const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? '이' : '가'
-        return <span key={name} role="status">{name}{particle} 있는 칸은 건너뛰었습니다.</span>
-      })}
       {ground.missingTilesets.length > 0 && <span>연결 타일셋 없음 {ground.missingTilesets.length}쌍</span>}
       {ground.junctions > 0 && <span>세 지형 이상이 만나는 곳 {ground.junctions}칸</span>}
+      {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
     </ReadBar>
   </div>
 }
@@ -2375,6 +2399,7 @@ function RoomOverlay({ map, zoom, above, hitPadding, passOpacity, heightLabels, 
   onKeyDown: (event: ReactKeyboardEvent<HTMLCanvasElement>) => void
   onFocus: (event: FocusEvent<HTMLCanvasElement>) => void
   onBlur: () => void
+  onPointerEnter: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerDown: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerMove: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => void

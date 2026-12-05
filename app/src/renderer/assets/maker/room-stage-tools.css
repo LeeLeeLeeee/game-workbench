@@ -73,3 +73,12 @@
   block-size: 2lh;
   overflow: auto;
 }
+
+.room-screen .read-bar > .room-wall-skipped {
+  flex: 0 0 100%;
+  min-width: 0;
+  block-size: 1lh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
