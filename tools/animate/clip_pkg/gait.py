@@ -106,7 +106,16 @@ def gait(folder, spec, groups, travel, lift, out, centre=None):
         drop_limits.extend(((l1 + l2) / 4, end[1] - hip[1] - 1))
 
     chain_bones = {c: rig["ik"][c]["bones"] + held[c] for c in chains}
-    bottom = body_bottom(rig_file.parent, rig, {b for bones in chain_bones.values() for b in bones})
+    children = {}
+    for bone in rig["bones"]:
+        children.setdefault(bone["parent"], []).append(bone["name"])
+    leg_bones = set()
+    pending = [rig["ik"][c]["bones"][0] for c in chains]
+    while pending:
+        bone = pending.pop()
+        leg_bones.add(bone)
+        pending.extend(children.get(bone, ()))
+    bottom = body_bottom(rig_file.parent, rig, leg_bones)
     if bottom is not None:
         drop_limits.append(rig["ground_y"] - bottom)
     max_drop = max(0, math.floor(min(drop_limits)))
