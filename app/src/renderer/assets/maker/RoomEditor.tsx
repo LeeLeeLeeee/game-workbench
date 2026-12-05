@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
@@ -15,7 +15,8 @@ import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useHelp, ViewBar } from '../../ui'
-import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, type RoomAsset } from './RoomPlacementPanel'
+import { StageMark, StageTag, StageToolbar, type StageBox } from '../../ui/StageOverlay'
+import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
@@ -24,15 +25,42 @@ import { RegistrationFileChoiceForm, RegistrationFinder } from './progress/Regis
 import { RegistrationBackups } from './progress/RegistrationBackups'
 import { PlayAddonUpdate, usePlayAddon } from '../../gym/PlayAddonUpdate'
 import './room.css'
+import './room-stage-tools.css'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 const passMarks = { '.': '걸음', '#': '막힘', '=': '발판' } as const
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const noEdges: [Point, Point][] = []
+type CellScope = 'cell' | 'terrain'
 type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height' | 'picture'
 const roomOrigin: Point = [0, 0]
 const cellLabel = (cell: Point) => `(${cell.join(', ')})`
+const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
+
+function placementName(room: RoomSnapshot, map: RoomPlacement, item: RoomItem) {
+  const name = item.kind === 'prop' ? map.props[item.index]?.name : map.actors[item.index]?.asset
+  return name ? roomAssetName(room, { kind: item.kind, name }) : ''
+}
+
+function withCellPass(current: RoomPlacement, cells: Point[], pass: MapPass | 'default'): RoomPlacement {
+  const editedCells = new Set(cells.map((cell) => cell.join()))
+  const applied = current.doodleApplied
+  const oldSources = applied?.pass.filter((cell) => !editedCells.has(mapCellKey(cell)))
+  const edits = new Map(current.passEdits.map((entry) => [mapCellKey(entry), entry]))
+  let changed = false
+  for (const [x, y] of cells) {
+    const key = `${x},${y}`
+    if (pass === 'default') changed = edits.delete(key) || changed
+    else if (edits.get(key)?.pass !== pass) {
+      edits.set(key, { x, y, pass })
+      changed = true
+    }
+  }
+  if (!changed && oldSources?.length === applied?.pass.length) return current
+  return { ...current, passEdits: [...edits.values()],
+    ...(applied && oldSources && { doodleApplied: { ...applied, pass: oldSources } }) }
+}
 
 function heightCellRise(map: RoomPlacement, cell: Point): number {
   if (map.version !== 3) return 0
@@ -307,7 +335,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [cameraPreview, setCameraPreview] = useState(false)
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
   const [pictureMove, setPictureMove] = useState<{ id: string; at: Point } | null>(null)
-  const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point } | null>(null)
+  const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point; previous: string | null } | null>(null)
   const selectedPicture = map.pictures?.find(({ id }) => id === activePicture)
   const stagePictures = useMemo(() => roomPictureOrder(map.pictures ?? [])
     .map((picture) => pictureMove?.id === picture.id ? { ...picture, at: pictureMove.at } : picture), [map.pictures, pictureMove])
@@ -347,6 +375,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const directionChoices = stair && map.version === 3 ? stairChoices(map, stair.cell) : []
   const [wallSkipped, setWallSkipped] = useState<string[]>([])
   const [item, setItem] = useState<RoomItem | null>(null)
+  const [hoverItem, setHoverItem] = useState<RoomItem | null>(null)
+  const [selectedCell, setSelectedCell] = useState<Point | null>(null)
+  const [cellScope, setCellScope] = useState<CellScope>('cell')
   const [asset, setAsset] = useState<RoomAsset | null>(null)
   const [placeScale, setPlaceScale] = useState(1)
   const [target, setTarget] = useState<Point | null>(null)
@@ -358,7 +389,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [showWallFallbacks, setShowWallFallbacks] = useState(false)
   const [layers, setLayers] = useState(() => defaultRoomLayers(!!initial.placement.passCheck && !initial.registered))
   const passToggled = useRef(false)
+  function showPass(visible: boolean) {
+    passToggled.current = true
+    setLayers((current) => ({ ...current, pass: { visible, opacity: visible ? current.pass.opacity || 100 : current.pass.opacity } }))
+  }
   const layerOpacity = (id: keyof typeof layers) => layers[id].visible ? layers[id].opacity / 100 : 0
+  const passOpacity = layerOpacity('pass')
   const groundOpacity = layerOpacity('ground'), outsideOpacity = layerOpacity('outside')
   const lighting = layerOpacity('light'), hatchOpacity = layerOpacity('hatch')
   const [scene, setScene] = useState(initial.scene)
@@ -380,7 +416,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }, [addon[0], map.view, outsideFloor])
   const sceneChanged = useMemo(() => madeLayout === null || madeLayout !== sceneLayout(map), [madeLayout, map])
-  const draggingItem = useRef<{ pointer: number; item: RoomItem; start: Point; offset: Point } | null>(null)
+  const draggingItem = useRef<{
+    pointer: number; item: RoomItem; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
+  } | null>(null)
+  const stagePointer = useRef<{ clientX: number; clientY: number; canvas: HTMLCanvasElement } | null>(null)
   const [hover, setHover] = useState<Point | null>(null)
   const [keyboardCell, setKeyboardCell] = useState<Point | null>(null)
   const [snap, setSnap] = useState(true)
@@ -416,7 +455,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [session] = useState(() => crypto.randomUUID())
   const history = useRef<{ undo: HistoryEntry[]; redo: HistoryEntry[] }>({ undo: [], redo: [] })
   const confirmedPass = useRef(initial.placement.passCheck ? null : initial.placement.pass)
-  const stroke = useRef<{ pointer: number; point: Point | null; screen: Point; remembered: boolean } | null>(null)
+  const stroke = useRef<{
+    pointer: number; point: Point | null; screen: Point; placement: RoomPlacement; padTop: number
+    wallSkipped: string[]; directionCell: Point | null; heightNotice: string
+  } | null>(null)
   const latest = useRef(initial.placement)
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
@@ -491,19 +533,23 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
+  function checkedEdit(current: RoomPlacement, placement: RoomPlacement) {
+    if (save.current.blocked || duplicateExitCells(placement.exits).length) return null
+    const next = keepRoomOrder(current, writeMapOutput(placement, footprints))
+    if (next.doodleApplied) next.doodleApplied = cleanRoomDoodleApplied(next, next.doodleApplied)
+    const problem = roomHeightProblem(next, footprints, initial.wallSets, !isLoweringHeight(current, next))
+    if (!problem) return next
+    setHeightNotice(problem)
+    return null
+  }
+
   function edit(placement: RoomPlacement, confirm = false, onAccept?: () => void, propsKept = 0,
     restorePass?: RoomPlacement['passEdits']): boolean {
     const queue = save.current
-    if (queue.blocked || duplicateExitCells(placement.exits).length) return false
     const current = latest.current
-    const next = keepRoomOrder(current, writeMapOutput(placement, footprints))
-    if (next.doodleApplied) next.doodleApplied = cleanRoomDoodleApplied(next, next.doodleApplied)
+    const next = checkedEdit(current, placement)
+    if (!next) return false
     const boundary = confirm || JSON.stringify(current.doodleApplied) !== JSON.stringify(next.doodleApplied)
-    const problem = roomHeightProblem(next, footprints, initial.wallSets, !isLoweringHeight(current, next))
-    if (problem) {
-      setHeightNotice(problem)
-      return false
-    }
     try {
       const staged = window.wb.makerRoomDraft(gameId, name, session, next, queue.base)
       if (!staged.ok) throw new Error(staged.message)
@@ -576,6 +622,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       history.current[direction].pop()
       history.current[direction === 'undo' ? 'redo' : 'undo'].push({ placement: current, keptPropCount })
       setItem(null)
+      setSelectedCell(null)
+      setHoverItem(null)
       setExitIndex(null)
       setExitMode('select')
       setDirectionCell(null)
@@ -589,6 +637,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (!latest.current.passCheck) confirmedPass.current = latest.current.pass
       remember()
       setItem(null)
+      setSelectedCell(null)
+      setHoverItem(null)
       setExitIndex(null)
       setExitMode('select')
       setDirectionCell(null)
@@ -654,7 +704,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function paint(cells: Point[]) {
-    const current = latest.current
+    const active = stroke.current
+    const current = active?.placement ?? latest.current
     let next: RoomPlacement
     if (tool === 'height') {
       const height = paintHeight(current, cells)
@@ -672,28 +723,25 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (next === current) return
       next = resolveRoomWalls(next, initial.wallSets, current)
     } else {
-      const editedCells = new Set(cells.map((cell) => cell.join()))
-      const applied = current.doodleApplied
-      const oldSources = applied?.pass.filter((cell) => !editedCells.has(mapCellKey(cell)))
-      const edits = new Map(current.passEdits.map((entry) => [`${entry.x},${entry.y}`, entry]))
-      let changed = false
-      for (const [x, y] of cells) {
-        const key = `${x},${y}`
-        if (pass === 'default') changed = edits.delete(key) || changed
-        else if (edits.get(key)?.pass !== pass) {
-          edits.set(key, { x, y, pass })
-          changed = true
-        }
-      }
-      if (!changed && oldSources?.length === applied?.pass.length) return
-      next = { ...current, passEdits: [...edits.values()],
-        ...(applied && oldSources && { doodleApplied: { ...applied, pass: oldSources } }) }
+      next = withCellPass(current, cells, pass)
+      if (next === current) return
     }
-    edit(next, false, () => {
-      if (stroke.current?.remembered) return
-      remember()
-      if (stroke.current) stroke.current.remembered = true
-    })
+    if (!active) {
+      edit(next, false, remember)
+      return
+    }
+    const preview = checkedEdit(current, next)
+    if (!preview) return
+    active.placement = preview
+    setMap(preview)
+    setHeightNotice('')
+  }
+
+  function changeTerrainPass(id: string, value: MapPass) {
+    const current = latest.current
+    if (current.terrains.find((entry) => entry.id === id)?.pass === value) return
+    edit({ ...current, terrains: current.terrains.map((entry) => entry.id === id ? { ...entry, pass: value } : entry) },
+      false, remember)
   }
 
   function updatePlacement(next: RoomPlacement): boolean {
@@ -741,8 +789,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function picturePointerDown(event: PointerEvent<HTMLDivElement>, picture: MapPicture) {
     if (event.button !== 0 || locked || pictureDrag.current) return
+    event.currentTarget.focus({ preventScroll: true })
     setActivePicture(picture.id)
-    pictureDrag.current = { id: picture.id, pointer: event.pointerId, client: [event.clientX, event.clientY], at: picture.at }
+    pictureDrag.current = {
+      id: picture.id, pointer: event.pointerId, client: [event.clientX, event.clientY], at: picture.at, previous: activePicture
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
@@ -757,16 +808,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setPictureMove({ id: drag.id, at })
       return
     }
+    if (event.type !== 'pointerup' || locked) {
+      cancelPointerEdit()
+      return
+    }
     pictureDrag.current = null
     setPictureMove(null)
-    if (event.type !== 'pointerup' || locked || (at[0] === drag.at[0] && at[1] === drag.at[1])) return
+    if (at[0] === drag.at[0] && at[1] === drag.at[1]) return
     const picture = latest.current.pictures?.find(({ id }) => id === drag.id)
     if (picture) changePicture({ ...picture, at })
   }
 
-  function mapPoint(event: PointerEvent<HTMLCanvasElement> | DragEvent<HTMLCanvasElement>): Point {
-    const bounds = event.currentTarget.getBoundingClientRect()
-    return [(event.clientX - bounds.left) / zoom, (event.clientY - bounds.top) / zoom - above]
+  function mapPoint({ clientX, clientY }: { clientX: number; clientY: number }): Point {
+    const bounds = boardRef.current!.getBoundingClientRect()
+    return [(clientX - bounds.left) / zoom, (clientY - bounds.top) / zoom]
   }
   const cellAt = (at: Point) => mapCellAt(settings, ...at)
   function stageHit(at: Point): { cell: Point; ground: Point } | null {
@@ -782,6 +837,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const { selected, next } = added(latest.current, asset, at, cell)
     if (!updatePlacement(next)) return
     setItem(selected)
+    setSelectedCell(null)
     if (asset.kind === 'actor') setAsset(null)
     setTarget(null)
   }
@@ -938,6 +994,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
+  function selectAt(hit: RoomItem | null, cell: Point | null) {
+    setItem(hit)
+    if (hit || item) setSelectedCell(null)
+    else {
+      setSelectedCell(cell)
+      setCellScope('cell')
+    }
+  }
+
   function down(event: PointerEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || locked || stroke.current || draggingItem.current) return
     event.currentTarget.focus({ preventScroll: true })
@@ -962,24 +1027,47 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return
       }
       const hit = placementAt(at)
+      selectAt(hit, cell ?? null)
       if (hit) {
-        setItem(hit)
         const sprite = sprites.find((entry) => entry.kind === hit.kind && entry.index === hit.index)!
-        draggingItem.current = { pointer: event.pointerId, item: hit, start: at, offset: [sprite.screenAt[0] - at[0], sprite.screenAt[1] - at[1]] }
+        draggingItem.current = {
+          pointer: event.pointerId, item: hit, start: at,
+          offset: [sprite.screenAt[0] - at[0], sprite.screenAt[1] - at[1]], previousItem: item, previousCell: selectedCell
+        }
         event.currentTarget.setPointerCapture(event.pointerId)
-      } else setItem(null)
+      }
       return
     }
     if (!cell) return
     event.currentTarget.setPointerCapture(event.pointerId)
     if (tool === 'wall') setWallSkipped([])
-    stroke.current = { pointer: event.pointerId, point: cell, screen: at, remembered: false }
+    stroke.current = { pointer: event.pointerId, point: cell, screen: at, placement: latest.current,
+      padTop, wallSkipped, directionCell, heightNotice }
     paint([cell])
   }
-  function move(event: PointerEvent<HTMLCanvasElement>) {
-    const at = mapPoint(event)
-    const point = stageHit(at)?.cell ?? null
+  function rememberStagePointer({ clientX, clientY, currentTarget }: PointerEvent<HTMLCanvasElement>) {
+    stagePointer.current = { clientX, clientY, canvas: currentTarget }
+  }
+
+  function updatePointerHover(at: Point | null) {
+    const point = at ? stageHit(at)?.cell ?? null : null
     setHover((current) => current?.[0] === point?.[0] && current?.[1] === point?.[1] ? current : point)
+    const hit = at && canInspectPlacement && !draggingItem.current ? placementAt(at) : null
+    setHoverItem((current) => sameItem(current, hit) ? current : hit)
+    return point
+  }
+
+  function refreshPlacementHover() {
+    const pointer = stagePointer.current
+    if (!pointer || !canInspectPlacement || draggingItem.current) return
+    const onCanvas = document.elementFromPoint(pointer.clientX, pointer.clientY) === pointer.canvas
+    updatePointerHover(onCanvas ? mapPoint(pointer) : null)
+  }
+
+  function move(event: PointerEvent<HTMLCanvasElement>) {
+    rememberStagePointer(event)
+    const at = mapPoint(event)
+    const point = updatePointerHover(at)
     if (tool === 'place' && (asset || draggingItem.current)) {
       setTarget(point || (draggingItem.current && stageMap.version === 3) ? at : null)
     }
@@ -1014,25 +1102,58 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function end(event: PointerEvent<HTMLCanvasElement>) {
-    if (stroke.current?.pointer === event.pointerId) stroke.current = null
+    const active = stroke.current
     const drag = draggingItem.current
-    if (!drag || drag.pointer !== event.pointerId) return
-    draggingItem.current = null
-    setTarget(null)
-    if (event.type !== 'pointerup' || locked) return
-    const at = mapPoint(event)
-    if (Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom < 3) return
-    if (stageMap.version === 3 || stageHit(at)) updatePlacement(dragged(latest.current, at, drag))
+    const ownsStroke = active?.pointer === event.pointerId
+    const ownsDrag = drag?.pointer === event.pointerId
+    if (event.type !== 'pointerup' || locked) {
+      if (ownsStroke || ownsDrag) cancelPointerEdit()
+      return
+    }
+    if (ownsStroke) {
+      stroke.current = null
+      if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
+      return
+    }
+    if (!ownsDrag && (drag || event.button !== 0)) return
+    rememberStagePointer(event)
+    if (ownsDrag) {
+      draggingItem.current = null
+      setTarget(null)
+      const at = mapPoint(event)
+      const movedEnough = Math.hypot(at[0] - drag.start[0], at[1] - drag.start[1]) * zoom >= 3
+      if (movedEnough && (stageMap.version === 3 || stageHit(at)) && updatePlacement(dragged(latest.current, at, drag))) return
+    }
+    refreshPlacementHover()
   }
   function cancelPointerEdit() {
-    pictureDrag.current = null
-    setPictureMove(null)
+    const active = stroke.current
+    const picture = pictureDrag.current
+    const drag = draggingItem.current
     stroke.current = null
+    pictureDrag.current = null
     draggingItem.current = null
     setTarget(null)
+    if (active) {
+      setMap(latest.current)
+      setWallSkipped(active.wallSkipped)
+      setDirectionCell(active.directionCell)
+      setHeightNotice(active.heightNotice)
+    }
+    if (picture) {
+      setActivePicture(picture.previous)
+      setPictureMove(null)
+    }
+    if (drag) {
+      setItem(drag.previousItem)
+      setSelectedCell(drag.previousCell)
+    }
+    return !!(active || picture || drag)
   }
   function chooseTool(next: RoomTool) {
     cancelPointerEdit()
+    setSelectedCell(null)
+    setHoverItem(null)
     setShowDoodle(false)
     setDoodleCell(null)
     setDoodleExit(null)
@@ -1052,22 +1173,31 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     chooseTool('place')
     setItem(next)
   }
+  function changeFront(front: boolean) {
+    if (locked || item?.kind !== 'prop' || map.view !== 'side') return
+    updatePlacement({ ...map, props: map.props.map((prop, index) => index === item.index ? { ...prop, front } : prop) })
+  }
   function duplicate() {
     if (!item || (item.kind === 'prop' && map.props.length >= 1024)) return
     const order = roomNextOrder(map)
     if (item.kind === 'actor') {
-      updatePlacement({ ...map, actors: [...map.actors, { ...map.actors[item.index], order }] })
-      setItem({ ...item, index: map.actors.length })
+      if (updatePlacement({ ...map, actors: [...map.actors, { ...map.actors[item.index], order }] })) {
+        setItem({ ...item, index: map.actors.length })
+      }
     } else {
-      updatePlacement({ ...map, props: [...map.props, { ...map.props[item.index], order }] })
-      setItem({ ...item, index: map.props.length })
+      if (updatePlacement({ ...map, props: [...map.props, { ...map.props[item.index], order }] })) {
+        setItem({ ...item, index: map.props.length })
+      }
     }
   }
   function remove() {
     if (!item) return
-    updatePlacement(item.kind === 'actor' ? { ...map, actors: map.actors.filter((_, i) => i !== item.index) }
-      : { ...map, props: map.props.map((prop, i) => prop.order === undefined ? { ...prop, order: i } : prop).filter((_, i) => i !== item.index) })
-    setItem(null)
+    const next = item.kind === 'actor' ? { ...map, actors: map.actors.filter((_, i) => i !== item.index) }
+      : { ...map, props: map.props.map((prop, i) => prop.order === undefined ? { ...prop, order: i } : prop).filter((_, i) => i !== item.index) }
+    if (updatePlacement(next)) {
+      setItem(null)
+      setHoverItem(null)
+    }
   }
   function removeExit() {
     if (exitIndex === null) return
@@ -1090,7 +1220,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       cancelPointerEdit()
       undoOrRedo(event.shiftKey ? 'redo' : 'undo')
     } else if (event.key === 'Escape') {
-      cancelPointerEdit()
+      if (cancelPointerEdit()) {
+        event.preventDefault()
+        return
+      }
       setDoodleExit(null)
       setDoodlePass(null)
       if (tool === 'exit') {
@@ -1102,6 +1235,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (tool === 'place') {
         setAsset(null)
         setItem(null)
+        setSelectedCell(null)
       }
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       if (tool === 'place' && item) remove()
@@ -1140,7 +1274,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const [left, top] = mapCellPosition(settings, x, y)
           const at: Point = [left + settings.tileSize / 2, top + mapTileHeight(settings) / 2]
           if (asset) placeInCell(at, [x, y])
-          else setItem(placementAt([at[0], at[1] - heightCellRise(stageMap, [x, y])]))
+          else selectAt(placementAt([at[0], at[1] - heightCellRise(stageMap, [x, y])]), [x, y])
         } else paint([[x, y]])
         return
       }
@@ -1297,8 +1431,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     switch (tool) {
       case 'place':
         if (asset) return '무대에서 놓을 칸을 누르세요.'
-        if (item) return '끌어서 옮기거나 오른쪽 좌표를 바꾸세요. 빈 칸 또는 Esc로 선택을 풉니다.'
-        return '왼쪽에서 놓을 캐릭터나 프롭을 고르세요.'
+        return '놓은 것이나 빈 칸을 고르세요. 놓은 것은 끌어 옮기고 Esc로 고름을 풉니다.'
       case 'wall':
         return wallBrush === 'erase' ? '벽을 지울 칸을 누르거나 이어서 끄세요.' : '벽을 칠할 칸을 누르거나 여러 칸을 이어서 끄세요.'
       case 'exit':
@@ -1323,6 +1456,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [asset, target, map, stageMap, heightTiles, settings, footprints, snap, placeScale])
   const transient = useMemo(() => ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map),
     [ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
+  const draggedItem = moving ? drag?.item : undefined
+  const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
+  const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
+  const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? pictureMove?.at
   const visual = useMemo(() => transient === map ? stageMap : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient,
     [transient, map, stageMap, flatView])
   const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites),
@@ -1359,7 +1496,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const highlight = ghost?.selected ?? (moving ? drag?.item : item)
   const referenceHeight = tool === 'place' ? initial.characterReferenceHeight : undefined
   // The pad around the board shows the outside floor too, as Godot does around the room (40px CSS padding, more above).
-  const padTop = Math.ceil(Math.max(40 / zoom, above, tallestWall, referenceHeight ?? 0, -Math.min(0, ...frame.sprites.map((sprite) => sprite.y))))
+  const padTop = stroke.current?.padTop ??
+    Math.ceil(Math.max(40 / zoom, above, tallestWall, referenceHeight ?? 0, -Math.min(0, ...sprites.map((sprite) => sprite.y))))
   const padSide = Math.ceil(40 / zoom)
   const margin = useMemo(() => map.view === 'quarter'
     ? roomOutsideFloor(roomImage(1, 1), outsideMap, background, -padSide, -padTop, background.width + 2 * padSide,
@@ -1376,6 +1514,78 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const cameraMargin = useMemo(() => cameraFloor && litCamera && mixRoomLight(cameraFloor, litCamera, lighting), [cameraFloor, litCamera, lighting])
   const picturePadLeft = Math.max(40, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[0], initial.viewport[0]) * zoom))
   const picturePadTop = Math.max(padTop * zoom, ...(map.pictures ?? []).map(({ at }) => Math.min(-at[1], initial.viewport[1]) * zoom))
+  const stageRef = useRef<HTMLDivElement>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [stageView, setStageView] = useState({ x: 0, y: 0, width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    const board = boardRef.current
+    if (!stage || !board) return
+    const read = () => {
+      const view = stage.getBoundingClientRect()
+      const origin = board.getBoundingClientRect()
+      const next = { x: origin.left - view.left, y: origin.top - view.top, width: stage.clientWidth, height: stage.clientHeight }
+      setStageView((current) => current.x === next.x && current.y === next.y &&
+        current.width === next.width && current.height === next.height ? current : next)
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(stage)
+    observer.observe(board)
+    stage.addEventListener('scroll', read)
+    return () => {
+      observer.disconnect()
+      stage.removeEventListener('scroll', read)
+    }
+  }, [cameraPreview, picturePadLeft, picturePadTop])
+
+  const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
+  const syncPlacementHover = useEffectEvent(refreshPlacementHover)
+  useLayoutEffect(() => { syncPlacementHover() }, [stageView, map])
+  const hoverSprite = canInspectPlacement && !drag && hoverItem && !sameItem(hoverItem, item)
+    ? sprites.find((sprite) => sprite.kind === hoverItem.kind && sprite.index === hoverItem.index) : undefined
+  const pickedSprite = canInspectPlacement && !moving && selectedSprite && layerOpacity(selectedSprite.kind) > 0 ? selectedSprite : null
+  const stageBox = (x: number, y: number, width: number, height: number): StageBox => ({
+    x: x * zoom + stageView.x, y: y * zoom + stageView.y, width: width * zoom, height: height * zoom
+  })
+  const visibleBox = (box: StageBox) => box.x < stageView.width && box.x + box.width > 0 &&
+    box.y < stageView.height && box.y + box.height > 0
+  const itemBox = pickedSprite && stageBox(pickedSprite.x, pickedSprite.y, pickedSprite.width, pickedSprite.height)
+  const hoverBox = hoverSprite && layerOpacity(hoverSprite.kind) > 0 &&
+    stageBox(hoverSprite.x, hoverSprite.y, hoverSprite.width, hoverSprite.height)
+  const hitPadding = useMemo(() => ({
+    top: Math.max(0, ...sprites.map((sprite) => -sprite.y - above)),
+    left: Math.ceil(Math.max(0, ...sprites.map((sprite) => -sprite.x))),
+    right: Math.ceil(Math.max(0, ...sprites.map((sprite) => sprite.x + sprite.width - width))),
+    bottom: Math.ceil(Math.max(0, ...sprites.map((sprite) => sprite.y + sprite.height - height)))
+  }), [sprites, above, width, height])
+
+  function cellInfo(cell: Point | null) {
+    if (!canInspectPlacement || !cell) return null
+    const [x, y] = cell
+    const id = map.terrain[y]?.[x]
+    const index = map.terrains.findIndex((entry) => entry.id === id)
+    const pass = map.pass[y]?.[x]
+    if (index < 0 || (pass !== '.' && pass !== '#' && pass !== '=')) return null
+    const terrain = map.terrains[index]
+    const [left, top] = mapCellPosition(stageMap, x, y)
+    return { cell, terrain, name: mapTerrainName(terrain, index), pass,
+      box: stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap)) } as const
+  }
+  const pickedCell = cellInfo(selectedCell)
+  const hoveredCell = !drag && !hoverItem && cursor?.join() !== selectedCell?.join() ? cellInfo(cursor) : null
+  const terrainCellCount = pickedCell ? map.terrain.reduce((count, row) =>
+    count + row.filter((id) => id === pickedCell.terrain.id).length, 0) : 0
+  const cellPass = pickedCell && cellScope === 'cell'
+    ? map.passEdits.find((entry) => mapCellKey(entry) === pickedCell.cell.join())?.pass ?? 'default'
+    : pickedCell?.terrain.pass ?? 'walk'
+  function changeCellPass(cell: Point, value: MapPass | 'default') {
+    if (locked) return
+    const current = latest.current
+    const next = withCellPass(current, [cell], value)
+    if (next !== current) edit(next, false, remember)
+  }
+
   function roomArt(camera: Point, margin: RoomImage | null, marginAt: Point) {
     const shift = (x: number, y: number): Point => [x - camera[0], y - camera[1]]
     const pictures = (layer: MapPicture['layer']) => stagePictures.filter((picture) => picture.layer === layer)
@@ -1505,6 +1715,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : tool === 'exit' ? ['exit', '출구'] as const
           : tool === 'wall' ? ['wall', '벽'] as const : ['pass', '통행 기호와 닫힌 경계'] as const
   const hiddenTool = !isRoomLayerLocked(activeLayer[0], showOriginal) && layerOpacity(activeLayer[0]) === 0 ? activeLayer[1] : ''
+  const wallSkipNotice = wallSkipped.map((name) => {
+    const last = name.charCodeAt(name.length - 1)
+    const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? '이' : '가'
+    return `${name}${particle} 있는 칸은 건너뛰었습니다.`
+  }).join(' · ')
   return <div className="review-screen room-screen" role="region" aria-label="방 편집">
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name} meta={`맵 · ${roomDimensionLabel(map).replace(' / ', ' · ')}`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || undefined, live: true, wrap: true }
@@ -1663,6 +1878,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setFlatView(event.target.checked)
       }} />평면으로 보기</label>}
       <label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} />칸 맞춤</label>
+      <label><input type="checkbox" checked={passOpacity > 0} onChange={(event) => showPass(event.target.checked)} />통행 겹쳐 보기</label>
       {map.view === 'quarter' && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
         const { brightness: _, ...rest } = map
         const value = Number(event.target.value)
@@ -1707,6 +1923,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (asset?.kind !== next.kind || asset.name !== next.name) setPlaceScale(1)
             setAsset(next)
             setItem(null)
+            setSelectedCell(null)
+            setHoverItem(null)
             setTarget(null)
           }} onDragEnd={() => setTarget(null)} />
           {asset && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
@@ -1806,10 +2024,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </Button>
             <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
               aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
-              onChange={(event) => {
-                remember()
-                edit({ ...map, terrains: map.terrains.map((item) => item.id === entry.id ? { ...item, pass: event.target.value as MapPass } : item) })
-              }}>
+              onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
             {map.view === 'side' && <label className="room-terrain-draw">
@@ -1870,80 +2085,121 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </div>}
       </aside>
       <div className="room-stage-column">
-        <div className="room-stage">
-          {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
-            style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom }}>
-            {roomArt(pictureCamera, cameraMargin, roomOrigin)}
-          </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
-            <div className="room-board" style={{ width: width * zoom, height: height * zoom }}>
-              {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
-              <span className="room-dimensions">{roomDimensionLabel(map)}</span>
-              {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
-                if (kind === 'wall') return null
-                const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
-                return <div className="room-guides" key={`${kind}:${index}`}>
-                  {(layers.feet.visible || selected) && <span className="room-foot" style={{ left: screenAt[0] * zoom, top: screenAt[1] * zoom }} />}
-                  {layers.collision.visible && prop.collision && <span className="room-collision" style={{
-                    left: (x + prop.collision.x * scale) * zoom, top: (y + prop.collision.y * scale) * zoom,
-                    width: prop.collision.width * scale * zoom, height: prop.collision.height * scale * zoom
-                  }} />}
+        <div className="room-stage-shell">
+          <div className="room-stage" ref={stageRef}>
+            {cameraPreview && map.pictures?.length ? <div className="room-camera-preview" role="img" aria-label="카메라 미리보기"
+              style={{ width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom }}>
+              {roomArt(pictureCamera, cameraMargin, roomOrigin)}
+            </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
+              <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
+                {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
+                <span className="room-dimensions">{roomDimensionLabel(map)}</span>
+                {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
+                  if (kind === 'wall') return null
+                  const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
+                  return <div className="room-guides" key={`${kind}:${index}`}>
+                    {(layers.feet.visible || selected) && <span className="room-foot" style={{ left: screenAt[0] * zoom, top: screenAt[1] * zoom }} />}
+                    {layers.collision.visible && prop.collision && <span className="room-collision" style={{
+                      left: (x + prop.collision.x * scale) * zoom, top: (y + prop.collision.y * scale) * zoom,
+                      width: prop.collision.width * scale * zoom, height: prop.collision.height * scale * zoom
+                    }} />}
+                  </div>
+                })}
+                {layers.viewport.visible && <span className="room-viewport" style={{
+                  left: (width - initial.viewport[0]) * zoom / 2, top: (height - initial.viewport[1]) * zoom / 2,
+                  width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom
+                }} />}
+                {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={cell} zoom={zoom}
+                  className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
+                {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
+                  zoom={zoom} className="room-cell exit-conflict" />)}
+                {cells.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={cell} zoom={zoom} className="room-cell" />)}
+                {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
+                  style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
+                    width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
+                {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
+                  zoom={zoom} className="room-cell fallback" />)}
+                {referenceHeight !== undefined && guideAt && <span className="room-height-guide" aria-hidden="true"
+                  style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
+                  <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
+                </span>}
+                {inspectingDoodle ? <RoomDoodleImportOverlay cells={doodleCells} excluded={excludedDoodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />
+                  : map.view !== 'quarter' && ((passOpacity > 0 && !!map.doodleApplied?.pass.length) || doodleExit || doodlePass) &&
+                    <RoomDoodleImportOverlay cells={passOpacity > 0
+                      ? (map.doodleApplied?.pass ?? []).map((cell) => ({ ...cell, status: 'applied' })) : []}
+                      selected={doodleExit ?? doodlePass} tileSize={map.tileSize * zoom} />}
+                {pickedCell && <CellOutline cell={pickedCell.cell} map={stageMap} zoom={zoom} className="room-cell room-picked-cell" />}
+                <RoomOverlay map={stageMap} zoom={zoom} above={above} hitPadding={canInspectPlacement ? hitPadding : undefined}
+                  passOpacity={passOpacity} heightLabels={tool === 'height' ? map : null}
+                  heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
+                  aria-describedby={stageHintId} onKeyDown={stageKeys}
+                  onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
+                  onBlur={() => setKeyboardCell(null)}
+                  onPointerEnter={rememberStagePointer} onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
+                  onPointerLeave={() => { stagePointer.current = null; updatePointerHover(null); setTarget(null) }}
+                  onDragOver={(event) => {
+                    if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'copy'
+                    const at = mapPoint(event)
+                    setHover(stageHit(at)?.cell ?? null)
+                    setTarget(at)
+                  }} onDragLeave={() => { setHover(null); setTarget(null) }} onDrop={(event) => {
+                    if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
+                    event.preventDefault()
+                    dropAsset(mapPoint(event))
+                  }} />
+                {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
+                  stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
+                    const image = pictureSources[picture.id]?.image
+                    if (!image) return null
+                    const { x, y, width, height } = roomPictureRect(picture, image, roomOrigin)
+                    return <div key={picture.id} className="room-picture-handle" data-active={picture.id === activePicture || undefined}
+                      title={picture.id} tabIndex={-1} onKeyDown={shortcuts} style={{ left: x * zoom, top: y * zoom, width: width * zoom, height: height * zoom }}
+                      onPointerDown={(event) => picturePointerDown(event, picture)}
+                      onPointerMove={(event) => picturePointerMove(event)}
+                      onPointerUp={(event) => picturePointerMove(event, true)}
+                      onPointerCancel={(event) => picturePointerMove(event, true)}
+                      onLostPointerCapture={(event) => picturePointerMove(event, true)} />
+                  }))}
+              </div>
+            </div>}
+          </div>
+          {canInspectPlacement && <div className="room-stage-overlays" style={{ width: stageView.width, height: stageView.height }} onKeyDown={shortcuts}>
+            {hoverItem && hoverBox && visibleBox(hoverBox) && <>
+              <StageMark box={hoverBox} />
+              <StageTag box={hoverBox} bounds={stageView}>{placementName(initial, map, hoverItem)}</StageTag>
+            </>}
+            {item && itemBox && visibleBox(itemBox) && <>
+              <StageMark box={itemBox} selected />
+              <StageToolbar box={itemBox} bounds={stageView} label={`${placementName(initial, map, item)} 배치`} actions={[
+                { label: '복제', onClick: duplicate, disabled: locked || (item.kind === 'prop' && map.props.length >= 1024) },
+                { label: '빼기', onClick: remove, disabled: locked },
+                { label: '앞에 그리기', onClick: () => changeFront(!map.props[item.index]?.front),
+                  disabled: locked || map.view !== 'side' || item.kind !== 'prop',
+                  pressed: map.view === 'side' && item.kind === 'prop' ? !!map.props[item.index]?.front : undefined,
+                  title: '옆모습 방의 프롭을 캐릭터 앞에 그립니다.' }
+              ]}><span className="room-picked-name">{placementName(initial, map, item)}</span></StageToolbar>
+            </>}
+            {hoveredCell && visibleBox(hoveredCell.box) && <StageTag box={hoveredCell.box} bounds={stageView}>
+              {hoveredCell.name} · <RoomPassLabel pass={hoveredCell.pass} />
+            </StageTag>}
+            {pickedCell && visibleBox(pickedCell.box) && <div className="room-cell-tools">
+              <StageToolbar box={pickedCell.box} bounds={stageView} label={`칸 ${cellLabel(pickedCell.cell)} 통행`} actions={[
+                { label: '이 칸만', pressed: cellScope === 'cell', onClick: () => setCellScope('cell') },
+                { label: `지형 기본값 · ${terrainCellCount}칸`, pressed: cellScope === 'terrain', onClick: () => setCellScope('terrain') }
+              ]}>
+                <div className="room-cell-pass-values" role="group" aria-label="통행 값">
+                  {passOptions.map((value) => <button key={value} type="button" disabled={locked} aria-pressed={cellPass === value}
+                    onClick={() => cellScope === 'cell' ? changeCellPass(pickedCell.cell, value) : changeTerrainPass(pickedCell.terrain.id, value)}>
+                    {passLabels[value]}
+                  </button>)}
+                  {cellScope === 'cell' && <button type="button" disabled={locked} aria-pressed={cellPass === 'default'}
+                    onClick={() => changeCellPass(pickedCell.cell, 'default')}>기본 통행</button>}
                 </div>
-              })}
-              {layers.viewport.visible && <span className="room-viewport" style={{
-                left: (width - initial.viewport[0]) * zoom / 2, top: (height - initial.viewport[1]) * zoom / 2,
-                width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom
-              }} />}
-              {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={cell} zoom={zoom}
-                className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
-              {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
-                zoom={zoom} className="room-cell exit-conflict" />)}
-              {cells.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={cell} zoom={zoom} className="room-cell" />)}
-              {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
-                style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
-                  width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
-              {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
-                zoom={zoom} className="room-cell fallback" />)}
-              {referenceHeight !== undefined && guideAt && <span className="room-height-guide" aria-hidden="true"
-                style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
-                <span className="room-height-guide-label">기준 키 {referenceHeight}px</span>
-              </span>}
-              {inspectingDoodle ? <RoomDoodleImportOverlay cells={doodleCells} excluded={excludedDoodleCells} selected={doodleCell} tileSize={map.tileSize * zoom} />
-                : map.view !== 'quarter' && ((layerOpacity('pass') > 0 && !!map.doodleApplied?.pass.length) || doodleExit || doodlePass) &&
-                  <RoomDoodleImportOverlay cells={layerOpacity('pass') > 0
-                    ? (map.doodleApplied?.pass ?? []).map((cell) => ({ ...cell, status: 'applied' })) : []}
-                    selected={doodleExit ?? doodlePass} tileSize={map.tileSize * zoom} />}
-              <RoomOverlay map={stageMap} zoom={zoom} above={above} passOpacity={layerOpacity('pass')} heightLabels={tool === 'height' ? map : null}
-                heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
-                aria-describedby={stageHintId} onKeyDown={stageKeys}
-                onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
-                onBlur={() => setKeyboardCell(null)}
-                onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
-                onPointerLeave={() => { setHover(null); setTarget(null) }}
-                onDragOver={(event) => {
-                  if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
-                  event.preventDefault()
-                  event.dataTransfer.dropEffect = 'copy'
-                  const at = mapPoint(event)
-                  setHover(stageHit(at)?.cell ?? null)
-                  setTarget(at)
-                }} onDragLeave={() => { setHover(null); setTarget(null) }} onDrop={(event) => {
-                  if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
-                  event.preventDefault()
-                  dropAsset(mapPoint(event))
-                }} />
-              {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
-                stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
-                  const image = pictureSources[picture.id]?.image
-                  if (!image) return null
-                  const { x, y, width, height } = roomPictureRect(picture, image, roomOrigin)
-                  return <div key={picture.id} className="room-picture-handle" data-active={picture.id === activePicture || undefined}
-                    title={picture.id} style={{ left: x * zoom, top: y * zoom, width: width * zoom, height: height * zoom }}
-                    onPointerDown={(event) => picturePointerDown(event, picture)}
-                    onPointerMove={(event) => picturePointerMove(event)}
-                    onPointerUp={(event) => picturePointerMove(event, true)}
-                    onLostPointerCapture={(event) => picturePointerMove(event, true)} />
-                }))}
-            </div>
+                <span className="room-cell-pass-summary">{pickedCell.name} · <RoomPassLabel pass={pickedCell.pass} /></span>
+              </StageToolbar>
+            </div>}
           </div>}
         </div>
         <p id={stageHintId} className="room-stage-hint">{inspectingDoodle ? '칸을 누르거나 방향키로 이동한 뒤 Enter를 눌러 보낸 표시를 확인하세요.' : <>
@@ -1975,11 +2231,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const actor = entry.kind === 'actor' && map.actors[entry.index]
             const cell = prop ? [prop.x, prop.y] : actor && cellAt([actor.at[0], actor.at[1] - (map.view === 'side' ? 0.5 : 0)])
             const position = cell ? `칸 ${cell.join(', ')}` : '방 밖'
-            const name = prop ? prop.name : actor ? actor.asset : ''
+            const name = placementName(initial, map, entry)
             const light = prop && initial.props[prop.name]?.light
             const detail = actor && actor.tag ? `${actor.tag} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
             return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
-              aria-label={`${name} · ${detail}`} disabled={locked} onClick={() => selectItem(entry)}>
+              aria-label={`${name} · ${detail}`} disabled={locked}
+              data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
+              onPointerEnter={() => { if (canInspectPlacement) setHoverItem(entry) }}
+              onPointerLeave={() => setHoverItem(null)}
+              onClick={() => selectItem(entry)}>
               <span>{name}</span>
               <span className="room-position">{detail}</span>
             </Button>
@@ -1993,9 +2253,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </Button>
           })}
         </div>
-        {tool === 'place' && item && <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
-          at={selectedSprite?.at} move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))}
-          change={updatePlacement} disabled={locked} duplicate={duplicate} remove={remove} />}
+        {tool === 'place' && <div className="room-item-fields-slot">
+          {item && <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
+            at={selectedSprite?.at} move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))}
+            change={updatePlacement} front={changeFront} disabled={locked} duplicate={duplicate} remove={remove} />}
+        </div>}
         {recovery && <section className="room-conflicts" aria-label="작업 초안 충돌">
           <h2>작업 초안 충돌</h2>
           <ul role="list">{recovery.conflicts.map((entry) => {
@@ -2042,18 +2304,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <Button disabled={locked || history.current.undo.length === 0} onClick={() => undoOrRedo('undo')}>되돌리기</Button>
       <Button disabled={locked || history.current.redo.length === 0} onClick={() => undoOrRedo('redo')}>다시 하기</Button>
       <span className="read-shrink room-read-cell">
-        {cursor && terrainName ? <>칸 {cursor.join(', ')} · <span title={terrainName}>{terrainName.split(':')[0]}</span> · {hoverPass && passMarks[hoverPass]}</>
+        {dragPosition ? `X ${dragPosition[0]} · Y ${dragPosition[1]}`
+          : cursor && terrainName ? <>칸 {cursor.join(', ')} · <span title={terrainName}>{terrainName.split(':')[0]}</span> · {hoverPass && passMarks[hoverPass]}</>
           : '칸 좌표 · 지형 · 통행'}
       </span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
       {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
-      {wallSkipped.map((name) => {
-        const last = name.charCodeAt(name.length - 1)
-        const particle = last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? '이' : '가'
-        return <span key={name} role="status">{name}{particle} 있는 칸은 건너뛰었습니다.</span>
-      })}
       {ground.missingTilesets.length > 0 && <span>연결 타일셋 없음 {ground.missingTilesets.length}쌍</span>}
       {ground.junctions > 0 && <span>세 지형 이상이 만나는 곳 {ground.junctions}칸</span>}
+      {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
     </ReadBar>
   </div>
 }
@@ -2127,14 +2386,20 @@ function CellOutline({ map, cell, zoom, className }: { map: RoomPlacement; cell:
     style={{ left: x * zoom, top: (y - heightCellRise(map, cell)) * zoom, width: map.tileSize * zoom, height: mapTileHeight(map) * zoom }} />
 }
 
-function RoomOverlay({ map, zoom, above, passOpacity, heightLabels, heightTiles, closedEdges, ...handlers }: {
+function RoomPassLabel({ pass }: { pass: keyof typeof passMarks }) {
+  return <span className={pass === '=' ? 'room-platform-chip' : undefined}>{passMarks[pass]}</span>
+}
+
+function RoomOverlay({ map, zoom, above, hitPadding, passOpacity, heightLabels, heightTiles, closedEdges, ...handlers }: {
   map: RoomPlacement; zoom: number; above: number; passOpacity: number; heightLabels: RoomPlacement | null
   heightTiles: ReturnType<typeof heightTileSurfaces>; closedEdges: [Point, Point][]
+  hitPadding?: { top: number; left: number; right: number; bottom: number }
   tabIndex: number
   'aria-describedby': string
   onKeyDown: (event: ReactKeyboardEvent<HTMLCanvasElement>) => void
   onFocus: (event: FocusEvent<HTMLCanvasElement>) => void
   onBlur: () => void
+  onPointerEnter: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerDown: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerMove: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => void
@@ -2164,28 +2429,48 @@ function RoomOverlay({ map, zoom, above, passOpacity, heightLabels, heightTiles,
       for (const point of points.slice(1)) ctx.lineTo(...point)
       ctx.closePath()
     }
+    const markWalkable = (points: Point[]) => {
+      shape(points)
+      ctx.globalAlpha = passOpacity * 0.28
+      ctx.fillStyle = '#76dbab'
+      ctx.fill()
+    }
     const arrows = new Map(heightLabels?.version === 3
       ? heightLabels.stairs.map(({ cell, up }) => [cell.join(), up === 'N' ? '↗' : '↖'])
       : [])
     const labelCell = (cell: Point) => {
       const [x, y] = cell
+      const platform = !heightLabels && map.pass[y][x] === '='
       const label = heightLabels ? `${heightLabels.version === 3 ? heightLevel(heightLabels, x, y) : 0}${arrows.get(cell.join()) ?? ''}` :
-        passOpacity && map.pass[y][x] !== '.' ? (map.pass[y][x] === '=' ? '=' : '×') : ''
+        passOpacity && map.pass[y][x] !== '.' ? (platform ? '발판' : '×') : ''
       if (!label) return
       const [cx, cy] = roomCellFoot(map, cell)
       const at = cy - heightCellRise(map, cell)
       ctx.globalAlpha = heightLabels ? 1 : passOpacity
-      if (heightLabels || map.version === 3) {
+      if (platform) {
+        const labelWidth = Math.min(map.tileSize, ctx.measureText(label).width + 4)
+        const labelHeight = Math.min(h, Math.max(9, h * 0.8))
+        ctx.fillStyle = '#32363f'
+        ctx.fillRect(cx - labelWidth / 2, at - labelHeight / 2, labelWidth, labelHeight)
+      } else if (heightLabels || map.version === 3) {
         ctx.strokeStyle = '#1c1516'
         ctx.lineWidth = 2
         ctx.strokeText(label, cx, at)
       }
       ctx.fillStyle = '#fff'
-      ctx.fillText(label, cx, at)
+      if (platform) ctx.fillText(label, cx, at, map.tileSize - 2)
+      else ctx.fillText(label, cx, at)
     }
     for (let y = 0; y < map.size[1]; y++) for (let x = 0; x < map.size[0]; x++) {
       const cell: Point = [x, y]
       if (raised.has(cell.join())) continue
+      if (!heightLabels && passOpacity && map.pass[y][x] === '.') {
+        const [left, top] = mapCellPosition(map, x, y)
+        const w = map.tileSize
+        markWalkable(map.view === 'quarter'
+          ? [[left + w / 2, top], [left + w, top + h / 2], [left + w / 2, top + h], [left, top + h / 2]]
+          : [[left, top], [left + w, top], [left + w, top + h], [left, top + h]])
+      }
       labelCell(cell)
     }
     for (const { cell, surfaces } of heightTiles) {
@@ -2195,6 +2480,7 @@ function RoomOverlay({ map, zoom, above, passOpacity, heightLabels, heightTiles,
         ctx.clip()
         ctx.clearRect(0, -above, width, height + above)
         ctx.restore()
+        if (!heightLabels && passOpacity && surface.kind === 'top' && map.pass[cell[1]][cell[0]] === '.') markWalkable(surface.points)
       }
       if (surfaces.some(({ kind }) => kind === 'top')) labelCell(cell)
     }
@@ -2229,6 +2515,9 @@ function RoomOverlay({ map, zoom, above, passOpacity, heightLabels, heightTiles,
     ctx.restore()
   }, [map, width, height, above, passOpacity, heightLabels, heightTiles, closedEdges])
   return <canvas ref={canvas} className="room-overlay" aria-label="방 칸 편집" width={width}
-    height={height + above} style={{ width: width * zoom, height: (height + above) * zoom, top: -above * zoom }}
+    height={height + above} style={{ width: width * zoom, height: (height + above) * zoom,
+      top: -(above + (hitPadding?.top ?? 0)) * zoom, left: -(hitPadding?.left ?? 0) * zoom,
+      boxSizing: 'content-box', padding: hitPadding &&
+        `${hitPadding.top * zoom}px ${hitPadding.right * zoom}px ${hitPadding.bottom * zoom}px ${hitPadding.left * zoom}px` }}
     onPointerCancel={handlers.onLostPointerCapture} {...handlers} />
 }
