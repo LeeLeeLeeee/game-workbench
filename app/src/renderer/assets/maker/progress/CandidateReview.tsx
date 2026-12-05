@@ -1,5 +1,5 @@
 // 디자인 고르기: 후보 위에서 표시하고, 기존 단추와 숫자 키로도 고릅니다.
-import { useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerActionResult, MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
@@ -138,14 +138,13 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       {onCompareMarkup && <Button aria-label={`${name} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
       {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
     </div>
-    return { file, content }
+    return { file, name, content }
   })
-  const rejectedCards = rejected.map((file, i) => ({
-    file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay, pickStep.candidates.length),
-  }))
+  const allCards = [...cards, ...rejected.map((file, i) =>
+    rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay, pickStep.candidates.length))]
   return (
-    <CandidateGrid view={view} candidateView={candidateView} cards={[...cards, ...rejectedCards]}>
-      {qualityThreshold(view, [...pickStep.candidates, ...rejected])}
+    <CandidateGrid view={view} candidateView={candidateView} cards={allCards}>
+      <CandidateQualityDetails view={view} cards={allCards} />
       {pickStep.state === 'failed' && <p className="caption">{hasVisualExclusion(view, rejected)
         ? '후보별로 제외 이유와 검사 결과를 확인하세요.' : '실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.'}</p>}
       {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
@@ -217,10 +216,25 @@ function CandidateGrid({ view, candidateView, cards, children }: {
   </div>
 }
 
-function qualityThreshold(view: MakerView, files: readonly string[]) {
-  return files.some(file => view.previews[file]?.clusters) && <p className="caption">
-    주의 기준 · 외톨이 칸 8% 초과. 불투명 400칸 이상이면 덩어리당 6칸 미만도 주의.
-  </p>
+function CandidateQualityDetails({ view, cards }: { view: MakerView; cards: { file: string; name: string }[] }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const measurements = cards.flatMap(({ file, name }) => {
+    const clusters = view.previews[file]?.clusters
+    if (!clusters) return []
+    const line = `외톨이 칸 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}칸`
+    return [<li key={file}>{name} · {line}</li>]
+  })
+  if (!measurements.length) return null
+  return <div className="caption">
+    <Button variant="text" aria-label="후보 검사 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>자세히</Button>
+    <dialog ref={dialog} role="dialog" className="mk-manage-dialog" aria-labelledby={title}>
+      <h2 id={title}>후보 검사 자세히</h2>
+      <ul>{measurements}</ul>
+      <p>외톨이 칸이 8%를 넘으면 주의가 뜹니다. 불투명 칸이 400칸 이상이면 덩어리당 6칸 미만일 때도 주의가 뜹니다.</p>
+      <form method="dialog"><Button type="submit">닫기</Button></form>
+    </dialog>
+  </div>
 }
 
 function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean {
@@ -242,11 +256,10 @@ export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejec
         ? '자른 후보가 없어 Codex 원본 시트만 보여 줍니다.'
         : '자른 후보가 없어 원본 시트를 보여 줍니다.'}</p>
   </>
+  const cards = files.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay))
   return (
-    <CandidateGrid view={view} cards={files.map((file, i) => ({
-      file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay),
-    }))}>
-      {qualityThreshold(view, files)}
+    <CandidateGrid view={view} cards={cards}>
+      <CandidateQualityDetails view={view} cards={cards} />
       <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
         : '검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.'}</p>
     </CandidateGrid>
@@ -269,7 +282,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
     ? { label: '이 후보로 진행', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
   const explanation = reason ?? [...new Set([...checks.map(check => check.detail), ...(previewSummary(preview)?.problems ?? [])])].join(' · ')
   const more = checks.filter((c) => !said(c.id, c.detail))
-  return <div key={file} className="mk-candidate">
+  const content = <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
     {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined, undefined,
       overlay?.(file, name, action, explanation || (unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐')))}
@@ -283,6 +296,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
         ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>이 후보로 진행</Button> : null}
     </div>}
   </div>
+  return { file, name, content }
 }
 
 function WallOutline({ file, image }: { file?: string; image: ImageFn }) {

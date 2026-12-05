@@ -679,12 +679,13 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   ] }), [draft, job.state, job.checks.join('·')])
   useScreenHelp(help)
   const next = job.state === 'review' ? (confirmed ? '다음: 게임에 넣기' : '다음: 재생해 보고 확인함에 표시') : null
+  const openCount = job.facts.open.filter(text => !isCheckMeasurement(text)).length
   const status: ScreenStatus = finishing ? { word: '에이전트 마무리 중',
       rest: [minutes < 1 ? '1분 미만' : `${minutes}분째`, run.activity, '끝나면 게임에 넣을 수 있음'].filter(Boolean).join(' · ') }
     : job.superseded ? { word: '이전 요청', rest: '최신 요청에서 이어서 진행' }
     : job.stale ? { word: '멈춤', rest: '옛 그림 기준' }
     : edited ? { word: '손으로 고친 뒤 아직 검사하지 않음' }
-    : draft ? { word: '초안', rest: [`남은 문제 ${job.facts.open.length}개`, next].filter(Boolean).join(' · ') }
+    : draft ? { word: '초안', rest: [openCount && `남은 문제 ${openCount}개`, next].filter(Boolean).join(' · ') }
     : job.state === 'review' ? { word: decision.status.word, rest: next } : conflict || poseConflict ? { word: '멈춤' } : decision.status
   const direction = isDirectionId(job.spec.direction) ? `${DIRECTION_LABELS[job.spec.direction]} · ` : ''
   const meta = `새 동작 · ${direction}${job.spec.frameCount}프레임 · ${job.spec.frameWidth}×${job.spec.frameHeight} · ${job.spec.loop ? '반복' : '마지막 자세 유지'}${job.attempt > 1 ? ` · ${job.attempt}번째 요청` : ''}`
@@ -965,14 +966,26 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
   gameId: string; job: AnimationView; head: ReactNode; notes: ReactNode; notice?: ReactNode; redo?: ReactNode; foot: ReactNode; handoff: ReactNode
   rootLabel?: string; reference: ReactNode; frames: FrameControls; emptyStage?: ReactNode; humanCheck?: ReactNode
 }) {
+  const { open, warnings } = job.facts
+  const openProblems = open.filter(text => !isCheckMeasurement(text))
+  const reviewWarnings = warnings.filter(w => !isCheckMeasurement(w.text))
+  const measuredWarnings = warnings.filter(w => isCheckMeasurement(w.text))
+  const measurements = [...new Set([
+    ...open.filter(isCheckMeasurement),
+    ...measuredWarnings.map(({ frame, text }) => {
+      if (frame === 0) return `전체: ${text}`
+      return frame > 0 && !text.startsWith(`${frame}번`) ? `${frame}번 컷: ${text}` : text
+    }),
+  ])]
   const side = <div className="review-side animation-side">
     {job.sheet && reference}
     {notes}
-    {job.sheet && <PickedWarnings job={job} />}
-    {job.facts.open.length > 0 && <section aria-label="남은 문제" className="review-section">
-      <h2 className="side-panel-title">남은 문제 <span>{job.facts.open.length}개</span></h2>
-      <ul>{job.facts.open.map((text) => <ReviewWarning key={text} text={text} />)}</ul>
+    {job.sheet && <PickedWarnings warnings={reviewWarnings} frameCount={job.spec.frameCount} />}
+    {openProblems.length > 0 && <section aria-label="남은 문제" className="review-section">
+      <h2 className="side-panel-title">남은 문제 <span>{openProblems.length}개</span></h2>
+      <ul>{openProblems.map((text) => <ReviewWarning key={text} text={text} />)}</ul>
     </section>}
+    {measurements.length > 0 && <AnimationCheckDetails measurements={measurements} frames={framesWithWarnings(measuredWarnings, job.spec.frameCount)} />}
     {(job.spec.style || job.facts.styleLine) && <p className="caption">동작 방식: {job.spec.style ? `${job.spec.style.title}: ${job.spec.style.flow.join(' → ')}` : `${job.facts.styleLine} (에이전트가 정함)`}</p>}
     {!job.spec.style && job.spec.styleHint?.trim() && <p className="caption">에이전트에게 준 설명: {job.spec.styleHint.trim()}</p>}
     {(job.state === 'review' || job.state === 'edited') && <p className="review-row"><span>{job.state === 'edited' ? '지난 자동 검사' : '자동 검사'}</span><b>통과</b></p>}
@@ -987,6 +1000,36 @@ function AnimationReview({ gameId, job, head, notes, notice, redo, foot, handoff
   return <AnimationClipReview key={job.spec.id} gameId={gameId} job={job} sheet={job.sheet} head={head} side={side} notice={notice} foot={foot} rootLabel={rootLabel} frames={frames} />
 }
 
+function isCheckMeasurement(text: string): boolean {
+  // Match the measurements written by clip review without hiding review notes that mention a frame or a number.
+  const line = text.replace(/^\d+번(?: 컷)?[:.]\s*/, '')
+  return /^(?:2×2 외곽선 덩어리|둘레 8칸과 색이 다른 칸) \d+개 \((?:기준|등록 원본) \d+개\)/.test(line)
+    || /^(?:(?:키|폭) \d+칸|칠한 칸 \d+) \(기준 \d+칸?\)/.test(line)
+    || /^가장 낮은 칸 \d+행 \(기준 바닥 \d+행\)/.test(line)
+    || /^외곽선 기준 .+ \d+곳(?:$|\s+—\s+칸\(x,y\):)/.test(line)
+    || /^.+ #[0-9a-f]{6} \d+칸 \((?:기준|등록 원본) \d+칸\)$/i.test(line)
+}
+
+function AnimationCheckDetails({ measurements, frames }: { measurements: string[]; frames: number[] }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const title = useId()
+  const { frame: picked, pick } = useContext(PickedFrame)
+  return <div className="review-section">
+    <Button variant="text" aria-label="자동 검사 수치 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>검사 자세히</Button>
+    <dialog ref={dialog} role="dialog" className="mk-manage-dialog" aria-labelledby={title}>
+      <h2 id={title}>자동 검사 수치</h2>
+      {pick && frames.length > 0 && <div className="animation-warning-frames" role="group" aria-label="검사 수치가 있는 프레임">
+        {frames.map(frame => <Button key={frame} pressed={frame === picked + 1} onClick={() => {
+          pick(frame - 1)
+          dialog.current?.close()
+        }}>{frame}번</Button>)}
+      </div>}
+      <ul>{measurements.map(text => <ReviewWarning key={text} text={text} />)}</ul>
+      <form method="dialog"><Button type="submit">닫기</Button></form>
+    </dialog>
+  </div>
+}
+
 function ReviewWarning({ text }: { text: string }) {
   const separator = ' — '
   const coordinates = text.indexOf(`${separator}칸(x,y): `)
@@ -996,13 +1039,17 @@ function ReviewWarning({ text }: { text: string }) {
   </li>
 }
 
+function framesWithWarnings(warnings: AnimationView['facts']['warnings'], frameCount: number): number[] {
+  return [...new Set(warnings.map(w => w.frame))]
+    .filter(frame => Number.isInteger(frame) && frame > 0 && frame <= frameCount).sort((a, b) => a - b)
+}
+
 /** The picked frame's notes against the reference, plus those about the whole clip; they stay while it plays. */
-function PickedWarnings({ job }: { job: AnimationView }) {
+function PickedWarnings({ warnings, frameCount }: { warnings: AnimationView['facts']['warnings']; frameCount: number }) {
   const { frame: picked, pick } = useContext(PickedFrame)
-  const shown = job.facts.warnings.filter((w) => w.frame === 0 || w.frame === picked + 1)
-  if (job.facts.warnings.length === 0) return null
-  const warningFrames = [...new Set(job.facts.warnings.map(w => w.frame))]
-    .filter(frame => Number.isInteger(frame) && frame > 0 && frame <= job.spec.frameCount).sort((a, b) => a - b)
+  if (warnings.length === 0) return null
+  const shown = warnings.filter(w => w.frame === 0 || w.frame === picked + 1)
+  const warningFrames = framesWithWarnings(warnings, frameCount)
   return <section aria-label="기준 그림과 다른 점" className="review-section">
     <h2 className="side-panel-title">기준 그림과 다른 점 <span>고른 프레임 · {picked + 1}번</span></h2>
     {pick && warningFrames.length > 0 && <div className="animation-warning-frames" role="group" aria-label="지적 있는 프레임">

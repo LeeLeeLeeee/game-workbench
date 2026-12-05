@@ -70,6 +70,25 @@ function unwrapShell(command: string): string {
   return match ? match[1].replaceAll("'\\''", "'") : command
 }
 
+const DESIGN_WAITING = '다른 모델의 그림을 기다리는 중'
+const COMMAND_FAILED = '명령 하나가 실패했습니다'
+
+function isDesignCollect(command: string): boolean {
+  return /^(?:\S*\/(?:ba|z)?sh -l?c ")?(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?python3?\s+)?tools\/make\/agy_design\.py\s+collect(?=\s|$)/.test(command)
+}
+
+function isPendingCollect(command: string, output: string): boolean {
+  if (!isDesignCollect(unwrapShell(command.replace(/^Bash: /, '')))) return false
+  const line = output.trimEnd().split('\n').at(-1)?.trimStart()
+  if (!line?.startsWith('{')) return false
+  try {
+    const result: unknown = JSON.parse(line)
+    return isObject(result) && result.ok === false && result.pending === true
+  } catch {
+    return false
+  }
+}
+
 const clipActivities = new Map([
   ['look', '다른 모델에게 그림 보이는 중'],
   ['review', '검사하고 검토 글 쓰는 중'],
@@ -98,6 +117,7 @@ function mcpActivity(server: string, tool: string, log: string): LineEvent {
 function commandEvent(raw: string): LineEvent {
   const command = unwrapShell(raw)
   const log = `명령 실행: ${command}`
+  if (isDesignCollect(command)) return { activity: DESIGN_WAITING, log }
   const clip = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?python3?\s+)?tools\/animate\/clip\.py\s+([\w-]+)(?=\s|$)/.exec(command)?.[1]
   if (clip === 'heartbeat') return { log }
   const clipActivity = clip && clipActivities.get(clip)
@@ -284,8 +304,10 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
         if (/^Permission to use \S+ has been denied|haven't granted/.test(output)) return deny(id, description)
         if (description.startsWith('mcp__')) return [{ ...mcpWarning(description, output), log: `주의: ${output || description}` }]
         const body = withoutExitCode(output)
+        if (isPendingCollect(description, body)) return [{ activity: DESIGN_WAITING, log: null }]
         const blocker = toolBlock(body, description)
-        const warning = isJsonOutput(body) ? '검사 결과에 실패가 있습니다' : oneLine(body) || `${description} 호출 실패`
+        const warning = isJsonOutput(body) ? '검사 결과에 실패가 있습니다'
+          : description.startsWith('Bash: ') ? COMMAND_FAILED : oneLine(body) || `${description} 호출 실패`
         return [{ ...toolWarning(blocker ?? warning, blocker), log: `주의: ${output || warning}` }]
       })
     }
@@ -340,11 +362,12 @@ export function createLineReader(format: StreamFormat): (line: string) => LineEv
       if (result?.isError === true) return [mcpWarning(tool, content)]
     }
     if (item.type === 'command_execution' && typeof item.exit_code === 'number' && item.exit_code !== 0) {
-      const command = oneLine(unwrapShell(text(item.command)))
-      const blocker = toolBlock(text(item.aggregated_output), command) ??
-        (item.exit_code === 126 || item.exit_code === 127 ? `명령을 실행할 수 없습니다(${item.exit_code}). ${command}` : undefined)
-      const activity = `명령 실패(${item.exit_code}): ${command}`
-      return [toolWarning(blocker ?? activity, blocker, blocker ? undefined : activity)]
+      const command = unwrapShell(text(item.command))
+      const output = text(item.aggregated_output)
+      if (isPendingCollect(command, output)) return [{ activity: DESIGN_WAITING, log: null }]
+      const blocker = toolBlock(output, command) ??
+        (item.exit_code === 126 || item.exit_code === 127 ? `명령을 실행할 수 없습니다(${item.exit_code}).` : undefined)
+      return [{ ...toolWarning(blocker ?? COMMAND_FAILED, blocker), log: `명령 실패(${item.exit_code}): ${command}` }]
     }
     if (item.type === 'web_search') return [{ activity: `웹 검색: ${oneLine(text(item.query))}` }]
     return []
