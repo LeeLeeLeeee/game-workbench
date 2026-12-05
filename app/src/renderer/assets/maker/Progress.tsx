@@ -499,7 +499,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
     : failedMaterialDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
-  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckMaterial
+  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckMaterial && !rejectedPickDisabled
     && failureOptions.canPickRejected && task === userFix
   const failureHint = stage.id !== active.id ? undefined : recheckAvailable
     ? '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
