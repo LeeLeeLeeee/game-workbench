@@ -11,12 +11,11 @@ import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRed
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
-import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage } from '../../../shared/maker/map'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRect } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
-import { Button, ReviewLayout, ScreenHeader, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
+import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
@@ -527,8 +526,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** A failed 04 keeps its own picture when it is selected. */
   const touchReview = !earlierConversion && stage.id === 'pixel' && step.id === '04-touch' && step.state !== 'failed' ? view.touchReview : null
   const touchFile = touchReview?.base
+  /** 관절 단계에는 Aseprite 단추를 두지 않습니다. 그림은 02 픽셀 그림에서 고칩니다(W40-3). */
+  const jointsReview = step.id === '05-joints' && step.state === 'needs_review'
   const reviewAseprite = step.state !== 'needs_review' ? null
-    : step.id === '05-joints' ? { motion: '04-touch', note: '여기서 고치면 관절과 부위를 다시 만들어야 합니다.' }
     : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
   const directionReview = step.id === '07-directions' && step.state === 'needs_review'
   const poseReview = step.id === '06-poses' && step.state === 'needs_review'
@@ -610,16 +610,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   /** The last gate also puts the asset in the game (확정하고 게임에 넣기). */
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
-  const guide = useHelp()
   const compatibilityId = `${reasonId}-map-compatibility`
-  const showRoomGuide = view.mapCompatibilityWarning || view.mapRegistrationProblem === mapHeightRegistrationMessage
-    || view.mapRegistrationProblem === missingMapHeightRegistrationMessage
   const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div>
     <div id={compatibilityId}>
       {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
       {view.mapCompatibilityWarning && <p className="caption">{view.mapCompatibilityWarning}</p>}
     </div>
-    {guide && showRoomGuide && <Button variant="text" onClick={() => guide.openGuide('room')}>방 연결 안내 보기</Button>}
   </div>
   const materialChanges = view.changedRoomMaterials ?? []
   const openRoomForMaterials = active.id === 'complete' && materialChanges.length > 0 && !recovery ? onOpenAsset : undefined
@@ -1091,7 +1087,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{!reviewAseprite && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{!reviewAseprite && !jointsReview && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1296,7 +1292,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
               <p className="caption">게임 폴더의 편집본이 새 제작 편집본과 다릅니다. 게임 편집본을 고쳤거나, 이전 등록의 편집본을 확인할 수 없는 경우입니다.</p>
               <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
-              <AsepriteButton gameId={gameId} name={view.char} source="maker" label="제작 편집본을 Aseprite로 열기" />
+              <details className="mk-more">
+                <summary>더 보기</summary>
+                <AsepriteButton gameId={gameId} name={view.char} source="maker" label="제작 편집본을 Aseprite로 열기" />
+              </details>
             </>}
             {pictureApproval && file.path.endsWith('.png') && (choicePaths?.includes(file.path) ||
               (view.spec.kind === 'wall' && fileChoices?.files.some(choice => choice.path === file.path && choice.keep))) &&
@@ -1348,6 +1347,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </details>
       </>}
       {/* 관절·부위 review: the button and what it changes stay together in the panel, so the one-line header keeps its shape (W29). */}
+      {jointsReview && <p className="caption">그림을 고치려면 02 픽셀 그림 단계에서 고치세요.</p>}
       {reviewAseprite && <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />}
       {outputReview && <>
         <p role="status" className="caption">{reflection?.error ?? (editorUnexported
