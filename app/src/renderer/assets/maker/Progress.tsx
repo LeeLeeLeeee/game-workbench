@@ -7,7 +7,7 @@ import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, run
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -385,16 +385,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const recheckKey = JSON.stringify([assetKey, design?.attempt])
   const recheck = designRecheck?.key === recheckKey ? designRecheck : null
   const rechecking = recheck?.pending === true || (recheck?.promoted === true && design?.state === 'failed')
-  const showRecheck = step.id === '01-design' && step.state === 'failed' && Boolean(view.materialDesignFiles?.length)
-  const canRecheck = showRecheck && !rechecking && !frozen && !view.stale && !waiting && run?.state !== 'running' && !step.waiting
+  const canRecheckMaterial = canRecheckMaterialDesign(active.step, job.kind, view.materialDesignFiles)
+  const showRecheck = active.state === 'failed' && canRecheckMaterial && !view.stale && !frozen
+  const canRecheck = showRecheck && !rechecking && !waiting && run?.state !== 'running'
   const recheckDesign = async (): Promise<void> => {
-    if (!canRecheck) return
+    if (!canRecheck || !design) return
+    select('design')
     setDesignRecheck({ key: recheckKey, pending: true, promoted: false, message: '현재 후보를 다시 검사하는 중입니다.' })
     onRequested?.()
     let promoted = false
     let message: string
     try {
-      const result = await window.wb.makerRecheckMaterialDesign(gameId, view.char, step.attempt)
+      const result = await window.wb.makerRecheckMaterialDesign(gameId, view.char, design.attempt)
       promoted = result.ok && result.promoted
       message = result.ok ? result.notice : result.problems[0]?.message ?? '현재 후보를 다시 검사하지 못했습니다.'
       await onChanged()
@@ -409,8 +411,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
-  const materialReview = view.materialDesignFiles?.length && (showRecheck || (step.id === '01-design' && step.state === 'needs_review' && recheck))
+  const materialReview = view.materialDesignFiles?.length && step.id === '01-design' && (step.state === 'failed' || step.state === 'needs_review')
     ? view.materialDesignFiles : null
+  const recheckMessage = step.waiting === null ? recheck?.message ?? (canRecheckMaterial && !view.stale && !view.fileProblem && !job.broken
+    ? '검사 기준이 바뀌었으면 새로 그리지 않고 지금 후보로 다시 검사할 수 있습니다' : undefined) : undefined
   const confirmsDesignRedo = design?.state === 'done' && job.steps.slice(job.steps.indexOf(design) + 1).some(later => later.state !== 'pending')
   const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
   const editDesign = showDesignMarkup && design?.canRedo && !frozen
@@ -475,8 +479,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const directionsPending = directionsStep === undefined || directionsStep.state === 'pending'
   const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
-  // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
-  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: view.partEdit ?? null }
+  // Failures the user can resolve here are still their turn.
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, canRecheckMaterial, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
@@ -1086,6 +1090,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
+        {showRecheck && <Button variant="primary" disabled={!canRecheck} aria-describedby={materialReview ? reasonId + '-recheck' : undefined}
+          onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && (failedTouch
           ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
           : <Button disabled={rechecking} variant={canTouchOutline || userFix !== null ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
@@ -1126,9 +1132,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       {reserveAgyDesignNote && <p className="caption mk-lines-2 mk-agy-design-note" role="status" title={agyDesignWarning}>{agyDesignWarning}</p>}
       {materialReview && <div className="mk-material-recheck">
-        <div>{showRecheck && <Button disabled={!canRecheck} aria-describedby={reasonId + '-recheck'}
-          onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}</div>
-        <p id={reasonId + '-recheck'} className="caption mk-lines-2" role="status" title={recheck?.message}>{recheck?.message}</p>
+        <div aria-hidden="true" />
+        <p id={reasonId + '-recheck'} className="caption mk-lines-2" role="status" title={recheckMessage}>{recheckMessage}</p>
       </div>}
       {stage.id === active.id && stage.state === 'running' && <WorkingStageNote progress={view.workingStage?.progress} task={step.id === '04-touch'
         ? '에이전트가 픽셀 그림을 손질하는 중입니다.' : `에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
