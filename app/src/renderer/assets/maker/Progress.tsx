@@ -7,7 +7,7 @@ import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, run
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, partEditOf, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -368,10 +368,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>
-  // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
-  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0 }
-  const userFix = failedStageUserTask(active, failureOptions)
-  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
   // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
@@ -453,6 +449,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const directionsPending = directionsStep === undefined || directionsStep.state === 'pending'
   const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
+  // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: partEditOf(partReview?.basis ? { problem: partReview.moveProblem, canPrepare: partReview.canPrepare } : null) }
+  const userFix = failedStageUserTask(active, failureOptions)
+  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice,
     onChanged: () => { reloadParts(); return onChanged() },
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })

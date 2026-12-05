@@ -209,7 +209,16 @@ export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): St
 
 interface StageTaskOptions {
   canPickRejected?: boolean
+  /** The parts screen on this attempt: 'edit' moves and erases cells, 'prepare' first readies an older attempt, null
+   *  neither (an Aseprite save after the check turns cell moves off). Unknown (not read yet) counts as null. */
+  partEdit?: PartEdit
 }
+
+export type PartEdit = 'edit' | 'prepare' | null
+
+/** partEdit from the parts review snapshot (partEdits.ts readPartReview): no problem = edit; else prepare when it can. */
+export const partEditOf = (snapshot: { problem: string | null; canPrepare: boolean } | null | undefined): PartEdit =>
+  !snapshot ? null : snapshot.problem === null ? 'edit' : snapshot.canPrepare ? 'prepare' : null
 
 /** Failed checks the user can act on in the app without asking the agent to run again. */
 export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, options?: StageTaskOptions): string | null {
@@ -217,10 +226,11 @@ export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, o
   const { id, checks } = stage.step
   const failures = checks.filter((check) => !check.ok && check.severity !== 'warning')
   if (failures.length === 0) return null
-  if (id === '06-parts' && failures.every((check) => check.id === 'crumbs') &&
+  if (id === '06-parts' && options?.partEdit && stage.step.canFix && failures.every((check) => check.id === 'crumbs') &&
       checks.some((check) => check.id === 'recompose' && check.ok) &&
       checks.some((check) => check.id === 'aseprite' && check.ok)) {
-    return '부스러기가 남았습니다. 부위 화면에서 칸을 옮기거나 지워 고치세요'
+    return options.partEdit === 'prepare' ? '부스러기가 남았습니다. 부위 화면에서 이 시도를 준비한 뒤 칸을 옮기거나 지워 고치세요'
+      : '부스러기가 남았습니다. 부위 화면에서 칸을 옮기거나 지워 고치세요'
   }
   if (id === '01-design' && options?.canPickRejected && failures.every((check) => check.id === 'visualExclusion')) {
     return '후보를 모두 뺐습니다. 이유를 보고 직접 고르거나 다시 요청하세요'

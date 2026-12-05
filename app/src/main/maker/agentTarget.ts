@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
-import { attachedStepPending, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
+import { attachedStepPending, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, partEditOf, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
@@ -18,6 +18,7 @@ import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '.
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
+import { readPartReview } from './partEdits'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
 
@@ -171,7 +172,11 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   if (stage.state === 'failed') {
-    const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0 })
+    // The parts screen's own reading decides whether cells can move on this attempt (W30-2 review), as in Progress.
+    const partEdit = stage.step?.id === '06-parts' ? (() => {
+      try { return partEditOf(readPartReview(join(makeDir(game), char), char, stage.step.attempt)) } catch { return null }
+    })() : null
+    const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit })
     if (task !== null) return active ? working() : at(item(target, 'review', title, task, run, updatedAt))
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
