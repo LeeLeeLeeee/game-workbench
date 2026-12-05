@@ -12,7 +12,7 @@ import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, previewPartMoves, readPartReview, type ToolRun } from './partEdits'
-import { isFixEdits, type PartMove } from '../../shared/maker/files'
+import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
@@ -487,12 +487,20 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         return result
       }
       if (mode === 'preview') return await previewPartMoves(dir, moves, run, validate)
-      return await applyPartMoves(dir, char, basis.attempt, moves, run, (appliedMoves) => {
+      return await applyPartMoves(dir, char, basis.attempt, moves, run, make, (appliedMoves) => {
         const changed = validate()
         if (changed !== null) return partMoveRefusal(changed)
-        const result = requestFix(make, char, '06-parts', { moves: appliedMoves }, '', now())
+        let decision: Decision | undefined
+        const result = requestFix({
+          ...make,
+          writeDecisions(id, file) {
+            make.writeDecisions(id, file)
+            decision = file.decisions.at(-1)
+          }
+        }, char, '06-parts', { moves: appliedMoves }, '', now())
         saved = result.ok
-        return result
+        if (!result.ok) return result
+        return decision ? { ok: true, decision } : partMoveRefusal('저장한 부위 결정을 확인하지 못했습니다. 제작 화면을 다시 확인하세요.')
       }, mode === 'together')
     } catch {
       return partMoveRefusal('부위 지도나 검사 결과를 읽지 못했습니다. 제작 화면을 다시 확인하세요.')
