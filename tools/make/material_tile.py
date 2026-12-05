@@ -21,7 +21,7 @@ from _common.files import png_bytes, replace_bytes
 from kinds import finalize
 from material_geometry import (CONFIRMED, SWATCH, contrast, edges, fits_check, mixed_label, mixed_seams,
                                seam_bond, seam_profiles, seam_scores, uses_swatch, variant_difference, variant_minimum)
-from pixel import load_rgba
+from pixel import load_rgba, to_palette
 
 STEP = "05-material"
 
@@ -94,28 +94,33 @@ def pinned_swatch(d, steps, confirmed_png):
     return None
 
 
-def pick_swatch_tiles(swatch, anchor, settings, colors, anchor_crop):
+def pick_swatch_tiles(swatch, anchor, settings, anchor_crop):
     size, count, repeat = settings["tileSize"], settings["variants"], settings["repeat"]
     height, width = swatch.shape[:2]
     minimum = variant_minimum((size - 2) ** 2)
     contrast_floor = contrast(swatch) / 2
-    rgb = swatch[..., :3].astype(np.uint32)
-    keys = rgb @ np.array([65536, 256, 1], dtype=np.uint32)
-    invalid = ~np.isin(keys, [int(c[1:], 16) for c in colors]) | (swatch[..., 3] != 255)
-    points, tiles, profiles, own_scores = [anchor_crop], [anchor], [seam_profiles(anchor, repeat)], [0.]
+    anchor_profile = seam_profiles(anchor, repeat)
+    anchor_score, axis = max((seam_bond(p, p), axis) for axis, p in anchor_profile.items())
+    if anchor_score > 1:
+        return [], [], True, (anchor_score, axis, "1번", "1번")
+
+    points, tiles, profiles, own_scores = [anchor_crop], [anchor], [anchor_profile], [anchor_score]
+    worst_rejected = None
     for y in range(height - size + 1):
         for x in range(width - size + 1):
             tile = swatch[y:y + size, x:x + size]
-            if invalid[y:y + size, x:x + size].any() or contrast(tile) < contrast_floor:
+            if (tile[..., 3] != 255).any() or contrast(tile) < contrast_floor:
                 continue
             profile = seam_profiles(tile, repeat)
-            score = max(seam_bond(p, p) for p in profile.values())
-            if score <= 1:
-                points.append((x, y))
-                tiles.append(tile)
-                profiles.append(profile)
-                own_scores.append(score)
-    own_scores[0] = max(seam_bond(p, p) for p in profiles[0].values())
+            score, axis = max((seam_bond(p, p), axis) for axis, p in profile.items())
+            if score > 1:
+                if worst_rejected is None or score > worst_rejected[0]:
+                    worst_rejected = score, axis, "견본 후보", "같은 후보"
+                continue
+            points.append((x, y))
+            tiles.append(tile)
+            profiles.append(profile)
+            own_scores.append(score)
 
     @lru_cache(maxsize=32768)
     def compare(i, j):
@@ -134,12 +139,8 @@ def pick_swatch_tiles(swatch, anchor, settings, colors, anchor_crop):
     # discarding an already found smaller set, and disclose pruning in the record.
     limit = None if len(tiles) <= 96 or (count <= 3 and len(tiles) <= 384) else 256
     complete = True
-    worst_rejected = None
-    best = (round(own_scores[0], 2), 0, 0, (0,))
-    states = [best] if own_scores[0] <= 1 else []
-    if not states:
-        axis = max(profiles[0], key=lambda axis: seam_bond(profiles[0][axis], profiles[0][axis]))
-        worst_rejected = own_scores[0], axis, 1, 1
+    best = (round(anchor_score, 2), 0, 0, (0,))
+    states = [best]
 
     def extensions(previous):
         nonlocal worst_rejected
@@ -149,7 +150,9 @@ def pick_swatch_tiles(swatch, anchor, settings, colors, anchor_crop):
                 rejected = [(s, axis, pos if forward else len(chosen) + 1, len(chosen) + 1 if forward else pos)
                             for pos, (s, axis, forward, _, _) in enumerate(bonds, 1) if s > 1]
                 if rejected:
-                    worst_rejected = max(rejected + ([worst_rejected] if worst_rejected else []))
+                    s, axis, first, second = max(rejected)
+                    if worst_rejected is None or s > worst_rejected[0]:
+                        worst_rejected = s, axis, f"{first}번", f"{second}번"
                     continue
                 if any(diff < minimum for _, _, _, diff, _ in bonds):
                     continue
@@ -222,17 +225,18 @@ def run(d):
         source = pinned_swatch(d, steps, confirmed_png)
         if source is None or min(source[0].shape[:2]) < size * 2:
             return stop("swatchSource", "현재 시도의 견본이나 확정 그림이 검사 기록과 다릅니다. 픽셀 그림을 다시 요청하세요.")
-        swatch, source_hash = source
+        recovered, source_hash = source
+        swatch = to_palette(recovered, colors)
         first = load_rgba(d / "02-pixel/pixel.png")
         anchor_crop = next(((x, y) for y in range(swatch.shape[0] - size + 1)
                             for x in range(swatch.shape[1] - size + 1)
                             if np.array_equal(swatch[y:y + size, x:x + size], first)), None)
-        chosen, crops, complete, rejected = pick_swatch_tiles(swatch, base, settings, colors, anchor_crop)
+        chosen, crops, complete, rejected = pick_swatch_tiles(swatch, base, settings, anchor_crop)
         if len(chosen) < count:
             match = f"요청 {count}장 중 함께 쓸 수 있는 타일 {len(chosen)}장"
             if not complete:
                 match += " (일부 조합 검사)"
-            worst = (f"{mixed_label(rejected[1], f'{rejected[2]}번', f'{rejected[3]}번')} {rejected[0]:.2f} / 1.00"
+            worst = (f"{mixed_label(*rejected[1:])} {rejected[0]:.2f} / 1.00"
                      if rejected else "이음새를 비교할 만큼 무늬가 다른 후보가 부족합니다")
             return stop("swatchVariants", f"{match} · {worst}. 장수를 줄여 다시 요청하거나 그림을 고치세요.")
         row = np.concatenate(chosen, axis=1)
@@ -272,6 +276,9 @@ def run(d):
     if original is None or base.shape != row.shape:
         published = png_bytes(Image.fromarray(row))
         if original is None:
+            # A retry must see the swatch route as soon as the working sheet exists.
+            if provenance is not None:
+                status.write_json_atomic(record, provenance)
             try:
                 with working.open("xb") as stream:
                     stream.write(published)
@@ -283,8 +290,6 @@ def run(d):
             replace_bytes(working, published)
     if working_bytes(working) != published:
         return changed()
-    if provenance is not None:
-        status.write_json_atomic(record, provenance)
     replace_bytes(d / "tiles.png", published)
     status.write_json_atomic(d / "material.json", meta)
     tiled = np.tile(tiles[0], (3, 3, 1))
