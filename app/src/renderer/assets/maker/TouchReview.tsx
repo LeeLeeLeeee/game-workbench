@@ -27,7 +27,9 @@ export const TOUCH_VIEWS: readonly { id: TouchView; label: string }[] = [{ id: '
  * 픽셀 그림 확정: the chosen design, 02's conversion and 04's touched picture side by side, each fitted and pixelated. `view`
  * turns the two pixel pictures into their silhouette or grey values (maker.css); the design stays as drawn.
  */
-export function TouchCompare({ review, image, view, room, patches }: { review: TouchReview; image: ImageFn; view: TouchView; room?: ReactNode; patches?: TouchPatchRect[] }) {
+export function TouchCompare({ review, image, view, onView, room, patches }: {
+  review: TouchReview; image: ImageFn; view: TouchView; onView?: (view: TouchView) => void; room?: ReactNode; patches?: TouchPatchRect[]
+}) {
   const shown: [string | null, string][] = [[review.design, '고른 디자인'], [review.pixel, '변환 결과'], [review.base, '손질한 픽셀 그림']]
   const compare = <div role="group" aria-label="픽셀 그림 비교" className="mk-touch-compare" data-view={view}>
     {shown.map(([file, caption], index) => file !== null
@@ -36,7 +38,11 @@ export function TouchCompare({ review, image, view, room, patches }: { review: T
       <div className="mk-img-stage mk-image-fit"><span className="caption">그림이 아직 없습니다</span></div>
     </figure>)}
   </div>
-  return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{compare}</details></> : compare
+  const views = onView && <div role="group" aria-label="픽셀 그림 보기" className="light-views">
+    {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" pressed={view === id} onClick={() => onView(id)}>{label}</Button>)}
+  </div>
+  return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{views}{compare}</details></>
+    : <>{views}{compare}</>
 }
 
 function shortReason(reason: string): string {

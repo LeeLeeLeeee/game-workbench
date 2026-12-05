@@ -256,16 +256,22 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
 /** The hover text of a 자동 검사 name; undefined for a check without one. */
 export const checkNote = (id: string): string | undefined => Object.hasOwn(CHECK_NOTES, id) ? CHECK_NOTES[id] : undefined
 
-const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex'])
+export const JOINT_LOCATION_CHECKS = new Set(['sides', 'boneOnFill', 'offPicture', 'sharedLine', 'boneLength'])
+const PART_NAME_CHECKS = new Set(['crumbs', 'joints', 'misassigned', 'hidden', 'fit', 'emptyParts', 'tinyParts', 'boneOnPart', 'whole', 'stub', 'flex', ...JOINT_LOCATION_CHECKS])
 
 export function translatePartNames(detail: string): string {
-  return detail.replace(/(?<![\w./-])[a-z][a-z0-9_]*(?![\w./-])/gi, (name) => translatedPartLabel(name) ?? name)
+  return detail.replace(/(?<![\w./-])([a-z][a-z0-9_]*)(\.tip)?(?![\w./-])/gi, (token, name: string, tip: string | undefined) => {
+    const label = translatedPartLabel(name)
+    return label === null ? token : label + (tip ? ' 끝' : '')
+  })
 }
 
 /** The older 04 checks explain their coordinate field in the saved detail. */
 export function checkDetail({ id, detail }: StepCheck): string {
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
+  if (id === 'offPicture') return translatePartNames(detail.replace(/\b(arm|leg)(_near|_far)(?= \(-?\d+, -?\d+\))/g,
+    (_, limb: string, side: string) => (limb === 'arm' ? 'wrist' : 'ankle') + side))
   return PART_NAME_CHECKS.has(id) ? translatePartNames(detail) : detail
 }
 
