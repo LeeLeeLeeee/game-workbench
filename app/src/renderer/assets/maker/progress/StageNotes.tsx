@@ -31,8 +31,6 @@ interface NotesProps {
     /** Picking a design: the view the candidates are in. */
     picking: 'silhouette' | 'original' | null
     touch: MakerView['touchReview'] | null
-    /** What the header's Aseprite button changes (and not), said here so the one-line header keeps its shape (W29). */
-    aseprite?: { id: string; text: string } | null
   }
   humanCheck?: ReactNode
   touchControls?: { marks: TouchMarks | null; onMarks: (marks: TouchMarks | null) => void; details: ReactNode }
@@ -72,7 +70,6 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
   return (
     <div className="mk-review-notes">
     {notes.unsent && <p id={notes.unsent.id} role="alert" className="mk-message">{notes.unsent.message}</p>}
-    {notes.aseprite && <p id={notes.aseprite.id} className="caption">{notes.aseprite.text}</p>}
     {stage.state === 'failed' && <p role="alert" className="mk-message">실패: {userMessage(stage.reason ?? '이유가 기록되지 않았습니다.', job.steps, job.kind)}</p>}
     {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}

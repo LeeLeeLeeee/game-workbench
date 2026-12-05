@@ -274,6 +274,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [focusTarget, setFocusTarget] = useState<{ field: 'reason' | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const reasonId = useId()
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const reasonInput = useRef<HTMLTextAreaElement>(null)
   const [doodleDirtyKey, setDoodleDirtyKey] = useState<string | null>(null)
   const requestPanel = useRef<HTMLElement>(null)
@@ -688,6 +693,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const act = async (call: () => Promise<MakerActionResult & { keepSelection?: boolean }>, onSaved?: () => void, request = false): Promise<void> => {
     setBusy(true)
     setMigrationPrompt(undefined)
+    // 할 일 holds this asset from the start: main saves the decision and readies the agent before it answers, and the list
+    // can change meanwhile (W30-3 review). Only a registration moves on, once it has answered.
+    onRequested?.()
     try {
       const result = await call()
       setProblems(result.ok ? [] : result.problems)
@@ -708,10 +716,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       }
       onChanged()
       if (result.register?.ok && !receiptShown) await onRegistered(view.char)
-      // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete).
-      // Only a registration moves 할 일 on: after a pick it jumped to another asset's review (W29 밤 도둑).
-      if (request || result.keepSelection || !result.register) onRequested?.()
-      else if (result.register.ok !== false && !receiptShown) onDecided?.()
+      // A failed 게임에 넣기 stays on screen with its reason (and the manual button once the job is complete). A pick or
+      // a confirm stays too: it jumped to another asset's review (W29 밤 도둑). An item opened meanwhile keeps the screen.
+      if (mounted.current && !request && !result.keepSelection && result.register?.ok && !receiptShown) onDecided?.()
     } catch (e) {
       setProblems([{ field: 'ipc', message: errorText(e) }])
     } finally {
@@ -884,8 +891,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
-    picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview,
-    aseprite: reviewAseprite ? { id: `${reasonId}-aseprite`, text: reviewAseprite.note } : null }
+    picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
   const partsProps = { view, step, image, data: partPreview, loading: partsLoading, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
@@ -1012,8 +1018,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{reviewAseprite ? <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" motion={reviewAseprite.motion} describedBy={`${reasonId}-aseprite`} />
-        : !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{!reviewAseprite && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1247,6 +1252,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
             onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
       </>}
+      {/* 관절·부위 review: the button and what it changes stay together in the panel, so the one-line header keeps its shape (W29). */}
+      {reviewAseprite && <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />}
       {outputReview && <>
         <p role="status" className="caption">{reflection?.error ?? (editorUnexported
           ? (poseReview ? poseAsepriteUnexportedMessage : 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.')
