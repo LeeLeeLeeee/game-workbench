@@ -20,7 +20,6 @@ interface CandidateProps {
   image: ImageFn
   roomDoodle?: ImageDoodle
   onPick: (file: string) => void
-  onMarkup?: (file: string) => void
   onCompareMarkup?: (file: string) => void
   /** Tries kept off the list, shown after the regular candidates. */
   rejected?: readonly string[]
@@ -46,16 +45,25 @@ interface CandidateMarkup {
 }
 
 type CandidateOverlay = (file: string, name: string, action?: StageAction, reason?: string, markup?: CandidateMarkup) => ImageOverlay
+type EditorState = 'open' | 'closed'
 
-function useCandidateOverlay(view: MakerView, attempt: number): CandidateOverlay {
+function useCandidateOverlay(view: MakerView, attempt: number) {
   const [selected, setSelected] = useState<string | null>(null)
+  // Once opened, keep this card's draft and undo history while another candidate is selected.
+  const [editors, setEditors] = useState<Partial<Record<string, EditorState>>>({})
   const asset = `${view.displayName ?? view.char} · 시도 ${attempt}`
-  return (file, name, action, reason, markup) => stage => <CandidateStage
+  function openMarkup(file: string) {
+    setSelected(file)
+    setEditors(current => ({ ...current, [file]: 'open' }))
+  }
+  const overlay: CandidateOverlay = (file, name, action, reason, markup) => stage => <CandidateStage
     stage={stage} char={view.char} asset={asset} attempt={attempt} file={file} name={name} action={action} reason={reason}
-    markup={markup} selected={file === selected} onSelect={() => setSelected(file)} />
+    markup={markup} selected={file === selected} onSelect={() => setSelected(file)} editor={editors[file]}
+    onOpenMarkup={() => openMarkup(file)} onCloseMarkup={() => setEditors(current => ({ ...current, [file]: 'closed' }))} />
+  return { overlay, openMarkup }
 }
 
-function CandidateStage({ stage, char, asset, attempt, file, name, action, reason, markup, selected, onSelect }: {
+function CandidateStage({ stage, char, asset, attempt, file, name, action, reason, markup, selected, onSelect, editor, onOpenMarkup, onCloseMarkup }: {
   stage: ImageStage
   char: string
   asset: string
@@ -67,11 +75,12 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
   markup?: CandidateMarkup
   selected: boolean
   onSelect: () => void
+  editor?: EditorState
+  onOpenMarkup: () => void
+  onCloseMarkup: () => void
 }) {
   const [pointed, setPointed] = useState(false)
   const [focused, setFocused] = useState(false)
-  // Once opened, keep this card's draft and undo history while another candidate is selected.
-  const [editor, setEditor] = useState<'open' | 'closed' | null>(null)
   const { box, bounds } = stage
   const label = `${asset} · ${name}`
   const editing = selected && editor === 'open' && markup !== undefined
@@ -79,7 +88,6 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
     <span className="mk-candidate-context" title={label}>{label}</span>
     {reason && <span className="mk-candidate-context" title={reason}>{reason}</span>}
   </StageToolbar>
-  const begin = (onStage: () => void): StageAction => ({ label: '표시하고 다시 요청', disabled: markup?.disabled, onClick: onStage })
 
   return <div className="mk-candidate-overlay">
     <button type="button" className="mk-candidate-hit" aria-label={`${name} 그림에 도구 열기`} aria-pressed={selected}
@@ -90,10 +98,10 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
     {!selected && (pointed || focused) && <StageTag box={box} bounds={bounds}>{name}</StageTag>}
     {selected && !editing && toolbar([
       ...(action ? [action] : []),
-      ...(markup ? [begin(() => setEditor('open'))] : []),
+      ...(markup ? [{ label: '표시하고 다시 요청', disabled: markup.disabled, onClick: onOpenMarkup }] : []),
     ])}
-    {markup && editor !== null && <DesignMarkup gameId={markup.gameId} char={char} file={file} comparing={false}
-      confirmsLaterSteps={markup.confirmsLaterSteps} onClose={() => setEditor('closed')} onSent={markup.onSent}
+    {markup && editor && <DesignMarkup gameId={markup.gameId} char={char} file={file} comparing={false}
+      confirmsLaterSteps={markup.confirmsLaterSteps} onClose={onCloseMarkup} onSent={markup.onSent}
       stage={{ box, picture: stage.picture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
         {parts?.drawing}
         {toolbar([...(action ? [{ ...action, disabled: action.disabled || busy }] : []), ...(parts?.tools ?? []), request])}
@@ -101,8 +109,8 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
   </div>
 }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [], rejectedPick, onStage, stageMarkup }: CandidateProps) {
-  const candidateOverlay = useCandidateOverlay(view, pickStep.attempt)
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onCompareMarkup, rejected = [], rejectedPick, onStage, stageMarkup }: CandidateProps) {
+  const { overlay: candidateOverlay, openMarkup } = useCandidateOverlay(view, pickStep.attempt)
   const overlay = onStage ? candidateOverlay : undefined
   const cards = pickStep.candidates.map((file, i) => {
     const preview = view.previews[file] ?? null
@@ -125,7 +133,8 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
         // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
         : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
           {proceed}</Button>)}
-      {onMarkup && <Button aria-label={`${name} 고칠 곳 표시`} onClick={() => onMarkup(file)}>고칠 곳 표시</Button>}
+      {overlay && stageMarkup && !stageMarkup.disabled &&
+        <Button aria-label={`${name} 고칠 곳 표시`} onClick={() => openMarkup(file)}>고칠 곳 표시</Button>}
       {onCompareMarkup && <Button aria-label={`${name} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
       {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
     </div>
@@ -147,7 +156,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
 /** Use the attempt's file order and reserve both rows while a material's candidates are rechecked. */
 export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick }: Pick<CandidateProps,
   'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[] }) {
-  const overlay = useCandidateOverlay(view, pickStep.attempt)
+  const { overlay } = useCandidateOverlay(view, pickStep.attempt)
   const cards = files.map((file, i) => {
     const number = i + 1
     const name = candidateName(view, file, number)
@@ -214,7 +223,7 @@ function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean 
 export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejectedPick }: {
   view: MakerView; attempt: number; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle; rejectedPick?: RejectedPick
 }) {
-  const overlay = useCandidateOverlay(view, attempt)
+  const { overlay } = useCandidateOverlay(view, attempt)
   if (files.length === 0 && (view.designSheet || view.agyDesignSheet)) return <>
     {view.designSources ? <div className="mk-dual-sheets">
       {view.designSheet && image(view.designSheet, 'Codex 원본 시트', 640, false, undefined, false)}

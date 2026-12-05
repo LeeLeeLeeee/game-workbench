@@ -216,6 +216,6 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
 function DesignMarkupSide({ children }: { children: ReactNode }) {
   const slot = useSideSlot()
   const take = slot?.take
-  useLayoutEffect(() => take?.(), [take])
+  useLayoutEffect(() => take?.({ keepWidth: true }), [take])
   return slot?.element ? createPortal(children, slot.element) : null
 }

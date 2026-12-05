@@ -1170,7 +1170,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         ) : picking && (
           <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
             repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle}
-            onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined}
+            onPick={pick} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined}
             onStage={step.id === '01-design'} stageMarkup={showDesignMarkup && design?.canRedo ? {
               gameId, confirmsLaterSteps: confirmsDesignRedo ?? false, disabled: frozen || rechecking,
               onSent: result => { void act(() => Promise.resolve(result), () => setSelected('design'), true) }
