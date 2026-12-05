@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
@@ -1422,6 +1422,76 @@ function sceneVersions(game: string, name: string) {
   return { folder, versions }
 }
 
+const sceneFingerprintFile = '.workbench-generated'
+
+function sceneFingerprint(folder: string): string {
+  const entries = readdirSync(folder, { withFileTypes: true, recursive: true })
+  const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name)))
+  const contents = entries.flatMap((entry) => {
+    const path = join(entry.parentPath, entry.name)
+    const name = relative(folder, path)
+    if (entry.isDirectory()) return [[name, 'directory']]
+    if (!entry.isFile()) throw new Error('장면 폴더에 일반 파일이 아닌 항목이 있습니다.')
+    if (name === sceneFingerprintFile) return []
+    // Godot writes these sidecars when importing the generated scripts and pictures.
+    const source = path.replace(/(\.gd)\.uid$|(\.png)\.import$/, '$1$2')
+    if (source !== path && files.has(source)) return []
+    return [[name, sha256File(path)]]
+  })
+  contents.sort(([a], [b]) => a.localeCompare(b))
+  return sha256(JSON.stringify(contents))
+}
+
+function referencedRoomVersions(game: string, name: string): Set<number> | null {
+  const generated = join(game, 'generated', 'rooms')
+  const pending = [game]
+  const versions = new Set<number>()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  try {
+    for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (path === generated) continue
+        if (entry.isSymbolicLink()) return null
+        if (entry.isDirectory()) {
+          pending.push(path)
+          continue
+        }
+        if (!/(^project\.godot$|\.(tscn|tres|gd)$)/i.test(entry.name)) continue
+        if (!entry.isFile()) return null
+        const source = decoder.decode(readFileSync(path))
+        for (const reference of source.split(/res:\/\/generated\/rooms\//i).slice(1)) {
+          const match = /^([a-z][a-z0-9_]*)\/([1-9]\d*)\//i.exec(reference)
+          // A path assembled at runtime may refer to any version.
+          if (!match) return null
+          if (match[1].toLowerCase() === name) versions.add(Number(match[2]))
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('게임에서 연결한 방 장면을 확인하지 못했습니다.', error)
+    return null
+  }
+  return versions
+}
+
+function pruneRoomScenes(game: string, name: string, folder: string, versions: number[]): void {
+  let referenced: Set<number> | null = null
+  for (const version of versions) {
+    const path = join(folder, String(version))
+    const mark = join(path, sceneFingerprintFile)
+    try {
+      if (!lstatSync(path).isDirectory() || !existsSync(mark) || !lstatSync(mark).isFile()) continue
+      if (readFileSync(mark, 'utf8') !== sceneFingerprint(path)) continue
+      referenced ??= referencedRoomVersions(game, name)
+      if (!referenced) return
+      if (!referenced.has(version)) rmSync(path, { recursive: true })
+    } catch (error) {
+      console.warn('이전 방 장면을 정리하지 못했습니다.', path, error)
+    }
+  }
+}
+
 function latestRoomScene(game: string, name: string): RoomScene | null {
   const { versions } = sceneVersions(game, name)
   for (const version of versions) {
@@ -1551,9 +1621,11 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
 [node name="RoomPreview" type="Node2D"]
 script = ExtResource("1")
 ${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
+        writeFileSync(join(temp, sceneFingerprintFile), sceneFingerprint(temp), { flag: 'wx' })
         if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
         renameSync(temp, output)
       } finally { rmSync(temp, { recursive: true, force: true }) }
+      pruneRoomScenes(game, name, folder, versions)
       return { ok: true, scene: { path, version, revision, content } }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }

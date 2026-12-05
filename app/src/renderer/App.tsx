@@ -232,11 +232,10 @@ export function App() {
           {game && <div className="project-switcher">
             <label htmlFor="project-select" className="caption">게임</label>
             <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
-              options={games.map((project) => ({
+              options={[...games.map((project) => ({
                 value: project.id, label: project.name,
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
-              }))} />
-            <Button variant="icon" aria-label="게임 추가" icon={<Icon name="plus" />} onClick={() => leaveNewAsset(() => void addGame())} />
+              })), { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />
           </div>}
           <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && leaveNewAsset(() => toAssets(null, null, Date.now()))}>새로 만들기</Button>
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}

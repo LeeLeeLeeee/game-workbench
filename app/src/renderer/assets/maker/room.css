@@ -29,7 +29,7 @@
 .room-terrain button { overflow: hidden; text-overflow: ellipsis; }
 .room-terrain button { justify-content: flex-start; }
 .room-terrain-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-terrain-draw { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.room-terrain-draw { display: flex; align-items: center; gap: 4px; font-size: 12px; }
 .room-terrain-label { display: grid; gap: 2px; font-size: 12px; }
 .room-terrain-label input { min-width: 0; text-overflow: ellipsis; }
 .room-props button { flex: none; display: grid; align-content: center; justify-content: stretch; gap: 2px; height: auto; min-height: 40px; padding-block: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
