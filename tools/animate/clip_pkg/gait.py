@@ -129,13 +129,15 @@ def gait(folder, spec, groups, travel, lift, out, centre=None):
                   for c, (_, _, front, _, _) in places.items()}
         if drop == 0:
             original_shifts = shifts
-        if all(shift == 0 for shift in shifts.values()):
+        if any(shift is None for shift in shifts.values()):
+            common_length = min(0 if band is None else band[1] - band[0] for band in bands.values())
+            best_length = max(best_length, common_length)
+            continue
+        if centre == "own" or all(shift == 0 for shift in shifts.values()):
             lowered = drop
             break
-        if first_fit is None and all(shift is not None for shift in shifts.values()):
+        if first_fit is None:
             first_fit = drop, shifts
-        common_length = min(0 if band is None else band[1] - band[0] for band in bands.values())
-        best_length = max(best_length, common_length)
     else:
         if first_fit is not None:
             lowered, shifts = first_fit
