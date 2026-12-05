@@ -140,6 +140,8 @@
   pointer-events: none;
 }
 .room-tool-hint { font-size: 12px; margin: 0; }
+.room-ground-details { display: grid; gap: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.room-ground-details summary { cursor: pointer; }
 .room-overlay:focus-visible { outline: 2px solid var(--fog); outline-offset: 2px; }
 .room-height-notice { white-space: normal; max-width: 100%; }
 .room-screen .read-bar { min-height: 36px; height: auto; flex-wrap: wrap; gap: 6px 12px; padding-block: 3px; }

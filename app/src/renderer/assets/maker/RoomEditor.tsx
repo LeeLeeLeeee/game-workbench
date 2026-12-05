@@ -2072,6 +2072,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (link === 'unused') unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
+          {map.tilesets.length === 0 ? <p className="room-tool-hint">타일셋 없이 색 블록으로 그립니다.</p>
+            : (ground.missingTilesets.length > 0 || ground.junctions > 0) && <details className="room-ground-details">
+              <summary>자세히 · 색 블록으로 남은 곳</summary>
+              {ground.missingTilesets.map((pair) => <p className="room-tool-hint" key={`${pair.a},${pair.b}`}>
+                이어 줄 타일셋 없음: {terrainNameById(map, pair.a)} / {terrainNameById(map, pair.b)}
+              </p>)}
+              {ground.junctions > 0 && <p className="room-tool-hint">세 지형 이상이 만나는 곳 {ground.junctions}칸은 색 블록으로 표시했습니다.</p>}
+            </details>}
         </> : tool === 'pass' && <>
           <h2>통행 붓</h2>
           {doodlePass && <p className="room-tool-hint">낙서 구멍 {cellLabel(doodlePass)}의 통행을 정한 뒤 칸을 칠하세요.</p>}
@@ -2332,8 +2340,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
       {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
-      {ground.missingTilesets.length > 0 && <span>연결 타일셋 없음 {ground.missingTilesets.length}쌍</span>}
-      {ground.junctions > 0 && <span>세 지형 이상이 만나는 곳 {ground.junctions}칸</span>}
       {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
     </ReadBar>
   </div>
@@ -2346,11 +2352,12 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,
     saved: entry.saved ? passLabels[entry.saved] : '기본 통행', mine: entry.mine ? passLabels[entry.mine] : '기본 통행' }
   if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: entry.saved ?? '벽 없음', mine: entry.mine ?? '벽 없음' }
-  const name = (id: string) => {
-    const index = map.terrains.findIndex((terrain) => terrain.id === id)
-    return index < 0 ? id : mapTerrainName(map.terrains[index], index)
-  }
-  return { label: `지형 · ${entry.x}, ${entry.y}`, saved: name(entry.saved), mine: name(entry.mine) }
+  return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
+}
+
+function terrainNameById(map: RoomPlacement, id: string) {
+  const index = map.terrains.findIndex((terrain) => terrain.id === id)
+  return index < 0 ? id : mapTerrainName(map.terrains[index], index)
 }
 
 type TileLink = RoomPlacement['tilesets'][number]
