@@ -12,9 +12,9 @@
 
 | 묶음 | 맡는 사람 | 손대는 곳 | 할 일 |
 |---|---|---|---|
-| W30-1 부스러기 한 번에 + 부위 화면 | codex-b | `tools/make/split_pkg/moves.py`(필요하면 `flex_review.py`의 읽기 함수), `app/src/renderer/assets/maker/progress/PartsReview.tsx`, `partReview.ts`, `usePartEdit.ts`와 그 화면이 쓰는 main 쪽 부위 고치기 코드 | 아래 「W30-1」 |
-| W30-2 디자인 제외 기준 + 머리글 글 | codex-a | `app/src/shared/maker/requests.ts`, `tools/make/steps/01-design.md`, `app/src/shared/maker/stages.ts`, `app/src/main/maker/agentTarget.ts` | 아래 「W30-2」 |
-| W30-3 다른 화면 글과 배치 | 리드 claude-b | `Progress.tsx`, `CandidateReview.tsx`, `AnimationPanel.tsx`, 새 캐릭터 요청 화면, 할 일 목록 화면 | 아래 「W30-3」 |
+| W30-1 부스러기 한 번에 + 부위 화면 | codex-b | `tools/make/split_pkg/moves.py`(필요하면 `flex_review.py`의 읽기 함수), `app/src/main/maker/partEdits.ts`, `ipc.ts`(부위 고치기 저장 부분), `app/src/renderer/assets/maker/PartReview.tsx`, `progress/partReview.ts`, `progress/usePartEdit.ts`, `helpers.ts`(검사 줄 부위 이름) | 아래 「W30-1」 |
+| W30-2 디자인 제외 기준 + 머리글 글 | codex-a | `app/src/shared/maker/requests.ts`, `tools/make/steps/01-design.md`, `04-touch.md`, `app/src/shared/maker/stages.ts`, `app/src/main/maker/agentTarget.ts` | 아래 「W30-2」 |
+| W30-3 다른 화면 글과 배치 | 리드 claude-b | `Progress.tsx`(W30-2의 `stageTask` 새 인자 연결 포함), `progress/CandidateReview.tsx`, `progress/StageNotes.tsx`, `AsepriteButton.tsx`, `AnimationPanel.tsx`, `home/NewAsset.tsx`, `todo/TodoTab.tsx` | 아래 「W30-3」 |
 
 리뷰는 만든 사람이 아닌 쪽이 합니다. codex-a와 codex-b가 서로의 묶음을 보고, 리드 묶음은 먼저 끝난 Codex가 봅니다. claude-a는 주간 한도가 95%라 이번에는 쓰지 않습니다.
 
@@ -49,6 +49,15 @@
 - 픽셀 그림 확인의 에이전트 의견에 `\n`이 글자로 보이는 것을 줄바꿈으로 보여 줍니다.
 - 부위 통과 뒤 머리글에 「Aseprite로 열기」와 안내가 끼어 머리글 모양이 바뀌는 것을 막습니다.
 
+## agy 검증 반영 (`research/w30-plan-review.md`)
+
+- **함께 정리한 칸과 고침 기록:** 앱은 적용할 때 `split.py`가 쓴 `edits.json`과, 결정 기록(`decisions.json`)에서 다시 만든 `edits.json`이 같은지 대조합니다(`partEdits.ts`). 결정 기록에는 사용자가 고른 칸만 들어가므로, 도구가 칸을 더하면 대조에서 매번 실패합니다. 그래서 `applyPartMoves`가 도구가 실제로 적용한 칸 목록을 읽어 결정 기록에도 그대로 저장합니다(W30-1).
+- **반복 정리의 경계:** 반복마다 부위 그림을 다시 계산하고, 사용자 고침과 같은 갈래인 칸만 정리합니다. 지우기는 숨김 부위에 덮인 칸, 옮기기는 숨김 부위 밖의 보이는 칸입니다. 반복 횟수와 함께 정리하는 칸 수에 상한을 두고, 부위가 비지 않게 하며, 세 겹 이상 겹친 같은 칸은 한 번만 고칩니다. 가려진 부스러기 지우기는 다시 자를 때(`--recut`) 재현되지 않는 것이 지금 구조이므로 그대로 두고, 계획의 「다시 자를 때도 같은 결과」는 보이는 칸 옮기기에만 해당합니다.
+- **부위 머리글은 한 조건으로:** 06 실패에서 `recompose`와 `aseprite`가 통과하고 `crumbs`만 실패하면, 도구 탓이든 사용자 적용 뒤든 「부위 화면에서 고치세요」로 안내합니다. 그래서 「앱에서 적용함」 표시 검사는 만들지 않습니다.
+- **디자인 기준:** 부위 여부는 기존 함수 `wantsParts(spec)`(`parts`가 false가 아니면 부위 있음, 옛 요청 포함)로 봅니다. 부위 없는 캐릭터는 `SILHOUETTE` 문장도 겹침을 허용하게 바꾸고, `04-touch.md`의 「팔다리가 몸통과 떨어져 있나(조립 자세)」도 맞춥니다. 01 디자인 「고를 수 있는 제외 후보가 있음」은 `stageTask`에 선택 인자로 받고, `Progress.tsx`에서 넘기는 것은 리드가 합니다.
+- **확정 뒤 다른 에셋으로 넘어감:** 할 일에서 후보를 고르거나 중간 단계를 확정하면, 그 항목을 고정해 화면이 그대로 남게 합니다. 게임에 넣은 뒤에만 지금처럼 다음 항목으로 갑니다. 코드를 확인해 보니 Enter로 바로 등록되지는 않았습니다. 제작 에셋의 마지막 단계는 Enter가 꺼져 있고, 동작은 「재생·정지하며 확인함」을 켜야 넣을 수 있습니다. W29 기록의 「Enter로 원하지 않는 등록」은 지나친 말이었습니다.
+- **기타:** 동작 「고칠 점 적기」는 처음부터 펼칩니다(꺼진 단추는 클릭을 받지 않음). 조사는 ㄹ 받침에서 「로」(팔로)입니다. 끝 확인에 기름 도둑이나 등불 도둑의 01 머리글을 넣습니다.
+
 ## 하지 않을 것
 
 - 걷기 다시 돌리기(후보 3), 걷기 상태 파일이 잠깐 「실패」로 보이는 일, agy 그림의 비율과 촘촘함, W29-2·3 리뷰의 작은 항목은 이번 범위가 아닙니다.
@@ -57,7 +66,7 @@
 
 ## 끝 확인
 
-셋을 합친 뒤 리드가 앱(사본 설정, 등불지기만)을 띄워 봅니다. 밤 도둑 후보 화면, 동작 다시 요청 칸, 확정 뒤 화면 유지는 직접 눌러 보고, 부스러기는 사본 확인 결과로 갈음합니다. 등불지기 부위는 이미 확정했고, 부스러기가 남은 다른 캐릭터가 없기 때문입니다.
+셋을 합친 뒤 리드가 앱(사본 설정, 등불지기만)을 띄워 봅니다. 밤 도둑 후보 화면, 기름 도둑(또는 등불 도둑)의 01 머리글, 동작 다시 요청 칸, 확정 뒤 화면 유지는 직접 눌러 보고, 부스러기는 사본 확인 결과로 갈음합니다. 등불지기 부위는 이미 확정했고, 부스러기가 남은 다른 캐릭터가 없기 때문입니다.
 
 ## 검증 요청 (agy)
 
