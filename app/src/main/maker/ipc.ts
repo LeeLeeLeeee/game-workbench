@@ -33,6 +33,7 @@ import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { kindOf } from '../../shared/maker/kinds'
+import { canRecheckMaterialDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
@@ -273,8 +274,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
     const design = view?.job.steps.find(step => step.id === '01-design')
-    if (!view?.materialDesignFiles?.length || view.stale || view.fileProblem || view.job.broken
-        || design?.state !== 'failed' || design.attempt !== attempt || design.waiting || makerAgentBusy(gameId, char)) {
+    if (!view || view.stale || view.fileProblem || view.job.broken || design?.attempt !== attempt
+        || !canRecheckMaterialDesign(design, view.job.kind, view.materialDesignFiles) || makerAgentBusy(gameId, char)) {
       return refuse('지금 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.')
     }
     const path = join(makeDir(getGame(gameId).path), char)

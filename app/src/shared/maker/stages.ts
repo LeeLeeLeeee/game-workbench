@@ -207,8 +207,18 @@ export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): Failu
 
 export const failureRedoStep = (step: JobStep | null, kind?: ReadyAssetKind): StepId | null => failureRoute(step, kind)?.step ?? null
 
+export function canRecheckMaterialDesign(
+  step: Pick<JobStep, 'id' | 'state' | 'waiting'> | null | undefined,
+  kind: ReadyAssetKind,
+  materialDesignFiles?: readonly string[],
+): boolean {
+  return kind === 'material' && step?.id === '01-design' && step.state === 'failed'
+    && step.waiting === null && Boolean(materialDesignFiles?.length)
+}
+
 interface StageTaskOptions {
   canPickRejected?: boolean
+  canRecheckMaterial?: boolean
   /** The parts screen on this attempt: 'edit' moves and erases cells, 'prepare' first readies an older attempt, null
    *  neither (an Aseprite save after the check turns cell moves off). Unknown (not read yet) counts as null. */
   partEdit?: PartEdit
@@ -223,6 +233,7 @@ export const partEditOf = (snapshot: { problem: string | null; canPrepare: boole
 /** Failed checks the user can act on in the app without asking the agent to run again. */
 export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, options?: StageTaskOptions): string | null {
   if (stage.state !== 'failed' || stage.step === null) return null
+  if (options?.canRecheckMaterial) return '지금 후보를 다시 검사하거나, 이유를 보고 다시 요청하세요'
   const { id, checks } = stage.step
   const failures = checks.filter((check) => !check.ok && check.severity !== 'warning')
   if (failures.length === 0) return null

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
-import { attachedStepPending, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
+import { attachedStepPending, canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
@@ -172,6 +172,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   if (stage.state === 'failed') {
+    if (canRecheckMaterialDesign(stage.step, view.job.kind, view.materialDesignFiles)) {
+      return active ? working() : at(item(target, 'review', title, '디자인 실패 · 지금 후보를 다시 검사할 수 있습니다', run, updatedAt))
+    }
     // The parts screen's own reading decides whether cells can move on this attempt (W30-2 review), as makerGet does.
     const partEdit = stage.step ? failedPartEdit(join(makeDir(game), char), char, stage.step) : null
     const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit })
