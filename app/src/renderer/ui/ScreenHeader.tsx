@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button } from './Button'
 import { Icon } from './Icon'
 import './layout.css'
@@ -17,7 +17,7 @@ export interface ScreenStatus { word: string; rest?: ReactNode
  * 화면 머리 (Main.dc.html, 72px): 돌아가기 (the tab's name), 제목 with 종류·크기, 상태 한 줄; on the right 보조 버튼,
  * 더 보기, and the screen's one white 주 버튼, always last.
  */
-export function ScreenHeader({ back, title, meta, status, notice, actions, more, moreLabel, primary }: {
+export function ScreenHeader({ back, title, meta, status, notice, actions, more, moreLabel, moreTriggerRef, primary }: {
   back?: { label: string; onClick: () => void }
   title: ReactNode
   meta?: ReactNode
@@ -27,6 +27,7 @@ export function ScreenHeader({ back, title, meta, status, notice, actions, more,
   more?: readonly MoreItem[]
   /** The menu's name (Make-*.dc.html: 에셋 관리); 더 보기 by default. */
   moreLabel?: string
+  moreTriggerRef?: RefObject<HTMLButtonElement | null>
   primary?: ReactNode
 }) {
   return <header className="screen-head">
@@ -41,7 +42,7 @@ export function ScreenHeader({ back, title, meta, status, notice, actions, more,
     </div>
     <div className="screen-head-actions">
       {actions}
-      {more && more.length > 0 && <MoreMenu items={more} label={moreLabel} />}
+      {more && more.length > 0 && <MoreMenu items={more} label={moreLabel} triggerRef={moreTriggerRef} />}
       {primary}
     </div>
   </header>
@@ -51,13 +52,15 @@ export function ScreenHeader({ back, title, meta, status, notice, actions, more,
  * 더 보기: the screen's less used actions in one menu. Opening it focuses the first item; ↑↓ move, Esc closes it and
  * gives the focus back to 더 보기. Keys in the menu stay in it (the screen's 1, R, Enter do not run behind it).
  */
-export function MoreMenu({ items, label = '더 보기', text }: { items: readonly MoreItem[]; label?: string
+export function MoreMenu({ items, label = '더 보기', text, triggerRef }: { items: readonly MoreItem[]; label?: string
   /** A text button instead of the ⋯ icon (a 보기 menu in the 보기 줄). */
-  text?: string }) {
+  text?: string
+  triggerRef?: RefObject<HTMLButtonElement | null> }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
+  const ownTrigger = useRef<HTMLButtonElement>(null)
+  const trigger = triggerRef ?? ownTrigger
   const menuId = useId()
   const entries = (): HTMLButtonElement[] => [...(list.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? [])]
   useEffect(() => {

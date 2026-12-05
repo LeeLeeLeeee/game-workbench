@@ -7,9 +7,10 @@
 .screen-back:hover { color: var(--white); }
 .screen-head-rule { flex: none; width: 1px; height: 32px; background: var(--graphite); }
 .screen-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.screen-head-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; white-space: nowrap; }
-.screen-head-title h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 600; line-height: 26px; }
-.screen-head-meta { color: var(--fog); font-size: 13px; }
+.screen-head > .screen-head-main { min-width: 6rem; }
+.screen-head-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.screen-head-title h1 { flex: none; max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 600; line-height: 26px; }
+.screen-head-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fog); font-size: 13px; }
 .screen-head-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .screen-head-status[data-wrap] { white-space: normal; }
 .screen-head-status b { font-weight: 600; }
