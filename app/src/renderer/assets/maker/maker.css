@@ -1877,6 +1877,31 @@
   line-height: 1.6;
 }
 
+.mk-part-controls .mk-move-preview {
+  display: grid;
+  block-size: 10rem;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.mk-part-controls .mk-erase-preview {
+  display: grid;
+  block-size: 7rem;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.mk-move-preview-body {
+  overflow: auto;
+}
+
+.mk-erase-preview .mk-move-preview-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.mk-erase-preview .mk-move-preview-body > div {
+  margin-block-start: auto;
+}
+
 .mk-crumb-note {
   block-size: 3.2em;
   overflow: auto;

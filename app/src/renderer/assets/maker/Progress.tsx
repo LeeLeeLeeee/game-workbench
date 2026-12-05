@@ -1295,7 +1295,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partPreview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         moveNote={partsFixRow ? partMoveNote : null} actionNote={partsLoading ? '' : parts.actionNote} actionBusy={parts.editBusy}
-        preview={parts.preview?.changes ?? null} onConfirmMoves={parts.confirmMoves}
+        preview={parts.preview} onConfirmMoves={parts.confirmMoves}
         onPrepare={canChangeParts ? parts.prepare : null} onEraseHidden={fixable ? parts.eraseHidden : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
         pickedCrumb={parts.pickedCrumb} onHoverCrumb={parts.setHoverCrumb} onPickCrumb={(crumb) => parts.pickCrumb(crumb, fixable)} edit={parts.editing} />}
       {!partsListed && !working && (partsFixRow || (stage.id === 'parts' && partRetry !== null)) &&

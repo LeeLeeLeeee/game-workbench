@@ -529,7 +529,7 @@ interface ControlsProps {
   actionBusy: boolean
   onPrepare: (() => void) | null
   onEraseHidden: (() => void) | null
-  preview: readonly PartMoveChange[] | null
+  preview: { erase: boolean; changes: readonly PartMoveChange[] } | null
   onConfirmMoves: (mode: 'selected' | 'together') => void
   changes?: Record<string, string>
   data: PartReviewData
@@ -583,27 +583,46 @@ export const PART_CONTROLS_HELP = {
   suspects: '항목에 마우스를 올리면 그림에 분홍 칸, 그 칸이 든 부위(노란 테두리), 칸이 속할 것 같은 부위(하늘색 테두리)가 보입니다. 그림자의 일부일 수도 있으니 그림을 보고 판단하세요.'
 } as const
 
+function PartMovePreview({ changes, actionBusy, onConfirmMoves, eraseButton, children }: {
+  changes: readonly PartMoveChange[] | null
+  actionBusy: boolean
+  onConfirmMoves: ControlsProps['onConfirmMoves']
+  eraseButton?: ReactNode
+  children: ReactNode
+}) {
+  return <section aria-label={eraseButton ? '가려진 부스러기 지우기 미리 보기' : '함께 정리 미리 보기'}
+    className={eraseButton ? 'mk-erase-preview' : 'mk-move-preview'}>
+    {!eraseButton && <h3 className="h-card">함께 정리 미리 보기</h3>}
+    <div className="mk-move-preview-body" aria-live="polite">
+      <div>
+        {changes ? <>
+          <p className="caption">무대에서 주황으로 칠한 칸입니다.</p>
+          <ul className="mk-quality-list">{partMoveSummary(changes, partLabel).map((line) => <li key={line}>{line}</li>)}</ul>
+        </> : children}
+      </div>
+    </div>
+    {changes ? <div className="mk-view-tabs">
+      <Button variant="primary" disabled={actionBusy} onClick={() => onConfirmMoves('together')}>함께 적용</Button>
+      <Button variant="ghost" disabled={actionBusy} onClick={() => onConfirmMoves('selected')}>고른 칸만 적용</Button>
+    </div> : eraseButton}
+  </section>
+}
+
 /** The parts list, 부위 고치기 and the suspect cells; their how-to sentences are in "?" (PART_CONTROLS_HELP). */
 export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFixPart, onSuggest, onSuspect, pickedCrumb, onHoverCrumb, onPickCrumb, edit, moveNote, actionNote, actionBusy, onPrepare, onEraseHidden, preview, onConfirmMoves }: ControlsProps) {
   const suspectCells = (name: string): number => data.checks.suspects.filter((s) => s.part === name).reduce((n, s) => n + s.cells.length, 0)
   const coveredCount = (crumb: CrumbCluster): number => crumb.cells.filter(([x, y]) => data.owner[y * data.rig.canvas[0] + x] === crumb.hidden).length
   const covered = pickedCrumb ? coveredCount(pickedCrumb) : 0
   const crumbs = data.checks.crumbs ?? []
+  const showErase = moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0)
+  const crumbNote = pickedCrumb && (covered > 0
+    ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
+    : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)
   return <div className="mk-part-controls">
-    {moveNote !== null && !data.canPrepare && <section aria-label="함께 정리 미리 보기"
-      style={{ height: '10rem', display: 'grid', gridTemplateRows: 'auto minmax(0, 1fr) auto' }}>
-      <h3 className="h-card">함께 정리 미리 보기</h3>
-      <div aria-live="polite" style={{ overflow: 'auto' }}>
-        {preview ? <>
-          <p className="caption">무대에서 주황으로 칠한 칸입니다.</p>
-          <ul className="mk-quality-list">{partMoveSummary(preview, partLabel).map((line) => <li key={line}>{line}</li>)}</ul>
-        </> : <p className="caption">적용하기를 누르면 함께 정리할 칸을 여기서 확인합니다.</p>}
-      </div>
-      {preview && <div className="mk-view-tabs">
-        <Button variant="primary" disabled={actionBusy} onClick={() => onConfirmMoves('together')}>함께 적용</Button>
-        <Button variant="ghost" disabled={actionBusy} onClick={() => onConfirmMoves('selected')}>고른 칸만 적용</Button>
-      </div>}
-    </section>}
+    {moveNote !== null && !data.canPrepare && <PartMovePreview changes={preview && !preview.erase ? preview.changes : null}
+      actionBusy={actionBusy} onConfirmMoves={onConfirmMoves}>
+      <p className="caption">적용하기를 누르면 함께 정리할 칸을 여기서 확인합니다.</p>
+    </PartMovePreview>}
     {crumbs.length > 0 && <section aria-label="부스러기 고르기">
       <h3 className="h-card">부스러기</h3>
       <ul className="mk-quality-list">{crumbs.map((crumb) => {
@@ -617,13 +636,15 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
           </Button>
         </li>
       })}</ul>
-      {moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0) && <Button
-        disabled={onEraseHidden === null || covered === 0 || actionBusy}
-        disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
-        onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>}
-      <p className="caption mk-crumb-note" role="status">{pickedCrumb && (covered > 0
-        ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
-        : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)}</p>
+      {showErase ? <PartMovePreview changes={preview?.erase ? preview.changes : null}
+        actionBusy={actionBusy} onConfirmMoves={onConfirmMoves}
+        eraseButton={<div className="mk-view-tabs">
+          <Button disabled={onEraseHidden === null || covered === 0 || actionBusy}
+            disabledReason={covered === 0 ? '가려진 부스러기가 있는 항목을 먼저 고르세요.' : edit?.cells.size ? '옮긴 칸을 먼저 적용하거나 지우세요.' : null}
+            onClick={() => onEraseHidden?.()}>가려진 부스러기 지우기</Button>
+        </div>}>
+        <p className="caption">{crumbNote}</p>
+      </PartMovePreview> : <p className="caption mk-crumb-note" role="status">{crumbNote}</p>}
     </section>}
     <section aria-label="부위 목록">
       <h3 className="h-card">부위 {data.rig.parts.length}개</h3>
