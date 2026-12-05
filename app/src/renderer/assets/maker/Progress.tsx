@@ -457,7 +457,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
-      // A re-cut is the next attempt (decisions.py). If a file change already showed it, there is nothing left to keep.
+      // A re-cut is the next attempt (decisions.py). If the reset for it already ran, there is nothing left to keep.
       const made = recutFrom === undefined ? undefined : recutFrom + 1
       const now = heldNow.current
       partNotice.current = made === undefined || now?.attempt === made ? null : { char: view.char, stepId: now?.id, attempt: made, notice }
@@ -588,8 +588,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
   const held = job.steps.find((s) => s.waiting !== null) ?? active.step
+  /** The attempt whose notice the effect below has already reset: a reply before that reset is kept for it. */
   const heldNow = useRef(held)
-  heldNow.current = held
 
   useEffect(() => {
     setRedoTarget(null)
@@ -600,6 +600,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     const kept = partNotice.current
     partNotice.current = null
     setNotice(kept && kept.char === view.char && kept.stepId === held?.id && held?.attempt === kept.attempt ? kept.notice : undefined)
+    heldNow.current = held
     setJointView('joints')
     setPictureView(null)
     parts.reset()
