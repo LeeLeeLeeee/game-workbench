@@ -253,8 +253,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const stepDrafts = useRef(new Map<string, StepDraft>())
   /** The step just given its kept edits back by a stage tab: the new review key below must not clear them. */
   const restoring = useRef<{ stepId: string; attempt: number } | null>(null)
-  /** A parts-screen notice (고른 칸 N칸, 함께 정리한 칸 M칸): the re-cut it reports is a new attempt of the same step, which must not clear it. */
-  const partNotice = useRef<{ char: string; stepId: string | undefined; notice: string } | null>(null)
+  /** A re-cut's notice (고른 칸 N칸, 함께 정리한 칸 M칸): the new attempt it made must not clear it. Other notices still go. */
+  const partNotice = useRef<{ char: string; stepId: string | undefined; recutFrom: number; notice: string } | null>(null)
   /** Joint edits brought back by a stage tab, with the review they belong to: the 관절 canvas opens with them only there. */
   const [canvasStart, setCanvasStart] = useState<{ version: string; edits: FixEdits } | null>(null)
   const drafts = useSessionSlot('map-placement-drafts', () => new Map<string, PlacementDraft>())
@@ -456,7 +456,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const userFix = failedStageUserTask(active, failureOptions)
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
-    setNotice: (notice: string) => { partNotice.current = { char: view.char, stepId: held?.id, notice }; setNotice(notice) },
+    setNotice: (notice: string, recutFrom?: number) => {
+      partNotice.current = recutFrom === undefined ? null : { char: view.char, stepId: held?.id, recutFrom, notice }
+      setNotice(notice)
+    },
     onChanged: () => { reloadParts(); return onChanged() },
     showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
@@ -591,7 +594,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setProblems([])
     const kept = partNotice.current
     partNotice.current = null
-    setNotice(kept?.char === view.char && kept.stepId === held?.id ? kept.notice : undefined)
+    setNotice(kept && kept.char === view.char && kept.stepId === held?.id && (held?.attempt ?? 0) > kept.recutFrom ? kept.notice : undefined)
     setJointView('joints')
     setPictureView(null)
     parts.reset()

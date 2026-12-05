@@ -29,7 +29,8 @@ interface PartEditArgs {
   onParts: boolean
   /** Editing shows the picture of parts (부위 색, or 원래 색 when that is on). */
   showParts: () => void
-  setNotice: (notice: string) => void
+  /** recutFrom: the attempt a re-cut (칸 적용, 가려진 부스러기 지우기) started from; its notice outlives the new attempt. */
+  setNotice: (notice: string, recutFrom?: number) => void
   onChanged: () => void | Promise<void>
 }
 
@@ -190,7 +191,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setEditHistory([])
       setEditNote('')
       setBasis(null)
-      setNotice(result.notice ?? '옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
+      setNotice(result.notice ?? '옮긴 칸을 적용하고 부위를 다시 잘랐습니다.', basis.attempt)
       await onChanged()
     } catch (e) {
       setEditNote(errorText(e))
@@ -205,7 +206,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setBasis(null)
     setEditNote('')
   }
-  async function directAction(attempt: number, waiting: string, done: string, apply: () => Promise<MakerActionResult>): Promise<void> {
+  async function directAction(attempt: number, waiting: string, done: string, apply: () => Promise<MakerActionResult>, recut = false): Promise<void> {
     if (!onParts || editBusy || partEdit?.cells.size) return
     setEditBusy(true)
     setActionNote(waiting)
@@ -214,7 +215,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       if (!result.ok) { reportRefusal(result, attempt, setActionNote); return }
       stop()
       setActionNote('')
-      setNotice(result.notice ?? done)
+      setNotice(result.notice ?? done, recut ? attempt : undefined)
       await onChanged()
     } catch (error) {
       setActionNote(errorText(error))
@@ -229,7 +230,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     ? pickedCrumb.cells.filter(([x, y]) => partReview.owner[y * partReview.rig.canvas[0] + x] === pickedCrumb.hidden) : []
   const eraseHidden = currentBasis && pickedCrumb && covered.length && !editProblem && !partEdit?.cells.size
     ? () => void directAction(currentBasis.attempt, '가려진 부스러기를 지우고 다시 검사하는 중입니다…', `가려진 부스러기 ${covered.length}칸을 지웠습니다.`,
-      () => window.wb.makerApplyPartMoves(gameId, char, [{ part: pickedCrumb.hidden, cells: covered, eraseHidden: true }], currentBasis))
+      () => window.wb.makerApplyPartMoves(gameId, char, [{ part: pickedCrumb.hidden, cells: covered, eraseHidden: true }], currentBasis), true)
     : null
 
   const editing: PartEdit | null = onParts && partEdit !== null ? {
