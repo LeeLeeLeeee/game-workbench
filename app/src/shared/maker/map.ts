@@ -25,7 +25,7 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
   }
 }
 export type MapPass = 'walk' | 'block' | 'platform'
-export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean }
+export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string }
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
@@ -102,7 +102,11 @@ export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrain
   return base
 }
 
-export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name
+export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.label ?? (terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name)
+
+/** 사용자가 붙인 지형 이름: 앞뒤 공백 없이 1–20자. */
+export const MAP_TERRAIN_LABEL_MAX = 20
+export const mapTerrainLabel = (value: unknown): value is string => typeof value === 'string' && value === value.trim() && value.length >= 1 && value.length <= MAP_TERRAIN_LABEL_MAX
 
 export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
   const hidden = (terrains: readonly MapTerrain[]) => new Set(terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
@@ -190,7 +194,7 @@ export function readRoomMapOutput(layout: unknown, settings: MapSettings, option
 
 export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
   if (!isRecord(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
-  if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color))) return null
+  if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color) && (t.label === undefined || mapTerrainLabel(t.label)))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 1 ? s.props.includes(p.name) : name(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null

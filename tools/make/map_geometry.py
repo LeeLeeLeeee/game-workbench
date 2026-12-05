@@ -54,6 +54,10 @@ def valid_layout(s, layout, ids):
     return valid_v2(s, layout, ids, point)
 
 
+def terrain_label(value):
+    return isinstance(value, str) and value == value.strip() and 1 <= len(value) <= 20
+
+
 def valid_v2(s, layout, ids, in_map):
     allowed = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
     cols, rows = s["size"]
@@ -80,7 +84,8 @@ def valid_v2(s, layout, ids, in_map):
     if any(layout.get(k) != s[k] for k in ("size", "view", "tileSize")):
         return False
     if not entries("terrains", lambda t: isinstance(t.get("id"), str) and t["id"] in ids
-                   and t.get("pass") in allowed and type(t.get("draw", True)) is bool):
+                   and t.get("pass") in allowed and type(t.get("draw", True)) is bool
+                   and ("label" not in t or terrain_label(t["label"]))):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):

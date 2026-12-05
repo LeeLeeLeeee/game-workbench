@@ -567,8 +567,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             for terrain in layers:
                 previous = old_terrains.get(terrain["id"], {})
                 terrain["pass"] = previous.get("pass", "walk")
-                if "draw" in previous:
-                    terrain["draw"] = previous["draw"]
+                for key in ("draw", "label"):
+                    if key in previous:
+                        terrain[key] = previous[key]
             ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1))
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:

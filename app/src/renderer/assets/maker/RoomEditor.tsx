@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -2038,6 +2038,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               그리지 않음(게임 배경이 보임)
             </label>}
           </div>)}
+          {(() => {
+            const index = map.terrains.findIndex((entry) => entry.id === terrain)
+            const chosen = map.terrains[index]
+            return <TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+              onSave={(label) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => {
+                  if (item.id !== terrain) return item
+                  const { label: _old, ...rest } = item
+                  return label ? { ...rest, label } : rest
+                }) })
+              }} />
+          })()}
           {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
             remember()
             const current = latest.current
@@ -2333,6 +2348,38 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
 
 type TileLink = RoomPlacement['tilesets'][number]
 type TileUse = TileLink | 'unused' | null
+
+function TerrainLabelField({ label, placeholder, disabled, onSave }: {
+  label: string | undefined; placeholder: string; disabled: boolean; onSave: (label: string | undefined) => void
+}) {
+  const [text, setText] = useState(label ?? '')
+  const field = useId()
+  const commit = () => {
+    const next = text.trim()
+    if (next === (label ?? '')) {
+      setText(label ?? '')
+      return
+    }
+    onSave(next || undefined)
+  }
+  return <div className="room-terrain-label">
+    <label htmlFor={field}>고른 지형 이름</label>
+    <input id={field} value={text} maxLength={MAP_TERRAIN_LABEL_MAX} placeholder={placeholder} disabled={disabled}
+      onChange={(event) => setText(event.target.value)} onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+          return
+        }
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        setText(label ?? '')
+      }} />
+  </div>
+}
 
 function TileLinks({ names, room, disabled, onLink }: {
   names: string[]; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileUse) => void
