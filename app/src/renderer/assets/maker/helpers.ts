@@ -3,6 +3,7 @@ import type { CandidatePreview, CheckIssue, StepCheck, StepOutput } from '../../
 import type { JobStep } from '../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { directionView, type DrawDirection } from '../../../shared/maker/directions'
+import { jointEndName } from '../../../shared/maker/review'
 import type { JointCheck } from './progress/partReview'
 import type { Bone, BoneEnd, BoneSide } from '../../../shared/maker/skeleton3d'
 import { ALL_STEPS, stepById, type FailureCause, type StepId } from '../../../shared/maker/steps'
@@ -71,10 +72,12 @@ const PART_WORDS = new Map(Object.entries({
   ankle: '발목',
   fl_up: '앞다리 위',
   fl_lo: '앞다리 아래',
+  fl_ankle: '앞다리 발목',
   fl_foot: '앞발',
   hl_thigh: '뒷다리 허벅지',
   hl_shin: '뒷다리 정강이',
   hl_meta: '뒷다리 발목',
+  hl_ankle: '뒷다리 발목',
   hl_foot: '뒷발',
   abdomen: '배'
 }))
@@ -270,8 +273,7 @@ export function translatePartNames(detail: string): string {
 export function checkDetail({ id, detail }: StepCheck): string {
   if (id === 'outlineClumps') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('외곽선 덩어리', '외곽선 뭉침')
   if (id === 'nearColours') return detail.replace(/\s*\(cells\s*=.*\)$/, '').replace('거의 같은 색', '비슷한 색')
-  if (id === 'offPicture') return translatePartNames(detail.replace(/\b(arm|leg)(_near|_far)(?= \(-?\d+, -?\d+\))/g,
-    (_, limb: string, side: string) => (limb === 'arm' ? 'wrist' : 'ankle') + side))
+  if (id === 'offPicture') return translatePartNames(detail.replace(/\b(?:arm|leg|fl|hl)_(?:near|far)(?= \(-?\d+, -?\d+\))/g, jointEndName))
   return PART_NAME_CHECKS.has(id) ? translatePartNames(detail) : detail
 }
 

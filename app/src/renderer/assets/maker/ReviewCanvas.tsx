@@ -51,7 +51,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
   const [focused, setFocused] = useState<string | null>(null)
   const drag = useRef<{
     key: string; offset: Point; pointerId: number; svg: SVGSVGElement
-    moves: Record<string, Point>; selected: string | null; cursor: Point | null
+    moves: Record<string, Point>; selected: string | null; cursor: Point | null; focusedElement: Element | null
   } | null>(null)
   const handledWarning = useRef<Props['warningPick']>(null)
   const opening = useRef({ version, edits: initial })
@@ -181,6 +181,10 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
     const before = drag.current
     if (!before || (e && before.pointerId !== e.pointerId)) return false
     drag.current = null
+    const previousFocus = before.focusedElement
+    if (previousFocus instanceof HTMLElement || previousFocus instanceof SVGElement) previousFocus.focus({ preventScroll: true })
+    const active = before.svg.ownerDocument.activeElement
+    if (active instanceof SVGElement && active !== previousFocus && before.svg.contains(active)) active.blur()
     setMoves(before.moves)
     setSelected(before.selected)
     setCursor(before.cursor)
@@ -199,13 +203,13 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
     setCursor(tip)
     emit(nextMoves, nextOps)
   }
-  const removeJoint = (): void => {
-    if (removable === null) return
+  const removeJoint = (bone: string | null): void => {
+    if (bone === null) return
     // A joint added here and not yet built on just goes; any other is removed in the request.
-    const added = ops.findIndex((o) => o.op === 'add' && o.name === removable)
-    const builtOn = ops.some((o) => o.op === 'add' && o.parent === removable)
-    const nextOps: BoneOp[] = added >= 0 && !builtOn ? ops.filter((_, i) => i !== added) : [...ops, { op: 'remove', name: removable }]
-    const nextMoves = Object.fromEntries(Object.entries(moves).filter(([key]) => key !== removable && key !== `${removable}.tip`))
+    const added = ops.findIndex((o) => o.op === 'add' && o.name === bone)
+    const builtOn = ops.some((o) => o.op === 'add' && o.parent === bone)
+    const nextOps: BoneOp[] = added >= 0 && !builtOn ? ops.filter((_, i) => i !== added) : [...ops, { op: 'remove', name: bone }]
+    const nextMoves = Object.fromEntries(Object.entries(moves).filter(([key]) => key !== bone && key !== `${bone}.tip`))
     setOps(nextOps)
     setMoves(nextMoves)
     setSelected(null)
@@ -286,7 +290,10 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
                   // Handles overlap at small scales: a press takes the one nearest to it, not the one drawn on top.
                   const target = handles.reduce((best, other) => (Math.hypot(other.point[0] - at[0], other.point[1] - at[1]) < Math.hypot(best.point[0] - at[0], best.point[1] - at[1]) ? other : best), handle)
                   const circle = target === handle ? e.currentTarget : svg.querySelector<SVGCircleElement>(`[data-key="${CSS.escape(target.key)}"]`)
-                  drag.current = { key: target.key, offset: [at[0] - target.point[0], at[1] - target.point[1]], pointerId: e.pointerId, svg, moves, selected, cursor }
+                  drag.current = {
+                    key: target.key, offset: [at[0] - target.point[0], at[1] - target.point[1]], pointerId: e.pointerId,
+                    svg, moves, selected, cursor, focusedElement: svg.ownerDocument.activeElement
+                  }
                   circle?.focus({ preventScroll: true })
                   svg.setPointerCapture(e.pointerId)
                   setSelected(target.key)
@@ -294,7 +301,13 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
                 }}
                 onKeyDown={(e) => {
                   if (!editable || drag.current) return
-                  if ((e.key === 'Delete' || e.key === 'Backspace') && removable !== null) { e.preventDefault(); removeJoint(); return }
+                  if (e.key === 'Delete' || e.key === 'Backspace') {
+                    const bone = removableBone(shape, handle.key)
+                    if (bone === null) return
+                    e.preventDefault()
+                    removeJoint(bone)
+                    return
+                  }
                   const delta = arrows[e.key]
                   if (delta === undefined) return
                   e.preventDefault()
@@ -330,7 +343,7 @@ export function ReviewCanvas({ gameId, char, skeleton, version, showJoints = tru
         })}
         {editable && pickedBox && withinStage(pickedBox) && <StageToolbar bounds={room} box={pickedBox} label="고른 관절 편집" actions={[
           { label: '관절 추가', onClick: addJoint, primary: true, disabled: addition === null, title: addReason },
-          { label: '관절 지우기', onClick: removeJoint, disabled: removable === null, title: removeReason },
+          { label: '관절 지우기', onClick: () => removeJoint(removable), disabled: removable === null, title: removeReason },
           { label: splitOff ? '부위 나누기' : '부위 합치기', onClick: joinPart, disabled: joinDisabled, title: joinReason }
         ]} />}
       </div>

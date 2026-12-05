@@ -79,6 +79,11 @@ export function fittedPivots(sk: SideSkeleton, fit: JointFit, moves: Record<stri
   return Object.fromEntries(sk.bones.map((b) => [b.name, pivots[b.name] ?? b.pivot]))
 }
 
+export function jointEndName(name: string): string {
+  return name.replace(/^arm_/, 'wrist_').replace(/^leg_/, 'ankle_')
+    .replace(/^fl_/, 'fl_ankle_').replace(/^hl_/, 'hl_ankle_')
+}
+
 export function jointHandles(sk: SideSkeleton, fit: JointFit): { key: string; name: string; point: Point; end: boolean }[] {
   const pivots = fittedPivots(sk, fit)
   const handles = sk.bones.flatMap((b) => {
@@ -89,7 +94,7 @@ export function jointHandles(sk: SideSkeleton, fit: JointFit): { key: string; na
   for (const [name, chain] of Object.entries(sk.ik)) {
     const p = fit.ends[name] ?? chain.end
     if (sk.bones.some((b) => b.parent === chain.bones[1] && samePoint(b.pivot, chain.end) && samePoint(pivots[b.name], p))) continue
-    handles.push({ key: `${name}.end`, name: name.replace(/^arm_/, 'wrist_').replace(/^leg_/, 'ankle_'), point: p, end: true })
+    handles.push({ key: `${name}.end`, name: jointEndName(name), point: p, end: true })
   }
   for (const b of sk.bones) {
     if (!jointKeys(sk).includes(`${b.name}.tip`)) continue
