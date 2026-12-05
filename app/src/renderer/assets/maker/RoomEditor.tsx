@@ -1689,9 +1689,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const reloadHint = '다른 창에서 방을 저장했거나 방 파일을 직접 고친 뒤 누르세요.'
   const compatibilityId = useId()
   const heightRegistrationProblem = mapRegistrationVersionProblem(map, compatibility)
-  const compatibilityNotice = heightRegistrationProblem
+  const compatibilityWarning = heightRegistrationProblem
     ? [heightRegistrationProblem, compatibility.problem].filter(Boolean).join(' ')
     : mapCompatibilityWarning(map.version, compatibility)
+  const compatibilityNotice = compatibilityWarning && !compatibilityWarning.endsWith('.')
+    ? `${compatibilityWarning}.`
+    : compatibilityWarning
   useScreenHelp(ROOM_HELP)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
@@ -2045,10 +2048,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           })}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
-            <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-              <span className="room-swatch" style={{ backgroundColor: entry.color }} /><span className="room-terrain-name">
-                {mapTerrainName(entry, i)}{map.view === 'side' && entry.draw === false && ' · 그리지 않음'}
-              </span>
+            <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
+              aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
+              <span className="room-swatch" style={{ backgroundColor: entry.color }} />
+              <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
+              {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
             </Button>
             <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
               aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
