@@ -7,7 +7,7 @@ import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, run
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failedStageUserTask, failureRedoStep, partEditOf, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -450,7 +450,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
   // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
-  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: partEditOf(partReview?.basis ? { problem: partReview.moveProblem, canPrepare: partReview.canPrepare } : null) }
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale, setNotice,

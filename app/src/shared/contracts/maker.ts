@@ -178,6 +178,9 @@ export interface MakerView {
   rejectedChecks?: Record<string, StepCheck[]>
   /** Exclusions the user can accept after seeing the recorded reason. */
   rejectedPickReasons?: Record<string, string>
+  /** A failed 06's parts screen on this attempt, read in main for the header and 할 일 alike (W30-2 review): 'edit' moves
+   *  cells, 'prepare' readies an older attempt first, null neither. Absent when 06 has not failed. */
+  partEdit?: 'edit' | 'prepare' | null
   /** Read-only fallback while a character's current sheet has no cropped candidates. */
   designSheet?: string
   agyDesignSheet?: string
