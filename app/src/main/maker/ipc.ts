@@ -266,6 +266,34 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
+  handle('makerRecheckMaterialDesign', async (gameId, char, attempt): Promise<MakerActionResult> => {
+    const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '01-design', message }] })
+    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('재질 후보를 찾을 수 없습니다.')
+    const saving = pixelBusy(gameId, char)
+    if (saving !== null) return saving
+    const view = getMake(store(gameId), char, now())
+    const design = view?.job.steps.find(step => step.id === '01-design')
+    if (!view?.canRecheckMaterialDesign || view.stale || view.fileProblem || view.job.broken
+        || design?.attempt !== attempt || design.waiting || makerAgentBusy(gameId, char)) {
+      return refuse('지금 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.')
+    }
+    const path = join(makeDir(getGame(gameId).path), char)
+    const repo = dirname(app.getAppPath())
+    pixelSaves.set(path, '현재 재질 후보를 다시 검사하는 중입니다.')
+    try {
+      const env = await toolEnv()
+      const notice = await new Promise<string>((resolve, reject) =>
+        execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--recheck-design', String(attempt)],
+          { cwd: repo, env, timeout: 180_000 }, (error, stdout, stderr) =>
+            error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())))
+      return { ok: true, notice }
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    } finally {
+      pixelSaves.delete(path)
+      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  })
   handle('makerMapTerrain', async (gameId, char) => {
     const result = await terrainCommand(gameId, char, 'review')
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

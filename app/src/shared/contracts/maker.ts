@@ -194,6 +194,7 @@ export interface MakerView {
   designSheet?: string
   agyDesignSheet?: string
   designSources?: Record<string, 'codex' | 'agy'>
+  canRecheckMaterialDesign?: boolean
   /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.

@@ -37,6 +37,7 @@ import fcntl
 import hashlib
 import json
 import math
+import re
 import shlex
 import sys
 from collections.abc import Sequence
@@ -625,27 +626,55 @@ KIND_PIXELS = {"character": character_pixels, "item": item_pixels, "prop": prop_
 
 
 def material_grid(source, settings):
-    """The request owns the grid: a two-tile swatch, or an already logical tile/variant row."""
+    """Prefer the requested grid, then look for an aligned, sharply defined swatch."""
     size = settings["tileSize"]
     h, w = source.shape[:2]
-    exact = (h, w) in ((size, size), (size * 2, size * 2), (size, size * settings["variants"]))
+    requested = size * 2
+    exact = (h, w) in ((size, size), (requested, requested), (size, size * settings["variants"]))
     if exact:
         logical, fit, sx, sy = source, 1.0, 1.0, 1.0
     else:
-        sx, sy = w / (size * 2), h / (size * 2)
+        sx, sy = w / requested, h / requested
         logical, fit = block_mode(source, sx, 0, sy, 0)
     problem = None
-    expected = f"{size}px 타일용 {size * 2}×{size * 2}칸 격자"
+    notice = None
+    best_attempt = None
+    grid_contrast = 0.0
+    expected = f"{size}px 타일용 {requested}×{requested}칸 격자"
     if sx < 1 or sy < 1:
         problem = f"{expected}를 담기에는 견본({w}×{h}px)이 작습니다. 견본을 더 크게 그려 다시 요청하세요."
     elif abs(sx - sy) > min(sx, sy) * SQUARE_TOL:
         problem = f"{expected}의 가로세로 비율에 맞지 않습니다. 정사각형 견본으로 다시 요청하세요."
     elif fit < 0.85:
-        score = f"{fit:.2%}"
-        measured = "85% 미만입니다" if score == "85.00%" else f"{score}입니다"
-        problem = f"{expected}에서 칸 안 색 일치가 {measured}. 85% 이상이어야 합니다. 픽셀 칸이 또렷한 견본으로 다시 요청하세요."
-    grid = {"blockSize": [sx, sy], "squareSearch": False, "fitScore": round(fit, 4), "gridContrast": 0,
-            "logicalSize": [logical.shape[1], logical.shape[0]], "ok": problem is None, "problem": problem}
+        best_n, best_fit = requested, fit
+        matches = []
+        for n in range(size, min(size * 4, min(w, h) // 4) + 1):
+            if n == requested:
+                continue
+            bx, by = w / n, h / n
+            sample, score = block_mode(source, bx, 0, by, 0)
+            if score > best_fit:
+                best_n, best_fit = n, score
+            if score >= 0.85:
+                _, shifted = block_mode(source, bx, bx / 2, by, by / 2)
+                if score - shifted >= 0.03:
+                    matches.append((n, score, score - shifted, sample))
+        if matches:
+            cutoff = max(score for _, score, _, _ in matches) - 0.03
+            n, fit, grid_contrast, logical = next(match for match in matches if match[1] >= cutoff)
+            sx, sy = w / n, h / n
+            notice = f"견본이 {n}×{n}칸으로 그려져 그 격자로 읽었습니다."
+        else:
+            best_attempt = {"logicalSize": [best_n, best_n], "fitScore": round(best_fit, 4)}
+            problem = (f"가장 잘 맞은 격자는 {best_n}×{best_n}칸이고 칸 안 색 일치는 {best_fit:.2%}입니다. "
+                       "픽셀 칸이 또렷하지 않습니다. 칸이 또렷한 견본으로 다시 요청하세요.")
+    grid = {"blockSize": [sx, sy], "squareSearch": notice is not None, "fitScore": round(fit, 4),
+            "gridContrast": round(grid_contrast, 4), "logicalSize": [logical.shape[1], logical.shape[0]],
+            "ok": problem is None, "problem": problem}
+    if notice:
+        grid["notice"] = notice
+    if best_attempt:
+        grid["bestAttempt"] = best_attempt
     return logical, grid
 
 
@@ -930,6 +959,8 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
     # 11.1 px blocks on a 3.5 px drawing, 23 rows stretched to 74). The real grid is never this far off the asked height.
     coarse = character and figure_height(fig) < COARSE_SHARE * target
     grid_detail = f"격자 {sb[0]}×{sb[1]}px, 맞음 {grid['fitScore']}" + (" (정사각 격자로 다시 찾음)" if grid["squareSearch"] else "")
+    if material and "notice" in grid:
+        grid_detail = grid["notice"]
     if coarse:
         grid_detail = (f"격자를 너무 크게 잡은 것 같습니다: {sb[0]}px 칸으로 키 {figure_height(fig)}칸이 되어 기준 {target}칸까지 "
                        f"{target / max(1, figure_height(fig)):.1f}배 키워야 합니다(대비 {grid['gridContrast']}). 디자인의 실제 칸 크기를 확인하세요.")
@@ -1136,6 +1167,11 @@ def preview(d, candidate, box=None):
     except status.Stop as e:
         print(e)
         return 1
+    print(json.dumps(preview_report(d, path, manifest, spec, skeleton, box), ensure_ascii=False))
+    return 0
+
+
+def preview_report(d, path, manifest, spec, skeleton, box=None):
     source, source_hash = load_design(d / path, spec.get("kind"))
     target = character_height(skeleton) if skeleton else None
     report = {"version": 1, "ok": False, "height": None, "targetHeight": target, "block": None, "fits": False, "problems": [],
@@ -1153,6 +1189,13 @@ def preview(d, candidate, box=None):
     else:
         r = convert(spec, skeleton, source, weapon_length=weapon_target_length(d, spec, manifest))
         report["block"] = [round(float(v), 2) for v in r["grid"]["blockSize"]]
+        if spec.get("kind") == "material":
+            grid = r["grid"]
+            report.update(logicalSize=grid["logicalSize"], fitScore=grid["fitScore"])
+            if "notice" in grid:
+                report["notice"] = grid["notice"]
+            if "bestAttempt" in grid:
+                report["bestAttempt"] = grid["bestAttempt"]
         if "quality" in r:
             report.update(r["quality"])
         if r["failure"]:
@@ -1175,9 +1218,12 @@ def preview(d, candidate, box=None):
             else:
                 Image.fromarray(r["outline"]).save(outline)
                 report["wallOutline"] = {"file": path.with_suffix(".outline.png").as_posix(), "repairable": r["repairable"]}
-        if spec.get("kind") == "tileset":
+        if spec.get("kind") in ("material", "tileset"):
             checks = r["failure"]["checks"] if r["failure"] else r["checks"]
+            if spec.get("kind") == "material" and not checks and r["failure"]:
+                checks = [{"id": "preview", "ok": False, "detail": r["failure"]["message"]}]
             report["checks"] = [{**check, "candidate": path.as_posix()} for check in checks]
+        if spec.get("kind") == "tileset":
             for check in report["checks"]:
                 if check["id"] == "alpha" and not check["ok"] and "issues" not in check:
                     issues = tileset_alpha_issues(r["logical"][..., 3] < ALPHA, spec["tileset"])
@@ -1198,8 +1244,32 @@ def preview(d, candidate, box=None):
                 status.write_json_atomic(checks_file, [c for c in old if c.get("candidate") != path.as_posix()] + report["checks"])
     else:
         status.write_json_atomic(report_file, report)
-    print(json.dumps(report, ensure_ascii=False))
-    return 0
+    return report
+
+
+def recheck_material_design(d, attempt):
+    with lock_dir(d):
+        manifest, spec, skeleton, progress, decisions = status.load(d)
+        step = "01-design"
+        record = progress["steps"][step]
+        handled = {ident for rec in progress["steps"].values() for ident in rec["handled"]}
+        if (spec.get("kind") != "material" or record["state"] != "failed" or record["attempt"] != attempt
+                or any(dec["id"] not in handled for dec in decisions)):
+            raise status.Stop("현재 재질 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.")
+        paths = sorted((path.relative_to(d) for path in (d / step).glob("design-v*.png")
+                        if re.fullmatch(r"design-v[1-9][0-9]*\.png", path.name) and not path.is_symlink() and path.is_file()),
+                       key=lambda path: int(path.stem.removeprefix("design-v")))
+        if not paths:
+            raise status.Stop("이번 시도에 다시 검사할 후보 그림이 없습니다.")
+        reports = [preview_report(d, path, manifest, spec, skeleton) for path in paths]
+        status.write_json_atomic(d / step / "checks.json", [check for report in reports for check in report["checks"]])
+        passed = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
+        if passed:
+            status.finish(d, step, "needs_review", candidates=passed)
+            return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
+        best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
+        width, height = best["logicalSize"]
+        return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
 
 
 if __name__ == "__main__":
@@ -1208,6 +1278,7 @@ if __name__ == "__main__":
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
     ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json을 씁니다 (상태·02-pixel 그대로)")
+    ap.add_argument("--recheck-design", type=int, metavar="ATTEMPT", help="실패한 재질의 현재 후보를 다시 검사합니다.")
     ap.add_argument("--touch-outline", type=int, metavar="ATTEMPT", help="앱에서 고른 벽 윤곽 손질을 진행합니다.")
     args = ap.parse_args()
     if args.touch_outline is not None:
@@ -1218,4 +1289,10 @@ if __name__ == "__main__":
             sys.exit(str(error))
     if args.preview:
         sys.exit(preview(args.char_dir, args.preview, args.box))
+    if args.recheck_design is not None:
+        try:
+            print(recheck_material_design(args.char_dir, args.recheck_design))
+        except (OSError, ValueError, status.Stop) as error:
+            sys.exit(str(error))
+        sys.exit(0)
     sys.exit(run(args.char_dir, args.offset, args.box))

@@ -234,6 +234,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
   makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
+  makerRecheckMaterialDesign(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
   /** art/make/_presets/*.json, sorted by name. */
   makerPresets(gameId: string): Promise<PresetView[]>
   /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
