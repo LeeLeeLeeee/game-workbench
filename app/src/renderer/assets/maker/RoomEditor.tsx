@@ -2072,9 +2072,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (link === 'unused') unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
-          {map.tilesets.length === 0 ? <p className="room-tool-hint">타일셋 없이 색 블록으로 그립니다.</p>
+          {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없이 색 블록으로 그립니다.</p>
             : (ground.missingTilesets.length > 0 || ground.junctions > 0) && <details className="room-ground-details">
               <summary>자세히 · 색 블록으로 남은 곳</summary>
+              <p className="room-tool-hint">{[ground.missingTilesets.length > 0 && `연결 타일셋 없는 쌍 ${ground.missingTilesets.length}개`,
+                ground.junctions > 0 && `세 지형 이상이 만나는 곳 ${ground.junctions}칸`].filter(Boolean).join(' · ')}</p>
               {ground.missingTilesets.map((pair) => <p className="room-tool-hint" key={`${pair.a},${pair.b}`}>
                 이어 줄 타일셋 없음: {terrainNameById(map, pair.a)} / {terrainNameById(map, pair.b)}
               </p>)}
