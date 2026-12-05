@@ -614,12 +614,13 @@ export function PartReviewControls({ changes, data, pinned, onHover, onPin, onFi
   const coveredCount = (crumb: CrumbCluster): number => crumb.cells.filter(([x, y]) => data.owner[y * data.rig.canvas[0] + x] === crumb.hidden).length
   const covered = pickedCrumb ? coveredCount(pickedCrumb) : 0
   const crumbs = data.checks.crumbs ?? []
+  const moveChanges = preview && !preview.erase ? preview.changes : null
   const showErase = moveNote !== null && crumbs.some((crumb) => coveredCount(crumb) > 0)
   const crumbNote = pickedCrumb && (covered > 0
     ? `${partLabel(pickedCrumb.hidden)} 아래에 가려진 칸 ${covered}개를 겹쳐 보기에서 확인한 뒤 지울 수 있습니다.`
     : `무대에 ${pickedCrumb.cells.length}칸을 표시했습니다.`)
   return <div className="mk-part-controls">
-    {moveNote !== null && !data.canPrepare && <PartMovePreview changes={preview && !preview.erase ? preview.changes : null}
+    {moveNote !== null && !data.canPrepare && (crumbs.length > 0 || moveChanges !== null) && <PartMovePreview changes={moveChanges}
       actionBusy={actionBusy} onConfirmMoves={onConfirmMoves}>
       <p className="caption">적용하기를 누르면 함께 정리할 칸을 여기서 확인합니다.</p>
     </PartMovePreview>}

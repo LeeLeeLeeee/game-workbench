@@ -1877,20 +1877,17 @@
   line-height: 1.6;
 }
 
+/* Reserve space before selection for a wrapped move, an erasure, and a hidden-color change. */
 .mk-part-controls .mk-move-preview {
   display: grid;
-  block-size: 10rem;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-block-size: 12rem;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
 }
 
 .mk-part-controls .mk-erase-preview {
   display: grid;
-  block-size: 7rem;
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.mk-move-preview-body {
-  overflow: auto;
+  min-block-size: 10rem;
+  grid-template-rows: minmax(min-content, 1fr) auto;
 }
 
 .mk-erase-preview .mk-move-preview-body {
