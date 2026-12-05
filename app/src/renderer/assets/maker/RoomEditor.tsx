@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, mapTerrainName, mapTileHeight, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -1705,6 +1705,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const fallbackHintId = useId()
   const shortcutsId = useId()
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
+  const terrainShortName = hoverTerrain !== null && hoverTerrain >= 0 && map.terrains[hoverTerrain].label !== undefined ? terrainName : terrainName.split(':')[0]
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   const gameDifference = registered && !published ? initial.legacyGameDifference : undefined
   const activeLayer = tool === 'place'
@@ -2006,6 +2007,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>지형</h2>
+          {(() => {
+            const index = map.terrains.findIndex((entry) => entry.id === terrain)
+            const chosen = map.terrains[index]
+            return <TerrainLabelField key={`${terrain}:${chosen?.label ?? ''}`} label={chosen?.label}
+              placeholder={chosen ? mapTerrainName({ ...chosen, label: undefined }, index) : ''} disabled={locked || !chosen}
+              onSave={(label) => {
+                remember()
+                const current = latest.current
+                edit({ ...current, terrains: current.terrains.map((item) => {
+                  if (item.id !== terrain) return item
+                  const { label: _old, ...rest } = item
+                  return label ? { ...rest, label } : rest
+                }) })
+              }} />
+          })()}
           {canShuffleGround && <Button disabled={locked} onClick={() => edit({ ...map, seed: (map.seed + 1) >>> 0 })}>바닥 무늬 다시 섞기</Button>}
           {map.tilesets.map(({ name }) => {
             const tiles = initial.tiles[name]
@@ -2020,7 +2036,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           })}
           {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
             <Button aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-              <span className="room-swatch" style={{ backgroundColor: entry.color }} />{mapTerrainName(entry, i)}
+              <span className="room-swatch" style={{ backgroundColor: entry.color }} /><span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
             </Button>
             <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
               aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
@@ -2305,7 +2321,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <Button disabled={locked || history.current.redo.length === 0} onClick={() => undoOrRedo('redo')}>다시 하기</Button>
       <span className="read-shrink room-read-cell">
         {dragPosition ? `X ${dragPosition[0]} · Y ${dragPosition[1]}`
-          : cursor && terrainName ? <>칸 {cursor.join(', ')} · <span title={terrainName}>{terrainName.split(':')[0]}</span> · {hoverPass && passMarks[hoverPass]}</>
+          : cursor && terrainName ? <>칸 {cursor.join(', ')} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
           : '칸 좌표 · 지형 · 통행'}
       </span>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
@@ -2333,6 +2349,38 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
 
 type TileLink = RoomPlacement['tilesets'][number]
 type TileUse = TileLink | 'unused' | null
+
+function TerrainLabelField({ label, placeholder, disabled, onSave }: {
+  label: string | undefined; placeholder: string; disabled: boolean; onSave: (label: string | undefined) => void
+}) {
+  const [text, setText] = useState(label ?? '')
+  const field = useId()
+  const commit = () => {
+    const next = trimMapTerrainLabel([...trimMapTerrainLabel(text)].slice(0, MAP_TERRAIN_LABEL_MAX).join(''))
+    if (next === (label ?? '')) {
+      setText(label ?? '')
+      return
+    }
+    onSave(next || undefined)
+  }
+  return <div className="room-terrain-label">
+    <label htmlFor={field}>고른 지형 이름</label>
+    <input id={field} value={text} placeholder={placeholder} disabled={disabled}
+      onChange={(event) => setText(event.target.value)} onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          event.currentTarget.blur()
+          return
+        }
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        setText(label ?? '')
+      }} />
+  </div>
+}
 
 function TileLinks({ names, room, disabled, onLink }: {
   names: string[]; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileUse) => void

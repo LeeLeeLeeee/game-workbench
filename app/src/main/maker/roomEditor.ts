@@ -1006,7 +1006,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
       return {
         ...entry,
         ...(draft.pass !== original?.pass && { pass: draft.pass }),
-        ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw })
+        ...((draft.draw === false) !== (original?.draw === false) && { draw: draft.draw }),
+        ...(draft.label !== original?.label && { label: draft.label })
       }
     })
     const tileUses = (room: RoomPlacement) => [
