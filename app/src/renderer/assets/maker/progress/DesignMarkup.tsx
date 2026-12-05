@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { type DesignMarkupComparison, type DesignMarkupView, type MarkupMark } from '../../../../shared/markup'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { type DesignMarkupComparison, type DesignMarkupView, type MarkupMark, type MarkupPicture } from '../../../../shared/markup'
 import type { MakerActionResult } from '../../../../shared/types'
-import { MarkupComparisonPictures, MarkupEditor, canSaveMarkup } from '../../markup/MarkupEditor'
+import { MarkupComparisonPictures, MarkupEditor, canSaveMarkup, type MarkupStageParts } from '../../markup/MarkupEditor'
 import { Button } from '../../../ui'
+import { useSideSlot } from '../../../ui/SidePanel'
+import type { StageAction, StageBox } from '../../../ui/StageOverlay'
 
 interface DesignMarkupProps {
   gameId: string
@@ -13,9 +16,18 @@ interface DesignMarkupProps {
   confirmsLaterSteps?: boolean
   onClose: () => void
   onSent: (result: MakerActionResult) => void
+  stage?: {
+    box: StageBox
+    picture: MarkupPicture
+    attempt: number
+    open: boolean
+    disabled: boolean
+    name: string
+    render: (parts: MarkupStageParts | null, request: StageAction, busy: boolean) => ReactNode
+  }
 }
 
-export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onClose, onSent }: DesignMarkupProps) {
+export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onClose, onSent, stage }: DesignMarkupProps) {
   const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
   const leaveDialog = useRef<HTMLDialogElement>(null)
@@ -57,7 +69,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   }, [gameId, char, file, comparing, revision, touch])
 
   async function saveOrSend(send: boolean) {
-    if (!loaded || !(send ? sendEnabled : saveEnabled)) return
+    if (!loaded || busy || (stage && (!stage.open || stage.disabled || !onCurrentPicture)) || !(send ? sendEnabled : saveEnabled)) return
     setBusy(true)
     setProblem('')
     try {
@@ -106,6 +118,49 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   const reflectAttempt = loaded?.reflectAttempt
   const sendEnabled = loaded !== null && canSaveMarkup(marks, loaded.picture)
   const saveEnabled = dirty && (sendEnabled || (marks.length === 0 && loaded?.ref != null))
+  const onCurrentPicture = !stage || (loaded?.attempt === stage.attempt && loaded.picture.src === stage.picture.src)
+  const restoreText = loaded && loaded.staleTexts.length > 0 && <div>
+    <p>이전 글을 가져온 뒤 현재 그림에서 영역을 다시 그릴 수 있습니다.</p>
+    <Button disabled={busy || stage?.disabled || marks.length > 0} onClick={() =>
+      edit(loaded.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</Button>
+  </div>
+  const savedNote = loaded && loaded.ref !== null && !dirty && <p role="status">{marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.'}</p>
+
+  if (stage) {
+    const disabled = stage.disabled || busy || !stage.open
+    const request = {
+      label: '표시하고 다시 요청',
+      disabled: disabled || !sendEnabled || !onCurrentPicture || confirmingRedo,
+      onClick: () => confirmsLaterSteps ? setConfirmingRedo(true) : void saveOrSend(true),
+    }
+    const render = (parts: MarkupStageParts | null) => <>
+      {stage.open && <DesignMarkupSide>
+        <section className="review-section mk-design-markup-side" aria-label="디자인 고칠 점"
+          onKeyDown={event => { if (event.key !== 'Tab') event.stopPropagation() }}>
+          <h3>{stage.name} 고칠 점</h3>
+          {parts ? <>{parts.notes}{restoreText}{savedNote}</> : !problem && <p role="status">{loaded
+            ? '후보 그림이 바뀌었습니다. 원본을 다시 여세요.' : '그림을 여는 중입니다.'}</p>}
+          {problem && <p role="alert">{problem}</p>}
+          {confirmingRedo && <p role="status">뒤 단계도 다시 합니다. 뒤 단계에서 확정한 결정이 풀립니다.</p>}
+          <div className="markup-actions">
+            <Button disabled={busy} onClick={() => { setConfirmingRedo(false); onClose() }}>표시 닫기</Button>
+            {(problem || (loaded && !onCurrentPicture)) && <Button disabled={disabled} onClick={reopen}>원본 다시 열기</Button>}
+            {parts && <Button disabled={disabled || !saveEnabled} onClick={() => void saveOrSend(false)}>표시 저장</Button>}
+            {parts && confirmingRedo && <>
+              <Button disabled={busy} onClick={() => setConfirmingRedo(false)}>취소</Button>
+              <Button disabled={disabled || !sendEnabled} onClick={() => void saveOrSend(true)}>뒤 단계도 다시 하기</Button>
+            </>}
+          </div>
+        </section>
+      </DesignMarkupSide>}
+      {stage.render(parts, request, busy)}
+    </>
+    return loaded && onCurrentPicture
+      ? <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={disabled} screenBrush
+        stage={{ box: stage.box, render }} />
+      : render(null)
+  }
+
   const sameSize = comparison !== null && comparison.original.width === comparison.result.width && comparison.original.height === comparison.result.height
   return <dialog ref={dialog} className="markup-dialog" aria-labelledby="design-markup-title"
     onCancel={event => { event.preventDefault(); close() }}
@@ -114,12 +169,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     {!comparing && <>
       {reflectAttempt ? <p role="status">픽셀 그림 확인 화면에서 「Aseprite에서 고친 것 반영」을 누른 뒤 표시하세요.</p> : loaded ? <>
         <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} screenBrush={!touch} />
-        {loaded.staleTexts.length > 0 && <div>
-          <p>이전 글을 가져온 뒤 현재 그림에서 영역을 다시 그릴 수 있습니다.</p>
-          <button type="button" disabled={busy || marks.length > 0} onClick={() =>
-            edit(loaded.staleTexts.map(text => ({ tool: 'lasso', points: [], text })))}>이전 글 모두 가져오기</button>
-        </div>}
-        {loaded.ref !== null && !dirty && <p role="status">{marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.'}</p>}
+        {restoreText}{savedNote}
       </> : !problem && <p role="status">그림을 여는 중입니다.</p>}
     </>}
     {comparison && <>
@@ -160,4 +210,12 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       </div>
     </dialog>
   </dialog>
+}
+
+
+function DesignMarkupSide({ children }: { children: ReactNode }) {
+  const slot = useSideSlot()
+  const take = slot?.take
+  useLayoutEffect(() => take?.({ keepWidth: true }), [take])
+  return slot?.element ? createPortal(children, slot.element) : null
 }

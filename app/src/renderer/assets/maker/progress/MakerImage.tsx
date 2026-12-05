@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { diagnoseAlpha, type AlphaRule } from './imageDiagnostics'
 import { Button } from '../../../ui'
+import type { StageBounds, StageBox } from '../../../ui/StageOverlay'
+import type { MarkupPicture } from '../../../../shared/markup'
 import { readPixels, useSheetBitmap } from '../../sprite'
 import { pixelScale } from '../helpers'
 import type { CandidatePreview } from '../../../../shared/maker/files'
@@ -18,8 +20,15 @@ const BOUNDARY_PROBLEM = "후보에서 낙서와 맞출 경계를 찾지 못했�
 export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
 
+export interface ImageStage {
+  picture: MarkupPicture
+  box: StageBox
+  bounds: StageBounds
+}
+export type ImageOverlay = (stage: ImageStage) => ReactNode
+
 /** A step picture as the progress screen shows it (its own box, backdrop and failure marks). */
-export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean, roomDoodle?: ImageDoodle, patches?: readonly TouchPatchRect[] | null) => ReactNode
+export type ImageFn = (file: string, caption: string, box: number, actual?: boolean, boxHeight?: number, failed?: boolean, roomDoodle?: ImageDoodle, patches?: readonly TouchPatchRect[] | null, stageOverlay?: ImageOverlay) => ReactNode
 
 interface ImageProps {
   gameId: string
@@ -39,10 +48,11 @@ interface ImageProps {
   patches?: readonly TouchPatchRect[] | null
   boundaryReview?: boolean
   mapBoundary?: CandidatePreview['mapBoundary']
+  stageOverlay?: ImageOverlay
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, patches, boundaryReview, mapBoundary }: ImageProps) {
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, patches, boundaryReview, mapBoundary, stageOverlay }: ImageProps) {
   const imageKey = JSON.stringify([gameId, char, file, version])
   const quarterDoodle = roomDoodle?.doodle.view === 'quarter' ? roomDoodle.doodle : null
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null)
@@ -54,7 +64,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     mapBoundary.size[0] === quarterDoodle.size[0] && mapBoundary.size[1] === quarterDoodle.size[1] ? mapBoundary : null
   const hashSource = boundary ? src : null
   const stage = useRef<HTMLDivElement>(null)
-  const [space, setSpace] = useState<[number, number] | null>(null)
+  const [space, setSpace] = useState<{ width: number; height: number; bounds: StageBounds } | null>(null)
   const [showProblems, setShowProblems] = useState(true)
   const bitmap = useSheetBitmap(diagnose ? src : null)
   const diagnostic = useMemo(() => {
@@ -67,7 +77,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     if (!stage.current) return
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
-      if (width > 0 && height > 0) setSpace([width, height])
+      if (width > 0 && height > 0) setSpace({ width, height, bounds: { width: entry.target.clientWidth, height: entry.target.clientHeight } })
     })
     observer.observe(stage.current)
     return () => observer.disconnect()
@@ -98,7 +108,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     return () => { alive = false }
   }, [hashSource])
 
-  const scale = size ? pixelScale(size[0], size[1], Math.min(box, space?.[0] ?? box), Math.min(boxHeight, space?.[1] ?? boxHeight)) : 1
+  const scale = size ? pixelScale(size[0], size[1], Math.min(box, space?.width ?? box), Math.min(boxHeight, space?.height ?? boxHeight)) : 1
   const stretched = size && roomDoodle && !quarterDoodle && size[0] * roomDoodle.doodle.size[1] !== size[1] * roomDoodle.doodle.size[0]
   const checkedBoundary = size && boundary && hashed?.src === src && hashed.sha256 === boundary.source.sha256 &&
     boundary.box[0] + boundary.box[2] <= size[0] + 2 && boundary.box[1] + boundary.box[3] <= size[1] + 2 ? boundary : null
@@ -112,12 +122,20 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     quarterTransform = `translate(${x} ${y}) scale(${w / width} ${h / height})`
   }
   const boundaryNote = checkedBoundary?.method === 'front' ? '앞쪽 경계로 맞췄습니다' : showBoundaryProblem ? BOUNDARY_PROBLEM : null
+  const width = size ? Math.round(size[0] * scale) : 0
+  const height = size ? Math.round(size[1] * scale) : 0
+  const bounds = space?.bounds
+  const overlay = bounds && size && src && stageOverlay?.({
+    picture: { src, width: size[0], height: size[1] },
+    box: { x: (bounds.width - width) / 2, y: (bounds.height - height) / 2, width, height },
+    bounds,
+  })
   const picture = src !== null && <img
     src={src}
     alt={caption}
     className="mk-px"
-    width={size ? Math.round(size[0] * scale) : undefined}
-    height={size ? Math.round(size[1] * scale) : undefined}
+    width={size ? width : undefined}
+    height={size ? height : undefined}
     // Until its size is known the image takes no room (a 1024 px design would push the layout around).
     style={size ? undefined : { position: 'absolute', visibility: 'hidden' }}
     onLoad={(e) => setMeasured({ src, size: [e.currentTarget.naturalWidth, e.currentTarget.naturalHeight] })}
@@ -152,6 +170,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
             cellPath={projection ? ({ x, y }) => quarterReviewCellPath(projection, x, y) : undefined} />
         </svg>}
         {size && diagnostic && showProblems && <svg aria-label="알파 문제 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
+        {overlay}
       </div>
       {diagnostic && <div className="mk-diagnostic">
         <Button pressed={showProblems} onClick={() => setShowProblems((v) => !v)}>문제 위치 {showProblems ? '숨기기' : '보기'}</Button>

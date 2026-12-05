@@ -6,23 +6,26 @@ import './layout.css'
  * A screen's side-panel slot (2026-11-25): an editor opened from the screen (자세히 정하기) shows there in place of the
  * panel's own content, as the help does, and the panel's content comes back when it closes. `take` while open.
  */
-export interface SideSlot { element: HTMLElement | null; take: () => () => void }
+export interface SideSlot { element: HTMLElement | null; take: (options?: { keepWidth?: boolean }) => () => void }
 const SideSlotContext = createContext<SideSlot | null>(null)
-const SlotRegister = createContext<{ setElement: (el: HTMLElement | null) => void; taken: boolean } | null>(null)
+const SlotRegister = createContext<{ setElement: (el: HTMLElement | null) => void; taken: boolean; expanded: boolean } | null>(null)
 
 /** Around a screen whose side panel can hold an editor opened elsewhere on it. */
 export function SideSlotHost({ children }: { children: ReactNode }) {
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const [count, setCount] = useState(0)
+  const [counts, setCounts] = useState({ fixed: 0, expanded: 0 })
   // An editor opened while "?" is open would be hidden behind the help: the help closes (U2 review).
   const closeHelp = useHelp()?.close
-  const take = useCallback(() => {
+  const take = useCallback<SideSlot['take']>(({ keepWidth } = {}) => {
     closeHelp?.()
-    setCount((n) => n + 1)
-    return () => setCount((n) => n - 1)
+    const width = keepWidth ? 'fixed' : 'expanded'
+    setCounts(counts => ({ ...counts, [width]: counts[width] + 1 }))
+    return () => setCounts(counts => ({ ...counts, [width]: counts[width] - 1 }))
   }, [closeHelp])
   const slot = useMemo(() => ({ element, take }), [element, take])
-  const register = useMemo(() => ({ setElement, taken: count > 0 }), [count])
+  const register = useMemo(() => ({
+    setElement, taken: counts.fixed + counts.expanded > 0, expanded: counts.expanded > 0,
+  }), [counts])
   return <SideSlotContext.Provider value={slot}><SlotRegister.Provider value={register}>{children}</SlotRegister.Provider></SideSlotContext.Provider>
 }
 
@@ -54,7 +57,7 @@ export function SidePanel({ label, children, head, notice, footer, wide = false,
   const showHelp = help?.open ?? false
   const slot = useContext(SlotRegister)
   const editing = slot?.taken ?? false
-  return <aside className={['side-panel', wide && 'side-panel-wide', editing && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label}
+  return <aside className={['side-panel', wide && 'side-panel-wide', slot?.expanded && 'side-panel-editing'].filter(Boolean).join(' ')} aria-label={label}
     onPointerDownCapture={onUse} onKeyDownCapture={onUse} onFocusCapture={onUse} onWheelCapture={onUse}>
     {notice && <div className="side-panel-notice" role="alert">{notice}</div>}
     {head && !showHelp && !editing && <div className="side-panel-head">{head}</div>}

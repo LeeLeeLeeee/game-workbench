@@ -1,0 +1,58 @@
+.mk-candidate-overlay {
+  display: contents;
+}
+
+.mk-candidate-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.mk-candidate-hit:focus-visible {
+  outline: 1px solid var(--white);
+  outline-offset: -2px;
+}
+
+.mk-candidate-overlay .stage-toolbar {
+  max-width: 100%;
+  min-height: 32px;
+  height: auto;
+  flex-wrap: wrap;
+  padding-block: 3px;
+}
+
+.mk-candidate-overlay .stage-tag {
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-candidate-context {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mk-design-markup-side .markup-notes {
+  padding-inline-start: 0;
+}
+
+.mk-design-markup-side .markup-notes input {
+  min-width: 0;
+}
+
+.mk-rejected-pick-reason {
+  display: grid;
+  gap: 6px;
+  margin-block: 12px;
+}
+
+.mk-rejected-pick-reason input {
+  width: 100%;
+  box-sizing: border-box;
+}

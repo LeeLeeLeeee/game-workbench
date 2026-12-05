@@ -93,3 +93,5 @@
   min-width: 0;
   margin: 0;
 }
+
+.markup-stage-drawing { position: absolute; z-index: 4; }

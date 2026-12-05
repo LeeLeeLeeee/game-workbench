@@ -1,6 +1,7 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { MarkupMark, MarkupPicture, MarkupPoint } from '../../../shared/markup'
 import { MAX_MARKUP_BRUSH_SIZE, validMarkupMarks } from '../../../shared/markup'
+import type { StageAction, StageBox } from '../../ui/StageOverlay'
 import './markup.css'
 
 interface MarkupEditorProps {
@@ -11,6 +12,13 @@ interface MarkupEditorProps {
   limit?: number
   screenBrush?: boolean
   sendFromReview?: boolean
+  stage?: { box: StageBox; render: (parts: MarkupStageParts) => ReactNode }
+}
+
+export interface MarkupStageParts {
+  drawing: ReactNode
+  tools: StageAction[]
+  notes: ReactNode
 }
 
 type MarkGeometry = Pick<MarkupMark, 'tool' | 'points' | 'brushSize'>
@@ -76,7 +84,7 @@ export function MarkupComparisonPictures({ original, result, marks, overlay, hig
   </>
 }
 
-export function MarkupEditor({ picture, marks, onChange, disabled = false, limit = 16, screenBrush = false, sendFromReview = false }: MarkupEditorProps) {
+export function MarkupEditor({ picture, marks, onChange, disabled = false, limit = 16, screenBrush = false, sendFromReview = false, stage }: MarkupEditorProps) {
   const [tool, setTool] = useState<MarkupMark['tool']>('lasso')
   const [zoom, setZoom] = useState(100)
   const [active, setActive] = useState<number | null>(null)
@@ -116,6 +124,7 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
       : undefined
     const geometry = { tool, brushSize, points: [point] }
     drawing.current = { id: evt.pointerId, ...geometry }
+    evt.currentTarget.focus({ preventScroll: true })
     evt.currentTarget.setPointerCapture(evt.pointerId)
     setStroke(geometry)
   }
@@ -125,7 +134,7 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
     if (!geometry) return
     drawing.current = null
     setStroke(null)
-    if (geometry.points.length < (geometry.tool === 'brush' ? 1 : 3)) return
+    if (!canDraw || geometry.points.length < (geometry.tool === 'brush' ? 1 : 3)) return
     if (replacing) {
       const { tool, points, brushSize } = marks[active]
       setHistory(entries => [...entries, { index: active, previous: { tool, points, brushSize } }])
@@ -135,6 +144,13 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
       setHistory(entries => [...entries, { index: marks.length }])
       onChange([...marks, { ...geometry, text: '' }])
     }
+  }
+
+  function cancelStroke(id: number) {
+    if (drawing.current?.id !== id) return false
+    drawing.current = null
+    setStroke(null)
+    return true
   }
 
   function remove(index: number) {
@@ -153,26 +169,33 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
       : marks.filter((_mark, i) => i !== last.index))
   }
 
-  return <div className="markup-editor">
-    <div className="markup-tools">
-      <button type="button" disabled={disabled} aria-pressed={tool === 'lasso'} onClick={() => setTool('lasso')}>올가미</button>
-      <button type="button" disabled={disabled} aria-pressed={tool === 'brush'} onClick={() => setTool('brush')}>{screenBrush ? '붓' : '1칸 붓'}</button>
-      <button type="button" disabled={disabled || !history.length} onClick={undo}>마지막 표시 취소</button>
-      <MarkupZoom zoom={zoom} onChange={setZoom} />
-    </div>
-    <p className="caption">올가미로 둘러 그리거나 붓으로 칠하고, 표시마다 고칠 점을 적으면 {sendFromReview
-      ? '저장한 뒤 결과 화면에서 [표시대로 다시 요청]을 누를 수 있습니다.'
+  const tools: StageAction[] = [
+    { label: '올가미', disabled, pressed: tool === 'lasso', onClick: () => setTool('lasso') },
+    { label: screenBrush ? '붓' : '1칸 붓', disabled, pressed: tool === 'brush', onClick: () => setTool('brush') },
+    { label: '마지막 표시 취소', disabled: disabled || !history.length, onClick: undo },
+  ]
+  const drawingLayer = <svg className={stage ? 'markup-canvas markup-editable markup-stage-drawing' : 'markup-canvas markup-editable'}
+    aria-label="고칠 곳을 그릴 그림" tabIndex={-1} viewBox={`0 0 ${picture.width} ${picture.height}`}
+    preserveAspectRatio={stage ? 'none' : undefined}
+    style={stage ? { left: stage.box.x, top: stage.box.y, width: stage.box.width, height: stage.box.height } : { width: fittedWidth(picture, zoom) }}
+    onPointerDown={begin} onPointerMove={event => { const geometry = pointsAt(event); if (geometry) setStroke(geometry) }}
+    onPointerUp={finish} onPointerCancel={event => cancelStroke(event.pointerId)} onLostPointerCapture={event => cancelStroke(event.pointerId)}
+    onKeyDown={event => {
+      const id = drawing.current?.id
+      if (event.key !== 'Escape' || id === undefined || !cancelStroke(id)) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.currentTarget.hasPointerCapture(id)) event.currentTarget.releasePointerCapture(id)
+    }}>
+    {!stage && <image href={picture.src} width={picture.width} height={picture.height} />}
+    {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
+    {stroke && <MarkShape mark={{ ...stroke, text: '' }} />}
+  </svg>
+  const instructions = <p className="caption">올가미로 둘러 그리거나 붓으로 칠하고, 표시마다 고칠 점을 적으면 {stage
+    ? '[표시하고 다시 요청]을 누를 수 있습니다.'
+    : sendFromReview ? '저장한 뒤 결과 화면에서 [표시대로 다시 요청]을 누를 수 있습니다.'
       : '[표시대로 다시 요청]을 누를 수 있습니다.'}</p>
-    <div className="markup-scroll" tabIndex={0} aria-label="그림 스크롤">
-      <svg className="markup-canvas markup-editable" aria-label="고칠 곳을 그릴 그림" viewBox={`0 0 ${picture.width} ${picture.height}`}
-        style={{ width: fittedWidth(picture, zoom) }} onPointerDown={begin}
-        onPointerMove={event => { const geometry = pointsAt(event); if (geometry) setStroke(geometry) }}
-        onPointerUp={finish} onLostPointerCapture={() => { drawing.current = null; setStroke(null) }}>
-        <image href={picture.src} width={picture.width} height={picture.height} />
-        {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
-        {stroke && <MarkShape mark={{ ...stroke, text: '' }} />}
-      </svg>
-    </div>
+  const notes = <>
     {replacing && <p className="caption">그림 위에 표시 {active + 1}의 영역을 그리세요.</p>}
     {!replacing && marks.length >= limit && <p className="caption">이 요청에는 표시를 {limit}개까지 보낼 수 있습니다.</p>}
     <ol className="markup-notes">
@@ -184,6 +207,17 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
         <button type="button" disabled={disabled} onClick={() => remove(i)}>지우기</button>
       </li>)}
     </ol>
+  </>
+  if (stage) return stage.render({ drawing: drawingLayer, tools, notes: <>{instructions}{notes}</> })
+  return <div className="markup-editor">
+    <div className="markup-tools">
+      {tools.map(action => <button key={action.label} type="button" disabled={action.disabled} aria-pressed={action.pressed}
+        onClick={action.onClick}>{action.label}</button>)}
+      <MarkupZoom zoom={zoom} onChange={setZoom} />
+    </div>
+    {instructions}
+    <div className="markup-scroll" tabIndex={0} aria-label="그림 스크롤">{drawingLayer}</div>
+    {notes}
   </div>
 }
 

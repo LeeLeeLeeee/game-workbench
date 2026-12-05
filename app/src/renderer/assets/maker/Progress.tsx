@@ -38,7 +38,7 @@ import { supportsDesignMarkup } from '../../../shared/markup'
 import { DesignMarkup } from './progress/DesignMarkup'
 import { CandidateReview, MaterialCandidateReview, RejectedDesigns } from './progress/CandidateReview'
 import { JointsReview } from './progress/JointsReview'
-import { MakerImage, type Backdrop, type ImageDoodle } from './progress/MakerImage'
+import { MakerImage, type Backdrop, type ImageDoodle, type ImageOverlay } from './progress/MakerImage'
 import { partsReviewParts } from './progress/PartsReview'
 import { RoomDoodleRetry } from './progress/RoomDoodleRetry'
 import { RedoRequest } from './progress/RedoRequest'
@@ -215,7 +215,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const rejectedPickDialog = useRef<HTMLDialogElement>(null)
-  const [pendingRejectedPick, setPendingRejectedPick] = useState<{ assetKey: string; file: string; name: string; reason: string } | null>(null)
+  const [pendingRejectedPick, setPendingRejectedPick] = useState<{
+    assetKey: string; attempt: number; file: string; name: string; reason: string; userReason: string
+  } | null>(null)
   const doodlePickDialog = useRef<HTMLDialogElement>(null)
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
@@ -238,9 +240,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [selectedConversion, setSelectedConversion] = useState<string | null>(null)
   const [warningTarget, setWarningTarget] = useState<{ key: string; id: string; regions: Rect[] } | null>(null)
   const surfaceCandidates = job.kind === 'wall' || job.kind === 'material' || job.kind === 'map'
-  const defaultCandidateView = surfaceCandidates ? 'original' : 'silhouette'
+  const defaultCandidateView = 'original'
   const candidateViewMemory = useSessionSlot<{ view: 'silhouette' | 'original' | null }>(
-    surfaceCandidates ? 'maker-candidate-view-surfaces' : 'maker-candidate-view-objects', () => ({ view: null })
+    surfaceCandidates ? 'maker-candidate-view-surfaces' : 'maker-candidate-view-objects-v2', () => ({ view: null })
   )
   const [candidateView, setCandidateView] = useState(candidateViewMemory.view ?? defaultCandidateView)
   const [reason, setReason] = useState('')
@@ -435,15 +437,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     step: pickStep,
     disabled: rejectedPickDisabled,
     onPick: (file: string, name: string, reason: string) => {
-      setPendingRejectedPick({ assetKey, file, name, reason })
+      setPendingRejectedPick({ assetKey, attempt: pickStep.attempt, file, name, reason, userReason: '' })
       rejectedPickDialog.current?.showModal()
     }
   }
+  const canConfirmRejectedPick = pendingRejectedPick !== null && pendingRejectedPick.assetKey === assetKey &&
+    pendingRejectedPick.attempt === pickStep?.attempt && !rejectedPickDisabled && Boolean(pendingRejectedPick.userReason.trim()) &&
+    view.rejectedPickReasons?.[pendingRejectedPick.file] === pendingRejectedPick.reason
   const confirmRejectedPick = (): void => {
+    if (!pendingRejectedPick || !canConfirmRejectedPick) return
+    const { file } = pendingRejectedPick
     rejectedPickDialog.current?.close()
-    if (!pendingRejectedPick || pendingRejectedPick.assetKey !== assetKey || rejectedPickDisabled) return
-    const { file, reason } = pendingRejectedPick
-    if (view.rejectedPickReasons?.[file] !== reason) return
     setSelected(null)
     void act(() => window.wb.makerPick(gameId, view.char, '01-design', file, true))
   }
@@ -917,7 +921,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const roomDoodle = doodleSnapshot?.doodle
   const [doodleOnDesign, setDoodleOnDesign] = useState(false)
   const designDoodle = designDoodleView && doodleSnapshot?.design ? { doodle: doodleSnapshot.design, shown: doodleOnDesign } : undefined
-  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle, patches?: readonly TouchPatchRect[] | null) => {
+  const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle, patches?: readonly TouchPatchRect[] | null, stageOverlay?: ImageOverlay) => {
     const preview = overlay?.doodle.view === 'quarter' ? view.previews[file] : null
     return <MakerImage
       key={file}
@@ -932,6 +936,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       actual={actual}
       roomDoodle={overlay}
       patches={patches}
+      stageOverlay={stageOverlay}
       boundaryReview={quarterMap && designDoodleView && file.startsWith('01-design/')}
       mapBoundary={preview?.ok && preview.fits ? preview.mapBoundary : undefined}
       diagnose={failed ? job.kind === 'material' || job.kind === 'map' && step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
@@ -1032,9 +1037,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <h2 id={reasonId + '-rejected-pick-title'}>{pendingRejectedPick.name} 선택 확인</h2>
           {/* Only a character cut into parts (06) has a later step the exclusion can make harder (W29: said to every character). */}
           <p id={reasonId + '-rejected-pick-note'}>{pendingRejectedPick.reason}{partsStep ? ' 부위를 나눌 때 손질이 필요할 수 있습니다.' : ''}</p>
+          <label className="mk-rejected-pick-reason">
+            이 그림을 고르는 이유
+            <input className="input" value={pendingRejectedPick.userReason}
+              onChange={event => setPendingRejectedPick({ ...pendingRejectedPick, userReason: event.target.value })} />
+          </label>
           <div className="mk-basis-actions">
             <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
-            <Button onClick={confirmRejectedPick}>이 후보로 진행</Button>
+            <Button disabled={!canConfirmRejectedPick}
+              onClick={confirmRejectedPick}>그래도 이걸로</Button>
           </div>
         </>}
       </dialog>
@@ -1154,10 +1165,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </details>}
         {(materialReview || picking) && candidatesTitle}
         {materialReview && pickStep ? (
-          <MaterialCandidateReview view={view} pickStep={pickStep} candidateView={candidateView} files={materialReview}
-            frozen={frozen || rechecking} image={image} onPick={pick} />
+          <MaterialCandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep}
+            candidateView={candidateView} files={materialReview} frozen={frozen || rechecking} image={image} onPick={pick} />
         ) : picking && (
-          <CandidateReview view={view} pickStep={pickStep} candidateView={candidateView} repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle} onPick={pick} onMarkup={editDesign} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined} />
+          <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
+            repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle}
+            onPick={pick} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined}
+            onStage={step.id === '01-design'} stageMarkup={showDesignMarkup && design?.canRedo ? {
+              gameId, confirmsLaterSteps: confirmsDesignRedo ?? false, disabled: frozen || rechecking,
+              onSent: result => { void act(() => Promise.resolve(result), () => setSelected('design'), true) }
+            } : undefined} />
         )}
         {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
         {stage.id === 'joints' && step.outputs.length > 0 && <JointsReview gameId={gameId} view={view} version={reviewVersion} waitingId={step.waiting?.id ?? ''}
@@ -1176,12 +1193,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !materialReview && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
           job.kind === 'character' && (rejected.length > 0 || hasDesignSheet)
-            ? <>{candidatesTitle}<RejectedDesigns view={view} files={rejected} image={image} rejectedPick={rejectedPick ?? undefined} /></>
+            ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}
+              view={view} attempt={step.attempt} files={rejected} image={image} rejectedPick={rejectedPick ?? undefined} /></>
             : displayImage ? <>
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
-          </> : rejected.length > 0 ? <>{candidatesTitle}<RejectedDesigns view={view} files={rejected} image={image} roomDoodle={designDoodle} /></>
+          </> : rejected.length > 0 ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}
+            view={view} attempt={step.attempt} files={rejected} image={image} roomDoodle={designDoodle} /></>
             : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}
