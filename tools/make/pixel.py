@@ -678,6 +678,29 @@ def material_grid(source, settings):
     return logical, grid
 
 
+def reduce_material_sample(figure, size):
+    """Use the palette colour covering most of each output cell, then the largest single overlap."""
+    drawn = figure.shape[0]
+    # On a shared integer grid, input cells are size units wide and output cells are drawn units wide.
+    spans = []
+    for start in range(0, size * drawn, drawn):
+        end = start + drawn
+        spans.append([(cell, min(end, (cell + 1) * size) - max(start, cell * size))
+                      for cell in range(start // size, (end - 1) // size + 1)])
+    reduced = np.empty((size, size, 4), dtype=figure.dtype)
+    for y, rows in enumerate(spans):
+        for x, columns in enumerate(spans):
+            scores = {}
+            for row, height in rows:
+                for column, width in columns:
+                    colour = tuple(figure[row, column])
+                    area = height * width
+                    total, largest = scores.get(colour, (0, 0))
+                    scores[colour] = total + area, max(largest, area)
+            reduced[y, x] = max(scores, key=scores.__getitem__)
+    return reduced
+
+
 def sample_foreground(source):
     """Ignore transparent margins or a flat border colour, shared by tileset and map samples."""
     foreground = source[..., 3] > 127
@@ -915,6 +938,14 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
     if not (material or tileset) and (ring > 0).mean() > 0.5:
         return failed("디자인 배경이 투명하지 않습니다. 디자인을 다시 요청하세요.", "design")
     fig = to_palette(logical, colors)
+    if material:
+        requested = spec["material"]["tileSize"] * 2
+        width, height = grid["logicalSize"]
+        if width == height and width > requested:
+            fig = reduce_material_sample(fig, requested)
+            result["logical"] = fig
+            grid.update(logicalSize=[requested, requested], drawnSize=[width, height],
+                        notice=f"견본이 {width}×{height}칸으로 그려져 {requested}×{requested}칸으로 줄였습니다")
     if kind in quality.QUALITY_KINDS:
         result["quality"] = {"density": quality.density(target, figure_height(fig)) if character else None,
                              "clusters": quality.clusters(drop_specks(fig))}
@@ -1192,10 +1223,9 @@ def preview_report(d, path, manifest, spec, skeleton, box=None):
         if spec.get("kind") == "material":
             grid = r["grid"]
             report.update(logicalSize=grid["logicalSize"], fitScore=grid["fitScore"])
-            if "notice" in grid:
-                report["notice"] = grid["notice"]
-            if "bestAttempt" in grid:
-                report["bestAttempt"] = grid["bestAttempt"]
+            for key in ("drawnSize", "notice", "bestAttempt"):
+                if key in grid:
+                    report[key] = grid[key]
         if "quality" in r:
             report.update(r["quality"])
         if r["failure"]:
@@ -1268,7 +1298,7 @@ def recheck_material_design(d, attempt):
             status.finish(d, step, "needs_review", candidates=passed)
             return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
         best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
-        width, height = best["logicalSize"]
+        width, height = best.get("drawnSize", best["logicalSize"])
         return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
 
 
