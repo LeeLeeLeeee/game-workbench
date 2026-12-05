@@ -1442,13 +1442,50 @@ function sceneFingerprint(folder: string): string {
   return sha256(JSON.stringify(contents))
 }
 
-function pruneRoomScenes(folder: string, versions: number[]): void {
+function referencedRoomVersions(game: string, name: string): Set<number> | null {
+  const generated = join(game, 'generated', 'rooms')
+  const pending = [game]
+  const versions = new Set<number>()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  try {
+    for (let directory = pending.pop(); directory !== undefined; directory = pending.pop()) {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const path = join(directory, entry.name)
+        if (path === generated) continue
+        if (entry.isSymbolicLink()) return null
+        if (entry.isDirectory()) {
+          pending.push(path)
+          continue
+        }
+        if (!/(^project\.godot$|\.(tscn|tres|gd)$)/i.test(entry.name)) continue
+        if (!entry.isFile()) return null
+        const source = decoder.decode(readFileSync(path))
+        for (const reference of source.split(/res:\/\/generated\/rooms\//i).slice(1)) {
+          const match = /^([a-z][a-z0-9_]*)\/([1-9]\d*)\//i.exec(reference)
+          // A path assembled at runtime may refer to any version.
+          if (!match) return null
+          if (match[1].toLowerCase() === name) versions.add(Number(match[2]))
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('게임에서 연결한 방 장면을 확인하지 못했습니다.', error)
+    return null
+  }
+  return versions
+}
+
+function pruneRoomScenes(game: string, name: string, folder: string, versions: number[]): void {
+  let referenced: Set<number> | null = null
   for (const version of versions) {
     const path = join(folder, String(version))
     const mark = join(path, sceneFingerprintFile)
     try {
       if (!lstatSync(path).isDirectory() || !existsSync(mark) || !lstatSync(mark).isFile()) continue
-      if (readFileSync(mark, 'utf8') === sceneFingerprint(path)) rmSync(path, { recursive: true })
+      if (readFileSync(mark, 'utf8') !== sceneFingerprint(path)) continue
+      referenced ??= referencedRoomVersions(game, name)
+      if (!referenced) return
+      if (!referenced.has(version)) rmSync(path, { recursive: true })
     } catch (error) {
       console.warn('이전 방 장면을 정리하지 못했습니다.', path, error)
     }
@@ -1588,7 +1625,7 @@ ${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
         if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
         renameSync(temp, output)
       } finally { rmSync(temp, { recursive: true, force: true }) }
-      pruneRoomScenes(folder, versions)
+      pruneRoomScenes(game, name, folder, versions)
       return { ok: true, scene: { path, version, revision, content } }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
