@@ -32,7 +32,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, PartMoveBasis, PartMoveMode, PartMoveResult, PartReviewSnapshot, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, MaterialDesignRecheckResult, NewAssetDefaults, PalettePickResult, PartMoveBasis, PartMoveMode, PartMoveResult, PartReviewSnapshot, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -234,6 +234,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
   makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
+  makerRecheckMaterialDesign(gameId: string, char: string, attempt: number): Promise<MaterialDesignRecheckResult>
   /** art/make/_presets/*.json, sorted by name. */
   makerPresets(gameId: string): Promise<PresetView[]>
   /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */

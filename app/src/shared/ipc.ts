@@ -152,6 +152,7 @@ export const IPC = {
   makerApplyPartMoves: 'wb:maker-apply-part-moves',
   makerPick: 'wb:maker-pick',
   makerTouchWallOutline: 'wb:maker-touch-wall-outline',
+  makerRecheckMaterialDesign: 'wb:maker-recheck-material-design',
   makerPresets: 'wb:maker-presets',
   makerSavePreset: 'wb:maker-save-preset',
   makerGameSettings: 'wb:maker-game-settings',

@@ -1309,6 +1309,25 @@
 
 .mk-finish-note { margin: 0; }
 
+.mk-material-recheck {
+  flex: none;
+  display: grid;
+  grid-template-rows: 28px auto;
+  gap: 4px;
+}
+
+.mk-material-candidate-check { flex: none; }
+
+.mk-material-candidate-action {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 32px;
+}
+
+.mk-material-candidate-action > .btn { height: 32px; padding: 0 16px; font-weight: 600; }
+
 .light-views.mk-view-switch {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

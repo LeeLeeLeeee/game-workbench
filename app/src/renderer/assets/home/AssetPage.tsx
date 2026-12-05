@@ -18,18 +18,29 @@ import './home.css'
 export function useMakerView(gameId: string, char: string): { view: MakerView | null | undefined; error: string | null; reload: () => Promise<void> } {
   const [view, setView] = useState<MakerView | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  /** Reads overlap when files change quickly: only the latest one is shown, never an older one arriving late. */
-  const [reads] = useState({ latest: 0 })
-  const reload = useCallback(async () => {
-    const mine = ++reads.latest
-    try {
-      const next = await window.wb.makerGet(gameId, char)
-      if (mine !== reads.latest) return
-      setView(next)
-      setError(null)
-    } catch (e) {
-      if (mine === reads.latest) setError(errorText(e))
+  const [reads] = useState({ sequence: 0, latest: null as Promise<void> | null })
+  const reload = useCallback(() => {
+    const mine = ++reads.sequence
+    const read = async () => {
+      try {
+        const next = await window.wb.makerGet(gameId, char)
+        if (mine !== reads.sequence) return
+        setView(next)
+        setError(null)
+      } catch (e) {
+        if (mine === reads.sequence) setError(errorText(e))
+      }
     }
+    const request = read()
+    reads.latest = request
+    // A watcher can supersede this read. Wait for the read that supplies the screen.
+    return request.then(async () => {
+      let latest = request
+      while (reads.latest !== null && latest !== reads.latest) {
+        latest = reads.latest
+        await latest
+      }
+    })
   }, [gameId, char, reads])
   useEffect(() => {
     void reload()
@@ -115,6 +126,6 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
     sideEnd: beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />,
     overlay: manage.dialog
   }
-  return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={() => void reload()} onRequests={onEdit} registered={registered} onOpenMaterial={onOpenMaterial}
+  return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={reload} onRequests={onEdit} registered={registered} onOpenMaterial={onOpenMaterial}
     onNewAssetName={() => onNewAssetName(kindOf(view.spec))} onRegistered={async (name, completion) => onRegistered(name, completion)} run={{ autoContinue, queued: row?.queued ?? null, onOpenSettings }} />
 }
