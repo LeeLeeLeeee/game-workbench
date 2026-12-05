@@ -65,12 +65,15 @@ export function useTodo(gameId: string | null, open: boolean) {
       states.set(run.key, `${run.state}/${run.stopping}`)
       load()
     })]
+    // Coming back to the window reads the list again, as the detail does: a part file saved in Aseprite is not watched (W30-2).
+    window.addEventListener('focus', load)
     return () => {
       alive = false
       reload.current = null
       window.clearTimeout(timer)
       waiters.forEach((done) => done())
       offs.forEach((off) => off())
+      window.removeEventListener('focus', load)
     }
   }, [gameId])
   // Production images can change without a status.json write, so also read on entry.
