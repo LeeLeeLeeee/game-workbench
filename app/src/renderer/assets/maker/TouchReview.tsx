@@ -57,29 +57,17 @@ export function TouchNotes({ review, image, marks, onMarks, details }: {
 }) {
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [showDetails, setShowDetails] = useState(false)
-  const [showAllReasons, setShowAllReasons] = useState(false)
   const { count, reasons } = review.patches
   const rankedReasons = [...reasons].sort((a, b) => b.count - a.count)
-  const visibleReasons = showAllReasons ? rankedReasons : rankedReasons.slice(0, 3)
-  const rest = rankedReasons.length - 3
   const canMark = count > 0 && review.base !== null && onMarks !== undefined
   return <section aria-label="손질 확인" className="mk-touch-notes">
     {review.sketchImage && <details className="mk-touch-sketch">
       <summary>내 그림</summary>
       <img className="mk-sketch-reference" src={review.sketchImage} alt="내 그림" />
     </details>}
-    {count === 0 ? <p className="caption">손질 단계에서 고친 칸 없음</p> : <p className="mk-touch-summary">
-      {visibleReasons.map(({ reason, count }, index) => {
-        const label = `${shortReason(reason)} ${count}칸`
-        return <span key={reason}>{canMark
-          ? <button type="button" aria-pressed={marks?.reason === reason} title={reason}
-            onClick={() => onMarks(marks?.reason === reason ? { reason: null } : { reason })}>{label}</button>
-          : label}{index < visibleReasons.length - 1 && ','}</span>
-      })}
-      {rest > 0 && <button type="button" aria-expanded={showAllReasons} onClick={() => setShowAllReasons(!showAllReasons)}>
-        {showAllReasons ? '접기' : `외 ${rest}가지 · 모두 보기`}
-      </button>}
-    </p>}
+    <p className={count === 0 ? 'caption' : 'mk-touch-summary'}>
+      {count === 0 ? '손질 단계에서 고친 칸 없음' : `손질 단계에서 ${count}칸을 고쳤습니다.`}
+    </p>
     {canMark && <div className="mk-touch-controls">
       <Button pressed={marks != null} onClick={() => onMarks(marks ? null : { reason: null })}>고친 칸 보기</Button>
       <span className="caption" role="status" title={marks?.reason ?? undefined}>보는 중: {marks?.reason ? shortReason(marks.reason) : '전체'}</span>
@@ -99,7 +87,12 @@ export function TouchNotes({ review, image, marks, onMarks, details }: {
       onToggle={(event) => setShowDetails(event.currentTarget.open)}>
       <summary>상세 보기</summary>
       {details}
-      {reasons.length > 0 && <ul>{reasons.map((r) => <li key={r.reason}>{r.reason} <span className="caption">· {r.count}칸</span></li>)}</ul>}
+      {reasons.length > 0 && <ul aria-label="손질 이유">{rankedReasons.map(({ reason, count }) => <li key={reason}><span className="mk-touch-summary">
+        {canMark
+          ? <button type="button" aria-pressed={marks?.reason === reason}
+            onClick={() => onMarks(marks?.reason === reason ? { reason: null } : { reason })}>{reason}</button>
+          : reason}<span className="caption">· {count}칸</span>
+      </span></li>)}</ul>}
       {showDetails && review.comparisons.length > 0 && <div className="mk-touch-sheets">
         {review.comparisons.map((file) => image(file, comparisonLabel(file), 440))}
       </div>}
