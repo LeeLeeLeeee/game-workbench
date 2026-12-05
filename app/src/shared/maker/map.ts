@@ -104,9 +104,15 @@ export function baseWalkTerrain(terrain: readonly (readonly string[])[], terrain
 
 export const mapTerrainName = (terrain: MapTerrain, index: number): string => terrain.label ?? (terrain.id.startsWith('color:') ? `색 ${index + 1}` : terrain.name)
 
-/** 사용자가 붙인 지형 이름: 앞뒤 공백 없이 1–20자. */
+/** 사용자가 붙인 지형 이름: 앞뒤 공백 없이 1–20자(코드 포인트). 공백 문자와 길이 세기는 tools/make/map_geometry.py terrain_label과 같습니다. */
 export const MAP_TERRAIN_LABEL_MAX = 20
-export const mapTerrainLabel = (value: unknown): value is string => typeof value === 'string' && value === value.trim() && value.length >= 1 && value.length <= MAP_TERRAIN_LABEL_MAX
+const LABEL_EDGE = /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$/gu
+export const trimMapTerrainLabel = (text: string): string => text.replace(LABEL_EDGE, '')
+export const mapTerrainLabel = (value: unknown): value is string => {
+  if (typeof value !== 'string' || trimMapTerrainLabel(value) !== value) return false
+  const length = [...value].length
+  return length >= 1 && length <= MAP_TERRAIN_LABEL_MAX
+}
 
 export function sameHiddenTerrains(before: readonly MapTerrain[], after: readonly MapTerrain[]): boolean {
   const hidden = (terrains: readonly MapTerrain[]) => new Set(terrains.filter(({ draw }) => draw === false).map(({ id }) => id))

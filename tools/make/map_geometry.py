@@ -54,8 +54,12 @@ def valid_layout(s, layout, ids):
     return valid_v2(s, layout, ids, point)
 
 
+# 앱의 shared/maker/map.ts mapTerrainLabel과 같은 공백 문자, 같은 길이(코드 포인트) 기준입니다.
+TERRAIN_LABEL_EDGE = re.compile(r"^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]|[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]$")
+
+
 def terrain_label(value):
-    return isinstance(value, str) and value == value.strip() and 1 <= len(value) <= 20
+    return isinstance(value, str) and not TERRAIN_LABEL_EDGE.search(value) and 1 <= len(value) <= 20
 
 
 def valid_v2(s, layout, ids, in_map):
