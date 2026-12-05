@@ -121,6 +121,7 @@ def gait(folder, spec, groups, travel, lift, out, centre=None):
     max_drop = max(0, math.floor(min(drop_limits)))
 
     lowered, best_length, warning = 0, 0, None
+    first_fit = None
     for drop in range(max_drop + 1):
         bands = {c: stride_band(hip + [0, drop], bounds, ground, outward)
                  for c, (hip, bounds, _, ground, outward) in places.items()}
@@ -128,16 +129,21 @@ def gait(folder, spec, groups, travel, lift, out, centre=None):
                   for c, (_, _, front, _, _) in places.items()}
         if drop == 0:
             original_shifts = shifts
-        if all(shift is not None for shift in shifts.values()):
+        if all(shift == 0 for shift in shifts.values()):
             lowered = drop
             break
+        if first_fit is None and all(shift is not None for shift in shifts.values()):
+            first_fit = drop, shifts
         common_length = min(0 if band is None else band[1] - band[0] for band in bands.values())
         best_length = max(best_length, common_length)
     else:
-        shifts = original_shifts
-        limit = math.floor(best_length * 10 / (planted - 1)) / 10
-        suggestion = f"--travel {limit:.1f} 이하로 줄이세요." if limit > 0 else "프레임 수나 다리 묶음을 조정하세요."
-        warning = f"몸을 {max_drop}칸까지 낮춰도 모든 다리가 이 보폭에 닿지 않습니다. {suggestion}"
+        if first_fit is not None:
+            lowered, shifts = first_fit
+        else:
+            shifts = original_shifts
+            limit = math.floor(best_length * 10 / (planted - 1)) / 10
+            suggestion = f"--travel {limit:.1f} 이하로 줄이세요." if limit > 0 else "프레임 수나 다리 묶음을 조정하세요."
+            warning = f"몸을 {max_drop}칸까지 낮춰도 모든 다리가 이 보폭에 닿지 않습니다. {suggestion}"
 
     moved = []
     for c, (hip, bounds, front, ground, outward) in places.items():
