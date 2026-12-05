@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { MakerActionResult, PartMoveBasis } from '../../../../shared/contracts/maker'
 import type { PartMove } from '../../../../shared/maker/files'
 import type { Point } from '../../../../shared/maker/projection'
-import { crumbOnTop, dropIslands, giveBack, pushBorder, type CrumbCluster, type SuspectCells } from './partReview'
+import { crumbOnTop, dropIslands, giveBack, pushBorder, towardsPart, type CrumbCluster, type SuspectCells } from './partReview'
 import { errorText } from '../../../input'
 import { partLabel } from '../helpers'
 import type { PartEdit, PartReviewData, PartSelection, PartTool } from '../PartReview'
@@ -45,6 +45,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
   const [partEdit, setPartEdit] = useState<PartChanges | null>(null)
   const [editHistory, setEditHistory] = useState<PartChanges[]>([])
   const [tool, setTool] = useState<PartTool>('push')
+  const [receiving, setReceiving] = useState('')
   const [selection, setSelection] = useState<PartSelection | null>(null)
   const [editBusy, setEditBusy] = useState(false)
   const [editNote, setEditNote] = useState('')
@@ -88,6 +89,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       fixPart(null, 'lasso')
       setSelection({ cells, skipped: crumb.cells.length - cells.length })
     } else setSelection(null)
+    setReceiving(crumb.hidden)
     setPickedCrumb(crumb)
     setHoverCrumb(null)
   }
@@ -155,7 +157,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
     setEditHistory((hist) => [...hist, partEdit])
     setPartEdit({ cells, lasso })
     select(null)
-    setEditNote(`${partLabel(target)}로 ${moved}칸 옮겼습니다. 적용하기를 누르면 부위를 다시 자릅니다.`)
+    setEditNote(`${towardsPart(partLabel(target))} ${moved}칸 옮겼습니다. 적용하기를 누르면 부위를 다시 자릅니다.`)
   }
   /** The cells moved so far, by receiving part (what 적용하기 sends). */
   const partMoves = (cells: Map<string, string>): PartMove[] => {
@@ -188,7 +190,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       setEditHistory([])
       setEditNote('')
       setBasis(null)
-      setNotice('옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
+      setNotice(result.notice ?? '옮긴 칸을 적용하고 부위를 다시 잘랐습니다.')
       await onChanged()
     } catch (e) {
       setEditNote(errorText(e))
@@ -212,7 +214,7 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
       if (!result.ok) { reportRefusal(result, attempt, setActionNote); return }
       stop()
       setActionNote('')
-      setNotice(done)
+      setNotice(result.notice ?? done)
       await onChanged()
     } catch (error) {
       setActionNote(errorText(error))
@@ -232,9 +234,10 @@ export function usePartEdit({ gameId, char, partReview, onParts, showParts, setN
 
   const editing: PartEdit | null = onParts && partEdit !== null ? {
     cells: partEdit.cells, target: pinned, canUndo: editHistory.length > 0, busy: editBusy,
-    problem: editProblem ?? null, note: editNote, tool, selection,
+    problem: editProblem ?? null, note: editNote, tool, selection, receiving,
     onTool: (next) => { setTool(next); select(null) },
     onSelect: select,
+    onReceive: setReceiving,
     onMoveSelection: moveSelection,
     onUndo: () => {
       setPartEdit(editHistory.at(-1) ?? emptyChanges())
