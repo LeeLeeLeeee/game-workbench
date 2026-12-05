@@ -1,11 +1,14 @@
-// 디자인 고르기: every candidate side by side, each with its own pick (a click or its number).
-import type { ReactNode } from 'react'
+// 디자인 고르기: 후보 위에서 표시하고, 기존 단추와 숫자 키로도 고릅니다.
+import { useState, type ReactNode } from 'react'
 import type { JobStep } from '../../../../shared/maker/job'
-import type { MakerView } from '../../../../shared/types'
+import type { MakerActionResult, MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
+import { StageMark, StageTag, StageToolbar, type StageAction } from '../../../ui/StageOverlay'
 import { CandidateNote, checkIssues } from '../ReviewNotes'
 import { previewSummary } from '../helpers'
-import type { ImageDoodle, ImageFn } from './MakerImage'
+import type { ImageDoodle, ImageFn, ImageOverlay, ImageStage } from './MakerImage'
+import { DesignMarkup } from './DesignMarkup'
+import './candidate-review.css'
 
 interface CandidateProps {
   view: MakerView
@@ -22,6 +25,8 @@ interface CandidateProps {
   /** Tries kept off the list, shown after the regular candidates. */
   rejected?: readonly string[]
   rejectedPick?: RejectedPick
+  onStage?: boolean
+  stageMarkup?: CandidateMarkup
 }
 
 interface RejectedPick {
@@ -33,15 +38,82 @@ interface RejectedPick {
 
 type CandidateCard = { file: string; content: ReactNode }
 
-export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [], rejectedPick }: CandidateProps) {
+interface CandidateMarkup {
+  gameId: string
+  confirmsLaterSteps: boolean
+  disabled: boolean
+  onSent: (result: MakerActionResult) => void
+}
+
+type CandidateOverlay = (file: string, name: string, action?: StageAction, reason?: string, markup?: CandidateMarkup) => ImageOverlay
+
+function useCandidateOverlay(view: MakerView, attempt: number): CandidateOverlay {
+  const [selected, setSelected] = useState<string | null>(null)
+  const asset = `${view.displayName ?? view.char} · 시도 ${attempt}`
+  return (file, name, action, reason, markup) => stage => <CandidateStage
+    stage={stage} char={view.char} asset={asset} attempt={attempt} file={file} name={name} action={action} reason={reason}
+    markup={markup} selected={file === selected} onSelect={() => setSelected(file)} />
+}
+
+function CandidateStage({ stage, char, asset, attempt, file, name, action, reason, markup, selected, onSelect }: {
+  stage: ImageStage
+  char: string
+  asset: string
+  attempt: number
+  file: string
+  name: string
+  action?: StageAction
+  reason?: string
+  markup?: CandidateMarkup
+  selected: boolean
+  onSelect: () => void
+}) {
+  const [pointed, setPointed] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // Once opened, keep this card's draft and undo history while another candidate is selected.
+  const [editor, setEditor] = useState<'open' | 'closed' | null>(null)
+  const { box, bounds } = stage
+  const label = `${asset} · ${name}`
+  const editing = selected && editor === 'open' && markup !== undefined
+  const toolbar = (actions: StageAction[]) => <StageToolbar box={box} bounds={bounds} label={label} actions={actions}>
+    <span className="mk-candidate-context" title={label}>{label}</span>
+    {reason && <span className="mk-candidate-context" title={reason}>{reason}</span>}
+  </StageToolbar>
+  const begin = (onStage: () => void): StageAction => ({ label: '표시하고 다시 요청', disabled: markup?.disabled, onClick: onStage })
+
+  return <div className="mk-candidate-overlay">
+    <button type="button" className="mk-candidate-hit" aria-label={`${name} 그림에 도구 열기`} aria-pressed={selected}
+      style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+      onMouseEnter={() => setPointed(true)} onMouseLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onClick={onSelect} />
+    {(selected || pointed || focused) && <StageMark box={box} selected={selected} />}
+    {!selected && (pointed || focused) && <StageTag box={box} bounds={bounds}>{name}</StageTag>}
+    {selected && !editing && toolbar([
+      ...(action ? [action] : []),
+      ...(markup ? [begin(() => setEditor('open'))] : []),
+    ])}
+    {markup && editor !== null && <DesignMarkup gameId={markup.gameId} char={char} file={file} comparing={false}
+      confirmsLaterSteps={markup.confirmsLaterSteps} onClose={() => setEditor('closed')} onSent={markup.onSent}
+      stage={{ box, picture: stage.picture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
+        {parts?.drawing}
+        {toolbar([...(action ? [{ ...action, disabled: action.disabled || busy }] : []), ...(parts?.tools ?? []), request])}
+      </> }} />}
+  </div>
+}
+
+export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onMarkup, onCompareMarkup, rejected = [], rejectedPick, onStage, stageMarkup }: CandidateProps) {
+  const candidateOverlay = useCandidateOverlay(view, pickStep.attempt)
+  const overlay = onStage ? candidateOverlay : undefined
   const cards = pickStep.candidates.map((file, i) => {
     const preview = view.previews[file] ?? null
     const number = i + 1
     const particle = [0, 3, 6].includes(number % 10) ? '으로' : '로'
     const name = candidateName(view, file, number)
     const proceed = `${name}${particle} ${repick.on ? '다시 ' : ''}진행`
+    const action = pickStep.state === 'failed' || pickStep.waiting?.kind === 'pick' ? undefined
+      : { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
     const content = <div key={file} className="mk-candidate">
-      {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle)}
+      {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle, undefined, overlay?.(file, name, action, undefined, stageMarkup))}
       <CandidateNote preview={preview} oneLine kind={view.job.kind} />
       <WallOutline file={preview?.wallOutline?.file} image={image} />
       {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
@@ -60,7 +132,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     return { file, content }
   })
   const rejectedCards = rejected.map((file, i) => ({
-    file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, pickStep.candidates.length),
+    file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay, pickStep.candidates.length),
   }))
   return (
     <CandidateGrid view={view} candidateView={candidateView} cards={[...cards, ...rejectedCards]}>
@@ -75,6 +147,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
 /** Use the attempt's file order and reserve both rows while a material's candidates are rechecked. */
 export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick }: Pick<CandidateProps,
   'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[] }) {
+  const overlay = useCandidateOverlay(view, pickStep.attempt)
   const cards = files.map((file, i) => {
     const number = i + 1
     const name = candidateName(view, file, number)
@@ -85,9 +158,11 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
     const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
     const result = passed ? '검사 통과' : reasons.length || preview?.ok === false || preview?.fits === false ? '검사에 떨어짐'
       : preview ? '미리보기 통과 · 후보 선택 대기' : '검사 결과 없음'
+    const action = passed && pickStep.waiting?.kind !== 'pick' ?
+      { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) } : undefined
     const note = [result, ...reasons, summary?.line].filter(Boolean).join(' · ')
     return { file, content: <div key={file} className="mk-candidate">
-      {image(file, name, 640, false, undefined, false)}
+      {image(file, name, 640, false, undefined, false, undefined, undefined, overlay(file, name, action, passed ? undefined : note))}
       <p className="caption mk-lines-2 mk-material-candidate-check" title={note}>{note}</p>
       <div className="mk-material-candidate-action">
         {passed && (pickStep.waiting?.kind === 'pick'
@@ -136,9 +211,10 @@ function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean 
   return files.some(file => view.rejectedChecks?.[file]?.some(check => check.id === 'visualExclusion'))
 }
 
-export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }: {
-  view: MakerView; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle; rejectedPick?: RejectedPick
+export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejectedPick }: {
+  view: MakerView; attempt: number; files: readonly string[]; image: ImageFn; roomDoodle?: ImageDoodle; rejectedPick?: RejectedPick
 }) {
+  const overlay = useCandidateOverlay(view, attempt)
   if (files.length === 0 && (view.designSheet || view.agyDesignSheet)) return <>
     {view.designSources ? <div className="mk-dual-sheets">
       {view.designSheet && image(view.designSheet, 'Codex 원본 시트', 640, false, undefined, false)}
@@ -152,7 +228,7 @@ export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }
   </>
   return (
     <CandidateGrid view={view} cards={files.map((file, i) => ({
-      file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick),
+      file, content: rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay),
     }))}>
       {qualityThreshold(view, files)}
       <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
@@ -161,7 +237,7 @@ export function RejectedDesigns({ view, files, image, roomDoodle, rejectedPick }
   )
 }
 
-function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, roomDoodle?: ImageDoodle, pick?: RejectedPick, accepted = 0) {
+function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, roomDoodle?: ImageDoodle, pick?: RejectedPick, overlay?: CandidateOverlay, accepted = 0) {
   const preview = view.previews[file] ?? null
   const checks = view.rejectedChecks?.[file] ?? []
   const exclusion = checks.find(check => check.id === 'visualExclusion')
@@ -173,10 +249,14 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
   const saved = pick?.step.waiting
   const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
+  const action = visualOnly && reason && pick && !chosen
+    ? { label: '이 후보로 진행', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
+  const explanation = reason ?? [...new Set([...checks.map(check => check.detail), ...(previewSummary(preview)?.problems ?? [])])].join(' · ')
   const more = checks.filter((c) => !said(c.id, c.detail))
   return <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
-    {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined)}
+    {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined, undefined,
+      overlay?.(file, name, action, explanation || (unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐')))}
     <p className="mk-rejected-word">{visualOnly ? '그림 판단 제외' : unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐'}</p>
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />

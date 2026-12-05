@@ -51,8 +51,8 @@ const TOUCH_QUESTIONS = ['실루엣만으로 무엇인지 읽히나요?', '흑�
 const WALL_QUESTIONS = ['조각 사이 돌 줄눈이 이어지나요?', '윗면 색이 고른가요?']
 const JOINTS_REOPENED = '부위를 확인하는 중에도 관절을 고칠 수 있습니다. 관절을 옮기거나 부위를 합친 뒤 다시 요청하면, 에이전트가 관절을 다시 확인하고 부위를 다시 자릅니다.'
 const PICKING = {
-  silhouette: '먼저 실루엣으로 보세요: 무엇인지 읽히나요? 머리·귀·다리·꼬리가 몸과 떨어져 보이나요? 그다음 원래 그림으로 색과 얼굴을 봅니다.',
-  original: '실루엣으로 다시 보려면 위의 실루엣을 누르세요.'
+  silhouette: '실루엣으로 무엇인지 읽히나요? 머리·귀·다리·꼬리가 몸과 구분되나요?',
+  original: '원래 그림에서 색과 얼굴을 보고, 실루엣을 눌러 전체 모양을 확인하세요.'
 } as const
 
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck }: NotesProps) {
