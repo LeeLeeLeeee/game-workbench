@@ -15,7 +15,6 @@
 
 .stage-tag {
   position: absolute;
-  transform: translateY(calc(-100% - 2px));
   padding: 1px 6px;
   border-radius: var(--radius-key);
   background: var(--obsidian);
@@ -29,7 +28,6 @@
 
 .stage-toolbar {
   position: absolute;
-  transform: translateY(-100%);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -42,8 +40,6 @@
   white-space: nowrap;
   z-index: 5;
 }
-
-.stage-toolbar[data-below] { transform: none; }
 
 .stage-toolbar button {
   height: 24px;
@@ -58,6 +54,8 @@
 }
 
 .stage-toolbar button:hover:not(:disabled) { color: var(--white); }
-.stage-toolbar button[data-primary] { background: var(--graphite); color: var(--white); }
+.stage-toolbar button[data-primary],
+.stage-toolbar button[aria-pressed='true'] { background: var(--graphite); color: var(--white); }
 .stage-toolbar button:disabled { color: var(--ash); cursor: default; }
+.stage-toolbar > :not(button) { padding: 0 6px; color: var(--fog); font-size: var(--text-sm); }
 .stage-toolbar button:focus-visible { outline: 1px solid var(--white); outline-offset: 1px; }

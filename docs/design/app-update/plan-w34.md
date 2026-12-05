@@ -42,3 +42,23 @@ Wave 28-A 캔버스(https://claude.ai/artifact/2DcoEM53XEkgYJyY5soodb)의 여덟
 ## 끝 확인 (리드)
 
 원본 등불지기의 새 사본과 사본만 가리키는 앱 설정으로, 사용자처럼 눌러 봅니다. 01은 후보가 있는 에셋(기름 도둑, 등불 도둑의 빠진 후보 포함), 02는 밤 도둑의 픽셀 그림 확인, 03은 관절 단계가 있는 캐릭터, 06은 지하 회랑 맵입니다. 확정이나 등록은 누르지 않습니다. 화면은 `~/Sync/game-workbench-dogfood/`에 이어서 남깁니다.
+
+## agy 검증 반영
+
+agy 검증(`research/w34-plan-review.md`)에서 받아들인 것입니다. 위 내용과 다르면 이 절을 따릅니다.
+
+- **공용 부품(리드가 고침).** `StageTag`와 `StageToolbar`는 `bounds`(무대 안쪽 크기)를 받아 무대 안에 붙고, 위에 자리가 없으면 아래로 갑니다. 잘리는 무대(관절 화면)와 스크롤되는 무대(방 편집)에서 잘리거나 스크롤바가 생기지 않게 하기 위해서입니다. `StageAction`에 `pressed`(도구, 범위 같은 켜고 끄기)를 더했고, `StageToolbar`는 단추 뒤에 `children`(짧은 글, 칩)을 받습니다. 막대 안의 누르기, 두 번 누르기, 휠은 무대로 올라가지 않습니다. 각 묶음은 main을 자기 브랜치에 합쳐 이것을 씁니다.
+- **새 CSS.** `maker.css`는 W34-1과 W34-3이 함께 고치면 충돌하므로, 새 스타일은 묶음마다 새 CSS 파일에 둡니다. 이미 있는 규칙을 고쳐야 하면 그 줄만 고칩니다.
+- **W34-1.**
+  - 할 일 화면은 이미 보던 「내 차례」 항목을 새 결과가 와도 유지합니다(`todo/TodoTab.tsx:219–227`). 남는 틈(아무것도 누르지 않고 다른 묶음을 보던 경우)이 실제로 문제일 때만 `TodoTab.tsx`를 고칩니다.
+  - 후보 카드에는 표시 편집기(`MarkupEditor`)를 통째로 넣지 않습니다. 후보 그림 위에는 그리기 층만 겹치고, 올가미와 붓 전환은 떠 있는 막대에, 고칠 점 글 입력은 오른쪽 옆 패널에 둡니다. 그래야 고를 때 카드 높이가 뛰지 않습니다.
+  - 원래 그림으로 열 때 `defaultCandidateView`만 바꾸면 세션 기억(`candidateViewMemory`)의 옛 값이 이깁니다. 도움말(`StageNotes.tsx`의 「먼저 실루엣으로 보세요」)도 맞춥니다.
+  - `Progress.tsx`의 `<ResultViews>` 호출은 W34-3도 고칩니다. 디자인 후보 보기에 필요한 곳만 고칩니다.
+- **W34-2.** 에셋 이름은 렌더러에 이미 있습니다(`displayName`). 폴더 이름을 쓰는 곳은 놓은 것 목록(`RoomEditor.tsx` 1978줄 부근)과 등록 목록(`RoomPlacementPanel.tsx` 33줄 부근)입니다. 방 무대는 스크롤되므로 꼬리표와 막대에 `bounds`를 꼭 넘깁니다.
+- **W34-3.**
+  - 「옮긴 관절 위치로 다시 요청」이 꺼진 이유는 이미 나옵니다(`progress/RedoRequest.tsx:93`의 「관절을 끌어 옮기면 켜집니다」). 새로 넣지 않습니다.
+  - 관절 주의의 우리말 이름은 `helpers.ts`의 `translatePartNames`와 `PART_NAME_CHECKS`에 05 검사 id(`sides`, `boneOnFill`, `offPicture`, `sharedLine`, `boneLength` 등)를 더해 씁니다.
+  - 「관절 편집기」는 확인 화면(`ReviewCanvas.tsx`, `progress/JointsReview.tsx`)을 뜻합니다. 생성 전 뼈대 편집기(`assets/maker/editor/`)는 고치지 않습니다. 02에는 `TouchReview.tsx`도 들어갑니다.
+  - Aseprite 두 단추는 머리글의 「더 보기」(`frame.more`)로 옮기지 않습니다. 할 일 화면에는 그 단추가 없어 Aseprite 단추가 사라지기 때문입니다. 오른쪽 패널 안에서 「더 보기」로 접습니다.
+  - 무대 위 보기 막대는 불러오는 중 화면(`PixelComparisonLoading`)과 높이를 맞추고, 1배 구석 그림은 무대 안에 `position: absolute; pointer-events: none`으로 겹칩니다.
+  - 관절 끌기는 `onPointerCancel`과 Esc에서 끌기 전 위치로 돌아가게 보강합니다(`ReviewCanvas.tsx`). 꺼진 단추 이유는 새 줄을 더하지 않고 지금 `figcaption` 한 줄 안에 고정 높이로 넣습니다.
