@@ -7,7 +7,7 @@ import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, run
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { currentStage, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -363,7 +363,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>
-  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking))
+  // A failure the user fixes here (부스러기 in the parts screen, a design pick among the excluded): 내 차례, not 멈춤 (W30-2).
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0 }
+  const userFix = failedStageUserTask(active, failureOptions)
+  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   // 할 일 shows only the work in progress or the run to start, not a finished run's box; 에셋 한 장 keeps the last run.
   const showRun = page ? !view.stale && (needsRun || run !== null) : needsRun || (!view.stale && run !== null && run.state === 'running')
   // 실행 is the next thing to do: the screen's 주 버튼 in its 화면 머리; the side panel keeps the agent to run with (2026-11-25).
@@ -921,7 +924,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
-    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : STAGE_STATES[active.state]
+    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
@@ -1040,7 +1043,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && (failedTouch
           ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
-          : <Button variant={canTouchOutline ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
+          : <Button variant={canTouchOutline || userFix !== null ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
         )}
         {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
