@@ -183,7 +183,7 @@ def claim(owner, edits, slots, step="06-parts"):
     locked = np.zeros((h, w), bool)
     for e in edits:
         if e.get("eraseHidden") is True:
-            continue  # A hidden-cell deletion is history only. Hidden fills are rebuilt on a fresh cut.
+            continue  # A hidden-cell deletion does not claim visible ownership.
         if e.get("part") not in index or ("box" in e and e.get("from") not in index):
             sys.exit(f"{step}/edits.json: unknown part in {e}")
         cells = np.zeros((h, w), bool)
@@ -265,6 +265,14 @@ def assign(base, skeleton, slots, line, mats, edits, step="06-parts"):
     return owner
 
 
+def cleared_hidden(edits):
+    cleared = {}
+    for move in edits:
+        for entry in move.get("clearHidden", []):
+            cleared.setdefault(entry["part"], set()).update(map(tuple, entry["cells"]))
+    return cleared
+
+
 def cut(d, out, skeleton, colors, line, mats, edits):
     base = load_rgba(d / "04-touch" / "base.png")
     sym = dict(zip(colors, SYMBOLS))
@@ -274,13 +282,15 @@ def cut(d, out, skeleton, colors, line, mats, edits):
     slots = [s for s in skeleton["slots"] if s["part"]]
     owner = assign(base, skeleton, slots, line, mats, edits, out.name)
     extra = underfill(base, owner, skeleton, slots, line)
+    cleared = cleared_hidden(edits)
     parts = out / "parts"
     parts.mkdir(parents=True, exist_ok=True)
     stale = set(parts.glob("*.json"))
     for i, slot in enumerate(slots):
         img = np.where((owner == i)[..., None], base, 0).astype(np.uint8)
         for y, x, colour in extra.get(i, []):
-            img[y, x] = (*colour, 255)
+            if (x, y) not in cleared.get(slot["part"], ()):
+                img[y, x] = (*colour, 255)
         target = parts / f"{slot['part']}.json"
         replace_bytes(target, part_text(img, sym).encode("utf-8"))
         stale.discard(target)

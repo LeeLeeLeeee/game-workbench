@@ -11,11 +11,11 @@ import { createEditorReflector, unexportedEditors } from './editorReflection'
 import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
-import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, readPartReview, type ToolRun } from './partEdits'
+import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, previewPartMoves, readPartReview, type ToolRun } from './partEdits'
 import { isFixEdits, type PartMove } from '../../shared/maker/files'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { poseAsepriteUnexportedMessage, type PartMoveBasis } from '../../shared/contracts/maker'
+import { poseAsepriteUnexportedMessage, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
 import { getGame } from '../config'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
@@ -431,6 +431,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerFix', (gameId, char, step, edits, reason) => {
     if (isRecord(edits) && 'transforms' in edits) return tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
     if (step === '06-parts' && isRecord(edits) && 'moves' in edits && Array.isArray(edits.moves)
+      && edits.moves.some((move: unknown) => isRecord(move) && 'clearHidden' in move)) {
+      return partMoveRefusal('부위 화면에서 지울 칸을 확인하고 적용하세요.')
+    }
+    if (step === '06-parts' && isRecord(edits) && 'moves' in edits && Array.isArray(edits.moves)
       && edits.moves.some((move: unknown) => isRecord(move) && move.eraseHidden === true)) {
       return partMoveRefusal('부위 화면의 가려진 부스러기 지우기를 사용하세요.')
     }
@@ -443,7 +447,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (!view || !step) return null
     try { return readPartReview(join(makeDir(getGame(gameId).path), char), char, step.attempt) } catch { return null }
   })
-  async function editParts(gameId: string, char: string, basis: PartMoveBasis, moves?: PartMove[]): Promise<MakerActionResult> {
+  async function editParts(gameId: string, char: string, basis: PartMoveBasis, moves?: PartMove[], mode: PartMoveMode = 'selected'): Promise<PartMoveResult> {
     if (!ASSET_NAME.test(char) || !isRecord(basis) || !Number.isSafeInteger(basis.attempt) || typeof basis.fingerprint !== 'string') {
       return partMoveRefusal('고칠 부위 시도를 다시 확인하세요.')
     }
@@ -482,13 +486,14 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         saved = result.ok
         return result
       }
+      if (mode === 'preview') return await previewPartMoves(dir, moves, run, validate)
       return await applyPartMoves(dir, char, basis.attempt, moves, run, (appliedMoves) => {
         const changed = validate()
         if (changed !== null) return partMoveRefusal(changed)
         const result = requestFix(make, char, '06-parts', { moves: appliedMoves }, '', now())
         saved = result.ok
         return result
-      })
+      }, mode === 'together')
     } catch {
       return partMoveRefusal('부위 지도나 검사 결과를 읽지 못했습니다. 제작 화면을 다시 확인하세요.')
     } finally {
@@ -497,8 +502,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     }
   }
   handle('makerPreparePartReview', (gameId, char, basis) => editParts(gameId, char, basis))
-  handle('makerApplyPartMoves', (gameId, char, moves, basis) => isFixEdits('06-parts', { moves })
-    ? editParts(gameId, char, basis, moves) : partMoveRefusal('옮길 칸과 부위 시도를 다시 확인하세요.'))
+  handle('makerApplyPartMoves', (gameId, char, moves, basis, mode) =>
+    isFixEdits('06-parts', { moves }) && moves.every((move) => !('clearHidden' in move))
+    && (mode === undefined || mode === 'preview' || mode === 'selected' || mode === 'together')
+      ? editParts(gameId, char, basis, moves, mode) : partMoveRefusal('옮길 칸과 부위 시도를 다시 확인하세요.'))
   handle('makerPick', (gameId, char, step, choice, fromRejected) => {
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }

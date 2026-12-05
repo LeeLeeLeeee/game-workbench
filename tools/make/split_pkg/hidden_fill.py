@@ -10,7 +10,7 @@ from _common.files import replace_bytes
 from _common.image_ops import label_components as label, N4, N8
 
 from .geometry import along, half_thickness, HIDDEN_PX, joints_of, part_text, read, segments
-from .segment import grow, held, line_mask, part_bones, small_pieces, surface
+from .segment import cleared_hidden, grow, held, line_mask, part_bones, small_pieces, surface
 
 
 def hull(mask):
@@ -270,7 +270,13 @@ def complete(rig, slots, images, line, parts_dir):
             p = np.pad(own | add, 1)
             img[add & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]), :3] = line
         made[s["part"]] = made.get(s["part"], 0) + int(add.sum())
-    for s, img in zip(slots, images):
+    cleared = cleared_hidden(rig.get("edits", []))
+    for s, img, hidden in zip(slots, images, hidden_of(images)):
+        name = s["part"]
+        for x, y in cleared.get(name, ()):
+            if hidden[y, x]:
+                img[y, x] = 0
+                made[name] = made.get(name, 0) + 1
         f = parts_dir / f"{s['part']}.json"
         text = part_text(img, sym)
         if text != f.read_text(encoding="utf-8"):

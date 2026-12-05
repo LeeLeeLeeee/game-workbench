@@ -47,12 +47,23 @@ def crumb_changes(maps, painted, x, y, target, erase_hidden):
     return {**dict.fromkeys(painted, "."), target: cell(maps[source], x, y)}
 
 
-def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, near, line):
+def remember_hidden(move, changes, painted, x, y):
+    for name in painted[:-1]:
+        if changes.get(name) != ".":
+            continue
+        records = move.setdefault("clearHidden", [])
+        record = next((entry for entry in records if entry["part"] == name), None)
+        if record is None:
+            record = {"part": name, "cells": []}
+            records.append(record)
+        record["cells"].append([x, y])
+
+
+def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, near, line, cleared, extra=None):
     remaining = min(24, 4 * len(seen))
     current = rig2d.decode_parts(rig, maps)
     images = [on_canvas(current[name], rig["canvas"]) for name in names]
     lost = dict(zip(names, crumbs(images, line)))
-    cleared = []
     for _ in range(8):
         accepted = False
         for move, neighbors in zip(moves, near):
@@ -70,15 +81,21 @@ def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, 
                     if not painted or painted[-1] == target:
                         continue
                     source = painted[-1]
-                if (x, y) not in neighbors.get(source, ()):
-                    continue
-                changes = {source: "."}
-                if not erase_hidden:
-                    symbol = cell(maps[source], x, y)
-                    previous = cell(maps[target], x, y)
-                    if rig["symbols"][previous] not in (None, rig["symbols"][symbol]):
+                if extra is not None:
+                    if not any((x, y) in cells for cells in neighbors.values()):
                         continue
-                    changes[target] = symbol
+                    changes = crumb_changes(maps, painted, x, y, target, erase_hidden)
+                else:
+                    if (x, y) not in neighbors.get(source, ()):
+                        continue
+                    changes = {source: "."}
+                before = rig["symbols"][cell(maps[target], x, y)]
+                after = rig["symbols"][cell(maps[source], x, y)]
+                overwrite = not erase_hidden and before not in (None, after)
+                if not erase_hidden and extra is None:
+                    if overwrite:
+                        continue
+                    changes[target] = cell(maps[source], x, y)
                 trial = {name: {**maps[name], "rows": maps[name]["rows"].copy()} for name in changes}
                 for name, symbol in changes.items():
                     set_cell(trial[name], x, y, symbol)
@@ -91,6 +108,13 @@ def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, 
                 trial_lost = dict(zip(names, crumbs(trial_images, line)))
                 if trial_lost[target][y, x] or any(trial_lost[part][cy, cx] for part, cx, cy in cleared):
                     continue
+                remember_hidden(move, changes, painted, x, y)
+                if extra is not None:
+                    extra.append({
+                        "cell": [x, y], "from": None if erase_hidden else source, "to": target,
+                        "cleared": [name for name in painted[:-1] if changes.get(name) == "."],
+                        "overwritten": {"before": before, "after": after} if overwrite else None,
+                    })
                 maps.update(trial)
                 images, lost = trial_images, trial_lost
                 touched.update(trial)
@@ -105,7 +129,7 @@ def extend_moves(rig, names, maps, original, lost_before, seen, touched, moves, 
             return
 
 
-def stage_moves(out, staging, rig, parts, edits, moves, line):
+def stage_moves(out, staging, rig, parts, edits, moves, line, mode="selected"):
     names = [slot["part"] for slot in rig["slots"] if slot["part"]]
     w, h = rig["canvas"]
     images = [on_canvas(parts[name], rig["canvas"]) for name in names]
@@ -114,12 +138,15 @@ def stage_moves(out, staging, rig, parts, edits, moves, line):
     touched, seen, near = set(), set(), []
     if not isinstance(moves, list) or not moves:
         raise ValueError("옮길 칸을 골라 주세요.")
+    applied = []
     for move in moves:
         if (not isinstance(move, dict) or not isinstance(move.get("part"), str) or move["part"] not in maps
                 or not isinstance(move.get("cells"), list) or not move["cells"]
                 or not (set(move) == {"part", "cells"} or
                         set(move) == {"part", "cells", "eraseHidden"} and move["eraseHidden"] is True)):
             raise ValueError("보낼 부위와 옮길 칸을 확인하세요.")
+        move = {**move, "cells": move["cells"].copy()}
+        applied.append(move)
         target = move["part"]
         neighbors = {}
         near.append(neighbors)
@@ -144,6 +171,7 @@ def stage_moves(out, staging, rig, parts, edits, moves, line):
             neighbors.setdefault(edited_part, set()).update((x + dx, y + dy) for dy, dx in N8)
             if lost[target][y, x]:
                 changes = crumb_changes(maps, painted, x, y, target, erase_hidden)
+                remember_hidden(move, changes, painted, x, y)
                 for name, value in changes.items():
                     set_cell(maps[name], x, y, value)
                 touched.update(changes)
@@ -157,8 +185,15 @@ def stage_moves(out, staging, rig, parts, edits, moves, line):
             touched.update((source, target))
 
     original = rig2d.compose(rig, parts, rig2d.SETUP)[0]
-    applied = [{**move, "cells": move["cells"].copy()} for move in moves]
-    extend_moves(rig, names, maps, original, lost, seen, touched, applied, near, line)
+    cleared = []
+    extend_moves(rig, names, maps, original, lost, seen, touched, applied, near, line, cleared)
+    extra = []
+    if mode in ("preview", "together"):
+        extend_moves(rig, names, maps, original, lost, seen, touched, applied, near, line, cleared, extra)
+    if mode == "preview":
+        if not np.array_equal(original, rig2d.compose(rig, rig2d.decode_parts(rig, maps), rig2d.SETUP)[0]):
+            raise ValueError("고친 뒤 합친 그림이 달라졌습니다. 원래 부위는 바꾸지 않았습니다.")
+        return extra
 
     staging = staging.resolve()
     if staging == out.resolve() or out.resolve() in staging.parents:

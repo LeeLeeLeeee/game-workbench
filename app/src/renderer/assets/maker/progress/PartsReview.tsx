@@ -1,6 +1,7 @@
 // 부위 review: the whole body in part colours or its own, a hovered or pinned part lit, and the pictures to compare.
 import type { ReactNode } from 'react'
 import type { CrumbCluster, SuspectCells } from './partReview'
+import type { Point } from '../../../../shared/maker/projection'
 import type { JobStep } from '../../../../shared/maker/job'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, MoreMenu } from '../../../ui'
@@ -18,7 +19,7 @@ interface PartsReviewProps {
   /** The picture shown (부위 색, 원래 색, 겹쳐 보기, a saved review picture). */
   picture: { selected: string | null; onSelect: (view: string) => void }
   /** The part lit, the suspect cells shown, pointing and pinning, and 부위 고치기 while it is on. */
-  parts: { active: string | null; suspect: SuspectCells | null; crumb: CrumbCluster | null; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null; editable: boolean }
+  parts: { active: string | null; suspect: SuspectCells | null; crumb: CrumbCluster | null; previewCells?: readonly Point[]; onHover: (name: string | null) => void; onPin: (name: string | null) => void; edit: PartEdit | null; editable: boolean }
   backdrop: Backdrop
 }
 
@@ -39,7 +40,7 @@ const VIEW_BUTTONS = 3
 
 export function partsReviewParts({ view, step, image, data, loading, picture, parts, backdrop }: PartsReviewProps): PartsReviewParts {
   const { selected, onSelect } = picture
-  const { active, suspect, crumb, onHover, onPin, edit, editable } = parts
+  const { active, suspect, crumb, previewCells, onHover, onPin, edit, editable } = parts
   const visual = data !== null && data.layers.length > 0
   const failed = step.id === '06-parts' && step.state === 'failed'
   const waiting = !visual && failed && loading
@@ -90,7 +91,7 @@ export function partsReviewParts({ view, step, image, data, loading, picture, pa
         <div className="mk-img-stage" data-backdrop={backdrop} />
         <figcaption className="caption">부위 그림을 읽고 있습니다.</figcaption>
       </figure>
-        : visual && !shown.file ? <PartLayerView data={data} tint={shown.id === 'map'} active={active} suspect={suspect} crumb={crumb}
+        : visual && !shown.file ? <PartLayerView data={data} tint={shown.id === 'map'} active={active} suspect={suspect} crumb={crumb} previewCells={previewCells}
           backdrop={backdrop} onHover={onHover} onPin={onPin} edit={shown.id === 'layers' ? null : edit} editable={editable}
           shownInLayers={shown.id === 'layers'} controlsBelow={controlsBelow} />
         : shown.file && image(shown.file, shown.label, 640, false, undefined, failed ? false : undefined)}

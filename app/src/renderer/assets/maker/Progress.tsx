@@ -464,7 +464,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setNotice(notice)
     },
     onChanged: () => { reloadParts(); return onChanged() },
-    showParts: () => setPictureView((was) => was === 'plain' ? was : 'map') })
+    showParts: (keepLayers) => setPictureView((was) => was === 'plain' || (keepLayers && was === 'layers') ? was : 'map') })
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
   const conversion = stageSteps.find((s) => s.id === '02-pixel')
@@ -908,8 +908,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
-  const partsProps = { view, step, image, data: partPreview, loading: partsLoading, picture: { selected: pictureView, onSelect: setPictureView }, backdrop,
-    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, crumb: parts.hoverCrumb ?? parts.pickedCrumb, onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing, editable: stage.id === 'parts' && reviewableParts } }
+  const partsProps = { view, step, image, data: partPreview, loading: partsLoading, picture: { selected: pictureView, onSelect: (next: string) => { parts.dismissPreview(); setPictureView(next) } }, backdrop,
+    parts: { active: parts.litPart, suspect: parts.editing === null ? parts.hoverSuspect : null, crumb: parts.hoverCrumb ?? parts.pickedCrumb, previewCells: parts.preview?.changes.map((change) => change.cell), onHover: parts.setHovered, onPin: parts.pin, edit: parts.editing, editable: stage.id === 'parts' && reviewableParts } }
   // The review screen places 부위's pieces itself: views in the 보기 줄, the picture on the stage, 같음/다름 in the 읽는 줄.
   const partsView = showFinal && !showDirections && job.kind === 'character' ? partsReviewParts(partsProps) : null
   const partsListed = !working && (stage.id === 'parts' || stage.id === 'complete') && partPreview !== null
@@ -1295,6 +1295,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         saved={{ finishing, running: run?.state === 'running', queued: waiting, startFailed: startFailed(blocking) }} />
       {partsListed && <PartReviewControls changes={view.characterRegistration?.partChanges} data={partPreview} pinned={parts.pinned} onHover={parts.setHovered} onPin={parts.pin}
         moveNote={partsFixRow ? partMoveNote : null} actionNote={partsLoading ? '' : parts.actionNote} actionBusy={parts.editBusy}
+        preview={parts.preview?.changes ?? null} onConfirmMoves={parts.confirmMoves}
         onPrepare={canChangeParts ? parts.prepare : null} onEraseHidden={fixable ? parts.eraseHidden : null} onFixPart={fixable ? parts.fixPart : null} onSuggest={fixable ? parts.suggest : null} onSuspect={parts.setHoverSuspect}
         pickedCrumb={parts.pickedCrumb} onHoverCrumb={parts.setHoverCrumb} onPickCrumb={(crumb) => parts.pickCrumb(crumb, fixable)} edit={parts.editing} />}
       {!partsListed && !working && (partsFixRow || (stage.id === 'parts' && partRetry !== null)) &&
