@@ -4,7 +4,9 @@ import { isMapFix, mapCanvas, mapCellPosition, mapLine, mergeTerrainCells, mapTe
 import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
+import { DISPLAY_EDGE } from '../../../shared/display'
 import type { Point } from '../../../shared/maker/projection'
+import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { backdropProblem, changedProps, dataUrlSha256, previewWithoutBackground, readPropMetadata, readProps, type PropFiles, type PropMetadata } from './mapBackdrop'
@@ -14,12 +16,16 @@ const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight:
 
 type MapOutputProps = Omit<FinalOutputProps<'map'>, 'children'> & {
   onTerrainRevision?: (revision: string | null) => void
+  designBackground?: boolean
+  onDesignBackground?: (enabled: boolean) => void
 }
 
-export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, roomDoodle }: MapOutputProps) {
+export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, designBackground, onDesignBackground, roomDoodle }: MapOutputProps) {
   const reviewingTerrain = onTerrainRevision !== undefined
   const [data, setData] = useState<MapData | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const [split, setSplit] = useState(50)
+  const [designBox, setDesignBox] = useState<number[] | null>(null)
   const [concept, setConcept] = useState<string | null>(null)
   const [selectedMode, setMode] = useState<'preview' | 'concept' | 'terrain'>('preview')
   const mode = reviewingTerrain ? 'terrain' : selectedMode
@@ -68,7 +74,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const fit = Math.max(0.01, Math.min((area[0] - 24) / width, (area[1] - 24) / height))
   const initial = [4, 2, 1].find((value) => value <= fit) ?? fit
   const scale = zoom === 'fit' ? fit : zoom ?? initial
-  const pad = 10 / scale
+  const comparing = reviewingTerrain && concept !== null
+  const pad = comparing ? 0 : 10 / scale
   useEffect(() => {
     if (stage === null) return
     const observer = new ResizeObserver(([entry]) => {
@@ -95,6 +102,10 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           preview: { size: mapCanvas(settings), origin: [0, 0] } }, settings)
         if (!grid) throw new Error('칸 색상표를 읽을 수 없습니다.')
         setData(grid)
+        const box = json.designBox
+        setDesignBox(Array.isArray(box) && box.length === 6 && box.every((n) => Number.isInteger(n)) ? box : null)
+        onDesignBackground?.(picture !== null && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE &&
+          (typeof json.designBackground === 'boolean' ? json.designBackground : settings.view === 'side'))
         onTerrainRevision?.(json.revision)
         const recovery = json.recovery
         if (isRecord(recovery) && typeof recovery.id === 'string' && typeof recovery.message === 'string') {
@@ -120,7 +131,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       if (reviewingTerrain) setLoadProblem(error instanceof Error ? error.message : String(error))
     })
     return () => { alive = false; onTerrainRevision?.(null) }
-  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onEdits])
+  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onDesignBackground, onEdits])
   useEffect(() => {
     if (!needPropMetadata || !data) return
     let alive = true
@@ -238,13 +249,17 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       }}>수정 되돌리기</Button>}
     </div>}
     {reviewingTerrain && editable && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
-    <div className={reviewingTerrain ? 'mk-map-compare' : 'mk-map-single'}>
-    {reviewingTerrain && <figure className="mk-map-picture"><figcaption className="caption">고른 디자인</figcaption>
-      <div className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>{concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p>}</div>
-    </figure>}
-    <figure className="mk-map-picture"><figcaption className={reviewingTerrain ? "caption" : "sr-only"}>{reviewingTerrain ? "지형 칸" : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+    {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) > DISPLAY_EDGE &&
+      <p className="caption">방 배경 한 변은 {DISPLAY_EDGE}px 이하여야 합니다.</p>}
+    {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE && <label className="caption">
+      <input type="checkbox" checked={designBackground ?? settings.view === 'side'} disabled={!editable}
+        onChange={(event) => onDesignBackground?.(event.currentTarget.checked)} /> 디자인 그림을 방 배경으로 쓰기
+    </label>}
+    <figure className="mk-map-picture">
+      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? '고른 디자인 / 지형 칸' : reviewingTerrain ? '지형 칸' : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
       <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop} data-clear={showClear || undefined}>
-        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
+        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <div className="mk-map-comparison-canvas" style={{ width: (width + pad * 2) * scale }}>
+        <svg width={(width + pad * 2) * scale} height={(height + pad * 2) * scale} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
           onPointerDown={(e) => { if (!editable) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}
           onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (!cell) return; paint(cell, lastCell.current ?? cell); lastCell.current = cell }}
           onPointerUp={(e) => { lastCell.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
@@ -266,6 +281,12 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
               }
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); paint(active) }
             }} />}
+          {comparing && <g pointerEvents="none" clipPath={`url(#${id}-design)`}>
+            <defs><clipPath id={`${id}-design`}><rect width={width * split / 100} height={height} /></clipPath></defs>
+            {designBox ? <svg width={width} height={height} viewBox={designBox.slice(0, 4).join(' ')} preserveAspectRatio="none">
+              <image href={concept} width={designBox[4]} height={designBox[5]} />
+            </svg> : <image href={concept} width={width} height={height} preserveAspectRatio="none" />}
+          </g>}
           {positions.map((p, index) => {
             const [x, y] = mapCellPosition(settings, p.x, p.y)
             return <circle key={index} cx={x + tw / 2 + data.preview.origin[0]} cy={y + th / 2 + data.preview.origin[1]} r={6 / scale} fill="#ff3b70" fillOpacity={0.7} stroke="#fff" strokeWidth={1 / scale}
@@ -275,10 +296,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
               onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
               onKeyDown={(e) => { const move = MOVES[e.key]; if (!editable || !move) return; e.preventDefault(); moveProp(index, [p.x + move[0], p.y + move[1]]) }} />
           })}
-        </svg>}
+        </svg>
+        {comparing && <ComparisonDivider split={split} setSplit={setSplit} leftLabel="고른 디자인" />}
+      </div>}
       </div>
     </figure>
-    </div>
     {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
     <span className="caption" role="status" aria-live="polite">{(reviewingTerrain ? cellInfo : announcement) || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {comparison && mode !== 'concept' && <div className="mk-room-doodle-read">

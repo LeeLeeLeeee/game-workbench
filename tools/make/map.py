@@ -24,7 +24,7 @@ from request_check import UnsupportedMapVersion, registered_root, require_suppor
 from step_state import json_bytes
 from _common.files import write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
-from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
+from map_geometry import actor_sprites, canvas, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -436,7 +436,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
-    _, spec, _, _, _ = status.load(d)
+    _, spec, _, state, _ = status.load(d)
     s = spec["map"]
     working = d / STEP / "placement.json"
     resource_error = None
@@ -525,8 +525,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
 
         def save_work(path, data):
             check_work_paths(d)
-            work_output, output, ground, preview = data
+            work_output, output, ground, preview, design_image = data
             check_result()
+            if design_image is not None:
+                folder = d / STEP / "pictures"
+                folder.mkdir(exist_ok=True)
+                write_png_atomic(folder / "design-background.png", design_image)
             next_sha = hashlib.sha256(json_bytes(output)).hexdigest()
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
             status.write_json_atomic(result_path, output)
@@ -541,6 +545,26 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             nonlocal original_layout
             base, (previous, conflicts) = snapshot
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
+            design_image = None
+            requested = base.get("designBackground", s["view"] == "side")
+            had_design = any(p.get("id") == "design-background" for p in layout.get("pictures", []))
+            last_choice = layout.get("designBackground", had_design)
+            if previous is None or ("designBackground" in base and last_choice != requested):
+                pictures = [p for p in layout.get("pictures", []) if p.get("id") != "design-background"]
+                design = state["steps"]["01-design"]["outputs"]
+                if requested and design and max(canvas(s)) <= 4096:
+                    source_path = d / design[0]["file"]
+                    with Image.open(source_path) as source:
+                        source = source.convert("RGBA")
+                        if design_box := base.get("designBox"):
+                            x, y, w, h = design_box[:4]
+                            source = source.crop((x, y, x + w, y + h))
+                        design_image = source.resize(canvas(s), Image.Resampling.NEAREST)
+                    pictures.append({"id": "design-background", "file": "pictures/design-background.png",
+                                     "at": [0, 0], "layer": "back", "order": 0})
+                layout = {**layout, "pictures": pictures}
+            design_back = any(p.get("id") == "design-background" and p.get("layer") == "back"
+                              for p in layout.get("pictures", []))
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
             if not valid_brightness(layout.get("brightness", 100)):
@@ -570,7 +594,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 for key in ("draw", "label"):
                     if key in previous:
                         terrain[key] = previous[key]
-            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1))
+            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1), color_blocks=not design_back)
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:
                 original_layout = layout
@@ -612,7 +636,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     raise ValueError("방 그림 이름을 읽을 수 없습니다.")
                 file = f"pictures/{picture_id}.png"
                 path = d / STEP / file
-                if picture.get("file") != file or path.is_symlink() or not path.is_file():
+                generated = design_image if picture_id == "design-background" else None
+                if picture.get("file") != file or path.is_symlink() or (generated is None and not path.is_file()):
                     raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
                 at, layer, order = picture.get("at"), picture.get("layer"), picture.get("order")
                 display, resolution = picture.get("display", "pixel"), picture.get("resolution", 1)
@@ -621,10 +646,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
                         or not 1 <= resolution <= (16 if display == "smooth" else 1)):
                     raise ValueError(f"방 그림의 배치를 읽을 수 없습니다. {file}")
-                with Image.open(path) as source:
-                    if source.format != "PNG" or max(source.size) > 4096:
-                        raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
-                    pictures.append((picture, source.convert("RGBA")))
+                if generated is not None:
+                    pictures.append((picture, generated))
+                else:
+                    with Image.open(path) as source:
+                        if source.format != "PNG" or max(source.size) > 4096:
+                            raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
+                        pictures.append((picture, source.convert("RGBA")))
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
@@ -658,13 +686,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100),
                 pictures)
             work_output = {**output, "terrainEdits": merged}
+            if "designBackground" in base:
+                work_output["designBackground"] = base["designBackground"]
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
             if legacy or layout.get("propPassageMigrated") is True:
                 work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return (work_output, output, ground, preview), (missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
+            return (work_output, output, ground, preview, design_image), (missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
 
         check_work_paths(d)
         working.parent.mkdir(exist_ok=True)

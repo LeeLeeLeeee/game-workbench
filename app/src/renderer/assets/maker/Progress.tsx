@@ -253,6 +253,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [jointView, setJointView] = useState<'joints' | 'base'>('joints')
   const [pictureView, setPictureView] = useState<string | null>(null)
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
+  const [designBackground, setDesignBackground] = useState<boolean>()
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [stepFix, setFix] = useState<FixEdits | null>(null)
   const stepDrafts = useRef(new Map<string, StepDraft>())
@@ -626,7 +627,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
     if (terrainView && terrainRevision) {
-      const draft = { revision: terrainRevision, cells: isMapFix(fix) ? fix.terrain : [] }
+      const draft = { revision: terrainRevision, designBackground, cells: isMapFix(fix) ? fix.terrain : [] }
       void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
       return
     }
@@ -1201,7 +1202,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView} onView={working ? undefined : setTouchView} patches={touchedRegions ?? undefined}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
-          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
+          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} designBackground={designBackground} onDesignBackground={setDesignBackground} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !materialReview && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
           job.kind === 'character' && (rejected.length > 0 || hasDesignSheet)
             ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}

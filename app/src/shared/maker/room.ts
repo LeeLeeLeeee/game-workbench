@@ -13,6 +13,7 @@ import { diamondPixel } from './tileset'
 
 
 export type RoomPlacement = EditableMap & {
+  designBackground?: boolean
   passCheck?: 'needed'; terrainEdits?: MapFix['terrain']; terrainMigratedFrom?: string; terrainMigrationCount?: number
   resizeChanges?: RoomResizeChange[]
   doodleApplied?: RoomDoodleApplied

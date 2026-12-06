@@ -397,7 +397,7 @@ def pass_rows(layout, footprints):
     return ["".join(row) for row in grid]
 
 
-def render_ground(s, terrain, terrains, sets, seed=1):
+def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
     """Actual tiles when their pair covers the boundary, otherwise honest colour blocks."""
     import numpy as np
     from PIL import Image, ImageChops
@@ -462,7 +462,7 @@ def render_ground(s, terrain, terrains, sets, seed=1):
         a = np.zeros((h, w, 4), np.uint8)
         a[mask] = (*rgb(colors[id]), 255)
         return Image.fromarray(a)
-    blocks = {id: block(id) for id in colors}
+    blocks = {id: block(id) for id in colors} if color_blocks else {}
     for y in range(rows):
         for x in range(cols):
             terrain_id = terrain[y][x]
@@ -471,12 +471,13 @@ def render_ground(s, terrain, terrains, sets, seed=1):
                 field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
-            tile = blocks[terrain_id]
+            tile = blocks.get(terrain_id)
             if (x, y) not in blocked and terrain_id in pure:
                 ts, side = pure[terrain_id]
                 vary = ts["layout"] == 47 and "variants" in ts and (side == "lower" or blob_mask(terrain, x, y) == 255)
                 tile = pure_tile(ts, side, x, y, vary)
-            base.alpha_composite(tile, at)
+            if tile is not None:
+                base.alpha_composite(tile, at)
     if not hidden:
         field = base.getchannel("A")
     for y in range(rows):

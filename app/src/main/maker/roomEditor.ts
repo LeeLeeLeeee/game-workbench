@@ -6,17 +6,17 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
-import { MAX_RESOLUTION } from '../../shared/display'
+import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
-import { registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
+import { hasDesignBackground, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -338,6 +338,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
     : map
   let placement: RoomPlacement = writeMapOutput(layoutForPassage, roomFootprints(resources.props), resources.inferred)
+  if (isRecord(oldWork) && typeof oldWork.designBackground === 'boolean') placement.designBackground = oldWork.designBackground
   if (placement.doodleApplied !== undefined) {
     const applied = cleanRoomDoodleApplied(placement, placement.doodleApplied)
     if (work !== undefined && applied) placement.doodleApplied = applied
@@ -385,6 +386,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const [width, height] = mapCanvas(side ? { ...settings, size: side.size } : settings)
   const originalGround = ground && fallback && (placement.view !== 'side' || (ground.width === width && ground.height === height))
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
+      designBackground: hasDesignBackground(fallback.version === 1 ? undefined : fallback.pictures),
       hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id), side }
     : null
   const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
@@ -574,6 +576,7 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   checkResizeChanges(value.resizeChanges)
   readUnusedTilesets(value, output.tilesets)
   const placement: RoomPlacement = output
+  if (typeof value.designBackground === 'boolean') placement.designBackground = value.designBackground
   if (value.doodleApplied !== undefined) {
     const applied = cleanRoomDoodleApplied(placement, value.doodleApplied)
     if (!applied) throw new Error('낙서에서 가져온 칸의 기록을 읽을 수 없습니다.')
@@ -582,29 +585,57 @@ function checkPlacement(value: unknown, settings: MapSettings, options?: { allow
   return output.version === 3 && !output.stairs.length && output.heights.every((row) => /^0+$/u.test(row)) ? withoutMapHeight(output) : output
 }
 
-export function importRoomPicture(game: string, name: string, source: string): RoomPictureImport {
+function designRoomPicture(game: string, name: string, placement: RoomPlacement): Buffer {
+  const output = createMakeStore(game).readStatus(name)?.steps['01-design']?.outputs?.find(({ file }) => file.endsWith('.png'))
+  if (!output) throw new Error('고른 디자인 그림이 없습니다.')
+  const picture = registrationBytes(game, join('art', 'make', name, output.file))
+  const { image } = readRoomPicture(picture, output.file)
+  const [width, height] = mapCanvas(placement)
+  if (Math.max(width, height) > DISPLAY_EDGE) throw new Error(`방 배경 한 변은 ${DISPLAY_EDGE}px 이하여야 합니다.`)
+  const terrain = readJsonOptional(roomFiles(game, name).inMaker('02-pixel/terrain.json'))
+  const box = isRecord(terrain) && Array.isArray(terrain.designBox) ? terrain.designBox : []
+  const [x, y, w, h] = box.length === 6 && box[4] === image.width && box[5] === image.height &&
+    box.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0) &&
+    box[2] > 0 && box[3] > 0 && box[0] + box[2] <= image.width && box[1] + box[3] <= image.height
+    ? box : [0, 0, image.width, image.height]
+  const scaled = new PNG({ width, height })
+  for (let py = 0; py < height; py++) {
+    const sy = y + Math.floor((py + 0.5) * h / height)
+    for (let px = 0; px < width; px++) {
+      const sx = x + Math.floor((px + 0.5) * w / width)
+      const index = (sy * image.width + sx) * 4
+      scaled.data.set(image.data.subarray(index, index + 4), (py * width + px) * 4)
+    }
+  }
+  return PNG.sync.write(scaled)
+}
+
+export function importRoomPicture(game: string, name: string, source: string | null): RoomPictureImport {
   try {
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const data = readRoomData(files)
       requireSupportedRoom(data)
       const placement = checkPlacement(data.work, roomSettings(game, name, data.work), legacyExitCells)
-      const bytes = readFileSync(source)
-      const image = readRoomPicture(bytes, basename(source))
+      if (source === null && placement.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID)) {
+        throw new Error('이 방에 디자인 배경이 있습니다.')
+      }
+      const bytes = source === null ? designRoomPicture(game, name, placement) : readFileSync(source)
+      const image = readRoomPicture(bytes, source === null ? '디자인 배경' : basename(source))
       const folder = registrationPath(game, files.sourcePicture('pictures'))
       if (folder.stat && !folder.stat.isDirectory()) throw new Error('방 그림 폴더를 열 수 없습니다.')
       const taken = new Set([
         ...(placement.pictures ?? []).map(({ file }) => basename(file)),
         ...(folder.stat ? readdirSync(folder.path).map((file) => file.toLowerCase()) : [])
       ])
-      const slug = basename(source, extname(source)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
+      const slug = source === null ? DESIGN_BACKGROUND_ID : basename(source, extname(source)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+|-+$/g, '').slice(0, 40)
       const base = slug || 'picture'
       let id = base
-      for (let i = 2; taken.has(basename(mapPictureFile(id))); i++) id = `${base}-${i}`
+      for (let i = 2; source !== null && (id === DESIGN_BACKGROUND_ID || taken.has(basename(mapPictureFile(id)))); i++) id = `${base}-${i}`
       const file = mapPictureFile(id)
       const target = registrationPath(game, files.sourcePicture(file)).path
       mkdirSync(folder.path, { recursive: true })
-      writeFileSync(target, bytes, { flag: 'wx' })
+      writeFileSync(target, bytes, { flag: source === null ? 'w' : 'wx' })
       const [roomWidth, roomHeight] = mapCanvas(placement)
       const fit = Math.max(image.image.width / roomWidth, image.image.height / roomHeight)
       const resolution = Math.min(MAX_RESOLUTION, Math.ceil(fit * 10) / 10)

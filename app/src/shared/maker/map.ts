@@ -30,6 +30,7 @@ export interface MapProp { name: string; x: number; y: number; pass?: MapPass; o
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
 }
+export const DESIGN_BACKGROUND_ID = 'design-background'
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export const isMapPictureFile = (file: string): boolean =>
   file.startsWith('pictures/') && file.endsWith('.png') && PLAY_ID.test(file.slice('pictures/'.length, -'.png'.length))

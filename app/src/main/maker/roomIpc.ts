@@ -39,7 +39,8 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass) =>
     saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass))
-  handle('makerRoomImportPicture', async (gameId, room) => {
+  handle('makerRoomImportPicture', async (gameId, room, from) => {
+    if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
     const options = { title: '방에 놓을 그림(PNG) 고르기', filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile' as const] }
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)

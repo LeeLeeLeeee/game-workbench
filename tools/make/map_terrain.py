@@ -290,6 +290,9 @@ def review(d):
             status.save(d, st)
         data = table(d, spec)
         result = {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
+        for key in ("designBackground", "designBox"):
+            if key in data:
+                result[key] = data[key]
         if "terrainRecovery" in rec:
             result["recovery"] = rec["terrainRecovery"]
         if retired:
@@ -361,7 +364,9 @@ def retire_confirmation(d, spec, st, decisions, live_confirmation=None):
 def apply_confirmation(d, spec, st, dec):
     rec = review_step(spec, st)
     path = d / TERRAIN
-    cells = dec["terrainReview"]["cells"]
+    change = dec["terrainReview"]
+    cells = change["cells"]
+    background = {key: change[key] for key in ("designBackground",) if key in change}
     initial = table(d, spec)
     if not confirmation_matches(d, spec, rec, dec, initial, allow_new_paint=True):
         raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
@@ -374,10 +379,12 @@ def apply_confirmation(d, spec, st, dec):
         if data.get("decision") == dec["id"]:
             return None, data.get("overwritten", 0)
         edits, overwritten = merge_paint(saved, cells)
-        if path.exists() and edits == data.get("edits", []) and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells):
+        if (path.exists() and edits == data.get("edits", [])
+                and all(data.get(k) == v for k, v in background.items())
+                and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)):
             return None, 0
         count = len(conflicts | overwritten)
-        return {**painted(data, edits), "decision": dec["id"], "edits": edits, "overwritten": count}, count
+        return {**painted(data, edits), **background, "decision": dec["id"], "edits": edits, "overwritten": count}, count
 
     def read():
         data = table(d, spec)
@@ -392,8 +399,10 @@ def apply_confirmation(d, spec, st, dec):
     rec["message"] = " · ".join(filter(None, ("칸 색상표 확정됨", overwrite_note(overwritten))))
 
 
-def confirm(d, expected, cells):
+def confirm(d, expected, cells, design_background=None):
     """Called by the app. Journal both decisions before applying either of them."""
+    if design_background is not None and type(design_background) is not bool:
+        raise ValueError("디자인 배경 설정을 읽을 수 없습니다.")
     path = d / "decisions.json"
     with locked(d, "map-decisions"):
         _, spec, _, st, _ = status.load(d)
@@ -427,10 +436,14 @@ def confirm(d, expected, cells):
             first = max(map(make_decisions.decision_number, decisions), default=0) + 1
             id = f"d{first}"
             at = status.now_iso()
+            change = {"revision": current, "cells": cells}
+            if design_background is not None:
+                change["designBackground"] = design_background
             new = [{"id": id, "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,
-                    "at": at, "terrainReview": {"revision": current, "cells": cells}}]
+                    "at": at, "terrainReview": change}]
             count = sum(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)
-            if count and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
+            background_changed = design_background is not None and data.get("designBackground") != design_background
+            if (count or background_changed) and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
                 new.append({"id": f"d{first + 1}", "step": "05-map", "kind": "redo", "choice": None,
                             "reason": f"칸 색상표에서 {count}칸 고침", "at": at, "afterTerrainConfirm": id})
             return {**file, "decisions": [*decisions, *new]}, id
@@ -464,7 +477,7 @@ def main():
             result = {key: layout[key] for key in ("terrainEdits", "terrainMigratedFrom", "terrainMigrationCount") if layout and key in layout}
         else:
             draft = json.load(sys.stdin)
-            result = confirm(args.asset, draft["revision"], draft["cells"])
+            result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (status.Stop, ValueError, OSError, KeyError, TypeError) as e:

@@ -1,4 +1,4 @@
-import { mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
 import type { RoomPlacement } from './room'
 import { roomResizeSource, roomResizeSteps } from './roomResize'
 import { chooseTilesetVariant, diamondPixel, normalizeBlob, type TilesetLayout, type TilesetSide } from './tileset'
@@ -7,6 +7,7 @@ import rules from './tilesetRules.json'
 export interface RoomImage { width: number; height: number; data: Uint8Array }
 export type RegisteredRoomGround = RoomImage & {
   hiddenTerrains: string[]
+  designBackground?: boolean
   side?: Pick<MapV2, 'size' | 'terrain' | 'terrains'>
 }
 export interface RoomTiles { upper: string; lower: string; layout: TilesetLayout; tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
@@ -15,7 +16,11 @@ export function roomImage(width: number, height: number): RoomImage {
   return { width, height, data: new Uint8Array(width * height * 4) }
 }
 
-type GroundPlacement = Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets'>
+type GroundPlacement = Pick<RoomPlacement, 'terrain' | 'terrains' | 'resizeChanges' | 'tilesets' | 'pictures'>
+
+export function hasDesignBackground(pictures: MapV2['pictures']): boolean {
+  return pictures?.some(({ id, layer }) => id === DESIGN_BACKGROUND_ID && layer === 'back') ?? false
+}
 
 function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: RoomImage, side: NonNullable<RegisteredRoomGround['side']>,
   fallback?: RoomImage): RoomImage | null {
@@ -49,7 +54,7 @@ function resizedSideGround(settings: MapSettings, map: GroundPlacement, source: 
 /** Reuses registered pixels when no tiles are linked. */
 export function registeredRoomGround(settings: MapSettings, map: GroundPlacement, source: RegisteredRoomGround | null,
   fallback?: RoomImage): RoomImage | null {
-  if (!source || map.tilesets.length) return null
+  if (!source || map.tilesets.length || !!source.designBackground !== hasDesignBackground(map.pictures)) return null
   if (source.side) return resizedSideGround(settings, map, source, source.side, fallback)
   const hidden = map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id)
   if (source.hiddenTerrains.some((id) => !hidden.includes(id))) return null
@@ -118,7 +123,7 @@ function terrainOrder(a: string, b: string): number {
 }
 
 /** Mirrors tools/make/map_geometry.py::render_ground. The parity test covers both implementations. */
-export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed'>>, sets: readonly RoomTiles[], tileAtPixel?: Int16Array): {
+export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed' | 'pictures'>>, sets: readonly RoomTiles[], tileAtPixel?: Int16Array): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
 } {
   const [width, height] = mapCanvas(settings)
@@ -132,7 +137,8 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
   const seed = map.seed ?? 1
   const blocks = new Map<string, RoomImage>()
   const mask = Array.from({ length: w * h }, (_, i) => settings.view !== 'quarter' || diamondPixel(i % w, Math.floor(i / w), w, h))
-  for (const t of map.terrains) {
+  const designBack = hasDesignBackground(map.pictures)
+  for (const t of designBack ? [] : map.terrains) {
     const block = roomImage(w, h)
     const rgb = parseInt(t.color.slice(1), 16)
     mask.forEach((inside, i) => { if (inside) block.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4) })
@@ -191,7 +197,7 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
   const clear = (left: number, top: number): void => footprint(left, top, (i) => image.data.fill(0, i * 4, i * 4 + 4))
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
-      const id = map.terrain[y][x], block = blocks.get(id)!
+      const id = map.terrain[y][x], block = blocks.get(id)
       const [left, top] = mapCellPosition(settings, x, y)
       if (hidden.size) footprint(left, top, (i) => { field[i] = 255 })
       if (hidden.has(id)) continue
@@ -204,7 +210,7 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
         tile = useVariant ? pureTile(set, side, seed, x, y) : side === 'upper' ? upperTile(set) : set.lowerImage
         bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
       }
-      compositeRoomImage(image, tile, left, top, undefined, pick(bitmask))
+      if (tile) compositeRoomImage(image, tile, left, top, undefined, pick(bitmask))
     }
   }
   if (!hidden.size) for (let i = 0; i < field.length; i++) field[i] = image.data[i * 4 + 3]

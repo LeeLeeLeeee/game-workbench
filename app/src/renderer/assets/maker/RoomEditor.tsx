@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -469,15 +469,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
-    [settings, map.terrain, map.terrains, map.seed, setData])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData),
+    [settings, map.terrain, map.terrains, map.seed, map.pictures, setData])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
   const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
-    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges },
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,
-    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, initial.originalGround, ground.image])
+    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
@@ -770,11 +770,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setActivePicture(null)
   }
 
-  async function addPicture() {
+  async function addPicture(from?: 'design') {
     setPictureError('')
     setPictureImporting(true)
     try {
-      const result = await window.wb.makerRoomImportPicture(gameId, name)
+      const result = await window.wb.makerRoomImportPicture(gameId, name, from)
       if (!result) return
       if (!result.ok) {
         setPictureError(result.message)
@@ -2094,6 +2094,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </>}
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
+          {!map.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID) && <Button disabled={locked || pictureImporting}
+            onClick={() => void addPicture('design')}>디자인 그림을 방 배경으로 쓰기</Button>}
           {pictureError && <p role="alert">{pictureError}</p>}
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
             onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
