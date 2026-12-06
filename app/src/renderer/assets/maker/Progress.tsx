@@ -410,7 +410,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? strongerRetryModel(destination.settings, retryAgent, retryModels) : undefined
   const checkingWaiting = !waitingKnown && !agentBusy
   const queueNotice = queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'
-  const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
+  const queueLine = <div className="mk-queue" role="status" data-queue-space={agentQueueNotice({ game: 1, total: 1 })}>
     <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
       : queueNotice}</p>
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
