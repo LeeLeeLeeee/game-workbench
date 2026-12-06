@@ -413,7 +413,7 @@ function pngSize(file: string): [number, number] | null {
  * 에셋 목록's 게임에 들어간 것: name, kind and one short fact per registered asset, from asset.json, file names and picture headers
  * (no pixels, so 200 assets list quickly).
  */
-export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string }[] } {
+export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string; hasPictures: boolean }[] } {
   const settings = readSettings(gamePath)
   const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
   const assets = characterNames(gamePath, charRoot).map((name) => {
@@ -425,7 +425,7 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     const motions = pictures.filter(png => !REFERENCE_MOTIONS.includes(png) && bases[png]?.of !== '기준그림')
     const size = kind !== 'character' && pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
     const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
-    return { name, title: info.displayName ?? name, kind, detail }
+    return { name, title: info.displayName ?? name, kind, detail, hasPictures: pictures.length > 0 }
   })
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
 }
