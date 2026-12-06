@@ -48,7 +48,8 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     const kindLabel = ASSET_KINDS.find(entry => entry.id === kind)?.label ?? kind
     const label = info.displayName && info.displayName !== name ? `${info.displayName} (${name})` : name
     const role = info.role ? ASSET_ROLES[info.role] : ['character', 'prop', 'item'].includes(kind) ? '역할 미지정' : null
-    lines.push(`- ${label} · ${[kindLabel, role, resource(dir)].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
+    const scale = `게임 크기 ${info.gameScale ?? 1}배 (gameScale)`
+    lines.push(`- ${label} · ${[kindLabel, role, resource(dir), scale].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
   }
 
   const rooms: { created: number; text: string[] }[] = []

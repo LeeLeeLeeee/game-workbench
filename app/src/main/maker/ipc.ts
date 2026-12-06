@@ -7,13 +7,14 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake, mapFinishCheck } from './finish'
+import { characterScalePreview } from '../assets/characterScalePreview'
 import { createEditorReflector, unexportedEditors } from './editorReflection'
 import { touchEditorUnexported } from './characterEditTransaction'
 import { characterRegistrationReview, copyCharacterForRegistration, restoreCharacterBasis } from './characterRegistration'
 import { toolEnv } from '../agents/executable'
 import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, previewPartMoves, readPartReview, type ToolRun } from './partEdits'
 import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/files'
-import type { AssetRole } from '../../shared/contracts/assets'
+import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
@@ -159,8 +160,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (refusal !== null) return { ok: false, problems: [{ field: 'agent', message: refusal }] }
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
-  handle('makerRegister', (gameId, char, approval, role) => {
-    const result = registerMake(getGame(gameId).path, char, { approval, role })
+  handle('makerRegister', (gameId, char, approval, metadata) => {
+    const result = registerMake(getGame(gameId).path, char, { approval, metadata })
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
@@ -302,12 +303,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  const finish = async (gameId: string, char: string, role?: AssetRole) => {
-    const result = await finishMake(gameId, char, role)
+  const finish = async (gameId: string, char: string, metadata?: AssetRegistrationMetadata) => {
+    const result = await finishMake(gameId, char, metadata)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   }
-  handle('makerConfirm', async (gameId, char, step, reason, terrainReview, role) => {
+  handle('makerConfirm', async (gameId, char, step, reason, terrainReview, metadata) => {
     const saving = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
@@ -369,11 +370,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const result = confirmGate(store(gameId), char, step, now(), reason, prepare)
     if (!result.ok || !last) return thenAgent(gameId, char, result)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
-    const register = await finish(gameId, char, role)
+    const register = await finish(gameId, char, metadata)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
   })
-  handle('makerFinish', async (gameId, char, role): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char, role) })
+  handle('makerFinish', async (gameId, char, metadata): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char, metadata) })
   handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
@@ -554,6 +555,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
+  handle('makerScalePreview', (gameId, char) => characterScalePreview(getGame(gameId).path, char))
   handle('makerDefaults', (gameId) => {
     const game = getGame(gameId).path
     const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => readMakeDisplayName(game, char))

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { dirname, join, relative } from 'node:path'
 import { app } from 'electron'
-import type { AssetRole } from '../../shared/contracts/assets'
+import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerRegistrationResult } from '../../shared/types'
 import { toolEnv } from '../agents/executable'
 import { registeredDirectory, registerMake } from '../assets/transfer'
@@ -24,7 +24,7 @@ export function mapFinishCheck(game: string, char: string): { reason?: string; w
  * 확정하고 게임에 넣기: the last confirm needs no agent session. The repository's own `status.py prepare` records it
  * (as an agent would), then the asset is registered like 게임에 넣기.
  */
-export async function finishMake(gameId: string, char: string, role?: AssetRole): Promise<MakerRegistrationResult> {
+export async function finishMake(gameId: string, char: string, metadata?: AssetRegistrationMetadata): Promise<MakerRegistrationResult> {
   const game = getGame(gameId).path
   const repo = dirname(app.getAppPath())
   const env = await toolEnv()
@@ -39,7 +39,7 @@ export async function finishMake(gameId: string, char: string, role?: AssetRole)
     const detail = prepared.stderr.trim().split('\n').at(-1) || prepared.failed.message
     return { ok: false, message: `제작 기록을 정리하지 못해 게임에 넣지 않았습니다: ${detail}` }
   }
-  const registered = registerMake(game, char, { role })
+  const registered = registerMake(game, char, { metadata })
   if (registered.ok || registered.nextAction) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }

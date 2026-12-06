@@ -1,4 +1,4 @@
-import { isAssetRole, type AssetRole } from '../../../shared/contracts/assets'
+import { isAssetRole, type AssetRegistrationMetadata, type AssetRole } from '../../../shared/contracts/assets'
 import { AssetRoleOptions } from '../AssetRoleSelect'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
@@ -26,6 +26,7 @@ import { useAgentRun } from '../../ui/useAgentRun'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
 import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
+import { CharacterScaleReview } from './CharacterScaleReview'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { MapOutput } from './MapOutput'
 import { ROOM_DOODLE_READ_PROBLEM, RoomDoodleToggles, useRequestedRoomDoodle } from './RoomDoodleOverlay'
@@ -213,21 +214,24 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
+  const [scaleChoice, setScaleChoice] = useState<{ key: string; value: number }>()
+  const gameScale = scaleChoice?.key === assetKey ? scaleChoice.value : undefined
   const roleDialog = useRef<HTMLDialogElement>(null)
-  const [pendingRole, setPendingRole] = useState<{ key: string; run: (role: AssetRole) => void }>()
+  const [pendingRole, setPendingRole] = useState<{ key: string; run: (metadata: AssetRegistrationMetadata) => void }>()
   const roleChoice = useRef<{ key: string; value: AssetRole }>(undefined)
-  const withNewRole = (run: (role?: AssetRole) => void): void => {
+  const withRegistrationMetadata = (run: (metadata?: AssetRegistrationMetadata) => void): void => {
     if (alreadyRegistered || (registration && !['new', 'reinstall', 'blocked'].includes(registration.state)) ||
         !['character', 'prop', 'item'].includes(job.kind)) {
       run()
       return
     }
+    const registrationScale = job.kind === 'character' ? gameScale ?? 1 : undefined
     const chosen = roleChoice.current
     if (chosen?.key === assetKey) {
-      run(chosen.value)
+      run({ role: chosen.value, gameScale: registrationScale })
       return
     }
-    setPendingRole({ key: assetKey, run })
+    setPendingRole({ key: assetKey, run: ({ role }) => run({ role, gameScale: registrationScale }) })
     roleDialog.current?.showModal()
   }
   const [designRecheck, setDesignRecheck] = useState<{ key: string; pending: boolean; promoted: boolean; message: string }>()
@@ -650,8 +654,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
       return
     }
-    const save = (role?: AssetRole) => { void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, undefined, role)) }
-    if (lastGate) withNewRole(save)
+    const save = (metadata?: AssetRegistrationMetadata) => { void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, undefined, metadata)) }
+    if (lastGate) withRegistrationMetadata(save)
     else save()
   }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
@@ -825,9 +829,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
       () => { setPlacementDraft(null); setSelected(recoveryStage?.id ?? null) }, true)
   }
-  const registerWithApproval = (approval?: string): void => withNewRole(role => { void act(async () => {
+  const registerWithApproval = (approval?: string): void => withRegistrationMetadata(metadata => { void act(async () => {
     setReceipt(undefined)
-    const result = await window.wb.makerRegister(gameId, view.char, approval, role)
+    const result = await window.wb.makerRegister(gameId, view.char, approval, metadata)
     if (!result.ok) {
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
@@ -907,7 +911,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setBusy(false)
     }
   }
-  const finish = (): void => withNewRole(role => { void act(() => window.wb.makerFinish(gameId, view.char, role)) })
+  const finish = (): void => withRegistrationMetadata(metadata => { void act(() => window.wb.makerFinish(gameId, view.char, metadata)) })
   const enterAction = canConfirmNow && !lastGate && !recovery ? confirm : null
   const wallPixelFailure = job.kind === 'wall' && active.step?.id === '02-pixel' && active.step.state === 'failed' ? active.step : null
   const wallOutline = wallPixelFailure?.outputs.find((output) => output.file === '02-pixel/wall-outline.png')
@@ -1115,7 +1119,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         if (!isAssetRole(role)) return
         roleChoice.current = { key: assetKey, value: role }
         roleDialog.current?.close()
-        pendingRole.run(role)
+        pendingRole.run({ role })
       }}>
         <label>이 에셋은 게임에서 무엇인가요?
           <select className="input" name="role" required defaultValue={job.kind === 'prop' || job.kind === 'item' ? job.kind : ''}>
@@ -1239,6 +1243,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             void act(() => window.wb.makerFix(gameId, view.char, '05-prop', { glow }, ''), () => setSelected('finish'), true)
           } : undefined}>
           {partsView && <>{partsView.editBar}{partsView.picture}</>}</FinalOutput>}
+        {!working && !picking && job.kind === 'character' && (lastGate && stage.id === active.id || stage.id === 'complete' && stage.state === 'done') &&
+          <CharacterScaleReview key={assetKey} gameId={gameId} name={view.char} title={assetName} version={reviewVersion}
+            value={gameScale} onScale={value => setScaleChoice({ key: assetKey, value })} registered={alreadyRegistered} />}
         {!picking && comparisonView}
         {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView} onView={working ? undefined : setTouchView} patches={touchedRegions ?? undefined}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}

@@ -2432,3 +2432,10 @@
 .mk-human-check-redo-note > p { grid-area: 1 / 1; }
 .mk-human-check-redo-note > [aria-hidden="true"] { visibility: hidden; }
 .mk-saved-decision { white-space: pre-wrap; }
+
+.mk-character-scale .na-height-figures {
+  background-repeat: repeat-x;
+  background-position: center bottom;
+  image-rendering: pixelated;
+  box-sizing: border-box;
+}

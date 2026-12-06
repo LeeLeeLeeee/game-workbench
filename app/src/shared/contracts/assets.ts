@@ -62,6 +62,12 @@ export function isAssetRole(value: unknown): value is AssetRole {
   return typeof value === 'string' && Object.hasOwn(ASSET_ROLES, value)
 }
 
+export function isGameScale(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+export type AssetRegistrationMetadata = Pick<AssetManifest, 'role' | 'gameScale'>
+
 /** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
 export interface AssetManifest {
   version: 1
