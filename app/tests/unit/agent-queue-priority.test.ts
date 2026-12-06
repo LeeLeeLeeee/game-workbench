@@ -6,7 +6,7 @@ import { DEFAULT_AGENT_SETTINGS, agentTargetKey, queuePositionLabel, type AgentR
 
 const runner = vi.hoisted(() => ({
   runs: new Map<string, AgentRunView>(),
-  update: undefined as RunnerOptions['onUpdate'],
+  update: undefined as RunnerOptions['onUpdate'] | undefined,
 }))
 
 vi.mock('electron', () => ({}))
