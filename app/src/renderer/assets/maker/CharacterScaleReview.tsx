@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { CharacterScalePreview } from '../../../shared/contracts/maker'
 import { Button } from '../../ui/Button'
 
+const MAX_FIGURE_HEIGHT = 144
+const MAX_ZOOM = 2
+const FLOOR_DEPTH = 24
+const PREVIEW_HEIGHT = MAX_FIGURE_HEIGHT + FLOOR_DEPTH * MAX_ZOOM + 1
+
 const constrain = (value: number) => Math.max(0.1, Math.min(8, Math.round(value * 100) / 100))
 
 export function CharacterScaleReview({ gameId, name, title, version, value, onScale, registered }: {
@@ -30,8 +35,8 @@ export function CharacterScaleReview({ gameId, name, title, version, value, onSc
   const playerWidth = player ? player.width * player.gameScale : 0
   const playerHeight = player ? player.height * player.gameScale : 0
   const height = Math.max(character.height * scale, playerHeight)
-  const zoom = Math.min(2, 224 / (character.width * scale + playerWidth), 144 / height)
-  const groundDepth = room ? (room.height - room.footY) * zoom : 24
+  const zoom = Math.min(MAX_ZOOM, 224 / (character.width * scale + playerWidth), MAX_FIGURE_HEIGHT / height)
+  const groundDepth = room ? (room.height - room.footY) * zoom : FLOOR_DEPTH
   const updateScale = (next: number) => {
     setNotice('')
     onScale(constrain(next))
@@ -49,7 +54,7 @@ export function CharacterScaleReview({ gameId, name, title, version, value, onSc
   }
 
   return <figure className="na-height-comparison mk-character-scale" aria-label="게임에서 캐릭터 크기 비교">
-    <div className="na-height-figures" style={{ height: height * zoom + groundDepth + 1, paddingBottom: groundDepth,
+    <div className="na-height-figures" style={{ height: PREVIEW_HEIGHT, paddingBottom: groundDepth,
       backgroundImage: room ? `url("${room.image}")` : undefined,
       backgroundSize: room ? `${room.width * zoom}px ${room.height * zoom}px` : undefined }}>
       {player && <img src={player.image} alt={`주인공 ${player.title}`} title={`주인공 ${player.title} · ${player.gameScale}배`}
