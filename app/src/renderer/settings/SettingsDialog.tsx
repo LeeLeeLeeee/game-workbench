@@ -190,6 +190,21 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     }
   }
 
+  const acceptPalette = async (): Promise<void> => {
+    setPaletteBusy(true)
+    setPaletteProblem(null)
+    try {
+      await window.wb.saveSettings(gameId, {}, true)
+      const next = await window.wb.getSettings(gameId)
+      setView(next)
+      setForm(current => current && { ...current, palette: next.settings.palette ?? '' })
+    } catch (error) {
+      setPaletteProblem(errorText(error))
+    } finally {
+      setPaletteBusy(false)
+    }
+  }
+
   // Godot path is written on blur / close, not per keystroke: a half-typed path must not become the global one.
   const commitGodotPath = (): void => {
     const path = godotPath.trim() || null
@@ -252,6 +267,22 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
+  const paletteFields = form && <>
+    <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
+    <input
+      id={`${id}-palette`}
+      type="text"
+      className="input mono"
+      value={form.palette}
+      placeholder="palettes/game.gpl"
+      disabled={paletteBusy}
+      onChange={(e) => { setPaletteProblem(null); update({ palette: e.target.value }) }}
+    />
+    <div className="settings-agents">
+      <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
+      <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
+    </div>
+  </>
 
   return (
     <dialog
@@ -447,26 +478,17 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'palette'}>
           <section className="field wide" aria-label="게임 팔레트">
-            <label htmlFor={`${id}-palette`} className="field-label">
-              게임 팔레트
-            </label>
-            <input
-              id={`${id}-palette`}
-              type="text"
-              className="input mono"
-              value={form.palette}
-              placeholder="palettes/game.gpl"
-              disabled={paletteBusy}
-              onChange={(e) => { setPaletteProblem(null); update({ palette: e.target.value }) }}
-            />
-            <div className="settings-agents">
-              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
-              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
-            </div>
+            {!view.suggestFirstPalette && paletteFields}
             {paletteProblem && <p className="field-help" role="alert">{paletteProblem}</p>}
             <div className="settings-palette" aria-live="polite">
               {!form.palette.trim() ? (
-                <p className="caption">게임 팔레트를 정하지 않았습니다.</p>
+                view.paletteSuggestion ? <>
+                  <p className="caption">첫 캐릭터 디자인에서 뽑은 {view.paletteSuggestion.length}색입니다.</p>
+                  <PaletteColors colors={view.paletteSuggestion} />
+                  <Button disabled={paletteBusy || save.state.kind === 'saving'} onClick={() => void acceptPalette()}>이 팔레트로</Button>
+                </> : <p className="caption">{view.suggestFirstPalette
+                  ? '첫 캐릭터 디자인을 확정하면 게임 팔레트를 제안합니다.'
+                  : '게임 팔레트를 정하지 않았습니다.'}</p>
               ) : form.palette.trim() !== view.settings.palette ? (
                 <p className="caption"><Spinner />팔레트를 읽는 중…</p>
               ) : view.paletteIssue ? (
@@ -478,6 +500,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
                 </>
               )}
             </div>
+            {view.suggestFirstPalette && <details>
+              <summary>직접 정하기</summary>
+              <div className="field">{paletteFields}</div>
+            </details>}
           </section>
         </div>
       )}

@@ -290,7 +290,9 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     'PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep the face and required accents readable at native size.',
     `SILHOUETTE: ${silhouette} Attachments such as moss, slime, drips and dirt stay inside the body contour, or take a darker tone of their own colour as their edge; never outline 1-2 pixel drips or specks hanging off the contour in the dark outline colour.`,
     keepLine(spec),
-    paletteLine(spec)
+    spec.criteria.palette.fromDesign
+      ? `PALETTE: choose a small palette that fits the character and setting. Use distinct shades for shadows, midtones and highlights. ${outlineText(spec)}, ${LIGHT_TEXT[spec.criteria.light]}.`
+      : paletteLine(spec)
   ].join('\n')
 }
 

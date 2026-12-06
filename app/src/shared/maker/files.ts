@@ -52,7 +52,7 @@ export interface Criteria {
   /** Logical pixel cells written into the image_gen prompt. Default = the skeleton canvas. */
   grid: { cols: number; rows: number }
   /** file: .gpl relative to the game folder; colors: the actual colours, lowercase `#rrggbb`. */
-  palette: { file: string | null; colors: string[] }
+  palette: { file: string | null; colors: string[]; fromDesign?: boolean }
   light: Light
   outline: Outline
   /** Optional for existing version-1 specs. null = no added style concept. */
@@ -639,7 +639,7 @@ function parseFile<T>(v: unknown, fields: Fields<T>): Result<T> {
 
 const isCriteria = shape<Criteria>({
   grid: shape<Criteria['grid']>({ cols: isInt, rows: isInt }),
-  palette: shape<Criteria['palette']>({ file: nullable(isStr), colors: arrayOf(isStr) }),
+  palette: shape<Criteria['palette']>({ file: nullable(isStr), colors: arrayOf(isStr), fromDesign: optional(isBool) }),
   light: oneOf(LIGHTS),
   outline: oneOf(OUTLINES),
   artStyle: optional(nullable(oneOf(ART_STYLE_IDS))),

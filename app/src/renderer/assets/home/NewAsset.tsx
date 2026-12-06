@@ -5,7 +5,7 @@ import { ArtStylePicker } from '../maker/ArtStylePicker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
-import { CHARACTER_VIEWS, WEAPON_MODES, type WeaponMode, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
+import { CHARACTER_VIEWS, WEAPON_MODES, type WeaponMode, type CharacterCameraView, type Criteria, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
@@ -84,7 +84,7 @@ function newAssetHelp(kind: ReadyAssetKind, parts: boolean, batch: boolean, auto
   ].filter((line) => line !== '')
 }
 
-interface Style { artStyle: ArtStyleId | null; palette: { file: string | null; colors: string[] }; outline: Outline }
+interface Style { artStyle: ArtStyleId | null; palette: Criteria['palette']; outline: Outline }
 /** One asset to make: from the form, or one line of 여러 개 한꺼번에. */
 interface Entry { char: string; title: string; description: string }
 type Outcome = { char: string; text: string; ok: boolean }
@@ -614,8 +614,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     // Only the choices made here go over the 기준 (main reads it again when saving): 자세히 정하기 or another window
     // keeps the rest, also its own per-step style choices when the style did not change.
     const restyled = changed('style') && style.artStyle !== (view.spec.criteria.artStyle ?? null)
+    const palette = kind === 'character' ? style.palette : { file: style.palette.file, colors: style.palette.colors }
     const criteria: CriteriaPatch = { ...(changed('description') ? { description: entry.description } : {}),
-      ...(restyled ? { artStyle: style.artStyle, artStyleOverrides: {} } : {}), ...(changed('palette') ? { palette: style.palette } : {}),
+      ...(restyled ? { artStyle: style.artStyle, artStyleOverrides: {} } : {}), ...(changed('palette') ? { palette } : {}),
       ...(outlined(kind) && changed('outline') ? { outline: style.outline } : {}) }
     const saved = await window.wb.makerSaveCriteria(gameId, entry.char, criteria)
     if (!saved.ok) return { problems: problemsOf(saved), view }
@@ -880,7 +881,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const styleLabel = ART_STYLES.find((s) => s.id === style.artStyle)?.label ?? '그림체 지정 안 함'
   const paletteFile = style.palette.file
   const paletteName = (styleFrom?.kind === 'game' || paletteFile === 'palettes/game.gpl') ? '게임 팔레트' : '팔레트'
-  const paletteLabel = style.palette.colors.length < 2 ? '팔레트 없음' : `${paletteName} ${style.palette.colors.length}색`
+  const firstDesignPalette = kind === 'character' && style.palette.fromDesign
+  const paletteLabel = firstDesignPalette ? '첫 디자인에서 색 제안'
+    : style.palette.colors.length < 2 ? '팔레트 없음' : `${paletteName} ${style.palette.colors.length}색`
   const [nameExample, titleExample] = doorFrame ? ['archive_door', '서고 문 닫힘'] : NAME_EXAMPLES[kind]
 
   const outlineLabel = outlined(kind) ? OUTLINES.find((o) => o.id === style.outline)?.label : undefined
@@ -1047,14 +1050,16 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
                 <Button variant="text" onClick={() => { changeStyle('palette', { palette: { ...style.palette, file: null } }); setFileNote(null) }}>파일 빼기</Button>
               </>}
             </div>
-            <PaletteSwatches colors={style.palette.colors} onChange={(colors) => changeStyle('palette', { palette: { ...style.palette, colors } })} />
+            <PaletteSwatches colors={style.palette.colors} onChange={(colors) => changeStyle('palette', { palette: { file: style.palette.file, colors } })} />
             {fieldError('palette', '팔레트를') || <span className="caption">{style.palette.colors.length}색</span>}
           </fieldset>}
           {editing === 'outline' && <div className="na-style-edit na-options" role="radiogroup" aria-label="외곽선">{OUTLINES.map((o) => <label key={o.id}>
             <input type="radio" name={`${id}-outline`} disabled={frozen} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} /><span className="mk-option-text"><span>{o.label}</span><span className="caption">{o.note}</span></span>
           </label>)}</div>}
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
-          {styleFrom !== undefined && <span className="caption">{defaultsHint(styleFrom)}</span>}
+          {firstDesignPalette
+            ? <span className="caption">첫 디자인에서 게임 팔레트를 제안합니다. 이 캐릭터의 픽셀 그림에는 기본 24색을 씁니다.</span>
+            : styleFrom !== undefined && (styleFrom !== null || style.palette.colors.length === 0) && <span className="caption">{defaultsHint(styleFrom)}</span>}
         </div>
         {kind !== 'wall' && <div id={`${id}-style-reference`} tabIndex={-1} className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
           <Dropdown id={`${id}-style-ref`} aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}

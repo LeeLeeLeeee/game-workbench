@@ -49,6 +49,8 @@ export interface GameEntry extends GameGenreSettings {
   name: string
   /** Name chosen for the Workbench game list. */
   displayName?: string
+  /** App-created projects can propose a palette from their first approved character. */
+  suggestFirstPalette?: boolean
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
 }
@@ -134,6 +136,8 @@ export interface SettingsView extends GameGenreSettings {
   /** Colors from the same baseline file used by the asset checks. */
   paletteSwatches: string[]
   paletteIssue: string | null
+  suggestFirstPalette?: boolean
+  paletteSuggestion?: string[]
 }
 
 // ───────────────────────── Events (main → renderer) ─────────────────────────

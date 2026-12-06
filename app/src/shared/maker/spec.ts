@@ -342,7 +342,7 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
     ...(spec.kind === 'map' ? { map: { ...spec.map, description: criteria.description.trim() } } : {}),
     criteria: {
       ...criteria,
-      palette: { file: criteria.palette.file, colors },
+      palette: { file: criteria.palette.file, colors, ...(criteria.palette.fromDesign ? { fromDesign: true } : {}) },
       description: criteria.description.trim(),
       equipment: policy.usesEquipment ? lines(criteria.equipment) : [],
       mustKeep: keepItems(criteria.mustKeep)

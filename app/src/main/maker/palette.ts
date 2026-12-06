@@ -1,10 +1,13 @@
 // 기준 › 팔레트 파일: the colours of a .gpl (a row named transparent is skipped, as tools/make/material.py does) or of
 // a text file of #rrggbb, read only from inside the game folder.
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { PNG } from 'pngjs'
 import type { PalettePickResult, PaletteReadResult } from '../../shared/types'
 import { parseGpl } from '../assets/checks'
 import { realInside, within } from '../infra/pathGuard'
+
+export const FIRST_CHARACTER_PALETTE = '.workbench/first-character-palette.gpl'
 
 const OUTSIDE = '게임 폴더 안의 파일만 읽습니다.'
 
@@ -100,6 +103,37 @@ export function importPaletteFile(gamePath: string, picked: string, forGame = fa
 
 export function createDefaultPalette(gamePath: string): PalettePickResult {
   return writePaletteFile(realpathSync(resolve(gamePath)), 'workbench-24.gpl', Buffer.from(DEFAULT_GPL), gplColors(DEFAULT_GPL))
+}
+
+export function defaultPaletteColors(): string[] {
+  return gplColors(DEFAULT_GPL)
+}
+
+/** Group neighbouring RGB colours so near-identical shades do not take every slot. */
+export function suggestCharacterPalette(gamePath: string, design: string): boolean {
+  const path = join(gamePath, FIRST_CHARACTER_PALETTE)
+  if (occupied(path)) return false
+  const { data } = PNG.sync.read(Buffer.from(design.slice(design.indexOf(',') + 1), 'base64'))
+  const buckets = new Map<number, { r: number; g: number; b: number; count: number }>()
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue
+    const r = data[i], g = data[i + 1], b = data[i + 2]
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
+    const bucket = buckets.get(key) ?? { r: 0, g: 0, b: 0, count: 0 }
+    bucket.r += r
+    bucket.g += g
+    bucket.b += b
+    bucket.count++
+    buckets.set(key, bucket)
+  }
+  if (buckets.size < 2) return false
+  const rows = [...buckets.values()].sort((a, b) => b.count - a.count).slice(0, 32)
+    .map(({ r, g, b, count }) => [r, g, b].map(sum => Math.round(sum / count)).join(' '))
+  const dir = dirname(path)
+  mkdirSync(dir, { recursive: true })
+  if (!realInside(dir, gamePath)) return false
+  writeFileSync(path, ['GIMP Palette', 'Name: First character', 'Columns: 8', '#', ...rows, ''].join('\n'), { flag: 'wx' })
+  return true
 }
 
 function writePaletteFile(root: string, name: string, bytes: Buffer, colors: string[]): PalettePickResult {

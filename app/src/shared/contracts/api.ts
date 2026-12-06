@@ -56,7 +56,7 @@ export interface ConfigApi {
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
-  saveSettings(gameId: string, settings: Partial<GameSettings>): Promise<void>
+  saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
 
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */

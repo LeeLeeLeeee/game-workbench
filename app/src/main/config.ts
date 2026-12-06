@@ -15,6 +15,7 @@ import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
+import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { createMakeStore } from './maker/store'
 import { saveGameMake } from './maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
@@ -81,7 +82,7 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
         invalid.push(field)
         continue
       }
-      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, genre: rawGenre, screen: rawScreen, ...extraGame } = game
+      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, genre: rawGenre, screen: rawScreen, suggestFirstPalette, ...extraGame } = game
       let uniqueId = id
       if (seenIds.has(id)) {
         invalid.push(`${field}.id`)
@@ -96,7 +97,8 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
       const screen = readScreen(rawScreen)
       if (rawGenre !== undefined && genre === undefined) invalid.push(`${field}.genre`)
       if (rawScreen !== undefined && screen === undefined) invalid.push(`${field}.screen`)
-      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, displayName, genre, screen })
+      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, displayName, genre, screen,
+        suggestFirstPalette: suggestFirstPalette === true ? true : undefined })
     }
   } else if (games !== undefined) invalid.push('games')
   repaired.godotPath = nullableText('godotPath', godotPath, defaults.godotPath)
@@ -368,7 +370,10 @@ export function registerConfigIpc(
     const current = loadConfig()
     const existing = current.games.find((g) => g.path === folder)
     if (existing) return { game: await view(existing) }
-    const game: GameEntry = { id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project), godotPath: null }
+    const game: GameEntry = {
+      id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project),
+      godotPath: null, suggestFirstPalette: project === null ? true : undefined
+    }
     saveConfig({ ...current, games: [...current.games, game] })
     const addonProblems: string[] = []
     const entries = [
@@ -444,7 +449,8 @@ export function registerConfigIpc(
     if (project === null) return null
     const current = loadConfig()
     const game = getGame(gameId)
-    const next = { ...game, path: folder, name: gameName(folder, project) }
+    const next = { ...game, path: folder, name: gameName(folder, project),
+      suggestFirstPalette: folder === game.path ? game.suggestFirstPalette : undefined }
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
     changed()
     return view(next)
@@ -455,6 +461,8 @@ export function registerConfigIpc(
     const godotPath = godotPathFor(game)
     const settings = readSettings(game.path)
     const palette = readPalette(game.path, settings.palette)
+    const suggestFirstPalette = game.suggestFirstPalette === true && settings.palette === null
+    const suggestion = suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
     return {
       gameId,
       name: game.displayName ?? game.name,
@@ -466,7 +474,9 @@ export function registerConfigIpc(
       genre: game.genre,
       screen: game.screen,
       paletteSwatches: palette.palette ?? [],
-      paletteIssue: palette.paletteIssue
+      paletteIssue: palette.paletteIssue,
+      suggestFirstPalette,
+      paletteSuggestion: suggestion?.ok && suggestion.colors.length >= 2 ? suggestion.colors : undefined
     }
   })
 
@@ -486,9 +496,14 @@ export function registerConfigIpc(
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
-  handle('saveSettings', (gameId, settings) => {
-    const path = getGame(gameId).path
-    const paletteChanged = saveRegistrationSettings(path, settings)
+  handle('saveSettings', (gameId, settings, acceptFirstPalette) => {
+    const game = getGame(gameId)
+    if (acceptFirstPalette) {
+      const suggestion = game.suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
+      if (!suggestion?.ok || suggestion.colors.length < 2) throw new Error('제안 팔레트를 읽을 수 없습니다.')
+    }
+    const patch = acceptFirstPalette ? { palette: FIRST_CHARACTER_PALETTE } : settings
+    const paletteChanged = saveRegistrationSettings(game.path, patch, acceptFirstPalette)
     // A new game's .workbench folder may not have been picked up by the watcher yet.
     if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
