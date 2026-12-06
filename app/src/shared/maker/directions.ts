@@ -15,6 +15,9 @@ export type DrawDirection = keyof typeof VIEWS
 export function directionInfo(spec: CharacterSpecFile): { layout: CharacterDirections; draw: readonly DrawDirection[] } | null {
   switch (spec.directions?.set) {
     case 'top-down':
+      if (spec.parts === false && spec.view === 'front') {
+        return { layout: { set: 'top-down', base: 's', drawn: ['e', 's', 'n'], flip: { w: 'e' } }, draw: ['e', 'n'] }
+      }
       return { layout: { set: 'top-down', base: 'e', drawn: ['e', 's', 'n'], flip: { w: 'e' } },
         draw: spec.parts === false && spec.view === 'three-quarter' ? ['e', 's', 'n'] : ['s', 'n'] }
     case 'quarter':

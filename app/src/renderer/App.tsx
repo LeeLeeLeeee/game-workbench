@@ -160,6 +160,7 @@ export function App() {
     }
     await refresh()
     go(added.game.id, tab)
+    setAddProblem(added.warning ?? null)
     setSettingsOpen(true)
   }
 

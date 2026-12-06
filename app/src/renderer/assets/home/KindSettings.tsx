@@ -177,12 +177,15 @@ function tilesetForm({ settings, update, materials, id, camera }: FormProps) {
     </div>
   }
   return <section aria-label="타일셋 구성"><div className="na-row">
-    <div className="na-field" role="radiogroup" aria-label="경계 타일 수"><span className="na-label">경계 타일 수</span>
-      <div className="na-options">{([16, 47] as const).map((n) => <label key={n}><input type="radio" name={`${id}-layout`} checked={tileset.layout === n} onChange={() => update('tileset', { ...tileset, layout: n })} />{n}장 ({TILESET_LAYOUT_NOTES[n]})</label>)}</div>
-    </div>
     {side('upper', TILESET_MATERIAL_LABELS.upper)}
     {side('lower', TILESET_MATERIAL_LABELS.lower)}
   </div>
+  <details className="na-field">
+    <summary className="na-label">자세히</summary>
+    <div className="na-field" role="radiogroup" aria-label="경계 타일 수"><span className="na-label">경계 타일 수</span>
+      <div className="na-options">{([16, 47] as const).map((n) => <label key={n}><input type="radio" name={`${id}-layout`} checked={tileset.layout === n} onChange={() => update('tileset', { ...tileset, layout: n })} />{n}장 ({TILESET_LAYOUT_NOTES[n]})</label>)}</div>
+    </div>
+  </details>
   {camera === 'side' && tileset.layout === 47 && <p role="status" className="mk-message">{TILESET_SIDE_47_WARNING}</p>}
   <div className="mk-tileset-guide"><TilesetGuide settings={tileset} /></div>
   </section>

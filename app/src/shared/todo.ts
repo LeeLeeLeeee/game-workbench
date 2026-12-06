@@ -48,6 +48,7 @@ export interface TodoItem {
 export interface TodoView {
   gameId: string
   items: TodoItem[]
+  production?: { player: boolean; tileset: boolean; room: boolean; skill: boolean }
 }
 
 /** The next item to decide after `key`: the following review item, else the first one (not `key` itself). */

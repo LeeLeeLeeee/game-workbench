@@ -118,6 +118,10 @@ export function readSkill(game: string, id: string): SkillEntry {
   return { ...base, skill: parsed.value, problem: null }
 }
 
+export function hasSavedSkill(game: string): boolean {
+  return ids(game, 'skills').some((id) => readSkill(game, id).skill !== null)
+}
+
 /** One broken file is listed with its problem; it never empties the list or gets rewritten. */
 export function listPlayAssets(game: string): PlayAssetList {
   const effects = ids(game, 'effects').map((id) => readEffect(game, id))

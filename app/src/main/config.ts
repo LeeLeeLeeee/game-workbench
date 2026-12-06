@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
+import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
@@ -11,7 +12,12 @@ import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
+import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
+import { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
+import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
+import { createMakeStore } from './maker/store'
+import { saveGameMake } from './maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
@@ -33,6 +39,14 @@ function defaultConfig(): AppConfig {
     godotPath: existsSync(DEFAULT_GODOT) ? DEFAULT_GODOT : null,
     last: { gameId: null, tab: 'todo', item: null }
   }
+}
+
+function readScreen(value: unknown): GameScreen | undefined {
+  if (!isRecord(value)) return undefined
+  const { width, height, scale } = value
+  const positiveInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  if (!positiveInteger(width) || !positiveInteger(height) || !positiveInteger(scale)) return undefined
+  return { width, height, scale }
 }
 
 function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
@@ -68,7 +82,7 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
         invalid.push(field)
         continue
       }
-      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, ...extraGame } = game
+      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, genre: rawGenre, screen: rawScreen, suggestFirstPalette, ...extraGame } = game
       let uniqueId = id
       if (seenIds.has(id)) {
         invalid.push(`${field}.id`)
@@ -79,7 +93,12 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
       const godotPath = nullableText(`${field}.godotPath`, rawGodotPath, null)
       const displayName = typeof rawDisplayName === 'string' ? rawDisplayName : undefined
       if (rawDisplayName !== undefined && displayName === undefined) invalid.push(`${field}.displayName`)
-      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, ...(displayName === undefined ? {} : { displayName }) })
+      const genre = isGameGenre(rawGenre) ? rawGenre : undefined
+      const screen = readScreen(rawScreen)
+      if (rawGenre !== undefined && genre === undefined) invalid.push(`${field}.genre`)
+      if (rawScreen !== undefined && screen === undefined) invalid.push(`${field}.screen`)
+      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, displayName, genre, screen,
+        suggestFirstPalette: suggestFirstPalette === true ? true : undefined })
     }
   } else if (games !== undefined) invalid.push('games')
   repaired.godotPath = nullableText('godotPath', godotPath, defaults.godotPath)
@@ -255,6 +274,8 @@ async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> 
     name: game.displayName ?? game.name,
     path: game.path,
     pathExists: existsSync(game.path),
+    genre: game.genre,
+    screen: game.screen,
     attention: attentionCount(game, agents.reviewCount),
     activeAgentTargets,
     runningAgentCount: activeAgentTargets.filter((target) => agents.waiting(target) === null).length,
@@ -349,10 +370,37 @@ export function registerConfigIpc(
     const current = loadConfig()
     const existing = current.games.find((g) => g.path === folder)
     if (existing) return { game: await view(existing) }
-    const game: GameEntry = { id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project), godotPath: null }
+    const game: GameEntry = {
+      id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project),
+      godotPath: null, suggestFirstPalette: project === null ? true : undefined
+    }
     saveConfig({ ...current, games: [...current.games, game] })
+    const addonProblems: string[] = []
+    const entries = [
+      { id: 'workbench_play', label: '실행 애드온', area: '스킬' },
+      { id: 'gym', label: '로직 검사 애드온', area: '로직 검사' }
+    ] as const
+    for (const addon of entries) {
+      const source = resolve(app.getAppPath(), '..', 'godot', 'addons', addon.id)
+      try {
+        const state = readPlayAddon(folder, source, addon.id)
+        if (state.interrupted) throw new Error(state.interrupted.problem ?? '설치를 먼저 복구하세요.')
+        if (state.installed) continue
+        if (addon.id === 'gym') {
+          // Write the files and enable the plugin without launching Godot while adding a folder.
+          const result = await enableGym({ ...game, godot: null, view: readSettings(folder).view }, source, state.token)
+          if (!result.ok) throw new Error(('problem' in result ? result.problem : '게임의 검사 애드온 파일이 바뀌었습니다.'))
+        } else {
+          const result = updatePlayAddon(folder, source, state.token)
+          if (!result.ok) throw new Error(result.message)
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
+      }
+    }
     changed()
-    return { game: await view(game) }
+    return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
   })
 
   handle('renameGame', (gameId, name) => {
@@ -401,7 +449,8 @@ export function registerConfigIpc(
     if (project === null) return null
     const current = loadConfig()
     const game = getGame(gameId)
-    const next = { ...game, path: folder, name: gameName(folder, project) }
+    const next = { ...game, path: folder, name: gameName(folder, project),
+      suggestFirstPalette: folder === game.path ? game.suggestFirstPalette : undefined }
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
     changed()
     return view(next)
@@ -412,6 +461,8 @@ export function registerConfigIpc(
     const godotPath = godotPathFor(game)
     const settings = readSettings(game.path)
     const palette = readPalette(game.path, settings.palette)
+    const suggestFirstPalette = game.suggestFirstPalette === true && settings.palette === null
+    const suggestion = suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
     return {
       gameId,
       name: game.displayName ?? game.name,
@@ -420,14 +471,39 @@ export function registerConfigIpc(
       godotPathExists: godotPath !== null && existsSync(godotPath),
       addonVersion: (await readAddonInfo(game.path)).version,
       settings,
+      genre: game.genre,
+      screen: game.screen,
       paletteSwatches: palette.palette ?? [],
-      paletteIssue: palette.paletteIssue
+      paletteIssue: palette.paletteIssue,
+      suggestFirstPalette,
+      paletteSuggestion: suggestion?.ok && suggestion.colors.length >= 2 ? suggestion.colors : undefined
     }
   })
 
-  handle('saveSettings', (gameId, settings) => {
-    const path = getGame(gameId).path
-    const paletteChanged = saveRegistrationSettings(path, settings)
+  handle('setGameGenre', (gameId, genre) => {
+    if (genre !== null && !isGameGenre(genre)) throw new Error('알 수 없는 장르입니다.')
+    const game = getGame(gameId)
+    const preset = genre === null ? null : GAME_GENRES[genre]
+    if (preset) {
+      const result = saveGameMake(createMakeStore(game.path), preset.view, preset.tileSize, preset.characterHeightRatio)
+      if (!result.ok) throw new Error(result.problems.map((problem) => problem.message).join(' '))
+      saveRegistrationSettings(game.path, { view: preset.combat })
+    }
+    const current = loadConfig()
+    const next = { ...game, genre: genre ?? undefined, screen: preset?.screen ?? game.screen }
+    saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
+    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+  })
+
+  handle('saveSettings', (gameId, settings, acceptFirstPalette) => {
+    const game = getGame(gameId)
+    if (acceptFirstPalette) {
+      const suggestion = game.suggestFirstPalette ? readPaletteFile(game.path, FIRST_CHARACTER_PALETTE) : null
+      if (!suggestion?.ok || suggestion.colors.length < 2) throw new Error('제안 팔레트를 읽을 수 없습니다.')
+    }
+    const patch = acceptFirstPalette ? { palette: FIRST_CHARACTER_PALETTE } : settings
+    const paletteChanged = saveRegistrationSettings(game.path, patch, acceptFirstPalette)
     // A new game's .workbench folder may not have been picked up by the watcher yet.
     if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })

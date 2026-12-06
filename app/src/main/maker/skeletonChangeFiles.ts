@@ -9,7 +9,7 @@ import { stickFigurePng } from './stickFigurePng'
 function snapshot(path: string) {
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (!stat) return null
-  if (!stat.isFile()) throw new Error(`뼈대를 고치려면 일반 파일이 필요합니다: ${path}`)
+  if (!stat.isFile()) throw new Error(`요청을 고치려면 일반 파일이 필요합니다: ${path}`)
   return { dev: stat.dev, ino: stat.ino, mode: stat.mode, bytes: readFileSync(path) }
 }
 
@@ -31,13 +31,20 @@ export function writeSkeletonChangeFiles(base: string, files: SkeletonChangeFile
     ['requests/manifest.json', jsonBytes(files.manifest)],
     ['decisions.json', jsonBytes(files.decisions)]
   ]
-  const target = (file: string) => resolveInside(base, file, { label: '뼈대 변경 파일' })
+  replaceMakerFiles(base, output)
+}
+
+export function replaceMakerFiles(base: string, output: [string, Buffer | null][], expected?: ReadonlyMap<string, Buffer>): void {
+  const moved = '요청을 고치는 동안 파일이 바뀌었습니다. 다시 열고 시도하세요.'
+  const target = (file: string) => resolveInside(base, file, { label: '요청 변경 파일' })
   const changes = output.flatMap(([file, bytes]) => {
     const prior = snapshot(target(file))
+    const before = expected?.get(file)
+    if (before !== undefined && !prior?.bytes.equals(before)) throw new Error(moved)
     if (prior === null ? bytes === null : bytes !== null && bytes.equals(prior.bytes)) return []
     return [{ file, prior, bytes }]
   })
-  const work = mkdtempSync(join(base, '.skeleton-change-'))
+  const work = mkdtempSync(join(base, '.request-change-'))
   let preserveBackup = false
   try {
     // Prepare replacements and the rollback bytes before changing any request file.
@@ -52,7 +59,7 @@ export function writeSkeletonChangeFiles(base: string, files: SkeletonChangeFile
     try {
       for (const change of prepared) {
         const path = target(change.file)
-        if (!unchanged(path, change.prior)) throw new Error('뼈대를 고치는 동안 요청 파일이 바뀌었습니다. 다시 열고 시도하세요.')
+        if (!unchanged(path, change.prior)) throw new Error(moved)
         mkdirSync(dirname(path), { recursive: true })
         if (change.installed === null) rmSync(path)
         else renameSync(change.next, path)
@@ -68,14 +75,14 @@ export function writeSkeletonChangeFiles(base: string, files: SkeletonChangeFile
           else renameSync(change.backup, path)
         } catch (rollbackError) {
           preserveBackup = true
-          console.warn('뼈대 변경 파일 복원에 실패했습니다.', change.file, rollbackError)
+          console.warn('요청 변경 파일 복원에 실패했습니다.', change.file, rollbackError)
         }
       }
       throw error
     }
   } finally {
     if (!preserveBackup) {
-      try { rmSync(work, { recursive: true, force: true }) } catch (error) { console.warn('뼈대 변경 임시 파일을 지우지 못했습니다.', error) }
+      try { rmSync(work, { recursive: true, force: true }) } catch (error) { console.warn('요청 변경 임시 파일을 지우지 못했습니다.', error) }
     }
   }
 }

@@ -24,7 +24,7 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, 
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, importPaletteFile } from './palette'
+import { characterPalette, createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile, suggestCharacterPalette } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
@@ -33,14 +33,14 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
-import { kindOf } from '../../shared/maker/kinds'
+import { assetIdTaken, isReadyAssetKind, kindOf, type AssetIds } from '../../shared/maker/kinds'
 import { canRecheckMaterialDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
@@ -55,6 +55,7 @@ import {
   listStyleRefs,
   newAssetDefaults,
   pickCandidate,
+  pixelRequestMarkdown,
   previewRequests,
   readImage,
   readJson,
@@ -79,6 +80,10 @@ const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 �
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
+}
+
+function assetIds(path: string, drafts: string[]): AssetIds {
+  return { drafts, registered: registeredAssetIds(path) }
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
@@ -125,7 +130,17 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
-  handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
+  handle('makerCreate', (gameId, char, start, options) => {
+    const game = getGame(gameId)
+    const make = store(gameId)
+    const kind = isReadyAssetKind(start.kind) ? start.kind : 'character'
+    if (assetIdTaken(assetIds(game.path, make.listChars()), char, kind)) {
+      return { ok: false, problems: [{ field: 'char', message: '이미 쓰는 파일 ID입니다. 다른 ID를 입력하세요.' }] }
+    }
+    const front = game.genre === 'top-shooter' && getGameMake(make).view === 'top-down'
+      && (start.kind === undefined || start.kind === 'character') && options?.parts !== true && options?.view === undefined
+    return createAsset(make, char, start, now(), front ? { ...options, parts: false, view: 'front' } : options)
+  })
   handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))
   handle('makerLinkRegistration', (gameId, char, approval) => {
     const result = linkRegistration(getGame(gameId).path, char, approval)
@@ -576,15 +591,55 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }
     }
-    return pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now(), fromRejected), true)
+    const busy = pixelBusy(gameId, char)
+    if (busy) return busy
+    const make = store(gameId)
+    let colors: string[] | null = null
+    const result = pickCandidate(make, char, step, choice, now(), fromRejected, step === '01-design' ? decisions => {
+      colors = make.writeDesignPick(char, choice, decisions, pixelRequestMarkdown)
+    } : undefined)
+    const game = getGame(gameId)
+    if (!result.ok || step !== '01-design' || !game.suggestFirstPalette) return thenAgent(gameId, char, result, true)
+    let notice: string | undefined
+    try {
+      const spec = make.readSpec(char)
+      if (spec && kindOf(spec) === 'character' && readSettings(game.path).palette === null && !make.readPalette(FIRST_CHARACTER_PALETTE).ok) {
+        const design = colors === null ? readImage(make, char, choice) : null
+        if (suggestCharacterPalette(game.path, colors ?? (design ? characterPalette(design) : []))) {
+          notice = '첫 캐릭터에서 게임 팔레트를 뽑았습니다. 설정의 「게임 팔레트」에서 확인하세요.'
+          ctx?.emit(EVENTS.changed, { gameId, scope: 'settings' })
+        } else {
+          notice = '디자인을 확정했습니다. 게임 팔레트는 뽑지 못했습니다.'
+        }
+      }
+    } catch (error) {
+      console.warn('Could not suggest a game palette', error)
+      notice = '디자인을 확정했습니다. 게임 팔레트는 뽑지 못했습니다.'
+    }
+    return thenAgent(gameId, char, { ...result, notice }, true)
   })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
-    const game = getGame(gameId).path
-    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => readMakeDisplayName(game, char))
-    return { ...defaults, registeredCharacters: registeredCharacterScales(game) }
+    const { path, genre, suggestFirstPalette } = getGame(gameId)
+    const make = store(gameId)
+    const gamePalette = readSettings(path).palette
+    const defaults = newAssetDefaults(make, gamePalette, (char) => readMakeDisplayName(path, char))
+    const firstPalette = suggestFirstPalette && gamePalette !== null ? make.readPalette(gamePalette) : null
+    if (firstPalette?.ok) {
+      defaults.palette = { file: gamePalette, colors: firstPalette.colors }
+      defaults.from = { kind: 'game' }
+    } else if (suggestFirstPalette && gamePalette === null) {
+      defaults.palette = { file: null, colors: defaultPaletteColors(), fromDesign: !make.readPalette(FIRST_CHARACTER_PALETTE).ok }
+      defaults.from = null
+    }
+    return {
+      ...defaults,
+      assetIds: assetIds(path, make.listChars()),
+      characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
+      registeredCharacters: registeredCharacterScales(path)
+    }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))

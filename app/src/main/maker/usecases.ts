@@ -43,7 +43,7 @@ import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QU
 import { buildManifest, buildRequests, directionPrompt, magnification, mustKeepText, weaponTargetLength } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
-import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { CHAR_NAME, characterView, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
 import { finishedPropSettings, isPropFix, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
 import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
@@ -56,7 +56,7 @@ import { WEAPON_POSES } from '../../shared/weapon'
 import { directionGuide, directionInfo } from '../../shared/maker/directions'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
-import type { SideSkeleton } from '../../shared/maker/projection'
+import { projectSide, turnedSkeleton, type SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { CharacterRequestFiles, MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
@@ -516,7 +516,9 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
 }
 
 function characterRequest(char: string, spec: CharacterSpecFile, now: string, camera: CameraView, tile: number, specHash: string): CharacterRequestFiles {
-  const side = sideOf(spec)
+  const skeleton = camera !== 'quarter' && characterView(spec) === 'front'
+    ? turnedSkeleton(spec.skeleton, -90) : spec.skeleton
+  const side = skeleton === spec.skeleton ? sideOf(spec) : projectSide(skeleton)
   const quarter = camera === 'quarter' ? quarterCharacterReference(spec.skeleton, side, tile) : undefined
   const set = buildRequests(spec, side, undefined, camera, undefined, quarter?.geometry)
   const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
@@ -526,12 +528,19 @@ function characterRequest(char: string, spec: CharacterSpecFile, now: string, ca
   }
   return {
     skeleton: toSkeletonFile(char, side, quarter?.geometry),
-    reference: quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile),
+    reference: quarter?.figure ?? characterReference(skeleton, side, camera, tile),
     scale: magnification(spec.criteria.grid),
     directions: directions.map(id => ({ file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile) })),
     markdown,
     manifest: buildManifest(set, now, specHash, camera === 'side' ? undefined : camera, quarter?.geometry.tileSize, spec.sketchSha256)
   }
+}
+
+export function pixelRequestMarkdown(spec: CharacterSpecFile, manifest: ManifestFile): string | undefined {
+  const pixel = manifest.steps.find(step => step.id === '02-pixel')
+  if (!pixel) return undefined
+  const request = characterRequest(spec.char, spec, manifest.createdAt, manifest.view ?? 'side', manifest.tileSize ?? DEFAULT_TILE_SIZE, manifest.specSha256)
+  return request.markdown[pixel.file]
 }
 
 function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: string | null | undefined): Result<string | null> {
@@ -641,13 +650,14 @@ export function readProgress(store: MakeProgressReader, char: string, now: strin
   return Job.mergeJob(store.readManifest(char), store.readStatus(char), store.readDecisions(char), now, store.readSpec(char) ?? 'character')
 }
 
-/** Appends the decision `make` returns to decisions.json. status.json stays the agent's. */
-function decide(store: MakeDecisionWriter, char: string, now: string, make: (job: Job.MakeJob) => Result<DecisionsFile>): MakerActionResult {
+/** Save the new decision after validating it against the current job. */
+function decide(store: MakeDecisionWriter, char: string, now: string, make: (job: Job.MakeJob) => Result<DecisionsFile>,
+  write = (file: DecisionsFile) => store.writeDecisions(char, file)): MakerActionResult {
   return guarded(() => {
     if (store.readSpec(char) === null) return refuse([MISSING])
     const next = make(readProgress(store, char, now))
     if (!next.ok) return next
-    store.writeDecisions(char, next.value)
+    write(next.value)
     return OK
   })
 }
@@ -788,7 +798,7 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
   wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 
-export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true): MakerActionResult {
+export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true, write?: (file: DecisionsFile) => void): MakerActionResult {
   return decide(store, char, now, (job) => {
     if (!fromRejected) return Job.pickCandidate(job, step, choice, now)
     const files = store.listFiles(char, '01-design')
@@ -797,7 +807,7 @@ export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'r
       : null
     if (!reason) return refuse([{ field: 'choice', message: '지금 이 후보를 고를 수 없습니다. 후보를 다시 확인하세요.' }])
     return Job.pickCandidate(job, step, choice, now, reason)
-  })
+  }, write)
 }
 
 /** The detail pane; null when the character has no readable spec.json. */
