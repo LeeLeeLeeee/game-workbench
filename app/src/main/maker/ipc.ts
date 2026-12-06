@@ -197,8 +197,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))
   handle('makerPreviewRequests', (gameId, char) => previewRequests(store(gameId), char))
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
-  const thenAgent = async (gameId: string, char: string, result: MakerActionResult): Promise<MakerActionResult> =>
-    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : result
+  const thenAgent = async (gameId: string, char: string, result: MakerActionResult, priority = false): Promise<MakerActionResult> =>
+    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, priority) } : result
   const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm', draft?: unknown): Promise<unknown> => {
     if (!ASSET_NAME.test(char) || getMake(store(gameId), char, now())?.spec.kind !== 'map') throw new Error('맵을 찾을 수 없습니다.')
     const repo = dirname(app.getAppPath())
@@ -259,7 +259,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       await new Promise<void>((resolve, reject) =>
         execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--touch-outline', String(attempt)], { cwd: repo, env, timeout: 180_000 },
           (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
-      return thenAgent(gameId, char, { ok: true })
+      return thenAgent(gameId, char, { ok: true }, true)
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     } finally {
@@ -321,7 +321,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       try {
         const result = await terrainCommand(gameId, char, 'confirm', terrainReview)
         const notice = isRecord(result) && typeof result.notice === 'string' ? result.notice : undefined
-        return thenAgent(gameId, char, { ok: true, notice })
+        return thenAgent(gameId, char, { ok: true, notice }, true)
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
       } finally {
@@ -366,11 +366,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const weapon = step === '05-item' && view?.spec.kind === 'item' && view.spec.item.madeFor ? view.spec.item : null
     const prepare = weapon ? () => writeWeaponPoseReferences(getGame(gameId).path, char, weapon.size) : undefined
     const result = confirmGate(store(gameId), char, step, now(), reason, prepare)
-    if (!result.ok || !last) return thenAgent(gameId, char, result)
+    if (!result.ok || !last) return thenAgent(gameId, char, result, true)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
     const register = await finish(gameId, char)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
-    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
+    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, true) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
   handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
@@ -548,7 +548,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }
     }
-    return pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now(), fromRejected))
+    return pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now(), fromRejected), true)
   })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))

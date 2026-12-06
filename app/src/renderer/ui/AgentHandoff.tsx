@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_LABELS, deniedText, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget, type QueuePlace, queuePositionLabel } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { AgentPicker, Destination, useDestination } from './AgentDestination'
@@ -95,7 +95,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
-  queued?: number
+  queued?: QueuePlace
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean
@@ -167,7 +167,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
         <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>
       </div>
     </div> : queued !== undefined ? <div className="handoff-run">
-      <p role="status">대기 {queued + 1}번째 · 앞 작업이 끝나면 시작합니다.</p>
+      <p role="status">{queuePositionLabel(queued)} · 앞 작업이 끝나면 시작합니다.</p>
       <div className="handoff-actions">
         <Button disabled={busy} onClick={() => void act(() => window.wb.agentRunStop(target))}>대기 취소</Button>
       </div>

@@ -5,7 +5,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_IDS, agentTargetKey, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentStartResult, type AgentStepProgress, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
+import { AGENT_IDS, agentTargetKey, type AgentActivityLine, type AgentId, type AgentRunLog, type AgentRunState, type AgentRunView, type AgentLaunchResult, type AgentStepProgress, type AgentTarget, type DecisionMark, START_FAILED } from '../../shared/agents'
 import { isReadyAssetKind } from '../../shared/maker/kinds'
 import type { ActionResult } from '../../shared/types'
 import { isRecord, writeJsonAtomic } from '../workbench'
@@ -40,7 +40,7 @@ export interface RunnerOptions {
 }
 
 export interface AgentRunner {
-  start(spec: RunSpec): AgentStartResult
+  start(spec: RunSpec): AgentLaunchResult
   /** Resolves once the whole process group is gone. */
   stop(key: string, reason?: string): Promise<ActionResult>
   /** The running or the last run of a target, also from an earlier app session; null when it never ran. */

@@ -178,7 +178,8 @@ export interface AgentModelsView { fetchedAt: string | null; lists: Record<Agent
 
 export type AgentEnqueueResult = { ok: true; accepted: number } | { ok: false; message: string }
 
-export type AgentStartResult = { ok: true; run: AgentRunView } | { ok: false; message: string }
+export type AgentLaunchResult = { ok: true; run: AgentRunView } | { ok: false; message: string }
+export type AgentStartResult = AgentLaunchResult | { ok: true; queued: true }
 
 /**
  * What the app did once a decision made it the agent's turn (확정하면 자동으로 이어서 실행): started the default agent,
@@ -187,13 +188,17 @@ export type AgentStartResult = { ok: true; run: AgentRunView } | { ok: false; me
  */
 export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'queued'; ahead: number } | { state: 'off' } | { state: 'failed'; message: string }
 
-/**
- * Automatic and batch runs wait in one line and start in order while fewer than this many agents are busy.
- * 실행 for a single target outside the line starts immediately.
- */
+/** Automatic and manual runs share the same concurrency limit. */
 export const AUTO_RUN_LIMIT = 3
 export const AGENT_QUEUE_HELP = `에이전트는 한 번에 ${AUTO_RUN_LIMIT}건까지 돌고 나머지는 차례를 기다립니다.`
-export const agentQueueNotice = (ahead: number): string => `대기 ${ahead + 1}번째 · ${AGENT_QUEUE_HELP}`
+export interface QueuePosition { game: number; total: number }
+/** Older callers can supply only the zero-based overall position. */
+export type QueuePlace = QueuePosition | number
+export function queuePositionLabel(position: QueuePlace): string {
+  if (typeof position === 'number') return `전체 ${position + 1}번째`
+  return `이 게임에서 ${position.game}번째 · 전체 ${position.total}번째`
+}
+export const agentQueueNotice = (position: QueuePlace): string => `${queuePositionLabel(position)} · ${AGENT_QUEUE_HELP}`
 
 export function autoRunNotice(auto: AutoRun | undefined, showStarted = true): string | null {
   if (auto?.state === 'failed') return `에이전트를 실행하지 못했습니다: ${auto.message} 직접 실행하기에서 명령을 복사해 실행할 수 있습니다.`

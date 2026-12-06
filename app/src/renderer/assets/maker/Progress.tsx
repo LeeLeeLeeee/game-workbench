@@ -3,7 +3,7 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason } from '../../../shared/maker/job'
-import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
+import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun, type QueuePlace } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
@@ -94,7 +94,7 @@ interface ProgressProps {
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
    *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
    *  failed start's reason. */
-  run?: { autoContinue?: boolean; queued?: number | null; onOpenSettings?: () => void
+  run?: { autoContinue?: boolean; queued?: QueuePlace | null; onOpenSettings?: () => void
     /** 할 일's 막힘 (U2-3): the agent stopped for a missing tool or a refused command; its words replace the stage's own. */
     blocked?: ScreenStatus | null }
 }
@@ -371,10 +371,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const waiting = (queued !== null || waitingState !== null) && !agentRunning
   const agentBusy = agentRunning || waiting
   const checkingWaiting = !waitingKnown && !agentBusy
-  const queueNotice = agentQueueNotice(queued ?? 0)
+  const queueNotice = queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'
   const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
     <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
-      : queued !== null ? queueNotice : '에이전트 실행 차례를 기다리고 있습니다.'}</p>
+      : queueNotice}</p>
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>

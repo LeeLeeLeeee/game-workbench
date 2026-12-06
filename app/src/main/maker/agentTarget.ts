@@ -1,7 +1,7 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget } from '../../shared/agents'
+import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
@@ -170,6 +170,10 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
+  const waiting = queued(target)
+  if (!active && waiting !== null) {
+    return at({ ...item(target, 'running', title, `${stage.label} · 대기 · ${queuePositionLabel(waiting)}`, run, updatedAt), queued: waiting, short: '대기' })
+  }
   if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   if (stage.state === 'failed') {
     if (canRecheckMaterialDesign(stage.step, view.job.kind, view.materialDesignFiles)) {
@@ -196,11 +200,6 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'running') return working()
   const denialsAreWarnings = progressed || run?.state === 'stopped' || run?.advanced !== undefined
   if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, denialsAreWarnings))
-  // 대기: the automatic run waits for a free agent (AUTO_RUN_LIMIT); nothing for the user to do.
-  const waiting = queued(target)
-  if (waiting !== null && (stage.state === 'before_run' || stage.state === 'agent_turn')) {
-    return at({ ...item(target, 'running', title, `${stage.label} · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, updatedAt), queued: waiting })
-  }
   const next = stageTask(stage, agent, auto, false, startFailed(run))
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
   const runProblem = makerRunOutcome(run, completedAt)?.reason ?? null
