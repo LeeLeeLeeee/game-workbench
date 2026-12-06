@@ -26,6 +26,7 @@ export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: 
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: import('../contracts/assets').AssetManifest['role']
+  gameScale?: number
   visibleBounds: { left: number; right: number; height: number } | null
 }
 export interface RoomScene { path: string; version: number; revision: string; content?: string }

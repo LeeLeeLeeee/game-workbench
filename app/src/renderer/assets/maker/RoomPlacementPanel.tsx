@@ -13,15 +13,19 @@ export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '걸음', block: '막힘', platform: '발판' }
 
-const roomScales = [[0.5, '½배'], [1, '1배'], [2, '2배']] as const
-
 export function RoomScale({ label, value, disabled, onChange }: {
   label: string; value: number; disabled: boolean; onChange: (scale: number) => void
 }) {
-  return <label>{label} <select value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))}>
-    {!roomScales.some(([scale]) => scale === value) && <option value={value} disabled>{value}배 (저장된 값)</option>}
-    {roomScales.map(([scale, name]) => <option key={scale} value={scale}>{name}</option>)}
-  </select></label>
+  return <label>{label} <input type="number" step="any" key={value} defaultValue={value} disabled={disabled}
+    onBlur={(event) => {
+      const input = event.currentTarget
+      const next = input.valueAsNumber
+      if (!Number.isFinite(next) || next <= 0) {
+        input.value = String(value)
+        return
+      }
+      if (next !== value) onChange(next)
+    }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />배</label>
 }
 
 export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }: {
@@ -57,7 +61,6 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
   const asset = actor && Object.hasOwn(room.actors, actor.asset) && room.actors[actor.asset]
   const foot = actor && asset && roomActorFoot(map, actor.asset, asset.anchor)
   const image = asset && asset.image
-  const scale = prop?.scale ?? actor?.scale ?? 1
   const setProp = (patch: Partial<RoomPlacement['props'][number]>) => change({
     ...map, props: map.props.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
@@ -74,10 +77,8 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
           move(index === 0 ? [value, at[1]] : [at[0], value])
         }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
     </label>)}
-    {(prop || actor) && <RoomScale label="배치 배율" value={scale} disabled={disabled} onChange={(next) => {
-      if (prop) setProp({ scale: next })
-      else setActor({ scale: next })
-    }} />}
+    {prop && <RoomScale label="배치 배율" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} />}
+    {actor && <span>배치 배율 {actor.scale}배</span>}
     {actor && <ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} />}
     {actor && image && foot && <details>
       <summary>발밑 다시 찍기</summary>

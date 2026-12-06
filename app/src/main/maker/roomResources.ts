@@ -173,6 +173,7 @@ export function roomResources(game: string, settings: MapSettings,
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
         ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
+        ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
         anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
         file: join(from, `${motion}.png`)

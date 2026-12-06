@@ -892,7 +892,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
     const next: RoomPlacement = asset.kind === 'actor'
-      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: placeScale, tag: initial.actors[asset.name]?.role ?? '', order }] }
+      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: initial.actors[asset.name]?.gameScale ?? 1, tag: initial.actors[asset.name]?.role ?? '', order }] }
       : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
         ...(placeScale === 1 ? {} : { scale: placeScale }) }] }
     if (asset.kind === 'prop' && current.version === 3 && !snap) {
@@ -1967,7 +1967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             setHoverItem(null)
             setTarget(null)
           }} onDragEnd={() => setTarget(null)} />
-          {asset && asset.kind !== 'item' && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
+          {asset?.kind === 'prop' && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
         </>
           : tool === 'exit' ? <>
             <Button disabled={locked} aria-pressed={exitMode === 'new'} onClick={() => {
