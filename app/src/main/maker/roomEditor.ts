@@ -427,7 +427,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
-    tiles: resources.tiles, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
+    tiles: resources.tiles, materials: resources.materials, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
@@ -1418,7 +1418,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const { wallPieceOverrides, ...refreshed } = refreshRoomWalls(data, room.wallSets)
       const map = writeMapOutput(refreshed, roomFootprints(room.props))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
-      const ground = renderRoomGround(room.settings, map, sets)
+      const ground = renderRoomGround(room.settings, map, sets, undefined, room.materials)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets), room.items)
@@ -1652,7 +1652,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
-      const ground = original ?? renderRoomGround(room.settings, map, sets).image
+      const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
+import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
@@ -42,6 +43,7 @@ export function roomResources(game: string, settings: MapSettings,
   const declared = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name)])
   const terrainIds = new Set(map.terrains.map((t) => t.id))
   const tiles: RoomSnapshot['tiles'] = {}
+  const materials: NonNullable<RoomSnapshot['materials']> = Object.create(null)
   const inferred: MapV2['tilesets'] = []
   const tilesetReviews: string[] = []
   const warnings: string[] = []
@@ -122,6 +124,23 @@ export function roomResources(game: string, settings: MapSettings,
       }
     } catch {
       if (declared.has(name) && !unusedTilesets.includes(name)) warnings.push(`${name} 타일셋 그림을 읽을 수 없습니다.`)
+    }
+  }
+
+  for (const name of new Set(map.terrains.flatMap(({ material }) => material ? [material] : []))) {
+    try {
+      const from = registeredSource(name, 'material.json')
+      if (!from) throw new Error()
+      const meta = readJsonOptional(file(from, 'material.json'))
+      if (!isRecord(meta) || meta.version !== 1 || !isMaterialSettings(meta)) throw new Error()
+      const { tileSize, variants } = meta
+      const strip = png(from, 'tiles.png')
+      if (strip.width !== tileSize * variants || strip.height !== tileSize) throw new Error()
+      const image = new PNG({ width: tileSize, height: tileSize })
+      PNG.bitblt(strip, image, 0, 0, tileSize, tileSize, 0, 0)
+      materials[name] = pixels(image)
+    } catch {
+      warnings.push(`${name} 재질 그림을 읽을 수 없습니다.`)
     }
   }
 
@@ -246,5 +265,5 @@ export function roomResources(game: string, settings: MapSettings,
       }
     }
   }
-  return { tiles, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
+  return { tiles, materials, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
 }

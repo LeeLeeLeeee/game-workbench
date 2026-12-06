@@ -77,6 +77,7 @@ export interface RoomSnapshot {
   inGame: boolean
   legacyGameDifference?: string
   tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean }>
+  materials?: Record<string, RoomImage>
   unlinked: string[]
   tilesetReviews: string[]
   props: Record<string, RoomPropImage>

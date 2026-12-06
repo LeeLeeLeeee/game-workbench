@@ -89,7 +89,8 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("terrains", lambda t: isinstance(t.get("id"), str) and t["id"] in ids
                    and t.get("pass") in allowed and type(t.get("draw", True)) is bool
-                   and ("label" not in t or terrain_label(t["label"]))):
+                   and ("label" not in t or terrain_label(t["label"]))
+                   and ("material" not in t or asset_name(t["material"]))):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
@@ -400,7 +401,7 @@ def pass_rows(layout, footprints):
     return ["".join(row) for row in grid]
 
 
-def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
+def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None):
     """Actual tiles when their pair covers the boundary, otherwise honest colour blocks."""
     import numpy as np
     from PIL import Image, ImageChops
@@ -410,6 +411,17 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
     base = Image.new("RGBA", size)
     mask = tile_mask(s)
     colors = {t["id"]: t["color"] for t in terrains}
+    direct = {}
+    if materials:
+        for t in terrains:
+            source = materials.get(t.get("material"))
+            if source is None:
+                continue
+            xs = [(2 * x + 1) * source.width // (2 * w) for x in range(w)]
+            ys = [(2 * y + 1) * source.height // (2 * h) for y in range(h)]
+            pixels = np.asarray(source)[np.ix_(ys, xs)]
+            pixels[~mask] = 0
+            direct[t["id"]] = Image.fromarray(pixels)
     hidden = {t["id"] for t in terrains if t.get("draw") is False}
     field = Image.new("L", size)
     footprint = Image.fromarray((mask * 255).astype("uint8"))
@@ -444,7 +456,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
     for y in range(rows + 1):
         for x in range(cols + 1):
             around = {(min(max(xx, 0), cols - 1), min(max(yy, 0), rows - 1)) for xx, yy in ((x - 1, y - 1), (x, y - 1), (x, y), (x - 1, y))}
-            ids = {terrain[yy][xx] for xx, yy in around}
+            ids = {terrain[yy][xx] for xx, yy in around} - direct.keys()
             if len(ids) > 2:
                 junctions.add((x, y))
                 blocked.update(around)
@@ -458,7 +470,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
         for x in range(cols):
             own = terrain[y][x]
             nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
-            if len(nearby) > 2 and any(t["layout"] == 47 and t["upper"] == own and t["lower"] in nearby for t in pairs.values()):
+            nearby -= direct.keys()
+            if own not in direct and len(nearby) > 2 and any(t["layout"] == 47 and t["upper"] == own and t["lower"] in nearby for t in pairs.values()):
                 blocked.add((x, y))
                 junctions.add((x + .5, y + .5))
     def block(id):
@@ -474,8 +487,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
                 field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
-            tile = blocks.get(terrain_id)
-            if (x, y) not in blocked and terrain_id in pure:
+            tile = direct.get(terrain_id, blocks.get(terrain_id))
+            if terrain_id not in direct and (x, y) not in blocked and terrain_id in pure:
                 ts, side = pure[terrain_id]
                 vary = ts["layout"] == 47 and "variants" in ts and (side == "lower" or blob_mask(terrain, x, y) == 255)
                 tile = pure_tile(ts, side, x, y, vary)
@@ -489,6 +502,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
                 continue
             own = terrain[y][x]
             nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
+            if nearby & direct.keys():
+                continue
             ts = pairs.get(frozenset(nearby))
             if ts and ts["layout"] == 47 and own == ts["upper"]:
                 bitmask = blob_mask(terrain, x, y)
@@ -506,6 +521,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True):
                 if any(c in blocked for c in around):
                     continue
                 ids = frozenset(terrain[yy][xx] for xx, yy in around)
+                if ids & direct.keys():
+                    continue
                 ts = pairs.get(ids)
                 if len(ids) == 1:
                     ts = next((t for t in sets if t["layout"] == 16 and next(iter(ids)) in (t["upper"], t["lower"])), None)

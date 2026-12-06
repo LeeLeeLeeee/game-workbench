@@ -15,7 +15,7 @@ from PIL import Image
 import decisions as make_decisions
 import status
 from map_height import RULES as HEIGHT_RULES, read_height
-from map_geometry import apply_fix, classify, terrain_label, valid_layout
+from map_geometry import apply_fix, asset_name, classify, terrain_label, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
@@ -315,7 +315,8 @@ def review_settings(s, data, settings):
     styles, links = settings.get("styles"), settings.get("links")
     if (not isinstance(styles, list) or len(styles) > len(ids) or any(
             not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in ids
-            or not terrain_label(entry.get("label")) or entry.get("pass") not in passes for entry in styles)
+            or not terrain_label(entry.get("label")) or entry.get("pass") not in passes
+            or ("material" in entry and not asset_name(entry["material"])) for entry in styles)
             or len({entry["id"] for entry in styles}) != len(styles)):
         raise ValueError("지형 이름이나 통행을 읽을 수 없습니다.")
     if (not isinstance(links, list) or any(
@@ -485,7 +486,8 @@ def confirm(d, expected, cells, design_background=None, settings=None):
                 settings_change = review_settings(spec["map"], data, settings)
                 if expected != current and settings_change != data.get("terrainReviewSettings"):
                     raise status.Stop("지형 설정이 바뀌었습니다. 다시 열어 확인하세요.")
-                from map import resources
+                from map import registered_materials, resources
+                registered_materials(d, settings_change["styles"])
                 names = [link["name"] for link in settings_change["links"] if link["name"] not in spec["map"]["tilesets"]]
                 if names:
                     resources(d, {**spec["map"], "tilesets": names, "props": []})

@@ -473,11 +473,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData),
-    [settings, map.terrain, map.terrains, map.seed, map.pictures, setData])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData, undefined, initial.materials),
+    [settings, map.terrain, map.terrains, map.seed, map.pictures, setData, initial.materials])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
-  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
+  const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
   const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
     ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,

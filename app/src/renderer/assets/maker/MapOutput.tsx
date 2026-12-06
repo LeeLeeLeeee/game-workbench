@@ -182,7 +182,10 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     : `아래 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
   const tw = settings.tileSize, th = mapTileHeight(settings)
   const styleById = new Map(review?.settings.styles.map((entry) => [entry.id, entry]))
-  const terrains = reviewingTerrain ? data.terrains.map((entry) => ({ ...entry, ...styleById.get(entry.id) })) : data.terrains
+  const terrains = reviewingTerrain ? data.terrains.map((entry) => {
+    const style = styleById.get(entry.id)
+    return style ? { ...entry, ...style, material: style.material } : entry
+  }) : data.terrains
   const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
