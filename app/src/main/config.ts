@@ -12,6 +12,8 @@ import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
+import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
+import { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
 import { createMakeStore } from './maker/store'
 import { saveGameMake } from './maker/usecases'
@@ -368,8 +370,32 @@ export function registerConfigIpc(
     if (existing) return { game: await view(existing) }
     const game: GameEntry = { id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project), godotPath: null }
     saveConfig({ ...current, games: [...current.games, game] })
+    const addonProblems: string[] = []
+    const entries = [
+      { id: 'workbench_play', label: '실행 애드온', area: '스킬' },
+      { id: 'gym', label: '로직 검사 애드온', area: '로직 검사' }
+    ] as const
+    for (const addon of entries) {
+      const source = resolve(app.getAppPath(), '..', 'godot', 'addons', addon.id)
+      try {
+        const state = readPlayAddon(folder, source, addon.id)
+        if (state.interrupted) throw new Error(state.interrupted.problem ?? '설치를 먼저 복구하세요.')
+        if (state.installed) continue
+        if (addon.id === 'gym') {
+          // Write the files and enable the plugin without launching Godot while adding a folder.
+          const result = await enableGym({ ...game, godot: null, view: readSettings(folder).view }, source, state.token)
+          if (!result.ok) throw new Error(('problem' in result ? result.problem : '게임의 검사 애드온 파일이 바뀌었습니다.'))
+        } else {
+          const result = updatePlayAddon(folder, source, state.token)
+          if (!result.ok) throw new Error(result.message)
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
+      }
+    }
     changed()
-    return { game: await view(game) }
+    return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
   })
 
   handle('renameGame', (gameId, name) => {

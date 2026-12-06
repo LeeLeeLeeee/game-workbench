@@ -96,7 +96,7 @@ export type ActionResult = { ok: true } | { ok: false; message: string }
 // ───────────────────────── View models: app shell ─────────────────────────
 
 /** addGame: null = the dialog was cancelled. */
-export type AddGameResult = { game: GameView } | { problem: string } | null
+export type AddGameResult = { game: GameView; warning?: string } | { problem: string } | null
 
 export interface GameView extends GameGenreSettings {
   id: string
