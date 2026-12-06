@@ -1,6 +1,6 @@
 // 다시 요청: why the step should be done again (and, where the step takes fixes, the fix itself), from that step on.
 import type { ReactNode, RefObject } from 'react'
-import { canRetryTouch, type JobStep } from '../../../../shared/maker/job'
+import { canRetryTouch, TOUCH_RETRY_LABEL, type JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
 import { stepById, type StepId } from '../../../../shared/maker/steps'
@@ -46,26 +46,29 @@ interface RedoProps {
   afterReason?: ReactNode
   hasReason?: boolean
   requestBlocked?: boolean
+  stronger?: { label: string; step: JobStep; onRetry: () => void }
   from?: { stages: MakerStage[]; select: (stage: MakerStage) => void; registered: boolean }
   /** 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
   actions: { onFix: () => void; onRedo: () => void }
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, from, actions }: RedoProps) {
+export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions }: RedoProps) {
   const { onFix, onRedo } = actions
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
   const later = from?.stages.slice(index + 1).map((stage) => stage.label).join(', ')
   const changesBase = kind === 'character' && (chosen?.id === 'design' || chosen?.id === 'pixel')
   const retryTouch = canRetryTouch(steps.redo)
+  const redoDisabled = frozen || requestBlocked || (!retryTouch && !hasReason && reason.value.trim() === '')
+  const strongerFromSameStep = stronger?.step.id === steps.redo.id
   const jointFix = withFix && steps.shown.id === '05-joints'
-  const redoLabel = retryTouch ? '픽셀 그림 처음부터 다시 요청'
+  const redoLabel = retryTouch ? TOUCH_RETRY_LABEL
     : steps.redo.id === '04-touch' ? '글로 다시 요청 · 손질 처음부터'
     : steps.redo.id === '05-joints' ? '글로만 다시 요청'
     : withFix ? '이유만 적고 다시 요청' : '다시 요청'
   const placeholder = STEP_EXAMPLES[steps.redo.id] ?? (weapon ? '예. 칼날을 조금 더 길게' : KIND_EXAMPLES[kind])
-  const note = retryTouch ? '같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다.' : from && chosen ? <>
+  const note = retryTouch ? '현재 손질 파일을 이어서 검사합니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
     {from.registered && (changesBase ? '기준 그림이 바뀌면 등록한 동작과 맞지 않아 게임에 다시 넣을 수 없습니다. 게임에는 지난 그림과 동작이 남습니다.' : '다시 확정해 넣을 때까지 게임에는 지난 에셋이 남습니다.')}
   </> : <>
@@ -91,9 +94,13 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
         {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
       {jointFix && <span id={`${id}-joint`} className="caption review-redo-joint-hint">{!hasFix && '관절을 끌어 옮기면 켜집니다'}</span>}
+      {stronger && !strongerFromSameStep && <span id={`${id}-stronger`} className="caption">{stronger.step.label} 단계부터 센 모델로 다시 요청합니다.</span>}
       <div className="review-redo-actions">
         {withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={frozen || requestBlocked || (!hasReason && reason.value.trim() === '')} onClick={onRedo}>{redoLabel}</Button>
+        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={`${id}-note`} disabled={redoDisabled} onClick={onRedo}>{redoLabel}</Button>
+        {stronger && <Button aria-describedby={`${id}-${strongerFromSameStep ? 'note' : 'stronger'}`}
+          disabled={frozen || requestBlocked || (!canRetryTouch(stronger.step) && !hasReason && reason.value.trim() === '')}
+          onClick={stronger.onRetry}>센 모델로 한 번 더 ({stronger.label})</Button>}
       </div>
     </section>
   )

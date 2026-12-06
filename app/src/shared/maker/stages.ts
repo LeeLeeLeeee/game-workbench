@@ -198,7 +198,12 @@ export const currentStage = (stages: readonly MakerStage[]): MakerStage => stage
  */
 export function failureRoute(step: JobStep | null, kind?: ReadyAssetKind): FailureRoute | null {
   if (step?.state !== 'failed') return null
-  if (canRetryTouch(step)) return { step: '04-touch', task: 'Aseprite를 확인한 뒤 현재 손질 파일로 재시도하세요' }
+  if (canRetryTouch(step)) {
+    const palette = step.checks.some((check) => check.id === 'palette' && !check.ok) || /팔레트|palette/i.test(step.message ?? '')
+    const task = palette ? '제작 팔레트에서 가까운 색으로 맞추도록 다시 요청하세요'
+      : 'Aseprite를 확인한 뒤 현재 손질 파일로 재시도하세요'
+    return { step: '04-touch', task }
+  }
   const route = stepById(step.id, kind).failureRedo
   if (!route || (route.checks && !step.checks.some((c) => route.checks?.includes(c.id) && !c.ok))) return null
   const byCause = step.cause === null ? undefined : route.causes?.[step.cause]

@@ -792,7 +792,7 @@ export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'r
   return decide(store, char, now, (job) => {
     if (!fromRejected) return Job.pickCandidate(job, step, choice, now)
     const files = store.listFiles(char, '01-design')
-    const reason = Job.designReadyForRejectedPick(job) && files.includes(choice) && characterCrop(choice, files)
+    const reason = Job.designReadyForRejectedPick(job) && files.includes(choice) && designCandidateFile(choice, files)
       ? visualPickReason(parseCandidatePreview(readJson(store, char, previewFile(choice))), designChecks(store, char).filter(c => c.candidate === choice))
       : null
     if (!reason) return refuse([{ field: 'choice', message: '지금 이 후보를 고를 수 없습니다. 후보를 다시 확인하세요.' }])
@@ -966,7 +966,7 @@ function candidatePreview(store: Pick<MakeAssetRepo, 'readJson'> & Pick<MakeMedi
   return sha256(Buffer.from(image.slice(PNG_DATA_PREFIX.length), 'base64')) === mapBoundary.source.sha256 ? report : preview
 }
 
-function characterCrop(file: string, files: readonly string[]): boolean {
+function designCandidateFile(file: string, files: readonly string[]): boolean {
   return /^01-design\/design-v[1-9]\d*(?:\.main)?\.png$/.test(file) && !files.includes(file.replace(/\.png$/, '.main.png'))
 }
 
@@ -1012,7 +1012,7 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
   const canPick = Job.designReadyForRejectedPick(job)
   for (const file of files) {
     if (!/\.png$/i.test(file) || candidates.includes(file)) continue
-    if (job.kind === 'character' && !characterCrop(file, files)) continue
+    if (job.kind === 'character' && !designCandidateFile(file, files)) continue
     const failures = checks.filter(c => c.candidate === file)
     const preview = candidatePreview(store, char, file)
     if (materialDesignFiles?.includes(file)) previews[file] = preview
@@ -1021,7 +1021,7 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
     recordSource(file)
     previews[file] = preview
     if (failures.length) rejectedChecks[file] = failures
-    const reason = canPick ? visualPickReason(preview, failures) : null
+    const reason = canPick && designCandidateFile(file, files) ? visualPickReason(preview, failures) : null
     if (reason) rejectedPickReasons[file] = reason
   }
   const sheets = job.kind === 'character' && candidates.length + rejected.length === 0

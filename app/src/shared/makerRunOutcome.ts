@@ -1,4 +1,4 @@
-import { runProgressed, runReason, type AgentRunView } from './agents'
+import { makeDidNotAdvance, runProgressed, runReason, type AgentRunView } from './agents'
 import type { JobStep } from './maker/job'
 
 export function latestStepCompletion(steps: readonly JobStep[]): string | null {
@@ -12,5 +12,6 @@ export function makerRunOutcome(run: AgentRunView | null, completedAt: string | 
   if (run === null || run.state === 'running') return null
   const completedLater = completedAt !== null && run.endedAt !== null && Date.parse(completedAt) > Date.parse(run.endedAt)
   if (run.reason === run.blockedReason && (completedLater || runProgressed(run, completedAt))) return null
+  if (makeDidNotAdvance(run)) return completedLater ? null : { state: 'failed' as const, reason: runReason(run) }
   return { state: run.state, reason: runReason(run) }
 }

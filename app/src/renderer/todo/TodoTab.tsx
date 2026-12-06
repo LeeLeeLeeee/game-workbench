@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, us
 import { ANIMATION_PRESETS, type AnimationView } from '../../shared/animation'
 import type { SpriteSheet } from '../../shared/contracts/assets'
 import type { ReadyAssetKind } from '../../shared/maker/kinds'
-import { agentTargetKey } from '../../shared/agents'
+import { agentTargetKey, queuePositionLabel } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
@@ -98,10 +98,10 @@ function taskWithoutCommand(task: string): string {
 }
 
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
-export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
+export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.queued !== undefined ? '대기' : item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
 export function rowStatus(item: TodoItem): string {
   if (item.blockedReason) return '막힘'
-  if (item.queued !== undefined) return `대기 ${item.queued + 1}번째`
+  if (item.queued !== undefined) return `대기 · ${queuePositionLabel(item.queued)}`
   return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
 }
 
