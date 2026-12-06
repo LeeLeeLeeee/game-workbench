@@ -713,7 +713,7 @@ def sample_foreground(source):
 
 
 def tileset_grid(source, settings):
-    from tileset_geometry import permits_transparent_sky, sample_canvas, sample_mask
+    from tileset_geometry import sample_canvas, sample_has_transparent_sky, sample_mask
     w, h = sample_canvas(settings)
     source_h, source_w = source.shape[:2]
     bounds = [0, 0, source_w, source_h]
@@ -721,7 +721,8 @@ def tileset_grid(source, settings):
     foreground = source[..., 3] > 127
     same_ratio = abs(source_w / source_h - w / h) <= (w / h) * SQUARE_TOL
     # A correctly framed sky can be empty even at the edge of the canvas.
-    if not same_ratio or (not foreground.all() and not permits_transparent_sky(settings)):
+    if not same_ratio or (not foreground.all() and (
+            not foreground.any() or not sample_has_transparent_sky(source[..., 3], settings))):
         if foreground.all():
             foreground, _ = sample_foreground(source)
             source = source.copy()
