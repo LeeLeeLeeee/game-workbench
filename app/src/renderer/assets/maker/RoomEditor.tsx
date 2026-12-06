@@ -5,7 +5,7 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
@@ -852,7 +852,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (selected.kind === 'actor') {
       const actor = current.actors[selected.index]
       if (!actor || (snap && !cell)) return current
-      const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
+      const nextAt = current.view === 'side'
+        ? snapSideRoomFoot(current, snap && cell ? [roomCellFoot(current, cell)[0], pixel[1]] : pixel)
+        : snap && cell ? roomCellFoot(current, cell) : pixel
       if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
       return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
     }
@@ -881,6 +883,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const [fx, fy] = roomPropFoot(current, cell, footprint)
       const [cx, cy] = roomCellFoot(current, cell)
       at = [at[0] + fx - cx, at[1] + fy - cy]
+    }
+    if (asset.kind === 'actor' && current.view === 'side') {
+      const [x, y] = roomCellFoot(current, cell)
+      const foot = snapSideRoomFoot(current, [snap ? x : Math.round(at[0]), y - current.tileSize], snap ? [x, y] : [Math.round(at[0]), Math.round(at[1])])
+      next.actors[selected.index] = { ...next.actors[selected.index], at: foot }
+      return { selected, next }
     }
     return { selected, next: moved(next, selected, at, cell, snap) }
   }

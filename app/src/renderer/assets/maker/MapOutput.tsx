@@ -186,6 +186,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
+  const sideRows = reviewingTerrain && settings.view === 'side'
+    ? data.terrain.map((row, y) => row.map((saved, x) => changed.get(`${x},${y}`) ?? saved)) : null
+  const mixed = sideRows && sideRows[0].some((cell) => sideRows[sideRows.length - 1].includes(cell))
+  const solid = new Set(terrains.filter(({ pass }) => pass === 'block' || pass === 'platform').map(({ id }) => id))
+  const footing = sideRows?.some((row, y) => y > 0 && row.some((cell, x) => solid.has(cell) && !solid.has(sideRows[y - 1][x])))
   const [activeX, activeY] = active
   const activeTerrain = changed.get(`${activeX},${activeY}`) ?? data.terrain[activeY]?.[activeX]
   const activeIndex = data.terrains.findIndex((t) => t.id === activeTerrain)
@@ -265,6 +270,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         setReview({ ...review, settings: choices })
         onTerrainSettings?.(choices)
       }} />}
+    {sideRows && !footing && <p role="status" className="caption mk-notice">발 디딜 곳이 없습니다. 땅 지형의 통행을 막힘이나 발판으로 바꾸세요.</p>}
+    {mixed && <p className="caption">같은 색이 땅과 하늘에 있습니다. 두 곳의 통행이 다르면 다른 색을 칠하세요.</p>}
     {reviewingTerrain && editable && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
     {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) > DISPLAY_EDGE &&
       <p className="caption">방 배경 한 변은 {DISPLAY_EDGE}px 이하여야 합니다.</p>}

@@ -167,6 +167,20 @@ export function roomCellFoot(map: Pick<MapV2, 'view' | 'size' | 'tileSize'>, [x,
   return [Math.round((x + 0.5) * w), Math.round((y + (map.view === 'side' ? 1 : 0.5)) * w)]
 }
 
+export function snapSideRoomFoot(map: RoomPlacement, at: Point, fallback = at): Point {
+  if (map.view !== 'side') return at
+  const tile = map.tileSize
+  const x = Math.floor(at[0] / tile)
+  if (x < 0 || x >= map.size[0]) return at
+  for (let y = Math.max(0, Math.ceil(at[1] / tile)); y < map.size[1]; y++) {
+    const surface = map.pass[y][x]
+    if ((surface === '#' || surface === '=') && (y === 0 || map.pass[y - 1][x] === '.')) {
+      return [at[0], y * tile]
+    }
+  }
+  return fallback
+}
+
 export function roomPropFoot(map: RoomPlacement, [x, y]: Point, [cols, rows]: Point): Point {
   const w = map.tileSize, h = mapTileHeight(map)
   if (map.view !== 'quarter') return [x * w + Math.floor(cols * w / 2), (y + rows) * h]

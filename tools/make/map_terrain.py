@@ -285,22 +285,24 @@ def revision(d, rec, data):
 
 def suggested_styles(s, data):
     grid = data["terrain"]
-    middle = len(grid) // 2
-    top = Counter(cell for row in grid[:middle] for cell in row)
-    bottom = Counter(cell for row in grid[middle:] for cell in row)
-    floor = max(data["terrains"], key=lambda tile: top[tile["id"]] + bottom[tile["id"]])["id"]
+    top, bottom = set(grid[0]), set(grid[-1])
+    totals = Counter(cell for row in grid for cell in row)
+    floor = max(data["terrains"], key=lambda tile: totals[tile["id"]])["id"]
     styles = []
     for i, terrain in enumerate(data["terrains"]):
         id, name = terrain["id"], terrain["name"]
         label = terrain.get("label", name)
         if id.startswith("color:"):
-            if s["view"] == "side" and top[id] != bottom[id]:
-                label = "땅" if bottom[id] > top[id] else "하늘"
+            if s["view"] == "side" and (id in top) != (id in bottom):
+                label = "땅" if id in bottom else "하늘"
             else:
                 label = "바닥" if id == floor else f"색 {i + 1}"
         if not terrain_label(label):
             label = f"색 {i + 1}"
-        blocking = s["view"] != "side" and any(word in label for word in ("벽", "물", "wall", "water"))
+        if s["view"] == "side":
+            blocking = id in bottom and id not in top
+        else:
+            blocking = any(word in label for word in ("벽", "물", "wall", "water"))
         styles.append({"id": id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})
     return styles
 
