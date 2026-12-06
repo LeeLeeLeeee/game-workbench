@@ -186,6 +186,22 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     const style = styleById.get(entry.id)
     return style ? { ...entry, ...style, material: style.material } : entry
   }) : data.terrains
+  const usedTerrainIds = new Set(data.terrain.flat())
+  const drawnTerrains = data.terrains.filter(({ id, draw }) => draw !== false && usedTerrainIds.has(id))
+  const materialNames = new Set(drawnTerrains.flatMap(({ material }) => material ? [material] : []))
+  const withoutMaterial = new Set(drawnTerrains.filter(({ material }) => !material).map(({ id }) => id))
+  const tilesets = data.version === 1 ? [] : data.tilesets.filter(({ upper, lower }) =>
+    withoutMaterial.has(upper) || withoutMaterial.has(lower))
+  const tilesetCount = data.version === 1 ? settings.tilesets.length : tilesets.length
+  const tiledTerrains = new Set(tilesets.flatMap(({ upper, lower }) => [upper, lower]))
+  const designBackdrop = data.version !== 1 && data.pictures?.some(({ id, layer }) => id === 'design-background' && layer === 'back')
+  const missingTransitions = data.missingTilesets.length > 0 || data.junctions > 0
+  const colorBlocks = !designBackdrop && withoutMaterial.size > 0 && (tilesetCount === 0 || missingTransitions
+    || (data.version !== 1 && [...withoutMaterial].some((terrainId) => !tiledTerrains.has(terrainId))))
+  const groundSources = [
+    materialNames.size > 0 && `재질 ${materialNames.size}개`,
+    tilesetCount > 0 && `타일셋 ${tilesetCount}개`
+  ].filter(Boolean).join(' · ')
   const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
@@ -343,6 +359,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     {/* Why 아래 재질 빼기 is off stays on its own line while the cell line changes (T7 final P3-3), read out as a status
         and as the button's description (T7 last P3). */}
     {offNote && <p id={`${id}-off`} className="caption" role="status" aria-live="polite">{offNote}</p>}
-    {settings.tilesets.length === 0 ? <p className="caption">타일셋 없이 색 블록으로 그립니다.</p> : (data.missingTilesets.length > 0 || data.junctions > 0) && <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
+    {!reviewingTerrain && <p className="caption">{groundSources
+      ? `${groundSources}로 채움${colorBlocks ? ' · 일부는 색 블록' : ''}`
+      : designBackdrop ? '디자인 그림을 방 배경으로 씁니다.'
+        : colorBlocks ? '색 블록으로 그립니다.' : '그리는 지형이 없습니다.'}</p>}
+    {!reviewingTerrain && tilesetCount > 0 && colorBlocks && missingTransitions &&
+      <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
   </section>
 }
