@@ -39,6 +39,9 @@ const config: ConfigApi = {
 const assets: AssetsApi = {
   openAssetInAseprite: invoke('openAssetInAseprite'),
   listCharacters: invoke('listCharacters'),
+  assetSetRole: invoke('assetSetRole'),
+  assetSetGameScale: invoke('assetSetGameScale'),
+  gameCodeHandoff: invoke('gameCodeHandoff'),
   getCharacter: invoke('getCharacter'),
   setFps: invoke('setFps'),
   assetEffectsGet: invoke('assetEffectsGet'),
@@ -157,6 +160,7 @@ const maker: MakerApi = {
   makerSavePreset: invoke('makerSavePreset'),
   makerGameSettings: invoke('makerGameSettings'),
   makerDefaults: invoke('makerDefaults'),
+  makerScalePreview: invoke('makerScalePreview'),
   makerSaveGameSettings: invoke('makerSaveGameSettings'),
   makerPoses: invoke('makerPoses'),
   makerSavePose: invoke('makerSavePose'),

@@ -340,7 +340,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) },
     ...(entry.aseprite ? [{ label: 'Aseprite로 열기', onSelect: () => void window.wb.openEffectAseprite(gameId, draft.id) }] : [])
   ]
-  const bakeButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} disabled={!bake.canBake} onClick={bake.bake}>Godot용 시트 굽기</Button>
+  const bakeButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} disabled={!bake.canBake} onClick={() => { setTab('bake'); bake.bake() }}>Godot용 시트 굽기</Button>
   const status: ScreenStatus = !canEdit ? { word: '옛 형식', rest: '다음: 복제해서 편집 · 이 파일은 고칠 수 없음' }
     : problems.length > 0 ? { word: `고칠 값 ${problems.length}`, rest: problems[0] }
       : { word: bake.state, rest: bake.state === '지금 값과 같음' ? saveText(save) || undefined : bake.canBake ? '다음: Godot용 시트 굽기' : saveText(save) || undefined }

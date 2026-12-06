@@ -88,6 +88,7 @@ function specAt(dir: string): AnimationSpec {
       typeof s.direction !== 'string' || typeof s.brief !== 'string' || typeof s.createdAt !== 'string' ||
       (s.parent !== null && typeof s.parent !== 'string') || typeof s.loop !== 'boolean' || (s.route !== 'sheet' && s.route !== 'gif') ||
       (s.hand !== undefined && typeof s.hand !== 'boolean') ||
+      (s.otherDirections !== undefined && typeof s.otherDirections !== 'boolean') ||
       !validNumber(s.frameWidth, 1, 1024) || !validNumber(s.frameHeight, 1, 1024) ||
       !validNumber(s.frameCount, 2, 16) || !validNumber(s.durationMs, 20, 60000) ||
       (s.of !== undefined && (typeof s.of !== 'string' || !isDirectionId(s.direction) || s.motion !== `${s.of}-${s.direction}` ||
@@ -421,6 +422,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
         !validNumber(request.durationMs, 20, 60000) || !validNumber(request.sourceFrame, 0, 100000) ||
         typeof request.loop !== 'boolean' || !['sheet', 'gif'].includes(request.route) ||
         (request.hand !== undefined && typeof request.hand !== 'boolean') ||
+        (request.otherDirections !== undefined && typeof request.otherDirections !== 'boolean') ||
         typeof request.direction !== 'string' || !request.direction.trim() || request.direction.length > 120 ||
         typeof request.brief !== 'string' || request.brief.length > 6000 || !validPurpose(request.purpose) || !validStyle(request.style) || !validPurpose(request.styleHint) ||
         !(request.brief.trim() || request.purpose?.trim())) throw new Error('동작 이름·설명·프레임 수·시간을 확인해 주세요.')
@@ -1642,6 +1644,21 @@ function recoverPublishedAnimation(game: string, asset: string): void {
     // Keep request views usable while another app owns the lock or a receipt cannot be repaired.
     // The next registration attempt reports the recovery error if it persists.
   }
+}
+
+export function createOtherDirectionRequests(game: string, asset: string, id: string) {
+  const spec = ownedSpec(directory(game, asset, id), asset, id)
+  if (!spec.otherDirections || spec.of) return []
+  const character = getCharacter(game, asset)
+  const layout = character?.directions
+  if (!layout || spec.direction !== layout.base) return []
+  return layout.drawn.filter(direction => direction !== layout.base).map(direction => ({ direction,
+    result: createAnimation(game, asset, {
+      motion: spec.motion, direction, sourceMotion: spec.sourceMotion, sourceFrame: 0, frameCount: spec.frameCount,
+      durationMs: spec.durationMs, loop: spec.loop, purpose: spec.purpose, brief: spec.brief,
+      style: spec.style, styleHint: spec.styleHint, hand: spec.hand, route: 'sheet'
+    })
+  }))
 }
 
 function installAnimation(game: string, asset: string, view: AnimationView, dir: string, destination: string): AnimationResult {

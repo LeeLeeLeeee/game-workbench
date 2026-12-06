@@ -1,0 +1,102 @@
+import { statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { ASSET_ROLES } from '../../shared/contracts/assets'
+import type { GameEntry } from '../../shared/contracts/shell'
+import { ASSET_KINDS, CAMERA_VIEWS, DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
+import { readRoomMapOutput, withV1MapDefaults, type MapOutput } from '../../shared/maker/map'
+import { ASSET_NAME } from '../../shared/validators'
+import { createMakeStore } from '../maker/store'
+import { readSettings } from '../workbench'
+import { readPresentation } from './metadata'
+import { registeredHandoffAssets } from './scan'
+import { readSkillNames } from './skillNames'
+
+const genreNames = {
+  'quarter-action': '쿼터뷰 액션',
+  'top-shooter': '위에서 보는 슈팅',
+  'side-action': '옆모습 액션',
+}
+
+function roomLines(name: string, path: string, map: MapOutput, draft: boolean): string[] {
+  const lines = [`- ${name} · ${path}${draft ? ' (확정 예정)' : ''} · 형식 v${map.version}`]
+  if (map.props.length) lines.push(`  프롭 배치 ${JSON.stringify(map.props)}`)
+  if (map.version !== 1) {
+    if (map.actors.length) lines.push(`  캐릭터 배치와 꼬리표 ${JSON.stringify(map.actors)}`)
+    if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
+    if (map.exits.length) lines.push(`  출구 ${JSON.stringify(map.exits)}`)
+  }
+  return lines
+}
+
+export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOutput): string {
+  const store = createMakeStore(game.path)
+  const productionView = store.readGame()?.view ?? DEFAULT_GAME_MAKE.view
+  const combatView = readSettings(game.path).view ?? 'side'
+  const viewLabel = (view: string) => CAMERA_VIEWS.find(entry => entry.id === view)?.label ?? view
+  const lines = [
+    `${game.displayName ?? game.name}에서 Workbench로 만든 에셋과 방을 쓸 수 있게 연결해 주세요.`,
+    game.genre && Object.hasOwn(genreNames, game.genre) ? `장르 ${genreNames[game.genre]}` :
+      `장르 직접 정하기 · 전투 시점 ${viewLabel(combatView)} · 제작 시점 ${viewLabel(productionView)}`,
+  ]
+  const screen = game.screen
+  if (screen) lines.push(`게임 내부 화면 ${screen.width}×${screen.height}px · 정수 배율 ${screen.scale}배`)
+  if (current) lines.push(`이번에 연결할 방 ${current}`)
+  lines.push('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
+  const assets = registeredHandoffAssets(game.path)
+  const resource = (path: string) => `res://${relative(game.path, path).split(sep).join('/')}`
+  lines.push('', '등록 에셋')
+  if (!assets.length) lines.push('- 등록한 에셋 없음')
+  for (const { name, dir, info, kind, motions } of assets) {
+    const kindLabel = ASSET_KINDS.find(entry => entry.id === kind)?.label ?? kind
+    const label = info.displayName && info.displayName !== name ? `${info.displayName} (${name})` : name
+    const role = info.role ? ASSET_ROLES[info.role] : ['character', 'prop', 'item'].includes(kind) ? '역할 미지정' : null
+    const scale = kind === 'character' ? `게임 크기 ${info.gameScale ?? 1}배 (gameScale)` : null
+    lines.push(`- ${label} · ${[kindLabel, role, resource(dir), scale].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
+  }
+
+  const rooms: { created: number; text: string[] }[] = []
+  for (const { name, dir, kind } of assets) {
+    if (kind !== 'map') continue
+    const presentation = readPresentation(dir, 'map')
+    const map = presentation?.kind === 'map' ? presentation.data : null
+    const work = name === current ? draftMap(name, draft) : null
+    const shown = work ?? map
+    if (shown) rooms.push({ created: roomAge(name, dir), text: roomLines(name, resource(join(dir, 'map.json')), shown, work !== null) })
+  }
+  if (current && ASSET_NAME.test(current) && !assets.some(asset => asset.kind === 'map' && asset.name === current)) {
+    const work = draftMap(current, draft)
+    if (work) {
+      const path = `${readSettings(game.path).characterDir ?? 'assets/characters'}/${current}/map.json`
+      rooms.push({ created: roomAge(current), text: roomLines(current, `res://${path}`, work, true) })
+    }
+  }
+  lines.push('', '방 (만든 순서)')
+  if (!rooms.length) lines.push('- 읽을 수 있는 방 없음')
+  for (const room of rooms.sort((a, b) => a.created - b.created)) lines.push(...room.text)
+
+  const skills = Object.entries(readSkillNames(game.path).table.skills)
+  lines.push('', '게임에서 부르는 스킬 이름 (workbench-skills.json)')
+  if (!skills.length) lines.push('- 연결한 스킬 이름 없음')
+  for (const [name, skill] of skills) lines.push(`- ${name} → ${skill.skill} · ${skill.path}`)
+  return lines.join('\n')
+
+  function roomAge(name: string, dir?: string): number {
+    try {
+      const spec = Date.parse(store.readSpec(name)?.createdAt ?? '')
+      if (Number.isFinite(spec)) return spec
+    } catch { /* Older rooms may have no readable production request. */ }
+    return dir ? statSync(dir, { throwIfNoEntry: false })?.birthtimeMs ?? Infinity : Infinity
+  }
+
+  function draftMap(name: string, edited?: MapOutput): MapOutput | null {
+    try {
+      const spec = store.readSpec(name)
+      if (spec?.kind !== 'map') return null
+      const fallback = readRoomMapOutput(store.readJson(name, 'map.json'), spec.map)
+      const raw = edited ?? withV1MapDefaults(store.readJson(name, '05-map/placement.json'), fallback)
+      return readRoomMapOutput(raw, spec.map, { allowDuplicateExitCells: true }) ?? fallback
+    } catch {
+      return null
+    }
+  }
+}

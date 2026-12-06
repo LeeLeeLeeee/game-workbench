@@ -2,7 +2,7 @@ import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } 
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -10,7 +10,7 @@ import { isPropSettings, propCanvas, type PropSettings } from './prop'
 import { ITEM_SIZES, KIND_POLICY, kindOf, type ReadyAssetKind } from './kinds'
 import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
-import { detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
+import { attachWeapon, detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
 import { wantsParts } from './steps'
 import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
 
@@ -272,6 +272,9 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   const problems: Problem[] = []
   if (options.parts !== undefined && kindOf(spec) !== 'character') problems.push({ field: 'parts', message: '부위로 움직일지는 캐릭터만 고릅니다.' })
   else if (options.parts !== undefined && typeof options.parts !== 'boolean') problems.push({ field: 'parts', message: '부위로 움직일지 고르세요.' })
+  if (options.legCount !== undefined && (!('skeleton' in spec) || (options.legCount !== null && !isLegCount(options.legCount)))) {
+    problems.push({ field: 'legCount', message: '캐릭터의 다리 수를 0 이상의 정수로 적으세요.' })
+  }
   if (options.agyCandidates !== undefined && (!('skeleton' in spec) || typeof options.agyCandidates !== 'boolean')) {
     problems.push({ field: 'agyCandidates', message: 'agy 후보는 캐릭터에서만 고릅니다.' })
   }
@@ -295,6 +298,16 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
     if (!reshaped.ok) return fail(reshaped.problems)
     next = { ...spec, ...reshaped.value }
   }
+  if (options.weapon === 'part' && 'skeleton' in spec && !spec.skeleton.bones.some((bone) => bone.group === 'weapon')) {
+    const attached = attachWeapon(spec.skeleton)
+    if (!attached.ok) {
+      const reason = attached.problems.map(({ message }) => message).join(' ')
+      return fail([{ field: 'weapon', message: `무기 뼈를 붙이지 못했습니다. ${reason}` }])
+    }
+    const reshaped = replaceSkeleton({ ...spec, weapon: 'part' }, attached.value)
+    if (!reshaped.ok) return fail(reshaped.problems)
+    next = { ...spec, ...reshaped.value }
+  }
   if (options.directions === null) {
     const cleared = { ...next }
     if ('skeleton' in cleared) delete cleared.directions
@@ -305,6 +318,7 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
     ...(options.directions ? { directions: options.directions } : {}),
     ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
     ...(options.parts === undefined ? {} : { parts: options.parts }),
+    ...(options.legCount === undefined ? {} : { legCount: options.legCount }),
     ...(options.agyCandidates === undefined ? {} : { agyCandidates: options.agyCandidates }),
     ...(options.view === undefined ? {} : { view: options.view }),
     ...(options.styleRef === undefined ? {} : { styleRef: options.styleRef })

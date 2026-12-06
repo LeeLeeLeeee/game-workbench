@@ -348,6 +348,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   return {
     name: character,
     displayName: info.displayName,
+    role: info.role,
     kind,
     ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) ||
       (existsSync(join(gamePath, 'art/make', character, 'registered.json')) &&
@@ -434,6 +435,21 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
 }
 
+export function registeredHandoffAssets(gamePath: string) {
+  const { characterDir } = readSettings(gamePath)
+  if (characterDir === null) return []
+  const root = resolve(gamePath, characterDir)
+  return characterNames(gamePath, root).map(name => {
+    const dir = join(root, name)
+    const info = readAssetInfo(dir)
+    const kind = info.kind ?? assetKind(gamePath, name)
+    const pictures = kind === 'character' ? pngNames(root, name) : []
+    const motions = pictures.filter(picture => !REFERENCE_MOTIONS.includes(picture) &&
+      !picture.startsWith('기준그림-') && !isCompanion(picture, pictures, '_n') && !isCompanion(picture, pictures, '_albedo'))
+    return { name, dir, kind, info, motions }
+  })
+}
+
 /** Count instances from the rooms installed in the game, including v1 rooms. */
 export function registeredPropRooms(gamePath: string, prop: string): NonNullable<MakerView['propRooms']> {
   const { characterDir } = readSettings(gamePath)
@@ -479,6 +495,25 @@ export function registeredBasePicture(gamePath: string, name: string): string | 
   }
 }
 
+export function cropCharacterFrame(source: PNG, frameWidth = source.width, frameHeight = source.height) {
+  let left = frameWidth, right = -1, top = frameHeight, bottom = -1
+  for (let y = 0; y < frameHeight; y++) {
+    for (let x = 0; x < frameWidth; x++) {
+      if (source.data[(y * source.width + x) * 4 + 3] === 0) continue
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = y
+    }
+  }
+  if (right < left) return null
+  const width = right - left + 1
+  const height = bottom - top + 1
+  const crop = new PNG({ width, height })
+  PNG.bitblt(source, crop, left, top, width, height, 0, 0)
+  return { width, height, image: `data:image/png;base64,${PNG.sync.write(crop).toString('base64')}` }
+}
+
 /** Usable registered characters, cropped to its visible pixels at the original scale. */
 export function registeredCharacterScales(gamePath: string): CharacterSizeReference[] {
   const sizes: CharacterSizeReference[] = []
@@ -491,22 +526,8 @@ export function registeredCharacterScales(gamePath: string): CharacterSizeRefere
       const layout = readAssetLayout(dirname(file)).motions[basename(file, '.png')]
       const frameWidth = Math.min(layout?.frameWidth ?? source.width, source.width)
       const frameHeight = Math.min(layout?.frameHeight ?? source.height, source.height)
-      let left = frameWidth, right = -1, top = frameHeight, bottom = -1
-      for (let y = 0; y < frameHeight; y++) {
-        for (let x = 0; x < frameWidth; x++) {
-          if (source.data[(y * source.width + x) * 4 + 3] === 0) continue
-          left = Math.min(left, x)
-          right = Math.max(right, x)
-          top = Math.min(top, y)
-          bottom = y
-        }
-      }
-      if (right < left) continue
-      const width = right - left + 1
-      const height = bottom - top + 1
-      const crop = new PNG({ width, height })
-      PNG.bitblt(source, crop, left, top, width, height, 0, 0)
-      sizes.push({ name, title, width, height, image: `data:image/png;base64,${PNG.sync.write(crop).toString('base64')}` })
+      const cropped = cropCharacterFrame(source, frameWidth, frameHeight)
+      if (cropped) sizes.push({ name, title, ...cropped })
     } catch {
       continue
     }

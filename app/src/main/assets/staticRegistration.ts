@@ -251,10 +251,10 @@ function validAseprite(bytes: Buffer) {
 }
 
 export function planStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string,
-  statusHash?: string, approval?: string): PlannedRegistration {
-  const plan = buildStaticRegistration(game, view, dir, statusHash, 'replace', approval)
+  statusHash?: string, approval?: string, metadata?: Pick<AssetManifest, 'role' | 'gameScale'>): PlannedRegistration {
+  const plan = buildStaticRegistration(game, view, dir, statusHash, 'replace', approval, metadata)
   if (!plan.preview.choicePaths?.length) return plan
-  const kept = buildStaticRegistration(game, view, dir, statusHash, 'keep')
+  const kept = buildStaticRegistration(game, view, dir, statusHash, 'keep', undefined, metadata)
   if (kept.transaction && kept.preview.approval) {
     if (kept.preview.approval === approval) return kept
     if (plan.preview.state === 'blocked') return { preview: { ...kept.preview, approval: undefined,
@@ -335,7 +335,7 @@ function applyFileChoices(files: FileComparison[], decisions: Record<string, Fil
 }
 
 function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommands'>, dir: string,
-  readStatusHash: string | undefined, choice: 'keep' | 'replace', approval?: string): PlannedRegistration {
+  readStatusHash: string | undefined, choice: 'keep' | 'replace', approval?: string, metadata?: Pick<AssetManifest, 'role' | 'gameScale'>): PlannedRegistration {
   const { char, dir: maker, spec, job } = view
   const preview: MaterialRegistrationPreview = { state: 'blocked', dir, files: [] }
   try {
@@ -793,7 +793,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
             : configured ?? values
       }
       const manifest = { version: 1, kind, displayName: makeDisplayName(game, char), palette: spec.criteria.palette,
-        ...(swapWeapon ? { swapWeapon: true } : {}), ...(directions ? { directions: directions.layout } : {}),
+        ...metadata, ...(swapWeapon ? { swapWeapon: true } : {}), ...(directions ? { directions: directions.layout } : {}),
         motions } satisfies Omit<AssetManifest, 'motions'> & { motions: Record<string, unknown> }
       for (const path of posePaths(manifest)) {
         if (!sources.has(path)) throw new Error(`선택 자세의 원본이 없습니다: ${path}`)

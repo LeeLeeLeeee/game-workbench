@@ -25,6 +25,19 @@ static func skill_path(name: String) -> String:
 	var stored_path: Variant = entry.get("path")
 	return path if stored_path is String and stored_path == path and FileAccess.file_exists(path) else ""
 
+static func projectile_effect(path: String, skill: Variant) -> String:
+	if not skill is String or RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}$").search(skill) == null: return ""
+	if path.trim_prefix("res://") != "assets/skills/%s/skill.json" % skill: return ""
+	var table_path := "res://workbench-skills.json"
+	if not FileAccess.file_exists(table_path): return ""
+	var table := read(table_path)
+	var version: Variant = table.get("version")
+	if not (version is int or version is float) or version != 1: return ""
+	var effects: Variant = table.get("projectileEffects")
+	if not effects is Dictionary: return ""
+	var effect: Variant = effects.get(skill)
+	return effect if effect is String and RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}$").search(effect) != null else ""
+
 static func motion(asset: Dictionary, name: String, fps: float) -> Dictionary:
 	var entry: Dictionary = asset.get("motions", {}).get(name, {})
 	var frames := int(entry.get("frameCount", 0))

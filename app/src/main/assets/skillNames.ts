@@ -25,7 +25,7 @@ function skillExists(game: string, id: string): boolean {
   } catch { return false }
 }
 
-function readTable(game: string): SkillNamesRead & { raw: Record<string, unknown> | null } {
+function readTable(game: string): SkillNamesRead & { raw: Record<string, unknown> | null; document?: Record<string, unknown> } {
   const result: SkillNamesRead = { table: { version: 1, skills: {} }, sha256: null, problems: [] }
   try {
     const file = resolveInside(game, TABLE, { label: '스킬 대응표' })
@@ -45,7 +45,12 @@ function readTable(game: string): SkillNamesRead & { raw: Record<string, unknown
       } else if (!skillExists(game, entry.skill)) result.problems.push(`${name}이 가리키는 스킬 ${entry.skill}이 없습니다.`)
       else skills.push([name, { skill: entry.skill, path: entry.path }])
     }
-    return { ...result, table: { version: 1, skills: Object.fromEntries(skills) }, raw: data.skills }
+    const projectileEffects = isRecord(data.projectileEffects)
+      ? Object.fromEntries(Object.entries(data.projectileEffects).flatMap(([id, value]) =>
+        PLAY_ID.test(id) && typeof value === 'string' && PLAY_ID.test(value) ? [[id, value] as const] : []))
+      : undefined
+    return { ...result, table: { version: 1, skills: Object.fromEntries(skills), ...(projectileEffects && { projectileEffects }) },
+      raw: data.skills, document: data }
   } catch (error) {
     return { ...result, raw: null, problems: [messageFor(error)] }
   }
@@ -77,7 +82,20 @@ function writeTable(game: string, expected: string | null, update: (skills: Map<
   if (!current.raw) throw new Error(`스킬 대응표를 쓸 수 없습니다. ${current.problems[0]}`)
   const skills = new Map(Object.entries(current.raw))
   update(skills, current.table.skills)
-  writeJsonAtomic(resolveInside(game, TABLE, { label: '스킬 대응표' }), { version: 1, skills: Object.fromEntries(skills) }, false)
+  writeJsonAtomic(resolveInside(game, TABLE, { label: '스킬 대응표' }), { ...current.document, version: 1, skills: Object.fromEntries(skills) }, false)
+}
+
+export function setSkillProjectileEffect(game: string, skill: string, effect: string | undefined): void {
+  const current = readTable(game)
+  if (!current.raw) throw new Error(`스킬 대응표를 쓸 수 없습니다. ${current.problems[0]}`)
+  const raw = current.document?.projectileEffects
+  if (raw !== undefined && !isRecord(raw)) throw new Error('스킬 대응표의 projectileEffects 형식을 확인하세요.')
+  const projectileEffects = new Map(Object.entries(raw ?? {}))
+  if (effect) projectileEffects.set(skill, effect)
+  else if (!projectileEffects.delete(skill)) return
+  writeJsonAtomic(resolveInside(game, TABLE, { label: '스킬 대응표' }), {
+    ...current.document, version: 1, skills: current.raw, projectileEffects: Object.fromEntries(projectileEffects)
+  }, false)
 }
 
 export function setSkillNames(game: string, skill: string, names: string[], expected: string | null): ActionResult {

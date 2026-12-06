@@ -6,12 +6,12 @@ import { isRecord } from '../workbench'
 import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
-import type { CharacterDirections, CharacterReactions, DirectionId } from '../../shared/contracts/assets'
+import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
 
-export function readAssetInfo(dir: string): { displayName?: string; kind?: ReadyAssetKind; palette?: AssetManifest['palette'] } {
+export function readAssetInfo(dir: string): { displayName?: string; kind?: ReadyAssetKind; palette?: AssetManifest['palette']; role?: AssetRole; gameScale?: number } {
   try {
     const raw: unknown = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
     if (!isRecord(raw) || raw.version !== 1) return {}
@@ -20,7 +20,7 @@ export function readAssetInfo(dir: string): { displayName?: string; kind?: Ready
     const validPalette = isRecord(palette) && (palette.file === null || typeof palette.file === 'string') &&
       Array.isArray(palette.colors) && palette.colors.length >= 2 && palette.colors.length <= 256 &&
       palette.colors.every((color: unknown) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
-    return { kind, displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : undefined,
+    return { kind, gameScale: isGameScale(raw.gameScale) ? raw.gameScale : undefined, role: isAssetRole(raw.role) ? raw.role : undefined, displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : undefined,
       ...(validPalette ? { palette: { file: palette.file as string | null, colors: (palette.colors as string[]).map((color) => color.toLowerCase()) } } : {}) }
   } catch {
     return {}

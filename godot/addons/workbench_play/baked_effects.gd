@@ -94,13 +94,13 @@ func _smooth_frames(textures: Array[Texture2D]) -> Array[Texture2D]:
 		frames.append(display_texture(ImageTexture.create_from_image(atlases[atlas.atlas].get_region(Rect2i(atlas.region))), true))
 	return frames
 
-func request(id: String, attach: String, offset: Vector2, event: Dictionary, cast: Dictionary, scale: float, flip: bool) -> bool:
+func request(id: String, attach: String, offset: Vector2, event: Dictionary, cast: Dictionary, scale: float, flip: bool, projectile_picture := false) -> bool:
 	var baked := _read_bake(id)
 	for data in baked.values():
-		var invocation := {"id":id,"data":data,"attach":data.layer.get("attach", attach),"offset":offset,
-			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile"}
+		var invocation := {"id":id,"data":data,"attach":attach if projectile_picture else data.layer.get("attach", attach),"offset":offset,
+			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile","projectile_picture":projectile_picture}
 		var trigger = data.layer.get("trigger")
-		if trigger is Dictionary:
+		if not projectile_picture and trigger is Dictionary:
 			_waiting.append(invocation)
 			if event.get("kind") == "feedback" and trigger == event.feedback.trigger: _schedule(invocation, event)
 		else: _schedule(invocation, event)
@@ -113,7 +113,7 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 	seen[key] = true
 	var entry := invocation.duplicate()
 	entry.event = event
-	entry.start = int(event.time) + int(entry.data.layer.get("delayMs", 0))
+	entry.start = int(event.time) + (0 if entry.projectile_picture else int(entry.data.layer.get("delayMs", 0)))
 	entry.frame = 0
 	entry.edge = entry.start + int(entry.data.cells.durations[0])
 	_layers.append(entry)
@@ -138,14 +138,14 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 		while now >= entry.edge:
 			entry.frame += 1
 			if entry.frame == cells.frameCount:
-				if not cells.loop or ended: break
+				if ended or not (cells.loop or entry.projectile_picture): break
 				entry.frame = 0
 			entry.edge += int(cells.durations[entry.frame])
 		if entry.frame == cells.frameCount or (entry.body and ended):
 			if entry.has("sprite"): entry.sprite.queue_free()
 			continue
 		var layer: Dictionary = entry.data.layer
-		if not entry.has("sprite") or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
+		if not entry.has("sprite") or entry.projectile_picture or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
 			var anchor = owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
 			if anchor == null:
 				if not entry.has("sprite"): continue

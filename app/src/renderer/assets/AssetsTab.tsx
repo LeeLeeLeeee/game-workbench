@@ -1,3 +1,4 @@
+import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AgentTarget, AutoRun } from '../../shared/agents'
@@ -411,6 +412,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const moreTrigger = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
   const [created, setCreated] = useState<{ id: string; autoRun?: AutoRun }>()
+  const [directionMessage, setDirectionMessage] = useState<{ motion: string; text: string }>()
   const [compare, setCompare] = useState<Compare>('poses')
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
@@ -752,7 +754,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
         decision={{ title: `${title} · ${animationMotionTitle(job.spec.motion, job.spec.of)}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
-        onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined); onReload() }}
+        onPublished={(name, message) => {
+          setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined)
+          setDirectionMessage(message ? { motion: name, text: message } : undefined)
+          onReload(); void animations.reload()
+        }}
         // The new request opens once the list has it, with the retry's 자동 실행 notice as creating gives it (:545).
         onRetried={(id, autoRun) => void animations.reload().finally(() => { setJobId(id); setCreated({ id, autoRun }) })}
         onDeleted={() => { setJobId(null); setCreated(undefined); void animations.reload() }} />
@@ -767,12 +773,19 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
     : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
+  const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy')
+    ? (['idle', 'walk', 'attack'] as const).map((name, index) =>
+      `${['대기', '걷기', '공격'][index]} ${motions.some(motion => motion.name === name || motion.of === name) ? '있음' : '없음'}`)
+    : []
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
       {remakeButton}
       {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}
+      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={character.name} gameId={gameId} name={character.name} role={character.role}
+        onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
+      {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
@@ -886,7 +899,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     {normalMaps && <button type="button" className="view-tab" aria-pressed={activeSide === 'light'} onClick={() => setSideTab('light')}>빛</button>}
     {hasEquipment && <button type="button" className="view-tab" aria-pressed={activeSide === 'equipment'} onClick={() => setSideTab('equipment')}>장비</button>}
   </> : undefined
-  const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
+  const notice = animations.error ? <p className="animation-error">{animations.error}</p>
+    : directionMessage && directionMessage.motion === motion?.name ? <p className="caption" role="status">{directionMessage.text}</p> : undefined
 
   if (requesting) {
     const sourceName = form.request.sourceMotion
@@ -897,7 +911,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
         head={head({
-          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · ${basis}` },
+          status: { word: '새 동작 요청', rest: <><span aria-live="polite">{form.next ?? '제작 요청 만들기'}</span> · {basis}</> },
           primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
         })}
         notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}

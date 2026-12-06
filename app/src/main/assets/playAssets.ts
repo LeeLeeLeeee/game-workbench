@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
@@ -10,8 +10,10 @@ import { getCharacter, readPalette } from './scan'
 import { skillSoundIds } from '../../shared/skillFeedback'
 import { within } from '../infra/pathGuard'
 import { DISPLAY_EDGE } from '../../shared/display'
+import { isRecord } from '../../shared/validators'
+import { deliveryOf } from '../../shared/play/combatPrimitives'
 import { deleteSkillPathLink } from './pathStore'
-import { readSkillNames, skillNamesForDeletion } from './skillNames'
+import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from './skillNames'
 
 // <game>/assets/effects/<id>/effect.json (+ sheet.png) and <game>/assets/skills/<id>/skill.json.
 // Every path is checked to stay a real folder inside the game (no symlink escapes); writes are atomic.
@@ -118,13 +120,37 @@ export function readSkill(game: string, id: string): SkillEntry {
   return { ...base, skill: parsed.value, problem: null }
 }
 
+function hasCurrentEffectBake(game: string, entry: EffectEntry): boolean {
+  if (!entry.effect || entry.problem) return false
+  const dir = join(game, entry.dir)
+  try {
+    const pointer = readJson(join(dir, 'baked', 'latest.json'))
+    if ('problem' in pointer || !isRecord(pointer.value)) return false
+    const { sourceHash, effectFileHash, sheetFileHash, visible } = pointer.value
+    if (typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/.test(sourceHash) || visible === false) return false
+    const hash = (name: string) => createHash('sha256').update(readFileSync(join(dir, name))).digest('hex')
+    if (hash(FILE.effects) !== effectFileHash || (sheetFileHash != null && hash('sheet.png') !== sheetFileHash)) return false
+    const baked = join(dir, 'baked', sourceHash)
+    const manifest = readJson(join(baked, 'manifest.json'))
+    return 'value' in manifest && isRecord(manifest.value) && manifest.value.effectId === entry.id &&
+      manifest.value.sourceHash === sourceHash && Array.isArray(manifest.value.layers) && manifest.value.layers.some(layer =>
+        isRecord(layer) && typeof layer.id === 'string' && PLAY_ID.test(layer.id) &&
+        plainFile(join(baked, `${layer.id}.png`)) && plainFile(join(baked, `${layer.id}.tres`)))
+  } catch {
+    return false
+  }
+}
+
 export function hasSavedSkill(game: string): boolean {
   return ids(game, 'skills').some((id) => readSkill(game, id).skill !== null)
 }
 
 /** One broken file is listed with its problem; it never empties the list or gets rewritten. */
 export function listPlayAssets(game: string): PlayAssetList {
-  const effects = ids(game, 'effects').map((id) => readEffect(game, id))
+  const effects = ids(game, 'effects').map((id) => {
+    const entry = readEffect(game, id)
+    return { ...entry, baked: hasCurrentEffectBake(game, entry) }
+  })
   const names = new Map<string, string[]>()
   for (const [name, entry] of Object.entries(readSkillNames(game).table.skills)) {
     const list = names.get(entry.skill)
@@ -329,12 +355,31 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
     if (skill.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
     const dir = entryDir(game, 'skills', skill.id)
     if (!plainFile(join(dir, FILE.skills))) return { ok: false, message: `${skill.id} 스킬 파일이 없습니다. 목록을 새로 고치세요.` }
+    const file = join(dir, FILE.skills)
     const previous = readSkill(game, skill.id).skill
     const parsed = parseSkill(previous ? preserveSkillSounds(skill, previous) : skill)
     if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
     const problems = validateSkillReferences(game, parsed.value)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
-    writeJsonAtomic(join(dir, FILE.skills), skillDefinition(parsed.value))
+    const mappedBody = readSkillNames(game).table.projectileEffects?.[skill.id]
+    const previousBody = previous ? deliveryOf(previous)?.bodyEffect : undefined
+    const body = deliveryOf(parsed.value)?.bodyEffect
+    const baked = body && body !== mappedBody && hasCurrentEffectBake(game, readEffect(game, body))
+    if (body && body !== previousBody && body !== mappedBody && !baked) {
+      return { ok: false, message: '날아가는 그림으로 쓸 이펙트를 먼저 구우세요.' }
+    }
+    const nextBody = baked || body === mappedBody ? body : undefined
+    const before = nextBody !== mappedBody ? readJson(file) : null
+    if (before && 'problem' in before) return { ok: false, message: before.problem }
+    writeJsonAtomic(file, skillDefinition(parsed.value))
+    if (before) {
+      try {
+        setSkillProjectileEffect(game, skill.id, nextBody)
+      } catch (error) {
+        writeJsonAtomic(file, before.value)
+        throw error
+      }
+    }
     return { ok: true, id: skill.id }
   } catch (error) { return fail(error) }
 }
@@ -359,6 +404,7 @@ export function deleteSkill(game: string, id: string, checkOnly = false): PlaySa
     if (names.length) throw new Error(`게임에서 ${names.join(', ')}로 부르는 스킬입니다. 이름을 먼저 빼세요.`)
     if (checkOnly) return { ok: true, id }
     deleteSkillPathLink(game, id)
+    if (readSkillNames(game).table.projectileEffects?.[id]) setSkillProjectileEffect(game, id, undefined)
     rmSync(dir, { recursive: true })
     return { ok: true, id }
   } catch (error) { return fail(error) }

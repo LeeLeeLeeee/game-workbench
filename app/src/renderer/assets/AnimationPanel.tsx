@@ -75,6 +75,7 @@ export interface AnimationRequestState {
   /** The request as it will be sent: the 기준 is the draft picked in the form, or else the stage's motion and frame. */
   request: AnimationRequest
   directions?: DirectionId[]
+  canRequestOtherDirections: boolean
   directionNote: string
   directionTiming?: number[]
   fixedReference: boolean
@@ -157,13 +158,16 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const direction = directions?.find(dir => dir === fields.direction) ?? directions?.[0]
   const remainingDirections = layout?.drawn.filter(dir => dir !== direction && !(base && dir === layout.base) &&
     !character.motions.some(m => m.of === name && m.dir === dir)) ?? []
-  const directionNote = direction ? `이 요청은 ${DIRECTION_LABELS[direction]} 방향만 만듭니다.` +
+  const canRequestOtherDirections = !!layout && direction === layout.base && remainingDirections.length > 0
+  const otherDirections = canRequestOtherDirections ? fields.otherDirections ?? true : undefined
+  const directionNote = otherDirections ? '기준 방향을 게임에 넣으면 나머지 방향의 제작 요청을 저장합니다.' :
+    direction ? `이 요청은 ${DIRECTION_LABELS[direction]} 방향만 만듭니다.` +
     (remainingDirections.length ? ` 게임에 넣은 뒤 목록에서 ${remainingDirections.map(dir => DIRECTION_LABELS[dir]).join(', ')} 방향을 요청하세요.` : '') : ''
   const reference = direction && layout ? fixedDirectionReference(character.motions, layout, direction) : undefined
   const directionTiming = base && direction ? motionDurations(base) : undefined
   const drafts = reference ? [] : jobs.filter((j) => j.sheet !== null && j.state === 'review' && !j.stale)
   const draftSource = draft ? drafts.find((j) => j.spec.id === draft.job) ?? null : null
-  const requestFields = { ...fields, motion: layout ? name : fields.motion, direction: direction ?? fields.direction }
+  const requestFields = { ...fields, otherDirections, motion: name, direction: direction ?? fields.direction }
   const request: AnimationRequest = reference
     ? { ...requestFields, sourceMotion: reference.name, sourceFrame: 0,
       ...(directionTiming && base ? { frameCount: directionTiming.length, durationMs: directionTiming[0], loop: base.loop ?? fields.loop } : {}) }
@@ -189,7 +193,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
   const targetName = directionTiming ? `${name}-${direction}` : name
   const taken = character.motions.some(m => m.name.toLowerCase() === targetName.toLowerCase())
   const missingDirection = !!layout && !direction
-  const nameTooLong = targetName.length > 48
+  const nameTooLong = targetName.length > 48 || (!!otherDirections && remainingDirections.some(dir => `${name}-${dir}`.length > 48))
   const needsPurpose = !fields.purpose?.trim() && (custom || !fields.brief.trim())
   const poseSource = JSON.stringify([request.sourceJob, request.sourceMotion, request.sourceFrame])
   const setPoseDraft = (draft: PoseEditorDraft | null) => setSavedPose(draft ? { draft, source: poseSource } : null)
@@ -199,7 +203,15 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     : outOfRange.length ? '프레임 범위 밖 고정 컷 · ' + outOfRange.join(', ') + '번. 컷 수를 다시 늘리거나 고정을 풀어 주세요.' : null
   const pathTimes = directionTiming ?? Array.from({ length: Math.min(16, Math.max(0, request.frameCount)) }, () => request.durationMs)
   const pathProblem = !!path && !pathFits(path, pathTimes)
-  const canCreate = !busy && inRange && styleId !== null && !!name && !taken && !missingDirection && !nameTooLong && !needsPurpose && !poseProblem && !pathProblem
+  const next = busy ? '제작 요청을 저장하는 중' : poseProblem ? '고정 컷 확인하기' : pathProblem ? '경로와 컷 시간 다시 맞추기'
+    : styleId === null ? (!custom && preset.id === 'attack' ? '공격 방식 고르기' : '동작 방식 고르기')
+    : !inRange ? '기준 프레임 고르기' : !name ? '동작 이름 쓰기' : missingDirection ? '요청할 방향의 기준 그림과 등록 동작 확인하기'
+    : nameTooLong ? '방향을 붙인 동작 이름을 48자 이내로 쓰기' : !/^[a-z][a-z0-9_-]*$/.test(name) ? '동작 이름을 영어 소문자로 시작하고 소문자·숫자·밑줄·하이픈으로 쓰기'
+    : taken ? `다른 동작 이름 쓰기 (${targetName}는 이미 있음)` : needsPurpose ? '동작 목적 쓰기'
+    : !Number.isInteger(request.frameCount) || request.frameCount < 2 || request.frameCount > 16 ? '프레임 수를 2–16 사이의 정수로 쓰기'
+    : !Number.isInteger(request.durationMs) || request.durationMs < 20 || request.durationMs > 60000 ? '한 프레임 시간을 20–60000ms 사이의 정수로 쓰기'
+    : null
+  const canCreate = next === null
   const create = (): void => {
     if (!canCreate) return
     setBusy(true); setError('')
@@ -215,7 +227,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
     })()
   }
   return { gameId, asset: character.name, weaponPart: character.weaponPart, swapWeapon: character.swapWeapon, poseDraft, setPoseDraft, poseProblem, path, setPath, pathTimes, pathProblem, request, patch, preset, custom, styleId, setStyleId, picked, movement, drafts, draftSource, source, sourceName, busy, error, canCreate, create,
-    directions, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
+    directions, canRequestOtherDirections, directionNote, directionTiming, fixedReference: !!reference, hasPartRig: !!character.hasPartRig, canUseRig: !!character.hasPartRig && !reference,
     openDirection: (motion, direction) => {
       const { form } = directionRequest(character, jobs, motion, direction)
       setFields({ ...blank(), motion, direction, purpose: form.purpose, styleHint: form.styleHint, hand: form.hand })
@@ -228,9 +240,7 @@ export function useAnimationRequest({ gameId, character, initialRequestMotion, s
       setDraft(null)
       setError('')
     },
-    next: poseProblem ? '고정 컷 확인하기' : pathProblem ? '경로와 컷 시간 다시 맞추기' : styleId === null ? '동작 방식 고르기' : !inRange ? '기준 프레임 고르기'
-      : !name ? '동작 이름 쓰기' : missingDirection ? '요청할 방향의 기준 그림과 등록 동작 확인하기'
-        : nameTooLong ? '방향을 붙인 동작 이름을 48자 이내로 쓰기' : taken ? `다른 동작 이름 쓰기 (${targetName}는 이미 있음)` : needsPurpose ? '동작 목적 쓰기' : null,
+    next,
     setName: (name) => { setNamed(true); patch({ motion: name }) },
     refreshName: () => { if (!named && !custom) patch({ motion: freeName(character, preset.id) }) },
     chooseDraft: (id) => setDraft(id ? { job: id, frame: 0 } : null),
@@ -313,7 +323,7 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
       </div>
     </div>
     <div className="as-field">
-      <div className="as-field-head"><span>동작 방식</span><span className="caption">{canChooseStyle && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
+      <div className="as-field-head"><span>{!custom && preset.id === 'attack' ? '공격 방식' : '동작 방식'}</span><span className="caption">{canChooseStyle && (picked ? picked.title : styleId === 'agent' ? '에이전트에게 맡김' : '고르지 않음')}</span></div>
       <div className="as-style-detail">
         {picked ? <p className="caption">{MOVEMENT_LABELS[picked.movement]}{picked.movement === movement ? ' · 이 캐릭터에 맞음' : ''} · {picked.flow.join(' → ')}</p>
           : styleId === 'agent' ? <textarea className="input" aria-label="에이전트에게 줄 설명 (선택)" rows={2} maxLength={300} value={request.styleHint ?? ''}
@@ -373,6 +383,8 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
         {form.directions.map(direction => <option key={direction} value={direction}>{DIRECTION_LABELS[direction]}</option>)}
       </select>
       : <input className="input" value={request.direction} onChange={(e) => patch({ direction: e.target.value })} />}</label>
+      {form.canRequestOtherDirections && <label><input type="checkbox" checked={request.otherDirections === true}
+        onChange={(e) => patch({ otherDirections: e.target.checked })} /> 그려 둔 방향마다 동작 만들기</label>}
       {form.directions && <p className="caption as-direction-note">{form.directionNote}</p>}
     </div>
     <label className="as-field">추가로 바라는 점 (선택)<textarea className="input" rows={2} value={request.brief} placeholder="예: 공격 끝에 숨을 고르듯 어깨가 들썩이게" onChange={(e) => patch({ brief: e.target.value })} /></label>
@@ -433,7 +445,7 @@ const RECHECK_MS = 5_000
  */
 export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, onRetried, onRetryStarted, onDeleted, decision }: {
   gameId: string; asset: string; job: AnimationView; onChanged: () => void
-  onPublished: (motion: string) => void; onRetried?: (id: string, autoRun: AutoRun | undefined) => void
+  onPublished: (motion: string, directionMessage?: string) => void; onRetried?: (id: string, autoRun: AutoRun | undefined) => void
   onRetryStarted?: () => (id: string | null, frames?: number[]) => void
   /** 요청 삭제 after moving to the archive or opening the asset’s 새 동작 확인. */
   onDeleted?: () => void
@@ -602,7 +614,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     const r = await window.wb.animationPublish(gameId, asset, job.spec.id)
     if (!r.ok) throw new Error(r.message)
     if (r.trashed) setNotice(`같은 동작(${job.spec.motion})의 다른 요청 ${r.trashed}개를 휴지통으로 옮겼습니다.`)
-    onPublished(job.spec.motion)
+    onPublished(job.spec.motion, r.directionMessage)
   })
   const retry = (correction = reason, scope = targetFrames, marks?: AnimationMarkupRef[]): void => void perform(async () => {
     const finish = onRetryStarted?.()
