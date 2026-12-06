@@ -126,6 +126,11 @@ function characterNames(gamePath: string, charRoot: string | null): string[] {
     .sort((a, b) => a.localeCompare(b))
 }
 
+export function registeredAssetIds(gamePath: string): string[] {
+  const { characterDir } = readSettings(gamePath)
+  return characterNames(gamePath, characterDir === null ? null : resolve(gamePath, characterDir))
+}
+
 /** File names without `.png` of the PNGs in a character folder. */
 function pngNames(charRoot: string | null, character: string): string[] {
   if (charRoot === null) return []

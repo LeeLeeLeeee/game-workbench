@@ -39,7 +39,7 @@ import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
@@ -78,6 +78,10 @@ const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 �
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
+}
+
+function usedAssetIds(path: string, drafts: string[]): string[] {
+  return [...drafts, ...registeredAssetIds(path)].map((id) => id.toLowerCase())
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
@@ -125,8 +129,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
   handle('makerCreate', (gameId, char, start, options) => {
+    const game = getGame(gameId)
     const make = store(gameId)
-    const front = getGame(gameId).genre === 'top-shooter' && getGameMake(make).view === 'top-down'
+    if (usedAssetIds(game.path, make.listChars()).includes(char.toLowerCase())) {
+      return { ok: false, problems: [{ field: 'char', message: '이미 쓰는 파일 ID입니다. 다른 ID를 입력하세요.' }] }
+    }
+    const front = game.genre === 'top-shooter' && getGameMake(make).view === 'top-down'
       && (start.kind === undefined || start.kind === 'character') && options?.parts !== true && options?.view === undefined
     return createAsset(make, char, start, now(), front ? { ...options, parts: false, view: 'front' } : options)
   })
@@ -560,9 +568,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
     const { path, genre } = getGame(gameId)
-    const defaults = newAssetDefaults(store(gameId), readSettings(path).palette, (char) => readMakeDisplayName(path, char))
+    const make = store(gameId)
+    const defaults = newAssetDefaults(make, readSettings(path).palette, (char) => readMakeDisplayName(path, char))
     return {
       ...defaults,
+      usedIds: usedAssetIds(path, make.listChars()),
       characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
       registeredCharacters: registeredCharacterScales(path)
     }

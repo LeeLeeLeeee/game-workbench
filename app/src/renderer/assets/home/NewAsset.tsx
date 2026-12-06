@@ -70,7 +70,7 @@ const LAST_LINE = '확정하면 게임에 들어갑니다.'
 /** 새 에셋's sentences, moved into "?" (Asset-New.dc.html keeps names, values and state on screen). */
 function newAssetHelp(kind: ReadyAssetKind, parts: boolean, batch: boolean, autoContinue: boolean): string[] {
   return [
-    '이름은 파일 이름입니다. 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다.',
+    '보이는 이름을 적으면 파일 ID가 채워집니다. 파일 ID는 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다.',
     '설명에 적은 글이 그림 AI에게 그대로 갑니다. 영어로 적으면 그림이 더 잘 맞습니다.',
     ...(kind === 'character' ? ['팔다리를 따로 움직일 캐릭터: 켜면 그림을 머리·몸통·팔·다리 같은 부위로 잘라 둡니다. 나중에 부위를 돌려 걷기·공격 동작을 만듭니다. 내가 확정할 단계가 둘(관절, 부위) 늘어납니다.',
       ...(parts ? ['부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.'] : [])] : []),
@@ -124,14 +124,46 @@ function setupOf(kind: ReadyAssetKind, s: Settings, description: string): AssetS
   return start.kind === 'character' || start.kind === 'template' || start.kind === 'preset' ? null : start
 }
 
-/** `goblin_archer (고블린 궁수): 활을 든 초록 고블린` → one entry; a problem in Korean otherwise. */
+const normalizeId = (value: string): string => value.trim().replaceAll('-', '_')
+const ID_FORMAT = '파일 ID는 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다.'
+const INITIALS = 'g kk n d tt r m b pp s ss _ j jj ch k t p h'.split(' ')
+const VOWELS = 'a ae ya yae eo e yeo ye o wa wae oe yo u wo we wi yu eu ui i'.split(' ')
+const FINALS = '_ k k k n n n t l k m l l l p l m p p t t ng t t k t p t'.split(' ')
+
+function assetId(title: string): string {
+  if (!title.trim()) return ''
+  const romanized = title.normalize('NFKC').toLowerCase().replace(/[가-힣]/g, (char) => {
+    const offset = char.charCodeAt(0) - 0xac00
+    const initial = INITIALS[Math.floor(offset / 588)]
+    const vowel = VOWELS[Math.floor(offset / 28) % 21]
+    const final = FINALS[offset % 28]
+    return initial.replace('_', '') + vowel + final.replace('_', '')
+  })
+  const slug = romanized.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  if (!slug) return 'asset'
+  return (/^[a-z]/.test(slug) && slug.length > 1 ? slug : `asset_${slug}`).slice(0, 32)
+}
+
+function suggestId(char: string, used: ReadonlySet<string>): string {
+  for (let number = 2; ; number++) {
+    const suffix = `_${number}`
+    const suggestion = char.slice(0, 32 - suffix.length) + suffix
+    if (!used.has(suggestion)) return suggestion
+  }
+}
+
+/** Accept a display name or an explicit file ID with an optional display name. */
 export function parseLine(line: string): Entry | { problem: string } {
-  const match = /^\s*([^\s(:：]+)\s*(?:\(([^)]*)\))?\s*[:：]\s*(.*)$/.exec(line)
+  const match = /^\s*([^:：]+)[:：]\s*(.*)$/.exec(line)
   if (!match) return { problem: '‘이름: 설명’ 꼴로 적습니다.' }
-  const [, char, title = '', description] = match
-  if (!ASSET_NAME.test(char)) return { problem: '이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다.' }
+  const [, name, description] = match
+  const explicit = /^([^\s()]+)\s*\(([^()]*)\)$/.exec(name.trim())
+  const plain = normalizeId(name)
+  const char = explicit ? normalizeId(explicit[1]) : ASSET_NAME.test(plain) ? plain : assetId(name)
+  const title = explicit?.[2].trim() ?? (char === plain ? '' : name.trim())
+  if (!ASSET_NAME.test(char)) return { problem: ID_FORMAT }
   if (description.trim() === '') return { problem: '설명을 적습니다.' }
-  return { char, title: title.trim(), description: description.trim() }
+  return { char, title, description: description.trim() }
 }
 
 const notice = (auto: AutoRun | undefined): string => {
@@ -190,8 +222,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [made, setMade] = useState<MakerView | null>(null)
   const [kind, setKind] = useState<ReadyAssetKind>(alternative?.kind ?? seed?.kind ?? initialKind)
   const [batch, setBatch] = useState(false)
-  const [char, setChar] = useState(seed && ASSET_NAME.test(seed.name) ? seed.name : '')
   const [title, setTitle] = useState(seed?.title ?? '')
+  const [typedId, setChar] = useState<string | null>(seed && ASSET_NAME.test(seed.name) ? seed.name : null)
+  const char = typedId ?? assetId(title)
   const [description, setDescription] = useState(doorFrame ? '닫힌 나무 문틀' : '')
   const [lines, setLines] = useState('')
   const [settings, setSettings] = useState<Settings>({
@@ -237,6 +270,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [presets, setPresets] = useState<PresetView[]>([])
   const [assetsLoaded, setAssetsLoaded] = useState(false)
+  const [usedIds, setUsedIds] = useState<ReadonlySet<string> | null>(null)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
   const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'characterFacing' | 'registeredCharacters'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
@@ -303,6 +337,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         setMaterials(finished)
         setMapAssets(assets)
         setAssetsLoaded(true)
+        setUsedIds(new Set(defaults.usedIds))
         const { view, tileSize, characterHeightRatio, characterFacing, registeredCharacters } = defaults
         setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
         if (draft !== null) return
@@ -337,14 +372,15 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   }, [gameId, draft, made, edited, paletteUpdate])
 
   useEffect(() => {
-    if (kind !== 'character') return
     let alive = true
     let latest = 0
     const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId || (event.scope !== 'maker' && event.scope !== 'assets' && event.scope !== 'settings')) return
       const read = ++latest
-      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters }) => {
+      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters, usedIds }) => {
         if (!alive || read !== latest) return
+        setUsedIds(new Set(usedIds))
+        if (kind !== 'character') return
         gameNow.current = { view, tileSize }
         setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
       }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
@@ -431,17 +467,22 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     ? { parts, agyCandidates, view: direction(camera), styleRef, weapon: weaponFor(words),
       directions: makeDirections && camera !== 'side' ? { set: camera } : null }
     : { styleRef: kind === 'wall' ? null : styleRef }
-  /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
-  const entries = useMemo(() => {
+  const singleTaken = usedIds?.has(char) === true && made?.char !== char && !memory.created.has(char)
+  const singleSuggestion = singleTaken && usedIds ? suggestId(char, usedIds) : null
+  const entries = (() => {
+    const parsed = lines.split('\n').flatMap((line, index) => line.trim() ? [{ index, parsed: parseLine(line) }] : [])
+    const reserved = new Set(usedIds)
+    for (const entry of parsed) if ('char' in entry.parsed) reserved.add(entry.parsed.char)
     const seen = new Set<string>()
-    return lines.split('\n').flatMap((line, index) => {
-      if (line.trim() === '') return []
-      const parsed = parseLine(line)
-      const duplicate = 'char' in parsed && seen.has(parsed.char)
-      if ('char' in parsed) seen.add(parsed.char)
-      return [{ index, parsed, duplicate }]
+    return parsed.map((entry) => {
+      const name = 'char' in entry.parsed ? entry.parsed.char : null
+      const taken = name !== null && (seen.has(name) || (usedIds?.has(name) === true && !memory.created.has(name)))
+      const suggestion = taken ? suggestId(name, reserved) : null
+      if (name !== null) seen.add(name)
+      if (suggestion !== null) reserved.add(suggestion)
+      return { ...entry, suggestion }
     })
-  }, [lines])
+  })()
   const runnable = entries.filter((e) => !('problem' in e.parsed))
   const [writes] = useState(() => ({ tail: Promise.resolve(), failed: new Map<SaveField, DraftWrite>() }))
   const [saveErrors, setSaveErrors] = useState<Partial<Record<SaveField, string>>>({})
@@ -776,12 +817,12 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const setupProblem = sizeProblem ?? shapeProblem ?? (quarterCharacter && parts ? QUARTER_PARTS_MESSAGE : requestSetupProblem())
   // A 한 칸 크기 typed out of range in 자세히 정하기 is not saved: a tiled kind would start with the older one.
   const tileProblem = made === null && usesGameTileSize(kind) && !tileValid
-  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed)) : ASSET_NAME.test(char) && description.trim() !== '') && setupProblem === null && !tileProblem
+  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && description.trim() !== '') && (usedIds !== null || made !== null) && setupProblem === null && !tileProblem
   const badName = !batch && char !== '' && !ASSET_NAME.test(char)
   /** A draft needs a usable name (and the game's tile size for the tiled kinds), not a description. */
-  const draftable = !batch && ASSET_NAME.test(char) && sizeProblem === null && shapeProblem === null && !tileProblem
-  const nameReason = char === '' ? '이름을 적으면' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치면' : null
-  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
+  const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && (usedIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
+  const nameReason = char === '' ? '이름을 적으면' : badName ? '파일 ID를 영어 소문자·숫자·밑줄로 고치면' : singleTaken ? '쓰지 않는 파일 ID를 적으면' : null
+  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : usedIds === null && made === null ? '사용 중인 파일 ID를 확인하는 중입니다.' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
   // 뼈대에 고칠 것: what 요청 저장 refuses (characterProblems), said before 만들기 시작 rather than after it.
   const check = kind === 'character' ? validateSkeleton(skeleton) : null
   const skeletonIssues: CheckProblem[] = check === null ? [] : [...check.broken, ...check.notReady]
@@ -864,9 +905,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     [kind, parts, batch, autoContinue, settings])
   useScreenHelp(help)
   /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */
-  const next = busy ? null : batch
-    ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed) ? '틀린 줄 고치기' : null
-    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : description.trim() === '' ? '설명 적기' : null
+  const next = busy ? null : usedIds === null && made === null ? '사용 중인 파일 ID 확인 중' : batch
+    ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed || e.suggestion !== null) ? '틀린 줄 고치기' : null
+    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : singleTaken ? '다른 파일 ID 적기' : description.trim() === '' ? '설명 적기' : null
   const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
     ?? (skeletonIssues.length > 0 ? `뼈대에 고칠 것 ${skeletonIssues.length}개` : null)
 
@@ -905,28 +946,33 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           })}</div>
         </div>
         {!batch && <div className="na-row">
-          <label className="na-field"><span className="na-label">이름</span>
-            <input className="input mono" aria-label="이름" value={char} disabled={busy || locked} placeholder={nameExample} autoComplete="off" spellCheck={false} onChange={(e) => setChar(e.target.value.trim())} />
-            {badName && <span className="caption" data-bad="true">파일 이름은 영어 소문자로 시작하고 소문자·숫자·밑줄로 2–32자입니다</span>}
+          <label className="na-field"><span className="na-label">보이는 이름</span>
+            <input className="input" value={title} placeholder={titleExample} disabled={busy} onChange={(e) => setTitle(e.target.value)} />
           </label>
-          <label className="na-field"><span className="na-label">보이는 이름 (선택)</span>
-            <input className="input" value={title} placeholder={titleExample} onChange={(e) => setTitle(e.target.value)} />
-          </label>
+          <div className="na-field">
+            <label className="na-label" htmlFor={`${id}-file-id`}>파일 ID</label>
+            <input id={`${id}-file-id`} className="input mono" value={char} disabled={busy || locked} placeholder={nameExample} autoComplete="off" spellCheck={false}
+              aria-invalid={badName || singleTaken} aria-describedby={badName || singleTaken ? `${id}-file-id-problem` : undefined}
+              onChange={(e) => setChar(normalizeId(e.target.value))} onBlur={() => { if (typedId === '') setChar(null) }} />
+            {(badName || singleTaken) && <span id={`${id}-file-id-problem`} className="caption" data-bad="true">
+              {badName ? ID_FORMAT : <>이미 쓰는 파일 ID입니다. <button type="button" className="na-link" disabled={busy} onClick={() => singleSuggestion && setChar(singleSuggestion)}>{singleSuggestion} 쓰기</button></>}
+            </span>}
+          </div>
         </div>}
         {batch ? <div className="na-field">
           {/* The lock note sits at the right of the label's line, hidden but kept in place, so nothing moves when a start begins or ends. */}
           <div className="na-batch-head">
-            <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름 (보이는 이름): 설명</label>
+            <label htmlFor={`${id}-lines`} className="na-label">한 줄에 하나씩: 이름과 설명</label>
             <p className="caption na-batch-lock" role="status" style={{ visibility: busy ? 'visible' : 'hidden' }}>만드는 중에는 목록을 고칠 수 없습니다</p>
           </div>
           <textarea id={`${id}-lines`} aria-label="한 줄에 하나씩" className="input mono" rows={6} value={lines} disabled={busy} onChange={(e) => setLines(e.target.value)}
-            placeholder={'goblin_archer (고블린 궁수): 활을 든 초록 고블린\ngoblin_shield (고블린 방패병): 둥근 나무 방패를 든 고블린'} />
+            placeholder={'고블린 궁수: 활을 든 초록 고블린\ngoblin_shield (고블린 방패병): 둥근 나무 방패를 든 고블린'} />
           {entries.length > 0 && <table className="na-batch" aria-label="만들 에셋">
-            <thead><tr><th>이름</th><th>보이는 이름</th><th>설명</th></tr></thead>
-            <tbody>{entries.map(({ index, parsed, duplicate }) => 'problem' in parsed
+            <thead><tr><th>파일 ID</th><th>보이는 이름</th><th>설명</th></tr></thead>
+            <tbody>{entries.map(({ index, parsed, suggestion }) => 'problem' in parsed
               ? <tr key={index}><td colSpan={3} data-bad="true">{index + 1}번째 줄: {parsed.problem}</td></tr>
               : <tr key={index}><td className="mono">{parsed.char}</td><td>{parsed.title || '—'}</td>
-                <td>{parsed.description}{duplicate && <span className="caption" data-bad="true"> · 위 줄과 이름이 같습니다. 첫 줄만 만들어집니다.</span>}</td></tr>)}</tbody>
+                <td>{parsed.description}{suggestion && <span className="caption" data-bad="true"> · 이미 쓰는 ID입니다. 이 줄의 이름을 ‘{suggestion}{parsed.title ? ` (${parsed.title})` : ''}’으로 바꿔 보세요.</span>}</td></tr>)}</tbody>
           </table>}
           {outcomes.length > 0 && <ul className="na-batch-results" aria-label="한꺼번에 만든 결과">
             {outcomes.map((o) => <li key={o.char}><strong className="mono">{o.char}</strong> · {o.text}{o.ok && <> · <button type="button" className="na-link" onClick={() => onOpen(o.char)}>열기</button></>}</li>)}
@@ -963,7 +1009,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <SketchCanvas key={`${gameId}/${draft ?? ''}/${savedSketch ?? ''}`} gameId={gameId} char={made?.char ?? char}
             sha256={savedSketch} disabled={frozen || made?.job.started === true || kind !== 'character' || batch} onChange={setSketchChange} />
           <div className="na-sketch-save">
-            <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
+            <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || singleTaken || (usedIds === null && made === null) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
             {made?.stale && <p className="caption" role="status">제작 기준이 바뀌었습니다. ‘만들기 시작’을 눌러 요청을 다시 저장하세요.</p>}
           </div>
         </details>
