@@ -11,7 +11,7 @@ import { saveItemCombat } from './itemCombat'
 import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
-import type { AnimationResult, AnimationView } from '../../shared/animation'
+import { DIRECTION_LABELS, type AnimationResult, type AnimationView } from '../../shared/animation'
 import { getGame } from '../config'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { dirname, join } from 'node:path'
@@ -28,7 +28,7 @@ import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
 import { launchAseprite, openAssetInAseprite } from './aseprite'
 import { createEffect, createSkill, deleteEffect, deleteSkill, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect, saveSkill, playRoot } from './playAssets'
-import { animationWorkFile, compareAnimationMarkup, createAnimation, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationRevisionBaseline, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
+import { animationWorkFile, compareAnimationMarkup, createAnimation, createOtherDirectionRequests, deleteAnimation, getAnimation, getAnimationLiveFrames, getAnimationReviewReference, getAnimationRevisionBaseline, getAnimationScopeBaseline, listAnimationMarkup, listAnimations, openAnimationMarkup, publishAnimation, retryAnimation, revertAnimation, sameMotionRequests, saveAnimationMarkup } from './animation'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -99,7 +99,23 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
         trashed += 1
       }
     } catch { /* What did not go stays listed on 정리. */ }
-    return { ...result, trashed }
+    let directionMessage: string | undefined
+    try {
+      const requests = createOtherDirectionRequests(game, asset, id)
+      const messages: string[] = []
+      for (const { direction, result: request } of requests) {
+        try {
+          const next = await thenAgent(gameId, asset, request)
+          messages.push(`${DIRECTION_LABELS[direction]} ${next.ok ? '요청 저장함' : next.message}`)
+        } catch {
+          messages.push(`${DIRECTION_LABELS[direction]} 요청은 저장했습니다. 동작 목록에서 실행 상태를 확인하세요.`)
+        }
+      }
+      directionMessage = messages.length ? messages.join(' · ') : undefined
+    } catch {
+      directionMessage = '방향별 요청을 준비하지 못했습니다. 동작 목록에서 빠진 방향을 요청하세요.'
+    }
+    return { ...result, trashed, directionMessage }
   })
   handle('animationOpen', async (gameId, asset, id): Promise<ActionResult> => {
     try {

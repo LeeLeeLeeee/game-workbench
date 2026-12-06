@@ -277,6 +277,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     ...(style === null ? [] : [style]),
     ...(spec.sketchSha256 === undefined ? styleRefLine(spec) : []),
     ...poseLines,
+    ...(spec.legCount == null ? [] : [`LEG COUNT: draw exactly ${spec.legCount} legs on the character. Use this count even when the pose reference shows a different number of legs.`]),
     ...(spec.weapon === 'item' ? ["EMPTY HANDS: leave out all held items and weapons, even if mentioned in the description or references. Show the near hand as a visible closed fist, shaped as if it grips a handle."] : []),
     ...(spec.sketchSha256 === undefined ? [] : [
       'SHAPE REFERENCE: Image 2 is sketch-ref.png, drawn by the user. Preserve its recognizable silhouette, clothing, equipment, colour placement and required details. Fit those features to the pose, joint positions, proportions, camera and ground line in Image 1. Leave out the sketch background, scribbles and guide marks. If an earlier candidate is attached after Image 2, use it for continuity in details the sketch does not specify.'

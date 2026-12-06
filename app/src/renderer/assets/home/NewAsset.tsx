@@ -5,7 +5,7 @@ import { ArtStylePicker } from '../maker/ArtStylePicker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
-import { CHARACTER_VIEWS, WEAPON_MODES, type WeaponMode, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
+import { CHARACTER_VIEWS, WEAPON_MODES, isLegCount, type WeaponMode, type CharacterCameraView, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
@@ -206,6 +206,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
   const [makeDirections, setMakeDirections] = useState(false)
   const [parts, setParts] = useState(false)
+  const [legCount, setLegCount] = useState<number | null>(null)
   const [agyCandidates, setAgyCandidates] = useState<boolean>()
   const [weaponChoice, setWeaponChoice] = useState<WeaponMode | null>(null)
   /** 보는 방향 (characters); a character with parts is drawn from the side whatever this says. */
@@ -387,6 +388,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     if (!keepOptions) {
       setMakeDirections('skeleton' in spec && spec.directions !== undefined)
       setParts('skeleton' in spec && wantsParts(spec))
+      setLegCount('skeleton' in spec ? spec.legCount ?? null : null)
       setAgyCandidates('skeleton' in spec ? spec.agyCandidates : undefined)
       setWeaponChoice('skeleton' in spec ? spec.weapon ?? null : null)
       setCharView('skeleton' in spec ? spec.view ?? 'side' : null)
@@ -428,7 +430,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const explicitWeapon = weaponChoice === 'item' && !swapAllowed ? null : weaponChoice
   const weaponFor = (words: string): WeaponMode => explicitWeapon ?? (heldObjectHint(words, equipment) ? 'part' : 'none')
   const options = (camera = game.view, words = description): SpecOptions => kind === 'character'
-    ? { parts, agyCandidates, view: direction(camera), styleRef, weapon: weaponFor(words),
+    ? { parts, legCount, agyCandidates, view: direction(camera), styleRef, weapon: weaponFor(words),
       directions: makeDirections && camera !== 'side' ? { set: camera } : null }
     : { styleRef: kind === 'wall' ? null : styleRef }
   /** The batch lines that hold an entry, with their line number; a later line with an earlier line's name is marked. */
@@ -541,14 +543,14 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         const saved = await window.wb.makerSaveSetup(gameId, view.char, setup)
         if (!saved.ok) return { problems: problemsOf(saved), view }
       }
-      // Only a choice made here and different from the draft's: an unchanged one is not sent.
       const spec = view.spec
       const nextOptions = options(game.view, entry.description)
-      const weaponChanged = 'skeleton' in spec && spec.weapon !== nextOptions.weapon &&
-        (spec.weapon === undefined || (weaponChoice !== null && changed('options')))
+      const weaponBoneMissing = 'skeleton' in spec && nextOptions.weapon === 'part' && !spec.skeleton.bones.some(bone => bone.group === 'weapon')
+      const weaponChanged = 'skeleton' in spec && (weaponBoneMissing || (spec.weapon !== nextOptions.weapon &&
+        (spec.weapon === undefined || (weaponChoice !== null && changed('options')))))
       const directionsChanged = 'skeleton' in spec && spec.directions?.set !== nextOptions.directions?.set
       const otherOptionsChanged = (changed('options') || directionsChanged) && ((kind === 'character' && 'skeleton' in spec &&
-        (wantsParts(spec) !== parts || (spec.agyCandidates ?? false) !== (agyCandidates ?? false) || characterView(spec) !== shownView || directionsChanged)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
+        (wantsParts(spec) !== parts || (spec.legCount ?? null) !== legCount || (spec.agyCandidates ?? false) !== (agyCandidates ?? false) || characterView(spec) !== shownView || directionsChanged)) || (spec.styleRef ?? null) !== nextOptions.styleRef)
       if (!view.job.started && (weaponChanged || otherOptionsChanged)) {
         const saved = await window.wb.makerSaveOptions(gameId, view.char, {
           ...(otherOptionsChanged ? nextOptions : {}), weapon: weaponChanged ? nextOptions.weapon : undefined
@@ -849,6 +851,17 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       tileSize={doorFrame?.tileSize ?? game.tileSize} humanHeight={madeSkeleton ? madeSkeleton.from.humanHeight : humanHeight} registeredCharacters={game.registeredCharacters}
       reshaped={reshaped} onEditSkeleton={batch ? null : () => void editSkeleton()}
       editReason={made !== null ? null : busy ? '초안을 저장하는 중입니다.' : nameReason !== null ? `${nameReason} 뼈대 편집이 열립니다.` : draftReason} />
+    {kind === 'character' && <label className="na-field">
+      <span className="na-label">다리 수</span>
+      <input className="input" type="number" min={0} step={1} value={legCount ?? ''} disabled={made?.job.started === true}
+        onChange={(e) => {
+          const count = e.target.valueAsNumber
+          if (e.target.value !== '' && !isLegCount(count)) return
+          edited.fields.add('options')
+          setLegCount(e.target.value === '' ? null : count)
+        }} />
+      <span className="caption">비워 두면 뼈대의 다리 수로 검사합니다.</span>
+    </label>}
   </fieldset>
   const descriptionField = <label className="na-field"><span className="na-label">{kind === 'character' ? '어떤 캐릭터인가요?' : `어떤 ${screen.label}인가요?`}</span>
     <textarea className="input" aria-label="설명" rows={3} disabled={frozen} maxLength={kind === 'map' ? 2000 : undefined} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
@@ -1044,6 +1057,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         {kind === 'character' && <div className="na-field">
           <label className="na-check"><input id={`${id}-parts`} type="checkbox" checked={parts} disabled={busy || made?.job.started === true || (quarterCharacter && !parts)}
             onChange={(e) => { edited.fields.add('options'); setParts(e.target.checked) }} />팔다리를 따로 움직일 캐릭터 (관절·부위까지 만들기)</label>
+          {parts && <span className="caption">긴 옷과 망토는 부위가 안 나뉩니다.</span>}
           {quarterCharacter && <span className="caption">게임 설정의 쿼터뷰로 그립니다. 관절·부위 만들기는 옆모습에서 지원합니다.</span>}
         </div>}
         {kind === 'character' && <div className="na-field">

@@ -43,12 +43,14 @@ export const ANIMATION_PRESETS: readonly MotionPreset[] = [
     style('run', 'blob', '연속 튀기', ['낮게 눌림', '앞으로 낮고 빠르게 도약', '짧은 체공', '착지하며 바로 다시 눌림']),
     style('run', 'crawl', '빠르게 기기', ['큰 물결이 빠르게 전해짐', '머리가 낮게 앞으로', '꼬리가 크게 흔들림', '반복'])
   ] },
-  { id: 'attack', label: '공격', frames: 8, ms: 90, loop: false, purpose: '한 번 치고 시작 자세로 돌아오는 동작. 타격 순간이 읽혀야 한다.', styles: [
+  { id: 'attack', label: '공격', frames: 8, ms: 90, loop: false, purpose: '한 번 공격하고 시작 자세로 돌아오는 동작. 공격 순간이 읽혀야 한다.', styles: [
     style('attack', 'legs2', '팔·무기 휘두르기', ['예비: 뒤로 당김', '가속', '타격: 자세를 잠깐 유지', '회수: 시작 자세로']),
     style('attack', 'legs4', '뛰어들어 물기', ['웅크림', '앞으로 뛰어듦', '물기: 입을 크게', '물러남']),
     style('attack', 'flying', '급강하 박치기', ['날개 펴고 위로', '날개 접고 돌진', '타격', '날개 펴며 회복']),
     style('attack', 'blob', '몸통 덮치기', ['뒤로 눌림', '앞으로 늘어나며 덮침', '타격: 납작하게 퍼짐', '모양 회복']),
-    style('attack', 'crawl', '튀어나가 물기', ['몸을 S자로 감음', '머리가 앞으로 튀어나감', '물기', '감아 돌아옴'])
+    style('attack', 'crawl', '튀어나가 물기', ['몸을 S자로 감음', '머리가 앞으로 튀어나감', '물기', '감아 돌아옴']),
+    style('shoot', 'legs2', '쏘기', ['무기를 들어 겨눔', '발사: 방아쇠를 당기거나 시위를 놓음', '반동을 받음', '무기를 내림']),
+    style('throw', 'legs2', '던지기', ['물건을 든 팔을 뒤로 뺌', '몸과 팔을 앞으로 돌림', '손을 펴서 물건을 놓음', '균형을 잡고 돌아옴'])
   ] },
   { id: 'dash', label: '돌진', frames: 6, ms: 70, loop: false, purpose: '짧고 빠르게 앞으로 나가는 동작. 이동은 게임 코드가 맡는다.', styles: [
     style('dash', 'legs2', '박차고 돌진', ['준비: 낮게 웅크림', '강하게 밀기', '돌진: 앞으로 크게 기울임', '제동']),
@@ -156,6 +158,8 @@ export interface AnimationRequest {
   durationMs: number
   loop: boolean
   direction: string
+  /** On the base request, prepare the other drawn directions after it is registered. */
+  otherDirections?: boolean
   /** What the motion is for (the preset's purpose, or the user's words for another motion). */
   purpose?: string
   /** The chosen style; null = the agent picks one fitting the character (2026-11-18). Old requests have neither. */
@@ -308,4 +312,4 @@ export interface AnimationReviewReference {
 }
 
 /** `trashed`: on registering, how many of the asset's other requests for the motion went to the trash. */
-export type AnimationResult = { ok: true; id: string; autoRun?: AutoRun; trashed?: number } | { ok: false; message: string }
+export type AnimationResult = { ok: true; id: string; autoRun?: AutoRun; trashed?: number; directionMessage?: string } | { ok: false; message: string }

@@ -411,6 +411,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const moreTrigger = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
   const [created, setCreated] = useState<{ id: string; autoRun?: AutoRun }>()
+  const [directionMessage, setDirectionMessage] = useState<{ motion: string; text: string }>()
   const [compare, setCompare] = useState<Compare>('poses')
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
@@ -752,7 +753,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       <AnimationJobView key={job.spec.id} gameId={gameId} asset={character.name} job={job}
         decision={{ title: `${title} · ${animationMotionTitle(job.spec.motion, job.spec.of)}${job.spec.targetFrames ? ` · ${job.spec.targetFrames.join(', ')}번만 고침` : ''}`, status: { word: jobState(job), rest: job.message }, error: animations.error || null, back, autoRun: created?.id === job.spec.id ? created.autoRun : undefined, rootLabel: '게임에 넣은 에셋' }}
         onChanged={() => void animations.reload()}
-        onPublished={(name) => { setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined); onReload() }}
+        onPublished={(name, message) => {
+          setJobId(null); setMotionName(name); setFrame(0); setPlaying(true); setCreated(undefined)
+          setDirectionMessage(message ? { motion: name, text: message } : undefined)
+          onReload(); void animations.reload()
+        }}
         // The new request opens once the list has it, with the retry's 자동 실행 notice as creating gives it (:545).
         onRetried={(id, autoRun) => void animations.reload().finally(() => { setJobId(id); setCreated({ id, autoRun }) })}
         onDeleted={() => { setJobId(null); setCreated(undefined); void animations.reload() }} />
@@ -893,7 +898,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     {normalMaps && <button type="button" className="view-tab" aria-pressed={activeSide === 'light'} onClick={() => setSideTab('light')}>빛</button>}
     {hasEquipment && <button type="button" className="view-tab" aria-pressed={activeSide === 'equipment'} onClick={() => setSideTab('equipment')}>장비</button>}
   </> : undefined
-  const notice = animations.error ? <p className="animation-error">{animations.error}</p> : undefined
+  const notice = animations.error ? <p className="animation-error">{animations.error}</p>
+    : directionMessage && directionMessage.motion === motion?.name ? <p className="caption" role="status">{directionMessage.text}</p> : undefined
 
   if (requesting) {
     const sourceName = form.request.sourceMotion
@@ -904,7 +910,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" view={view} stage={stage} read={read} sideHead={sideHead}
         head={head({
-          status: { word: '새 동작 요청', rest: `다음: ${form.next ?? '제작 요청 만들기'} · ${basis}` },
+          status: { word: '새 동작 요청', rest: <><span aria-live="polite">{form.next ?? '제작 요청 만들기'}</span> · {basis}</> },
           primary: <Button variant="primary" keycapAfter="Enter" disabled={!form.canCreate} onClick={form.create}>제작 요청 만들기</Button>
         })}
         notice={form.error || animations.error ? <p className="animation-error">{form.error || animations.error}</p> : undefined}

@@ -232,11 +232,11 @@ def must_keep_check(img, spec):
                  ", ".join(f"{text} {c} {counts[c]}칸" for text, c in colours))
 
 
-def quarter_extra_feet(alpha, feet, missing):
+def quarter_extra_feet(alpha, feet, missing, first_y):
     """Count terminal pieces across projected depths, separated from the rest of the lower contour."""
     below = np.pad(alpha[1:], ((0, 1), (1, 1)))
     terminal = alpha & ~(below[:, :-2] | below[:, 1:-1] | below[:, 2:])
-    first = max(FEET_BAND - 1, min(y for _, y in feet) - QUARTER_FOOT_Y)
+    first = max(FEET_BAND - 1, first_y - QUARTER_FOOT_Y)
     # A short stump near a missing contact is still the same leg.
     contacts = [(x, y, 2 if (x, y) in missing else 1) for x, y in feet]
     extra = 0
@@ -260,8 +260,15 @@ def quarter_extra_feet(alpha, feet, missing):
     return extra
 
 
-def feet_check(img, skeleton):
-    """The skeleton's feet on the ground against the picture's; None for a skeleton with none (a bat, a slime)."""
+def feet_check(img, skeleton, leg_count=None):
+    """Compare the picture's feet with the order or, when omitted, the skeleton."""
+    if leg_count == 0:
+        return None
+    if leg_count is not None:
+        feet = skeleton.get("quarter", {}).get("feet", [])
+        got = quarter_extra_feet(img[..., 3] > 0, [], [], min(y for _, y in feet)) if feet else ground_pieces(img)
+        return check("feet", got != leg_count, f"바닥에 닿는 끝: 주문 {leg_count}개, 그림 {got}개",
+                     expected=leg_count, seen=got)
     if "quarter" in skeleton:
         feet = skeleton["quarter"]["feet"]
         if not feet:
@@ -281,7 +288,7 @@ def feet_check(img, skeleton):
                 covered.append((x, y))
             else:
                 missing.append((x, y))
-        extra = quarter_extra_feet(alpha, feet, missing) if len(feet) >= FEET_SPREAD else 0
+        extra = quarter_extra_feet(alpha, feet, missing, min(y for _, y in feet)) if len(feet) >= FEET_SPREAD else 0
         seen = len(feet) - len(missing) + extra
         detail = f"바닥에 닿는 끝: 참조 {len(feet)}개, 그림 {seen}개"
         if covered:
@@ -304,7 +311,7 @@ def feet_check(img, skeleton):
 def pixel_checks(placed, spec, recovered, skeleton=None):
     """02's warnings. recovered: convert's "quality" ({"density", "clusters"} of the recovered grid)."""
     out = [density_check(recovered["density"])] if recovered["density"] else []
-    feet = feet_check(placed, skeleton) if skeleton else None
+    feet = feet_check(placed, skeleton, spec.get("legCount")) if skeleton else None
     return out + [clusters_check(placed, recovered["clusters"]), must_keep_check(placed, spec)] + ([feet] if feet else [])
 
 

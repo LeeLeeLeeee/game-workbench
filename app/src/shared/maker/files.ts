@@ -99,6 +99,8 @@ export interface CharacterSpecFile extends SpecBase {
    * picture (04-touch) is confirmed. Missing (files from before it) = true.
    */
   parts?: boolean
+  /** The requested leg count for pixel checks. Empty uses the skeleton. */
+  legCount?: number | null
   agyCandidates?: boolean
   /** 보는 방향 of the 01 design. Missing (files from before it) = side; a character with parts is always drawn from the side. */
   view?: CharacterCameraView
@@ -115,6 +117,8 @@ export interface SpecOptions {
   weapon?: WeaponMode
   /** Characters only. */
   parts?: boolean
+  /** Characters only. Null uses the skeleton. */
+  legCount?: number | null
   /** Characters only. */
   agyCandidates?: boolean
   /** Characters only. */
@@ -659,11 +663,13 @@ function upgradeMustKeep(v: unknown): unknown {
 /** A registered asset's folder name: plain, so it can never name a path outside the asset folder. */
 export const isStyleRef = (v: unknown): v is string => isStr(v) && v.length > 0 && v.length <= 128 && v !== '.' && v !== '..' && !/[\\/\u0000]/.test(v)
 
+export const isLegCount = (v: unknown): v is number => isInt(v) && Number.isSafeInteger(v) && v >= 0
+
 const specFields = { version: VERSION, char: isStr, createdAt: isStr, criteria: isCriteria, styleRef: optional(nullable(isStyleRef)) }
 export const SPEC_PARSERS: { [K in ReadyAssetKind]: (v: unknown) => Result<SpecByKind[K]> } = {
   character: (v: unknown): Result<CharacterSpecFile> => withSkeleton(parseFile<Stored<CharacterSpecFile>>(upgradeMustKeep(v), {
     ...specFields, kind: optional(oneOf(['character'] as const)), skeleton: isSkeleton, parts: optional(isBool), agyCandidates: optional(isBool), view: optional(oneOf(CHARACTER_VIEWS)),
-    weapon: optional(oneOf(WEAPON_MODES)), directions: optional(shape<DirectionOptions>({ set: oneOf(DIRECTION_SETS) })), sketchSha256: optional(isSketchHash)
+    legCount: optional(nullable(isLegCount)), weapon: optional(oneOf(WEAPON_MODES)), directions: optional(shape<DirectionOptions>({ set: oneOf(DIRECTION_SETS) })), sketchSha256: optional(isSketchHash)
   })),
   item: (v: unknown): Result<ItemSpecFile> => parseFile<ItemSpecFile>(upgradeMustKeep(v), {
     ...specFields, kind: oneOf(['item'] as const), item: shape<ItemSettings>({ size: oneOf(ITEM_SIZES), held: isBool, madeFor: optional(isStyleRef) })
