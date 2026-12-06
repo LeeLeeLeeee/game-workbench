@@ -300,11 +300,13 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   }
   if (options.weapon === 'part' && 'skeleton' in spec && !spec.skeleton.bones.some((bone) => bone.group === 'weapon')) {
     const attached = attachWeapon(spec.skeleton)
-    if (attached.ok) {
-      const reshaped = replaceSkeleton({ ...spec, weapon: 'part' }, attached.value)
-      if (!reshaped.ok) return fail(reshaped.problems)
-      next = { ...spec, ...reshaped.value }
+    if (!attached.ok) {
+      const reason = attached.problems.map(({ message }) => message).join(' ')
+      return fail([{ field: 'weapon', message: `무기 뼈를 붙이지 못했습니다. ${reason}` }])
     }
+    const reshaped = replaceSkeleton({ ...spec, weapon: 'part' }, attached.value)
+    if (!reshaped.ok) return fail(reshaped.problems)
+    next = { ...spec, ...reshaped.value }
   }
   if (options.directions === null) {
     const cleared = { ...next }

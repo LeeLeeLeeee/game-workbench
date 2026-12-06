@@ -26,11 +26,12 @@ export function CharacterScaleReview({ gameId, name, title, version, value, onSc
 
   const { character, player, floors } = preview
   const scale = value ?? preview.gameScale
-  const floorImage = floors.find(room => room.name === floor)?.image
+  const room = floors.find(room => room.name === floor)
   const playerWidth = player ? player.width * player.gameScale : 0
   const playerHeight = player ? player.height * player.gameScale : 0
   const height = Math.max(character.height * scale, playerHeight)
   const zoom = Math.min(2, 224 / (character.width * scale + playerWidth), 144 / height)
+  const groundDepth = room ? (room.height - room.footY) * zoom : 24
   const updateScale = (next: number) => {
     setNotice('')
     onScale(constrain(next))
@@ -48,8 +49,9 @@ export function CharacterScaleReview({ gameId, name, title, version, value, onSc
   }
 
   return <figure className="na-height-comparison mk-character-scale" aria-label="게임에서 캐릭터 크기 비교">
-    <div className="na-height-figures" style={{ height: height * zoom + 24, paddingBottom: 24,
-      backgroundImage: floorImage ? `url("${floorImage}")` : undefined }}>
+    <div className="na-height-figures" style={{ height: height * zoom + groundDepth + 1, paddingBottom: groundDepth,
+      backgroundImage: room ? `url("${room.image}")` : undefined,
+      backgroundSize: room ? `${room.width * zoom}px ${room.height * zoom}px` : undefined }}>
       {player && <img src={player.image} alt={`주인공 ${player.title}`} title={`주인공 ${player.title} · ${player.gameScale}배`}
         style={{ width: playerWidth * zoom, height: playerHeight * zoom }} />}
       <img src={character.image} alt={title} draggable={false} style={{ width: character.width * scale * zoom,
@@ -66,7 +68,7 @@ export function CharacterScaleReview({ gameId, name, title, version, value, onSc
         onLostPointerCapture={() => { drag.current = null }} />
     </div>
     <figcaption className="caption">
-      <span>{player ? `주인공 ${player.title} 옆의 ${title}` : '비교할 등록 주인공이 없습니다.'}</span>
+      <span>{player ? `주인공 ${player.title} 옆의 ${title}` : '비교할 등록 주인공이 없습니다. 에셋 화면에서 캐릭터의 역할을 ‘주인공’으로 정하세요.'}</span>
       {!!floors.length && <label className="na-field">방 바닥
         <select className="input" value={floor} onChange={event => setFloor(event.target.value)}>
           <option value="">기본 바탕</option>

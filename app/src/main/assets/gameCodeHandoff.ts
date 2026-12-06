@@ -40,6 +40,7 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
   const screen = game.screen
   if (screen) lines.push(`게임 내부 화면 ${screen.width}×${screen.height}px · 정수 배율 ${screen.scale}배`)
   if (current) lines.push(`이번에 연결할 방 ${current}`)
+  lines.push('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
   const assets = registeredHandoffAssets(game.path)
   const resource = (path: string) => `res://${relative(game.path, path).split(sep).join('/')}`
   lines.push('', '등록 에셋')
@@ -48,7 +49,7 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     const kindLabel = ASSET_KINDS.find(entry => entry.id === kind)?.label ?? kind
     const label = info.displayName && info.displayName !== name ? `${info.displayName} (${name})` : name
     const role = info.role ? ASSET_ROLES[info.role] : ['character', 'prop', 'item'].includes(kind) ? '역할 미지정' : null
-    const scale = `게임 크기 ${info.gameScale ?? 1}배 (gameScale)`
+    const scale = kind === 'character' ? `게임 크기 ${info.gameScale ?? 1}배 (gameScale)` : null
     lines.push(`- ${label} · ${[kindLabel, role, resource(dir), scale].filter(Boolean).join(' · ')}${kind === 'character' ? ` · 동작 ${motions.join(', ') || '없음'}` : ''}`)
   }
 

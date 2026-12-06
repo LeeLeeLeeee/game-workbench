@@ -1,10 +1,39 @@
 import { PNG } from 'pngjs'
 import type { CharacterScalePreview } from '../../shared/contracts/maker'
 import { directionInfo } from '../../shared/maker/directions'
+import type { MapOutput } from '../../shared/maker/map'
 import { ASSET_NAME } from '../../shared/validators'
 import { createMakeStore } from '../maker/store'
 import { readImage } from '../maker/usecases'
+import { readPresentation } from './metadata'
 import { cropCharacterFrame, registeredCharacterScales, registeredHandoffAssets } from './scan'
+
+const FLOOR_DEPTH = 24
+
+function sideFloorSurface(map: MapOutput) {
+  if (map.view !== 'side') return null
+  const terrains = new Map(map.terrains.map(terrain => [terrain.id, terrain]))
+  const blocked = (x: number, y: number) => map.version === 1
+    ? terrains.get(map.terrain[y]?.[x])?.pass === 'block'
+    : map.pass[y]?.[x] === '#'
+  const [columns, rows] = map.size
+  let surface: { x: number; y: number; span: number } | null = null
+  // Both figures share a baseline. Use the widest exposed stretch of drawn ground.
+  for (let y = rows - 1; y >= 0; y--) {
+    let span = 0
+    for (let x = 0; x < columns; x++) {
+      const drawn = terrains.get(map.terrain[y][x])?.draw !== false
+      span = drawn && blocked(x, y) && !blocked(x, y - 1) ? span + 1 : 0
+      if (!span) continue
+      const center = x + 1 - span / 2
+      if (!surface || span > surface.span ||
+        (span === surface.span && Math.abs(center - columns / 2) < Math.abs(surface.x - columns / 2))) {
+        surface = { x: center, y, span }
+      }
+    }
+  }
+  return surface && { x: surface.x * map.tileSize, y: surface.y * map.tileSize }
+}
 
 export function characterScalePreview(game: string, name: string): CharacterScalePreview | null {
   if (!ASSET_NAME.test(name)) return null
@@ -29,11 +58,17 @@ export function characterScalePreview(game: string, name: string): CharacterScal
       const bytes = store.readRegisteredMapMaterial(asset.name, 'map-ground.png')
       if (!bytes) return []
       const source = PNG.sync.read(bytes)
+      const presentation = readPresentation(asset.dir, 'map')
+      const surface = presentation?.kind === 'map' ? sideFloorSurface(presentation.data) : null
+      const bottom = surface ? Math.min(source.height, surface.y + FLOOR_DEPTH) : source.height
+      const foot = surface?.y ?? Math.max(0, bottom - FLOOR_DEPTH)
       const width = Math.min(source.width, 320)
-      const height = Math.min(source.height, 144)
+      const height = Math.min(bottom, 144)
+      const left = Math.min(source.width - width, Math.max(0, Math.floor((surface?.x ?? source.width / 2) - width / 2)))
+      const top = bottom - height
       const sample = new PNG({ width, height })
-      PNG.bitblt(source, sample, Math.floor((source.width - width) / 2), source.height - height, width, height, 0, 0)
-      return [{ name: asset.name, title: asset.info.displayName ?? asset.name,
+      PNG.bitblt(source, sample, left, top, width, height, 0, 0)
+      return [{ name: asset.name, title: asset.info.displayName ?? asset.name, width, height, footY: Math.min(bottom, foot) - top,
         image: `data:image/png;base64,${PNG.sync.write(sample).toString('base64')}` }]
     } catch {
       return []

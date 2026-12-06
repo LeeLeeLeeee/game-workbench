@@ -310,7 +310,7 @@ export interface CharacterScalePreview {
   character: CharacterSizeReference
   gameScale: number
   player: (CharacterSizeReference & { gameScale: number }) | null
-  floors: { name: string; title: string; image: string }[]
+  floors: { name: string; title: string; image: string; width: number; height: number; footY: number }[]
 }
 export interface CharacterSizeReference {
   name: string
