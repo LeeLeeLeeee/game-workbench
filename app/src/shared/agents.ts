@@ -246,10 +246,12 @@ export function runSinceDecision(run: AgentRunView | null, waiting: DecisionMark
 
 /** The activity of a start that failed before any process existed (runner recordFailure). */
 export const START_FAILED = '시작하지 못했습니다'
-export const MAKE_NO_PROGRESS = '다시 그리지 않았습니다 · 고칠 점을 적고 다시 요청하세요'
+export const MAKE_NO_PROGRESS = '다시 그리지 않았습니다'
+const LEGACY_MAKE_NO_PROGRESS = '다시 그리지 않았습니다 · 고칠 점을 적고 다시 요청하세요'
 
 export const makeDidNotAdvance = (run: AgentRunView): boolean => run.target.kind === 'make' &&
-  (run.reason === MAKE_NO_PROGRESS || (run.state === 'succeeded' && run.exitCode === 0 && run.advanced === false))
+  (run.reason === MAKE_NO_PROGRESS || run.reason === LEGACY_MAKE_NO_PROGRESS ||
+    (run.state === 'succeeded' && run.exitCode === 0 && run.advanced === false))
 
 /** The run is a start that failed (a wrong path in 설정, a missing CLI): 실행 again fails the same way until 설정 is fixed. */
 export const startFailed = (run: AgentRunView | null): boolean => run !== null && run.state === 'failed' && run.activity === START_FAILED

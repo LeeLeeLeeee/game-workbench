@@ -11,7 +11,7 @@ import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationC
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
 import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
-import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
+import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
 import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/maker/steps'
@@ -386,7 +386,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const decision = job.steps.find((s) => s.waiting !== null)?.waiting
     ?? (mapPlacementPending(job) ? job.decisions.at(-1) : undefined) ?? null
   const blocking = runSinceDecision(run, decision)
-  const lastOutcome = makerRunOutcome(blocking, latestStepCompletion(job.steps))
+  const stepFailure = makerStepFailure(blocking, active.step)
+  const lastOutcome = stepFailure === null ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
   const noProgress = lastOutcome?.reason === MAKE_NO_PROGRESS
   const progressed = blocking === null || (runProgressed(blocking, job.updatedAt) && STAGE_TIERS[active.state] !== 'stopped')
   // After a pick or a confirm the agent moves on: my next turn is the stage after this one.
@@ -421,7 +422,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     && (stage.id !== active.id || stage.state === 'review')
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
-  const redoWithoutProgress = noProgress && canRedo && active.step?.id === redoStep.id
+  const redoWithoutProgress = noProgress && active.state !== 'failed' && canRedo && active.step?.id === redoStep.id
   const runInHead = showRun && needsRun && !redoWithoutProgress && !finishing && run?.state !== 'running' && (!terrainView || !gateStep)
   const waitingInSide = waiting || checkingWaiting
   const requiredReason = confirmationReason(gateStep, job.kind)
@@ -1071,8 +1072,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : firstRoomPublish ? { word: ROOM_FIRST_PUBLISH_NOTICE, wrap: true }
-    : noProgress && (active.state === 'failed' || redoWithoutProgress) && !agentBusy && !view.stale
-    ? { word: '멈춤', rest: MAKE_NO_PROGRESS, live: true, wrap: true }
+    : active.state === 'failed' && stepFailure !== null && !agentBusy && !view.stale
+    ? { word, rest: stepFailure, live: true, wrap: true }
+    : redoWithoutProgress && !agentBusy && !view.stale
+    ? { word: '멈춤', rest: `${MAKE_NO_PROGRESS} · 고칠 점을 적고 다시 요청하세요`, live: true, wrap: true }
     : blocked ?? { word: interrupted ? '멈춤' : word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (${choiceKeys || `1–${pickStep.candidates.length}`})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
@@ -1394,7 +1397,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
           <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. ‘직접 실행하기’의 상세 보기에서 직접 복사하세요.'))}>작업 지시 복사</Button>
         </div>}
-        {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} startBlocked={active.state === 'failed' || redoWithoutProgress} />}
+        {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} makerStep={active.step} onOpenSettings={onOpenSettings} startInHead={runInHead} startBlocked={active.state === 'failed' || redoWithoutProgress} />}
       </section>}
       {touchFile && <>
         <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
