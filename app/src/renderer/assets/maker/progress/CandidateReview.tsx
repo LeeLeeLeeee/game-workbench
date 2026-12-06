@@ -101,7 +101,7 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
     ])}
     {markup && editor && <DesignMarkup gameId={markup.gameId} char={char} file={file} comparing={false}
       confirmsLaterSteps={markup.confirmsLaterSteps} onClose={onCloseMarkup} onSent={markup.onSent}
-      stage={{ box, picture: stage.picture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
+      stage={{ box, picture: stage.picture, refreshPicture: stage.refreshPicture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
         {parts?.drawing}
         {toolbar([...(action ? [{ ...action, disabled: action.disabled || busy }] : []), ...(parts?.tools ?? []), request])}
       </> }} />}

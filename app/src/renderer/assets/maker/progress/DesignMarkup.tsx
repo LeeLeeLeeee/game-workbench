@@ -19,6 +19,7 @@ interface DesignMarkupProps {
   stage?: {
     box: StageBox
     picture: MarkupPicture
+    refreshPicture: (picture: MarkupPicture) => void
     attempt: number
     open: boolean
     disabled: boolean
@@ -40,6 +41,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   const [busy, setBusy] = useState(false)
   const [confirmingRedo, setConfirmingRedo] = useState(false)
   const [showOverlay, setShowOverlay] = useState(false)
+  const refreshPicture = stage?.refreshPicture
 
   useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
@@ -57,6 +59,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
         if (!current) return
         if (result.ok) {
           const { value } = result
+          if (revision > 0) refreshPicture?.(value.picture)
           const recovered = !value.reflectAttempt && unsavedTexts.current.length > 0
           setLoaded(recovered ? { ...value, staleTexts: unsavedTexts.current } : value)
           setMarks(recovered ? [] : value.marks)
@@ -66,7 +69,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       }).catch(error => { if (current) setProblem(String(error)) })
     }
     return () => { current = false }
-  }, [gameId, char, file, comparing, revision, touch])
+  }, [gameId, char, file, comparing, revision, touch, refreshPicture])
 
   async function saveOrSend(send: boolean) {
     if (!loaded || busy || (stage && (!stage.open || stage.disabled || !onCurrentPicture)) || !(send ? sendEnabled : saveEnabled)) return
