@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as 
   run: null as AgentRunView | null,
   keys: new Set<(event: KeyboardEvent) => void>(), pick: vi.fn(), redo: vi.fn(), reveal: vi.fn() }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useLayoutEffect: () => undefined,
   useState: (initial: unknown) => {
     const at = h.cursor++
     if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
@@ -44,15 +45,21 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', FloatingPanel: 'floating-panel', ReviewLayout: 'div', ScreenHeader: 'header', useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
+  ...await original<typeof import('../../src/renderer/wb/AgentSettingsContext')>(),
+  useAgentSettings: () => null
+}))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
+import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
+import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { CheckList } from '../../src/renderer/assets/maker/progress/StepDetails'
-import { inner } from './progress-pieces'
+import { inner as pieceContent } from './progress-pieces'
 
 type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
@@ -92,6 +99,23 @@ function render(layout: 'page' | 'decision' = 'page', run?: Parameters<typeof Pr
     if (!h.dirty) return
   }
   throw new Error('hook harness did not settle')
+}
+function inner(el: Element): unknown {
+  if (typeof el.type !== 'function') return pieceContent(el)
+  if (el.type === CandidateReview || el.type === RejectedDesigns || ['CandidateGrid', 'CandidateQualityDetails'].includes(el.type.name)) {
+    // Candidate children have their own hook state. Keep their initial slots separate from Progress's slots.
+    const cursor = h.cursor
+    const slots = h.slots
+    h.cursor = 0
+    h.slots = []
+    try {
+      return (el.type as (props: Record<string, unknown>) => unknown)(el.props)
+    } finally {
+      h.slots = slots
+      h.cursor = cursor
+    }
+  }
+  return pieceContent(el)
 }
 function elements(root: unknown): Element[] {
   if (Array.isArray(root)) return root.flatMap((value: unknown) => elements(value))
@@ -262,7 +286,7 @@ describe('notes', () => {
     const compare = TouchCompare({ review: { ...REVIEW, pixel: null }, image, view: 'silhouette' }) as Element
     expect(image.mock.calls.map(([file, caption]) => [file, caption])).toEqual([['01-design/design-v2.main.png', '고른 디자인'], ['04-touch/base.png', '손질한 픽셀 그림']])
     expect(textOf(compare)).toContain('변환 결과그림이 아직 없습니다')
-    expect(compare.props['data-view']).toBe('silhouette')
+    expect(elements(compare).find((e) => e.props['aria-label'] === '픽셀 그림 비교')?.props['data-view']).toBe('silhouette')
   })
   it('summarizes patch reasons, preserves the checklist and shows the full details on demand', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
@@ -271,17 +295,16 @@ describe('notes', () => {
       h.cursor = 0
       return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
     }
-    const summary = elements(notes()).find((e) => e.props.className === 'mk-touch-summary')!
-    expect(elements(summary).filter((e) => e.type === 'span').map(textOf))
-      .toEqual(['눈 2칸,', '가나다라마바사아자차카타… 1칸'])
-    ;(elements(summary).find((e) => e.type === 'button')!.props.onClick as () => void)()
+    expect(textOf(notes())).toContain('손질 단계에서 3칸을 고쳤습니다.')
+    const reason = elements(notes()).find((e) => e.type === 'button' && textOf(e) === '눈: 주황 눈을 2px로')!
+    ;(reason.props.onClick as () => void)()
     expect(onMarks).toHaveBeenCalledWith({ reason: '눈: 주황 눈을 2px로' })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (0/1)')
     ;(elements(notes()).find((e) => e.type === 'input')!.props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: true } })
     expect(textOf(notes())).toContain('꼭 남길 디테일 (1/1)')
     const details = elements(notes()).find((e) => e.type === 'details')!
     expect(textOf(details)).toContain('자동 검사 2개')
-    expect(textOf(details)).toContain('눈: 주황 눈을 2px로 · 2칸')
+    expect(textOf(details)).toMatch(/눈: 주황 눈을 2px로\s*· 2칸/)
     expect(image).not.toHaveBeenCalled()
     ;(details.props.onToggle as (e: { currentTarget: { open: boolean } }) => void)({ currentTarget: { open: true } })
     notes()
@@ -295,8 +318,8 @@ describe('a failed conversion on 픽셀 그림', () => {
     view = viewOf(failedConversion('size'), 1, { previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHRUNK },
       diagnoses: { '02-pixel': { file: '02-pixel/diagnosis.md', text: '- 넘칩니다', truncated: false } } })
     render()
-    expect(buttons()).toEqual(expect.arrayContaining(['후보 1로 다시 진행 (1)', '후보 2로 다시 진행 (2)', '픽셀 그림 다시 요청']))
-    expect(buttons()).not.toContain('디자인 다시 요청')
+    expect(buttons()).toEqual(expect.arrayContaining(['후보 1로 다시 진행 (1)', '후보 2로 다시 진행 (2)', '다시 요청']))
+    expect(elements(tree).find((e) => e.type === RedoRequest)?.props.steps).toMatchObject({ redo: { id: '02-pixel' } })
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHRUNK])
     expect(elements(tree).find((e) => e.type === FailureNote)?.props).toMatchObject({ step: { id: '02-pixel', cause: 'size' }, diagnosis: { text: '- 넘칩니다' } })
     expect(textOf(tree)).toContain('지난번에 고른 후보')
@@ -343,7 +366,7 @@ describe('candidate views', () => {
 
     view = character
     render('decision')
-    expect(button('실루엣')?.props.pressed).toBe(true)
+    expect(button('원래 그림')?.props.pressed).toBe(true)
     choose('실루엣')
     view = map
     render('decision')
@@ -381,7 +404,8 @@ describe('a failed 디자인 (G-069)', () => {
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([EDGE])
     expect(textOf(CandidateNote({ preview: EDGE, oneLine: true }))).toContain('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.')
     expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
-    expect(buttons()).toContain('디자인 다시 요청')
+    expect(buttons()).toContain('다시 요청')
+    expect(elements(tree).find((e) => e.type === RedoRequest)?.props.steps).toMatchObject({ redo: { id: '01-design' } })
     // The pictures themselves, not covered by alpha marks (the night's 1774×887 tries had 82만 semi-transparent pixels).
     expect(elements(tree).filter((e) => e.props.caption?.toString().startsWith('떨어진 후보')).map((e) => e.props.diagnose)).toEqual([undefined, undefined])
     press('1', 'Digit1')
@@ -474,7 +498,7 @@ describe('maker run status in the header', () => {
   it('keeps the existing queue, success, blocker and start failure notices', () => {
     view = viewOf(null, 0)
     h.run = run('failed', '이전 실행에 실패했습니다.')
-    render('decision', { queued: 0 })
+    render('decision', { queued: { game: 1, total: 1 } })
     expect(head()).toMatchObject({ word: '대기' })
 
     h.run = run('succeeded', null)
@@ -541,7 +565,7 @@ describe('픽셀 그림 확정', () => {
     expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(false)
     expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
     expect(buttons()).toContain('확정')
-    view = { ...view, touchReview: { ...REVIEW, base: null }, pixelDesign: REVIEW.design }
+    view = { ...view, touchReview: { ...REVIEW, base: null, pixel: null }, pixelDesign: REVIEW.design }
     render()
     expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(false)
     expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(true)
@@ -632,8 +656,8 @@ describe('그림 판단 제외 후보', () => {
     render('decision')
     expect(textOf(tree)).toContain('그림 판단 제외')
     expect(textOf(tree)).toContain(reason)
-    expect(textOf(tree).match(/주의 기준 · 외톨이 칸 8% 초과/g)).toHaveLength(1)
-    expect(buttons().filter(name => name === '이 후보로 진행')).toHaveLength(1)
+    expect(textOf(tree).match(/외톨이 칸이 8%를 넘으면 주의가 뜹니다/g)).toHaveLength(1)
+    expect(buttons().filter(name => name === '이대로 쓰기')).toHaveLength(1)
     press('1', 'Digit1')
     expect(h.pick).not.toHaveBeenCalled()
   })

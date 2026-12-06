@@ -22,6 +22,7 @@ let app: ElectronApplication
 let page: Page
 
 const dir = (char: string): string => join(game, 'art', 'make', char)
+const REVIEW_READY = '.test-review-ready'
 const scriptFile = (): string => join(root, 'agent-script.json')
 const argsFile = (): string => join(root, 'agent-args.json')
 const home = (): Locator => page.getByRole('main', { name: '에셋 목록' })
@@ -102,7 +103,7 @@ test.beforeAll(async () => {
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
-  writeFileSync(scriptFile(), JSON.stringify([{ out: { type: 'system', subtype: 'init', model: 'fake' } }, { wait: join(root, 'go') }]))
+  writeFileSync(scriptFile(), JSON.stringify([{ out: { type: 'system', subtype: 'init', model: 'fake' } }, { waitInScope: REVIEW_READY }]))
   mkdirSync(SHOTS, { recursive: true })
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RENDERER_URL') env[k] = v
@@ -116,7 +117,10 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await app?.close()
+  if (app) {
+    await app.evaluate(({ dialog }) => { dialog.showMessageBoxSync = () => 1 })
+    await app.close()
+  }
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -174,11 +178,12 @@ test('새 에셋: one screen, and 만들기 시작 saves the request and starts 
   await home().getByRole('button', { name: '새 에셋' }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
   await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '아이템' }).click()
-  await form.getByRole('textbox', { name: '이름', exact: true }).fill('potion_item')
-  await expect(form.getByRole('textbox', { name: '이름', exact: true })).toHaveAttribute('placeholder', 'lamp_oil')
-  const title = form.getByRole('textbox', { name: '보이는 이름 (선택)', exact: true })
+  const fileId = form.getByRole('textbox', { name: '파일 ID', exact: true })
+  await expect(fileId).toHaveAttribute('placeholder', 'lamp_oil')
+  const title = form.getByRole('textbox', { name: '보이는 이름', exact: true })
   await expect(title).toHaveAttribute('placeholder', '등불 기름병')
   await title.fill('빨간 물약')
+  await fileId.fill('potion_item')
   await form.getByRole('textbox', { name: '설명' }).fill('A small red potion in a round glass bottle.')
   await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   await form.getByRole('radiogroup', { name: '아이콘 크기' }).getByLabel('16px').check()
@@ -236,19 +241,20 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
   // A waiting asset's page shows its place and 대기 취소, not a plain 실행 that would go past the limit.
   await card(section('작업 중'), '두루마리').click()
   const waitingPage = page.getByRole('region', { name: '에셋 한 장' })
-  await expect(waitingPage).toContainText('대기 2번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.')
+  await expect(waitingPage).toContainText('이 게임에서 2번째 · 전체 2번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.')
   await expect(waitingPage.getByRole('button', { name: '대기 취소' })).toBeVisible()
   await expect(waitingPage.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await waitingPage.getByRole('button', { name: '에셋', exact: true }).click()
-  // The agents finish; the waiting ones start in turn. Each stops at its first gate (as the agent would), nothing is
-  // confirmed for the user, and 할 일 lists them to pick a design.
-  writeFileSync(join(root, 'go'), '')
-  for (const name of names) {
-    await expect.poll(() => page.evaluate(async (char) => {
-      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
-      return (await wb.agentRunGet({ kind: 'make', gameId: 'assets-game', char }))?.state ?? 'never'
-    }, name)).toBe('succeeded')
+  // Each fake agent waits for this run's review output before exiting, freeing a slot for the queue.
+  const run = (char: string) => page.evaluate(async (char) => {
+    const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+    return await wb.agentRunGet({ kind: 'make', gameId: 'assets-game', char })
+  }, char)
+  for (const name of ['potion_item', ...names]) {
+    await expect.poll(async () => (await run(name))?.state).toBe('running')
     designReview(name)
+    writeFileSync(join(dir(name), REVIEW_READY), '')
+    await expect.poll(() => run(name)).toMatchObject({ state: 'succeeded', reason: null })
   }
   await toMenu('할 일')
   const review = page.getByRole('complementary', { name: '할 일 목록' }).getByRole('region', { name: '내가 확인할 것' })
@@ -257,6 +263,7 @@ test('여러 개 한꺼번에: one line each; over the agent limit they wait, th
 })
 
 test('동작 확인: 고칠 점 sits under its label, as wide as the side panel', async () => {
+  await setAuto(false)
   const made = await page.evaluate(async () => {
     const { wb } = globalThis as unknown as { wb: WorkbenchApi }
     return wb.animationCreate('assets-game', 'hero', { motion: 'wave', sourceMotion: 'base', sourceFrame: 0, frameCount: 2, durationMs: 100, loop: true, route: 'sheet', direction: '기준 방향', brief: '손 흔들기' })

@@ -4,6 +4,7 @@
 //   { "err": "text" }                 one stderr line
 //   { "write": ["/abs/file", "text"] } writes a file (folders made)
 //   { "wait": "/abs/file" }           waits until the file exists
+//   { "waitInScope": "file" }          waits for a file in the run’s first editable folder
 //   { "sleep": 100 }                  milliseconds
 //   { "child": "/abs/pid-file" }      starts `sleep 600` in this process group and writes its pid
 //   { "exit": 1 }                     ends with this code (default 0 after the last step)
@@ -12,7 +13,7 @@
 // nothing, so opening 설정 never acts as a run.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const asked = process.argv.slice(2).join(' ')
 if (asked === '--help') {
@@ -62,6 +63,11 @@ for (const step of steps) {
     writeFileSync(step.write[0], step.write[1])
   }
   if ('wait' in step) while (!existsSync(step.wait)) await sleep(50)
+  if ('waitInScope' in step) {
+    const { dirs: [dir] } = JSON.parse(process.env.WB_AGENT_SCOPE)
+    const file = join(dir, step.waitInScope)
+    while (!existsSync(file)) await sleep(50)
+  }
   if ('sleep' in step) await sleep(step.sleep)
   if ('child' in step) {
     const child = spawn('sleep', ['600'], { stdio: 'ignore' })

@@ -4,6 +4,7 @@ import re
 import shutil
 
 import pytest
+from PIL import Image
 
 import decisions as make_decisions
 import status
@@ -583,7 +584,7 @@ class TestVisuallyExcludedPick:
         status.prepare(char_dir, now=NOW)
         picture = char_dir / self.choice
         picture.parent.mkdir()
-        picture.write_bytes(b"cropped design")
+        Image.new("RGBA", (24, 24), (128, 96, 64, 255)).save(picture)
         sheet = picture.parent / "sheet-v1.png"
         sheet.write_bytes(b"original design sheet")
         status.write_json_atomic(picture.with_suffix(".json"), {"sheet": "01-design/sheet-v1.png",
@@ -606,6 +607,7 @@ class TestVisuallyExcludedPick:
     def test_hands_the_current_crop_to_pixel_without_archiving(self, char_dir, state):
         picture, before = self.write_pick(char_dir, state)
         decisions = (char_dir / "decisions.json").read_bytes()
+        original_crop = picture.read_bytes()
         out = status.prepare(char_dir, now=NOW)
         after = status.read_status(char_dir)
         design = after["steps"]["01-design"]
@@ -616,7 +618,7 @@ class TestVisuallyExcludedPick:
         assert status.input_files(after, "02-pixel", char_dir) == [
             self.choice, "01-design/design-v3.main.json", "01-design/sheet-v1.png"]
         assert (char_dir / "decisions.json").read_bytes() == decisions
-        assert picture.read_bytes() == b"cropped design"
+        assert picture.read_bytes() == original_crop
         assert not list(picture.parent.glob("_attempt-*"))
 
     @pytest.mark.parametrize("change", ["missing crop", "failed preview", "new reason", "pixel started"])

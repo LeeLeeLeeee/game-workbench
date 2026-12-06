@@ -307,8 +307,8 @@ describe('실행 wording when 자동 이어서 실행 is on', () => {
     runs.set(agentTargetKey(target), { ...run(target, [], NOW), state: 'running', endedAt: null, exitCode: null, activity: '읽는 중' })
     expect(list(true).find((i) => i.title === 'busy')).toMatchObject({ group: 'running', task: '마무리 · 읽는 중' })
     runs.clear()
-    const queued = todoList('g', game, '/repo', () => null, NOW, true, () => 0).items.find((i) => i.title === 'busy')
-    expect(queued).toMatchObject({ group: 'running', task: '마무리 · 대기 · 다음 차례입니다', queued: 0 })
+    const queued = todoList('g', game, '/repo', () => null, NOW, true, () => ({ game: 1, total: 1 })).items.find((i) => i.title === 'busy')
+    expect(queued).toMatchObject({ group: 'running', task: '마무리 · 대기 · 이 게임에서 1번째 · 전체 1번째', queued: { game: 1, total: 1 } })
     expect(assetOverview('g', game, () => null, NOW, true).makes.find((r) => r.char === 'busy')?.stage).toBe('마무리')
   })
 })
@@ -348,7 +348,7 @@ describe('batching the next maker step', () => {
     expect(row()).toMatchObject({ group: 'idle', enqueueable: true })
     expect(row(true)?.enqueueable).toBeUndefined()
     for (const items of [
-      todoList('g', game, '/repo', runOf, NOW, false, () => 0).items,
+      todoList('g', game, '/repo', runOf, NOW, false, () => ({ game: 1, total: 1 })).items,
       todoList('g', game, '/repo', runOf, NOW, false, () => null, () => true).items
     ]) {
       expect(items.find((item) => item.key === key)).toMatchObject({ group: 'running' })
@@ -404,7 +404,7 @@ describe('에셋 목록 reads made assets with 할 일\'s rules', () => {
     rmSync(join(makerDir('draft'), 'status.json'))
     const busy: AgentTarget = { kind: 'make', gameId: 'g', char: 'busy' }
     runs.set(agentTargetKey(busy), { ...run(busy, []), state: 'running', endedAt: null, exitCode: null })
-    const queued = (t: AgentTarget): number | null => t.kind === 'make' && t.char === 'waits' ? 0 : null
+    const queued = (t: AgentTarget) => t.kind === 'make' && t.char === 'waits' ? { game: 1, total: 1 } : null
     const todo = todoList('g', game, '/repo', (t) => runs.get(agentTargetKey(t)) ?? null, NOW, false, queued).items
     const overview = assetOverview('g', game, (t) => runs.get(agentTargetKey(t)) ?? null, NOW, false, queued)
     const state = (char: string) => overview.makes.find((row) => row.char === char)?.state
@@ -413,7 +413,7 @@ describe('에셋 목록 reads made assets with 할 일\'s rules', () => {
       expect(state(item.target.char), item.target.char).toBe(item.queued !== undefined ? 'queued' : item.group)
     }
     expect(Object.fromEntries(overview.makes.map((row) => [row.char, row.state]))).toEqual({ look: 'review', broke: 'stopped', busy: 'running', waits: 'queued', draft: 'draft' })
-    expect(todo.find((i) => i.title === 'waits')).toMatchObject({ group: 'running', queued: 0, task: expect.stringContaining('대기') })
+    expect(todo.find((i) => i.title === 'waits')).toMatchObject({ group: 'running', queued: { game: 1, total: 1 }, task: expect.stringContaining('대기') })
     expect(overview.registered).toEqual([expect.objectContaining({ name: 'done', kind: 'item', detail: '24×24', reviews: 0 })])
     expect(overview.makes.find((row) => row.char === 'look')).toMatchObject({ kind: 'item', stage: '픽셀 그림' })
   })

@@ -4,7 +4,7 @@ import type { JobStep } from '../../src/shared/maker/job'
 import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, MAP_STEPS } from '../../src/shared/maker/steps'
 import type { MapFix } from '../../src/shared/maker/map'
-import { agentTargetKey, type AgentRunView } from '../../src/shared/agents'
+import { agentTargetKey, type AgentRunView, type QueuePosition } from '../../src/shared/agents'
 import type { TodoItem } from '../../src/shared/todo'
 import type { MakerView } from '../../src/shared/types'
 import { createSessionMemory, SessionMemoryContext } from '../../src/renderer/wb/SessionMemoryContext'
@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as 
   keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(),
   run: null as unknown, session: null as unknown }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useLayoutEffect: () => undefined,
   useContext: (context: unknown) => context === SessionMemoryContext ? h.session : null,
   useState: (initial: unknown) => {
     const at = h.cursor++
@@ -36,8 +37,12 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Tooltip: 'span', Spinner: 'span', Icon: 'i', Keycap: 'kbd', ReviewLayout: 'div', ScreenHeader: 'header', ReviewListContext: { Provider: 'div' }, useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
+  ...await original<typeof import('../../src/renderer/wb/AgentSettingsContext')>(),
+  useAgentSettings: () => null
+}))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
 import { FinalOutput } from '../../src/renderer/assets/maker/FinalOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
@@ -48,7 +53,7 @@ type Element = ReactElement<Record<string, unknown>>
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }
 let view: MakerView
 let tree: unknown
-let queued: number | null = null
+let queued: QueuePosition | null = null
 function render(): void {
   renderComponent(() => Progress({ gameId: 'g', view, onChanged: () => undefined, onRequests: () => undefined, registered: false, onRegistered: async () => undefined, layout: 'page', run: { queued } }))
 }
@@ -113,7 +118,7 @@ describe('final asset page historical-stage decisions', () => {
     click('1 디자인'); press('r', 'KeyR'); reason('색을 바꿔 주세요'); press('r', 'KeyR', 'TEXTAREA')
     expect(h.redo).not.toHaveBeenCalled()
     press('r', 'KeyR')
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '색을 바꿔 주세요')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '색을 바꿔 주세요', undefined, undefined)
   })
   it('a failed finish stage must not hijack redo from the past design pill', () => {
     for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
@@ -121,7 +126,7 @@ describe('final asset page historical-stage decisions', () => {
     view.job.steps[4].checks = [{ id: 'fits', ok: false, detail: '크기 실패' }]
     view.job.current = '05-item'; render()
     click('1 디자인'); press('r', 'KeyR'); reason('디자인을 다시 그려 주세요'); press('r', 'KeyR')
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '디자인을 다시 그려 주세요')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '디자인을 다시 그려 주세요', undefined, undefined)
   })
   it('shows the saved decision and only shows the auto-start notice while the agent runs', async () => {
     const pills = (): string[] => elements(tree).filter((e) => e.type === 'button' && /^\d /.test(textOf(e))).map(textOf)
@@ -137,7 +142,7 @@ describe('final asset page historical-stage decisions', () => {
     // The picture just confirmed stays on screen with 저장한 결정 until the agent records it.
     expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('2 픽셀 그림 · 확정함')
     expect(textOf(tree)).toContain('저장한 결정: 확정')
-    queued = 0; render()
+    queued = { game: 1, total: 1 }; render()
     expect(pills()[2]).toBe('3 마무리 · 대기')
     queued = null
     const target = { kind: 'make', gameId: 'g', char: 'item' } as const
@@ -163,7 +168,7 @@ describe('final asset page historical-stage decisions', () => {
     click('1 디자인')
     expect(elements(tree).find((e) => e.props['aria-current'] === 'step')?.props.children).toBeDefined()
     click('결과 확인'); press('Enter', 'Enter')
-    expect(h.confirm).toHaveBeenCalledWith('g', 'item', '04-touch', '')
+    expect(h.confirm).toHaveBeenCalledWith('g', 'item', '04-touch', '', undefined, undefined)
     expect(h.keys.size).toBe(1)
   })
 })

@@ -32,7 +32,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined }
 } }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({}) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
 // A saved request no agent has started yet: the agent's turn.
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false, job: { sent: true, started: false, steps: [] } }) }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
@@ -113,7 +113,7 @@ describe('automatic runs over the limit wait in line', () => {
     for (let n = 0; n < AUTO_RUN_LIMIT + 2; n++) results.push(await continueAgent(target(n)))
     expect(results.slice(0, AUTO_RUN_LIMIT)).toEqual(Array(AUTO_RUN_LIMIT).fill({ state: 'started' }))
     expect(results.slice(AUTO_RUN_LIMIT)).toEqual([{ state: 'queued', ahead: 0 }, { state: 'queued', ahead: 1 }])
-    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toBe(1)
+    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toEqual({ game: 2, total: 2 })
     // The screens are told: a target joining the line changes no file.
     expect(h.emitted).toContainEqual({ gameId: 'g', scope: 'maker' })
     // A later maker stage can get its automatic turn even though it cannot be batched by hand.
@@ -122,7 +122,7 @@ describe('automatic runs over the limit wait in line', () => {
     await settle()
     expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT + 1)
     expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(AUTO_RUN_LIMIT))
-    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toBe(0)
+    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toEqual({ game: 1, total: 1 })
   })
 
   it('멈추기 on a waiting target takes it out of line; 자동 이어서 실행 turned off drops the line', async () => {
@@ -132,8 +132,8 @@ describe('automatic runs over the limit wait in line', () => {
     h.emitted = []
     expect(await h.handles.get('agentRunStop')?.(target(AUTO_RUN_LIMIT))).toEqual({ ok: true })
     expect(queuedOf(target(AUTO_RUN_LIMIT))).toBeNull()
-    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toBe(0)
-    expect(queuedOf(otherGame)).toBe(1)
+    expect(queuedOf(target(AUTO_RUN_LIMIT + 1))).toEqual({ game: 1, total: 1 })
+    expect(queuedOf(otherGame)).toEqual({ game: 1, total: 2 })
     expect(h.emitted).toContainEqual({ gameId: 'other', scope: 'maker' })
     h.settings = { ...h.settings, autoContinue: false }
     end(target(0))
@@ -158,8 +158,8 @@ describe('first runs queued by hand', () => {
     expect(enqueue('g', motions)).toMatchObject({ ok: false })
     await settle()
     expect(startedTargets()).toEqual(motions.slice(0, 3))
-    expect(queuedOf(motions[3])).toBe(0)
-    expect(queuedOf(motions[4])).toBe(1)
+    expect(queuedOf(motions[3])).toEqual({ game: 1, total: 1 })
+    expect(queuedOf(motions[4])).toEqual({ game: 2, total: 2 })
     expect(h.emitted).toContainEqual({ gameId: 'g', scope: 'gym' })
     expect(await h.handles.get('agentRunStart')?.(experiment, 'codex')).toMatchObject({ ok: false })
     h.emitted = []
@@ -167,7 +167,7 @@ describe('first runs queued by hand', () => {
       end(motions[n])
       await settle()
       expect(startedTargets()).toEqual(motions.slice(0, 4 + n))
-      expect(queuedOf(motions[4])).toBe(n === 0 ? 0 : null)
+      expect(queuedOf(motions[4])).toEqual(n === 0 ? { game: 1, total: 1 } : null)
     }
     expect(h.emitted).toContainEqual({ gameId: 'g', scope: 'gym' })
   })
@@ -180,18 +180,18 @@ describe('first runs queued by hand', () => {
     const motions = [animation(1, 'other'), animation(2, 'other')]
     h.todo = motions.map(idle)
     expect(enqueue('other', motions)).toEqual({ ok: true, accepted: 2 })
-    expect(queuedOf(motions[0])).toBe(1)
+    expect(queuedOf(motions[0])).toEqual({ game: 1, total: 2 })
     h.emitted = []
     await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: false })
     expect(queuedOf(automatic)).toBeNull()
-    expect(queuedOf(motions[0])).toBe(0)
-    expect(queuedOf(motions[1])).toBe(1)
+    expect(queuedOf(motions[0])).toEqual({ game: 1, total: 1 })
+    expect(queuedOf(motions[1])).toEqual({ game: 2, total: 2 })
     expect(h.emitted).toContainEqual({ gameId: 'other', scope: 'maker' })
     expect(await h.handles.get('agentRunStart')?.(motions[0], 'codex')).toMatchObject({ ok: false })
     end(running[0])
     await settle()
     expect(startedTargets()).toEqual([...running, motions[0]])
-    expect(queuedOf(motions[1])).toBe(0)
+    expect(queuedOf(motions[1])).toEqual({ game: 1, total: 1 })
   })
 
   it('skips a now-ineligible manual entry when its turn comes and starts the following one', async () => {
@@ -212,12 +212,16 @@ describe('first runs queued by hand', () => {
     expect(h.recordFailure).not.toHaveBeenCalled()
   })
 
-  it('still allows an individual maker start to take its automatic wait out of the line', async () => {
+  it('lets an individual maker start replace its automatic wait in line', async () => {
     for (let n = 0; n < AUTO_RUN_LIMIT; n++) await continueAgent(target(n))
     const automatic = target(AUTO_RUN_LIMIT)
     h.todo = [{ ...idle(automatic), enqueueable: false }]
     expect(await continueAgent(automatic)).toEqual({ state: 'queued', ahead: 0 })
-    expect(await h.handles.get('agentRunStart')?.(automatic, 'codex')).toMatchObject({ ok: true })
+    expect(await h.handles.get('agentRunStart')?.(automatic, 'codex')).toEqual({ ok: true, queued: true })
+    expect(queuedOf(automatic)).toEqual({ game: 1, total: 1 })
+    expect(startedTargets()).toHaveLength(AUTO_RUN_LIMIT)
+    end(target(0))
+    await settle()
     expect(queuedOf(automatic)).toBeNull()
     expect(startedTargets().at(-1)).toEqual(automatic)
   })
@@ -254,7 +258,7 @@ async function queueContinuation() {
   expect(enqueue('g', [...running, make, next])).toEqual({ ok: true, accepted: 5 })
   await settle()
   expect(startedTargets()).toEqual(running)
-  expect(queuedOf(make)).toBe(0)
+  expect(queuedOf(make)).toEqual({ game: 1, total: 1 })
   return { running, make, next }
 }
 
@@ -298,12 +302,12 @@ describe('automatic continuation with a manual maker entry', () => {
     const { running, make, next } = await queueContinuation()
     await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: true })
     expect(await continueAgent(make)).toEqual({ state: 'queued', ahead: 0 })
-    expect(queuedOf(next)).toBe(1)
+    expect(queuedOf(next)).toEqual({ game: 2, total: 2 })
     end(running[0])
     await settle()
     expect(startedTargets()).toEqual([...running, make])
     expect(h.start.mock.calls.at(-1)?.[0].decision?.id).toBe('d1')
-    expect(queuedOf(next)).toBe(0)
+    expect(queuedOf(next)).toEqual({ game: 1, total: 1 })
     end(running[1])
     await settle()
     expect(startedTargets()).toEqual([...running, make, next])
@@ -314,7 +318,7 @@ describe('automatic continuation with a manual maker entry', () => {
     await h.handles.get('saveAgentSettings')?.({ ...h.settings, autoContinue: true })
     h.decisions.set(agentTargetKey(make), continuation('d2'))
     expect(await continueAgent(make)).toEqual({ state: 'queued', ahead: 1 })
-    expect(queuedOf(next)).toBe(0)
+    expect(queuedOf(next)).toEqual({ game: 1, total: 1 })
     end(running[0])
     await settle()
     expect(startedTargets()).toEqual([...running, next])
@@ -335,7 +339,7 @@ describe('automatic continuation with a manual maker entry', () => {
     respond({ path: '/fake/agent', problem: null })
     await settle()
     expect(startedTargets()).toEqual([...running, next])
-    expect(queuedOf(make)).toBe(0)
+    expect(queuedOf(make)).toEqual({ game: 1, total: 1 })
     expect(h.recordFailure).not.toHaveBeenCalled()
     end(running[1])
     await settle()

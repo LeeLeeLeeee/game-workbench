@@ -3,11 +3,12 @@ import type { ReactElement, ReactNode } from 'react'
 import type { AttemptView, ChangedEvent, CharacterRow, ExperimentView, GymItemView, PlayAssetList, PlaySaveResult } from '../../src/shared/types'
 import type { PlayBundle } from '../../src/shared/playAssets'
 import type { BugMemoEntry } from '../../src/shared/bugMemos'
+import type { QueuePosition } from '../../src/shared/agents'
 import type { SoundDetail } from '../../src/shared/sounds'
 
 type Slot = { deps?: readonly unknown[]; value?: unknown; cleanup?: void | (() => void) }
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], pending: [] as (() => void)[], updated: false,
-  run: null as null | { state: string }, queued: null as number | null, characters: {}, startWhy: null as string | null,
+  run: null as null | { state: string }, queued: null as QueuePosition | null, characters: {}, startWhy: null as string | null,
   owner: null as unknown, hooks: 0 }))
 vi.mock('react', async (original) => {
   const same = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
@@ -324,7 +325,7 @@ describe('independent refine panel actions and keyboard', () => {
     enter(); await flush(); expect(wb.saveExperimentRequest).not.toHaveBeenCalled()
   })
   it('keeps queued attempts from being requested again via input Enter', async () => {
-    view.attempts[0].state = 'waiting'; h.queued = 0; refine(); type('다시')
+    view.attempts[0].state = 'waiting'; h.queued = { game: 1, total: 1 }; refine(); type('다시')
     expect(find('다시 요청').props.disabled).toBe(true)
     enter(); await flush(); expect(wb.saveExperimentRequest).not.toHaveBeenCalled()
   })
@@ -388,7 +389,7 @@ describe('independent refine panel actions and keyboard', () => {
     expect(nodes().some((node) => typeof node.props.onClick === 'function' && text(node).includes('이 값으로 확정'))).toBe(true)
   })
   it('reports a resolved queue cancellation failure', async () => {
-    view.attempts[0].state = 'waiting'; h.queued = 1; wb.agentRunStop.mockResolvedValue({ ok: false, message: 'cancel failed' })
+    view.attempts[0].state = 'waiting'; h.queued = { game: 2, total: 2 }; wb.agentRunStop.mockResolvedValue({ ok: false, message: 'cancel failed' })
     refine(); click('대기 취소'); await flush(); expect(wb.agentRunStop).toHaveBeenCalledOnce(); expect(text()).toContain('cancel failed')
   })
   it('permits another request after a proposal is discarded', async () => {

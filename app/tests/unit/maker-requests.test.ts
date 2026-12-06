@@ -177,7 +177,7 @@ describe('buildRequests', () => {
     expect(prompt).toContain('Each variant is a pixel-art frame of about 84x72 logical pixels drawn at about 6x nearest-neighbor magnification: every logical pixel one solid square block of one flat colour, no anti-aliasing, gradients, blur or grid lines.')
     expect(prompt).toContain('Truly transparent background, no scene, no shadow, no text')
     expect(prompt).toContain('light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints')
-    expect(prompt).toContain('Follow its pose, limb positions and body thickness: true side view facing right, full body')
+    expect(prompt).toContain('Follow its pose, limb positions and proportions: true side view facing right, full body')
     expect(prompt).toContain('every limb fully visible and separated from the torso by background. The blue line is the weapon in the near hand: draw it held out clear of the body along that line.')
     expect(prompt).toContain('Feet on the ground line at row 70; the character is about 56 logical pixels tall.')
     expect(prompt).toContain('Never draw the grey shapes, lines or red dots of Image 1.')
@@ -209,9 +209,9 @@ describe('buildRequests', () => {
 
   it('draws the chosen view: 3/4 for a character without parts, the side for one with parts or an old file', () => {
     const turned = designPrompt({ ...assembled, parts: false, view: 'three-quarter' }, assembledSide)
-    expect(turned).toContain('turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer')
+    expect(turned).toContain('three-quarter view facing right (the body turned about 45 degrees toward the viewer')
     expect(turned).not.toContain('true side view')
-    expect(buildRequests({ ...spec, parts: false, view: 'three-quarter' }, skeleton).steps[0].markdown).toContain('그대로 3/4 모습인 같은 캐릭터의 서로 다른 안 3개를 한 장에 나란히 받습니다')
+    expect(buildRequests({ ...spec, parts: false, view: 'three-quarter' }, skeleton).steps[0].markdown).toContain('그대로 3/4인 같은 캐릭터의 서로 다른 안 3개를 한 장에 나란히 받습니다')
     for (const sideways of [{ ...assembled, view: 'three-quarter' as const }, { ...assembled, parts: false }, assembled]) {
       expect(designPrompt(sideways, assembledSide)).toContain('true side view facing right, full body')
     }
