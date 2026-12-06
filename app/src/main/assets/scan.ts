@@ -26,7 +26,7 @@ import type {
 } from '../../shared/types'
 import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
-import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
@@ -126,9 +126,13 @@ function characterNames(gamePath: string, charRoot: string | null): string[] {
     .sort((a, b) => a.localeCompare(b))
 }
 
-export function registeredAssetIds(gamePath: string): string[] {
+export function registeredAssetIds(gamePath: string): AssetIds['registered'] {
   const { characterDir } = readSettings(gamePath)
-  return characterNames(gamePath, characterDir === null ? null : resolve(gamePath, characterDir))
+  if (characterDir === null) return []
+  const root = resolve(gamePath, characterDir)
+  return characterNames(gamePath, root).map((name) => ({
+    name, kind: readAssetInfo(join(root, name)).kind ?? assetKind(gamePath, name)
+  }))
 }
 
 /** File names without `.png` of the PNGs in a character folder. */

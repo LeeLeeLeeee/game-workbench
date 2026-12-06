@@ -110,9 +110,7 @@ export function defaultPaletteColors(): string[] {
 }
 
 /** Group neighbouring RGB colours so near-identical shades do not take every slot. */
-export function suggestCharacterPalette(gamePath: string, design: string): boolean {
-  const path = join(gamePath, FIRST_CHARACTER_PALETTE)
-  if (occupied(path)) return false
+export function characterPalette(design: string): string[] {
   const { data } = PNG.sync.read(Buffer.from(design.slice(design.indexOf(',') + 1), 'base64'))
   const buckets = new Map<number, { r: number; g: number; b: number; count: number }>()
   for (let i = 0; i < data.length; i += 4) {
@@ -126,9 +124,16 @@ export function suggestCharacterPalette(gamePath: string, design: string): boole
     bucket.count++
     buckets.set(key, bucket)
   }
-  if (buckets.size < 2) return false
-  const rows = [...buckets.values()].sort((a, b) => b.count - a.count).slice(0, 32)
-    .map(({ r, g, b, count }) => [r, g, b].map(sum => Math.round(sum / count)).join(' '))
+  const colors = [...buckets.values()].sort((a, b) => b.count - a.count).slice(0, 32)
+    .map(({ r, g, b, count }) => '#' + Buffer.from([r, g, b].map(sum => Math.round(sum / count))).toString('hex'))
+  if (colors.length === 1) colors.push(colors[0] === '#000000' ? '#ffffff' : '#000000')
+  return colors
+}
+
+export function suggestCharacterPalette(gamePath: string, colors: string[]): boolean {
+  const path = join(gamePath, FIRST_CHARACTER_PALETTE)
+  if (colors.length < 2 || occupied(path)) return false
+  const rows = colors.map(color => [...Buffer.from(color.slice(1), 'hex')].join(' '))
   const dir = dirname(path)
   mkdirSync(dir, { recursive: true })
   if (!realInside(dir, gamePath)) return false

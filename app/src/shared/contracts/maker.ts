@@ -3,7 +3,7 @@ import type { AgentCommands, AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
 import type { CandidatePreview, CharacterSpecFile, Criteria, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
 import type { MakeJob } from '../maker/job'
-import type { CameraView, ReadyAssetKind } from '../maker/kinds'
+import type { AssetIds, CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { Point, SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
@@ -302,7 +302,7 @@ export interface NewAssetDefaults {
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
-  usedIds?: string[]
+  assetIds?: AssetIds
   characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]
 }

@@ -23,7 +23,7 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, 
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile, suggestCharacterPalette } from './palette'
+import { characterPalette, createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile, suggestCharacterPalette } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
@@ -32,7 +32,7 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
-import { kindOf } from '../../shared/maker/kinds'
+import { assetIdTaken, isReadyAssetKind, kindOf, type AssetIds } from '../../shared/maker/kinds'
 import { canRecheckMaterialDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
@@ -54,6 +54,7 @@ import {
   listStyleRefs,
   newAssetDefaults,
   pickCandidate,
+  pixelRequestMarkdown,
   previewRequests,
   readImage,
   readJson,
@@ -80,8 +81,8 @@ function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
 }
 
-function usedAssetIds(path: string, drafts: string[]): string[] {
-  return [...drafts, ...registeredAssetIds(path)].map((id) => id.toLowerCase())
+function assetIds(path: string, drafts: string[]): AssetIds {
+  return { drafts, registered: registeredAssetIds(path) }
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
@@ -131,7 +132,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerCreate', (gameId, char, start, options) => {
     const game = getGame(gameId)
     const make = store(gameId)
-    if (usedAssetIds(game.path, make.listChars()).includes(char.toLowerCase())) {
+    const kind = isReadyAssetKind(start.kind) ? start.kind : 'character'
+    if (assetIdTaken(assetIds(game.path, make.listChars()), char, kind)) {
       return { ok: false, problems: [{ field: 'char', message: '이미 쓰는 파일 ID입니다. 다른 ID를 입력하세요.' }] }
     }
     const front = game.genre === 'top-shooter' && getGameMake(make).view === 'top-down'
@@ -564,15 +566,18 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const busy = pixelBusy(gameId, char)
     if (busy) return busy
     const make = store(gameId)
-    const result = pickCandidate(make, char, step, choice, now(), fromRejected)
+    let colors: string[] | null = null
+    const result = pickCandidate(make, char, step, choice, now(), fromRejected, step === '01-design' ? decisions => {
+      colors = make.writeDesignPick(char, choice, decisions, pixelRequestMarkdown)
+    } : undefined)
     const game = getGame(gameId)
     if (!result.ok || step !== '01-design' || !game.suggestFirstPalette) return thenAgent(gameId, char, result)
     let notice: string | undefined
     try {
       const spec = make.readSpec(char)
       if (spec && kindOf(spec) === 'character' && readSettings(game.path).palette === null && !make.readPalette(FIRST_CHARACTER_PALETTE).ok) {
-        const design = readImage(make, char, choice)
-        if (design && suggestCharacterPalette(game.path, design)) {
+        const design = colors === null ? readImage(make, char, choice) : null
+        if (suggestCharacterPalette(game.path, colors ?? (design ? characterPalette(design) : []))) {
           notice = '첫 캐릭터에서 게임 팔레트를 뽑았습니다. 설정의 「게임 팔레트」에서 확인하세요.'
           ctx?.emit(EVENTS.changed, { gameId, scope: 'settings' })
         } else {
@@ -603,7 +608,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     }
     return {
       ...defaults,
-      usedIds: usedAssetIds(path, make.listChars()),
+      assetIds: assetIds(path, make.listChars()),
       characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
       registeredCharacters: registeredCharacterScales(path)
     }

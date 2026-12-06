@@ -2,7 +2,7 @@ import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import type { AgentTarget } from '../../shared/agents'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
 import { errorText } from '../input'
@@ -40,6 +40,31 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
 
 type SettingsTab = 'game' | 'agent' | 'palette'
 type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string }
+type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
+
+function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
+  const changes: string[] = []
+  const oldTile = oldMake.tileSize ?? DEFAULT_TILE_SIZE
+  const tile = newMake.tileSize ?? DEFAULT_TILE_SIZE
+  if (tile !== oldTile) changes.push(`한 칸 ${oldTile}→${tile}px`)
+  const height = (make: GenreMake, size: number) =>
+    evenCharacterHeight(make.characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : make.characterHeightRatio * size)
+  if (oldMake.characterHeightRatio !== newMake.characterHeightRatio || height(oldMake, oldTile) !== height(newMake, tile)) {
+    changes.push(`기준 키 ${height(newMake, tile)}px`)
+  }
+  const combat = after.settings.view ?? 'side'
+  if ((before.settings.view ?? 'side') !== combat) changes.push(`전투 시점 ${combat === 'top' ? '위보기' : '옆보기'}`)
+  if (oldMake.view !== newMake.view) {
+    const camera = CAMERA_VIEWS.find(view => view.id === newMake.view)
+    if (camera) changes.push(`제작 시점 ${camera.label}`)
+  }
+  const screen = after.screen
+  const oldScreen = before.screen
+  if (screen && (!oldScreen || screen.width !== oldScreen.width || screen.height !== oldScreen.height || screen.scale !== oldScreen.scale)) {
+    changes.push(`게임 화면 ${screen.width} × ${screen.height}px · ${screen.scale}배`)
+  }
+  return changes.length ? `${changes.join(', ')}로 바꿨습니다.` : ''
+}
 
 function tileSizeProblem({ view, tileSize }: MakeForm): string | null {
   if (!validTileSize(Number(tileSize))) return '한 칸 크기는 8–64px 정수로 정하세요.'
@@ -96,6 +121,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
+  const [genreNotice, setGenreNotice] = useState('')
   const activeJobs = activeAgentTargets.map((target) => {
     if (target.kind === 'make') return target.char
     if (target.kind === 'animation') return `${target.asset} · ${target.id}`
@@ -132,6 +158,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     setPaletteProblem(null)
     setGodotPath(next.godotPath ?? '')
     savedGodotPath.current = next.godotPath
+    return [next, settings] as const
   }, [gameId])
 
   useEffect(() => {
@@ -227,6 +254,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const pickGamePath = async (): Promise<void> => {
     await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
     if (await window.wb.pickGamePath(gameId)) {
+      setGenreNotice('')
       unsaved.current = {}
       await load()
     }
@@ -319,15 +347,24 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
             <label htmlFor={`${id}-genre`} className="field-label">장르</label>
             <select id={`${id}-genre`} className="input" value={view.genre ?? ''} onChange={(e) => {
               const value = e.target.value
+              setGenreNotice('')
               void changeGame(async () => {
                 await Promise.allSettled([save.flush(), makeSave.flush()])
-                await window.wb.setGameGenre(gameId, isGameGenre(value) ? value : null)
-                await load()
+                if (!isGameGenre(value)) {
+                  await window.wb.setGameGenre(gameId, null)
+                  await load()
+                  return
+                }
+                const [before, oldMake] = await Promise.all([window.wb.getSettings(gameId), window.wb.makerGameSettings(gameId)])
+                await window.wb.setGameGenre(gameId, value)
+                const [after, newMake] = await load()
+                setGenreNotice(genreChanges(before, oldMake, after, newMake))
               })
             }}>
               <option value="">직접 정하기</option>
               {Object.entries(GAME_GENRES).map(([genre, preset]) => <option key={genre} value={genre}>{preset.label}</option>)}
             </select>
+            {genreNotice && <p className="field-help" role="status">{genreNotice}</p>}
           </div>
           <details className="wide">
             <summary>자세히</summary>

@@ -29,6 +29,18 @@ export type ReadyAssetKind = Extract<(typeof ASSET_KINDS)[number], { ready: true
 export const READY_ASSET_KINDS: readonly ReadyAssetKind[] = ASSET_KINDS.filter((k) => k.ready).map((k) => k.id)
 export const isReadyAssetKind = (value: unknown): value is ReadyAssetKind => READY_ASSET_KINDS.some((kind) => kind === value)
 
+export interface AssetIds {
+  drafts: string[]
+  registered: { name: string; kind: ReadyAssetKind }[]
+}
+
+/** A remake keeps the registered folder's exact name and kind. Other collisions are case-insensitive. */
+export function assetIdTaken(ids: AssetIds, name: string, remakeKind?: ReadyAssetKind): boolean {
+  const lower = name.toLowerCase()
+  return ids.drafts.some((draft) => draft.toLowerCase() === lower)
+    || ids.registered.some((asset) => asset.name.toLowerCase() === lower && (asset.name !== name || asset.kind !== remakeKind))
+}
+
 /** Old specs without a kind are characters. */
 export const kindOf = (spec: { kind?: ReadyAssetKind }): ReadyAssetKind => spec.kind ?? 'character'
 

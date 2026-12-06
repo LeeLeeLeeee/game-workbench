@@ -6,7 +6,7 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { materialStylePrompt } from '../../../shared/maker/requests'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import { CHARACTER_VIEWS, WEAPON_MODES, type WeaponMode, type CharacterCameraView, type Criteria, type CriteriaPatch, type Outline, type SpecOptions } from '../../../shared/maker/files'
-import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, kindOf, usesGameTileSize, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
+import { ASSET_KINDS, DEFAULT_TILE_SIZE, KIND_POLICY, assetIdTaken, kindOf, usesGameTileSize, type AssetIds, type CameraView, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets } from '../../../shared/maker/map'
 import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { isPropSettings } from '../../../shared/maker/prop'
@@ -275,7 +275,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [presets, setPresets] = useState<PresetView[]>([])
   const [assetsLoaded, setAssetsLoaded] = useState(false)
-  const [usedIds, setUsedIds] = useState<ReadonlySet<string> | null>(null)
+  const [assetIds, setAssetIds] = useState<AssetIds | null>(null)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
   const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'characterFacing' | 'registeredCharacters'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
@@ -342,7 +342,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         setMaterials(finished)
         setMapAssets(assets)
         setAssetsLoaded(true)
-        setUsedIds(new Set(defaults.usedIds))
+        setAssetIds(defaults.assetIds ?? { drafts: [], registered: [] })
         const { view, tileSize, characterHeightRatio, characterFacing, registeredCharacters } = defaults
         setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
         if (draft !== null) return
@@ -382,9 +382,9 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId || (event.scope !== 'maker' && event.scope !== 'assets' && event.scope !== 'settings')) return
       const read = ++latest
-      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters, usedIds }) => {
+      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters, assetIds }) => {
         if (!alive || read !== latest) return
-        setUsedIds(new Set(usedIds))
+        setAssetIds(assetIds ?? { drafts: [], registered: [] })
         const newTileset = kind === 'tileset' && event.scope === 'settings' && draft === null && made === null
         if (kind !== 'character' && !newTileset) return
         if (newTileset) setSettings((s) => withGame(s, view, tileSize, chosenTilesetLayout.current))
@@ -474,8 +474,10 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     ? { parts, agyCandidates, view: direction(camera), styleRef, weapon: weaponFor(words),
       directions: makeDirections && camera !== 'side' ? { set: camera } : null }
     : { styleRef: kind === 'wall' ? null : styleRef }
-  const singleTaken = usedIds?.has(char) === true && made?.char !== char && !memory.created.has(char)
-  const singleSuggestion = singleTaken && usedIds ? suggestId(char, usedIds) : null
+  const usedIds = new Set([...(assetIds?.drafts ?? []), ...(assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
+  const takenId = (name: string): boolean => assetIds !== null && assetIdTaken(assetIds, name, alternative ? undefined : kind)
+  const singleTaken = takenId(char) && made?.char !== char && !memory.created.has(char)
+  const singleSuggestion = singleTaken ? suggestId(char, usedIds) : null
   const entries = (() => {
     const parsed = lines.split('\n').flatMap((line, index) => line.trim() ? [{ index, parsed: parseLine(line) }] : [])
     const reserved = new Set(usedIds)
@@ -483,7 +485,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     const seen = new Set<string>()
     return parsed.map((entry) => {
       const name = 'char' in entry.parsed ? entry.parsed.char : null
-      const taken = name !== null && (seen.has(name) || (usedIds?.has(name) === true && !memory.created.has(name)))
+      const taken = name !== null && (seen.has(name) || (takenId(name) && !memory.created.has(name)))
       const suggestion = taken ? suggestId(name, reserved) : null
       if (name !== null) seen.add(name)
       if (suggestion !== null) reserved.add(suggestion)
@@ -826,12 +828,12 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const setupProblem = sizeProblem ?? shapeProblem ?? (quarterCharacter && parts ? QUARTER_PARTS_MESSAGE : requestSetupProblem())
   // A 한 칸 크기 typed out of range in 자세히 정하기 is not saved: a tiled kind would start with the older one.
   const tileProblem = made === null && usesGameTileSize(kind) && !tileValid
-  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && description.trim() !== '') && (usedIds !== null || made !== null) && setupProblem === null && !tileProblem
+  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && description.trim() !== '') && (assetIds !== null || made !== null) && setupProblem === null && !tileProblem
   const badName = !batch && char !== '' && !ASSET_NAME.test(char)
   /** A draft needs a usable name (and the game's tile size for the tiled kinds), not a description. */
-  const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && (usedIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
+  const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && (assetIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
   const nameReason = char === '' ? '이름을 적으면' : badName ? '파일 ID를 영어 소문자·숫자·밑줄로 고치면' : singleTaken ? '쓰지 않는 파일 ID를 적으면' : null
-  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : usedIds === null && made === null ? '사용 중인 파일 ID를 확인하는 중입니다.' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
+  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : assetIds === null && made === null ? '사용 중인 파일 ID를 확인하는 중입니다.' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
   // 뼈대에 고칠 것: what 요청 저장 refuses (characterProblems), said before 만들기 시작 rather than after it.
   const check = kind === 'character' ? validateSkeleton(skeleton) : null
   const skeletonIssues: CheckProblem[] = check === null ? [] : [...check.broken, ...check.notReady]
@@ -916,7 +918,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     [kind, parts, batch, autoContinue, settings])
   useScreenHelp(help)
   /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */
-  const next = busy ? null : usedIds === null && made === null ? '사용 중인 파일 ID 확인 중' : batch
+  const next = busy ? null : assetIds === null && made === null ? '사용 중인 파일 ID 확인 중' : batch
     ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed || e.suggestion !== null) ? '틀린 줄 고치기' : null
     : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : singleTaken ? '다른 파일 ID 적기' : description.trim() === '' ? '설명 적기' : null
   const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
@@ -1020,7 +1022,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <SketchCanvas key={`${gameId}/${draft ?? ''}/${savedSketch ?? ''}`} gameId={gameId} char={made?.char ?? char}
             sha256={savedSketch} disabled={frozen || made?.job.started === true || kind !== 'character' || batch} onChange={setSketchChange} />
           <div className="na-sketch-save">
-            <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || singleTaken || (usedIds === null && made === null) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
+            <Button disabled={frozen || made?.job.started === true || !ASSET_NAME.test(char) || singleTaken || (assetIds === null && made === null) || sketchChange === undefined} onClick={() => void prepareDraft()}>그림 저장</Button>
             {made?.stale && <p className="caption" role="status">제작 기준이 바뀌었습니다. ‘만들기 시작’을 눌러 요청을 다시 저장하세요.</p>}
           </div>
         </details>
@@ -1058,7 +1060,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           </label>)}</div>}
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
           {firstDesignPalette
-            ? <span className="caption">첫 디자인에서 게임 팔레트를 제안합니다. 이 캐릭터의 픽셀 그림에는 기본 24색을 씁니다.</span>
+            ? <span className="caption">고른 디자인에서 색을 뽑아 이 캐릭터의 픽셀 그림에 쓰고, 게임 팔레트로도 제안합니다.</span>
             : styleFrom !== undefined && (styleFrom !== null || style.palette.colors.length === 0) && <span className="caption">{defaultsHint(styleFrom)}</span>}
         </div>
         {kind !== 'wall' && <div id={`${id}-style-reference`} tabIndex={-1} className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>

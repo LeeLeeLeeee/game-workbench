@@ -536,6 +536,13 @@ function characterRequest(char: string, spec: CharacterSpecFile, now: string, ca
   }
 }
 
+export function pixelRequestMarkdown(spec: CharacterSpecFile, manifest: ManifestFile): string | undefined {
+  const pixel = manifest.steps.find(step => step.id === '02-pixel')
+  if (!pixel) return undefined
+  const request = characterRequest(spec.char, spec, manifest.createdAt, manifest.view ?? 'side', manifest.tileSize ?? DEFAULT_TILE_SIZE, manifest.specSha256)
+  return request.markdown[pixel.file]
+}
+
 function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: string | null | undefined): Result<string | null> {
   const image = styleName ? store.readStyleRef(styleName) : null
   if (styleName && image === null) return refuse([{ field: 'styleRef',
@@ -643,13 +650,14 @@ export function readProgress(store: MakeProgressReader, char: string, now: strin
   return Job.mergeJob(store.readManifest(char), store.readStatus(char), store.readDecisions(char), now, store.readSpec(char) ?? 'character')
 }
 
-/** Appends the decision `make` returns to decisions.json. status.json stays the agent's. */
-function decide(store: MakeDecisionWriter, char: string, now: string, make: (job: Job.MakeJob) => Result<DecisionsFile>): MakerActionResult {
+/** Save the new decision after validating it against the current job. */
+function decide(store: MakeDecisionWriter, char: string, now: string, make: (job: Job.MakeJob) => Result<DecisionsFile>,
+  write = (file: DecisionsFile) => store.writeDecisions(char, file)): MakerActionResult {
   return guarded(() => {
     if (store.readSpec(char) === null) return refuse([MISSING])
     const next = make(readProgress(store, char, now))
     if (!next.ok) return next
-    store.writeDecisions(char, next.value)
+    write(next.value)
     return OK
   })
 }
@@ -790,7 +798,7 @@ const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pi
   wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 
-export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true): MakerActionResult {
+export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true, write?: (file: DecisionsFile) => void): MakerActionResult {
   return decide(store, char, now, (job) => {
     if (!fromRejected) return Job.pickCandidate(job, step, choice, now)
     const files = store.listFiles(char, '01-design')
@@ -799,7 +807,7 @@ export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'r
       : null
     if (!reason) return refuse([{ field: 'choice', message: '지금 이 후보를 고를 수 없습니다. 후보를 다시 확인하세요.' }])
     return Job.pickCandidate(job, step, choice, now, reason)
-  })
+  }, write)
 }
 
 /** The detail pane; null when the character has no readable spec.json. */
