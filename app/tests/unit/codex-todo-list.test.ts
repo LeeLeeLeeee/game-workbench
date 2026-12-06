@@ -10,6 +10,7 @@ import { registerMake } from '../../src/main/assets/transfer'
 import { createExperiment, getExperiment, saveRequest } from '../../src/main/gym/experiments'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate, requestRedo } from '../../src/main/maker/usecases'
+import { productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
@@ -23,7 +24,7 @@ import { newManifest } from './fixtures/maker/v3'
 import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
-const { todoList } = createTodo(defaultTargets())
+const { todoList } = createTodo(defaultTargets(), productionProgress)
 
 const NOW = '2026-11-14T09:00:00.000Z'
 const OLD = '2026-11-14T08:00:00.000Z'

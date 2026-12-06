@@ -656,6 +656,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div>
     <div id={compatibilityId}>
       {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
+      {view.mapCompatibilityProblem && !view.mapRegistrationProblem?.includes(view.mapCompatibilityProblem) && <p className="caption">{view.mapCompatibilityProblem}</p>}
       {view.mapCompatibilityWarning && <GameCodeHandoff key={assetKey} gameId={gameId} room={view.char} />}
     </div>
   </div>
@@ -1306,6 +1307,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     side={<div className="mk-side review-side">
       {mapConfirmHint && <div id={compatibilityId}>
         {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
+        {view.mapCompatibilityProblem && !view.mapRegistrationProblem?.includes(view.mapCompatibilityProblem) && <p className="caption">{view.mapCompatibilityProblem}</p>}
         <div ref={setMapHandoffGuidance} />
       </div>}
       {needsPlacementRecovery && !placementRecovery && <section className="review-section" aria-label="배치 파일 복구">

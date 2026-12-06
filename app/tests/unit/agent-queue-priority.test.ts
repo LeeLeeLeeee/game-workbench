@@ -54,7 +54,7 @@ function makeOrchestrator() {
   })
   return createAgentOrchestrator({
     ctx: { emit: () => {} }, repoDir: '/repo', userDataDir: '/user', targets,
-    assetOverview: () => { throw new Error('Expected to exercise the run queue only') },
+    assetOverview: () => { throw new Error('Expected to exercise the run queue only') }, productionProgress: () => undefined,
   })
 }
 

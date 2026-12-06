@@ -91,9 +91,11 @@ export function createAgentOrchestrator(deps: {
   /** The kinds of targets (main/targets defaultTargets). */
   targets: TargetRegistry
   assetOverview: AssetOverviewOf
+  /** 할 일's 제작 진행 (assets/overview productionProgress). */
+  productionProgress: (game: string) => TodoView['production']
 }): AgentOrchestrator {
   const { ctx, repoDir, targets } = deps
-  const { todoList } = createTodo(targets)
+  const { todoList } = createTodo(targets, deps.productionProgress)
   // These updates change no game files, so tell 할 일 and 에셋 to query main again.
   function notifyQueues(affected: AgentTarget[]): void {
     for (const gameId of new Set(affected.map((target) => target.gameId))) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })

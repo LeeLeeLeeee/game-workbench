@@ -71,7 +71,7 @@ beforeEach(async () => {
   })
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   const ctx: MainContext = { emit: (_channel, payload) => { h.emitted.push(payload) }, getWindow: () => null }
-  const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: () => { throw new Error('not used') } })
+  const ipc = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: () => { throw new Error('not used') }, productionProgress: () => undefined })
   continueAgent = ipc.continueAfterDecision
   queuedOf = ipc.queuedOf
   h.todo = []

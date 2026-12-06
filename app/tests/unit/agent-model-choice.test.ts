@@ -14,6 +14,8 @@ vi.mock('electron', () => ({ app: { getPath: () => h.dir }, dialog: {}, shell: {
 vi.mock('../../src/main/watch', () => ({ syncWatchers: vi.fn() }))
 
 const launch: AgentLaunch = { cwd: '/repo', prompt: 'RUNBOOK를 읽고 이어서 하세요', dirs: ['/game/art/make/potion'], edit: ['/game/art/make/potion'], bash: ['tools/agent/run python3 tools/make/status.py *'] }
+/** The run folders codex's shell commands get even when the user's config drops the environment (Wave 27 D3). */
+const SCOPE = ['-c', `shell_environment_policy.set.WB_AGENT_SCOPE=${JSON.stringify(JSON.stringify({ dirs: launch.edit }))}`] as const
 type Launch = typeof import('../../src/main/agents/launch')
 type Config = typeof import('../../src/main/config')
 /** Both modules fresh; the arguments take the choice config reads from the saved settings (config modelChoice). */
@@ -37,7 +39,7 @@ describe('empty model and effort', () => {
       '--append-system-prompt', expect.any(String), '--allowedTools', ...rules, '--add-dir', '/game/art/make/potion'])
     expect(l.claudeArgs(launch, config.modelChoice('claude'))).toEqual([launch.prompt, '--add-dir', '/game/art/make/potion'])
     expect(l.codexArgs(launch, config.modelChoice('codex'))).toEqual(['exec', '-s', 'workspace-write', '-C', '/repo', '--add-dir', '/game/art/make/potion', launch.prompt])
-    expect(l.codexRunArgs(launch, config.modelChoice('codex'))).toEqual(['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', '-C', '/repo', '--add-dir', '/game/art/make/potion', launch.prompt])
+    expect(l.codexRunArgs(launch, config.modelChoice('codex'))).toEqual(['exec', '--json', '--skip-git-repo-check', ...SCOPE, '-s', 'workspace-write', '-C', '/repo', '--add-dir', '/game/art/make/potion', launch.prompt])
     expect(l.codexCommand(launch, config.modelChoice('codex'))).toBe(`codex exec -s workspace-write -C /repo --add-dir /game/art/make/potion '${launch.prompt}'`)
     expect(l.claudeCommand(launch, config.modelChoice('claude'))).toBe(`cd /repo && claude '${launch.prompt}' --add-dir /game/art/make/potion`)
     expect(l.choiceText(config.modelChoice('claude'))).toBe('')
@@ -54,7 +56,7 @@ describe('a chosen model and effort', () => {
     expect(run.indexOf('--allowedTools')).toBeGreaterThan(run.indexOf('--effort'))
     expect(l.claudeArgs(launch, config.modelChoice('claude'))).toEqual([launch.prompt, '--model', 'opus', '--effort', 'high', '--add-dir', '/game/art/make/potion'])
     expect(l.codexArgs(launch, config.modelChoice('codex'))).toEqual(['exec', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="xhigh"', '-s', 'workspace-write', '-C', '/repo', '--add-dir', '/game/art/make/potion', launch.prompt])
-    expect(l.codexRunArgs(launch, config.modelChoice('codex')).slice(0, 7)).toEqual(['exec', '--json', '--skip-git-repo-check', '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="xhigh"'])
+    expect(l.codexRunArgs(launch, config.modelChoice('codex')).slice(0, 9)).toEqual(['exec', '--json', '--skip-git-repo-check', ...SCOPE, '-m', 'gpt-6.1-sol', '-c', 'model_reasoning_effort="xhigh"'])
     expect(l.codexCommand(launch, config.modelChoice('codex'))).toContain(`codex exec -m gpt-6.1-sol -c 'model_reasoning_effort="xhigh"' -s workspace-write`)
     expect(l.claudeCommand(launch, config.modelChoice('claude'))).toContain(`claude '${launch.prompt}' --model opus --effort high --add-dir`)
     expect(l.choiceText(config.modelChoice('codex'))).toBe('모델 gpt-6.1-sol · 생각하는 깊이 xhigh')

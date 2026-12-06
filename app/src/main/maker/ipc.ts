@@ -117,10 +117,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     } : {}
     let compatibilityWarning: string | undefined
     let mapRegistrationProblem: string | undefined
+    let mapCompatibilityProblem: string | undefined
     if (map && final?.id === '05-map' && (final.canConfirm || final.state === 'done')) {
       const check = mapFinishCheck(game, char)
       mapRegistrationProblem = check.reason
       compatibilityWarning = check.warning
+      mapCompatibilityProblem = readMapCompatibility(game).problem
       if (!compatibilityWarning && mapRegistrationProblem !== missingMapHeightRegistrationMessage) {
         try {
           const output = make.readJson(char, 'map.json')
@@ -133,7 +135,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const partEdit = partsStep?.state === 'failed' ? { partEdit: failedPartEdit(join(game, view.dir), char, partsStep) } : {}
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapCompatibilityProblem, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })

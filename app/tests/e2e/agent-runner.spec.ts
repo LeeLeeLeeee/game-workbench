@@ -199,6 +199,7 @@ test('제작: 실행 starts the default agent, follows status.json while it work
 
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const settings = page.getByRole('dialog')
+  await settings.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const remove = settings.getByRole('button', { name: '게임 목록에서 빼기', exact: true })
   await expect(remove).toBeDisabled()
   await expect(remove).toHaveAccessibleDescription(new RegExp(CHAR))
@@ -321,7 +322,7 @@ test('제작: a command refused after recording failure only appears in the log'
   writeFileSync(go, '')
 
   const result = handoff().locator('.handoff-result')
-  await expect(result.getByText('진행 없음', { exact: true })).toBeVisible()
+  await expect(result.getByText('단계 실패', { exact: true })).toBeVisible()
   await expect(result).toContainText(reason)
   await expect(result.getByText(`Unable to run ${command}`, { exact: true })).toBeHidden()
   await handoff().getByRole('button', { name: '작업 기록 보기' }).click()
@@ -364,6 +365,8 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()
     // 2차 V4 (Settings.dc.html): the agents are the window's second tab.
     await page.getByRole('dialog').getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
+    // The model fields sit behind the agent tab's 자세히.
+    await page.getByRole('dialog').locator('details').filter({ hasText: '모델 목록 새로 받기' }).getByText('자세히', { exact: true }).click()
     return page.getByRole('dialog')
   }
   let dialog = await open()

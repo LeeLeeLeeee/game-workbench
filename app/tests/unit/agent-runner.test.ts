@@ -226,7 +226,7 @@ describe('agent runner', () => {
     writeFileSync(gate, '')
     expect(await ended()).toMatchObject({ state: 'succeeded', warning: '도구를 실행할 수 없습니다.' })
     expect(runner.get(key)?.blockedReason).toBeUndefined()
-    expect(activities()).toContain('주의: 도구를 실행할 수 없습니다.')
+    expect(activities()).toContain('명령 실패(126): paint')
     expect(createAgentRunner({ dir: join(root, 'runs'), onUpdate: () => undefined }).get(key)?.warning)
       .toBe('도구를 실행할 수 없습니다.')
   })

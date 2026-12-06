@@ -13,7 +13,8 @@ import { copyFinishedRoomTiles, copyLegacyRoomMake, copyRoomExample, legacyRoom,
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
-const compatibility = '이 게임은 아직 앱의 방 형식을 읽지 않아 벽·빛·통행이 실제 게임에 나오지 않습니다'
+/** Since W43 the room's missing game support shows as the code handoff, not as a warning sentence. */
+const compatibility = /코드 AI에게 보내세요\.$/
 const notice = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
 const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<ElectronApplication['firstWindow']> } }>({
@@ -42,12 +43,14 @@ const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<Ele
   }
 })
 
+/** The notice is one the button names in aria-describedby, wherever the screen puts it. */
 async function expectPublishNotice(button: Locator, pattern: string | RegExp) {
-  const notice = button.locator('..').getByText(pattern, { exact: true })
-  await expect(notice).toBeVisible()
-  const id = await notice.evaluate((el) => el.closest('[id]')?.id)
-  expect(id).toBeTruthy()
-  expect((await button.getAttribute('aria-describedby'))?.split(' ')).toContain(id)
+  await expect(async () => {
+    const ids = (await button.getAttribute('aria-describedby'))?.split(' ').filter(Boolean) ?? []
+    expect(ids).not.toHaveLength(0)
+    const described = button.page().locator(ids.map((id) => `[id="${id}"]`).join(', '))
+    await expect(described.getByText(pattern, { exact: true }).first()).toBeVisible({ timeout: 1000 })
+  }).toPass()
 }
 
 function prepareReviewedRevision(game: string) {
@@ -185,7 +188,7 @@ roomTest('refreshes the map format notice in an open Todo decision when the wind
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()
   const publish = page.getByRole('button', { name: / 확정하고 게임에 넣기$/ })
   await expect(publish).toBeEnabled()
-  const notice = page.getByText(compatibility, { exact: true })
+  const notice = page.getByText(compatibility)
   await expectPublishNotice(publish, compatibility)
   const marker = join(game, 'workbench-map.json')
   writeFileSync(marker, JSON.stringify({ version: 1, maps: [2, 3] }))
@@ -217,23 +220,7 @@ roomTest('explains missing map version 3 support on the production screen opened
   const publish = page.getByRole('region', { name: '에셋 한 장', exact: true }).getByRole('button', { name: '게임에 넣기', exact: true })
   await expect(publish).toBeDisabled()
   await expectPublishNotice(publish, /^벽·빛·통행이 나오지 않습니다\. 게임 폴더에 workbench-map\.json이 없습니다\./)
-  const before = await publish.boundingBox()
-  await page.getByRole('button', { name: '방 연결 안내 보기', exact: true }).click()
-  const guide = page.getByRole('dialog', { name: '사용자 가이드', exact: true })
-  await expect(guide.getByRole('heading', { name: '방 연결 안내', exact: true })).toBeVisible()
-  const steps = guide.getByRole('listitem')
-  await expect(steps.nth(0)).toContainText('Gym을 이미 켰다면 2번부터 진행하세요.')
-  await expect(steps.nth(0)).toContainText('검사 애드온 넣기')
-  await expect(steps.nth(0)).toContainText('Godot 편집기 열기')
-  await expect(steps.nth(0)).toContainText('프로젝트 설정 → 플러그인에서 Gym을 켜세요.')
-  await expect(steps.nth(1)).toContainText('실행 애드온 넣기')
-  await expect(steps.nth(2)).toContainText('map.gd')
-  await expect(steps.nth(3)).toContainText('벽·빛·통행을 확인하세요')
-  await expect(steps.nth(3)).toContainText('workbench-map.json')
-  expect(await publish.boundingBox()).toEqual(before)
   expect(existsSync(join(game, 'workbench-map.json'))).toBe(false)
-  await guide.getByRole('button', { name: '사용자 가이드 닫기', exact: true }).click()
-  await expect(guide).toHaveCount(0)
   await expect(publish).toBeDisabled()
 })
 

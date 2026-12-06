@@ -71,7 +71,9 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   const manifest = readFileSync(join(asset, 'asset.json'))
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
   await page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }).click()
-  await page.getByRole('button', { name: '검사 장면에서 시험', exact: true }).click()
+  // 검사 장면에서 시험 moved into the asset head's 더 보기 (W40).
+  await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '더 보기', exact: true }).first().click()
+  await page.getByRole('menuitem', { name: '검사 장면에서 시험', exact: true }).click()
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   // The asset page's motion and frame become the attacker and its hit frame; another registered asset is hit.
   await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')

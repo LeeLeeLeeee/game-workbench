@@ -10,6 +10,7 @@ import { heightLevel, withoutMapHeight } from './roomHeight'
 import { shadeRoomGround } from './shadow'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
 import { diamondPixel } from './tileset'
+import type { AssetManifest } from '../contracts/assets'
 
 
 export type RoomPlacement = EditableMap & {
@@ -25,7 +26,7 @@ export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Poi
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string }
 export interface RoomActorImage extends RoomItemImage {
   file: string
-  role?: import('../contracts/assets').AssetManifest['role']
+  role?: AssetManifest['role']
   gameScale?: number
   visibleBounds: { left: number; right: number; height: number } | null
 }

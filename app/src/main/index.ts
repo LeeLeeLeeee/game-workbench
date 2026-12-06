@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, type MessageBoxSyncOptions } from 'electron
 import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
-import { assetOverview } from './assets/overview'
+import { assetOverview, productionProgress } from './assets/overview'
 import { registerAnimationPoseIpc } from './assets/animationPose'
 import { syncRegistrationGitignores } from './assets/registrationTransaction'
 import { recoverAssetRegistrations } from './assets/transfer'
@@ -12,6 +12,7 @@ import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
 import { createContext } from './context'
 import { registerGymIpc } from './gym/ipc'
+import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
 import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBridge'
@@ -90,7 +91,7 @@ app.whenReady().then(() => {
   recoverAssetRegistrations(games)
   recoverCharacterEdits(games)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
-  const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview })
+  const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview, productionProgress })
   let quitState: 'open' | 'flushing' | 'ready' = 'open'
   app.on('before-quit', (event) => {
     if (quitState === 'ready') return
@@ -124,7 +125,7 @@ app.whenReady().then(() => {
     // The bridge also serves agent runs in games that aren't open.
     syncAsepriteHosts(games)
     watchGame(games.find((game) => game.id === openGameId) ?? null)
-  }, selectPoseGame, setOpenGame)
+  }, enableGym, selectPoseGame, setOpenGame)
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)

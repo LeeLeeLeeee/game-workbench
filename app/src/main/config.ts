@@ -13,7 +13,7 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
-import { enableGym } from './gym/playConnection'
+import type { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { createMakeStore } from './maker/store'
@@ -323,9 +323,12 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  * getState, addGame, renameGame, removeGame, setLast, setOpenGame, pickGodotPath, setGodotPath, pickGamePath,
  * getSettings, saveSettings, openGodotEditor, revealInFinder, revealAddon.
  */
-/** `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it). */
+/**
+ * `gamesChanged` gets the game list at start and after every add, move or remove (main/index.ts arms watchers with it).
+ * `installGym` is gym/playConnection's enableGym, handed over by main/index.ts so config.ts does not import the gym.
+ */
 export function registerConfigIpc(
-  ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void,
+  ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void, installGym: typeof enableGym,
   gameSelected?: (gameId: string | null) => void, gameOpened?: (gameId: string | null) => void
 ): void {
   const view = (game: GameEntry): Promise<GameView> => gameView(game, agents)
@@ -388,7 +391,7 @@ export function registerConfigIpc(
         if (state.installed) continue
         if (addon.id === 'gym') {
           // Write the files and enable the plugin without launching Godot while adding a folder.
-          const result = await enableGym({ ...game, godot: null, view: readSettings(folder).view }, source, state.token)
+          const result = await installGym({ ...game, godot: null, view: readSettings(folder).view }, source, state.token)
           if (!result.ok) throw new Error(('problem' in result ? result.problem : '게임의 검사 애드온 파일이 바뀌었습니다.'))
         } else {
           const result = updatePlayAddon(folder, source, state.token)

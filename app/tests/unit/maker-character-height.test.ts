@@ -42,7 +42,7 @@ it('preserves the skeleton and request bytes for a game without settings', () =>
   expect(sendToAgent(store, 'library_keeper', NOW)).toEqual({ ok: true })
   expect(output('library_keeper')).toMatchInlineSnapshot(`
     {
-      "requests/01-design.md": "8c2d3c7c2dbd27d2c30104591809746bcb2aa1619b73bb59f3282efe94858b85",
+      "requests/01-design.md": "92641da35dda44a9e55c7011b00af7df4241571cd5d7155c4ce9fcb08ffe0c3e",
       "requests/02-pixel.md": "4ab32bf4beee4b1fe0e0c02696ba257dce2217753ef92d1415036d87dc5ad0ef",
       "requests/03-clean.md": "063b436d736fedb54088da7d7acd084a4ac3a9e4fee5f0c26caf2716e5121f73",
       "requests/04-touch.md": "a095ccce80871be2dde47bb21fbec3048506ee41fa743b8b24859acfc1553a0b",

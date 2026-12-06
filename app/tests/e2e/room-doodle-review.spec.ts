@@ -372,11 +372,11 @@ test('02 gives the design and terrain grid room to compare at 2x', async () => {
   const { page } = await openReview('02-pixel')
   const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
   await page.getByRole('button', { name: '2배', exact: true }).click()
-  const panels = review.locator('.mk-map-stage')
-  await expect(panels).toHaveCount(2)
-  const heights = await panels.evaluateAll((panels) => panels.map((panel) => panel.clientHeight))
-  expect(heights[0]).toBeGreaterThanOrEqual(300)
-  expect(heights[1]).toBe(heights[0])
+  // The design and the terrain grid share one stage, compared with a dividing slider.
+  const stage = review.locator('.mk-map-stage')
+  await expect(stage).toHaveCount(1)
+  await expect(review.getByRole('slider', { name: '비교 분할선', exact: true })).toBeVisible()
+  expect(await stage.evaluate((panel) => panel.clientHeight)).toBeGreaterThanOrEqual(300)
   await expect(review.getByLabel('맵 편집 그림', { exact: true })).toBeInViewport({ ratio: 1 })
 })
 
@@ -511,13 +511,13 @@ test('quarter 02 paints and undoes logical cells with highlights on the same rou
   await expect(differences.locator('path[stroke="#ffe676"]')).toHaveAttribute('d', 'M72 0l9 4.5l-9 4.5l-9 -4.5z')
   await expect(differences.locator('path[stroke-dasharray]')).toHaveAttribute('d', 'M90 9l9 4.5l-9 4.5l-9 -4.5z')
   const cell = review.getByRole('status').filter({ hasText: /^지형 칸/ })
-  await expect(cell).toHaveText('지형 칸 0, 0 · 색 1')
+  await expect(cell).toHaveText('지형 칸 0, 0 · 바닥')
   await review.getByRole('button', { name: '낙서 재질로 다른 칸 칠하기', exact: true }).click()
   await expect(counts).toContainText('다른 재질 칸 0개')
   await expect(cell).toHaveText('지형 칸 0, 0 · 색 2')
   await review.getByRole('button', { name: '수정 되돌리기', exact: true }).click()
   await expect(counts).toContainText('다른 재질 칸 1개')
-  await expect(cell).toHaveText('지형 칸 0, 0 · 색 1')
+  await expect(cell).toHaveText('지형 칸 0, 0 · 바닥')
 })
 
 test('quarter 05 aligns both displays to the preview origin and updates overlaps when the prop moves', async () => {

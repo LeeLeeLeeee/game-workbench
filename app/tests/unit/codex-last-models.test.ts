@@ -36,9 +36,9 @@ describe('last: model configuration boundaries', () => {
     expect(split(l.claudeCommand(launch, config.modelChoice('claude'))).slice(3)).toEqual(['claude', ...l.claudeArgs(launch, config.modelChoice('claude'))])
     const codex = l.codexRunArgs(launch, config.modelChoice('codex'))
     expect(codex[codex.indexOf('-m') + 1]).toBe(model)
-    expect(codex[codex.indexOf('-c') + 1]).toBe('model_reasoning_effort="high"')
+    expect(codex[codex.lastIndexOf('-c') + 1]).toBe('model_reasoning_effort="high"')
     expect(codex[codex.indexOf('-s') + 1]).toBe('workspace-write')
-    expect(codex.indexOf('-c')).toBeLessThan(codex.indexOf('-s'))
+    expect(codex.lastIndexOf('-c')).toBeLessThan(codex.indexOf('-s'))
     const run = l.claudeRunArgs(launch, config.modelChoice('claude'))
     expect(run[run.indexOf('--model') + 1]).toBe(model)
     expect(run[run.indexOf('--effort') + 1]).toBe('high')
@@ -48,7 +48,7 @@ describe('last: model configuration boundaries', () => {
   })
   it.each(['high"', 'high\\', 'ultra', '=high', 42, {}])('discards a directly saved invalid effort %j before making TOML', async (effort) => {
     const { l, config } = await load({ games: [], agents: { codexEffort: effort, claudeEffort: effort } })
-    expect(l.codexRunArgs(launch, config.modelChoice('codex'))).not.toContain('-c')
+    expect(l.codexRunArgs(launch, config.modelChoice('codex')).filter((arg) => arg.startsWith('model_reasoning_effort'))).toEqual([])
     expect(l.claudeRunArgs(launch, config.modelChoice('claude'))).not.toContain('--effort')
   })
   it('loads an old configuration without model settings', async () => {

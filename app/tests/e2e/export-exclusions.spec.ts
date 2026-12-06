@@ -36,6 +36,7 @@ test('게임 설정 diagnoses export presets and copies an exact filter without 
     const page = await app.firstWindow()
     await page.getByRole('button', { name: '게임 설정', exact: true }).click()
     const dialog = page.getByRole('dialog')
+    await dialog.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
     await dialog.getByRole('button', { name: '배포 제외 진단' }).click()
     await expect(dialog.getByText('Desktop · macOS')).toBeVisible()
     await expect(dialog.getByText(path, { exact: true })).toBeVisible()

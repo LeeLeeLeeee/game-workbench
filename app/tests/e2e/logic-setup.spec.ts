@@ -101,6 +101,7 @@ test('shows the verified skill name and identifies a deleted skill', async () =>
   writeFileSync(join(skill, 'skill.json'), JSON.stringify(newSkill('strike', '기사 돌진', 'knight', 'attack', 4, 1, 'melee')))
 
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+  await page.getByRole('dialog').locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const connection = page.getByRole('region', { name: '게임 연결' })
   await expect(connection.getByText('연결됨 · 2026-12-03 · 기사 돌진')).toBeVisible()
   rmSync(skill, { recursive: true })

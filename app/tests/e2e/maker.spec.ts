@@ -2081,7 +2081,8 @@ test('부위: rotation failures ask no reason; a recombined picture that differs
   const before = readFileSync(join(charDir(), '04-touch/base.png'))
   const statusBefore = readFileSync(join(charDir(), 'status.json'))
   await confirm.click()
-  await chooseRegistrationRole('enemy')
+  // No role dialog: the app remembers the role chosen for this asset earlier in the session (게이트 2 test).
+  await expect(page.getByRole('dialog', { name: '에셋 역할 고르기' })).toHaveCount(0)
   await expect.poll(() => (JSON.parse(readFileSync(join(charDir(), 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)).toMatchObject({
     step: '06-parts', kind: 'confirm', reason: null
   })
@@ -2316,6 +2317,8 @@ test('관절 다시 요청: later parts wait and cannot complete until the joint
   save()
   await expect(parts).toContainText('내 차례')
   await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
+  // The screen was opened again, so the role chosen earlier is asked once more.
+  await chooseRegistrationRole('enemy')
   // The earlier test removed the installed folder and kept its registration record.
   const registered = join(game, 'assets', 'characters', CHAR)
   const reinstall = page.getByRole('button', { name: '게임에 넣기', exact: true })

@@ -152,6 +152,8 @@ export interface MakerView {
   roomDoodle?: RoomDoodleSummary
   roomDoodleEditable?: boolean
   mapCompatibilityWarning?: string
+  /** Why workbench-map.json could not be read (broken JSON, wrong shape), shown beside the handoff. */
+  mapCompatibilityProblem?: string
   mapRegistrationProblem?: string
   changedRoomMaterials?: RoomMaterialChange[]
   registration?: MaterialRegistrationPreview
