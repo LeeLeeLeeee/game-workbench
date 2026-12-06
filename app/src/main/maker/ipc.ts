@@ -16,7 +16,8 @@ import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/fil
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
-import { getGame } from '../config'
+import { agentSettings, getGame } from '../config'
+import { strongerRetryModel } from '../../shared/agents'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
@@ -373,7 +374,34 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, true) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
+  handle('makerRedo', async (gameId, char, step, reason, discardPlacement, retry): Promise<MakerActionResult> => {
+    const blocked = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
+    if (blocked) return blocked
+    const make = store(gameId)
+    const busy = makerAgentBusy(gameId, char)
+    if (retry) {
+      const job = getMake(make, char, now())?.job
+      const failed = job?.steps.find((entry) => entry.state !== 'done')
+      const model = strongerRetryModel(agentSettings(), retry.agent, agents.models())
+      if (busy || failed?.id !== step || failed.state !== 'failed' || failed.attempt !== retry.attempt ||
+          (failed.failureCount ?? 0) < 2 || !model || model.value !== retry.model) {
+        return { ok: false, problems: [{ field: 'agent', message: '단계 상태나 실행할 모델이 바뀌었습니다. 실패 화면을 다시 확인하세요.' }] }
+      }
+    }
+    const at = now()
+    const result = redoRoomDoodle(make, char, step, reason, at, discardPlacement, busy)
+    if (!retry) return thenAgent(gameId, char, result)
+    if (!result.ok) return result
+    const decision = make.readDecisions(char).decisions.at(-1)
+    if (decision?.kind !== 'redo' || decision.step !== step || decision.at !== at) {
+      return { ...result, autoRun: { state: 'failed', message: '저장한 다시 요청을 찾을 수 없습니다.' } }
+    }
+    const target = { kind: 'make' as const, gameId, char }
+    const started = await agents.start(target, retry.agent, { model: retry.model, decision: { id: decision.id, at: decision.at } })
+    if (!started.ok) return { ...result, autoRun: { state: 'failed', message: started.message } }
+    if ('queued' in started) return { ...result, autoRun: { state: 'queued', ahead: (agents.queuedOf(target)?.total ?? 1) - 1 } }
+    return { ...result, autoRun: { state: 'started' } }
+  })
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })

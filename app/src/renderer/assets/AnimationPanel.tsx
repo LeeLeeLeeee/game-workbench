@@ -667,8 +667,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !queued && !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
-  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead || running} queued={job.queued} commands={job.commands} target={target} compact
+  const runInHead = !queued && !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'failed' && job.state !== 'published'
+  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead || running} startBlocked={job.state === 'failed'} queued={job.queued} commands={job.commands} target={target} compact
     progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [

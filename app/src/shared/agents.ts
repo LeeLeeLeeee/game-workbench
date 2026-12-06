@@ -176,6 +176,25 @@ export interface AgentModelList { models: AgentModelOption[]; problem: string | 
 /** 설정's model lists (최신화), kept in userData/agent-models.json; fetchedAt null: never read yet. */
 export interface AgentModelsView { fetchedAt: string | null; lists: Record<AgentId, AgentModelList> }
 
+export interface StrongerRetry {
+  agent: AgentId
+  model: string
+  attempt: number
+}
+
+const STRONGER_RETRY_MODELS = {
+  codex: { from: 'gpt-6.1-terra', to: 'gpt-6.2-sol' },
+  claude: { from: 'sonnet', to: 'opus' }
+} as const
+
+export function strongerRetryModel(settings: AgentSettings, agent: AgentId, catalog: AgentModelsView): AgentModelOption | undefined {
+  if (agent !== 'codex' && agent !== 'claude') return undefined
+  const { from, to } = STRONGER_RETRY_MODELS[agent]
+  const models = catalog.lists[agent].models
+  if (modelChoiceOf(settings, agent).model !== from || !models.some((model) => model.value === from)) return undefined
+  return models.find((model) => model.value === to)
+}
+
 export type AgentEnqueueResult = { ok: true; accepted: number } | { ok: false; message: string }
 
 export type AgentLaunchResult = { ok: true; run: AgentRunView } | { ok: false; message: string }
@@ -227,6 +246,10 @@ export function runSinceDecision(run: AgentRunView | null, waiting: DecisionMark
 
 /** The activity of a start that failed before any process existed (runner recordFailure). */
 export const START_FAILED = '시작하지 못했습니다'
+export const MAKE_NO_PROGRESS = '다시 그리지 않았습니다 · 고칠 점을 적고 다시 요청하세요'
+
+export const makeDidNotAdvance = (run: AgentRunView): boolean => run.target.kind === 'make' &&
+  (run.reason === MAKE_NO_PROGRESS || (run.state === 'succeeded' && run.exitCode === 0 && run.advanced === false))
 
 /** The run is a start that failed (a wrong path in 설정, a missing CLI): 실행 again fails the same way until 설정 is fixed. */
 export const startFailed = (run: AgentRunView | null): boolean => run !== null && run.state === 'failed' && run.activity === START_FAILED
@@ -254,6 +277,7 @@ export function makerAgentLiveness(run: AgentRunView | null, job: MakeJob): Agen
 export function runReason(run: AgentRunView | null): string | null {
   if (run === null || run.state === 'running') return null
   const reason = run.reason?.trim() ? run.reason : null
+  if (makeDidNotAdvance(run)) return MAKE_NO_PROGRESS
   if (run.state === 'stopped') return reason ?? '실행을 멈췄습니다'
   if (run.state === 'failed') return `실행 실패: ${reason ?? '이유가 기록되지 않았습니다'}`
   return '지난 실행은 끝났고, 이 단계는 아직 실행하지 않았습니다'

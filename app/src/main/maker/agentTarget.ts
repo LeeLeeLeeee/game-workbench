@@ -1,7 +1,7 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
+import { MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
@@ -175,6 +175,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     return at({ ...item(target, 'running', title, `${stage.label} · 대기 · ${queuePositionLabel(waiting)}`, run, updatedAt), queued: waiting, short: '대기' })
   }
   if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
+  const runProblem = makerRunOutcome(run, completedAt)?.reason ?? null
   if (stage.state === 'failed') {
     if (canRecheckMaterialDesign(stage.step, view.job.kind, view.materialDesignFiles)) {
       return active ? working() : at(item(target, 'review', title, '디자인 실패 · 지금 후보를 다시 검사할 수 있습니다', run, updatedAt))
@@ -183,6 +184,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     const partEdit = stage.step ? failedPartEdit(join(makeDir(game), char), char, stage.step) : null
     const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit })
     if (task !== null) return active ? working() : at(item(target, 'review', title, task, run, updatedAt))
+    if (!active && runProblem === MAKE_NO_PROGRESS) return at(item(target, 'stopped', title, runProblem, run, updatedAt, true))
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
     if (stage.step?.cause === 'tool') return active ? working() : blocked(reason, action)
@@ -200,9 +202,9 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'running') return working()
   const denialsAreWarnings = progressed || run?.state === 'stopped' || run?.advanced !== undefined
   if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, denialsAreWarnings))
+  if (runProblem === MAKE_NO_PROGRESS) return at(item(target, 'stopped', title, runProblem, run, updatedAt, true))
   const next = stageTask(stage, agent, auto, false, startFailed(run))
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
-  const runProblem = makerRunOutcome(run, completedAt)?.reason ?? null
   const reason = finishing(stage) ? null : runProblem ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
   // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.
   const denied = !denialsAreWarnings && run !== null && !active && run.denied.length > 0

@@ -670,8 +670,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                 old = steps[sid]
                 if sid != dec["step"] and old["state"] == "pending" and not step_work(d / sid, sid, spec):
                     continue
+                retrying_failure = sid == dec["step"] and dec["kind"] == "redo" and old["state"] == "failed"
                 if resume_touch(sid, old, dec, marked):
                     steps[sid] = blank_record(old["attempt"], old["handled"])
+                    steps[sid]["failureCount"] = old.get("failureCount", 1)
                     continue
                 fix = STEP_RULES[sid].get("fix")
                 carry_path = carry_path_for(d, sid, local)
@@ -726,6 +728,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                     image_path.parent.mkdir(parents=True, exist_ok=True)
                     replace_bytes(image_path, image)
                 steps[sid] = blank_record(old["attempt"] + 1, old["handled"])
+                if retrying_failure:
+                    steps[sid]["failureCount"] = old.get("failureCount", 1)
                 if sid == "02-pixel" and "terrainRecovery" in old:
                     steps[sid]["terrainRecovery"] = old["terrainRecovery"]
                 if sid == "05-map" and "placementDraft" in old and (dec["step"], dec["kind"]) != ("05-map", "fix"):
