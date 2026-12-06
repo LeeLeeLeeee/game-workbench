@@ -6,22 +6,26 @@ import { Button } from '../../ui'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: RoomSnapshot, { kind, name }: RoomAsset): string {
-  return (kind === 'prop' ? room.props[name] : room.actors[name])?.displayName || name
+  return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : room.actors[name])?.displayName || name
 }
 
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
 const passes: Record<MapPass, string> = { walk: '걸음', block: '막힘', platform: '발판' }
 
-const roomScales = [[0.5, '½배'], [1, '1배'], [2, '2배']] as const
-
 export function RoomScale({ label, value, disabled, onChange }: {
   label: string; value: number; disabled: boolean; onChange: (scale: number) => void
 }) {
-  return <label>{label} <select value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))}>
-    {!roomScales.some(([scale]) => scale === value) && <option value={value} disabled>{value}배 (저장된 값)</option>}
-    {roomScales.map(([scale, name]) => <option key={scale} value={scale}>{name}</option>)}
-  </select></label>
+  return <label>{label} <input type="number" step="any" key={value} defaultValue={value} disabled={disabled}
+    onBlur={(event) => {
+      const input = event.currentTarget
+      const next = input.valueAsNumber
+      if (!Number.isFinite(next) || next <= 0) {
+        input.value = String(value)
+        return
+      }
+      if (next !== value) onChange(next)
+    }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />배</label>
 }
 
 export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }: {
@@ -29,10 +33,11 @@ export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }:
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   return <>
-    {(['actor', 'prop'] as const).map((kind) => {
-      const names = kind === 'actor' ? Object.keys(room.actors) : Object.keys(room.props).filter((name) => room.props[name].folder)
+    {(['actor', 'prop', 'item'] as const).map((kind) => {
+      const names = kind === 'prop' ? Object.keys(room.props).filter((name) => room.props[name].folder)
+        : Object.keys(kind === 'actor' ? room.actors : room.items ?? {})
       return <section className="room-assets" key={kind}>
-        <h2>{kind === 'actor' ? '등록 캐릭터' : '등록 프롭'}</h2>
+        <h2>{kind === 'actor' ? '등록 캐릭터' : kind === 'item' ? '등록 아이템' : '등록 프롭'}</h2>
         {names.length === 0 && <span>없음</span>}
         {names.sort().map((name) => <Button key={name} disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
@@ -56,14 +61,13 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
   const asset = actor && Object.hasOwn(room.actors, actor.asset) && room.actors[actor.asset]
   const foot = actor && asset && roomActorFoot(map, actor.asset, asset.anchor)
   const image = asset && asset.image
-  const scale = prop?.scale ?? actor?.scale ?? 1
   const setProp = (patch: Partial<RoomPlacement['props'][number]>) => change({
     ...map, props: map.props.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
   const setActor = (patch: Partial<RoomPlacement['actors'][number]>) => change({
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
-  if (!prop && !actor) return null
+  if (!prop && !actor && !map.items?.[item.index]) return null
   return <div className="room-fields">
     {at && (['X', 'Y'] as const).map((axis, index) => <label key={axis}>{axis} (px)
       <input aria-label={`발밑 ${axis}`} type="number" step={1} key={at[index]} defaultValue={at[index]} disabled={disabled}
@@ -73,10 +77,8 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
           move(index === 0 ? [value, at[1]] : [at[0], value])
         }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
     </label>)}
-    <RoomScale label="배치 배율" value={scale} disabled={disabled} onChange={(next) => {
-      if (prop) setProp({ scale: next })
-      else setActor({ scale: next })
-    }} />
+    {prop && <RoomScale label="배치 배율" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} />}
+    {actor && <span>배치 배율 {actor.scale}배</span>}
     {actor && <ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} />}
     {actor && image && foot && <details>
       <summary>발밑 다시 찍기</summary>
@@ -106,24 +108,32 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
   </div>
 }
 
+const actorTags = [
+  ['', '없음'], ['player', '주인공 시작'], ['enemy', '적'], ['boss', '보스'], ['treasure', '보물'],
+  ['spawn', '등장 위치 (기존)'], ['prop', '프롭'], ['item', '아이템']
+] as const
+
+export function roomActorTagName(tag: string): string {
+  return actorTags.find(([id]) => id === tag)?.[1] ?? tag
+}
+
 function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean; onChange: (tag: string) => void }) {
-  const builtin = tag === '' || tag === 'player' || tag === 'spawn'
+  const builtin = actorTags.some(([id]) => id === tag)
   const [custom, setCustom] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { if (custom) input.current?.focus() }, [custom])
-  const mode = custom || !builtin ? 'custom' : tag
+  const mode = custom || !builtin ? ':custom' : tag
   return <>
     <label>꼬리표 <select value={mode} disabled={disabled} onChange={(event) => {
       const next = event.target.value
-      setCustom(next === 'custom')
-      if (next !== 'custom') onChange(next)
+      setCustom(next === ':custom')
+      if (next !== ':custom') onChange(next)
     }}>
-      <option value="">없음</option>
-      <option value="player">player</option>
-      <option value="spawn">spawn</option>
-      <option value="custom">직접 적기</option>
+      {actorTags.filter(([id]) => !['spawn', 'prop', 'item'].includes(id) || id === tag)
+        .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      <option value=":custom">직접 적기</option>
     </select></label>
-    {mode === 'custom' && <label>직접 적는 꼬리표 <input ref={input} key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
+    {mode === ':custom' && <label>직접 적는 꼬리표 <input ref={input} key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
       onBlur={(event) => {
         const next = event.currentTarget.value.trim()
         if (next !== tag && (next || !builtin)) onChange(next)

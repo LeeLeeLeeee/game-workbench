@@ -57,6 +57,8 @@ export interface AssetManifest {
   version: 1
   kind?: ReadyAssetKind
   displayName?: string
+  role?: 'player' | 'enemy' | 'boss' | 'prop' | 'item'
+  gameScale?: number
   /** Snapshot of the palette actually used in production, independent of game settings. */
   palette?: { file: string | null; colors: string[] }
   motions: Record<string, SheetLayout>

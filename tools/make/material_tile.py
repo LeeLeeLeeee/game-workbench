@@ -253,7 +253,8 @@ def run(d):
         row = make_variants(base, count, colors) if base.shape[1] == size else base
     tiles = [row[:, i * size:(i + 1) * size] for i in range(count)]
     seams = [seam_scores(tile, settings["repeat"]) for tile in tiles]
-    meta = {"version": 1, **{k: settings[k] for k in ("tileSize", "repeat", "variants")}, "seams": seams}
+    meta = {"version": 1, **{k: settings[k] for k in ("tileSize", "repeat", "variants")},
+            "view": settings.get("view", "side"), "seams": seams}
     checks = [input_check, *picture_checks(row, settings, colors), variants_check(tiles)]
     scores = [edge for scores in seams for edge in scores]
     seam = seam_check("selfSeams" if from_swatch else "seams", scores, "반복 방향의 이음새 점수 1 이하")

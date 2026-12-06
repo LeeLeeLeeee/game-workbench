@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useState, type CSSProperties } from 'react'
 import type { StepCheck } from '../../../shared/maker/files'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { Point } from '../../../shared/maker/projection'
+import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
 import { StageMark, StageTag } from '../../ui/StageOverlay'
 import { checkDetail, checkLabel, pixelScale } from './helpers'
@@ -40,7 +41,6 @@ export function PixelComparison({ design, designSource, pixel, picture, touched,
   const [compare, setCompare] = useState<'pixel' | 'design' | null>(null)
   const [mode, setMode] = useState<'fit' | 'actual' | 'design'>('fit')
   const [pointer, setPointer] = useState<Point | null>(null)
-  const dividerDrag = useRef<{ id: number; before: number } | null>(null)
   useLayoutEffect(() => {
     if (stage === null) return
     const resize = () => setRoom({ width: stage.clientWidth, height: stage.clientHeight })
@@ -112,35 +112,6 @@ export function PixelComparison({ design, designSource, pixel, picture, touched,
     setFocused(null)
     setView(mode === 'actual' ? 'actual' : 'fit')
   }
-  const slide = (value: number) => setSplit(Math.max(0, Math.min(100, Math.round(value))))
-  const dragSplit = (e: PointerEvent<HTMLDivElement>) => {
-    if (dividerDrag.current?.id !== e.pointerId || !stage) return
-    const box = stage.getBoundingClientRect()
-    slide(100 * (e.clientX - box.left) / box.width)
-  }
-  const cancelSplit = (divider: HTMLDivElement, pointerId: number) => {
-    const drag = dividerDrag.current
-    if (drag?.id !== pointerId) return
-    dividerDrag.current = null
-    setSplit(drag.before)
-    if (divider.hasPointerCapture(pointerId)) divider.releasePointerCapture(pointerId)
-  }
-  const keySplit = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' && dividerDrag.current) {
-      e.stopPropagation()
-      cancelSplit(e.currentTarget, dividerDrag.current.id)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      return
-    }
-    const value = { ArrowLeft: split - 2, ArrowRight: split + 2, Home: 0, End: 100 }[e.key]
-    if (value === undefined) return
-    e.preventDefault()
-    slide(value)
-  }
-
   return <figure className="mk-figure mk-split-comparison" role="group" aria-label="픽셀 그림 보기">
     <div className="mk-canvas-tools" role="group" aria-label="픽셀 그림 보기 전환">
       {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" pressed={!source && view === id}
@@ -185,23 +156,8 @@ export function PixelComparison({ design, designSource, pixel, picture, touched,
         {left && <>
           <span className="mk-split-label">{leftLabel}</span>
           <span className="mk-split-label mk-split-label-right">{rightLabel}</span>
-          <div className="mk-split-divider" data-actual={mode === 'actual' || undefined}
-            role="slider" aria-label="비교 분할선" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={split} aria-valuetext={`${leftLabel} ${split}%`} tabIndex={0} style={{ left: `${split}%` }}
-            onKeyDown={keySplit} onPointerDown={(e) => {
-              e.stopPropagation()
-              if (e.button !== 0 || dividerDrag.current) return
-              setPointer(null)
-              dividerDrag.current = { id: e.pointerId, before: split }
-              e.currentTarget.focus({ preventScroll: true })
-              e.currentTarget.setPointerCapture(e.pointerId)
-            }} onPointerMove={dragSplit} onPointerUp={(e) => {
-              if (dividerDrag.current?.id === e.pointerId) dividerDrag.current = null
-            }} onPointerCancel={(e) => cancelSplit(e.currentTarget, e.pointerId)}
-            onLostPointerCapture={(e) => cancelSplit(e.currentTarget, e.pointerId)}
-            onDoubleClick={(e) => e.stopPropagation()}>
-            <span aria-hidden="true">‹ ›</span>
-          </div>
+          <ComparisonDivider split={split} setSplit={setSplit} leftLabel={leftLabel} actual={mode === 'actual'}
+            onDragStart={() => setPointer(null)} />
         </>}
         {cell && color && sample && pointer && <>
           <StageMark box={stageBox({ x: cell.x + sample.x, y: cell.y + sample.y, width: 1, height: 1 })} />

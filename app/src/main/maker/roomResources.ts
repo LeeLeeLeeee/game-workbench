@@ -2,20 +2,41 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
-import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { isMaterialSettings } from '../../shared/maker/material'
+import { mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { readAssetInfo } from '../assets/layout'
+import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import type { RegisteredMapMaterialReader } from './ports'
 import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
 const unknownMaterial = { source: 'words', description: '' } as const
+
+function roomMaterialSettings(raw: unknown) {
+  if (!isRecord(raw) || raw.version !== 1 || !isMaterialSettings(raw)) return null
+  return { tileSize: raw.tileSize, variants: raw.variants }
+}
+
+export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMaterialReader): NonNullable<MapAssets['materials']> {
+  return registeredAssets(game).assets.flatMap(({ name, title, kind }) => {
+    if (kind !== 'material' || !ASSET_NAME.test(name)) return []
+    try {
+      const bytes = store.readRegisteredMapMaterial(name, 'material.json')
+      const settings = bytes && roomMaterialSettings(JSON.parse(bytes.toString('utf8')))
+      return settings ? [{ name, displayName: title, tileSize: settings.tileSize }] : []
+    } catch {
+      return []
+    }
+  })
+}
 
 function visibleBounds({ width, data }: PNG) {
   let top = -1, bottom = -1, left = width, right = 0
@@ -31,7 +52,7 @@ function visibleBounds({ width, data }: PNG) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
   const candidates = existsSync(registeredRoot)
@@ -42,12 +63,14 @@ export function roomResources(game: string, settings: MapSettings,
   const declared = new Set([...settings.tilesets, ...map.tilesets.map((pair) => pair.name)])
   const terrainIds = new Set(map.terrains.map((t) => t.id))
   const tiles: RoomSnapshot['tiles'] = {}
+  const materials: NonNullable<RoomSnapshot['materials']> = Object.create(null)
   const inferred: MapV2['tilesets'] = []
   const tilesetReviews: string[] = []
   const warnings: string[] = []
   const wallSetProblems: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
+  const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
   const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
   const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
@@ -124,6 +147,23 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
 
+  for (const name of new Set(map.terrains.flatMap(({ material }) => material ? [material] : []))) {
+    try {
+      const from = registeredSource(name, 'material.json')
+      if (!from) throw new Error()
+      const meta = roomMaterialSettings(readJsonOptional(file(from, 'material.json')))
+      if (!meta || meta.tileSize !== w) throw new Error()
+      const { tileSize, variants } = meta
+      const strip = png(from, 'tiles.png')
+      if (strip.width !== tileSize * variants || strip.height !== tileSize) throw new Error()
+      const image = new PNG({ width: tileSize, height: tileSize })
+      PNG.bitblt(strip, image, 0, 0, tileSize, tileSize, 0, 0)
+      materials[name] = pixels(image)
+    } catch {
+      warnings.push(`${name} 재질 그림을 읽을 수 없습니다.`)
+    }
+  }
+
   const usedProps = roomPropNames(map)
   for (const name of new Set([...candidates, ...usedProps])) {
     try {
@@ -170,12 +210,27 @@ export function roomResources(game: string, settings: MapSettings,
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
+        ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||
+            meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
+        ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
         anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
         file: join(from, `${motion}.png`)
       }
     } catch {
       if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
+    }
+  }
+  const usedItems = new Set(map.items?.map(({ asset }) => asset))
+  for (const name of new Set([...candidates, ...usedItems])) {
+    try {
+      const from = registeredSource(name, 'item.json')
+      if (!from) throw new Error()
+      const image = png(from, `${name}.png`)
+      items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height],
+        displayName: readAssetInfo(dirname(file(from, 'item.json'))).displayName }
+    } catch {
+      if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }
   }
   if (settings.view === 'quarter') {
@@ -230,5 +285,5 @@ export function roomResources(game: string, settings: MapSettings,
       }
     }
   }
-  return { tiles, props, actors, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
+  return { tiles, materials, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
 }

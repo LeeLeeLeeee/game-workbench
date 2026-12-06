@@ -12,7 +12,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '캐릭터' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -84,12 +84,12 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
   const keeps = ([x, y]: Point) => horizontal.keeps(x) && vertical.keeps(y)
   const move = ([x, y]: Point): Point => [horizontal.move(x), vertical.move(y)]
   const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x < room.size[0] && y < room.size[1]
-  function pixels([x, y]: Point, kind: '캐릭터' | '방 그림', name: string): Point | null {
+  function pixels([x, y]: Point, kind: '캐릭터' | '아이템' | '방 그림', name: string): Point | null {
     const t = room.tileSize
     const quarter = room.view === 'quarter'
     const u = quarter ? (x + 2 * y - room.size[1] * t / 2) / t : x / t
     // A side-view character's foot on a tile edge belongs to the tile above it.
-    const footY = room.view === 'side' && kind === '캐릭터' ? y - 1 : y
+    const footY = room.view === 'side' && kind !== '방 그림' ? y - 1 : y
     const v = quarter ? (2 * y - x + room.size[1] * t / 2) / t : footY / t
     const cell: Point = [Math.floor(u), Math.floor(v)]
     if (inside(cell) && !keeps(cell)) {
@@ -185,6 +185,10 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     actors: room.actors.flatMap((actor) => {
       const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset)
       return at ? [{ ...actor, at }] : []
+    }),
+    items: room.items?.flatMap((item) => {
+      const at = pixels(item.at, '아이템', item.asset)
+      return at ? [{ ...item, at }] : []
     }),
     pictures: room.pictures?.flatMap((picture) => {
       const at = pixels(picture.at, '방 그림', picture.id)

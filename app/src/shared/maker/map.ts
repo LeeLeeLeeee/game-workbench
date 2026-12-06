@@ -11,6 +11,7 @@ interface MapAssetChoice { name: string; displayName: string; description: strin
 interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
   tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  materials?: { name: string; displayName: string; tileSize: number }[]
   wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
   props: (MapAssetChoice & { tileSize: number; view: CameraView; footprint: Point })[]
 }
@@ -25,11 +26,37 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
   }
 }
 export type MapPass = 'walk' | 'block' | 'platform'
-export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string }
+export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
+export interface TerrainReviewSettings {
+  styles: { id: string; label: string; pass: MapPass; material?: string }[]
+  links: { name: string; upper: string; lower: string }[]
+}
+export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTerrain[], view: CameraView): TerrainReviewSettings | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.styles) || !Array.isArray(raw.links)) return undefined
+  const ids = new Set(terrains.map((entry) => entry.id))
+  const styles: TerrainReviewSettings['styles'] = [], links: TerrainReviewSettings['links'] = []
+  for (const entry of raw.styles as unknown[]) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !ids.has(entry.id) || !mapTerrainLabel(entry.label)
+        || !(entry.pass === 'walk' || entry.pass === 'block' || (view === 'side' && entry.pass === 'platform'))
+        || (entry.material !== undefined && (typeof entry.material !== 'string' || !ASSET_NAME.test(entry.material)))
+        || styles.some(({ id }) => id === entry.id)) return undefined
+    styles.push({ id: entry.id, label: entry.label, pass: entry.pass, ...(entry.material ? { material: entry.material } : {}) })
+  }
+  for (const entry of raw.links as unknown[]) {
+    if (!isRecord(entry) || typeof entry.name !== 'string' || !ASSET_NAME.test(entry.name)
+        || typeof entry.upper !== 'string' || typeof entry.lower !== 'string'
+        || !ids.has(entry.upper) || !ids.has(entry.lower) || entry.upper === entry.lower
+        || links.some(({ name }) => name === entry.name)) return undefined
+    links.push({ name: entry.name, upper: entry.upper, lower: entry.lower })
+  }
+  return { styles, links }
+}
+
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
 }
+export const DESIGN_BACKGROUND_ID = 'design-background'
 export const mapPictureFile = (id: string): string => `pictures/${id}.png`
 export const isMapPictureFile = (file: string): boolean =>
   file.startsWith('pictures/') && file.endsWith('.png') && PLAY_ID.test(file.slice('pictures/'.length, -'.png'.length))
@@ -60,6 +87,7 @@ export interface MapV2 extends MapLayout {
   wallPieces: number[][]
   exits: { id: string; cell: Point; frame?: string; openFrame?: string }[]
   actors: { asset: string; at: Point; scale: number; tag: string; order: number }[]
+  items?: { asset: string; at: Point; order: number }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -209,7 +237,8 @@ export function readRoomMapOutput(layout: unknown, settings: MapSettings, option
 
 export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDuplicateExitCells: boolean }): MapOutput | null {
   if (!isRecord(v) || (v.version !== 1 && v.version !== 2 && v.version !== 3) || !point(v.size) || v.size.join() !== s.size.join() || v.tileSize !== s.tileSize || v.view !== s.view || !Array.isArray(v.terrains) || !v.terrains.length) return null
-  if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color) && (t.label === undefined || mapTerrainLabel(t.label)))) return null
+  if (!v.terrains.every((t: unknown) => isRecord(t) && typeof t.id === 'string' && t.id.length > 0 && typeof t.name === 'string' && typeof t.color === 'string' && HEX_COLOR.test(t.color) && (t.label === undefined || mapTerrainLabel(t.label))
+      && (t.material === undefined || (typeof t.material === 'string' && ASSET_NAME.test(t.material))))) return null
   const ids = new Set(v.terrains.map((t) => t.id as string))
   if (ids.size !== v.terrains.length || !Array.isArray(v.terrain) || v.terrain.length !== s.size[1] || !v.terrain.every((row: unknown) => Array.isArray(row) && row.length === s.size[0] && row.every((id) => typeof id === 'string' && ids.has(id)))) return null
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 1 ? s.props.includes(p.name) : name(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
@@ -249,6 +278,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
+  if (v.items !== undefined && (!Array.isArray(v.items) ||
+    !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order)))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false

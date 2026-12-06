@@ -163,7 +163,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
     confirm: boolean, restorePass?: RoomPlacement['passEdits']): Promise<RoomSave>
-  makerRoomImportPicture(gameId: string, room: string): Promise<RoomPictureImport | null>
+  makerRoomImportPicture(gameId: string, room: string, from?: 'design'): Promise<RoomPictureImport | null>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
   makerRoomAcknowledgeResize(gameId: string, room: string, id: string): Promise<RoomResizeReceipt[]>
@@ -215,7 +215,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerSend(gameId: string, char: string): Promise<MakerActionResult>
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
-    revision: string; cells: import('../maker/map').MapFix['terrain']
+    revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean; settings?: import('../maker/map').TerrainReviewSettings
   }): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */
