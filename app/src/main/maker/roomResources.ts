@@ -171,6 +171,8 @@ export function roomResources(game: string, settings: MapSettings,
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
+        ...(meta.role === 'player' || meta.role === 'enemy' || meta.role === 'boss' ||
+            meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         visibleBounds: visibleBounds(image),
         anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
         file: join(from, `${motion}.png`)

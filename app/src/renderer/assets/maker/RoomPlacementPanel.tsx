@@ -107,24 +107,32 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
   </div>
 }
 
+const actorTags = [
+  ['', '없음'], ['player', '주인공 시작'], ['enemy', '적'], ['boss', '보스'], ['treasure', '보물'],
+  ['spawn', '등장 위치 (기존)'], ['prop', '프롭'], ['item', '아이템']
+] as const
+
+export function roomActorTagName(tag: string): string {
+  return actorTags.find(([id]) => id === tag)?.[1] ?? tag
+}
+
 function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean; onChange: (tag: string) => void }) {
-  const builtin = tag === '' || tag === 'player' || tag === 'spawn'
+  const builtin = actorTags.some(([id]) => id === tag)
   const [custom, setCustom] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { if (custom) input.current?.focus() }, [custom])
-  const mode = custom || !builtin ? 'custom' : tag
+  const mode = custom || !builtin ? ':custom' : tag
   return <>
     <label>꼬리표 <select value={mode} disabled={disabled} onChange={(event) => {
       const next = event.target.value
-      setCustom(next === 'custom')
-      if (next !== 'custom') onChange(next)
+      setCustom(next === ':custom')
+      if (next !== ':custom') onChange(next)
     }}>
-      <option value="">없음</option>
-      <option value="player">player</option>
-      <option value="spawn">spawn</option>
-      <option value="custom">직접 적기</option>
+      {actorTags.filter(([id]) => !['spawn', 'prop', 'item'].includes(id) || id === tag)
+        .map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      <option value=":custom">직접 적기</option>
     </select></label>
-    {mode === 'custom' && <label>직접 적는 꼬리표 <input ref={input} key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
+    {mode === ':custom' && <label>직접 적는 꼬리표 <input ref={input} key={tag} defaultValue={builtin ? '' : tag} disabled={disabled}
       onBlur={(event) => {
         const next = event.currentTarget.value.trim()
         if (next !== tag && (next || !builtin)) onChange(next)

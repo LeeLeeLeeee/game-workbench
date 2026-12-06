@@ -16,7 +16,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, StageToolbar, type StageBox } from '../../ui/StageOverlay'
-import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
@@ -497,7 +497,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
-  const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${tag})`] : []).join(', '), [map.actors])
+  const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${roomActorTagName(tag)})`] : []).join(', '), [map.actors])
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
     [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
@@ -892,7 +892,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
     const next: RoomPlacement = asset.kind === 'actor'
-      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: placeScale, tag: '', order }] }
+      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: placeScale, tag: initial.actors[asset.name]?.role ?? '', order }] }
       : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
         ...(placeScale === 1 ? {} : { scale: placeScale }) }] }
     if (asset.kind === 'prop' && current.version === 3 && !snap) {
@@ -1491,7 +1491,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!asset || !target || (asset.kind === 'prop' && map.props.length >= 1024)) return null
     const hit = stageHit(target)
     return hit ? added(map, asset, hit.ground, hit.cell) : null
-  }, [asset, target, map, stageMap, heightTiles, settings, footprints, snap, placeScale])
+  }, [asset, target, map, stageMap, heightTiles, settings, footprints, initial.actors, snap, placeScale])
   const transient = useMemo(() => ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map),
     [ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
@@ -2304,7 +2304,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const position = cell ? `칸 ${cell.join(', ')}` : '방 밖'
             const name = placementName(initial, map, entry)
             const light = prop && initial.props[prop.name]?.light
-            const detail = actor && actor.tag ? `${actor.tag} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
+            const detail = actor && actor.tag ? `${roomActorTagName(actor.tag)} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
             return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
               aria-label={`${name} · ${detail}`} disabled={locked}
               data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
