@@ -114,13 +114,15 @@ export function usePartReview(gameId: string, char: string, version: string, fol
       }))
       if (!alive) return
       const drawn = read.filter((l): l is Omit<Layer, 'ring' | 'hidden'> => l !== null)
-      if ((requireComplete || snapshot !== null) && drawn.length !== read.length) return finish(null)
+      const missingParts = drawn.length !== read.length
+      if (requireComplete && missingParts) return finish(null)
       const hidden = hiddenCells(drawn.map((l) => l.mask))
       const layers = drawn.map((l, i): Layer => ({ ...l, ring: cellsImage(partRing(l.mask, ...rig.canvas), rig.canvas, '#fff'), hidden: cellsImage(hidden[i], rig.canvas, '#fff') }))
       const masks = drawn.map((l) => l.mask)
       const owner = Array.from({ length: rig.canvas[0] * rig.canvas[1] }, (_, k): string | null => drawn[topLayer(masks, k)]?.name ?? null)
       finish({ rig, layers, checks: readPartChecks(checks, rig), owner, basis: snapshot?.basis ?? null,
-        moveProblem: snapshot?.problem ?? null, canPrepare: snapshot?.canPrepare === true })
+        moveProblem: missingParts ? '일부 부위 파일이 없어 칸을 옮길 수 없습니다.' : snapshot?.problem ?? null,
+        canPrepare: !missingParts && snapshot?.canPrepare === true })
     })().catch(() => finish(null))
     return () => { alive = false }
   }, [gameId, char, folder, w, h, enabled, reviewable, requireComplete, asset, identity])

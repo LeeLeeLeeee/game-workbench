@@ -2114,6 +2114,9 @@ test('부위: missing layers fall back to part cells and old checks stay readabl
   await page.mouse.move(0, 0)
   await expect(page.getByRole('img', { name: '부위 색 지도', exact: true }).locator('g[data-lit="head"]')).toHaveCount(1)
   await expect(page.getByRole('region', { name: '검토 그림' })).toContainText('일부 부위 그림이 없습니다')
+  const edits = page.getByRole('region', { name: '부위 고치기', exact: true })
+  await expect(edits).toContainText('일부 부위 파일이 없어 칸을 옮길 수 없습니다.')
+  await expect(edits.getByRole('button', { name: '머리 영역 넓히기', exact: true })).toBeDisabled()
   await expect(page.getByRole('region', { name: '부위 배정 확인', exact: true })).toContainText('섞인 칸을 찾는 검사를 아직 하지 않았습니다.')
   await expect((await openStageDetails('부위')).getByRole('region', { name: '회전 점검', exact: true })).toContainText('연결 검사 기록이 없습니다.')
   await closeStageDetails('부위')
@@ -2122,14 +2125,14 @@ test('부위: missing layers fall back to part cells and old checks stay readabl
 })
 
 test('부위: a failed attempt shows read-only parts and falls back to saved pictures', async () => {
-  const holdRig = await app.evaluateHandle(({ ipcMain }, channel) => {
+  const holdReview = await app.evaluateHandle(({ ipcMain }, channel) => {
     type Handler = Parameters<typeof ipcMain.handle>[1]
     const original = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })._invokeHandlers.get(channel)!
     let release: () => void = () => {}
     const released = new Promise<void>((resolve) => { release = resolve })
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, async (event, ...args) => {
-      if (args[2] === '06-parts/rig.json') await released
+      await released
       return original(event, ...args)
     })
     return () => {
@@ -2137,9 +2140,10 @@ test('부위: a failed attempt shows read-only parts and falls back to saved pic
       ipcMain.handle(channel, original)
       release()
     }
-  }, IPC.makerJson)
+  }, IPC.makerPartReview)
 
   writeNewProgress('06-parts')
+  rmSync(join(charDir(), `06-parts/${CHAR}.aseprite`))
   const statusPath = join(charDir(), 'status.json')
   const status = JSON.parse(readFileSync(statusPath, 'utf8')) as StatusFile
   const failed = status.steps['06-parts']
@@ -2152,6 +2156,7 @@ test('부위: a failed attempt shows read-only parts and falls back to saved pic
   }
   writeFailure()
 
+  await openMade(CHAR)
   await expect(stage('부위')).toContainText('멈춤')
   await stage('부위').click()
   const views = page.getByRole('group', { name: '그림 보기', exact: true })
@@ -2170,15 +2175,17 @@ test('부위: a failed attempt shows read-only parts and falls back to saved pic
     await expect(send).toBeVisible()
     before = await positions()
   } finally {
-    await holdRig.evaluate((release) => release())
-    await holdRig.dispose()
+    await holdReview.evaluate((release) => release())
+    await holdReview.dispose()
   }
 
   await expect(map).toBeVisible()
   await expect(page.getByRole('region', { name: '부위 목록', exact: true })).toBeVisible()
   await expect.poll(positions).toEqual(before)
   await expect(page.getByRole('button', { name: /확정하고 게임에 넣기|부위 고치기/ })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: '부위 고치기', exact: true })).toHaveCount(0)
+  const edits = page.getByRole('region', { name: '부위 고치기', exact: true })
+  await expect(edits).toContainText('부위 Aseprite 파일을 읽을 수 없습니다.')
+  await expect(edits.getByRole('button', { name: '올가미로 고르기', exact: true })).toBeDisabled()
   await expect(await openStageDetails('부위')).toContainText('몸통에 부스러기 1칸이 남았습니다.')
   await closeStageDetails('부위')
 
@@ -2216,17 +2223,19 @@ test('관절로 돌아가기: from 부위 the confirmed joints open again; joini
   const canvas = page.getByRole('group', { name: '그림 위 관절', exact: true })
   await expect(canvas).toBeVisible()
   await expectHelp('부위를 확인하는 중에도 관절을 고칠 수 있습니다')
-  const joinButton = page.getByRole('button', { name: '부위 합치기', exact: true })
-  await expect(joinButton).toBeDisabled()
+  const actions = page.getByRole('toolbar', { name: '고른 관절 편집' })
+  await expect(actions).toHaveCount(0)
   await expect(page.locator('.mk-part-count')).toHaveText('부위 13개')
   await canvas.getByRole('button', { name: '가까운 아래팔 관절', exact: true }).focus()
+  const joinButton = actions.getByRole('button', { name: '부위 합치기', exact: true })
   await expect(joinButton).toBeEnabled()
   await expect(joinButton).toHaveAttribute('title', '가까운 아래팔 부위를 가까운 위팔 부위에 합칩니다')
   await joinButton.click()
   await expect(page.locator('.mk-part-count')).toHaveText('부위 12개')
-  await expect(canvas.locator('line[data-bone="arm_near_lo"]')).toHaveAttribute('data-joined', 'true')
+  await expect(page.getByText('가까운 아래팔 · 가까운 위팔 부위', { exact: true })).toBeVisible()
+  await expect(canvas.locator('line[data-bone="arm_near_lo"]')).toBeVisible()
   // Joined, the same joint offers to split it off again; the joints themselves are all still there.
-  await expect(page.getByRole('button', { name: '부위 나누기', exact: true })).toBeEnabled()
+  await expect(actions.getByRole('button', { name: '부위 나누기', exact: true })).toBeEnabled()
   await expect(canvas.getByRole('button', { name: '가까운 아래팔 관절', exact: true })).toBeVisible()
   await openRedo()
   await page.getByRole('button', { name: '옮긴 관절 위치로 다시 요청', exact: true }).click()
