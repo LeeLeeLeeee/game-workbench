@@ -113,6 +113,9 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
+    if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
+                                        and pair(item.get("at")) and order(item.get("order"))):
+        return False
     if not entries("tilesets", lambda t: asset_name(t.get("name")) and all(isinstance(t.get(k), str) and t[k] in ids
                    for k in ("upper", "lower")) and t["upper"] != t["lower"]):
         return False
@@ -549,7 +552,7 @@ def actor_sprites(s, placements, actors, feet, heights=None):
         actor = actors[asset]
         ax, ay = feet.get(asset, actor["anchor"])
         x, y = entry["at"]
-        scale = entry["scale"]
+        scale = entry.get("scale", 1)
         rise = heights.at((x, y)) if heights else 0
         order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
         yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale, exact_centers=heights is not None)

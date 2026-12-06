@@ -31,7 +31,7 @@ function visibleBounds({ width, data }: PNG) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
   const candidates = existsSync(registeredRoot)
@@ -48,6 +48,7 @@ export function roomResources(game: string, settings: MapSettings,
   const wallSetProblems: string[] = []
   const props: RoomSnapshot['props'] = Object.create(null)
   const actors: RoomSnapshot['actors'] = Object.create(null)
+  const items: NonNullable<RoomSnapshot['items']> = Object.create(null)
   const wallSets: RoomSnapshot['wallSets'] = Object.create(null)
   const materialRevisions: RoomMaterialRevisions = { tilesets: Object.create(null), wallSets: Object.create(null) }
   const [w, h] = [settings.tileSize, mapTileHeight(settings)]
@@ -178,6 +179,18 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedActors.has(name)) warnings.push(`${name} 캐릭터 그림을 읽을 수 없습니다.`)
     }
   }
+  const usedItems = new Set(map.items?.map(({ asset }) => asset))
+  for (const name of new Set([...candidates, ...usedItems])) {
+    try {
+      const from = registeredSource(name, 'item.json')
+      if (!from) throw new Error()
+      const image = png(from, `${name}.png`)
+      items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height],
+        displayName: readAssetInfo(dirname(file(from, 'item.json'))).displayName }
+    } catch {
+      if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
+    }
+  }
   if (settings.view === 'quarter') {
     const usedWalls = usedWallNames(map.walls)
     for (const name of new Set([...candidates, ...usedWalls])) {
@@ -230,5 +243,5 @@ export function roomResources(game: string, settings: MapSettings,
       }
     }
   }
-  return { tiles, props, actors, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
+  return { tiles, props, actors, items, wallSets, materialRevisions, inferred, tilesetReviews, warnings, wallSetProblems: wallSetProblems.sort() }
 }

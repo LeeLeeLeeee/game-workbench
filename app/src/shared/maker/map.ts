@@ -85,6 +85,7 @@ export interface MapV2 extends MapLayout {
   wallPieces: number[][]
   exits: { id: string; cell: Point; frame?: string; openFrame?: string }[]
   actors: { asset: string; at: Point; scale: number; tag: string; order: number }[]
+  items?: { asset: string; at: Point; order: number }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -274,6 +275,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
+  if (v.items !== undefined && (!Array.isArray(v.items) ||
+    !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order)))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false

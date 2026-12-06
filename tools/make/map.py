@@ -246,6 +246,22 @@ def registered_actors(d, actors):
     return result
 
 
+def registered_items(d, items):
+    if not items:
+        return {}
+    root = registered_root(d)
+    result = {}
+    for name in sorted({entry["asset"] for entry in items}):
+        try:
+            if not registered_file(root, name, "item.json").is_file():
+                continue
+            with Image.open(registered_file(root, name, f"{name}.png")) as file:
+                result[name] = {"image": file.convert("RGBA"), "anchor": [file.width // 2, file.height]}
+        except (OSError, ValueError):
+            continue
+    return result
+
+
 def point(s, x, y, label):
     w, h = s["size"]
     try:
@@ -637,11 +653,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                        *exit_sprites(s, structure["exits"], placed_props, bool(height))]
             actors, feet = layout.get("actors", []), layout.get("feet", {})
             actor_images = registered_actors(d, actors)
+            items = layout.get("items", [])
+            item_images = registered_items(d, items)
             palette = ()
             if s["view"] == "quarter":
                 palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
+            if missing_items := sorted({item["asset"] for item in items} - item_images.keys()):
+                summary += f" · 아이템 그림을 읽을 수 없습니다. {', '.join(missing_items)}"
             if fallbacks:
                 summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
             if structure_conflicts:
@@ -654,6 +674,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            if "items" in layout:
+                output["items"] = items
             picture_outputs, pictures = [], []
             for picture in layout.get("pictures", []):
                 picture_id = picture.get("id") if isinstance(picture, dict) else None
@@ -706,9 +728,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
+            placements = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
-                s, ground, layout["props"], placed_props, sprites, actor_sprites(s, actors, actor_images, feet, grid),
-                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100),
+                s, ground, layout["props"], placed_props, sprites, placements,
+                palette, (entry["at"] for entries, images in ((actors, actor_images), (items, item_images))
+                          for entry in entries if entry["asset"] in images), grid, corner, output.get("brightness", 100),
                 pictures)
             work_output = {**output, "terrainEdits": merged}
             if review_settings:

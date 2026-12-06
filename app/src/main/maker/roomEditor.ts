@@ -427,7 +427,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
-    tiles: resources.tiles, props: resources.props, actors: resources.actors, wallSets: resources.wallSets,
+    tiles: resources.tiles, props: resources.props, actors: resources.actors, items: resources.items, wallSets: resources.wallSets,
     ...(placement.pictures?.length ? { pictures, pictureAddonOutdated: roomPictureAddonOutdated(game) } : {}),
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
@@ -453,6 +453,7 @@ function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
     equal(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => equal(a[key], b[key]))) &&
+    equal(a.items ?? [], b.items ?? []) &&
     equal(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
@@ -874,6 +875,26 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     if (!actors.some((saved) => equal(saved, actor))) added.push({ originalOrder: actor.order, save: (order) => actors.push({ ...actor, order }) })
     recovered.add(id)
   }
+  const items = new Map((current.items ?? []).map((item) => [item.order, item]))
+  const draftItems = new Map((placement.items ?? []).map((item) => [item.order, item]))
+  for (const before of base.items ?? []) {
+    const mine = draftItems.get(before.order)
+    draftItems.delete(before.order)
+    mergeItem(`item:${before.order}`, before.asset, before, items.get(before.order), mine,
+      ({ asset, at }) => `${asset} · ${at.join(', ')}`, (value) => {
+        if (!value) items.delete(before.order)
+        else if (items.has(before.order)) items.set(before.order, value)
+        else added.push({ originalOrder: before.order, save: (order) => items.set(order, { ...value, order }) })
+      })
+  }
+  for (const item of draftItems.values()) {
+    const id = `new-item:${item.order}`
+    if (recovered.has(id)) continue
+    if (!equal(items.get(item.order), item)) {
+      added.push({ originalOrder: item.order, save: (order) => items.set(order, { ...item, order }) })
+    }
+    recovered.add(id)
+  }
   for (const item of added.sort((a, b) => a.originalOrder - b.originalOrder)) item.save(order++)
   const feet = { ...current.feet }
   for (const asset of new Set([...Object.keys(base.feet), ...Object.keys(placement.feet)])) {
@@ -1024,6 +1045,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   const next: RoomPlacement = {
     ...current, terrain, props: props.filter((_, i) => !removed.has(i)), passEdits: [...passEdits.values()],
     actors: actors.filter((_, i) => !removedActors.has(i)), feet, exits: [...exits.values()],
+    ...((current.items || items.size) && { items: [...items.values()] }),
     walls, wallPieces, wallSets: [...wallSets.values()],
     ...(current.terrainEdits || paint.size > 0 ? { terrainEdits: [...paint.values()] } : {})
   }
@@ -1111,7 +1133,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
       ...room, placement: selected, revision: files.revision(), inGame: room.inGame && !selectedResources,
       drafts: room.drafts.filter((file) => file !== draft), recoveryArchive: relative(game, archive),
       ...(selectedResources && { settings: selectedSettings, pictures, pictureAddonOutdated: !!selected.pictures?.length && roomPictureAddonOutdated(game),
-        props: selectedResources.props, actors: selectedResources.actors, wallSets: selectedResources.wallSets,
+        props: selectedResources.props, actors: selectedResources.actors, items: selectedResources.items, wallSets: selectedResources.wallSets,
         warnings: selectedResources.warnings, wallSetProblems: selectedResources.wallSetProblems,
         originalGround: room.originalGround?.side || (equal(current.terrain, selected.terrain) && selected.tilesets.length === 0)
           ? room.originalGround : null,
@@ -1192,7 +1214,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const recoveredRoom = { ...room, placement: validated, props: images, revision: files.revision(),
     inGame: room.inGame && (!changed || sameRoomPlacementIgnoringTerrainLabels(current, validated)),
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
-    actors: resources.actors, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
+    actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
       equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
@@ -1399,7 +1421,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const ground = renderRoomGround(room.settings, map, sets)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
-      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets))
+      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets), room.items)
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
       const staging = mkdtempSync(files.inMaker('.room-output-'))

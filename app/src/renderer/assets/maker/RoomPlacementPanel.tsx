@@ -6,7 +6,7 @@ import { Button } from '../../ui'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: RoomSnapshot, { kind, name }: RoomAsset): string {
-  return (kind === 'prop' ? room.props[name] : room.actors[name])?.displayName || name
+  return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : room.actors[name])?.displayName || name
 }
 
 export const roomAssetDrag = 'application/x-workbench-room-asset'
@@ -29,10 +29,11 @@ export function RoomAssetList({ room, selected, disabled, onSelect, onDragEnd }:
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   return <>
-    {(['actor', 'prop'] as const).map((kind) => {
-      const names = kind === 'actor' ? Object.keys(room.actors) : Object.keys(room.props).filter((name) => room.props[name].folder)
+    {(['actor', 'prop', 'item'] as const).map((kind) => {
+      const names = kind === 'prop' ? Object.keys(room.props).filter((name) => room.props[name].folder)
+        : Object.keys(kind === 'actor' ? room.actors : room.items ?? {})
       return <section className="room-assets" key={kind}>
-        <h2>{kind === 'actor' ? '등록 캐릭터' : '등록 프롭'}</h2>
+        <h2>{kind === 'actor' ? '등록 캐릭터' : kind === 'item' ? '등록 아이템' : '등록 프롭'}</h2>
         {names.length === 0 && <span>없음</span>}
         {names.sort().map((name) => <Button key={name} disabled={disabled} draggable={!disabled}
           aria-pressed={selected?.kind === kind && selected.name === name}
@@ -63,7 +64,7 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
   const setActor = (patch: Partial<RoomPlacement['actors'][number]>) => change({
     ...map, actors: map.actors.map((value, index) => index === item.index ? { ...value, ...patch } : value)
   })
-  if (!prop && !actor) return null
+  if (!prop && !actor && !map.items?.[item.index]) return null
   return <div className="room-fields">
     {at && (['X', 'Y'] as const).map((axis, index) => <label key={axis}>{axis} (px)
       <input aria-label={`발밑 ${axis}`} type="number" step={1} key={at[index]} defaultValue={at[index]} disabled={disabled}
@@ -73,10 +74,10 @@ export function RoomItemFields({ map, room, item, at, move, change, front, dupli
           move(index === 0 ? [value, at[1]] : [at[0], value])
         }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
     </label>)}
-    <RoomScale label="배치 배율" value={scale} disabled={disabled} onChange={(next) => {
+    {(prop || actor) && <RoomScale label="배치 배율" value={scale} disabled={disabled} onChange={(next) => {
       if (prop) setProp({ scale: next })
       else setActor({ scale: next })
-    }} />
+    }} />}
     {actor && <ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} />}
     {actor && image && foot && <details>
       <summary>발밑 다시 찍기</summary>
