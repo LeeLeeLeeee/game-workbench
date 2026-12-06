@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AGENT_LABELS, deniedText, makeDidNotAdvance, MAKE_NO_PROGRESS, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget, type QueuePlace, queuePositionLabel } from '../../shared/agents'
+import type { JobStep } from '../../shared/maker/job'
+import { makerStepFailure } from '../../shared/makerRunOutcome'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { AgentPicker, Destination, useDestination } from './AgentDestination'
@@ -19,17 +21,19 @@ const clock = (iso: string): string => new Date(iso).toLocaleTimeString('ko-KR',
 
 const readyText = { make: '제작 결과', animation: '동작 결과', experiment: '실험 결과' } as const
 
-function resultOf(run: AgentRunView, progressed: boolean): { text: string; tier: 'done' | 'attention' } {
+function resultOf(run: AgentRunView, progressed: boolean, stepFailure: string | null): { text: string; tier: 'done' | 'attention' } {
+  if (stepFailure !== null) return { text: '단계 실패', tier: 'attention' }
   if (progressed) return { text: '끝남', tier: 'done' }
   const blocked = Boolean(run.blockedReason) || (run.denied.length > 0 && (run.state === 'succeeded' || run.reason === run.warning))
   return { text: blocked ? '막힘' : '진행 없음', tier: 'attention' }
 }
 
-function Ended({ run, progressed, startBlocked, onOpenSettings }: { run: AgentRunView; progressed: boolean; startBlocked: boolean; onOpenSettings?: () => void }) {
-  const result = resultOf(run, progressed)
+function Ended({ run, progressed, stepFailure, startBlocked, onOpenSettings }: { run: AgentRunView; progressed: boolean; stepFailure: string | null; startBlocked: boolean; onOpenSettings?: () => void }) {
+  const result = resultOf(run, progressed, stepFailure)
   const minutes = run.endedAt ? Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 60_000)) : 0
   const denial = run.denied.length > 0 ? deniedText(run.denied.length, progressed) : null
-  const reason = run.blockedReason ?? (result.text === '막힘' && denial ? denial
+  const noProgress = makeDidNotAdvance(run)
+  const reason = stepFailure ?? run.blockedReason ?? (result.text === '막힘' && denial ? denial
     : run.reason === run.warning || /^종료 코드 /.test(run.reason ?? '') ? '작업 중 오류가 났습니다.'
       : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : startBlocked ? '제작 화면에서 실패 이유를 확인하세요.' : '실행을 눌러 다시 시작하세요.'))
   const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
@@ -37,7 +41,7 @@ function Ended({ run, progressed, startBlocked, onOpenSettings }: { run: AgentRu
     <span className="caption">지난 실행</span>
     <Badge text={result.text} tier={result.tier} />
     <div className="handoff-reason-row">
-      <p className="handoff-reason">{progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : makeDidNotAdvance(run) ? MAKE_NO_PROGRESS : `단계가 끝나지 않았습니다 · ${reason}`}</p>
+      <p className="handoff-reason">{stepFailure ?? (progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : noProgress ? MAKE_NO_PROGRESS : `단계가 끝나지 않았습니다 · ${reason}`)}</p>
       {!progressed && onOpenSettings && startFailed(run) && <Button onClick={onOpenSettings}>설정 열기</Button>}
     </div>
     <details className="handoff-result-details">
@@ -46,7 +50,7 @@ function Ended({ run, progressed, startBlocked, onOpenSettings }: { run: AgentRu
       {run.exitCode !== null && <p className="caption">종료 코드 {run.exitCode}</p>}
       {denial && <p className="handoff-activity">{denial}. {run.denied.join(' · ')}</p>}
       {run.warning && (progressed || reason !== run.warning) && <p className="handoff-activity">도구 오류 · {run.warning}</p>}
-      {run.reason && run.reason !== run.warning && (progressed || reason !== run.reason) && <p className="handoff-activity">{run.reason}</p>}
+      {run.reason && !noProgress && run.reason !== run.warning && (progressed || reason !== run.reason) && <p className="handoff-activity">{run.reason}</p>}
       {report && <p className="handoff-activity handoff-report">{plainText(report)}</p>}
     </details>
   </div>
@@ -91,7 +95,7 @@ export function useStartRun(target: AgentTarget, selection: AgentSelection): { a
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, startBlocked = false, hidePromptCopy = false, queued }: {
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, makerStep = null, onOpenSettings, selection, showDestination = true, startInHead = false, startBlocked = false, hidePromptCopy = false, queued }: {
   selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
@@ -102,11 +106,13 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   compact?: boolean
   /** The target moved on after the last run (a result to review): its refused commands were skipped, not blocking. */
   progressed?: boolean
+  makerStep?: JobStep | null
   /** Opens 설정: shown beside the reason of a start that failed. */
   onOpenSettings?: () => void
 }) {
   const run = useAgentRun(target)
   const running = run?.state === 'running'
+  const stepFailure = makerStepFailure(run, makerStep)
   const minutes = useMinutesSince(running ? run.startedAt : null, running)
   const quietMinutes = useMinutesSince(running ? run.movedAt ?? null : null, running && Boolean(run.movedAt))
   const waitingForTool = running && (run.activity === '그림 AI에 요청하는 중' || run.activity === '다른 모델에게 그림 보이는 중')
@@ -158,7 +164,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   </div>
 
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
-    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
+    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed, stepFailure).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
       <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption">{run.stage ? ` · ${run.stage}` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
       <p className="handoff-activity">{run.activity}{waitMinutes >= 1 ? ` · ${waitMinutes}분째` : ''}</p>
@@ -173,7 +179,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
         <Button disabled={busy} onClick={() => void act(() => window.wb.agentRunStop(target))}>대기 취소</Button>
       </div>
     </div> : <div className="handoff-run">
-      {run && <Ended run={run} progressed={progressed} startBlocked={startBlocked} onOpenSettings={onOpenSettings} />}
+      {run && <Ended run={run} progressed={progressed} stepFailure={stepFailure} startBlocked={startBlocked} onOpenSettings={onOpenSettings} />}
       {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined

@@ -168,10 +168,12 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
     menu.current.showPopover()
     menu.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   }
-  const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} className={child ? 'todo-row child' : 'todo-row'}
+  const queued = item.queued !== undefined
+  const title = <span className="todo-row-title">{label}</span>
+  const status = <StatusChip status={rowStatus(item)} />
+  const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} data-queued={queued || undefined} className={child ? 'todo-row child' : 'todo-row'}
     title={`${item.title} · ${taskWithoutCommand(item.task)}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>
-    <StatusChip status={rowStatus(item)} />
-    <span className="todo-row-title">{label}</span>
+    {queued ? <>{title}{status}</> : <>{status}{title}</>}
     <RowMeta item={item} />
   </button>
   if (item.group === 'notice') return row

@@ -184,7 +184,6 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     const partEdit = stage.step ? failedPartEdit(join(makeDir(game), char), char, stage.step) : null
     const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit })
     if (task !== null) return active ? working() : at(item(target, 'review', title, task, run, updatedAt))
-    if (!active && runProblem === MAKE_NO_PROGRESS) return at(item(target, 'stopped', title, runProblem, run, updatedAt, true))
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
     if (stage.step?.cause === 'tool') return active ? working() : blocked(reason, action)
@@ -202,8 +201,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'running') return working()
   const denialsAreWarnings = progressed || run?.state === 'stopped' || run?.advanced !== undefined
   if (stage.state === 'review') return at(item(target, 'review', title, stageTask(stage, agent, auto), run, updatedAt, denialsAreWarnings))
-  if (runProblem === MAKE_NO_PROGRESS) return at(item(target, 'stopped', title, runProblem, run, updatedAt, true))
   const next = stageTask(stage, agent, auto, false, startFailed(run))
+  if (runProblem === MAKE_NO_PROGRESS) return at(stopped(target, title, runProblem, next, run, updatedAt, true))
   // A recorded last confirm says itself why it waits (확정했지만 게임에 넣지 못했습니다).
   const reason = finishing(stage) ? null : runProblem ?? (stage.state === 'before_run' ? '실행 전입니다' : null)
   // Nothing went wrong (no failed or stopped run, no refused command, not a confirm left out of the game): it waits for a run.

@@ -370,12 +370,14 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         (finalProgress.at !== null && (previousTime === null || Date.parse(finalProgress.at) > Date.parse(previousTime)))
     }
     const recorded = finalProgress?.result
+    const failedDuringRun = recorded?.state === 'failed' && recorded.at !== initial?.result?.at &&
+      Date.parse(recorded.at) >= Date.parse(l.record.startedAt)
     let state: AgentRunView['state'] = 'failed'
     let reason: string | null = null
     if (l.protocolError) reason = l.protocolError
     else if (l.stopReason !== null) [state, reason] = ['stopped', l.stopReason]
     else if (l.spawnError !== null) reason = l.spawnError
-    else if (recorded !== undefined && recorded.at === l.lateBlockAt) {
+    else if (recorded !== undefined && (failedDuringRun || recorded.at === l.lateBlockAt)) {
       state = recorded.state
       reason = recorded.reason ?? (state === 'failed' ? '제작 단계가 실패했습니다.' : null)
       l.record.activity = reason ?? '제작 단계 결과를 기록했습니다.'
