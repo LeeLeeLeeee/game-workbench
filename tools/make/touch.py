@@ -47,7 +47,7 @@ import aseprite_io
 import quality
 import status
 from clean import darkest, floating_dots, inner_doubles, key, neighbours
-from pixel import N4, N8, components, colour_pieces, fits_check, load_rgba, off_palette, oklab, outline_gaps, prop_fits_check, rgbs
+from pixel import N4, N8, components, colour_pieces, fits_check, load_rgba, off_palette, oklab, outline_gaps, prop_fits_check, rgbs, to_palette
 from item_preview import grip_sheet
 from prop_geometry import default_placement
 from prop_preview import collision_hint, tile_sheet
@@ -134,15 +134,26 @@ def build(file, img, colors):
     aseprite_io.build(file, img, colors)
 
 
-def edits(drawn, base):
+def edits(drawn, base, reason=EDITED):
     """Patches turning base into drawn, row by row (alpha above 0 counts as opaque)."""
     if drawn.shape != base.shape:
         sys.exit(f"base.aseprite is {drawn.shape[1]}x{drawn.shape[0]}, the picture {base.shape[1]}x{base.shape[0]}: "
                  "undo the canvas change in Aseprite.")
     od, ob = drawn[..., 3] > 0, base[..., 3] > 0
     diff = (od != ob) | (od & ob & (drawn[..., :3] != base[..., :3]).any(-1))
-    return [{"x": int(x), "y": int(y), "before": colour(base[y, x]), "after": colour(drawn[y, x]), "reason": EDITED}
+    return [{"x": int(x), "y": int(y), "before": colour(base[y, x]), "after": colour(drawn[y, x]), "reason": reason}
             for y, x in zip(*np.nonzero(diff))]
+
+
+def palette_patches(base, colors):
+    off = base[..., 3] == 255
+    for rgb in rgbs(colors):
+        off &= (base[..., :3] != rgb).any(-1)
+    if not off.any():
+        return []
+    corrected = base.copy()
+    corrected[off] = to_palette(base[off].reshape(1, -1, 4), colors).reshape(-1, 4)
+    return edits(corrected, base, "가까운 제작 팔레트 색으로 자동 보정")
 
 
 # ------------------------------------------- hints ---
@@ -191,7 +202,7 @@ def hints(img, line, mats, spec):
                 for p in components(gap)]
     out += [{"kind": "foreignSpeck", "cells": xy(p), "detail": f"{m} 칸 둘레에 {', '.join(a)}만 있음: 잡티인지, 남길 디테일인지 봄"}
             for p, m, a in foreign_specks(img, line, mats)]
-    out += [{"kind": "missingColour", "cells": [], "detail": f"'{item}'의 {word} 색이 팔레트에 없음: 가까운 색을 쓰고 사용자에게 알림"}
+    out += [{"kind": "missingColour", "cells": [], "detail": f"'{item}'의 {word} 색이 팔레트에 없음: 가까운 제작 팔레트 색으로 다시 칠해 검사"}
             for item, word in missing_colours(quality.keep_texts(spec["criteria"]["mustKeep"]), spec["criteria"]["palette"]["colors"])]
     return out
 
@@ -575,6 +586,7 @@ def run(d, others=(), reflect_attempt=None):
         if not np.array_equal(base, load_rgba(out / "base.png")):
             raise ValueError("03 입력과 패치가 마지막으로 내보낸 base.png와 다릅니다.")
     edited = []
+    palette_fixes = []
     error = out / "aseprite-error.json"
     try:
         if not aseprite_io.available(ase):
@@ -601,6 +613,11 @@ def run(d, others=(), reflect_attempt=None):
                 status.write_json_atomic(pf, {"patches": patches})
             exported_ase = basis["aseprite"]
         else:
+            if drawn is None and not any(p["reason"] == EDITED for p in patches):
+                palette_fixes = palette_patches(base, colors)
+                if palette_fixes:
+                    base = apply_patches(base, palette_fixes)
+                    patches += palette_fixes
             # Keep the editable file until the staged file has passed the round-trip check.
             with tempfile.TemporaryDirectory(prefix=".aseprite-", dir=out) as tmp:
                 staged = Path(tmp) / ase.name
@@ -612,7 +629,7 @@ def run(d, others=(), reflect_attempt=None):
                     raise OSError("Aseprite에서 내보낸 그림의 픽셀이 03 + 패치와 다릅니다.")
                 if original != (status.sha256(ase) if ase.exists() else None):
                     raise OSError("내보내는 동안 base.aseprite가 바뀌었습니다. 편집을 마친 뒤 손질을 다시 실행하세요.")
-                if edited:
+                if edited or palette_fixes:
                     status.write_json_atomic(pf, {"patches": patches})
                 exported_ase = status.sha256(staged)
                 staged.replace(ase)
@@ -662,7 +679,8 @@ def run(d, others=(), reflect_attempt=None):
     bad, dots = off_palette(saved, colors), len(floating_dots(saved))
     doubles_check, gaps_check = outline_pixel_checks(saved, line)
     checks = [
-        {"id": "palette", "ok": bad == 0, "detail": f"팔레트 밖 색 {bad}개"},
+        {"id": "palette", "ok": bad == 0,
+         "detail": f"팔레트 밖 색 {bad}개" + (f" · 가까운 색으로 {len(palette_fixes)}칸 보정" if palette_fixes else "")},
         doubles_check,
         {"id": "orphans", "ok": dots == 0, "detail": f"외톨이 점 {dots}개"},
         gaps_check,

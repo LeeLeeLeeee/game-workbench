@@ -477,9 +477,8 @@ def retry_images(sid, local, dec):
     return tuple(name for name in rule.get("carryImages", (rule.get("carryImage"),)) if name)
 
 
-def rejected_pick_allowed(d, steps, dec, spec):
-    if (dec.get("fromRejected") is not True or dec["step"] != "01-design"
-            or spec.get("kind", "character") != "character"):
+def rejected_pick_allowed(d, steps, dec):
+    if dec.get("fromRejected") is not True or dec["step"] != "01-design":
         return False
     design = steps["01-design"]
     choice = dec.get("choice")
@@ -494,7 +493,12 @@ def rejected_pick_allowed(d, steps, dec, spec):
     if (picture.is_symlink() or not picture.is_file() or not picture.resolve().is_relative_to(d.resolve())
             or not picture.name.endswith(".main.png") and picture.with_suffix(".main.png").is_file()):
         return False
+    from PIL import Image
     try:
+        with Image.open(picture) as image:
+            if image.format != "PNG":
+                return False
+            image.load()
         preview = json.loads(picture.with_suffix(".preview.json").read_text(encoding="utf-8"))
         checks = json.loads((d / "01-design" / "checks.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -535,7 +539,7 @@ def plan_decisions(d, steps, pending, spec, map_errors):
             plan.append((dec, "apply" if allowed else "stale", marked))
             continue
         if dec["kind"] == "pick" and "fromRejected" in dec:
-            allowed = rejected_pick_allowed(d, steps, dec, spec)
+            allowed = rejected_pick_allowed(d, steps, dec)
             if allowed:
                 apply_rejected_pick(rec, dec["choice"])
             plan.append((dec, "apply" if allowed else "stale_rejected_pick", marked))
@@ -614,7 +618,7 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
     for dec, action, marked in plan:
         rec = steps[dec["step"]]
         rejected_pick = dec["kind"] == "pick" and "fromRejected" in dec
-        if rejected_pick and action == "apply" and not rejected_pick_allowed(d, steps, dec, spec):
+        if rejected_pick and action == "apply" and not rejected_pick_allowed(d, steps, dec):
             action = "stale_rejected_pick"
         if action != "apply":
             if action == "stale":
@@ -666,8 +670,10 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                 old = steps[sid]
                 if sid != dec["step"] and old["state"] == "pending" and not step_work(d / sid, sid, spec):
                     continue
+                retrying_failure = sid == dec["step"] and dec["kind"] == "redo" and old["state"] == "failed"
                 if resume_touch(sid, old, dec, marked):
                     steps[sid] = blank_record(old["attempt"], old["handled"])
+                    steps[sid]["failureCount"] = old.get("failureCount", 1)
                     continue
                 fix = STEP_RULES[sid].get("fix")
                 carry_path = carry_path_for(d, sid, local)
@@ -722,6 +728,8 @@ def apply_decisions(d, status, decisions, notes=None, live_confirmation=None, no
                     image_path.parent.mkdir(parents=True, exist_ok=True)
                     replace_bytes(image_path, image)
                 steps[sid] = blank_record(old["attempt"] + 1, old["handled"])
+                if retrying_failure:
+                    steps[sid]["failureCount"] = old.get("failureCount", 1)
                 if sid == "02-pixel" and "terrainRecovery" in old:
                     steps[sid]["terrainRecovery"] = old["terrainRecovery"]
                 if sid == "05-map" and "placementDraft" in old and (dec["step"], dec["kind"]) != ("05-map", "fix"):

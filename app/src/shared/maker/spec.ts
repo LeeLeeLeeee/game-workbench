@@ -237,12 +237,13 @@ const keepItems = (xs: MustKeep[]): MustKeep[] =>
 /** The 01 design's 보는 방향: a character with parts (or an old file without the choice) has a side skeleton, so 옆모습. */
 export const characterView = (spec: Pick<CharacterSpecFile, 'parts' | 'view'>): CharacterCameraView => (wantsParts(spec) ? 'side' : spec.view ?? 'side')
 
-export const CHARACTER_VIEW_LABELS: Record<CharacterCameraView, string> = { side: '옆모습', 'three-quarter': '3/4' }
+export const CHARACTER_VIEW_LABELS: Record<CharacterCameraView, string> = { side: '옆모습', front: '정면', 'three-quarter': '3/4' }
 
 /** Words in a description that name the other view (Korean and English). */
 const VIEW_WORDS: Record<CharacterCameraView, RegExp> = {
   side: /3\s*\/\s*4|쿼터|정면|three[- ]quarters?|\bfront(?:[- ]facing|[- ]view)\b|\bfrom the front\b|\bfacing (?:the )?(?:front|viewer|camera)\b/i,
-  'three-quarter': /옆모습|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i
+  front: /옆모습|3\s*\/\s*4|쿼터|three[- ]quarters?|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i,
+  'three-quarter': /정면|\bfront[- ](?:facing|view)\b|옆모습|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i
 }
 
 /** A warning when the description names another view than the one chosen (the request still goes); null = they agree. */
@@ -322,10 +323,10 @@ export function setOptions<T extends SpecFile>(spec: T, options: SpecOptions): R
   })
 }
 
-/** 3/4 for a character with parts, after these options: its side skeleton allows only 옆모습. */
+/** The side skeleton for a character with parts requires a side view. */
 function viewLocked(spec: SpecFile, options: SpecOptions): boolean {
   if (!('skeleton' in spec)) return false
-  return (options.view ?? spec.view) === 'three-quarter' && wantsParts({ parts: options.parts ?? spec.parts })
+  return (options.view ?? spec.view ?? 'side') !== 'side' && wantsParts({ parts: options.parts ?? spec.parts })
 }
 
 export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Result<T> {
@@ -353,7 +354,7 @@ export function setCriteria<T extends SpecFile>(spec: T, criteria: Criteria): Re
     ...(spec.kind === 'map' ? { map: { ...spec.map, description: criteria.description.trim() } } : {}),
     criteria: {
       ...criteria,
-      palette: { file: criteria.palette.file, colors },
+      palette: { file: criteria.palette.file, colors, ...(criteria.palette.fromDesign ? { fromDesign: true } : {}) },
       description: criteria.description.trim(),
       equipment: policy.usesEquipment ? lines(criteria.equipment) : [],
       mustKeep: keepItems(criteria.mustKeep)

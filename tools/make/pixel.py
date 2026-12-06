@@ -713,13 +713,16 @@ def sample_foreground(source):
 
 
 def tileset_grid(source, settings):
-    from tileset_geometry import sample_canvas, sample_mask
+    from tileset_geometry import sample_canvas, sample_has_transparent_sky, sample_mask
     w, h = sample_canvas(settings)
     source_h, source_w = source.shape[:2]
     bounds = [0, 0, source_w, source_h]
     problem = None
     foreground = source[..., 3] > 127
-    if not foreground.all() or abs(source_w / source_h - w / h) > (w / h) * SQUARE_TOL:
+    same_ratio = abs(source_w / source_h - w / h) <= (w / h) * SQUARE_TOL
+    # A correctly framed sky can be empty even at the edge of the canvas.
+    if not same_ratio or (not foreground.all() and (
+            not foreground.any() or not sample_has_transparent_sky(source[..., 3], settings))):
         if foreground.all():
             foreground, _ = sample_foreground(source)
             source = source.copy()
@@ -1154,7 +1157,8 @@ def run(d, offset=None, box=None, touch_outline=None):
             Image.fromarray(candidate).resize((candidate.shape[1] * 4, candidate.shape[0] * 4), Image.Resampling.NEAREST).save(out / f"candidate-{method}-4x.png")
     if r["failure"]:
         f = r["failure"]
-        status.finish(d, STEP, "failed", checks=f["checks"], message=f["message"], cause=f["cause"])
+        status.finish(d, STEP, "failed", [{"file": f"{STEP}/recovered.png", "label": "검사에 떨어진 픽셀 그림"}],
+                      checks=f["checks"], message=f["message"], cause=f["cause"])
         return 1
     placed, (w, h) = r["placed"], r["size"]
     Image.fromarray(placed).save(out / "pixel.png")

@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, us
 import { ANIMATION_PRESETS, type AnimationView } from '../../shared/animation'
 import type { SpriteSheet } from '../../shared/contracts/assets'
 import type { ReadyAssetKind } from '../../shared/maker/kinds'
-import { agentTargetKey } from '../../shared/agents'
+import { agentTargetKey, queuePositionLabel } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
@@ -24,7 +24,11 @@ import { useMinutesSince } from '../ui/useAgentRun'
 import './todo.css'
 
 /** Changes that can move an item: made assets and animation requests, registered assets, experiments, settings. */
-const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games'])
+const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games', 'effects'])
+
+const PRODUCTION_STEPS = [
+  ['player', '주인공'], ['tileset', '바닥(타일셋)'], ['room', '방'], ['skill', '스킬']
+] as const
 
 /** The game's 할 일, also used for the top-bar count. */
 export function useTodo(gameId: string | null, open: boolean) {
@@ -98,10 +102,10 @@ function taskWithoutCommand(task: string): string {
 }
 
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
-export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
+export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.queued !== undefined ? '대기' : item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
 export function rowStatus(item: TodoItem): string {
   if (item.blockedReason) return '막힘'
-  if (item.queued !== undefined) return `대기 ${item.queued + 1}번째`
+  if (item.queued !== undefined) return `대기 · ${queuePositionLabel(item.queued)}`
   return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
 }
 
@@ -331,7 +335,16 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequ
     if (opening && !bundle.items.some((item) => item.key === current?.key)) select(bundle.items[0].key)
   }
 
+  const progress = todo.production
+  const finished = progress ? PRODUCTION_STEPS.filter(([key]) => progress[key]).map(([, label]) => label) : []
+  const next = progress && PRODUCTION_STEPS.find(([key]) => !progress[key])
   const listColumn = <aside ref={list} aria-label="할 일 목록" tabIndex={-1} className="todo-list workspace-list">
+      <section className="todo-production">
+        <h2 className="todo-group-head">만드는 순서</h2>
+        <p>{PRODUCTION_STEPS.map(([, label]) => label).join(' → ')}</p>
+        <p className="caption">{progress ? (finished.length ? `완료 · ${finished.join(', ')}` : '완료 0/4') : '제작 상태를 읽을 수 없습니다.'}
+          {next && <> · 다음은 {next[1]}</>}</p>
+      </section>
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
         if (rows.length === 0 && (group.id === 'notice' || (group.id === 'idle' && !batch.notice && !batch.sending))) return null

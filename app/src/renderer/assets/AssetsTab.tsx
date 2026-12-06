@@ -2,6 +2,7 @@ import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AgentTarget, AutoRun } from '../../shared/agents'
+import { queuePositionLabel } from '../../shared/agents'
 import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
@@ -330,7 +331,7 @@ function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
 function jobState(job: AnimationView): string {
   if (job.superseded) return '이전 요청'
   if (job.state === 'requested' && !job.stale && !job.running) {
-    if (job.queued !== undefined) return `대기 ${job.queued + 1}번째`
+    if (job.queued !== undefined) return `대기 · ${queuePositionLabel(job.queued)}`
     if (job.lastRun === undefined) return '실행 기다림'
   }
   if (!job.stale && !job.running && (job.state === 'requested' || job.state === 'working')) {

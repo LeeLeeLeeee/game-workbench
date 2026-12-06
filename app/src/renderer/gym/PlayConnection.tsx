@@ -58,7 +58,7 @@ export function useGymAddon(gameId: string) {
 }
 
 export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', onChanged }: {
-  gameId: string; addon: ReturnType<typeof useGymAddon>; mode: 'setup' | 'old' | 'settings'; enabled?: boolean; onChanged?: () => void
+  gameId: string; addon: ReturnType<typeof useGymAddon>; mode: 'setup' | 'old'; enabled?: boolean; onChanged?: () => void
 }) {
   const { busy, stage, notice, log, importFailed, edited, setBusy, setStage, setNotice, setLog, setImportFailed, setEdited } = addon
   const state = addon.state
@@ -100,11 +100,9 @@ export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', on
   const old = !!state?.installed && !!state.old.length
   const stopped = state?.interrupted
   if (mode === 'old' && !old && !stopped && !notice && !busy) return null
-  const status = enabled ? old ? '옛 판' : '켜짐' : state?.installed ? '파일만 있음 · 꺼짐' : state ? '없음' : '읽는 중'
   const label = importFailed ? '다시 가져오기' : old && (mode !== 'setup' || enabled) ? '앱 것으로 바꾸기'
-    : state?.installed ? '다시 켜기' : mode === 'settings' ? '넣기' : '검사 애드온 넣기'
+    : state?.installed ? '다시 켜기' : '검사 애드온 넣기'
   return <div className="play-connection-card" aria-label="로직 검사 애드온">
-    {mode === 'settings' && <div className="sk-row"><strong>로직 검사 애드온</strong><span>{status}</span></div>}
     {mode === 'setup' && <p>로직 검사에는 게임에 검사 애드온(addons/gym)이 필요합니다. 앱이 파일을 넣고 project.godot에서 켭니다.</p>}
     {mode === 'old' && old && <span className="caption">검사 애드온이 옛 판입니다</span>}
     {stopped ? <>
@@ -114,7 +112,7 @@ export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', on
       <p role="alert">게임에서 고친 파일 {edited.files.join(', ')}도 앱 것으로 바꿉니다. 기존 애드온은 게임의 .workbench/addon-backups에 남깁니다.</p>
       <Button disabled={busy} onClick={() => void enable(edited.token)}>백업하고 바꾸기</Button>
       <Button onClick={() => setEdited(undefined)}>취소</Button>
-    </> : (mode === 'setup' || old || importFailed || (mode === 'settings' && state && !enabled)) &&
+    </> : (mode === 'setup' || old || importFailed) &&
       <Button variant={mode === 'setup' ? 'primary' : undefined} disabled={busy || !state} onClick={() => void enable()}>{label}</Button>}
     {busy && <span role="status">{stage}</span>}
     {importFailed && <Button onClick={() => void openEditor()}>Godot 편집기 열기</Button>}
@@ -132,16 +130,20 @@ function sceneStatus(connection?: GymPlayConnection): string {
 
 export function GameConnectionSettings({ gameId }: { gameId: string }) {
   const data = usePlayConnection(gameId)
-  const runtime = usePlayAddon(gameId)
-  const addon = useGymAddon(gameId)
-  const [state] = runtime
+  const [runtimeError, setRuntimeError] = useState<string>()
+  const [runtime] = usePlayAddon(gameId, setRuntimeError)
+  const { state: gym, error: gymError } = useGymAddon(gameId)
+  const gymEnabled = data?.connection?.gym.enabled
+  const gymStatus = gymEnabled ? '켜짐' : gym?.installed ? '파일만 있음 · 꺼짐' : '없음'
+  const status = (state: PlayAddonState | null | undefined, installed: string, error?: string): string => {
+    if (!state) return error ?? '읽는 중'
+    if (state.interrupted) return state.interrupted.problem ?? '설치 중단'
+    return state.installed && state.old.length > 0 ? `${installed} · 옛 판` : installed
+  }
   return <section className="field wide" aria-label="게임 연결">
     <h3>게임 연결</h3>
-    <GymAddonCard gameId={gameId} addon={addon} mode="settings" enabled={data?.connection?.gym.enabled} />
-    <div className="play-connection-card">
-      <div className="sk-row"><strong>실행 애드온</strong><span>{state ? state.installed ? state.old.length ? '옛 판' : '넣음' : '없음' : '읽는 중'}</span></div>
-      <PlayAddonUpdate gameId={gameId} addon={runtime} install compact installLabel="넣기" />
-    </div>
+    <div className="sk-row"><strong>로직 검사 애드온</strong><span>{status(gym, gymStatus, gymError)}</span></div>
+    <div className="sk-row"><strong>실행 애드온</strong><span>{status(runtime, runtime?.installed ? '넣음' : '없음', runtimeError)}</span></div>
     <div className="sk-row"><strong>내 게임 전투 장면</strong><span>{sceneStatus(data?.connection)}</span></div>
     {(data?.error || data?.connection?.problem) && <p className="caption">{data?.error || data?.connection?.problem}</p>}
     {data?.connection?.legacyWired && !data.connection.verified && <p className="caption">예전에 「이었음」으로 표시한 장면입니다. 이제는 내 게임에서 검사 1건이 통과해야 연결됨으로 봅니다.</p>}

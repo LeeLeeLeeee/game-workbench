@@ -20,6 +20,7 @@ export const IPC = {
   pickGamePath: 'wb:pick-game-path',
   getSettings: 'wb:get-settings',
   saveSettings: 'wb:save-settings',
+  setGameGenre: 'wb:set-game-genre',
   openGodotEditor: 'wb:open-godot-editor',
   revealInFinder: 'wb:reveal-in-finder',
   openAssetInAseprite: 'wb:open-asset-in-aseprite',

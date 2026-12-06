@@ -87,9 +87,10 @@ function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayou
 
 function readDirections(value: unknown): CharacterDirections | undefined {
   if (!isRecord(value) || (value.set !== 'top-down' && value.set !== 'quarter') ||
-      (value.set === 'top-down' ? value.base !== 'e' : value.base !== 'se') ||
       !Array.isArray(value.drawn) || !isRecord(value.flip)) return undefined
-  const base = value.set === 'top-down' ? 'e' : 'se'
+  const base = value.base
+  if (base !== 'e' && base !== 's' && base !== 'se') return undefined
+  if (value.set === 'quarter' ? base !== 'se' : base === 'se') return undefined
   const allowed: readonly DirectionId[] = value.set === 'top-down' ? ['e', 's', 'n', 'w'] : ['se', 'ne', 'sw', 'nw']
   const drawn: DirectionId[] = []
   for (const direction of value.drawn) {

@@ -23,7 +23,7 @@ from _common.files import lock_dir
 from kinds import finalize
 from material_geometry import variant_difference, variant_minimum
 from pixel import load_rgba
-from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, material_id, neighbour_pairs, patch_positions, position, tile_mask, tile_size, valid_variants, valid_variant_weights
+from tileset_geometry import RULES, alpha_check, canvas, entries, fits_check, island_size, mask_at, material_id, neighbour_pairs, patch_positions, permits_transparent_sky, position, sky_cell_alpha, tile_mask, tile_size, valid_variants, valid_variant_weights
 
 STEP = "05-tileset"
 
@@ -134,6 +134,8 @@ def extra_tiles(sample, tiles, lower, settings, out, colors):
     limit = RULES["variants"]["limit"]
     variants = {}
     for side, base in (("upper", tiles[-1]), ("lower", lower)):
+        if side == "lower" and permits_transparent_sky(settings) and (lower[..., 3] == 0).all():
+            continue
         candidates = [sample[y:y + h, x:x + w] for x, y in positions[side]]
         manual = out / f"{side}-variants.png"
         if manual.is_file():
@@ -300,13 +302,16 @@ def masks_check(tiles, lower, settings, d, failures=None, *, preview_tile=None, 
     v = (yy + .5) / h - (xx + .5) / w + .5 if settings["view"] == "quarter" else (yy + .5) / h
     interior = tile_interior(settings)
     upper, bottom = material_colours(tiles, lower, settings, d, interior)
-    if not upper or not bottom:
+    sky = permits_transparent_sky(settings) and (lower[..., 3] == 0).all()
+    if not sky and (not upper or not bottom):
         return {"id": "masks", "ok": False, "detail": MASK_COLOURS_UNKNOWN + ". 위·아래 재질을 다른 색으로 그리세요."}
     upper_rgb, lower_rgb = np.array(sorted(upper), float), np.array(sorted(bottom), float)
     region_x = np.clip((u * 3).astype(int), 0, 2)
     region_y = np.clip((v * 3).astype(int), 0, 2)
 
     def classify(tile):
+        if sky:
+            return tile[..., 3] == 255
         rgb = tile[..., :3].astype(float)
         up = ((rgb[..., None, :] - upper_rgb) ** 2).sum(axis=-1).min(axis=-1)
         down = ((rgb[..., None, :] - lower_rgb) ** 2).sum(axis=-1).min(axis=-1)
@@ -393,6 +398,10 @@ def atlas_checks(atlas, lower, settings, colors):
     if fits:
         expected = sheet([np.repeat((tile_mask(settings).astype(np.uint8) * 255)[..., None], 4, axis=2)] * settings["layout"])[..., 3]
         alpha = np.array_equal(atlas[..., 3], expected) and np.array_equal(lower[..., 3], tile_mask(settings).astype(np.uint8) * 255)
+        if not alpha and permits_transparent_sky(settings) and (lower[..., 3] == 0).all():
+            alpha = (atlas[..., 3][expected == 0] == 0).all() and all(
+                sky_cell_alpha(tile[..., 3], entry["bitmask"], settings)
+                for entry, tile in zip(entries(settings), split(atlas, settings)))
     return [{"id": "fits", "ok": fits, "detail": "타일 모음과 아래 재질의 크기"},
             {"id": "alpha", "ok": bool(alpha), "detail": "면은 불투명, 타일 밖은 투명"},
             finalize.palette_check(colors, atlas, lower)]

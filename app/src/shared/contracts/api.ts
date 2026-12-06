@@ -1,9 +1,10 @@
+import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
 import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
-import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget } from '../agents'
+import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
@@ -55,7 +56,8 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
-  saveSettings(gameId: string, settings: Partial<GameSettings>): Promise<void>
+  setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
+  saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
 
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
@@ -221,7 +223,7 @@ export interface MakerApi extends RoomDoodleApi {
   }, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */
-  makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean): Promise<MakerActionResult>
+  makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean, retry?: StrongerRetry): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */
   makerSaveTilesetWeights(gameId: string, char: string, edit: {
     attempt: number

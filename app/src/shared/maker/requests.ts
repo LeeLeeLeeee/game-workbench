@@ -9,7 +9,7 @@ import type { ManifestFile, MustKeep, SpecByKind, SpecFile } from './files'
 import { DEFAULT_TILE_SIZE, kindOf, type CameraView, type ReadyAssetKind } from './kinds'
 import { partNames, type SideSkeleton } from './projection'
 import { exactPosePreset, matchingPosePreset, POSE_PRESETS, type BodyKind, type PosePreset } from './skeleton3d'
-import { characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec, type WallSpec } from './spec'
+import { CHARACTER_VIEW_LABELS, characterView, type CharacterSpec, type ItemSpec, type MaterialSpec, type PropSpec, type TilesetSpec, type MapSpec, type WallSpec } from './spec'
 import { propCanvas } from './prop'
 import type { MapAssets, MapSettings } from './map'
 import { WALL_ROLES, wallSlots } from './wall'
@@ -243,9 +243,13 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
   const { pose, follow } = poseWords(spec, skeleton)
   const feet = frameFeet(spec, skeleton)
   const limbless = isLimblessSkeleton(spec.skeleton, camera === 'quarter')
-  const view = characterView(spec) === 'side'
-    ? `Follow its pose, limb positions and body thickness: true side view facing right, full body, ${follow}.`
-    : `Follow its pose, limb positions and proportions, turned to a three-quarter view facing right (the body turned about 45 degrees toward the viewer, the near side of the face and chest visible), full body, ${follow}.`
+  const facing = characterView(spec)
+  const views = {
+    side: 'true side view facing right',
+    front: 'straight-on front view, facing the viewer squarely with both sides of the face visible',
+    'three-quarter': 'three-quarter view facing right (the body turned about 45 degrees toward the viewer, the near side of the face and chest visible)'
+  }
+  const view = `Follow its pose, limb positions and proportions: ${views[facing]}, full body, ${follow}.`
   const contact = limbless ? 'the flat underside' : skeleton.bones.some((bone) => bone.group === 'foot') ? 'its feet' : 'its grounded leg tips'
   const visibleSurfaces = limbless ? 'Show the broad upper surface and the curved sides of the continuous body.'
     : skeleton.body === 'biped' ? 'Show the crown as a broad oval seen from above, with the face below its front edge. Show the upper surfaces of both shoulders as separate visible planes, along with the front and side of the body.'
@@ -263,7 +267,7 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
       ? 'BODY REFERENCE: Image 1 shows one rounded volume in grey and its floor contact in teal. Keep the body continuous and grounded, without arms, legs, hands or feet. The floor diamond and contact fill are alignment guides to omit from the sprite.'
       : `POSE: Image 1 shows the full body in ${pose}. Follow the projected pose and body thickness. Keep the near and far limbs in the positions shown, including overlaps. Grey volumes show thickness, dark lines are bones and red dots are joints.${quarterWeapon} The teal diamond and contact marks show where the figure meets the floor. Omit the guides and ground from the sprite.`
   ] : limbless ? [
-    `POSE: Image 1 shows a single rounded body resting on its flat underside. Keep one continuous shape without arms, legs, hands or feet. ${characterView(spec) === 'side' ? 'Use a true side view facing right.' : 'If it has a front, turn it 45 degrees toward the viewer.'} Keep the lowest pixel at row ${feet.row}.`
+    `POSE: Image 1 shows a single rounded body resting on its flat underside. Keep one continuous shape without arms, legs, hands or feet. If it has a front, use a ${views[facing]}. Keep the lowest pixel at row ${feet.row}.`
   ] : [
     `POSE: Image 1 is this character's skeleton in ${pose} on a grid of ${w}x${h} logical pixels${sameGrid ? ' (the same grid as the frame)' : ''}: light grey shapes are the body thickness (darker grey = the far side), dark lines are the bones, red dots are the joints. ${view}${weapon} Feet on the ground line at row ${feet.row}; the character is about ${feet.tall} logical pixels tall. Every variant follows it. Never draw the grey shapes, lines or red dots of Image 1.`
   ]
@@ -287,7 +291,9 @@ export function designPrompt(spec: CharacterSpec, skeleton: SideSkeleton, camera
     'PIXEL CRAFT: broad connected light and shadow clusters first; a few intentional contour steps; no scattered fur streaks, noisy tiny highlights or pillow shading. Keep the face and required accents readable at native size.',
     `SILHOUETTE: ${silhouette} Attachments such as moss, slime, drips and dirt stay inside the body contour, or take a darker tone of their own colour as their edge; never outline 1-2 pixel drips or specks hanging off the contour in the dark outline colour.`,
     keepLine(spec),
-    paletteLine(spec)
+    spec.criteria.palette.fromDesign
+      ? `PALETTE: choose a small palette that fits the character and setting. Use distinct shades for shadows, midtones and highlights. ${outlineText(spec)}, ${LIGHT_TEXT[spec.criteria.light]}.`
+      : paletteLine(spec)
   ].join('\n')
 }
 
@@ -305,7 +311,7 @@ function body(spec: CharacterSpec, skeleton: SideSkeleton, step: StepDef, partsS
   const paletteName = criteria.palette.file === null ? '' : ` · \`${criteria.palette.file}\``
   const parts = partNames(skeleton)
   const limbless = isLimblessSkeleton(spec.skeleton, camera === 'quarter')
-  const view = camera === 'quarter' ? '쿼터뷰' : characterView(spec) === 'side' ? '옆모습' : '3/4 모습'
+  const view = camera === 'quarter' ? '쿼터뷰' : CHARACTER_VIEW_LABELS[characterView(spec)]
   const character = limbless ? '참조 그림(`skeleton-ref.png`)의 바닥에 닿는 몸통을 따라'
     : camera === 'quarter' ? '참조 그림(`skeleton-ref.png`)에 보이는 자세 그대로' : `뼈대의 ${poseLabel(spec, partsStep)} 그대로`
   switch (step.id) {
@@ -783,6 +789,7 @@ function roomDoodlePrompt(legend: RoomDoodleLegend, { size: [w, h], view }: MapS
 
 export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapAssets, legend?: RoomDoodleLegend): string {
   const s = spec.map
+  const view = s.view ?? camera
   const style = artStylePrompt(spec.criteria.artStyle)
   const tilesets = s.tilesets.map((name) => {
     const a = assets?.tilesets.find((a) => a.name === name)
@@ -796,7 +803,8 @@ export function mapDesignPrompt(spec: MapSpec, camera: CameraView, assets?: MapA
   }
   return [
     `Create ONE overview concept of a complete map on a ${s.size[0]}x${s.size[1]} tile grid. Each logical cell is one terrain area, not one sprite pixel. Show readable paths, clear terrain regions and the requested props at their intended locations. No labels, text, grid lines, UI or border.`,
-    `VIEW: ${s.view ?? camera}; ${s.view === 'quarter' ? 'exact 2:1 isometric diamond grid, fully opaque diamond field with transparent exterior' : 'the complete rectangular tile field filling an entirely opaque canvas'}. Preserve grid geometry and the complete map bounds. One tile is ${s.tileSize}px wide in the eventual draft.`,
+    `VIEW: ${view}; ${view === 'quarter' ? 'exact 2:1 isometric diamond grid, fully opaque diamond field with transparent exterior' : 'the complete rectangular tile field filling an entirely opaque canvas'}. Preserve grid geometry and the complete map bounds. One tile is ${s.tileSize}px wide in the eventual draft.`,
+    ...(view === 'side' ? ['Show an orthographic true side-on cross-section for a side-scrolling game. Stack platforms and floors vertically in profile. Keep the same side view for terrain, walls and props, with no visible top faces or receding depth.'] : []),
     ...(legend ? roomDoodlePrompt(legend, s) : []),
     subjectLine(spec), ...(style === null ? [] : [style]), ...styleRefLine(spec),
     `TERRAINS: ${tilesets.join('; ') || 'Choose clear terrain regions matching the description; no finished tilesets are selected.'}`,

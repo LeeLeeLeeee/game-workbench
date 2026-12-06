@@ -941,7 +941,7 @@ function animationView(game: string, asset: string, repo: string, id: string, ru
     sheetWidth: s.frameWidth, sheetHeight: s.frameHeight, frameWidth: s.frameWidth, frameHeight: s.frameHeight, frameCount: 1 }
   // 할 일 (todo.ts animations): a run that ended, or 20 minutes without an update, means nobody is working on it.
   const running = run?.state === 'running' || (!job.stale && job.state === 'working' && run === null && !job.message.startsWith('20분'))
-  const liveStamp = running && !job.stale && !job.sheet && (job.state === 'requested' || job.state === 'working')
+  const liveStamp = !job.stale && !job.sheet && (job.state === 'failed' || running && (job.state === 'requested' || job.state === 'working'))
     ? animationLiveStamp(dir) : undefined
   const { facts, hand, messageHasNextAction: _messageHasNextAction, ...rest } = job
   const item = hand?.frames.some(Boolean) ? reviewWeapon() : null

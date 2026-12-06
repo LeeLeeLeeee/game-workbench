@@ -141,6 +141,10 @@ function hasCurrentEffectBake(game: string, entry: EffectEntry): boolean {
   }
 }
 
+export function hasSavedSkill(game: string): boolean {
+  return ids(game, 'skills').some((id) => readSkill(game, id).skill !== null)
+}
+
 /** One broken file is listed with its problem; it never empties the list or gets rewritten. */
 export function listPlayAssets(game: string): PlayAssetList {
   const effects = ids(game, 'effects').map((id) => {

@@ -38,8 +38,8 @@ export type Outline = 'darkest' | 'hue-dark' | 'none'
 export const LIGHTS: readonly Light[] = ['top-left', 'top', 'top-right']
 export const OUTLINES: readonly Outline[] = ['darkest', 'hue-dark', 'none']
 /** 보는 방향 of a character's 01 design: 옆모습 or 3/4. */
-export type CharacterCameraView = 'side' | 'three-quarter'
-export const CHARACTER_VIEWS: readonly CharacterCameraView[] = ['side', 'three-quarter']
+export type CharacterCameraView = 'side' | 'front' | 'three-quarter'
+export const CHARACTER_VIEWS: readonly CharacterCameraView[] = ['side', 'front', 'three-quarter']
 
 /** A detail that must survive every step, with the request palette colour it is drawn in (null = none chosen). */
 export interface MustKeep {
@@ -52,7 +52,7 @@ export interface Criteria {
   /** Logical pixel cells written into the image_gen prompt. Default = the skeleton canvas. */
   grid: { cols: number; rows: number }
   /** file: .gpl relative to the game folder; colors: the actual colours, lowercase `#rrggbb`. */
-  palette: { file: string | null; colors: string[] }
+  palette: { file: string | null; colors: string[]; fromDesign?: boolean }
   light: Light
   outline: Outline
   /** Optional for existing version-1 specs. null = no added style concept. */
@@ -325,6 +325,7 @@ export interface StepRecord {
   state: StepState
   /** From 1; +1 per redo. */
   attempt: number
+  failureCount?: number
   startedAt: string | null
   endedAt: string | null
   /** The app appended this step to a completed, registered job. */
@@ -566,6 +567,7 @@ function withSkeleton<T extends { skeleton: StoredSkeleton }>(stored: Result<T>)
 const isStepRecord = shape<StepRecord>({
   state: oneOf(STEP_STATES),
   attempt: isInt,
+  failureCount: optional(isInt),
   startedAt: nullable(isStr),
   endedAt: nullable(isStr),
   attached: optional(isBool),
@@ -643,7 +645,7 @@ function parseFile<T>(v: unknown, fields: Fields<T>): Result<T> {
 
 const isCriteria = shape<Criteria>({
   grid: shape<Criteria['grid']>({ cols: isInt, rows: isInt }),
-  palette: shape<Criteria['palette']>({ file: nullable(isStr), colors: arrayOf(isStr) }),
+  palette: shape<Criteria['palette']>({ file: nullable(isStr), colors: arrayOf(isStr), fromDesign: optional(isBool) }),
   light: oneOf(LIGHTS),
   outline: oneOf(OUTLINES),
   artStyle: optional(nullable(oneOf(ART_STYLE_IDS))),

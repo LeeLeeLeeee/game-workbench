@@ -1,9 +1,9 @@
 import type { HumanCheckView } from '../humanCheck'
 import type { AgentCommands, AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
-import type { CandidatePreview, CharacterSpecFile, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
+import type { CandidatePreview, CharacterSpecFile, Criteria, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
 import type { MakeJob } from '../maker/job'
-import type { CameraView, ReadyAssetKind } from '../maker/kinds'
+import type { AssetIds, CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { Point, SideSkeleton } from '../maker/projection'
 import type { RequestSet } from '../maker/requests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
@@ -295,13 +295,15 @@ export type PaletteReadResult = { ok: true; colors: string[] } | { ok: false; me
  * `from` says where they came from, shown under the fields.
  */
 export interface NewAssetDefaults {
-  palette: { file: string | null; colors: string[] } | null
+  palette: Criteria['palette'] | null
   artStyle: ArtStyleId | null
   outline: Outline
   from: { kind: 'make'; title: string | null } | { kind: 'game' } | null
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
+  assetIds?: AssetIds
+  characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]
 }
 export interface CharacterScalePreview {

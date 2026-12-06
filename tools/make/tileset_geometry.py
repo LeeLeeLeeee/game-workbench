@@ -185,11 +185,58 @@ def fits_check(img, s):
     return {"id": "fits", "ok": img.shape[:2] == (h, w), "detail": f"견본 {w}×{h}px"}
 
 
+def permits_transparent_sky(s):
+    lower = s["lower"]
+    return (s["view"] == "side" and lower["source"] == "words"
+            and re.search(r"하늘|빈\s*곳|\b(?:sky|empty|transparent)\b", lower["description"], re.IGNORECASE) is not None)
+
+
+def sample_has_transparent_sky(alpha, s):
+    if not permits_transparent_sky(s):
+        return False
+    width, height = sample_canvas(s)
+    source_h, source_w = alpha.shape
+    if source_w < width or source_h < height:
+        return False
+    w, h = tile_size(s)
+    cols, rows = island_size(s)
+    lower_only = 0 if s["layout"] == 16 else None
+    # Use the same pixel centers as pixel.block_index when the sample is scaled.
+    xs = [math.ceil(x * w * source_w / width - .5) for x in range(cols + 1)]
+    ys = [math.ceil(y * h * source_h / height - .5) for y in range(rows + 1)]
+    return all((alpha[ys[y]:ys[y + 1], xs[x]:xs[x + 1]] == 0).all()
+               for y in range(rows) for x in range(cols) if mask_at(s["layout"], x, y) == lower_only)
+
+
+def sky_cell_alpha(alpha, mask, s):
+    lower_only = 0 if s["layout"] == 16 else None
+    if mask == lower_only:
+        return (alpha == 0).all()
+    if mask == RULES["layouts"][str(s["layout"])][-1]:
+        return (alpha == 255).all()
+    return ((alpha == 0) | (alpha == 255)).all()
+
+
 def alpha_check(img, s):
-    import numpy as np
     expected = sample_mask(s)
-    ok = img.shape[:2] == expected.shape and np.array_equal(img[..., 3], expected.astype(np.uint8) * 255)
-    return {"id": "alpha", "ok": bool(ok), "detail": "면은 불투명, 마름모 밖은 투명" if s["view"] == "quarter" else "면은 불투명, 바깥은 투명"}
+    detail = "면은 불투명, 마름모 밖은 투명" if s["view"] == "quarter" else "면은 불투명, 바깥은 투명"
+    if img.shape[:2] != expected.shape:
+        return {"id": "alpha", "ok": False, "detail": detail}
+    alpha = img[..., 3]
+    if (alpha[expected] == 255).all() and (alpha[~expected] == 0).all():
+        return {"id": "alpha", "ok": True, "detail": detail}
+    ok = False
+    if sample_has_transparent_sky(alpha, s):
+        w, h = tile_size(s)
+        cols, rows = island_size(s)
+        def cell(x, y):
+            px, py = position(s, x, y)
+            return sky_cell_alpha(alpha[py:py + h, px:px + w], mask_at(s["layout"], x, y), s)
+        ok = ((alpha[~expected] == 0).all() and all(cell(x, y) for y in range(rows) for x in range(cols))
+              and all((alpha[y:y + h, x:x + w] == 255).all() for x, y in patch_positions(s)))
+        if ok:
+            detail = "아래 하늘은 투명, 위 재질은 불투명"
+    return {"id": "alpha", "ok": bool(ok), "detail": detail}
 
 
 @lru_cache(maxsize=4)

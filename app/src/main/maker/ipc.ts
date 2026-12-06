@@ -18,14 +18,15 @@ import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
-import { getGame } from '../config'
+import { agentSettings, getGame } from '../config'
+import { strongerRetryModel } from '../../shared/agents'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, importPaletteFile } from './palette'
+import { characterPalette, createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile, suggestCharacterPalette } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
@@ -34,14 +35,14 @@ import { isTilesetFix, type TilesetInspection } from '../../shared/maker/tileset
 import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
-import { kindOf } from '../../shared/maker/kinds'
+import { assetIdTaken, isReadyAssetKind, kindOf, type AssetIds } from '../../shared/maker/kinds'
 import { canRecheckMaterialDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
@@ -56,6 +57,7 @@ import {
   listStyleRefs,
   newAssetDefaults,
   pickCandidate,
+  pixelRequestMarkdown,
   previewRequests,
   readImage,
   readJson,
@@ -80,6 +82,10 @@ const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 �
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
+}
+
+function assetIds(path: string, drafts: string[]): AssetIds {
+  return { drafts, registered: registeredAssetIds(path) }
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
@@ -126,7 +132,17 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
-  handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
+  handle('makerCreate', (gameId, char, start, options) => {
+    const game = getGame(gameId)
+    const make = store(gameId)
+    const kind = isReadyAssetKind(start.kind) ? start.kind : 'character'
+    if (assetIdTaken(assetIds(game.path, make.listChars()), char, kind)) {
+      return { ok: false, problems: [{ field: 'char', message: '이미 쓰는 파일 ID입니다. 다른 ID를 입력하세요.' }] }
+    }
+    const front = game.genre === 'top-shooter' && getGameMake(make).view === 'top-down'
+      && (start.kind === undefined || start.kind === 'character') && options?.parts !== true && options?.view === undefined
+    return createAsset(make, char, start, now(), front ? { ...options, parts: false, view: 'front' } : options)
+  })
   handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))
   handle('makerLinkRegistration', (gameId, char, approval) => {
     const result = linkRegistration(getGame(gameId).path, char, approval)
@@ -199,8 +215,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))
   handle('makerPreviewRequests', (gameId, char) => previewRequests(store(gameId), char))
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
-  const thenAgent = async (gameId: string, char: string, result: MakerActionResult): Promise<MakerActionResult> =>
-    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : result
+  const thenAgent = async (gameId: string, char: string, result: MakerActionResult, priority = false): Promise<MakerActionResult> =>
+    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, priority) } : result
   const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm', draft?: unknown): Promise<unknown> => {
     if (!ASSET_NAME.test(char) || getMake(store(gameId), char, now())?.spec.kind !== 'map') throw new Error('맵을 찾을 수 없습니다.')
     const repo = dirname(app.getAppPath())
@@ -261,7 +277,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       await new Promise<void>((resolve, reject) =>
         execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--touch-outline', String(attempt)], { cwd: repo, env, timeout: 180_000 },
           (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
-      return thenAgent(gameId, char, { ok: true })
+      return thenAgent(gameId, char, { ok: true }, true)
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     } finally {
@@ -323,7 +339,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       try {
         const result = await terrainCommand(gameId, char, 'confirm', terrainReview)
         const notice = isRecord(result) && typeof result.notice === 'string' ? result.notice : undefined
-        return thenAgent(gameId, char, { ok: true, notice })
+        return thenAgent(gameId, char, { ok: true, notice }, true)
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
       } finally {
@@ -368,14 +384,41 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const weapon = step === '05-item' && view?.spec.kind === 'item' && view.spec.item.madeFor ? view.spec.item : null
     const prepare = weapon ? () => writeWeaponPoseReferences(getGame(gameId).path, char, weapon.size) : undefined
     const result = confirmGate(store(gameId), char, step, now(), reason, prepare)
-    if (!result.ok || !last) return thenAgent(gameId, char, result)
+    if (!result.ok || !last) return thenAgent(gameId, char, result, true)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
     const register = await finish(gameId, char, metadata)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
-    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
+    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, true) } : {}) }
   })
   handle('makerFinish', async (gameId, char, metadata): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char, metadata) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
+  handle('makerRedo', async (gameId, char, step, reason, discardPlacement, retry): Promise<MakerActionResult> => {
+    const blocked = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
+    if (blocked) return blocked
+    const make = store(gameId)
+    const busy = makerAgentBusy(gameId, char)
+    if (retry) {
+      const job = getMake(make, char, now())?.job
+      const failed = job?.steps.find((entry) => entry.state !== 'done')
+      const model = strongerRetryModel(agentSettings(), retry.agent, agents.models())
+      if (busy || failed?.id !== step || failed.state !== 'failed' || failed.attempt !== retry.attempt ||
+          (failed.failureCount ?? 0) < 2 || !model || model.value !== retry.model) {
+        return { ok: false, problems: [{ field: 'agent', message: '단계 상태나 실행할 모델이 바뀌었습니다. 실패 화면을 다시 확인하세요.' }] }
+      }
+    }
+    const at = now()
+    const result = redoRoomDoodle(make, char, step, reason, at, discardPlacement, busy)
+    if (!retry) return thenAgent(gameId, char, result)
+    if (!result.ok) return result
+    const decision = make.readDecisions(char).decisions.at(-1)
+    if (decision?.kind !== 'redo' || decision.step !== step || decision.at !== at) {
+      return { ...result, autoRun: { state: 'failed', message: '저장한 다시 요청을 찾을 수 없습니다.' } }
+    }
+    const target = { kind: 'make' as const, gameId, char }
+    const started = await agents.start(target, retry.agent, { model: retry.model, decision: { id: decision.id, at: decision.at } })
+    if (!started.ok) return { ...result, autoRun: { state: 'failed', message: started.message } }
+    if ('queued' in started) return { ...result, autoRun: { state: 'queued', ahead: (agents.queuedOf(target)?.total ?? 1) - 1 } }
+    return { ...result, autoRun: { state: 'started' } }
+  })
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })
@@ -550,16 +593,56 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }
     }
-    return pixelBusy(gameId, char) ?? thenAgent(gameId, char, pickCandidate(store(gameId), char, step, choice, now(), fromRejected))
+    const busy = pixelBusy(gameId, char)
+    if (busy) return busy
+    const make = store(gameId)
+    let colors: string[] | null = null
+    const result = pickCandidate(make, char, step, choice, now(), fromRejected, step === '01-design' ? decisions => {
+      colors = make.writeDesignPick(char, choice, decisions, pixelRequestMarkdown)
+    } : undefined)
+    const game = getGame(gameId)
+    if (!result.ok || step !== '01-design' || !game.suggestFirstPalette) return thenAgent(gameId, char, result, true)
+    let notice: string | undefined
+    try {
+      const spec = make.readSpec(char)
+      if (spec && kindOf(spec) === 'character' && readSettings(game.path).palette === null && !make.readPalette(FIRST_CHARACTER_PALETTE).ok) {
+        const design = colors === null ? readImage(make, char, choice) : null
+        if (suggestCharacterPalette(game.path, colors ?? (design ? characterPalette(design) : []))) {
+          notice = '첫 캐릭터에서 게임 팔레트를 뽑았습니다. 설정의 「게임 팔레트」에서 확인하세요.'
+          ctx?.emit(EVENTS.changed, { gameId, scope: 'settings' })
+        } else {
+          notice = '디자인을 확정했습니다. 게임 팔레트는 뽑지 못했습니다.'
+        }
+      }
+    } catch (error) {
+      console.warn('Could not suggest a game palette', error)
+      notice = '디자인을 확정했습니다. 게임 팔레트는 뽑지 못했습니다.'
+    }
+    return thenAgent(gameId, char, { ...result, notice }, true)
   })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerScalePreview', (gameId, char) => characterScalePreview(getGame(gameId).path, char))
   handle('makerDefaults', (gameId) => {
-    const game = getGame(gameId).path
-    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => readMakeDisplayName(game, char))
-    return { ...defaults, registeredCharacters: registeredCharacterScales(game) }
+    const { path, genre, suggestFirstPalette } = getGame(gameId)
+    const make = store(gameId)
+    const gamePalette = readSettings(path).palette
+    const defaults = newAssetDefaults(make, gamePalette, (char) => readMakeDisplayName(path, char))
+    const firstPalette = suggestFirstPalette && gamePalette !== null ? make.readPalette(gamePalette) : null
+    if (firstPalette?.ok) {
+      defaults.palette = { file: gamePalette, colors: firstPalette.colors }
+      defaults.from = { kind: 'game' }
+    } else if (suggestFirstPalette && gamePalette === null) {
+      defaults.palette = { file: null, colors: defaultPaletteColors(), fromDesign: !make.readPalette(FIRST_CHARACTER_PALETTE).ok }
+      defaults.from = null
+    }
+    return {
+      ...defaults,
+      assetIds: assetIds(path, make.listChars()),
+      characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
+      registeredCharacters: registeredCharacterScales(path)
+    }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))

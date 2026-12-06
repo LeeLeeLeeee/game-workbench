@@ -1,7 +1,7 @@
 import type { HumanCheckView } from './humanCheck'
 import type { AnimationPose, PoseEditorDraft, PosePoint, WeaponTips } from './animationPose'
 import type { PathPlacement, PathPoint, PathRef, TimedPath } from './paths'
-import type { AgentCommands, AgentRunState, AutoRun } from './agents'
+import type { AgentCommands, AgentRunState, AutoRun, QueuePlace } from './agents'
 import type { CharacterDirections, DirectionId, MotionView, SpriteSheet, WeaponItem } from './contracts/assets'
 import type { BodyKind } from './maker/skeleton3d'
 import type { MotionHand } from './weapon'
@@ -279,7 +279,7 @@ export interface AnimationView {
   sharedShapes?: number[][]
   /** An agent is making it now, by 할 일's rule: the app's run is going, or the agent's own working status is fresh. */
   running: boolean
-  queued?: number
+  queued?: QueuePlace
   lastRun?: AgentRunState
   liveStamp?: string
   label: string
