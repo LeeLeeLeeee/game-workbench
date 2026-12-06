@@ -153,8 +153,8 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
 }
 
 /** Use the attempt's file order and reserve both rows while a material's candidates are rechecked. */
-export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick, canRecheck }: Pick<CandidateProps,
-  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick'> & { files: readonly string[]; canRecheck: boolean }) {
+export function MaterialCandidateReview({ view, pickStep, candidateView, files, frozen, image, onPick, canRecheck, rejectedPick }: Pick<CandidateProps,
+  'view' | 'pickStep' | 'candidateView' | 'frozen' | 'image' | 'onPick' | 'rejectedPick'> & { files: readonly string[]; canRecheck: boolean }) {
   const { overlay } = useCandidateOverlay(view, pickStep.attempt)
   const retryInstruction = /(?:픽셀 )?칸이 또렷한 견본으로 다시 요청하세요\.$/
   const cards = files.map((file, i) => {
@@ -173,8 +173,15 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
     const { drawnSize, logicalSize } = preview ?? {}
     const reduction = passed && drawnSize && logicalSize && drawnSize.some((size, i) => size !== logicalSize[i])
       ? `${drawnSize.join('×')}칸으로 읽어 ${logicalSize.join('×')}칸으로 줄임` : undefined
-    const action = passed && pickStep.waiting?.kind !== 'pick' ?
-      { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) } : undefined
+    const reason = view.rejectedPickReasons?.[file]
+    const rejectedSaved = rejectedPick?.step.waiting
+    const rejectedChosen = rejectedSaved?.fromRejected && rejectedSaved.choice === file
+    const useRejected = !passed && reason && rejectedPick && !rejectedChosen
+      ? { label: '이대로 쓰기', disabled: rejectedPick.disabled || rejectedSaved != null, onClick: () => rejectedPick.onPick(file, name, reason) }
+      : undefined
+    const action = passed && pickStep.waiting?.kind !== 'pick'
+      ? { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
+      : useRejected
     const note = [recheckHint, result, reduction, ...reasons, summary?.line].filter(Boolean).join(' · ')
     return { file, content: <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, false, undefined, undefined, overlay(file, name, action, passed ? undefined : note))}
@@ -184,6 +191,8 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
           ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
           : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick}
             onClick={() => onPick(file)}>{proceed}</Button>)}
+        {rejectedChosen && <Badge text="고름" tier="done" />}
+        {useRejected && <Button disabled={useRejected.disabled} onClick={useRejected.onClick}>{useRejected.label}</Button>}
       </div>
     </div> }
   })
@@ -279,7 +288,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
   const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
   const action = visualOnly && reason && pick && !chosen
-    ? { label: '이 후보로 진행', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
+    ? { label: '이대로 쓰기', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
   const explanation = reason ?? [...new Set([...checks.map(check => check.detail), ...(previewSummary(preview)?.problems ?? [])])].join(' · ')
   const more = checks.filter((c) => !said(c.id, c.detail))
   const content = <div key={file} className="mk-candidate">
@@ -293,7 +302,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
     {checkIssues(more, view.job.kind)}
     {visualOnly && <div className="mk-rejected-action">
       {chosen ? <Badge text="고름" tier="done" /> : pick && reason
-        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>이 후보로 진행</Button> : null}
+        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>이대로 쓰기</Button> : null}
     </div>}
   </div>
   return { file, name, content }

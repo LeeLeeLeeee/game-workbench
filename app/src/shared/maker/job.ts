@@ -275,7 +275,7 @@ export function requestSkeletonChange(job: MakeJob, reason: string, at: string, 
 
 export function designReadyForRejectedPick(job: MakeJob): boolean {
   const [design, ...later] = job.steps
-  return job.kind === 'character' && job.broken === null && design?.id === '01-design' &&
+  return job.broken === null && design?.id === '01-design' &&
     (design.state === 'failed' || design.state === 'needs_review') &&
     job.steps.every((s) => s.waiting === null) &&
     later.every((s) => s.state === 'pending' && s.startedAt === null && s.endedAt === null)

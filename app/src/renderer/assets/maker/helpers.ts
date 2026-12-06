@@ -396,11 +396,11 @@ export function automaticChecks(checks: readonly StepCheck[]) {
 }
 
 /** A short summary stays beside the result; raw check details live behind 자세히. */
-export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind): string | null {
+export function checkSummary(checks: readonly StepCheck[], kind?: ReadyAssetKind, passed = true): string | null {
   const { total, failures, warnings } = automaticChecks(checks)
   if (total === 0) return null
   const first = failures[0] ?? warnings[0]
-  if (!first) return `자동 검사 ${total}개 모두 통과`
+  if (!first) return passed ? `자동 검사 ${total}개 모두 통과` : null
   return `자동 검사 ${total}개 중 안 맞음 ${failures.length} · 주의 ${warnings.length} · ${checkReason(first, kind)}`
 }
 
