@@ -321,6 +321,7 @@ export interface StepRecord {
   state: StepState
   /** From 1; +1 per redo. */
   attempt: number
+  failureCount?: number
   startedAt: string | null
   endedAt: string | null
   /** The app appended this step to a completed, registered job. */
@@ -562,6 +563,7 @@ function withSkeleton<T extends { skeleton: StoredSkeleton }>(stored: Result<T>)
 const isStepRecord = shape<StepRecord>({
   state: oneOf(STEP_STATES),
   attempt: isInt,
+  failureCount: optional(isInt),
   startedAt: nullable(isStr),
   endedAt: nullable(isStr),
   attached: optional(isBool),

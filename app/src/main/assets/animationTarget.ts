@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentTarget } from '../../shared/agents'
+import { queuePositionLabel } from '../../shared/agents'
 import { animationMotionTitle } from '../../shared/animation'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter } from '../agents/targetRegistry'
@@ -56,14 +57,14 @@ export function animationTodoItems(gameId: string, game: string, runOf: RunOf, q
       const toItem = (): TodoItem => {
         if (row.motion === null) return stopped(target, title, row.message, '에셋 화면에서 새 동작을 다시 요청하세요', run, at)
         if (run?.state === 'running') return item(target, 'running', title, `새 동작 · ${run.activity}`, run, at)
+        const waiting = queued(target)
+        if (waiting !== null) return { ...item(target, 'running', title, `새 동작 · 대기 · ${queuePositionLabel(waiting)}`, run, at), queued: waiting, short: '대기' }
         if (row.stale) return item(target, 'stopped', title, row.message, run, at)
         if (row.state === 'edited') return item(target, 'review', title, row.message, run, row.reviewedAt ?? at)
         if (row.state === 'review') return item(target, 'review', title, '새 동작을 재생해 보고 확정하세요', run, row.reviewedAt ?? at)
         if (row.state === 'failed' && row.scopeFailure) return item(target, 'stopped', title, '수정 범위 확인', run, at)
         if (row.state === 'failed' && row.toolFailure) return stopped(target, title, row.message, 'Aseprite를 확인한 뒤 다시 요청하세요', run, at)
         if (row.state === 'failed') return stopped(target, title, row.message || '에이전트가 이 단계를 마치지 못했습니다', '아래 이유를 보고 다시 요청하세요', run, at)
-        const waiting = queued(target)
-        if (row.state === 'requested' && waiting !== null) return { ...item(target, 'running', title, `새 동작 · 대기 · ${waiting === 0 ? '다음 차례입니다' : `앞에 ${waiting}건`}`, run, at), queued: waiting }
         if (row.state === 'requested' && run === null) return { ...item(target, 'idle', title, '실행 전입니다 · 실행하세요', run, at), enqueueable: true }
         if (row.state === 'requested') return stopped(target, title, runReason(run) ?? '작업이 멈췄습니다', '실행하세요', run, at)
         if (row.messageHasNextAction) return item(target, 'stopped', title, row.message, run, at)

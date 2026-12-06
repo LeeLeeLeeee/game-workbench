@@ -16,7 +16,8 @@ import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/fil
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
-import { getGame } from '../config'
+import { agentSettings, getGame } from '../config'
+import { strongerRetryModel } from '../../shared/agents'
 import { readSettings } from '../workbench'
 import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
@@ -212,8 +213,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))
   handle('makerPreviewRequests', (gameId, char) => previewRequests(store(gameId), char))
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
-  const thenAgent = async (gameId: string, char: string, result: MakerActionResult): Promise<MakerActionResult> =>
-    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : result
+  const thenAgent = async (gameId: string, char: string, result: MakerActionResult, priority = false): Promise<MakerActionResult> =>
+    result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, priority) } : result
   const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm', draft?: unknown): Promise<unknown> => {
     if (!ASSET_NAME.test(char) || getMake(store(gameId), char, now())?.spec.kind !== 'map') throw new Error('맵을 찾을 수 없습니다.')
     const repo = dirname(app.getAppPath())
@@ -274,7 +275,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       await new Promise<void>((resolve, reject) =>
         execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--touch-outline', String(attempt)], { cwd: repo, env, timeout: 180_000 },
           (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || stdout.trim() || error.message)) : resolve()))
-      return thenAgent(gameId, char, { ok: true })
+      return thenAgent(gameId, char, { ok: true }, true)
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     } finally {
@@ -336,7 +337,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       try {
         const result = await terrainCommand(gameId, char, 'confirm', terrainReview)
         const notice = isRecord(result) && typeof result.notice === 'string' ? result.notice : undefined
-        return thenAgent(gameId, char, { ok: true, notice })
+        return thenAgent(gameId, char, { ok: true, notice }, true)
       } catch (error) {
         return { ok: false, problems: [{ field: step, message: error instanceof Error ? error.message : String(error) }] }
       } finally {
@@ -381,14 +382,41 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const weapon = step === '05-item' && view?.spec.kind === 'item' && view.spec.item.madeFor ? view.spec.item : null
     const prepare = weapon ? () => writeWeaponPoseReferences(getGame(gameId).path, char, weapon.size) : undefined
     const result = confirmGate(store(gameId), char, step, now(), reason, prepare)
-    if (!result.ok || !last) return thenAgent(gameId, char, result)
+    if (!result.ok || !last) return thenAgent(gameId, char, result, true)
     // 확정하고 게임에 넣기: the last confirm also registers; if it could not even be recorded, the agent records it.
     const register = await finish(gameId, char)
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
-    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }) } : {}) }
+    return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, true) } : {}) }
   })
   handle('makerFinish', async (gameId, char): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char) })
-  handle('makerRedo', (gameId, char, step, reason, discardPlacement) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, redoRoomDoodle(store(gameId), char, step, reason, now(), discardPlacement, makerAgentBusy(gameId, char))))
+  handle('makerRedo', async (gameId, char, step, reason, discardPlacement, retry): Promise<MakerActionResult> => {
+    const blocked = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
+    if (blocked) return blocked
+    const make = store(gameId)
+    const busy = makerAgentBusy(gameId, char)
+    if (retry) {
+      const job = getMake(make, char, now())?.job
+      const failed = job?.steps.find((entry) => entry.state !== 'done')
+      const model = strongerRetryModel(agentSettings(), retry.agent, agents.models())
+      if (busy || failed?.id !== step || failed.state !== 'failed' || failed.attempt !== retry.attempt ||
+          (failed.failureCount ?? 0) < 2 || !model || model.value !== retry.model) {
+        return { ok: false, problems: [{ field: 'agent', message: '단계 상태나 실행할 모델이 바뀌었습니다. 실패 화면을 다시 확인하세요.' }] }
+      }
+    }
+    const at = now()
+    const result = redoRoomDoodle(make, char, step, reason, at, discardPlacement, busy)
+    if (!retry) return thenAgent(gameId, char, result)
+    if (!result.ok) return result
+    const decision = make.readDecisions(char).decisions.at(-1)
+    if (decision?.kind !== 'redo' || decision.step !== step || decision.at !== at) {
+      return { ...result, autoRun: { state: 'failed', message: '저장한 다시 요청을 찾을 수 없습니다.' } }
+    }
+    const target = { kind: 'make' as const, gameId, char }
+    const started = await agents.start(target, retry.agent, { model: retry.model, decision: { id: decision.id, at: decision.at } })
+    if (!started.ok) return { ...result, autoRun: { state: 'failed', message: started.message } }
+    if ('queued' in started) return { ...result, autoRun: { state: 'queued', ahead: (agents.queuedOf(target)?.total ?? 1) - 1 } }
+    return { ...result, autoRun: { state: 'started' } }
+  })
   handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })
@@ -571,7 +599,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       colors = make.writeDesignPick(char, choice, decisions, pixelRequestMarkdown)
     } : undefined)
     const game = getGame(gameId)
-    if (!result.ok || step !== '01-design' || !game.suggestFirstPalette) return thenAgent(gameId, char, result)
+    if (!result.ok || step !== '01-design' || !game.suggestFirstPalette) return thenAgent(gameId, char, result, true)
     let notice: string | undefined
     try {
       const spec = make.readSpec(char)
@@ -588,7 +616,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       console.warn('Could not suggest a game palette', error)
       notice = '디자인을 확정했습니다. 게임 팔레트는 뽑지 못했습니다.'
     }
-    return thenAgent(gameId, char, { ...result, notice })
+    return thenAgent(gameId, char, { ...result, notice }, true)
   })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))

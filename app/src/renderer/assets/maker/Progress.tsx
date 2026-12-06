@@ -2,12 +2,12 @@ import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/hu
 import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
-import { canRetryTouch, confirmationReason, TOUCH_RETRY_LABEL } from '../../../shared/maker/job'
-import { agentQueueNotice, autoRunNotice, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentId, type AutoRun } from '../../../shared/agents'
+import { canRetryTouch, confirmationReason } from '../../../shared/maker/job'
+import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePlace, type StrongerRetry } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import type { JointCheck } from './progress/partReview'
-import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageLabel, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -17,7 +17,7 @@ import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
 import { Button, MoreMenu, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
-import { DecisionDestination } from '../../ui/AgentDestination'
+import { DecisionDestination, useDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
 import { useAgentRun } from '../../ui/useAgentRun'
 import { useWorkbenchQuery } from '../../wb/useWorkbenchQuery'
@@ -94,7 +94,7 @@ interface ProgressProps {
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
    *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
    *  failed start's reason. */
-  run?: { autoContinue?: boolean; queued?: number | null; onOpenSettings?: () => void
+  run?: { autoContinue?: boolean; queued?: QueuePlace | null; onOpenSettings?: () => void
     /** 할 일's 막힘 (U2-3): the agent stopped for a missing tool or a refused command; its words replace the stage's own. */
     blocked?: ScreenStatus | null }
 }
@@ -208,6 +208,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const candidatesTitle = inTodo ? <p className="caption">{assetName} 디자인 후보</p> : null
   const registrationFailed = job.kind === 'material' ? '확정했지만 등록하지 못했습니다' : '확정했지만 게임에 넣지 못했습니다'
   const manualAgent = useState<AgentId | null>(null)
+  const destination = useDestination()
   const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
   const [designRecheck, setDesignRecheck] = useState<{ key: string; pending: boolean; promoted: boolean; message: string }>()
@@ -338,7 +339,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // A past stage picked from the pills is the one asked again (R and 다시 요청); the failed stage's target is only its own.
   const redoStep = job.steps.find((s) => s.id === redoTarget) ?? defaultRedo ?? (stage.id === active.id ? job.steps.find((s) => s.id === failedTarget) : undefined) ?? step
   const retryTouch = canRetryTouch(redoStep)
-  const failedTouch = canRetryTouch(active.step)
+  const showingFailure = stage.id === active.id && active.state === 'failed'
+  const failureRedoStage = stages.find((entry) => failedTarget !== null && entry.steps.includes(failedTarget)) ?? active
   const canRedo = redoStep.canRedo && (stage.id !== 'complete' || complete)
   const doodleKey = `${gameId}/${view.char}`
   const onRoomDoodleDirty = useCallback((dirty: boolean) => {
@@ -357,6 +359,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const decision = job.steps.find((s) => s.waiting !== null)?.waiting
     ?? (mapPlacementPending(job) ? job.decisions.at(-1) : undefined) ?? null
   const blocking = runSinceDecision(run, decision)
+  const lastOutcome = makerRunOutcome(blocking, latestStepCompletion(job.steps))
+  const noProgress = lastOutcome?.reason === MAKE_NO_PROGRESS
   const progressed = blocking === null || (runProgressed(blocking, job.updatedAt) && STAGE_TIERS[active.state] !== 'stopped')
   // After a pick or a confirm the agent moves on: my next turn is the stage after this one.
   const upcoming = active.step?.waiting && ['pick', 'confirm'].includes(active.step.waiting.kind) ? stages[stages.indexOf(active) + 1] ?? active : active
@@ -369,11 +373,17 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const agentRunning = run?.state === 'running'
   const waiting = (queued !== null || waitingState !== null) && !agentRunning
   const agentBusy = agentRunning || waiting
+  const strongerStep = showingFailure && step.canRedo && (step.failureCount ?? 0) >= 2 ? step : null
+  const repeatedFailure = strongerStep !== null
+  const { data: retryModels } = useWorkbenchQuery(async wb => repeatedFailure ? wb.agentModels() : null, [repeatedFailure], { scopes: ['settings'] })
+  const retryAgent = manualAgent[0] ?? destination?.settings.defaultAgent
+  const retryModel = repeatedFailure && retryModels && destination && retryAgent
+    ? strongerRetryModel(destination.settings, retryAgent, retryModels) : undefined
   const checkingWaiting = !waitingKnown && !agentBusy
-  const queueNotice = agentQueueNotice(queued ?? 0)
+  const queueNotice = queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'
   const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
     <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
-      : queued !== null ? queueNotice : '에이전트 실행 차례를 기다리고 있습니다.'}</p>
+      : queueNotice}</p>
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
   </div>
@@ -384,7 +394,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     && (stage.id !== active.id || stage.state === 'review')
     ? view as MakerViewOf<'map'> : null
   const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
-  const runInHead = showRun && needsRun && !finishing && run?.state !== 'running' && (!terrainView || !gateStep)
+  const redoWithoutProgress = noProgress && canRedo && active.step?.id === redoStep.id
+  const runInHead = showRun && needsRun && !redoWithoutProgress && !finishing && run?.state !== 'running' && (!terrainView || !gateStep)
   const waitingInSide = waiting || checkingWaiting
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
@@ -502,7 +513,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     && failureOptions.canPickRejected && task === userFix
   const failureHint = stage.id !== active.id ? undefined : recheckAvailable
     ? '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
-    : canPickAfterVisualFailure ? '후보의 「이 후보로 진행」으로 직접 고를 수도 있습니다.' : undefined
+    : canPickAfterVisualFailure ? '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.' : undefined
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
       // A re-cut is the next attempt (decisions.py). If the reset for it already ran, there is nothing left to keep.
@@ -787,9 +798,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
-  const redo = (target = redoStep.id, why = withHumanCheckReason(reason, oddChecks)): void => {
+  const redo = (target = redoStep.id, why = withHumanCheckReason(reason, oddChecks), retry?: StrongerRetry): void => {
     if (rechecking || (target === '01-design' && unsavedRoomDoodle)) return
-    void act(() => window.wb.makerRedo(gameId, view.char, target, why), () => {
+    void act(() => window.wb.makerRedo(gameId, view.char, target, why, undefined, retry), () => {
       if (target === '05-map') setPlacementDraft(null)
       setSelected(stages.find((s) => s.steps.includes(target))?.id ?? null)
     }, true)
@@ -990,7 +1001,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const choosing = offered && stage.id === active.id && !repick
   const outcome = needsRun && !waiting && !finishing && !needsPlacementRecovery && !terrainView && !offered && !canTouchOutline
     && (active.state === 'before_run' || active.state === 'agent_turn') && !blocking?.blockedReason && !startFailed(blocking)
-    ? makerRunOutcome(blocking, latestStepCompletion(job.steps)) : null
+    ? lastOutcome : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
     : active.state === 'running' || (failedMaterialDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
@@ -1003,7 +1014,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? (basis ? (job.kind === 'material' ? '확정(등록하지 못함)' : '확정(게임에는 넣지 못함)') : job.kind === 'material' ? '확정하고 등록' : '확정하고 게임에 넣기')
     : autoContinue ? '확정하고 이어서 실행' : '확정'
   const backdropViews = OUTPUT_BACKDROPS[job.kind] ? { value: backdrop, set: setBackdrop } : null
-  const summary = checkSummary((earlierConversion && conversion ? conversion : step).checks, job.kind)
+  const summaryStep = earlierConversion && conversion ? conversion : step
+  const summary = checkSummary(summaryStep.checks, job.kind, !showingFailure && ['needs_review', 'done'].includes(summaryStep.state))
   const pixelWarnings = warnings.length > 0 ? <PixelWarnings flags={warnings} kind={job.kind} loading={comparisonLoading} selected={selectedWarning?.id}
     onSelect={(id, regions) => {
       setPatchTarget(null)
@@ -1030,6 +1042,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     }
     : job.kind === 'map' && registration?.state === 'update' ? { word: ROOM_UPDATE_NOTICE, live: true, wrap: true }
     : firstRoomPublish ? { word: ROOM_FIRST_PUBLISH_NOTICE, wrap: true }
+    : noProgress && (active.state === 'failed' || redoWithoutProgress) && !agentBusy && !view.stale
+    ? { word: '멈춤', rest: MAKE_NO_PROGRESS, live: true, wrap: true }
     : blocked ?? { word: interrupted ? '멈춤' : word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (${choiceKeys || `1–${pickStep.candidates.length}`})` : offered && repick && !canTouchOutline ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : canTouchOutline ? '표시된 조각의 윤곽을 손질할 수 있습니다' : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
   return <ReviewLayout
     rootLabel={page ? '에셋 한 장' : undefined} label={page ? '결과' : '결정'} overlay={<>{frame?.overlay}
@@ -1054,7 +1068,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <div className="mk-basis-actions">
             <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
             <Button disabled={!canConfirmRejectedPick}
-              onClick={confirmRejectedPick}>그래도 이걸로</Button>
+              onClick={confirmRejectedPick}>이대로 쓰기</Button>
           </div>
         </>}
       </dialog>
@@ -1114,13 +1128,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             onClick={finish}>{job.kind === 'material' ? '등록' : '게임에 넣기'}</Button>{materialHint}{publishHint}</>
         )}
         {canTouchOutline && wallPixelFailure && <Button variant="primary" onClick={() => void act(
-          () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 손질로 넘기기</Button>}
+          () => window.wb.makerTouchWallOutline(gameId, view.char, wallPixelFailure.attempt), () => setSelected(null))}>이대로 쓰기</Button>}
         {showRecheck && <Button variant="primary" disabled={!canRecheck} aria-describedby={materialReview ? reasonId + '-recheck' : undefined}
           onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}
-        {!terrainView && active.state === 'failed' && !view.stale && !frozen && (failedTouch
-          ? <Button variant="primary" onClick={() => redo('04-touch', '')}>{TOUCH_RETRY_LABEL}</Button>
-          : <Button disabled={rechecking} variant={canTouchOutline || userFix !== null ? undefined : 'primary'} onClick={() => { select(stages.find((s) => failedTarget !== null && s.steps.includes(failedTarget))?.id ?? active.id); setRedoTarget(failedTarget); focusReason() }}>{failedTarget === null ? active.label : stageLabel(failedTarget, job.kind)} 다시 요청</Button>
-        )}
+        {!terrainView && active.state === 'failed' && !view.stale && !frozen && stage.id !== failureRedoStage.id &&
+          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{failureRedoStage.label}로 이동</Button>}
         {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집 열기</Button>}
@@ -1175,7 +1187,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {(materialReview || picking) && candidatesTitle}
         {materialReview && pickStep ? (
           <MaterialCandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep}
-            candidateView={candidateView} files={materialReview} frozen={frozen || rechecking} image={image} onPick={pick} canRecheck={recheckAvailable} />
+            candidateView={candidateView} files={materialReview} frozen={frozen || rechecking} image={image} onPick={pick} canRecheck={recheckAvailable} rejectedPick={rejectedPick ?? undefined} />
         ) : picking && (
           <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
             repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle}
@@ -1203,16 +1215,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
           editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !materialReview && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
-          job.kind === 'character' && (rejected.length > 0 || hasDesignSheet)
+          (rejected.length > 0 || hasDesignSheet) && (job.kind === 'character' || !displayImage)
             ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}
-              view={view} attempt={step.attempt} files={rejected} image={image} rejectedPick={rejectedPick ?? undefined} /></>
+              view={view} attempt={step.attempt} files={rejected} image={image} roomDoodle={designDoodle} rejectedPick={rejectedPick ?? undefined} /></>
             : displayImage ? <>
             {image(displayImage.file, stage.label, 640, false, undefined, earlierConversion ? false : undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
-          </> : rejected.length > 0 ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}
-            view={view} attempt={step.attempt} files={rejected} image={image} roomDoodle={designDoodle} /></>
-            : <div className="mk-empty">아직 결과가 없습니다</div>
+          </> : <div className="mk-empty">아직 결과가 없습니다</div>
         )}
         </>}
       </div>
@@ -1332,7 +1342,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
           <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. ‘직접 실행하기’의 상세 보기에서 직접 복사하세요.'))}>작업 지시 복사</Button>
         </div>}
-        {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} />}
+        {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} onOpenSettings={onOpenSettings} startInHead={runInHead} startBlocked={active.state === 'failed' || redoWithoutProgress} />}
       </section>}
       {touchFile && <>
         <p role="status" className="caption">{reflection?.error ?? (view.touchAsepriteUnexported
@@ -1388,7 +1398,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}
-          parts={{ data: partReview, folder: partsFolder, joint: jointCheck, onJoint: setJointCheck }} canRedo={stage.id !== 'complete'} frozen={frozen || rechecking}
+          parts={{ data: partReview, folder: partsFolder, joint: jointCheck, onJoint: setJointCheck }} canRedo={stage.id !== 'complete' && !showingFailure} frozen={frozen || rechecking}
           onRedoFrom={(id) => { setDetailsStage(null); setRedoTarget(id); setReason(''); focusReason() }} />}
       </details>
       {frame?.sideEnd}
@@ -1402,11 +1412,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         : redoStep.id === '01-design' && view.roomDoodle?.usable && view.job.started
           ? <p className="caption">디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
       requestBlocked={unsavedRoomDoodle} hasReason={oddChecks.length > 0}
+      stronger={strongerStep && retryAgent && retryModel && !agentBusy && decision === null
+        ? { label: retryModel.label, step: strongerStep, onRetry: () => redo(strongerStep.id, undefined, { agent: retryAgent, model: retryModel.value, attempt: strongerStep.attempt }) }
+        : undefined}
       afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
       dropsTouch={dropsTouch} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen || rechecking} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
-        onRedo: () => redo(retryTouch ? '02-pixel' : redoStep.id) }} /> : undefined}
+        onRedo: () => redo() }} /> : undefined}
   />
 }
 

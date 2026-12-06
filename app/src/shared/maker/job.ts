@@ -15,6 +15,7 @@ export interface JobStep {
   state: StepState
   /** 0 before status.json has the step. */
   attempt: number
+  failureCount?: number
   startedAt?: string | null
   endedAt?: string | null
   attached?: boolean
@@ -148,6 +149,7 @@ export function mergeJob(manifest: ManifestFile | null, status: StatusFile | nul
       fixable: def.fix !== 'grip' || (typeof asset === 'object' && asset.kind === 'item' ? asset.item.held : true),
       state: r?.state ?? 'pending',
       attempt: r?.attempt ?? 0,
+      ...(r?.failureCount !== undefined && { failureCount: r.failureCount }),
       startedAt: r?.startedAt ?? null,
       endedAt: r?.endedAt ?? null,
       ...(r?.attached && { attached: true }),
@@ -275,7 +277,7 @@ export function requestSkeletonChange(job: MakeJob, reason: string, at: string, 
 
 export function designReadyForRejectedPick(job: MakeJob): boolean {
   const [design, ...later] = job.steps
-  return job.kind === 'character' && job.broken === null && design?.id === '01-design' &&
+  return job.broken === null && design?.id === '01-design' &&
     (design.state === 'failed' || design.state === 'needs_review') &&
     job.steps.every((s) => s.waiting === null) &&
     later.every((s) => s.state === 'pending' && s.startedAt === null && s.endedAt === null)

@@ -1,5 +1,5 @@
 import { ATTEMPT_LABEL } from '../../shared/experiments'
-import { runReason, type AgentRunView } from '../../shared/agents'
+import { queuePositionLabel, runReason, type AgentRunView, type QueuePlace } from '../../shared/agents'
 import type { AttemptView, ExperimentView } from '../../shared/types'
 import type { ScreenStatus } from '../ui'
 
@@ -20,15 +20,15 @@ export function experimentStatus({ view, attempt, run, queued, changes }: {
   /** The app's run of this attempt (useAgentRun). */
   run: AgentRunView | null
   /** Its place in the run queue, or null. */
-  queued: number | null
+  queued: QueuePlace | null
   /** A staging result's changed values (바뀐 곳). */
   changes: number
 }): ScreenStatus {
   if (attempt === null) return { word: '요청 없음', rest: '다음: 부탁할 것 적기', live: true }
   const stopped = (): ScreenStatus => ({ word: '멈춤', rest: `다음: 실행 · ${runReason(run) ?? '작업이 멈췄습니다'}`, live: true })
+  if (queued !== null) return { word: '대기', rest: queuePositionLabel(queued), live: true }
   if (runEnded(attempt, run)) return stopped()
   if (run?.state === 'running' || attempt.state === 'working') return { word: '에이전트 작업 중', rest: '다음에 내가 할 일: 결과 확인', live: true }
-  if (queued !== null) return { word: '대기', rest: queued === 0 ? '다음 차례' : `앞에 ${queued}건`, live: true }
   if (attempt.state === 'waiting' && (run?.state === 'failed' || run?.state === 'stopped')) return stopped()
   if (attempt.state === 'review') {
     if (view?.experiment.kind === 'logic') {
