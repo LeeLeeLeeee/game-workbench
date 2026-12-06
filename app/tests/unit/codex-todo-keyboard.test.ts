@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[], conf
 // Run the production component's key handler without launching Electron or rendering child components.
 vi.mock('react', async (original) => ({
   ...await original<typeof import('react')>(),
+  useLayoutEffect: () => undefined,
   useState: (initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, vi.fn()],
   useRef: () => ({ current: null }), useId: () => 'test-id', useMemo: (make: () => unknown) => make(),
   useEffect: (effect: () => void | (() => void)) => { h.effects.push(effect) },
@@ -16,8 +17,12 @@ vi.mock('react', async (original) => ({
 }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => null }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
+  ...await original<typeof import('../../src/renderer/wb/AgentSettingsContext')>(),
+  useAgentSettings: () => null
+}))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 
 class ElementStub { isContentEditable = false; constructor(public tagName: string) {} }

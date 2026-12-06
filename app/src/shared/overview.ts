@@ -1,4 +1,4 @@
-import type { QueuePlace } from './agents'
+import type { QueuePosition } from './agents'
 // 에셋 목록 (Assets.dc.html, 2026-11-14): every made asset by where it is, read with the same rules as 할 일, and the
 // assets already in the game. No pictures here: cards load their thumbnail one by one (assetThumb).
 import type { ReadyAssetKind } from './maker/kinds'
@@ -29,8 +29,8 @@ export interface MakeOverviewRow {
   /** The same line as on 할 일 (what to decide, what the agent does, why it stopped). */
   task: string
   updatedAt: string
-  /** 대기: place in the line for an automatic run (0 = next), else null. */
-  queued: QueuePlace | null
+  /** 대기: queue positions within this game and overall, or null. */
+  queued: QueuePosition | null
   /** A registered asset of the same name exists: shown on this one card, not as a second one. */
   inGame: boolean
   registeredRoom?: boolean

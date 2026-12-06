@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as 
   keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(),
   run: null as unknown }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
+  useLayoutEffect: () => undefined,
   useState: (initial: unknown) => {
     const at = h.cursor++
     if (!(at in h.slots)) h.slots[at] = typeof initial === 'function' ? initial() : initial
@@ -39,8 +40,12 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Badge: 'span', Icon: 'i', Spinner: 'span', ReviewLayout: 'div', ScreenHeader: 'header', useHelp: () => null, useScreenHelp: () => undefined, useNarrow: () => false }))
 vi.mock('../../src/renderer/ui/useAgentRun', () => ({ useAgentRun: () => h.run }))
 // 실행 in the 화면 머리 (2026-11-25) reads the agent settings; these harnesses render without them.
+vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
+  ...await original<typeof import('../../src/renderer/wb/AgentSettingsContext')>(),
+  useAgentSettings: () => null
+}))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => null, PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
+vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { DecisionDestination } from '../../src/renderer/ui/AgentDestination'
 import { RunPanel } from '../../src/renderer/assets/maker/RunPanel'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
@@ -117,22 +122,22 @@ it('opens the installed asset from a current preview without invoking registrati
 
 describe('recheck 5: viewed stage and decision behavior', () => {
   it('the visible redo button targets the viewed past stage and keeps it selected after success', async () => {
-    click('1 디자인'); click('다시 요청'); reason('다른 디자인'); click('다시 요청')
+    click('1 디자인'); press('r', 'KeyR'); reason('다른 디자인'); click('다시 요청')
     await settle()
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '다른 디자인')
+    expect(h.redo).toHaveBeenCalledExactlyOnceWith('g', 'item', '01-design', '다른 디자인', undefined, undefined)
     const selected = elements(tree).find((e) => e.props['aria-current'] === 'step')
     expect(textOf(selected)).toContain('디자인')
     press('Enter', 'Enter'); expect(h.confirm).not.toHaveBeenCalled()
   })
   it('redo on the active stage still targets the current pixel step', async () => {
     press('r', 'KeyR'); reason('픽셀을 다시'); press('r', 'KeyR'); await settle()
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '픽셀을 다시')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '픽셀을 다시', undefined, undefined)
   })
   it('redo a past non-review stage while the current finish is failed targets that viewed stage', async () => {
     for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
     view.job.steps[4].state = 'failed'; view.job.current = '05-item'; render()
     click('2 픽셀 그림'); press('r', 'KeyR'); reason('과거 픽셀'); press('r', 'KeyR'); await settle()
-    expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '과거 픽셀')
+    expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '과거 픽셀', undefined, undefined)
     expect(h.confirm).not.toHaveBeenCalled()
   })
   it('a future pending stage without redo permission never confirms or submits redo', () => {
@@ -151,7 +156,7 @@ describe('recheck 5: viewed stage and decision behavior', () => {
 
 
 it('shows one destination, beside the active decision or in the run panel on a past stage', async () => {
-  h.run = { state: 'succeeded', denied: [], startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:01:00Z' }
+  h.run = { target: { kind: 'make', gameId: 'g', char: 'item' }, state: 'succeeded', denied: [], startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T00:01:00Z' }
   // Progress shows the run panel after the first waiting status reply.
   await settle()
   const panel = (): Element => elements(tree).find((e) => e.type === RunPanel)!

@@ -311,7 +311,7 @@ def test_grid_failure_is_real_and_explains_the_known_grid(material_dir):
     assert pixel.run(material_dir) == 1
     rec = status.read_status(material_dir)["steps"]["02-pixel"]
     assert rec["state"] == "failed" and rec["checks"][0]["id"] == "grid" and not rec["checks"][0]["ok"]
-    assert "32×32칸 격자" in rec["message"]
+    assert "격자는 32×32칸" in rec["message"]
     assert preview["ok"] is False
     assert preview["problems"] == [rec["message"]]
     assert not pixel.material_grid(picture(64)[:, :48], SETTINGS)[1]["ok"]
@@ -590,14 +590,14 @@ def test_material_archive_keeps_both_working_and_exported_pngs(material_dir):
     assert (archive / "outputs/tiles.png").read_bytes() == exported
 
 
-@pytest.mark.parametrize(("fit", "detail"), [(0.8484, "84.84%입니다"), (0.84999, "85% 미만입니다"), (0.85, None)])
+@pytest.mark.parametrize(("fit", "detail"), [(0.8484, "84.84%입니다"), (0.84999, "85.00%입니다"), (0.85, None)])
 def test_material_grid_reports_colour_match_at_the_boundary(monkeypatch, fit, detail):
     monkeypatch.setattr(pixel, "block_mode", lambda *args: (picture(32), fit))
     _, grid = pixel.material_grid(picture(64), SETTINGS)
     assert grid["ok"] is (detail is None)
     if detail:
         assert detail in grid["problem"]
-        assert "85% 이상이어야 합니다" in grid["problem"]
+        assert "칸이 또렷한 견본으로 다시 요청하세요" in grid["problem"]
     else:
         assert grid["problem"] is None
 

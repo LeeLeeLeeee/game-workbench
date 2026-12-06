@@ -25,7 +25,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined }
 } }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({}) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
 // A saved request no agent has started yet: the agent's turn.
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false, job: { sent: true, started: false, steps: [] } }) }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))

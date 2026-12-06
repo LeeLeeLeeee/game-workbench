@@ -41,6 +41,7 @@
         }
       ],
       "message": "검사를 통과하지 못했습니다.",
+      "failureCount": 1,
       "cause": "size",
       "diagnosis": "02-pixel/diagnosis.md",
       "inputs": {

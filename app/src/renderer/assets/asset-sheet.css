@@ -109,7 +109,7 @@
 .as-draft-pick { display: flex; flex-direction: column; gap: 4px; }
 .as-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .as-chips .btn-segment { height: 26px; padding: 0 10px; font-size: 13px; }
-.as-style-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, 32px); gap: 6px; }
+.as-style-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, 32px); gap: 6px; }
 .as-style-choices .animation-style { justify-content: center; height: 100%; padding: 0 4px; white-space: normal; }
 .as-style-choices > .caption { grid-column: 1 / -1; align-self: center; }
 .as-style-detail { height: 72px; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--radius-card); background: var(--charcoal); }

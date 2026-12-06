@@ -1,6 +1,6 @@
 // A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box; a failed one
 // can mark its alpha problems.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { diagnoseAlpha, type AlphaRule } from './imageDiagnostics'
 import { Button } from '../../../ui'
 import type { StageBounds, StageBox } from '../../../ui/StageOverlay'
@@ -22,6 +22,7 @@ export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
 
 export interface ImageStage {
   picture: MarkupPicture
+  refreshPicture: (picture: MarkupPicture) => void
   box: StageBox
   bounds: StageBounds
 }
@@ -59,6 +60,10 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
   const src = (quarterDoodle && loaded?.key !== imageKey ? null : loaded?.url) ?? null
   const [measured, setMeasured] = useState<{ src: string; size: [number, number] } | null>(null)
   const size = measured?.src === src ? measured.size : null
+  const refreshPicture = useCallback((picture: MarkupPicture) => {
+    setLoaded(current => current && { ...current, url: picture.src })
+    setMeasured({ src: picture.src, size: [picture.width, picture.height] })
+  }, [])
   const [hashed, setHashed] = useState<{ src: string; sha256: string | null } | null>(null)
   const boundary = quarterDoodle && mapBoundary?.source.file === file &&
     mapBoundary.size[0] === quarterDoodle.size[0] && mapBoundary.size[1] === quarterDoodle.size[1] ? mapBoundary : null
@@ -127,6 +132,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
   const bounds = space?.bounds
   const overlay = bounds && size && src && stageOverlay?.({
     picture: { src, width: size[0], height: size[1] },
+    refreshPicture,
     box: { x: (bounds.width - width) / 2, y: (bounds.height - height) / 2, width, height },
     bounds,
   })

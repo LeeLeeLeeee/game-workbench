@@ -145,7 +145,7 @@ test.beforeAll(async () => {
       { id: 'batch-opening-game', path: join(root, 'batch-opening-game'), name: 'Batch Opening Game', godotPath: null }
     ],
     godotPath: null,
-    last: { gameId: 'todo-game', tab: 'todo', item: null },
+    last: { gameId: 'todo-game', tab: 'assets', item: null },
     agents: { defaultAgent: 'claude', claudePath: FAKE, codexPath: FAKE, autoContinue: false, notify: false }
   }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config, null, 2))
@@ -196,6 +196,7 @@ test.afterAll(async () => {
 })
 
 test('할 일 lists what I decide, what agents do and what stopped, with the top-bar count', async () => {
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await expect(group('내가 확인할 것')).toContainText('alpha_item')
   await expect(group('내가 확인할 것')).toContainText('beta_item')
   await expect(group('멈춘 것')).toContainText('gamma_item')
@@ -319,7 +320,7 @@ test('keys in the ? help stay in it: 1, R and Enter decide nothing; closing give
   await opened()
 })
 
-test('a decision starts the agent and moves to the next item; keys 1/2, Enter and R, never while typing', async () => {
+test('a decision starts the agent and keeps the item selected; keys 1/2, Enter and R, never while typing', async () => {
   const go = join(root, 'go-alpha')
   script([
     { out: { type: 'system', subtype: 'init', model: 'fake' } },
@@ -341,7 +342,8 @@ test('a decision starts the agent and moves to the next item; keys 1/2, Enter an
   expect((JSON.parse(readFileSync(argsFile(), 'utf8')) as { args: string[] }).args[1]).toContain(JSON.stringify(dir('alpha_item')))
   await expect(group('에이전트가 작업 중')).toContainText('alpha_item')
   await expect(page.getByText('에이전트 1건 작업 중')).toBeVisible()
-  // ...and the next decision is on screen.
+  await expect(title()).toHaveText('alpha_item')
+  await group('내가 확인할 것').getByRole('button', { name: /beta_item/ }).click()
   await expect(title()).toHaveText('beta_item')
   await expect(stateLine()).toHaveText('내 차례 · 픽셀 그림을 확인하고 확정하거나 다시 요청하세요')
   await opened()
@@ -411,9 +413,10 @@ test('a failed design shows the tries its check kept off the candidates, each wi
     await expect(one.getByText('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.', { exact: true })).toBeVisible()
   }
   await expect(page.getByText('아직 결과가 없습니다', { exact: true })).toHaveCount(0)
-  // Nothing to pick: no candidate buttons, and 1 picks nothing; 디자인 다시 요청 is the way on.
+  // No candidates can be picked. Write a reason in the side panel to ask for the design again.
   await expect(page.getByRole('button', { name: /^후보 \d+로/ })).toHaveCount(0)
-  await expect(head().getByRole('button', { name: '디자인 다시 요청', exact: true })).toBeVisible()
+  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+  await expect(redo.getByRole('button', { name: /^다시 요청(?: R)?$/ })).toBeDisabled()
   await page.screenshot({ path: testInfo.outputPath('failed-design-tries.png') })
 })
 
@@ -453,10 +456,12 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   finished('delta_item', '2026-11-14T05:00:00.000Z')
   await makeItem('next_item')
   finished('next_item', '2026-11-14T05:01:00.000Z')
+  const assetRole = page.getByRole('dialog', { name: '에셋 역할 고르기' })
   await group('내가 확인할 것').getByRole('button', { name: /epsilon_item/ }).click()
   await expect(title()).toContainText('epsilon_item')
   await opened()
   await page.getByRole('button', { name: 'epsilon_item 확정하고 게임에 넣기', exact: true }).click()
+  await assetRole.getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: '확정했지만 게임에 넣지 못했습니다' })).toBeVisible()
   await expect(title()).toContainText('epsilon_item')
   expect(existsSync(join(game, 'assets/characters/epsilon_item'))).toBe(false)
@@ -470,6 +475,7 @@ test('확정하고 게임에 넣기 registers the asset; when it cannot, the rea
   await expect(title()).toContainText('delta_item')
   await opened()
   await head().getByRole('button', { name: 'delta_item 확정하고 게임에 넣기', exact: true }).click()
+  await assetRole.getByRole('button', { name: '게임에 넣기', exact: true }).click()
   await expect.poll(() => existsSync(join(game, 'assets/characters/delta_item/delta_item.png'))).toBe(true)
   await expect(list()).not.toContainText('delta_item')
   await expect(stateLine()).toHaveText('게임에 넣었습니다', { timeout: 3000 })
@@ -578,7 +584,7 @@ test('다시 요청 stays on the item it was sent from, also when the one picked
   await expect(head().getByRole('button', { name: confirmName ?? '', exact: true })).toBeVisible()
   // The list's help says where 다시 요청 stays.
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
-  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('에셋 제작 항목에서 다시 요청하면 그 항목에 머뭅니다')
+  await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('에셋 제작 항목에서 후보를 고르거나 확정하거나 다시 요청하면 그 항목에 머뭅니다')
   await page.keyboard.press('Escape')
   await blur()
   await page.keyboard.press('r')
@@ -684,12 +690,12 @@ test('retries an Aseprite tool failure with the current touch files from Todo', 
   await expect(group('멈춘 것')).toContainText('Aseprite에서 내보내기에 실패했습니다.')
   await group('멈춘 것').getByRole('button', { name: /touch_retry_item/ }).click()
   await opened()
-  await head().getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
+  await page.getByRole('region', { name: '다시 요청', exact: true }).getByRole('button', { name: '현재 손질 파일로 재시도', exact: true }).click()
   await expect.poll(() => decisions(char)).toMatchObject([{ step: '04-touch', kind: 'redo', resumeTouch: true }])
   expect(readFileSync(join(touch, 'base.aseprite'))).toEqual(edited)
 })
 
-test('can restart the pixel work after a tool failure in touch', async () => {
+test('can retry the current touch work with a note after a tool failure', async () => {
   const char = 'touch_restart_item'
   await makeItem(char)
   writeFileSync(join(dir(char), 'status.json'), status(char, '04-touch', 'failed', '2026-12-01T00:00:00Z', {
@@ -698,14 +704,14 @@ test('can restart the pixel work after a tool failure in touch', async () => {
   await group('멈춘 것').getByRole('button', { name: /touch_restart_item/ }).click()
   await opened()
   const redo = page.getByRole('region', { name: '다시 요청', exact: true })
-  const restart = redo.getByRole('button', { name: '픽셀 그림 처음부터 다시 요청', exact: true })
-  await expect(restart).toBeVisible({ timeout: 3000 })
-  await expect(restart).toBeDisabled()
-  await expect(redo).toContainText('같은 손질 파일로 다시 시도하면 같은 이유로 멈출 수 있습니다')
-  await redo.getByRole('textbox').fill('팔레트부터 다시 맞춰 주세요.')
-  await restart.click()
-  await expect.poll(() => decisions(char)).toMatchObject([{ step: '02-pixel', kind: 'redo', reason: '팔레트부터 다시 맞춰 주세요.' }])
-  expect(decisions(char).at(-1)).not.toHaveProperty('resumeTouch')
+  const retry = redo.getByRole('button', { name: '현재 손질 파일로 재시도', exact: true })
+  await expect(retry).toBeEnabled()
+  await expect(redo).toContainText('현재 손질 파일을 이어서 검사합니다.')
+  await redo.getByRole('textbox').fill('내보내기 설정을 다시 확인해 주세요.')
+  await retry.click()
+  await expect.poll(() => decisions(char)).toMatchObject([{
+    step: '04-touch', kind: 'redo', reason: '내보내기 설정을 다시 확인해 주세요.', resumeTouch: true
+  }])
 })
 
 test('opens the same deletion menu by keyboard and right click, then focuses the next visible row', async () => {
@@ -782,7 +788,7 @@ test('uses a single neutral chip for a bundle with both working and queued reque
     await expect(bundle.locator('.todo-chip')).toHaveText('여러 상태')
     await bundle.click()
     await expect(group('에이전트가 작업 중').locator('.todo-row.child .todo-chip')).toHaveText([
-      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기 1번째', '대기 2번째'
+      ...Array.from({ length: AUTO_RUN_LIMIT }, () => '작업 중'), '대기 · 이 게임에서 1번째 · 전체 1번째', '대기 · 이 게임에서 2번째 · 전체 2번째'
     ])
   } finally {
     for (const target of targets.reverse()) {
@@ -934,7 +940,7 @@ test('retries and partially accepts a batch of first runs across all three task 
     await active.getByRole('button', { name: /용사 · 새 동작 2개/ }).click()
     await expect(active.locator('.todo-chip', { hasText: /^작업 중$/ })).toHaveCount(4) // Three rows plus the bundle.
     const waiting = active.getByRole('button', { name: new RegExp(name) })
-    await expect(waiting).toContainText('대기 1번째')
+    await expect(waiting).toContainText('대기 · 이 게임에서 1번째 · 전체 1번째')
     await waiting.click()
     await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: '대기 취소' }).click()
@@ -1060,8 +1066,8 @@ test('runs picked and confirmed maker continuations in order from Todo', async (
     const active = group('에이전트가 작업 중')
     const picked = active.getByRole('button', { name: /picked_item/ })
     const confirmed = active.getByRole('button', { name: /confirmed_item/ })
-    await expect(picked).toContainText('대기 1번째')
-    await expect(confirmed).toContainText('대기 2번째')
+    await expect(picked).toContainText('대기 · 이 게임에서 1번째 · 전체 1번째')
+    await expect(confirmed).toContainText('대기 · 이 게임에서 2번째 · 전체 2번째')
     await picked.click()
     await opened()
     await expect(title()).toHaveText('picked_item')
@@ -1077,7 +1083,7 @@ test('runs picked and confirmed maker continuations in order from Todo', async (
 
     expect((await page.evaluate(target => window.wb.agentRunStop(target), blockers[0])).ok).toBe(true)
     await expect.poll(() => page.evaluate(target => window.wb.agentWaiting(target), target('picked_item'))).toBe('starting')
-    await expect(confirmed).toContainText('대기 1번째')
+    await expect(confirmed).toContainText('대기 · 이 게임에서 1번째 · 전체 1번째')
     await expect(page.getByText('에이전트 실행을 준비하고 있습니다.', { exact: true })).toBeVisible({ timeout: 2_000 })
     await expect(run).toHaveCount(0)
     expect(await top()).toBe(queuedTop)

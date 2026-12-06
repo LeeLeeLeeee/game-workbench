@@ -45,21 +45,20 @@ interface CandidateMarkup {
 }
 
 type CandidateOverlay = (file: string, name: string, action?: StageAction, reason?: string, markup?: CandidateMarkup) => ImageOverlay
-type EditorState = 'open' | 'closed'
 
 function useCandidateOverlay(view: MakerView, attempt: number) {
   const [selected, setSelected] = useState<string | null>(null)
   // Once opened, keep this card's draft and undo history while another candidate is selected.
-  const [editors, setEditors] = useState<Partial<Record<string, EditorState>>>({})
+  const [editors, setEditors] = useState<Partial<Record<string, boolean>>>({})
   const asset = `${view.displayName ?? view.char} · 시도 ${attempt}`
   function openMarkup(file: string) {
     setSelected(file)
-    setEditors(current => ({ ...current, [file]: 'open' }))
+    setEditors(current => ({ ...current, [file]: true }))
   }
   const overlay: CandidateOverlay = (file, name, action, reason, markup) => stage => <CandidateStage
     stage={stage} char={view.char} asset={asset} attempt={attempt} file={file} name={name} action={action} reason={reason}
     markup={markup} selected={file === selected} onSelect={() => setSelected(file)} editor={editors[file]}
-    onOpenMarkup={() => openMarkup(file)} onCloseMarkup={() => setEditors(current => ({ ...current, [file]: 'closed' }))} />
+    onOpenMarkup={() => openMarkup(file)} onCloseMarkup={() => setEditors(current => ({ ...current, [file]: false }))} />
   return { overlay, openMarkup }
 }
 
@@ -75,7 +74,7 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
   markup?: CandidateMarkup
   selected: boolean
   onSelect: () => void
-  editor?: EditorState
+  editor?: boolean
   onOpenMarkup: () => void
   onCloseMarkup: () => void
 }) {
@@ -83,7 +82,7 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
   const [focused, setFocused] = useState(false)
   const { box, bounds } = stage
   const label = `${asset} · ${name}`
-  const editing = selected && editor === 'open' && markup !== undefined
+  const editing = selected && editor === true && markup !== undefined
   const toolbar = (actions: StageAction[]) => <StageToolbar box={box} bounds={bounds} label={label} actions={actions}>
     <span className="mk-candidate-context" title={label}>{label}</span>
     {reason && <span className="mk-candidate-context" title={reason}>{reason}</span>}
@@ -102,7 +101,7 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
     ])}
     {markup && editor && <DesignMarkup gameId={markup.gameId} char={char} file={file} comparing={false}
       confirmsLaterSteps={markup.confirmsLaterSteps} onClose={onCloseMarkup} onSent={markup.onSent}
-      stage={{ box, picture: stage.picture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
+      stage={{ box, picture: stage.picture, refreshPicture: stage.refreshPicture, attempt, open: editing, disabled: markup.disabled, name, render: (parts, request, busy) => editing && <>
         {parts?.drawing}
         {toolbar([...(action ? [{ ...action, disabled: action.disabled || busy }] : []), ...(parts?.tools ?? []), request])}
       </> }} />}

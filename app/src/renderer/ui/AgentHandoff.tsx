@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_LABELS, deniedText, makeDidNotAdvance, MAKE_NO_PROGRESS, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget, type QueuePlace, queuePositionLabel } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, makeDidNotAdvance, MAKE_NO_PROGRESS, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget, type QueuePosition, queuePositionLabel } from '../../shared/agents'
 import type { JobStep } from '../../shared/maker/job'
 import { makerStepFailure } from '../../shared/makerRunOutcome'
 import { errorText } from '../input'
@@ -100,7 +100,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
   startBlocked?: boolean
-  queued?: QueuePlace
+  queued?: QueuePosition
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean

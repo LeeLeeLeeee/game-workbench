@@ -32,7 +32,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
     recordFailure: () => null }
 } }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: (_repo: string, dir: string) => ({ cwd: dir, prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({}) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: (_store: unknown, char: string) => h.deleted.has(char) ? null : { stale: false, job: { sent: true, started: false, steps: [] } } }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
@@ -116,10 +116,17 @@ describe('independent asset queue boundaries', () => {
     expect(await ipc.continueAfterDecision(target(9))).toEqual({ state: 'off' })
     expect(ipc.queuedOf(target(3))).toBeNull()
   })
-  it('records that manual starts can exceed the limit repeatedly', async () => {
-    await fill(3)
-    for (let n = 3; n < 20; n++) expect(await call('agentRunStart', target(n), 'codex')).toMatchObject({ ok: true })
-    expect([...h.runs.values()].filter((r) => r.state === 'running')).toHaveLength(20)
+  it('queues repeated manual starts at the concurrency limit', async () => {
+    await fill(AUTO_RUN_LIMIT)
+    for (let n = AUTO_RUN_LIMIT; n < 20; n++) {
+      expect(await call('agentRunStart', target(n), 'codex')).toEqual({ ok: true, queued: true })
+    }
+    expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT)
+    for (let n = 0; n < 20 - AUTO_RUN_LIMIT; n++) {
+      finish(target(n))
+      await settle()
+      expect(h.start.mock.calls.at(-1)?.[0].target).toEqual(target(n + AUTO_RUN_LIMIT))
+    }
   })
   it('keeps queued targets tied to their game even if another game starts a request', async () => {
     await fill(4)
@@ -139,7 +146,7 @@ describe('independent asset queue boundaries', () => {
   })
   it('records that reloading main loses queued targets even while their saved request remains', async () => {
     await fill(4)
-    expect(ipc.queuedOf(target(3))).toBe(0)
+    expect(ipc.queuedOf(target(3))).toEqual({ game: 1, total: 1 })
     vi.resetModules()
     await register()
     expect(ipc.queuedOf(target(3))).toBeNull()

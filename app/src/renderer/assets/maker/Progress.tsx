@@ -6,10 +6,10 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason } from '../../../shared/maker/job'
-import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePlace, type StrongerRetry } from '../../../shared/agents'
+import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePosition, type StrongerRetry } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
-import type { JointCheck } from './progress/partReview'
+import { towardsPart, type JointCheck } from './progress/partReview'
 import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
@@ -97,9 +97,9 @@ interface ProgressProps {
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
   frame?: AssetFrame
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
-   *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
-   *  failed start's reason. */
-  run?: { autoContinue?: boolean; queued?: QueuePlace | null; onOpenSettings?: () => void
+   *  automatic run waits for a free agent and shows both queue positions; 실행 is replaced by 대기 취소);
+   *  설정, offered beside a failed start's reason. */
+  run?: { autoContinue?: boolean; queued?: QueuePosition | null; onOpenSettings?: () => void
     /** 할 일's 막힘 (U2-3): the agent stopped for a missing tool or a refused command; its words replace the stage's own. */
     blocked?: ScreenStatus | null }
 }
@@ -410,7 +410,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? strongerRetryModel(destination.settings, retryAgent, retryModels) : undefined
   const checkingWaiting = !waitingKnown && !agentBusy
   const queueNotice = queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'
-  const queueLine = <div className="mk-queue" role="status" data-queue-space={queueNotice}>
+  const queueLine = <div className="mk-queue" role="status" data-queue-space={agentQueueNotice({ game: 1, total: 1 })}>
     <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
       : queueNotice}</p>
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
@@ -1189,7 +1189,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {showRecheck && <Button variant="primary" disabled={!canRecheck} aria-describedby={materialReview ? reasonId + '-recheck' : undefined}
           onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && stage.id !== failureRedoStage.id &&
-          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{failureRedoStage.label}로 이동</Button>}
+          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towardsPart(failureRedoStage.label)} 이동</Button>}
         {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집 열기</Button>}

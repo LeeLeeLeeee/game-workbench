@@ -26,7 +26,7 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined }
 } }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({}) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
 // A saved request no agent has started yet: the agent's turn.
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false, job: { sent: true, started: false, steps: [] } }) }))
 vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
@@ -84,7 +84,14 @@ describe('last: auto-start failure bookkeeping', () => {
     for (let n = 1; n <= AUTO_RUN_LIMIT; n++) expect(await continueAgent(target(n))).toMatchObject({ state: 'started' })
     expect(h.start).toHaveBeenCalledTimes(AUTO_RUN_LIMIT)
     const result = await h.handles.get('agentRunStart')?.(target(0), 'codex')
-    expect(result).toMatchObject({ ok: true, run: { state: 'running' } })
+    expect(result).toEqual({ ok: true, queued: true })
+    expect(queuedOf(target(0))).toEqual({ game: 1, total: 1 })
+    const first = h.runs.get(agentTargetKey(target(1)))!
+    const done = { ...first, state: 'succeeded' as const, endedAt: '2026-11-15T00:00:00Z' }
+    h.runs.set(done.key, done)
+    h.update(done)
+    await settle()
+    expect(h.runs.get(agentTargetKey(target(0)))?.state).toBe('running')
     expect(h.record).toHaveBeenCalledTimes(1)
   })
   it('drains beyond a queued start failure instead of blocking the next target', async () => {

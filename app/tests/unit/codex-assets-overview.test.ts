@@ -91,7 +91,7 @@ describe('real-file asset overview classification and identity', () => {
     let checked = 0
     for (const state of runCases) for (const denied of [false, true]) for (const queued of [false, true]) for (const auto of [false, true]) {
       const runOf = (t: AgentTarget) => state === null ? null : run(t, state, denied)
-      const queuedOf = () => queued ? 0 : null
+      const queuedOf = () => queued ? { game: 1, total: 1 } : null
       const assets = assetOverview('g', game, runOf, NOW, auto, queuedOf)
       const todos = todoList('g', game, '/repo', runOf, NOW, auto, queuedOf).items
       expect(assets.makes).toHaveLength(assetCount)

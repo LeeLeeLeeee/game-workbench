@@ -28,7 +28,7 @@ def review(char_dir, touch_roundtrip):
     folder = char_dir / STEP
     folder.mkdir()
     patches = [{"x": 31, "y": 25, "before": touch.colour(touch.load_rgba(char_dir / design_markup.CLEAN)[25, 31]),
-                "after": "#123456", "reason": "이전 손질"}]
+                "after": "#38323e", "reason": "이전 손질"}]
     write(folder / "patches.json", {"patches": patches})
     assert touch.run(char_dir) == 0
     status.finish(char_dir, STEP, "needs_review", outputs=[{"file": BASE, "label": "픽셀 그림"}], now=NOW)
@@ -87,7 +87,7 @@ def test_marked_touch_carries_work_then_plain_redo_starts_fresh(char_dir, review
 
     status.start(char_dir, STEP, now=NOW)
     patches = read(review / "patches.json")["patches"]
-    patches.append({"x": 31, "y": 25, "before": "#123456", "after": "#523456", "reason": "다시 손질"})
+    patches.append({"x": 31, "y": 25, "before": "#38323e", "after": "#788348", "reason": "다시 손질"})
     write(review / "patches.json", {"patches": patches})
     assert status.prepare(char_dir, now=NOW)["markup"] == prepared["markup"]
     assert read(review / "patches.json")["patches"] == patches

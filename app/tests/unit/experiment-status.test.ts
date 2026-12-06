@@ -49,8 +49,8 @@ describe('experiment 상태 줄', () => {
     expect(runEnded(waiting, ended)).toBe(false)
     expect(experimentStatus({ view, attempt: waiting, run: ended, queued: null, changes: 0 }))
       .toMatchObject({ word: '멈춤', rest: `다음: 실행 · ${text}` })
-    expect(experimentStatus({ view, attempt: waiting, run: ended, queued: 0, changes: 0 }))
-      .toMatchObject({ word: '대기', rest: '다음 차례' })
+    expect(experimentStatus({ view, attempt: waiting, run: ended, queued: { game: 1, total: 1 }, changes: 0 }))
+      .toMatchObject({ word: '대기', rest: '이 게임에서 1번째 · 전체 1번째' })
   })
   it('asks for something to be written before the first request (68)', () => {
     expect(experimentStatus({ view, attempt: null, run: null, queued: null, changes: 0 })).toMatchObject({ word: '요청 없음', rest: '다음: 부탁할 것 적기' })

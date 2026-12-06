@@ -1,5 +1,5 @@
 import { ATTEMPT_LABEL } from '../../shared/experiments'
-import { queuePositionLabel, runReason, type AgentRunView, type QueuePlace } from '../../shared/agents'
+import { queuePositionLabel, runReason, type AgentRunView, type QueuePosition } from '../../shared/agents'
 import type { AttemptView, ExperimentView } from '../../shared/types'
 import type { ScreenStatus } from '../ui'
 
@@ -20,7 +20,7 @@ export function experimentStatus({ view, attempt, run, queued, changes }: {
   /** The app's run of this attempt (useAgentRun). */
   run: AgentRunView | null
   /** Its place in the run queue, or null. */
-  queued: QueuePlace | null
+  queued: QueuePosition | null
   /** A staging result's changed values (바뀐 곳). */
   changes: number
 }): ScreenStatus {

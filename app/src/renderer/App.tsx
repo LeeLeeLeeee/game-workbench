@@ -201,7 +201,7 @@ export function App() {
   const running = todo?.items.filter((item) => item.group === 'running' && item.queued === undefined).length ?? 0
   const queued = todo?.items.flatMap((item) => item.queued !== undefined ? [item.queued] : []) ?? []
   const waiting = queued.length
-  const firstQueued = queued.find((position) => typeof position !== 'number' && position.game === 1)
+  const firstQueued = queued.find((position) => position.game === 1)
   const otherRunning = games.reduce((count, project) => count + (project.id === game?.id ? 0 : project.runningAgentCount), 0)
   const onlyOtherRunning = running === 0 && otherRunning > 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0

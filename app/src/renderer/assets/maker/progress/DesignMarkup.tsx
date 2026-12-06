@@ -19,6 +19,7 @@ interface DesignMarkupProps {
   stage?: {
     box: StageBox
     picture: MarkupPicture
+    refreshPicture: (picture: MarkupPicture) => void
     attempt: number
     open: boolean
     disabled: boolean
@@ -40,6 +41,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   const [busy, setBusy] = useState(false)
   const [confirmingRedo, setConfirmingRedo] = useState(false)
   const [showOverlay, setShowOverlay] = useState(false)
+  const refreshPicture = stage?.refreshPicture
 
   useEffect(() => { dialog.current?.showModal() }, [])
   useEffect(() => {
@@ -57,6 +59,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
         if (!current) return
         if (result.ok) {
           const { value } = result
+          if (revision > 0) refreshPicture?.(value.picture)
           const recovered = !value.reflectAttempt && unsavedTexts.current.length > 0
           setLoaded(recovered ? { ...value, staleTexts: unsavedTexts.current } : value)
           setMarks(recovered ? [] : value.marks)
@@ -66,7 +69,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       }).catch(error => { if (current) setProblem(String(error)) })
     }
     return () => { current = false }
-  }, [gameId, char, file, comparing, revision, touch])
+  }, [gameId, char, file, comparing, revision, touch, refreshPicture])
 
   async function saveOrSend(send: boolean) {
     if (!loaded || busy || (stage && (!stage.open || stage.disabled || !onCurrentPicture)) || !(send ? sendEnabled : saveEnabled)) return
@@ -126,6 +129,20 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   </div>
   const savedNote = loaded && loaded.ref !== null && !dirty && <p role="status">{marks.length ? '표시를 저장했습니다.' : '표시를 지웠습니다.'}</p>
 
+  const leaveConfirmation = <dialog ref={leaveDialog} className="mk-manage-dialog" aria-labelledby="design-markup-leave-title"
+    aria-describedby="design-markup-leave-note" onKeyDown={event => {
+      event.stopPropagation()
+      // Opened from Esc (no user activation), Chromium groups it with the markup dialog, so its own Esc never closes it.
+      if (event.key === 'Escape') { event.preventDefault(); leaveDialog.current?.close() }
+    }}>
+    <h2 id="design-markup-leave-title">저장하지 않은 표시가 있습니다</h2>
+    <p id="design-markup-leave-note">창을 닫으면 저장하지 않은 표시가 사라집니다.</p>
+    <div className="mk-basis-actions">
+      <Button autoFocus onClick={() => leaveDialog.current?.close()}>편집 계속</Button>
+      <Button onClick={() => { leaveDialog.current?.close(); onClose() }}>버리고 닫기</Button>
+    </div>
+  </dialog>
+
   if (stage) {
     const disabled = stage.disabled || busy || !stage.open
     const request = {
@@ -136,14 +153,17 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
     const render = (parts: MarkupStageParts | null) => <>
       {stage.open && <DesignMarkupSide>
         <section className="review-section mk-design-markup-side" aria-label="디자인 고칠 점"
-          onKeyDown={event => { if (event.key !== 'Tab') event.stopPropagation() }}>
+          onKeyDown={event => {
+            if (event.key !== 'Tab') event.stopPropagation()
+            if (event.key === 'Escape') { event.preventDefault(); close() }
+          }}>
           <h3>{stage.name} 고칠 점</h3>
           {parts ? <>{parts.notes}{restoreText}{savedNote}</> : !problem && <p role="status">{loaded
             ? '후보 그림이 바뀌었습니다. 원본을 다시 여세요.' : '그림을 여는 중입니다.'}</p>}
           {problem && <p role="alert">{problem}</p>}
           {confirmingRedo && <p role="status">뒤 단계도 다시 합니다. 뒤 단계에서 확정한 결정이 풀립니다.</p>}
           <div className="markup-actions">
-            <Button disabled={busy} onClick={() => { setConfirmingRedo(false); onClose() }}>표시 닫기</Button>
+            <Button disabled={busy} onClick={close}>표시 닫기</Button>
             {(problem || (loaded && !onCurrentPicture)) && <Button disabled={disabled} onClick={reopen}>원본 다시 열기</Button>}
             {parts && <Button disabled={disabled || !saveEnabled} onClick={() => void saveOrSend(false)}>표시 저장</Button>}
             {parts && confirmingRedo && <>
@@ -151,6 +171,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
               <Button disabled={disabled || !sendEnabled} onClick={() => void saveOrSend(true)}>뒤 단계도 다시 하기</Button>
             </>}
           </div>
+          {leaveConfirmation}
         </section>
       </DesignMarkupSide>}
       {stage.render(parts, request, busy)}
@@ -196,19 +217,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
         </>}
       </>}
     </div>
-    <dialog ref={leaveDialog} className="mk-manage-dialog" aria-labelledby="design-markup-leave-title"
-      aria-describedby="design-markup-leave-note" onKeyDown={event => {
-        event.stopPropagation()
-        // Opened from Esc (no user activation), Chromium groups it with the markup dialog, so its own Esc never closes it.
-        if (event.key === 'Escape') { event.preventDefault(); leaveDialog.current?.close() }
-      }}>
-      <h2 id="design-markup-leave-title">저장하지 않은 표시가 있습니다</h2>
-      <p id="design-markup-leave-note">창을 닫으면 저장하지 않은 표시가 사라집니다.</p>
-      <div className="mk-basis-actions">
-        <Button autoFocus onClick={() => leaveDialog.current?.close()}>편집 계속</Button>
-        <Button onClick={() => { leaveDialog.current?.close(); onClose() }}>버리고 닫기</Button>
-      </div>
-    </dialog>
+    {leaveConfirmation}
   </dialog>
 }
 

@@ -605,7 +605,7 @@ test('past three running agents a request waits in line: 대기 with 대기 취�
     await expect(sheet().locator('.screen-head-status')).toContainText(name === '줄 d' ? '대기' : '에이전트 작업 중')
   }
   const refine = sheet().getByRole('region', { name: '에이전트와 다듬기' })
-  await expect(refine.getByRole('status').filter({ hasText: '대기 1번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.' })).toBeVisible()
+  await expect(refine.getByRole('status').filter({ hasText: '이 게임에서 1번째 · 전체 1번째 · 에이전트는 한 번에 3건까지 돌고 나머지는 차례를 기다립니다.' })).toBeVisible()
   await expect(refine.getByRole('button', { name: '실행', exact: true })).toHaveCount(0)
   await refine.getByRole('button', { name: '대기 취소' }).click()
   await expect(refine.getByRole('button', { name: '대기 취소' })).toHaveCount(0)
@@ -897,7 +897,7 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   // 2026-11-15: the step-by-step maker's skeleton editor and full 기준 live under 새 에셋's folded 자세히 정하기.
   await page.getByRole('button', { name: '새로 만들기', exact: true }).click()
   const form = page.getByRole('main', { name: '새 에셋' })
-  await form.getByRole('textbox', { name: '이름', exact: true }).fill('detail_bat')
+  await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('detail_bat')
   await form.getByRole('textbox', { name: '설명' }).fill('A small purple bat with wide wings.')
   await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   // 2026-11-25 (ux-redesign U2): the toggle stays in the form; the editors open in the side panel.
@@ -1563,6 +1563,11 @@ test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판�
 
 test('saves delivery settings when creating and editing skills', async () => {
   await menu('스킬·이펙트').click()
+  await assetCard('용암 접촉 파편').click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await effect.getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect.poll(() => existsSync(join(game, 'assets/effects/lava-impact/baked/latest.json'))).toBe(true)
+  await menu('스킬·이펙트').click()
   const skills = join(game, 'assets/skills')
   const updateNumber = async (scope: Locator, name: string, value: string): Promise<void> => {
     const field = scope.getByRole('spinbutton', { name, exact: true })
@@ -1605,7 +1610,7 @@ test('saves delivery settings when creating and editing skills', async () => {
     if (kind === 'projectile') {
       await expect(sheet().locator('.screen-head-status')).toContainText('이펙트 0개')
       await values.getByRole('button', { name: /^발동/ }).click()
-      await values.getByLabel('날아가는 몸통 이펙트').selectOption('lava-impact')
+      await values.getByLabel('날아가는 그림').selectOption('lava-impact')
       await expect.poll(() => read<SkillFile>(file).combat?.delivery).toMatchObject({ bodyEffect: 'lava-impact' })
       await expect(sheet().locator('.screen-head-status')).toContainText(`이펙트 ${bodySummary}`)
       await expect(values.getByRole('button', { name: /^붙인 이펙트/ })).toContainText(bodySummary)

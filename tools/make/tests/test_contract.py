@@ -13,7 +13,7 @@ from conftest import APP_FIXTURE, APP_FIXTURES, FIXTURE, ITEM_FIXTURE, decide, r
 STATUS_FILES = sorted(p.name for p in FIXTURE.glob("status.*.json"))
 FIXTURE_STEPS = [s["id"] for s in read(FIXTURE / "requests" / "manifest.json")["steps"]]
 RECORD_KEYS = {"state", "attempt", "startedAt", "endedAt", "handled", "outputs", "candidates", "checks", "message"}
-OPTIONAL_KEYS = {"inputs", "cause", "diagnosis"}
+OPTIONAL_KEYS = {"inputs", "cause", "diagnosis", "failureCount"}
 
 
 def test_every_kind_accepts_the_step_orders_in_the_app_contract():
