@@ -768,9 +768,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
-            placements = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
+            placed_sprites = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
-                s, ground, layout["props"], placed_props, sprites, placements,
+                s, ground, layout["props"], placed_props, sprites, placed_sprites,
                 palette, (entry["at"] for entries, images in ((actors, actor_images), (items, item_images))
                           for entry in entries if entry["asset"] in images), grid, corner, output.get("brightness", 100),
                 pictures)
