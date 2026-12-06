@@ -9,7 +9,7 @@ import { canRetryTouch, confirmationReason } from '../../../shared/maker/job'
 import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePlace, type StrongerRetry } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
-import type { JointCheck } from './progress/partReview'
+import { towardsPart, type JointCheck } from './progress/partReview'
 import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
@@ -1189,7 +1189,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {showRecheck && <Button variant="primary" disabled={!canRecheck} aria-describedby={materialReview ? reasonId + '-recheck' : undefined}
           onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}
         {!terrainView && active.state === 'failed' && !view.stale && !frozen && stage.id !== failureRedoStage.id &&
-          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{failureRedoStage.label}로 이동</Button>}
+          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towardsPart(failureRedoStage.label)} 이동</Button>}
         {runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집 열기</Button>}

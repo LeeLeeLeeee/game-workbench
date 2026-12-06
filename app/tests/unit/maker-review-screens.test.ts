@@ -312,7 +312,7 @@ describe('a failed conversion on 픽셀 그림', () => {
   it('without a cause goes back to 디자인, still offering the candidates', () => {
     view = viewOf(failedConversion(null), 1)
     render()
-    expect(buttons()).toEqual(expect.arrayContaining(['디자인 다시 요청', '후보 1로 다시 진행 (1)']))
+    expect(buttons()).toEqual(expect.arrayContaining(['디자인으로 이동', '후보 1로 다시 진행 (1)']))
   })
   it('keeps the pick on screen with 고름 and no pick keys until the agent takes it up', () => {
     view = viewOf(failedConversion('size'), 1)
