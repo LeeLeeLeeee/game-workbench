@@ -25,6 +25,8 @@ export const IPC = {
   openAssetInAseprite: 'wb:open-asset-in-aseprite',
   revealAddon: 'wb:reveal-addon',
   listCharacters: 'wb:list-characters',
+  assetSetRole: 'wb:asset-set-role',
+  gameCodeHandoff: 'wb:game-code-handoff',
   getCharacter: 'wb:get-character',
   setFps: 'wb:set-fps',
   assetEffectsGet: 'wb:asset-effects-get',

@@ -339,6 +339,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   return {
     name: character,
     displayName: info.displayName,
+    role: info.role,
     kind,
     ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) ||
       (existsSync(join(gamePath, 'art/make', character, 'registered.json')) &&
@@ -423,6 +424,21 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     return { name, title: info.displayName ?? name, kind, detail }
   })
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
+}
+
+export function registeredHandoffAssets(gamePath: string) {
+  const { characterDir } = readSettings(gamePath)
+  if (characterDir === null) return []
+  const root = resolve(gamePath, characterDir)
+  return characterNames(gamePath, root).map(name => {
+    const dir = join(root, name)
+    const info = readAssetInfo(dir)
+    const kind = info.kind ?? assetKind(gamePath, name)
+    const pictures = kind === 'character' ? pngNames(root, name) : []
+    const motions = pictures.filter(picture => !REFERENCE_MOTIONS.includes(picture) &&
+      !picture.startsWith('기준그림-') && !isCompanion(picture, pictures, '_n') && !isCompanion(picture, pictures, '_albedo'))
+    return { name, dir, kind, info, motions }
+  })
 }
 
 /** Count instances from the rooms installed in the game, including v1 rooms. */

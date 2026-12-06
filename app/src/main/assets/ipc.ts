@@ -17,6 +17,8 @@ import { app, BrowserWindow, dialog, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
+import { gameCodeHandoff } from './gameCodeHandoff'
+import { setRegisteredAssetRole } from './transfer'
 import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
 import { readAssetEffects, saveAssetEffects } from './assetEffects'
 import { makeMaterial, materialView } from './effectMaterialView'
@@ -185,6 +187,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveEquipment', (gameId, character, item) => saveEquipment(getGame(gameId).path, character, item))
   handle('weaponItems', (gameId) => weaponItems(getGame(gameId).path))
   handle('saveItemCombat', (gameId, item, combat) => saveItemCombat(getGame(gameId).path, item, combat))
+  handle('gameCodeHandoff', (gameId, room, draft) => gameCodeHandoff(getGame(gameId), room, draft))
+  handle('assetSetRole', (gameId, name, role) => setRegisteredAssetRole(getGame(gameId).path, name, role))
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))
   handle('setFps', (gameId, character, motion, fps) => setFps(getGame(gameId).path, character, motion, fps))

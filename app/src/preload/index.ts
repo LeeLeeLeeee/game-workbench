@@ -38,6 +38,8 @@ const config: ConfigApi = {
 const assets: AssetsApi = {
   openAssetInAseprite: invoke('openAssetInAseprite'),
   listCharacters: invoke('listCharacters'),
+  assetSetRole: invoke('assetSetRole'),
+  gameCodeHandoff: invoke('gameCodeHandoff'),
   getCharacter: invoke('getCharacter'),
   setFps: invoke('setFps'),
   assetEffectsGet: invoke('assetEffectsGet'),

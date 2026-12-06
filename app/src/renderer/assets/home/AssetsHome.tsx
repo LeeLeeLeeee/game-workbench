@@ -1,3 +1,4 @@
+import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useEffect, useMemo, useState } from 'react'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type RegisteredOverviewRow } from '../../../shared/overview'
@@ -108,7 +109,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>}
+      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
       primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">

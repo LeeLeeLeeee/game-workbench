@@ -1,3 +1,6 @@
+import { isAssetRole, type AssetRole } from '../../../shared/contracts/assets'
+import { AssetRoleOptions } from '../AssetRoleSelect'
+import { GameCodeHandoff } from '../GameCodeHandoff'
 import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
 import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -210,6 +213,23 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
+  const roleDialog = useRef<HTMLDialogElement>(null)
+  const [pendingRole, setPendingRole] = useState<{ key: string; run: (role: AssetRole) => void }>()
+  const roleChoice = useRef<{ key: string; value: AssetRole }>(undefined)
+  const withNewRole = (run: (role?: AssetRole) => void): void => {
+    if (alreadyRegistered || (registration && !['new', 'reinstall', 'blocked'].includes(registration.state)) ||
+        !['character', 'prop', 'item'].includes(job.kind)) {
+      run()
+      return
+    }
+    const chosen = roleChoice.current
+    if (chosen?.key === assetKey) {
+      run(chosen.value)
+      return
+    }
+    setPendingRole({ key: assetKey, run })
+    roleDialog.current?.showModal()
+  }
   const [designRecheck, setDesignRecheck] = useState<{ key: string; pending: boolean; promoted: boolean; message: string }>()
   const [editorReflection, setEditorReflection] = useState<{ key: string; error?: string } | null>(null)
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean; touch?: boolean } | null>(null)
@@ -614,7 +634,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div>
     <div id={compatibilityId}>
       {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
-      {view.mapCompatibilityWarning && <p className="caption">{view.mapCompatibilityWarning}</p>}
+      {view.mapCompatibilityWarning && <GameCodeHandoff key={assetKey} gameId={gameId} room={view.char} />}
     </div>
   </div>
   const materialChanges = view.changedRoomMaterials ?? []
@@ -630,7 +650,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
       return
     }
-    void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason))
+    const save = (role?: AssetRole) => { void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, undefined, role)) }
+    if (lastGate) withNewRole(save)
+    else save()
   }
   // The stages move on as soon as a pick or confirm is saved; this screen's notice and edits stay until the agent records it.
   const held = job.steps.find((s) => s.waiting !== null) ?? active.step
@@ -803,9 +825,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
       () => { setPlacementDraft(null); setSelected(recoveryStage?.id ?? null) }, true)
   }
-  const registerWithApproval = (approval?: string): void => { void act(async () => {
+  const registerWithApproval = (approval?: string): void => withNewRole(role => { void act(async () => {
     setReceipt(undefined)
-    const result = await window.wb.makerRegister(gameId, view.char, approval)
+    const result = await window.wb.makerRegister(gameId, view.char, approval, role)
     if (!result.ok) {
       onChanged()
       return { ok: false, problems: [{ field: 'register', message: result.message }] }
@@ -821,7 +843,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setMigratedAsset(undefined)
     if (!showRegistrationReceipt(result.backups, result.notice, migration)) await onRegistered(view.char, migration ? 'migration' : undefined)
     return { ok: true }
-  }) }
+  }) })
   const copyCharacter = async (): Promise<void> => {
     setCopyBusy(true)
     setCopyProblem('')
@@ -885,7 +907,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       setBusy(false)
     }
   }
-  const finish = (): void => { void act(() => window.wb.makerFinish(gameId, view.char)) }
+  const finish = (): void => withNewRole(role => { void act(() => window.wb.makerFinish(gameId, view.char, role)) })
   const enterAction = canConfirmNow && !lastGate && !recovery ? confirm : null
   const wallPixelFailure = job.kind === 'wall' && active.step?.id === '02-pixel' && active.step.state === 'failed' ? active.step : null
   const wallOutline = wallPixelFailure?.outputs.find((output) => output.file === '02-pixel/wall-outline.png')
@@ -1086,7 +1108,27 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </form>
       </dialog>
     </>}
-    head={<ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
+    head={<><dialog ref={roleDialog} className="mk-manage-dialog" aria-label="에셋 역할 고르기" onClose={() => setPendingRole(undefined)}>
+      {pendingRole?.key === assetKey && <form onSubmit={event => {
+        event.preventDefault()
+        const role = new FormData(event.currentTarget).get('role')
+        if (!isAssetRole(role)) return
+        roleChoice.current = { key: assetKey, value: role }
+        roleDialog.current?.close()
+        pendingRole.run(role)
+      }}>
+        <label>이 에셋은 게임에서 무엇인가요?
+          <select className="input" name="role" required defaultValue={job.kind === 'prop' || job.kind === 'item' ? job.kind : ''}>
+            <option value="" disabled>역할 고르기</option>
+            <AssetRoleOptions />
+          </select>
+        </label>
+        <div className="mk-manage-footer">
+          <Button type="button" onClick={() => roleDialog.current?.close()}>취소</Button>
+          <Button type="submit" variant="primary">게임에 넣기</Button>
+        </div>
+      </form>}
+    </dialog><ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
       actions={<>{frame?.actions}{!reviewAseprite && stage.id !== 'joints' && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
@@ -1136,7 +1178,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
                   <Button variant="primary" disabled aria-describedby={compatibilityId}>{registrationLabel}</Button>{publishHint}
                 </>}</>
         )}
-      </>} />}
+      </>} /></>}
     view={<>
       <StagePills page={page} narrow={narrow} stages={stages} active={active} shown={stage} waiting={waiting} onSelect={select} />
       <span className="view-gap" />

@@ -14,13 +14,15 @@ import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readAssetLayout } from './layout'
+import { isAssetRole, type AssetRole } from '../../shared/contracts/assets'
+import { registeredAsset } from './scan'
 import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
 export { registeredDirectory } from './registeredDirectory'
 import { realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
-import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import { pendingRegistration, readRegistration, registrationBackups, registrationJournalPaths } from './registrationState'
 import { verifyReinstallationSearch } from './registrationSearch'
 import { planStaticRegistration, readMapRegistrationVersions, materialPngGuidance, unexpectedMaterialPng } from './staticRegistration'
@@ -299,9 +301,33 @@ export function restoreAssetRegistration(gamePath: string, char: string, choice?
   }
 }
 
+export function setRegisteredAssetRole(game: string, name: string, role: AssetRole): ActionResult {
+  try {
+    if (!isAssetRole(role)) throw new Error('게임에서 쓰는 역할을 고르세요.')
+    const asset = registeredAsset(game, name)
+    if (!asset || !['character', 'prop', 'item'].includes(asset.kind)) throw new Error('역할을 지정할 에셋을 찾을 수 없습니다.')
+    const dir = relative(game, asset.dir)
+    return withRegistrationLock(game, undefined, dir, () => {
+      const pending = pendingRegistration(game, undefined, dir)
+      if (pending) throw new Error(pending)
+      const file = dir + '/asset.json'
+      const previous = registrationJson(game, file)
+      if (previous !== undefined && (!isRecord(previous) || previous.version !== 1)) {
+        throw new Error('asset.json의 형식을 확인하세요.')
+      }
+      const manifest = previous ?? { version: 1, kind: asset.kind, motions: {} }
+      writeJsonAtomic(registrationPath(game, file).path, { ...manifest, role }, false)
+      return { ok: true }
+    })
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 /** Copy a finished result, leaving the maker's request, layers and history intact. */
 export function registerMake(gamePath: string, char: string, options?: {
   approval?: string
+  role?: AssetRole
   beforeWrite?: () => void
   checkpoint?: (point: RegistrationCheckpoint) => void
 }): MakerRegistrationResult {
@@ -314,6 +340,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     const destination = registeredDirectoryForWrite(gamePath, char)
     const dir = relative(gamePath, destination)
     const spec = store.readSpec(char)
+    const role = spec?.kind && ['character', 'prop', 'item'].includes(spec.kind) && isAssetRole(options?.role) ? options.role : undefined
     const requireRegistrableMap = () => {
       if (spec?.kind !== 'map') return
       const { reason } = readMapRegistrationVersions(gamePath, relative(gamePath, join(makeDir(gamePath), char)), dir, spec.map)
@@ -326,7 +353,7 @@ export function registerMake(gamePath: string, char: string, options?: {
     }
     const stalePreview = '등록 미리보기가 바뀌었습니다. 갱신된 경로와 변경 내용을 확인하세요.'
     if (hasV2Registration(view.job.kind, view.job.steps.at(-1)?.id)) {
-      const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval)
+      const { preview, transaction, roomOutput } = planStaticRegistration(gamePath, view, dir, statusHash, options?.approval, role)
       if (options?.approval !== undefined && (!transaction || (preview.approval ?? preview.revision) !== options.approval)) {
         throw new Error(!transaction && preview.reason ? `${stalePreview} ${preview.reason}` : stalePreview)
       }
@@ -370,14 +397,14 @@ export function registerMake(gamePath: string, char: string, options?: {
     return withRegistrationLock(gamePath, view.dir, dir, () => {
       if (registeredDirectory(gamePath, char) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
       requireRegistrableMap()
-      return registerLegacy(gamePath, char, view, destination)
+      return registerLegacy(gamePath, char, view, destination, role)
     })
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
 }
 
-function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'runCommands'>, destination: string): MakerRegistrationResult {
+function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'runCommands'>, destination: string, role?: AssetRole): MakerRegistrationResult {
   let staging: string | null = null
   let created: string | null = null
   try {
@@ -414,7 +441,7 @@ function registerLegacy(gamePath: string, char: string, view: Omit<MakerView, 'r
     const originalLayout = readAssetLayout(maker)
     if (originalLayout.issue) throw new Error(originalLayout.issue)
     const manifest: AssetManifest = { version: 1, kind: view.job.kind, displayName: makeDisplayName(gamePath, char),
-      palette: view.spec.criteria.palette, motions: {} }
+      palette: view.spec.criteria.palette, ...(role ? { role } : {}), motions: {} }
     for (const name of readdirSync(staging).filter((file) => file.endsWith('.png') && !file.endsWith('_n.png'))) {
       const key = name.slice(0, -4)
       const image = PNG.sync.read(readFileSync(join(staging, name)))

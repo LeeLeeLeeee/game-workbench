@@ -1,3 +1,4 @@
+import type { AssetRole } from './assets'
 import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
@@ -72,6 +73,8 @@ export interface ConfigApi {
 export interface AssetsApi {
   openAssetInAseprite(gameId: string, name: string, source: 'maker' | 'registered', motion?: string): Promise<ActionResult>
   listCharacters(gameId: string): Promise<CharacterListView>
+  assetSetRole(gameId: string, name: string, role: AssetRole): Promise<ActionResult>
+  gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
   setFps(gameId: string, character: string, motion: string, fps: number): Promise<void>
   /** 에셋 효과: the registered asset's asset-effects.json (an empty list when it has none). */
@@ -179,13 +182,13 @@ export interface MakerApi extends RoomDoodleApi {
   makerRename(gameId: string, char: string, name: string): Promise<MakerActionResult>
   /** Moves art/make/<char>, including its requests and generated images, to the OS trash. */
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
-  makerRegister(gameId: string, char: string, approval?: string): Promise<MakerRegistrationResult>
+  makerRegister(gameId: string, char: string, approval?: string, role?: AssetRole): Promise<MakerRegistrationResult>
   makerRegistrationImages(gameId: string, char: string, path: string, approval: string): Promise<RegistrationChoiceImages | null>
   makerRestoreCharacterBasis(gameId: string, char: string): Promise<MakerActionResult>
   makerCopyCharacter(gameId: string, char: string, name: string): Promise<MakerActionResult>
   makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
-  makerFinish(gameId: string, char: string): Promise<MakerActionResult>
+  makerFinish(gameId: string, char: string, role?: AssetRole): Promise<MakerActionResult>
   /** Kind-specific setup through one channel. Refused once the agent started. */
   makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
   /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
@@ -214,7 +217,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
     revision: string; cells: import('../maker/map').MapFix['terrain']
-  }): Promise<MakerActionResult>
+  }, role?: AssetRole): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */
   makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean): Promise<MakerActionResult>

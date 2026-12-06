@@ -1,3 +1,4 @@
+import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
 import type { AgentTarget, AutoRun } from '../../shared/agents'
@@ -772,6 +773,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       {remakeButton}
       {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}
+      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={character.name} gameId={gameId} name={character.name} role={character.role}
+        onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0

@@ -52,12 +52,22 @@ export interface SheetLayout {
   dir?: DirectionId
 }
 
+export const ASSET_ROLES = {
+  player: '주인공', enemy: '적', boss: '보스', prop: '프롭', item: '아이템',
+} as const
+
+export type AssetRole = keyof typeof ASSET_ROLES
+
+export function isAssetRole(value: unknown): value is AssetRole {
+  return typeof value === 'string' && Object.hasOwn(ASSET_ROLES, value)
+}
+
 /** `<characterDir>/<asset>/asset.json`; each motion can have a different canvas and frame count. */
 export interface AssetManifest {
   version: 1
   kind?: ReadyAssetKind
   displayName?: string
-  role?: 'player' | 'enemy' | 'boss' | 'prop' | 'item'
+  role?: AssetRole
   gameScale?: number
   /** Snapshot of the palette actually used in production, independent of game settings. */
   palette?: { file: string | null; colors: string[] }
@@ -203,6 +213,7 @@ export interface MotionView {
 }
 
 export interface CharacterView {
+  role?: AssetRole
   hasRoomWork?: boolean
   kind?: ReadyAssetKind
   presentation?: AssetPresentation

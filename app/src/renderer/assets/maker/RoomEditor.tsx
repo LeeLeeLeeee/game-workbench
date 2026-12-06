@@ -1,3 +1,4 @@
+import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
@@ -1791,9 +1792,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
-          {compatibilityNotice && <p className="caption room-publish-compatibility" id={publishCompatibilityId}>
-            {compatibilityNotice} 방 연결 방법은 이 창을 닫은 뒤 위쪽 도움말(?)에서 볼 수 있습니다.
-          </p>}
+          {compatibilityNotice && <div id={publishCompatibilityId}>
+            {heightRegistrationProblem && <p className="caption">{compatibilityNotice}</p>}
+            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+          </div>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || needsPassCheck || materialIssues.length > 0 || !!heightRegistrationProblem}
             aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
@@ -2317,7 +2319,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <p>{materialChanges.length > 0
             ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
-          {compatibilityNotice && <p className="caption" id={compatibilityId}>{compatibilityNotice} 방 연결 방법은 위쪽 도움말(?)에서 볼 수 있습니다.</p>}
+          {compatibilityNotice && <div id={compatibilityId}>
+            {heightRegistrationProblem && <p className="caption">{compatibilityNotice}</p>}
+            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+          </div>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
           {notice && <p role="alert">{notice}</p>}

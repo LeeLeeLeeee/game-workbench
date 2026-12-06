@@ -43,6 +43,8 @@ export interface GameEntry {
   name: string
   /** Name chosen for the Workbench game list. */
   displayName?: string
+  genre?: 'quarter-action' | 'top-shooter' | 'side-action'
+  screen?: { width: number; height: number; scale: number }
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
 }
