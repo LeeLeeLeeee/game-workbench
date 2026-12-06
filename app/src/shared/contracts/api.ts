@@ -213,7 +213,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerSend(gameId: string, char: string): Promise<MakerActionResult>
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
-    revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean
+    revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean; settings?: import('../maker/map').TerrainReviewSettings
   }): Promise<MakerActionResult>
   makerMapTerrain(gameId: string, char: string): Promise<unknown>
   /** requestRedo → decisions.json. */

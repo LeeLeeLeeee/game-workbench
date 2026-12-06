@@ -3,6 +3,8 @@ import argparse
 import fcntl
 import hashlib
 import json
+import re
+from collections import Counter
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -13,7 +15,7 @@ from PIL import Image
 import decisions as make_decisions
 import status
 from map_height import RULES as HEIGHT_RULES, read_height
-from map_geometry import apply_fix, classify, valid_layout
+from map_geometry import apply_fix, classify, terrain_label, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
@@ -281,6 +283,49 @@ def revision(d, rec, data):
     return f"{hashlib.sha256(basis.encode()).hexdigest()}.{hashlib.sha256(content.encode()).hexdigest()}"
 
 
+def suggested_styles(s, data):
+    grid = data["terrain"]
+    middle = len(grid) // 2
+    top = Counter(cell for row in grid[:middle] for cell in row)
+    bottom = Counter(cell for row in grid[middle:] for cell in row)
+    floor = max(data["terrains"], key=lambda tile: top[tile["id"]] + bottom[tile["id"]])["id"]
+    styles = []
+    for i, terrain in enumerate(data["terrains"]):
+        id, name = terrain["id"], terrain["name"]
+        label = terrain.get("label", name)
+        if id.startswith("color:"):
+            if s["view"] == "side" and top[id] != bottom[id]:
+                label = "땅" if bottom[id] > top[id] else "하늘"
+            else:
+                label = "바닥" if id == floor else f"색 {i + 1}"
+        if not terrain_label(label):
+            label = f"색 {i + 1}"
+        blocking = s["view"] != "side" and any(word in label for word in ("벽", "물", "wall", "water"))
+        styles.append({"id": id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})
+    return styles
+
+
+def review_settings(s, data, settings):
+    if not isinstance(settings, dict):
+        raise ValueError("지형 설정을 읽을 수 없습니다.")
+    ids = {terrain["id"] for terrain in data["terrains"]}
+    passes = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
+    styles, links = settings.get("styles"), settings.get("links")
+    if (not isinstance(styles, list) or len(styles) > len(ids) or any(
+            not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] not in ids
+            or not terrain_label(entry.get("label")) or entry.get("pass") not in passes for entry in styles)
+            or len({entry["id"] for entry in styles}) != len(styles)):
+        raise ValueError("지형 이름이나 통행을 읽을 수 없습니다.")
+    if (not isinstance(links, list) or any(
+            not isinstance(entry, dict) or not isinstance(entry.get("name"), str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])
+            or any(not isinstance(entry.get(part), str) or entry[part] not in ids for part in ("upper", "lower"))
+            or entry["upper"] == entry["lower"] for entry in links)
+            or len({entry["name"] for entry in links}) != len(links)):
+        raise ValueError("지형의 타일셋 연결을 읽을 수 없습니다.")
+    return {"styles": sorted(styles, key=lambda entry: entry["id"]), "links": sorted(links, key=lambda entry: entry["name"])}
+
+
 def review(d):
     with locked(d, "map-decisions"):
         _, spec, _, st, decisions = status.load(d)
@@ -290,6 +335,7 @@ def review(d):
             status.save(d, st)
         data = table(d, spec)
         result = {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
+        result["settings"] = data.get("terrainReviewSettings", {"styles": suggested_styles(spec["map"], data), "links": []})
         for key in ("designBackground", "designBox"):
             if key in data:
                 result[key] = data[key]
@@ -366,7 +412,7 @@ def apply_confirmation(d, spec, st, dec):
     path = d / TERRAIN
     change = dec["terrainReview"]
     cells = change["cells"]
-    background = {key: change[key] for key in ("designBackground",) if key in change}
+    choices = {key: change[key] for key in ("designBackground", "terrainReviewSettings") if key in change}
     initial = table(d, spec)
     if not confirmation_matches(d, spec, rec, dec, initial, allow_new_paint=True):
         raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
@@ -380,11 +426,11 @@ def apply_confirmation(d, spec, st, dec):
             return None, data.get("overwritten", 0)
         edits, overwritten = merge_paint(saved, cells)
         if (path.exists() and edits == data.get("edits", [])
-                and all(data.get(k) == v for k, v in background.items())
+                and all(data.get(k) == v for k, v in choices.items())
                 and not any(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)):
             return None, 0
         count = len(conflicts | overwritten)
-        return {**painted(data, edits), **background, "decision": dec["id"], "edits": edits, "overwritten": count}, count
+        return {**painted(data, edits), **choices, "decision": dec["id"], "edits": edits, "overwritten": count}, count
 
     def read():
         data = table(d, spec)
@@ -399,7 +445,7 @@ def apply_confirmation(d, spec, st, dec):
     rec["message"] = " · ".join(filter(None, ("칸 색상표 확정됨", overwrite_note(overwritten))))
 
 
-def confirm(d, expected, cells, design_background=None):
+def confirm(d, expected, cells, design_background=None, settings=None):
     """Called by the app. Journal both decisions before applying either of them."""
     if design_background is not None and type(design_background) is not bool:
         raise ValueError("디자인 배경 설정을 읽을 수 없습니다.")
@@ -433,17 +479,30 @@ def confirm(d, expected, cells, design_background=None):
             current = revision(d, rec, data)
             if not isinstance(expected, str) or expected.split(".")[0] != current.split(".")[0] or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
                 raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
+            if settings is not None:
+                settings_change = review_settings(spec["map"], data, settings)
+                if expected != current and settings_change != data.get("terrainReviewSettings"):
+                    raise status.Stop("지형 설정이 바뀌었습니다. 다시 열어 확인하세요.")
+                from map import resources
+                names = [link["name"] for link in settings_change["links"] if link["name"] not in spec["map"]["tilesets"]]
+                if names:
+                    resources(d, {**spec["map"], "tilesets": names, "props": []})
+            else:
+                settings_change = None
             first = max(map(make_decisions.decision_number, decisions), default=0) + 1
             id = f"d{first}"
             at = status.now_iso()
             change = {"revision": current, "cells": cells}
             if design_background is not None:
                 change["designBackground"] = design_background
+            if settings_change is not None:
+                change["terrainReviewSettings"] = settings_change
             new = [{"id": id, "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,
                     "at": at, "terrainReview": change}]
             count = sum(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)
             background_changed = design_background is not None and data.get("designBackground") != design_background
-            if (count or background_changed) and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
+            settings_changed = settings_change is not None and data.get("terrainReviewSettings") != settings_change
+            if (count or background_changed or settings_changed) and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
                 new.append({"id": f"d{first + 1}", "step": "05-map", "kind": "redo", "choice": None,
                             "reason": f"칸 색상표에서 {count}칸 고침", "at": at, "afterTerrainConfirm": id})
             return {**file, "decisions": [*decisions, *new]}, id
@@ -477,7 +536,7 @@ def main():
             result = {key: layout[key] for key in ("terrainEdits", "terrainMigratedFrom", "terrainMigrationCount") if layout and key in layout}
         else:
             draft = json.load(sys.stdin)
-            result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"))
+            result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"), draft.get("settings"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (status.Stop, ValueError, OSError, KeyError, TypeError) as e:

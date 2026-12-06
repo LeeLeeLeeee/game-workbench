@@ -2428,9 +2428,9 @@ function TileLinkFields({ id, name, link, room, disabled, onLink }: {
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
   const unused = room.unusedTilesets?.includes(name)
   return <>
-    <label htmlFor={`${id}-upper`}>위 지형</label>
+    <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
     <select id={`${id}-upper`} value={upper} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>{terrains}</select>
-    <label htmlFor={`${id}-lower`}>아래 지형</label>
+    <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
     <select id={`${id}-lower`} value={lower} disabled={disabled} onChange={(event) => setLower(event.target.value)}>{terrains}</select>
     <Button disabled={disabled || upper === lower || (link?.upper === upper && link.lower === lower)}
       onClick={() => onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>

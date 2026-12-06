@@ -26,6 +26,30 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
 }
 export type MapPass = 'walk' | 'block' | 'platform'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string }
+export interface TerrainReviewSettings {
+  styles: { id: string; label: string; pass: MapPass }[]
+  links: { name: string; upper: string; lower: string }[]
+}
+export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTerrain[], view: CameraView): TerrainReviewSettings | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.styles) || !Array.isArray(raw.links)) return undefined
+  const ids = new Set(terrains.map((entry) => entry.id))
+  const styles: TerrainReviewSettings['styles'] = [], links: TerrainReviewSettings['links'] = []
+  for (const entry of raw.styles as unknown[]) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !ids.has(entry.id) || !mapTerrainLabel(entry.label)
+        || !(entry.pass === 'walk' || entry.pass === 'block' || (view === 'side' && entry.pass === 'platform'))
+        || styles.some(({ id }) => id === entry.id)) return undefined
+    styles.push({ id: entry.id, label: entry.label, pass: entry.pass })
+  }
+  for (const entry of raw.links as unknown[]) {
+    if (!isRecord(entry) || typeof entry.name !== 'string' || !ASSET_NAME.test(entry.name)
+        || typeof entry.upper !== 'string' || typeof entry.lower !== 'string'
+        || !ids.has(entry.upper) || !ids.has(entry.lower) || entry.upper === entry.lower
+        || links.some(({ name }) => name === entry.name)) return undefined
+    links.push({ name: entry.name, upper: entry.upper, lower: entry.lower })
+  }
+  return { styles, links }
+}
+
 export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number

@@ -588,13 +588,38 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
             old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if not legacy else {}
             layers = [t.copy() for t in terrains]
+            review_settings = base.get("terrainReviewSettings", {})
+            prior_review = layout.get("terrainReviewSettings", {})
+            styles = {entry["id"]: entry for entry in review_settings.get("styles", [])}
+            prior_styles = {entry["id"]: entry for entry in prior_review.get("styles", [])}
             for terrain in layers:
                 previous = old_terrains.get(terrain["id"], {})
                 terrain["pass"] = previous.get("pass", "walk")
                 for key in ("draw", "label"):
                     if key in previous:
                         terrain[key] = previous[key]
-            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1), color_blocks=not design_back)
+                style = styles.get(terrain["id"])
+                if style and style != prior_styles.get(terrain["id"]):
+                    terrain.update(label=style["label"], pass=style["pass"])
+            links = {entry["name"]: entry for entry in review_settings.get("links", [])}
+            prior_links = {entry["name"]: entry for entry in prior_review.get("links", [])}
+            manual = {entry["name"]: entry for entry in layout.get("tilesets", [])}
+            extra_names = [name for name in links if name not in s["tilesets"]]
+            extra_sets = []
+            if extra_names:
+                _, extra_sets, _, extra_inputs = resources(d, {**s, "tilesets": extra_names, "props": []}, record_revisions=True)
+                inputs.extend(file for file in extra_inputs if file not in inputs)
+            scene_sets = []
+            for tileset in [*sets, *extra_sets]:
+                name = tileset["name"]
+                link = links.get(name)
+                if name in links and link != prior_links.get(name):
+                    scene_sets.append({**tileset, **link})
+                elif name in links and name in manual:
+                    scene_sets.append({**tileset, **manual[name]})
+                elif name not in links or name not in prior_links:
+                    scene_sets.append(tileset)
+            ground, missing, junctions = render_ground(s, layout["terrain"], layers, scene_sets, layout.get("seed", 1), color_blocks=not design_back)
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:
                 original_layout = layout
@@ -625,7 +650,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": None,
-                      "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
+                      "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in scene_sets],
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
@@ -686,6 +711,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100),
                 pictures)
             work_output = {**output, "terrainEdits": merged}
+            if review_settings:
+                work_output["terrainReviewSettings"] = review_settings
             if "designBackground" in base:
                 work_output["designBackground"] = base["designBackground"]
             if "terrainMigratedFrom" in layout:
@@ -703,7 +730,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
             ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
-            ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
+            ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if (sets or layout.get("terrainReviewSettings", {}).get("links")) else "타일셋 없이 색 블록으로 그립니다."))]
         status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
                       {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}, *picture_outputs],
                       checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
