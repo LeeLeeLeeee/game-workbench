@@ -781,12 +781,12 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
       {remakeButton}
-      {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={character.name} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
+      {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={`attachment:${character.name}`} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}
-      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={character.name} gameId={gameId} name={character.name} role={character.role}
+      {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
         onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
       {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
-      <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
+      <AsepriteButton key={`aseprite:${character.name}`} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
