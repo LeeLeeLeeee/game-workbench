@@ -260,6 +260,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [detailsStage, setDetailsStage] = useState<StageId | null>(null)
   const [now, setNow] = useState(() => new Date().toISOString())
   const [outputControls, setOutputControls] = useState<HTMLDivElement | null>(null)
+  const [mapHandoffGuidance, setMapHandoffGuidance] = useState<HTMLDivElement | null>(null)
   const [backdrop, setBackdrop] = useState<Backdrop>('dark')
   const [touchView, setTouchView] = useState<TouchView>('original')
   const [patchTarget, setPatchTarget] = useState<(TouchMarks & { key: string }) | null>(null)
@@ -650,6 +651,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const lastGate = gateStep !== null && job.steps[job.steps.length - 1]?.id === gateStep.id
   const materialBlockers = lastGate || active.id === 'complete' || finishing ? view.mapMaterialBlockers ?? [] : []
   const compatibilityId = `${reasonId}-map-compatibility`
+  const mapConfirmHint = lastGate && gateStep.id === '05-map' && stage.id === active.id && !view.stale
+    && (view.mapRegistrationProblem || view.mapCompatibilityWarning)
   const publishHint = (view.mapRegistrationProblem || view.mapCompatibilityWarning) && <div>
     <div id={compatibilityId}>
       {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
@@ -1171,9 +1174,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
                 requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
               {...inTodo && { title: `${assetName} ${confirmLabel}`, 'aria-label': `${assetName} ${confirmLabel}` }}
               onClick={confirm}>{inTodo ? <><span className="mk-confirm-name">{assetName}</span>{confirmLabel}</> : confirmLabel}</Button>
-            {materialHint}{lastGate && publishHint}
+            {materialHint}{lastGate && !mapConfirmHint && publishHint}
           </div>
         )}
+        {mapConfirmHint && view.mapCompatibilityWarning && <GameCodeHandoff key={assetKey} gameId={gameId} room={view.char}
+          guidance={{ id: compatibilityId, host: mapHandoffGuidance }} />}
         {!terrainView && finishing && !view.stale && !frozen && (
           <><Button variant="primary" disabled={materialBlockers.length > 0 || !!view.mapRegistrationProblem}
             aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
@@ -1299,6 +1304,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">
+      {mapConfirmHint && <div id={compatibilityId}>
+        {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
+        <div ref={setMapHandoffGuidance} />
+      </div>}
       {needsPlacementRecovery && !placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
         {onOpenAsset
           ? <Button onClick={onOpenAsset}>제작 화면에서 배치 복구</Button>

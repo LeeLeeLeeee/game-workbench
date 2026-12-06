@@ -307,6 +307,7 @@ def suggested_styles(s, data):
         if wall is not None:
             labels[wall] = "벽"
     styles = []
+    suggested_counts = Counter()
     for i, terrain in enumerate(data["terrains"]):
         terrain_id, name = terrain["id"], terrain["name"]
         label = terrain.get("label", name)
@@ -317,6 +318,10 @@ def suggested_styles(s, data):
             label = labels.get(terrain_id, f"색 {i + 1}")
         if not terrain_label(label):
             label = f"색 {i + 1}"
+        if needs_label:
+            suggested_counts[label] += 1
+            if suggested_counts[label] > 1:
+                label = f"{label} {suggested_counts[label]}"
         if side:
             blocking = terrain_id in bottom and terrain_id not in top
         else:

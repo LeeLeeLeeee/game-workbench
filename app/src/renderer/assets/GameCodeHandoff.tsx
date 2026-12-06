@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { MapOutput } from '../../shared/maker/map'
 import { errorText } from '../input'
 import { Button } from '../ui'
 
-export function GameCodeHandoff({ gameId, room, draft }: { gameId: string; room?: string; draft?: MapOutput }) {
+export function GameCodeHandoff({ gameId, room, draft, guidance }: {
+  gameId: string; room?: string; draft?: MapOutput; guidance?: { id: string; host: HTMLElement | null }
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState('')
@@ -26,11 +29,23 @@ export function GameCodeHandoff({ gameId, room, draft }: { gameId: string; room?
     }
   }
 
-  if (room) return <div className="room-publish-compatibility">
-    <p className="caption">이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요.</p>
-    <Button type="button" disabled={busy} onClick={() => void read(true)}>복사</Button>
-    {notice && <span role="status"> {notice}</span>}
-  </div>
+  if (room) {
+    const copy = <Button type="button" disabled={busy} aria-describedby={guidance?.id}
+      onClick={() => void read(true)}>복사</Button>
+    const feedback = notice && <span role="status"> {notice}</span>
+    if (guidance) return <>
+      {copy}
+      {guidance.host && createPortal(<>
+        <p className="caption">「복사」를 눌러 이 방을 게임에 넣는 데 필요한 글을 코드 AI에게 보내세요.</p>
+        {feedback}
+      </>, guidance.host)}
+    </>
+    return <div className="room-publish-compatibility">
+      <p className="caption">이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요.</p>
+      {copy}
+      {feedback}
+    </div>
+  }
 
   return <>
     <Button onClick={() => {
