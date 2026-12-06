@@ -1,7 +1,8 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import type { AgentTarget } from '../../shared/agents'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
 import { errorText } from '../input'
@@ -39,6 +40,31 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
 
 type SettingsTab = 'game' | 'agent' | 'palette'
 type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string }
+type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
+
+function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
+  const changes: string[] = []
+  const oldTile = oldMake.tileSize ?? DEFAULT_TILE_SIZE
+  const tile = newMake.tileSize ?? DEFAULT_TILE_SIZE
+  if (tile !== oldTile) changes.push(`한 칸 ${oldTile}→${tile}px`)
+  const height = (make: GenreMake, size: number) =>
+    evenCharacterHeight(make.characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : make.characterHeightRatio * size)
+  if (oldMake.characterHeightRatio !== newMake.characterHeightRatio || height(oldMake, oldTile) !== height(newMake, tile)) {
+    changes.push(`기준 키 ${height(newMake, tile)}px`)
+  }
+  const combat = after.settings.view ?? 'side'
+  if ((before.settings.view ?? 'side') !== combat) changes.push(`전투 시점 ${combat === 'top' ? '위보기' : '옆보기'}`)
+  if (oldMake.view !== newMake.view) {
+    const camera = CAMERA_VIEWS.find(view => view.id === newMake.view)
+    if (camera) changes.push(`제작 시점 ${camera.label}`)
+  }
+  const screen = after.screen
+  const oldScreen = before.screen
+  if (screen && (!oldScreen || screen.width !== oldScreen.width || screen.height !== oldScreen.height || screen.scale !== oldScreen.scale)) {
+    changes.push(`게임 화면 ${screen.width} × ${screen.height}px · ${screen.scale}배`)
+  }
+  return changes.length ? `${changes.join(', ')}로 바꿨습니다.` : ''
+}
 
 function tileSizeProblem({ view, tileSize }: MakeForm): string | null {
   if (!validTileSize(Number(tileSize))) return '한 칸 크기는 8–64px 정수로 정하세요.'
@@ -95,6 +121,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
+  const [genreNotice, setGenreNotice] = useState('')
   const activeJobs = activeAgentTargets.map((target) => {
     if (target.kind === 'make') return target.char
     if (target.kind === 'animation') return `${target.asset} · ${target.id}`
@@ -131,6 +158,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     setPaletteProblem(null)
     setGodotPath(next.godotPath ?? '')
     savedGodotPath.current = next.godotPath
+    return [next, settings] as const
   }, [gameId])
 
   useEffect(() => {
@@ -189,6 +217,21 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     }
   }
 
+  const acceptPalette = async (): Promise<void> => {
+    setPaletteBusy(true)
+    setPaletteProblem(null)
+    try {
+      await window.wb.saveSettings(gameId, {}, true)
+      const next = await window.wb.getSettings(gameId)
+      setView(next)
+      setForm(current => current && { ...current, palette: next.settings.palette ?? '' })
+    } catch (error) {
+      setPaletteProblem(errorText(error))
+    } finally {
+      setPaletteBusy(false)
+    }
+  }
+
   // Godot path is written on blur / close, not per keystroke: a half-typed path must not become the global one.
   const commitGodotPath = (): void => {
     const path = godotPath.trim() || null
@@ -211,6 +254,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const pickGamePath = async (): Promise<void> => {
     await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
     if (await window.wb.pickGamePath(gameId)) {
+      setGenreNotice('')
       unsaved.current = {}
       await load()
     }
@@ -251,6 +295,22 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
+  const paletteFields = form && <>
+    <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
+    <input
+      id={`${id}-palette`}
+      type="text"
+      className="input mono"
+      value={form.palette}
+      placeholder="palettes/game.gpl"
+      disabled={paletteBusy}
+      onChange={(e) => { setPaletteProblem(null); update({ palette: e.target.value }) }}
+    />
+    <div className="settings-agents">
+      <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
+      <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
+    </div>
+  </>
 
   return (
     <dialog
@@ -283,6 +343,33 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
 
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'game'} inert={gameBusy}>
+          <div className="field wide">
+            <label htmlFor={`${id}-genre`} className="field-label">장르</label>
+            <select id={`${id}-genre`} className="input" value={view.genre ?? ''} onChange={(e) => {
+              const value = e.target.value
+              setGenreNotice('')
+              void changeGame(async () => {
+                await Promise.allSettled([save.flush(), makeSave.flush()])
+                if (!isGameGenre(value)) {
+                  await window.wb.setGameGenre(gameId, null)
+                  await load()
+                  return
+                }
+                const [before, oldMake] = await Promise.all([window.wb.getSettings(gameId), window.wb.makerGameSettings(gameId)])
+                await window.wb.setGameGenre(gameId, value)
+                const [after, newMake] = await load()
+                setGenreNotice(genreChanges(before, oldMake, after, newMake))
+              })
+            }}>
+              <option value="">직접 정하기</option>
+              {Object.entries(GAME_GENRES).map(([genre, preset]) => <option key={genre} value={genre}>{preset.label}</option>)}
+            </select>
+            {genreNotice && <p className="field-help" role="status">{genreNotice}</p>}
+          </div>
+          <details className="wide">
+            <summary>자세히</summary>
+            <div className="settings-grid">
+          {view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
           {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
@@ -368,7 +455,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               }}>
                 {CAMERA_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
-              <p id={`${id}-make-view-help`} className="field-help">탑다운을 선택하면 캐릭터 제작에는 옆모습을 씁니다.</p>
+              <p id={`${id}-make-view-help`} className="field-help">{view.genre === 'top-shooter' && make.view === 'top-down' ? '새 캐릭터는 정면으로 그립니다.' : '탑다운에서 캐릭터 제작 방향을 따로 정할 수 있습니다.'}</p>
             </div>
             <div className="field">
               <label htmlFor={`${id}-tile-size`} className="field-label">한 칸 크기 (px)</label>
@@ -418,6 +505,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               에이전트 작업이 남아 있습니다 ({activeJobs.join(', ')}). 작업 화면에서 멈추거나 끝날 때까지 기다리세요.
             </p>}
           </div>
+            </div>
+          </details>
         </div>
       )}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>
@@ -426,26 +515,17 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'palette'}>
           <section className="field wide" aria-label="게임 팔레트">
-            <label htmlFor={`${id}-palette`} className="field-label">
-              게임 팔레트
-            </label>
-            <input
-              id={`${id}-palette`}
-              type="text"
-              className="input mono"
-              value={form.palette}
-              placeholder="palettes/game.gpl"
-              disabled={paletteBusy}
-              onChange={(e) => { setPaletteProblem(null); update({ palette: e.target.value }) }}
-            />
-            <div className="settings-agents">
-              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
-              <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
-            </div>
+            {!view.suggestFirstPalette && paletteFields}
             {paletteProblem && <p className="field-help" role="alert">{paletteProblem}</p>}
             <div className="settings-palette" aria-live="polite">
               {!form.palette.trim() ? (
-                <p className="caption">게임 팔레트를 정하지 않았습니다.</p>
+                view.paletteSuggestion ? <>
+                  <p className="caption">첫 캐릭터 디자인에서 뽑은 {view.paletteSuggestion.length}색입니다.</p>
+                  <PaletteColors colors={view.paletteSuggestion} />
+                  <Button disabled={paletteBusy || save.state.kind === 'saving'} onClick={() => void acceptPalette()}>이 팔레트로</Button>
+                </> : <p className="caption">{view.suggestFirstPalette
+                  ? '첫 캐릭터 디자인을 확정하면 게임 팔레트를 제안합니다.'
+                  : '게임 팔레트를 정하지 않았습니다.'}</p>
               ) : form.palette.trim() !== view.settings.palette ? (
                 <p className="caption"><Spinner />팔레트를 읽는 중…</p>
               ) : view.paletteIssue ? (
@@ -457,6 +537,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
                 </>
               )}
             </div>
+            {view.suggestFirstPalette && <details>
+              <summary>직접 정하기</summary>
+              <div className="field">{paletteFields}</div>
+            </details>}
           </section>
         </div>
       )}

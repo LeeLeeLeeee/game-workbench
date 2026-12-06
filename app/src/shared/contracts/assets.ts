@@ -18,7 +18,7 @@ export type DirectionId = 'e' | 's' | 'n' | 'w' | 'se' | 'ne' | 'sw' | 'nw'
 
 export interface CharacterDirections {
   set: DirectionSet
-  base: 'e' | 'se'
+  base: 'e' | 's' | 'se'
   drawn: DirectionId[]
   flip: Partial<Record<DirectionId, DirectionId>>
 }

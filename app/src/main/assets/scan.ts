@@ -26,7 +26,7 @@ import type {
 } from '../../shared/types'
 import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
-import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
@@ -124,6 +124,15 @@ function characterNames(gamePath: string, charRoot: string | null): string[] {
     .filter((entry) => entry.isDirectory() && entry.name !== reserved && !entry.name.startsWith('.') && !isPlayFolder(charRoot, entry.name))
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b))
+}
+
+export function registeredAssetIds(gamePath: string): AssetIds['registered'] {
+  const { characterDir } = readSettings(gamePath)
+  if (characterDir === null) return []
+  const root = resolve(gamePath, characterDir)
+  return characterNames(gamePath, root).map((name) => ({
+    name, kind: readAssetInfo(join(root, name)).kind ?? assetKind(gamePath, name)
+  }))
 }
 
 /** File names without `.png` of the PNGs in a character folder. */
@@ -408,7 +417,7 @@ function pngSize(file: string): [number, number] | null {
  * 에셋 목록's 게임에 들어간 것: name, kind and one short fact per registered asset, from asset.json, file names and picture headers
  * (no pixels, so 200 assets list quickly).
  */
-export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string }[] } {
+export function registeredAssets(gamePath: string): { characterDir: string | null; dirExists: boolean; assets: { name: string; title: string; kind: ReadyAssetKind; detail: string; hasPictures: boolean }[] } {
   const settings = readSettings(gamePath)
   const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
   const assets = characterNames(gamePath, charRoot).map((name) => {
@@ -420,7 +429,7 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     const motions = pictures.filter(png => !REFERENCE_MOTIONS.includes(png) && bases[png]?.of !== '기준그림')
     const size = kind !== 'character' && pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
     const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
-    return { name, title: info.displayName ?? name, kind, detail }
+    return { name, title: info.displayName ?? name, kind, detail, hasPictures: pictures.length > 0 }
   })
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
 }

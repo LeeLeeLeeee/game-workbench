@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AGENT_LABELS, deniedText, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget } from '../../shared/agents'
+import { AGENT_LABELS, deniedText, makeDidNotAdvance, MAKE_NO_PROGRESS, plainText, startFailed, type AgentCommands, type AgentId, type AgentRunLog, type AgentRunView, type AgentTarget, type QueuePlace, queuePositionLabel } from '../../shared/agents'
 import { errorText } from '../input'
 import { TeamHandoff } from './TeamHandoff'
 import { AgentPicker, Destination, useDestination } from './AgentDestination'
@@ -25,19 +25,19 @@ function resultOf(run: AgentRunView, progressed: boolean): { text: string; tier:
   return { text: blocked ? '막힘' : '진행 없음', tier: 'attention' }
 }
 
-function Ended({ run, progressed, onOpenSettings }: { run: AgentRunView; progressed: boolean; onOpenSettings?: () => void }) {
+function Ended({ run, progressed, startBlocked, onOpenSettings }: { run: AgentRunView; progressed: boolean; startBlocked: boolean; onOpenSettings?: () => void }) {
   const result = resultOf(run, progressed)
   const minutes = run.endedAt ? Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 60_000)) : 0
   const denial = run.denied.length > 0 ? deniedText(run.denied.length, progressed) : null
   const reason = run.blockedReason ?? (result.text === '막힘' && denial ? denial
     : run.reason === run.warning || /^종료 코드 /.test(run.reason ?? '') ? '작업 중 오류가 났습니다.'
-      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : '실행을 눌러 다시 시작하세요.'))
+      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : startBlocked ? '제작 화면에서 실패 이유를 확인하세요.' : '실행을 눌러 다시 시작하세요.'))
   const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
   return <div className="handoff-result">
     <span className="caption">지난 실행</span>
     <Badge text={result.text} tier={result.tier} />
     <div className="handoff-reason-row">
-      <p className="handoff-reason">{progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : `단계가 끝나지 않았습니다 · ${reason}`}</p>
+      <p className="handoff-reason">{progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : makeDidNotAdvance(run) ? MAKE_NO_PROGRESS : `단계가 끝나지 않았습니다 · ${reason}`}</p>
       {!progressed && onOpenSettings && startFailed(run) && <Button onClick={onOpenSettings}>설정 열기</Button>}
     </div>
     <details className="handoff-result-details">
@@ -91,11 +91,12 @@ export function useStartRun(target: AgentTarget, selection: AgentSelection): { a
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, hidePromptCopy = false, queued }: {
+export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, onOpenSettings, selection, showDestination = true, startInHead = false, startBlocked = false, hidePromptCopy = false, queued }: {
   selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
-  queued?: number
+  startBlocked?: boolean
+  queued?: QueuePlace
   commands: HandoffCommands; target: AgentTarget; returnTo?: string
   /** 할 일: one line (지금 하는 일 · N분째 · 멈추기 · 작업 기록, or 실행), no heading box. */
   compact?: boolean
@@ -167,17 +168,17 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
         <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>
       </div>
     </div> : queued !== undefined ? <div className="handoff-run">
-      <p role="status">대기 {queued + 1}번째 · 앞 작업이 끝나면 시작합니다.</p>
+      <p role="status">{queuePositionLabel(queued)} · 앞 작업이 끝나면 시작합니다.</p>
       <div className="handoff-actions">
         <Button disabled={busy} onClick={() => void act(() => window.wb.agentRunStop(target))}>대기 취소</Button>
       </div>
     </div> : <div className="handoff-run">
-      {run && <Ended run={run} progressed={progressed} onOpenSettings={onOpenSettings} />}
+      {run && <Ended run={run} progressed={progressed} startBlocked={startBlocked} onOpenSettings={onOpenSettings} />}
       {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined
             so the screen keeps one white button (remeasure 29, U2-9). */}
-        {!startInHead && <Button disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
+        {!startInHead && !startBlocked && <Button disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
         {!view && picker}
         {run && logButton}
       </div>

@@ -28,6 +28,7 @@ const config: ConfigApi = {
   pickGamePath: invoke('pickGamePath'),
   getSettings: invoke('getSettings'),
   saveSettings: invoke('saveSettings'),
+  setGameGenre: invoke('setGameGenre'),
   openGodotEditor: invoke('openGodotEditor'),
   revealInFinder: invoke('revealInFinder'),
   revealAddon: invoke('revealAddon'),

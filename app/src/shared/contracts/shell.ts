@@ -1,4 +1,5 @@
 import type { AgentSettings, AgentTarget } from '../agents'
+import type { GameGenre, GameScreen } from '../gameGenre'
 import type { CombatView } from '../combat'
 import type { AssetJudgment } from './assets'
 import type { GymJudgment } from './gym'
@@ -35,7 +36,12 @@ export type TabId = 'todo' | 'assets' | 'skills' | 'logic' | 'cleanup'
 export type SavedTab = TabId | 'gym'
 export const readTab = (tab: SavedTab | undefined | null): TabId => (tab === 'gym' ? 'logic' : tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'todo' || tab === 'cleanup' ? tab : 'todo')
 
-export interface GameEntry {
+interface GameGenreSettings {
+  genre?: GameGenre
+  screen?: GameScreen
+}
+
+export interface GameEntry extends GameGenreSettings {
   id: string
   /** Absolute game folder (contains project.godot). */
   path: string
@@ -43,6 +49,8 @@ export interface GameEntry {
   name: string
   /** Name chosen for the Workbench game list. */
   displayName?: string
+  /** App-created projects can propose a palette from their first approved character. */
+  suggestFirstPalette?: boolean
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
 }
@@ -90,9 +98,9 @@ export type ActionResult = { ok: true } | { ok: false; message: string }
 // ───────────────────────── View models: app shell ─────────────────────────
 
 /** addGame: null = the dialog was cancelled. */
-export type AddGameResult = { game: GameView } | { problem: string } | null
+export type AddGameResult = { game: GameView; warning?: string } | { problem: string } | null
 
-export interface GameView {
+export interface GameView extends GameGenreSettings {
   id: string
   name: string
   path: string
@@ -116,7 +124,7 @@ export interface AppStateView {
 }
 
 /** Game settings dialog (Settings artboard). */
-export interface SettingsView {
+export interface SettingsView extends GameGenreSettings {
   gameId: string
   name: string
   path: string
@@ -128,6 +136,8 @@ export interface SettingsView {
   /** Colors from the same baseline file used by the asset checks. */
   paletteSwatches: string[]
   paletteIssue: string | null
+  suggestFirstPalette?: boolean
+  paletteSuggestion?: string[]
 }
 
 // ───────────────────────── Events (main → renderer) ─────────────────────────

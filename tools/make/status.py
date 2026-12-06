@@ -399,6 +399,11 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
         raise Stop("맵의 칸 색상표는 앱에서 확정하세요.")
     if step == DIRECTION_STEP and state == "done":
         raise Stop("방향 그림은 앱에서 확정하세요.")
+    if state == "failed":
+        previous = rec.get("failureCount", 0)
+        rec["failureCount"] = max(previous, 1) if rec["state"] == "failed" else previous + 1
+    else:
+        rec.pop("failureCount", None)
     if state == "failed" and rec["state"] == "failed":
         # The agent annotating a failure a tool recorded (e.g. pixel.py's 02): what it does not give again stays.
         outputs, candidates, checks = outputs or rec["outputs"], candidates or rec["candidates"], checks or rec["checks"]

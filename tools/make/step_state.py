@@ -64,6 +64,8 @@ def direction_ids(spec):
     if view == "quarter":
         return ("ne",)
     if view == "top-down":
+        if spec.get("parts") is False and spec.get("view") == "front":
+            return ("e", "n")
         return ("e", "s", "n") if spec.get("parts") is False and spec.get("view") == "three-quarter" else ("s", "n")
     return ()
 

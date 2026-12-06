@@ -667,8 +667,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
     return () => window.removeEventListener('keydown', onKey)
   })
   // 할 일 keeps the run to one line; only a result to review means refused commands were merely skipped.
-  const runInHead = !queued && !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'published'
-  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead || running} queued={job.queued} commands={job.commands} target={target} compact
+  const runInHead = !queued && !job.scopeFailure && !job.poseConflict && !running && !job.stale && !hasReview && job.state !== 'failed' && job.state !== 'published'
+  const handoff = edited || ((job.scopeFailure || job.poseConflict) && !job.running) ? null : <AgentHandoff selection={agentPick} startInHead={runInHead || running} startBlocked={job.state === 'failed'} queued={job.queued} commands={job.commands} target={target} compact
     progressed={hasReview || job.state === 'published'} returnTo="에이전트가 그림을 저장하면 이 화면에서 재생해 보며 확인하세요." />
   const draft = job.facts.verdict === 'draft' && job.state === 'review'
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
@@ -773,7 +773,8 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
   </>
   return <><AnimationReview gameId={gameId} job={job} handoff={handoff} rootLabel={decision.rootLabel}
     emptyStage={running && !job.stale ? <AnimationWorkingStage key={JSON.stringify([gameId, asset, job.spec.id])} gameId={gameId} asset={asset} job={job} />
-      : conflict && <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />}
+      : conflict ? <ScopeBaseline gameId={gameId} asset={asset} id={job.spec.id} frames={conflict.affectedFrames} />
+      : job.state === 'failed' && job.liveStamp && <AnimationWorkingStage key={JSON.stringify([gameId, asset, job.spec.id, 'failed'])} gameId={gameId} asset={asset} job={job} />}
     humanCheck={humanCheck && <AnimationHumanCheck review={humanCheck} choices={checkChoices}
       onChoose={(id, choice) => setChecks({ key: checkKey, choices: { ...checkChoices, [id]: choice } })} />}
     reference={<ClipReference gameId={gameId} asset={asset} id={job.spec.id} sheet={job.sheet?.image} />}
@@ -799,7 +800,7 @@ export function AnimationJobView({ gameId, asset, job, onChanged, onPublished, o
         : canRecheck ? <Button variant="primary" disabled={busy} onClick={() => void recheck()}>고친 그림 다시 검사</Button>
         : job.state === 'review' && !job.stale ? <div className="animation-publish-action">
           <Button variant="primary" keycapAfter="Enter" disabled={!canPublish} aria-describedby={publishBlock ? publishWhy : undefined}
-            title={publishBlock || (timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined)} onClick={publish}>게임에 넣기</Button>
+            title={publishBlock || (timeChanges.length > 0 ? '저장된 원래 시간으로 게임에 넣습니다.' : undefined)} onClick={publish}>{draft ? '이대로 쓰기' : '게임에 넣기'}</Button>
           <span className="caption" id={publishWhy} title={publishBlock}>{publishBlock}</span>
         </div>
         : runInHead ? <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void perform(async () => { const why = await startRun.start(); if (why !== null) throw new Error(why) })}>실행</Button> : null} />}
@@ -889,7 +890,7 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
     layout = { columns, scale, cellWidth: Math.max(Math.round(frameWidth * scale), Math.min(58, width)) }
   }
   const { columns, scale, cellWidth } = layout
-  const status = !loaded ? '아직 만든 프레임이 없습니다'
+  const status = job.state === 'failed' ? job.message : !loaded ? '아직 만든 프레임이 없습니다'
     : loaded.inherited ? '이어받은 작업본 · 아직 바뀐 컷 없음'
     : loaded.changed === undefined ? `지금까지 만든 프레임 ${frameCount}컷`
     : loaded.changed.length ? frameChangeSummary(frameCount, loaded.changed)
@@ -901,7 +902,7 @@ function AnimationWorkingStage({ gameId, asset, job }: { gameId: string; asset: 
         <FrameCanvas bitmap={referenceBitmap} sheet={reference} frame={0} scale={scale} label="요청 당시 기준 그림" />
         <span className="caption">기준 그림</span>
       </div>
-      <div className="animation-working-strip" role="group" aria-label="작업 중 프레임"
+      <div className="animation-working-strip" role="group" aria-label={job.state === 'failed' ? '검사에 떨어진 작업본' : '작업 중 프레임'}
         style={{ gridTemplateColumns: `repeat(${columns}, ${cellWidth}px)` }}>
         {Array.from({ length: frameCount }, (_, i) => {
           const frame = i + 1
