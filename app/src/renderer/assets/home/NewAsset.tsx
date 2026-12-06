@@ -96,8 +96,12 @@ type FormField = SaveField | 'options'
 /** The kinds drawn with an outline (the others refuse one, KIND_POLICY noOutline). */
 const outlined = (kind: ReadyAssetKind): boolean => KIND_POLICY[kind].noOutline === null
 /** The game's view and tile size on the kinds that follow them. */
-const withGame = (s: Settings, view: CameraView, tileSize: number): Settings => ({ ...s, prop: { ...s.prop, tileSize, view }, material: { ...s.material, tileSize, view },
-  tileset: { ...s.tileset, tileSize, view }, wall: { ...s.wall, tileSize }, map: { ...s.map, tileSize, view } })
+const withGame = (s: Settings, view: CameraView, tileSize: number, keepLayout: boolean): Settings => ({
+  ...s,
+  prop: { ...s.prop, tileSize, view }, material: { ...s.material, tileSize, view },
+  tileset: { ...s.tileset, tileSize, view, layout: keepLayout ? s.tileset.layout : view === 'side' ? 16 : 47 },
+  wall: { ...s.wall, tileSize }, map: { ...s.map, tileSize, view }
+})
 const DETAIL_UNSAVED = '자세히 정하기에서 바꾼 내용을 저장하지 못해 시작하지 않았습니다. 자세히 정하기를 열어 안내를 확인한 뒤 다시 눌러 주세요.'
 /** How long a start waits for 자세히 정하기's saves before it stops; the edits stay and the next press tries again. */
 const DETAIL_WAIT_MS = 10_000
@@ -234,6 +238,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     wall: DEFAULT_WALL,
     map: { size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
   })
+  const chosenTilesetLayout = useRef(false)
   const [style, setStyle] = useState<Style>({ artStyle: null, palette: { file: null, colors: [] }, outline: 'darkest' })
   const [styleFrom, setStyleFrom] = useState<NewAssetDefaults['from']>()
   /** 부위로 움직일 캐릭터 (characters; off for a new one) and 그림체 참고 (a registered asset of this game, or none). */
@@ -341,7 +346,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         const { view, tileSize, characterHeightRatio, characterFacing, registeredCharacters } = defaults
         setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
         if (draft !== null) return
-        setSettings((s) => withGame(s, defaults.view, doorFrame?.tileSize ?? defaults.tileSize))
+        setSettings((s) => withGame(s, defaults.view, doorFrame?.tileSize ?? defaults.tileSize, chosenTilesetLayout.current))
         const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
         setStyle((current) => ({
           artStyle: defaults.artStyle,
@@ -380,13 +385,15 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
       void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters, usedIds }) => {
         if (!alive || read !== latest) return
         setUsedIds(new Set(usedIds))
-        if (kind !== 'character') return
+        const newTileset = kind === 'tileset' && event.scope === 'settings' && draft === null && made === null
+        if (kind !== 'character' && !newTileset) return
+        if (newTileset) setSettings((s) => withGame(s, view, tileSize, chosenTilesetLayout.current))
         gameNow.current = { view, tileSize }
         setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
       }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }
-  }, [gameId, gameNow, kind])
+  }, [gameId, gameNow, kind, draft, made])
 
   // 그림체 참고's choices; none when they cannot be read (the request goes without one).
   useEffect(() => {
@@ -536,6 +543,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   }
   const update = <K extends keyof Settings>(key: K, value: Settings[K]): void => {
     const next = { ...settings, [key]: value }
+    if (key === 'tileset' && next.tileset.layout !== settings.tileset.layout) chosenTilesetLayout.current = true
     setSettings(next)
     if (made === null) { edited.fields.add('setup'); return }
     if ((key === 'prop' && !isPropSettings(next.prop)) || (key === 'map' && !isMapSettings(next.map))) return
@@ -550,7 +558,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const changeGame = (view: CameraView, tileSize: number): void => {
     gameNow.current = { view, tileSize }
     setGame((current) => ({ ...current, view, tileSize }))
-    setSettings((s) => withGame(s, view, doorFrame?.tileSize ?? tileSize))
+    setSettings((s) => withGame(s, view, doorFrame?.tileSize ?? tileSize, made !== null || chosenTilesetLayout.current))
   }
 
   /**
@@ -570,7 +578,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     }
     if (view === null) {
       const setup = gameNow.current
-      const start = startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize) : settings, entry.description)
+      const start = startOf(kind, setup ? withGame(settings, setup.view, doorFrame?.tileSize ?? setup.tileSize, chosenTilesetLayout.current) : settings, entry.description)
       const created = alternative
         ? await window.wb.makerCreateAlternative(gameId, alternative.name, entry.char, start, options(setup?.view, entry.description))
         : await window.wb.makerCreate(gameId, entry.char, start, options(setup?.view, entry.description))
