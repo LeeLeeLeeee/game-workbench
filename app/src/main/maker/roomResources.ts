@@ -3,20 +3,40 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
-import { mapTileHeight, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { fitsMap, mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { readAssetInfo } from '../assets/layout'
+import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import type { RegisteredMapMaterialReader } from './ports'
 import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
 const unknownMaterial = { source: 'words', description: '' } as const
+
+function roomMaterialSettings(raw: unknown) {
+  if (!isRecord(raw) || raw.version !== 1 || !isMaterialSettings(raw)) return null
+  return { tileSize: raw.tileSize, view: raw.view ?? 'side', variants: raw.variants }
+}
+
+export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMaterialReader): NonNullable<MapAssets['materials']> {
+  return registeredAssets(game).assets.flatMap(({ name, title, kind }) => {
+    if (kind !== 'material' || !ASSET_NAME.test(name)) return []
+    try {
+      const bytes = store.readRegisteredMapMaterial(name, 'material.json')
+      const settings = bytes && roomMaterialSettings(JSON.parse(bytes.toString('utf8')))
+      return settings ? [{ name, displayName: title, tileSize: settings.tileSize, view: settings.view }] : []
+    } catch {
+      return []
+    }
+  })
+}
 
 function visibleBounds({ width, data }: PNG) {
   let top = -1, bottom = -1, left = width, right = 0
@@ -131,8 +151,8 @@ export function roomResources(game: string, settings: MapSettings,
     try {
       const from = registeredSource(name, 'material.json')
       if (!from) throw new Error()
-      const meta = readJsonOptional(file(from, 'material.json'))
-      if (!isRecord(meta) || meta.version !== 1 || !isMaterialSettings(meta)) throw new Error()
+      const meta = roomMaterialSettings(readJsonOptional(file(from, 'material.json')))
+      if (!meta || settings.view === 'quarter' || !fitsMap(meta, settings)) throw new Error()
       const { tileSize, variants } = meta
       const strip = png(from, 'tiles.png')
       if (strip.width !== tileSize * variants || strip.height !== tileSize) throw new Error()

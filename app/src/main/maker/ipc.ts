@@ -25,6 +25,7 @@ import { writeWeaponPoseReferences } from './weaponPoses'
 import { makeRunCommands } from './commands'
 import { createDefaultPalette, importPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
+import { listRegisteredRoomMaterials } from './roomResources'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
@@ -81,7 +82,11 @@ function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
-  handle('makerMapAssets', (gameId) => listMapAssets(store(gameId)))
+  handle('makerMapAssets', (gameId) => {
+    const game = getGame(gameId).path
+    const make = createMakeStore(game)
+    return { ...listMapAssets(make), materials: listRegisteredRoomMaterials(game, make) }
+  })
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {
     const make = store(gameId)

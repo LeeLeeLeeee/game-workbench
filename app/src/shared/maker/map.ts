@@ -11,6 +11,7 @@ interface MapAssetChoice { name: string; displayName: string; description: strin
 interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
   tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  materials?: { name: string; displayName: string; tileSize: number; view: CameraView }[]
   wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
   props: (MapAssetChoice & { tileSize: number; view: CameraView; footprint: Point })[]
 }

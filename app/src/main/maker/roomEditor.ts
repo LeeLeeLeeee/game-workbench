@@ -1321,7 +1321,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const state = readRegistration(game, files.maker, name, files.registered)
     const existing = registrationPreview(game, name)
     if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, ...data } = room.placement
+    const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...data } = room.placement
     if (passCheck) throw new Error('지형의 통행을 먼저 확인하세요.')
     if ('reason' in state || existing?.state === 'recovery-needed' || existing?.nextAction === 'find-registration') {
       return roomRegistrationReview(existing, 'existing', revision)
@@ -1634,7 +1634,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
-      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, ...map } = room.placement
+      const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
       if (map.version === 3) usedWalls.add(map.heightFaces)
       const heightProblem = roomHeightProblem(map, roomFootprints(room.props), room.wallSets)

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { MAP_TERRAIN_LABEL_MAX, mapAssetChoices, mapTerrainLabel, mapTerrainName, trimMapTerrainLabel, type MapAssets, type MapPass, type MapSettings, type MapTerrain, type TerrainReviewSettings } from '../../../shared/maker/map'
+import { MAP_TERRAIN_LABEL_MAX, fitsMap, mapAssetChoices, mapTerrainLabel, mapTerrainName, trimMapTerrainLabel, type MapAssets, type MapPass, type MapSettings, type MapTerrain, type TerrainReviewSettings } from '../../../shared/maker/map'
 import { Button } from '../../ui'
-import { useAssetOverview } from '../home/AssetsHome'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 
@@ -11,8 +10,6 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
 }) {
   const [assets, setAssets] = useState<MapAssets | null>(null)
   const [kit, setKit] = useState('')
-  const { overview } = useAssetOverview(gameId)
-  const materials = overview?.registered.filter(({ kind }) => kind === 'material') ?? []
   useEffect(() => {
     let active = true
     void window.wb.makerMapAssets(gameId).then((loaded) => {
@@ -25,6 +22,8 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const label = mapTerrainName(entry, index)
   const pass = entry.pass ?? 'walk'
   const material = entry.material ?? ''
+  const materials = map.view === 'quarter' ? [] : (assets?.materials ?? []).filter((asset) => fitsMap(asset, map))
+  const unavailableMaterial = material && (map.view === 'quarter' || (assets !== null && !materials.some(({ name }) => name === material)))
   const passes: MapPass[] = map.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   const saveStyle = (nextLabel: string, nextPass: MapPass, nextMaterial = material) =>
     onChange({ ...draft, styles: [...draft.styles.filter(({ id }) => id !== selected),
@@ -46,12 +45,12 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         const next = passes.find((value) => value === event.currentTarget.value)
         if (next) saveStyle(label, next)
       }}>{passes.map((value) => <option key={value} value={value}>{passLabels[value]}</option>)}</select></label>
-      {(materials.length > 0 || material) && <label>등록 재질 <select className="input" disabled={disabled} value={material}
+      {map.view === 'quarter' ? <span>쿼터뷰는 타일셋으로 연결하세요</span> : materials.length > 0 && <label>등록 재질 <select className="input" disabled={disabled} value={unavailableMaterial ? '' : material}
         onChange={(event) => saveStyle(label, pass, event.currentTarget.value)}>
         <option value="">연결 없음</option>
-        {material && !materials.some(({ name }) => name === material) && <option value={material}>{material}</option>}
-        {materials.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
+        {materials.map(({ name, displayName }) => <option key={name} value={name}>{displayName}</option>)}
       </select></label>}
+      {unavailableMaterial && <Button type="button" disabled={disabled} onClick={() => saveStyle(label, pass, '')}>{material} 연결 해제</Button>}
     </div>
     {kits.length > 0 && terrains.length > 1 && <div className="mk-map-tools">
       <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => setKit(event.currentTarget.value)}>

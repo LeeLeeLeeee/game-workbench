@@ -71,7 +71,7 @@ def read_layout(path, label="배치 파일"):
         raise ValueError(f"{label}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
 
 
-def registered_materials(d, terrains):
+def registered_materials(d, settings, terrains):
     names = dict.fromkeys(t["material"] for t in terrains if "material" in t)
     images, inputs = {}, []
     if not names:
@@ -82,7 +82,9 @@ def registered_materials(d, terrains):
             metadata = registered_file(root, name, "material.json")
             image = registered_file(root, name, "tiles.png")
             meta = read_layout(metadata, name)
-            if not valid_material_settings(meta) or meta.get("version") != 1:
+            if (not valid_material_settings(meta) or meta.get("version") != 1
+                    or settings["view"] == "quarter" or meta.get("view", "side") != settings["view"]
+                    or meta["tileSize"] != settings["tileSize"]):
                 raise ValueError()
             size = meta["tileSize"]
             with Image.open(image) as strip:
@@ -664,7 +666,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     scene_sets.append({**tileset, **manual[name]})
                 elif name not in links or name not in prior_links:
                     scene_sets.append(tileset)
-            materials, material_inputs = registered_materials(d, layers)
+            materials, material_inputs = registered_materials(d, s, layers)
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"
             ground, missing, junctions = render_ground(

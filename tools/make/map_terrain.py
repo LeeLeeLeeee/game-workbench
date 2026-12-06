@@ -487,7 +487,7 @@ def confirm(d, expected, cells, design_background=None, settings=None):
                 if expected != current and settings_change != data.get("terrainReviewSettings"):
                     raise status.Stop("지형 설정이 바뀌었습니다. 다시 열어 확인하세요.")
                 from map import registered_materials, resources
-                registered_materials(d, settings_change["styles"])
+                registered_materials(d, spec["map"], settings_change["styles"])
                 names = [link["name"] for link in settings_change["links"] if link["name"] not in spec["map"]["tilesets"]]
                 if names:
                     resources(d, {**spec["map"], "tilesets": names, "props": []})
