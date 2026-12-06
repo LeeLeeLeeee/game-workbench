@@ -1080,9 +1080,14 @@ test('opens and reflects a direction that failed its first check', async () => {
   await expect(confirm).toBeEnabled()
 })
 
-for (const autoContinue of [false, true]) {
-  test(`picks a visually excluded design in place with auto continue ${autoContinue ? 'on' : 'off'}`, async () => {
-    const char = autoContinue ? 'excluded_auto' : 'excluded_manual'
+for (const scenario of ['manual', 'auto', 'reason'] as const) {
+  const autoContinue = scenario === 'auto'
+  const checkReason = scenario === 'reason'
+  const title = checkReason ? 'saves the reason entered when picking a visually excluded design'
+    : `picks a visually excluded design in place with auto continue ${autoContinue ? 'on' : 'off'}`
+  test(title, async () => {
+    test.fixme(checkReason, 'W34-1. The app drops the entered reason and Python checks the stored reason against the exclusion reason.')
+    const char = `excluded_${scenario}`
     const dir = join(root, 'game/art/make', char)
     const choice = '01-design/design-v3.main.png'
     const reason = '망토가 팔을 가립니다.'
@@ -1141,11 +1146,16 @@ for (const autoContinue of [false, true]) {
       expect(decisions()).toEqual([])
       const useCandidate = dialog.getByRole('button', { name: '이대로 쓰기', exact: true })
       await expect(useCandidate).toBeDisabled()
-      await dialog.getByRole('textbox', { name: '이 그림을 고르는 이유' }).fill('이 후보가 참고 그림의 자세와 가장 가깝습니다.')
+      const userReason = '이 후보가 참고 그림의 자세와 가장 가깝습니다.'
+      await dialog.getByRole('textbox', { name: '이 그림을 고르는 이유' }).fill(userReason)
       await useCandidate.click()
       await expect(card.getByText('고름', { exact: true })).toBeVisible()
       await expect(pick).toHaveCount(0)
       expect(decisions()).toMatchObject([{ step: '01-design', kind: 'pick', choice, fromRejected: true }])
+      if (checkReason) {
+        expect(decisions()).toMatchObject([{ reason: userReason }])
+        return
+      }
       expect(await stage.boundingBox()).toEqual(stageBox)
       expect(await card.boundingBox()).toEqual(cardBox)
 
