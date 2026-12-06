@@ -239,7 +239,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   const [assetsLoaded, setAssetsLoaded] = useState(false)
   const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
-  const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'registeredCharacters'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
+  const [game, setGame] = useState<Pick<NewAssetDefaults, 'view' | 'tileSize' | 'characterHeightRatio' | 'characterFacing' | 'registeredCharacters'>>({ view: 'side', tileSize: DEFAULT_TILE_SIZE })
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [outcomes, setOutcomes] = useState<Outcome[]>([])
@@ -303,8 +303,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
         setMaterials(finished)
         setMapAssets(assets)
         setAssetsLoaded(true)
-        const { view, tileSize, characterHeightRatio, registeredCharacters } = defaults
-        setGame({ view, tileSize, characterHeightRatio, registeredCharacters })
+        const { view, tileSize, characterHeightRatio, characterFacing, registeredCharacters } = defaults
+        setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
         if (draft !== null) return
         setSettings((s) => withGame(s, defaults.view, doorFrame?.tileSize ?? defaults.tileSize))
         const useDefaultPalette = paletteRead === paletteUpdate.current && !edited.fields.has('palette')
@@ -343,10 +343,10 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     const off = window.wb.onChanged((event) => {
       if (event.gameId !== gameId || (event.scope !== 'maker' && event.scope !== 'assets' && event.scope !== 'settings')) return
       const read = ++latest
-      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, registeredCharacters }) => {
+      void window.wb.makerDefaults(gameId).then(({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters }) => {
         if (!alive || read !== latest) return
         gameNow.current = { view, tileSize }
-        setGame({ view, tileSize, characterHeightRatio, registeredCharacters })
+        setGame({ view, tileSize, characterHeightRatio, characterFacing, registeredCharacters })
       }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }
@@ -420,7 +420,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   }, [madeSkeleton, template])
   // A character without parts ends at its pixel picture (requestSteps): 2 stages to decide instead of 4.
   const stages = KIND_USER_STAGES[kind].filter((s) => s.id !== 'complete' && (s.id !== 'directions' || (makeDirections && game.view !== 'side')) && (s.id !== 'poses' || settings.item.madeFor !== undefined) && (kind !== 'character' || parts || (s.id !== 'joints' && s.id !== 'parts')))
-  const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : 'side')
+  const direction = (camera: CameraView): CharacterCameraView => parts ? 'side' : charView ?? (camera === 'quarter' ? 'three-quarter' : camera === 'top-down' ? game.characterFacing ?? 'side' : 'side')
   const shownView = direction(game.view)
   const equipment = made?.spec.criteria.equipment ?? []
   const weaponHint = heldObjectHint(description, equipment)
@@ -1068,7 +1068,8 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
           <label className="na-check"><input id={`${id}-directions`} type="checkbox" checked={makeDirections} disabled={busy || made?.job.started === true}
             onChange={(e) => { edited.fields.add('options'); setMakeDirections(e.target.checked) }} />방향 세트 만들기</label>
           <span className="caption">{game.view === 'quarter' ? '오른쪽 위 그림을 추가합니다.' :
-            shownView === 'three-quarter' ? '오른쪽·앞·뒤 그림을 추가합니다.' : '앞·뒤 그림을 추가합니다.'}</span>
+            shownView === 'three-quarter' ? '오른쪽·앞·뒤 그림을 추가합니다.' :
+            shownView === 'front' ? '오른쪽·뒤 그림을 추가합니다.' : '앞·뒤 그림을 추가합니다.'}</span>
         </div>}
         {kind === 'character' && !quarterCharacter && <div id={`${id}-view`} tabIndex={-1} className="na-field" role="radiogroup" aria-label="보는 방향">
           <span className="na-label">보는 방향</span>

@@ -48,7 +48,7 @@
   min-width: 0;
 }
 
-.field.wide,
+.settings-grid > .wide,
 .settings-divider {
   grid-column: 1 / -1;
 }

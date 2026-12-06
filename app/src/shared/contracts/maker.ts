@@ -302,6 +302,7 @@ export interface NewAssetDefaults {
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
+  characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]
 }
 export interface CharacterSizeReference {

@@ -1,5 +1,6 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import type { AgentTarget } from '../../shared/agents'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
@@ -283,6 +284,24 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
 
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'game'} inert={gameBusy}>
+          <div className="field wide">
+            <label htmlFor={`${id}-genre`} className="field-label">장르</label>
+            <select id={`${id}-genre`} className="input" value={view.genre ?? ''} onChange={(e) => {
+              const value = e.target.value
+              void changeGame(async () => {
+                await Promise.allSettled([save.flush(), makeSave.flush()])
+                await window.wb.setGameGenre(gameId, isGameGenre(value) ? value : null)
+                await load()
+              })
+            }}>
+              <option value="">직접 정하기</option>
+              {Object.entries(GAME_GENRES).map(([genre, preset]) => <option key={genre} value={genre}>{preset.label}</option>)}
+            </select>
+          </div>
+          <details className="wide">
+            <summary>자세히</summary>
+            <div className="settings-grid">
+          {view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
           {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
           <div className="field wide">
             <label htmlFor={`${id}-folder`} className="field-label">
@@ -368,7 +387,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               }}>
                 {CAMERA_VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
               </select>
-              <p id={`${id}-make-view-help`} className="field-help">탑다운을 선택하면 캐릭터 제작에는 옆모습을 씁니다.</p>
+              <p id={`${id}-make-view-help`} className="field-help">{view.genre === 'top-shooter' && make.view === 'top-down' ? '새 캐릭터는 정면으로 그립니다.' : '탑다운에서 캐릭터 제작 방향을 따로 정할 수 있습니다.'}</p>
             </div>
             <div className="field">
               <label htmlFor={`${id}-tile-size`} className="field-label">한 칸 크기 (px)</label>
@@ -418,6 +437,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               에이전트 작업이 남아 있습니다 ({activeJobs.join(', ')}). 작업 화면에서 멈추거나 끝날 때까지 기다리세요.
             </p>}
           </div>
+            </div>
+          </details>
         </div>
       )}
       {view && form && <div className="settings-grid" hidden={help || tab !== 'agent'}>

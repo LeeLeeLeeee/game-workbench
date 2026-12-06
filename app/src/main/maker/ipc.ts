@@ -124,7 +124,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
-  handle('makerCreate', (gameId, char, start, options) => createAsset(store(gameId), char, start, now(), options))
+  handle('makerCreate', (gameId, char, start, options) => {
+    const make = store(gameId)
+    const front = getGame(gameId).genre === 'top-shooter' && getGameMake(make).view === 'top-down'
+      && (start.kind === undefined || start.kind === 'character') && options?.parts !== true && options?.view === undefined
+    return createAsset(make, char, start, now(), front ? { ...options, parts: false, view: 'front' } : options)
+  })
   handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))
   handle('makerLinkRegistration', (gameId, char, approval) => {
     const result = linkRegistration(getGame(gameId).path, char, approval)
@@ -554,9 +559,13 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
   handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
   handle('makerDefaults', (gameId) => {
-    const game = getGame(gameId).path
-    const defaults = newAssetDefaults(store(gameId), readSettings(game).palette, (char) => readMakeDisplayName(game, char))
-    return { ...defaults, registeredCharacters: registeredCharacterScales(game) }
+    const { path, genre } = getGame(gameId)
+    const defaults = newAssetDefaults(store(gameId), readSettings(path).palette, (char) => readMakeDisplayName(path, char))
+    return {
+      ...defaults,
+      characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
+      registeredCharacters: registeredCharacterScales(path)
+    }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))

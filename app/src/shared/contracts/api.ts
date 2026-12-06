@@ -1,3 +1,4 @@
+import type { GameGenre } from '../gameGenre'
 import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
 import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
@@ -54,6 +55,7 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
+  setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>): Promise<void>
 
   // Leaving the app

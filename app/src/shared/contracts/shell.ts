@@ -1,4 +1,5 @@
 import type { AgentSettings, AgentTarget } from '../agents'
+import type { GameGenre, GameScreen } from '../gameGenre'
 import type { CombatView } from '../combat'
 import type { AssetJudgment } from './assets'
 import type { GymJudgment } from './gym'
@@ -35,7 +36,12 @@ export type TabId = 'todo' | 'assets' | 'skills' | 'logic' | 'cleanup'
 export type SavedTab = TabId | 'gym'
 export const readTab = (tab: SavedTab | undefined | null): TabId => (tab === 'gym' ? 'logic' : tab === 'assets' || tab === 'skills' || tab === 'logic' || tab === 'todo' || tab === 'cleanup' ? tab : 'todo')
 
-export interface GameEntry {
+interface GameGenreSettings {
+  genre?: GameGenre
+  screen?: GameScreen
+}
+
+export interface GameEntry extends GameGenreSettings {
   id: string
   /** Absolute game folder (contains project.godot). */
   path: string
@@ -92,7 +98,7 @@ export type ActionResult = { ok: true } | { ok: false; message: string }
 /** addGame: null = the dialog was cancelled. */
 export type AddGameResult = { game: GameView } | { problem: string } | null
 
-export interface GameView {
+export interface GameView extends GameGenreSettings {
   id: string
   name: string
   path: string
@@ -116,7 +122,7 @@ export interface AppStateView {
 }
 
 /** Game settings dialog (Settings artboard). */
-export interface SettingsView {
+export interface SettingsView extends GameGenreSettings {
   gameId: string
   name: string
   path: string

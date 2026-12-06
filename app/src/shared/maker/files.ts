@@ -38,8 +38,8 @@ export type Outline = 'darkest' | 'hue-dark' | 'none'
 export const LIGHTS: readonly Light[] = ['top-left', 'top', 'top-right']
 export const OUTLINES: readonly Outline[] = ['darkest', 'hue-dark', 'none']
 /** 보는 방향 of a character's 01 design: 옆모습 or 3/4. */
-export type CharacterCameraView = 'side' | 'three-quarter'
-export const CHARACTER_VIEWS: readonly CharacterCameraView[] = ['side', 'three-quarter']
+export type CharacterCameraView = 'side' | 'front' | 'three-quarter'
+export const CHARACTER_VIEWS: readonly CharacterCameraView[] = ['side', 'front', 'three-quarter']
 
 /** A detail that must survive every step, with the request palette colour it is drawn in (null = none chosen). */
 export interface MustKeep {

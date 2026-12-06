@@ -43,7 +43,7 @@ import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QU
 import { buildManifest, buildRequests, directionPrompt, magnification, mustKeepText, weaponTargetLength } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
-import { CHAR_NAME, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { CHAR_NAME, characterView, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
 import { finishedPropSettings, isPropFix, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
 import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
@@ -56,7 +56,7 @@ import { WEAPON_POSES } from '../../shared/weapon'
 import { directionGuide, directionInfo } from '../../shared/maker/directions'
 import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
 import { isLimblessSkeleton } from '../../shared/maker/templates'
-import type { SideSkeleton } from '../../shared/maker/projection'
+import { projectSide, turnedSkeleton, type SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { CharacterRequestFiles, MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
@@ -516,7 +516,9 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
 }
 
 function characterRequest(char: string, spec: CharacterSpecFile, now: string, camera: CameraView, tile: number, specHash: string): CharacterRequestFiles {
-  const side = sideOf(spec)
+  const skeleton = camera !== 'quarter' && characterView(spec) === 'front'
+    ? turnedSkeleton(spec.skeleton, -90) : spec.skeleton
+  const side = skeleton === spec.skeleton ? sideOf(spec) : projectSide(skeleton)
   const quarter = camera === 'quarter' ? quarterCharacterReference(spec.skeleton, side, tile) : undefined
   const set = buildRequests(spec, side, undefined, camera, undefined, quarter?.geometry)
   const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
@@ -526,7 +528,7 @@ function characterRequest(char: string, spec: CharacterSpecFile, now: string, ca
   }
   return {
     skeleton: toSkeletonFile(char, side, quarter?.geometry),
-    reference: quarter?.figure ?? characterReference(spec.skeleton, side, camera, tile),
+    reference: quarter?.figure ?? characterReference(skeleton, side, camera, tile),
     scale: magnification(spec.criteria.grid),
     directions: directions.map(id => ({ file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile) })),
     markdown,

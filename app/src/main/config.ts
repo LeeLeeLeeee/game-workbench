@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type OpenDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
+import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
@@ -12,6 +13,8 @@ import type { MainContext } from './context'
 import { handle } from './context'
 import { readAddonInfo } from './gym/item'
 import { openEditor } from './gym/runner'
+import { createMakeStore } from './maker/store'
+import { saveGameMake } from './maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
@@ -33,6 +36,14 @@ function defaultConfig(): AppConfig {
     godotPath: existsSync(DEFAULT_GODOT) ? DEFAULT_GODOT : null,
     last: { gameId: null, tab: 'todo', item: null }
   }
+}
+
+function readScreen(value: unknown): GameScreen | undefined {
+  if (!isRecord(value)) return undefined
+  const { width, height, scale } = value
+  const positiveInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  if (!positiveInteger(width) || !positiveInteger(height) || !positiveInteger(scale)) return undefined
+  return { width, height, scale }
 }
 
 function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
@@ -68,7 +79,7 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
         invalid.push(field)
         continue
       }
-      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, ...extraGame } = game
+      const { id, path, name, godotPath: rawGodotPath, displayName: rawDisplayName, genre: rawGenre, screen: rawScreen, ...extraGame } = game
       let uniqueId = id
       if (seenIds.has(id)) {
         invalid.push(`${field}.id`)
@@ -79,7 +90,11 @@ function readSavedConfig(file: string, defaults: AppConfig): AppConfig {
       const godotPath = nullableText(`${field}.godotPath`, rawGodotPath, null)
       const displayName = typeof rawDisplayName === 'string' ? rawDisplayName : undefined
       if (rawDisplayName !== undefined && displayName === undefined) invalid.push(`${field}.displayName`)
-      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, ...(displayName === undefined ? {} : { displayName }) })
+      const genre = isGameGenre(rawGenre) ? rawGenre : undefined
+      const screen = readScreen(rawScreen)
+      if (rawGenre !== undefined && genre === undefined) invalid.push(`${field}.genre`)
+      if (rawScreen !== undefined && screen === undefined) invalid.push(`${field}.screen`)
+      repaired.games.push({ ...extraGame, id: uniqueId, path, name, godotPath, displayName, genre, screen })
     }
   } else if (games !== undefined) invalid.push('games')
   repaired.godotPath = nullableText('godotPath', godotPath, defaults.godotPath)
@@ -255,6 +270,8 @@ async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> 
     name: game.displayName ?? game.name,
     path: game.path,
     pathExists: existsSync(game.path),
+    genre: game.genre,
+    screen: game.screen,
     attention: attentionCount(game, agents.reviewCount),
     activeAgentTargets,
     runningAgentCount: activeAgentTargets.filter((target) => agents.waiting(target) === null).length,
@@ -420,9 +437,27 @@ export function registerConfigIpc(
       godotPathExists: godotPath !== null && existsSync(godotPath),
       addonVersion: (await readAddonInfo(game.path)).version,
       settings,
+      genre: game.genre,
+      screen: game.screen,
       paletteSwatches: palette.palette ?? [],
       paletteIssue: palette.paletteIssue
     }
+  })
+
+  handle('setGameGenre', (gameId, genre) => {
+    if (genre !== null && !isGameGenre(genre)) throw new Error('알 수 없는 장르입니다.')
+    const game = getGame(gameId)
+    const preset = genre === null ? null : GAME_GENRES[genre]
+    if (preset) {
+      const result = saveGameMake(createMakeStore(game.path), preset.view, preset.tileSize, preset.characterHeightRatio)
+      if (!result.ok) throw new Error(result.problems.map((problem) => problem.message).join(' '))
+      saveRegistrationSettings(game.path, { view: preset.combat })
+    }
+    const current = loadConfig()
+    const next = { ...game, genre: genre ?? undefined, screen: preset?.screen ?? game.screen }
+    saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
+    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
   handle('saveSettings', (gameId, settings) => {
