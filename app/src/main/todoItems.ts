@@ -1,6 +1,6 @@
 // The lines of 할 일, the same for every kind of target: a group, a title, what to do next, and the refused commands
 // of the last run. The target adapters (maker, assets, gym) make their lines with these.
-import { agentTargetKey, deniedText, type AgentRunView, type AgentTarget, type QueuePlace } from '../shared/agents'
+import { agentTargetKey, deniedText, type AgentRunView, type AgentTarget, type QueuePosition } from '../shared/agents'
 import { stoppedTask, type TodoGroup, type TodoItem } from '../shared/todo'
 
 export type RunOf = (target: AgentTarget) => AgentRunView | null
@@ -29,7 +29,7 @@ export { runReason } from '../shared/agents'
 export const activity = (run: AgentRunView | null, fallback: string): string => (run?.state === 'running' ? run.activity : fallback)
 
 /** Place in the 대기 line for automatic runs (agents/orchestrator queuedOf), or null. */
-export type QueuedOf = (target: AgentTarget) => QueuePlace | null
+export type QueuedOf = (target: AgentTarget) => QueuePosition | null
 
 /** What a target adapter is given to list its lines (todo.ts todoList). */
 export interface TodoQuery { runOf: RunOf; now: string; auto: boolean; queued: QueuedOf; repo: string }

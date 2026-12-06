@@ -6,7 +6,7 @@ import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { FixEdits } from '../../../shared/maker/files'
 import { canRetryTouch, confirmationReason } from '../../../shared/maker/job'
-import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePlace, type StrongerRetry } from '../../../shared/agents'
+import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, strongerRetryModel, type AgentId, type AutoRun, type QueuePosition, type StrongerRetry } from '../../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import { towardsPart, type JointCheck } from './progress/partReview'
@@ -97,9 +97,9 @@ interface ProgressProps {
   /** 에셋 한 장 (Make-*.dc.html): what its 화면 머리 and side panel add around the same review screen. */
   frame?: AssetFrame
   /** How the agent run goes: 확정하면 자동으로 이어서 실행 (the next action is the app's 실행, not a copied command); 대기 (the
-   *  automatic run waits for a free agent at this place, 0 = next; 실행 is replaced by 대기 취소); 설정, offered beside a
-   *  failed start's reason. */
-  run?: { autoContinue?: boolean; queued?: QueuePlace | null; onOpenSettings?: () => void
+   *  automatic run waits for a free agent and shows both queue positions; 실행 is replaced by 대기 취소);
+   *  설정, offered beside a failed start's reason. */
+  run?: { autoContinue?: boolean; queued?: QueuePosition | null; onOpenSettings?: () => void
     /** 할 일's 막힘 (U2-3): the agent stopped for a missing tool or a refused command; its words replace the stage's own. */
     blocked?: ScreenStatus | null }
 }

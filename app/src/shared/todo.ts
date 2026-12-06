@@ -1,5 +1,5 @@
 // 할 일 (2026-11-14): one list per game of what waits for the user, what an agent is working on, and what stopped.
-import type { AgentRunView, AgentTarget, QueuePlace } from './agents'
+import type { AgentRunView, AgentTarget, QueuePosition } from './agents'
 import type { AttemptState, ExperimentState } from './experiments'
 
 export function experimentShowsInTodo(state: ExperimentState): boolean {
@@ -37,8 +37,8 @@ export interface TodoItem {
   run: AgentRunView | null
   /** Oldest first within a group (decide in the order things arrived). */
   updatedAt: string
-  /** 대기: its automatic run waits for a free agent (AUTO_RUN_LIMIT), at this place in line (0 = next). */
-  queued?: QueuePlace
+  /** 대기: its automatic run waits for a free agent (AUTO_RUN_LIMIT), with queue positions within this game and overall. */
+  queued?: QueuePosition
   /** The list row's short state words in place of `task`, e.g. `결과 1`, `실패`, `막힘`. */
   short?: string
   /** Why a required tool could not run. Present on blocked make items. */

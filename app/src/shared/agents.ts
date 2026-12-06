@@ -211,13 +211,10 @@ export type AutoRun = { state: 'started' } | { state: 'pending' } | { state: 'qu
 export const AUTO_RUN_LIMIT = 3
 export const AGENT_QUEUE_HELP = `에이전트는 한 번에 ${AUTO_RUN_LIMIT}건까지 돌고 나머지는 차례를 기다립니다.`
 export interface QueuePosition { game: number; total: number }
-/** Older callers can supply only the zero-based overall position. */
-export type QueuePlace = QueuePosition | number
-export function queuePositionLabel(position: QueuePlace): string {
-  if (typeof position === 'number') return `전체 ${position + 1}번째`
+export function queuePositionLabel(position: QueuePosition): string {
   return `이 게임에서 ${position.game}번째 · 전체 ${position.total}번째`
 }
-export const agentQueueNotice = (position: QueuePlace): string => `${queuePositionLabel(position)} · ${AGENT_QUEUE_HELP}`
+export const agentQueueNotice = (position: QueuePosition): string => `${queuePositionLabel(position)} · ${AGENT_QUEUE_HELP}`
 
 export function autoRunNotice(auto: AutoRun | undefined, showStarted = true): string | null {
   if (auto?.state === 'failed') return `에이전트를 실행하지 못했습니다: ${auto.message} 직접 실행하기에서 명령을 복사해 실행할 수 있습니다.`
