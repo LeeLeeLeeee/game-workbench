@@ -767,6 +767,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
     : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
+  const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy')
+    ? (['idle', 'walk', 'attack'] as const).map((name, index) =>
+      `${['대기', '걷기', '공격'][index]} ${motions.some(motion => motion.name === name || motion.of === name) ? '있음' : '없음'}`)
+    : []
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
@@ -775,6 +779,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       {newAssetAction}{createRoomButton}
       {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={character.name} gameId={gameId} name={character.name} role={character.role}
         onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
+      {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
       <AsepriteButton key={character.name} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
