@@ -24,8 +24,9 @@ from request_check import UnsupportedMapVersion, registered_root, require_suppor
 from step_state import json_bytes
 from _common.files import write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
-from map_geometry import actor_sprites, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
+from map_geometry import actor_sprites, canvas, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
 from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
+from material_geometry import valid_settings as valid_material_settings
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
@@ -68,6 +69,30 @@ def read_layout(path, label="배치 파일"):
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise ValueError(f"{label}을 읽을 수 없습니다. 앱에서 배치 초안을 다시 요청하세요.") from None
+
+
+def registered_materials(d, settings, terrains):
+    names = dict.fromkeys(t["material"] for t in terrains if "material" in t)
+    images, inputs = {}, []
+    if not names:
+        return images, inputs
+    root = registered_root(d)
+    for name in names:
+        try:
+            metadata = registered_file(root, name, "material.json")
+            image = registered_file(root, name, "tiles.png")
+            meta = read_layout(metadata, name)
+            if not valid_material_settings(meta) or meta.get("version") != 1 or meta["tileSize"] != settings["tileSize"]:
+                raise ValueError()
+            size = meta["tileSize"]
+            with Image.open(image) as strip:
+                if strip.size != (size * meta["variants"], size):
+                    raise ValueError()
+                images[name] = strip.crop((0, 0, size, size)).convert("RGBA")
+            inputs.extend(os.path.relpath(path, d) for path in (metadata, image))
+        except (ValueError, OSError):
+            raise ValueError(f"{name}: 등록 재질의 정보를 읽을 수 없습니다. 에셋에서 등록 상태를 확인하세요.") from None
+    return images, inputs
 
 
 def resources(d, s, *, tile_hashes=None, record_revisions=False):
@@ -241,6 +266,22 @@ def registered_actors(d, actors):
             with Image.open(registered_file(root, name, f"{motion}.png")) as sheet:
                 if width <= sheet.width and height <= sheet.height:
                     result[name] = {"image": sheet.crop((0, 0, width, height)).convert("RGBA"), "anchor": anchor}
+        except (OSError, ValueError):
+            continue
+    return result
+
+
+def registered_items(d, items):
+    if not items:
+        return {}
+    root = registered_root(d)
+    result = {}
+    for name in sorted({entry["asset"] for entry in items}):
+        try:
+            if not registered_file(root, name, "item.json").is_file():
+                continue
+            with Image.open(registered_file(root, name, f"{name}.png")) as file:
+                result[name] = {"image": file.convert("RGBA"), "anchor": [file.width // 2, file.height]}
         except (OSError, ValueError):
             continue
     return result
@@ -436,7 +477,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     except (UnsafeMapWork, UnsupportedMapVersion) as e:
         print(e)
         return 1
-    _, spec, _, _, _ = status.load(d)
+    _, spec, _, state, _ = status.load(d)
     s = spec["map"]
     working = d / STEP / "placement.json"
     resource_error = None
@@ -525,8 +566,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
 
         def save_work(path, data):
             check_work_paths(d)
-            work_output, output, ground, preview = data
+            work_output, output, ground, preview, design_image = data
             check_result()
+            if design_image is not None:
+                folder = d / STEP / "pictures"
+                folder.mkdir(exist_ok=True)
+                write_png_atomic(folder / "design-background.png", design_image)
             next_sha = hashlib.sha256(json_bytes(output)).hexdigest()
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
             status.write_json_atomic(result_path, output)
@@ -541,6 +586,26 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             nonlocal original_layout
             base, (previous, conflicts) = snapshot
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
+            design_image = None
+            requested = base.get("designBackground", s["view"] == "side")
+            had_design = any(p.get("id") == "design-background" for p in layout.get("pictures", []))
+            last_choice = layout.get("designBackground", had_design)
+            if previous is None or ("designBackground" in base and last_choice != requested):
+                pictures = [p for p in layout.get("pictures", []) if p.get("id") != "design-background"]
+                design = state["steps"]["01-design"]["outputs"]
+                if requested and design and max(canvas(s)) <= 4096:
+                    source_path = d / design[0]["file"]
+                    with Image.open(source_path) as source:
+                        source = source.convert("RGBA")
+                        if design_box := base.get("designBox"):
+                            x, y, w, h = design_box[:4]
+                            source = source.crop((x, y, x + w, y + h))
+                        design_image = source.resize(canvas(s), Image.Resampling.NEAREST)
+                    pictures.append({"id": "design-background", "file": "pictures/design-background.png",
+                                     "at": [0, 0], "layer": "back", "order": 0})
+                layout = {**layout, "pictures": pictures}
+            design_back = any(p.get("id") == "design-background" and p.get("layer") == "back"
+                              for p in layout.get("pictures", []))
             saved = layout["terrainEdits"]
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
             if not valid_brightness(layout.get("brightness", 100)):
@@ -564,13 +629,53 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
             old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if not legacy else {}
             layers = [t.copy() for t in terrains]
+            review_settings = base.get("terrainReviewSettings", {})
+            prior_review = layout.get("terrainReviewSettings", {})
+            styles = {entry["id"]: entry for entry in review_settings.get("styles", [])}
+            prior_styles = {entry["id"]: entry for entry in prior_review.get("styles", [])}
             for terrain in layers:
                 previous = old_terrains.get(terrain["id"], {})
                 terrain["pass"] = previous.get("pass", "walk")
-                for key in ("draw", "label"):
+                for key in ("draw", "label", "material"):
                     if key in previous:
                         terrain[key] = previous[key]
-            ground, missing, junctions = render_ground(s, layout["terrain"], layers, sets, layout.get("seed", 1))
+                style = styles.get(terrain["id"])
+                if style and style != prior_styles.get(terrain["id"]):
+                    terrain.update({"label": style["label"], "pass": style["pass"]})
+                    if "material" in style:
+                        terrain["material"] = style["material"]
+                    else:
+                        terrain.pop("material", None)
+            links = {entry["name"]: entry for entry in review_settings.get("links", [])}
+            prior_links = {entry["name"]: entry for entry in prior_review.get("links", [])}
+            manual = {entry["name"]: entry for entry in layout.get("tilesets", [])}
+            extra_names = [name for name in links if name not in s["tilesets"]]
+            extra_sets = []
+            if extra_names:
+                _, extra_sets, _, extra_inputs = resources(d, {**s, "tilesets": extra_names, "props": []}, record_revisions=True)
+                inputs.extend(file for file in extra_inputs if file not in inputs)
+            scene_sets = []
+            for tileset in [*sets, *extra_sets]:
+                name = tileset["name"]
+                link = links.get(name)
+                if name in links and link != prior_links.get(name):
+                    scene_sets.append({**tileset, **link})
+                elif name in links and name in manual:
+                    scene_sets.append({**tileset, **manual[name]})
+                elif name not in links or name not in prior_links:
+                    scene_sets.append(tileset)
+            materials, material_inputs = registered_materials(d, s, layers)
+            if materials:
+                summary += f" · 반복 재질 {', '.join(materials)}"
+            ground, missing, junctions = render_ground(
+                s, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
+                color_blocks=not design_back, materials=materials)
+            if scene_sets:
+                preview_detail = f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록"
+            elif materials:
+                preview_detail = "연결한 재질 그림을 같은 색의 칸마다 반복합니다."
+            else:
+                preview_detail = "타일셋 없이 색 블록으로 그립니다."
             active_strokes, active_doors, structure_conflicts = strokes, doors, []
             if original_layout is None:
                 original_layout = layout
@@ -588,11 +693,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                        *exit_sprites(s, structure["exits"], placed_props, bool(height))]
             actors, feet = layout.get("actors", []), layout.get("feet", {})
             actor_images = registered_actors(d, actors)
+            items = layout.get("items", [])
+            item_images = registered_items(d, items)
             palette = ()
             if s["view"] == "quarter":
                 palette = [color.lower() for color in spec["criteria"]["palette"]["colors"]] or game_palette(d.resolve().parents[2])
             if missing_actors := sorted({actor["asset"] for actor in actors} - actor_images.keys()):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
+            if missing_items := sorted({item["asset"] for item in items} - item_images.keys()):
+                summary += f" · 아이템 그림을 읽을 수 없습니다. {', '.join(missing_items)}"
             if fallbacks:
                 summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
             if structure_conflicts:
@@ -601,10 +710,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             output = {"version": 2, "size": s["size"], "tileSize": s["tileSize"], "view": s["view"],
                       "terrain": layout["terrain"], "props": layout["props"], "terrains": layers,
                       "missingTilesets": missing, "junctions": junctions, "preview": None,
-                      "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in sets],
+                      "tilesets": [{k: ts[k] for k in ("name", "upper", "lower")} for ts in scene_sets],
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            if "items" in layout:
+                output["items"] = items
             picture_outputs, pictures = [], []
             for picture in layout.get("pictures", []):
                 picture_id = picture.get("id") if isinstance(picture, dict) else None
@@ -612,7 +723,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     raise ValueError("방 그림 이름을 읽을 수 없습니다.")
                 file = f"pictures/{picture_id}.png"
                 path = d / STEP / file
-                if picture.get("file") != file or path.is_symlink() or not path.is_file():
+                generated = design_image if picture_id == "design-background" else None
+                if picture.get("file") != file or path.is_symlink() or (generated is None and not path.is_file()):
                     raise ValueError(f"방 그림을 찾을 수 없습니다. {file}")
                 at, layer, order = picture.get("at"), picture.get("layer"), picture.get("order")
                 display, resolution = picture.get("display", "pixel"), picture.get("resolution", 1)
@@ -621,10 +733,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         or display not in ("pixel", "smooth") or type(resolution) not in (int, float)
                         or not 1 <= resolution <= (16 if display == "smooth" else 1)):
                     raise ValueError(f"방 그림의 배치를 읽을 수 없습니다. {file}")
-                with Image.open(path) as source:
-                    if source.format != "PNG" or max(source.size) > 4096:
-                        raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
-                    pictures.append((picture, source.convert("RGBA")))
+                if generated is not None:
+                    pictures.append((picture, generated))
+                else:
+                    with Image.open(path) as source:
+                        if source.format != "PNG" or max(source.size) > 4096:
+                            raise ValueError(f"방 그림은 한 변이 4096px 이하인 PNG여야 합니다. {file}")
+                        pictures.append((picture, source.convert("RGBA")))
                 picture_outputs.append({"file": f"{STEP}/{file}", "label": f"방 그림 {picture_id}"})
             if picture_outputs:
                 output["pictures"] = layout["pictures"]
@@ -653,30 +768,37 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 x, y = wall_set["regions"][wall_set["masks"][65]]
                 w, h = s["tileSize"], s["tileSize"] // 2 + grid.step
                 corner = wall_set["atlases"][1].crop((x * w, y * h, (x + 1) * w, (y + 1) * h))
+            placements = [*actor_sprites(s, actors, actor_images, feet, grid), *actor_sprites(s, items, item_images, {}, grid)]
             preview, output["preview"] = render_preview(
-                s, ground, layout["props"], placed_props, sprites, actor_sprites(s, actors, actor_images, feet, grid),
-                palette, (actor["at"] for actor in actors if actor["asset"] in actor_images), grid, corner, output.get("brightness", 100),
+                s, ground, layout["props"], placed_props, sprites, placements,
+                palette, (entry["at"] for entries, images in ((actors, actor_images), (items, item_images))
+                          for entry in entries if entry["asset"] in images), grid, corner, output.get("brightness", 100),
                 pictures)
             work_output = {**output, "terrainEdits": merged}
+            if review_settings:
+                work_output["terrainReviewSettings"] = review_settings
+            if "designBackground" in base:
+                work_output["designBackground"] = base["designBackground"]
             if "terrainMigratedFrom" in layout:
                 work_output["terrainMigratedFrom"] = layout["terrainMigratedFrom"]
             if legacy or layout.get("propPassageMigrated") is True:
                 work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return (work_output, output, ground, preview), (missing, junctions, summary, layout, len(conflicts | overwritten), picture_outputs)
+            return (work_output, output, ground, preview, design_image), (
+                summary, layout, len(conflicts | overwritten), picture_outputs, material_inputs, preview_detail)
 
         check_work_paths(d)
         working.parent.mkdir(exist_ok=True)
-        missing, junctions, summary, layout, overwritten, picture_outputs = update_painted(
+        summary, layout, overwritten, picture_outputs, material_inputs, preview_detail = update_painted(
             d, working, read, build, save_work)
         checks = [{"id": id, "ok": True, "detail": detail} for id, detail in (
             ("fits", f"{s['size'][0]}×{s['size'][1]}칸 · 한 칸 {s['tileSize']}px"),
             ("terrain", f"재질 {len(terrains)}종 · 모든 지형 칸 확인"), ("props", f"프롭 {len(layout['props'])}개 · 위치 확인"),
-            ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록" if sets else "타일셋 없이 색 블록으로 그립니다."))]
+            ("resources", "고른 완성 에셋의 크기·시점·그림 확인"), ("preview", preview_detail))]
         status.finish(d, STEP, "needs_review", outputs=[{"file": "map.json", "label": "Godot용 배치 초안"},
                       {"file": "map-ground.png", "label": "바닥 그림"}, {"file": "map-preview.png", "label": "배치 미리보기"}, *picture_outputs],
-                      checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=inputs)
+                      checks=checks, message=" · ".join(filter(None, (summary, migration_note(layout), prior_note, overwrite_note(overwritten)))) + ". 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.", extra_inputs=[*inputs, *material_inputs])
         print(" · ".join(filter(None, (summary, prior_note, overwrite_note(overwritten)))))
         return 0
     except (UnsafeMapWork, UnsupportedMapVersion) as e:

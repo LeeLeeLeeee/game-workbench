@@ -1103,12 +1103,14 @@ def run(d, offset=None, box=None, touch_outline=None):
             saved_box = preview_map_box(d, path, source_hash, spec["map"]["size"]) if box is None and spec["map"]["view"] == "quarter" else None
             if saved_box is not None:
                 try:
-                    image, _ = colour_map(source, spec["map"], colors, saved_box)
+                    image, boundary = colour_map(source, spec["map"], colors, saved_box)
                 except ValueError:
                     saved_box = None
             if saved_box is None:
-                image, _ = colour_map(source, spec["map"], colors, box)
+                image, boundary = colour_map(source, spec["map"], colors, box)
             data = classified(d, spec, image=image, tile_hashes=tile_hashes)
+            if boundary is not None:
+                data["designBox"] = [*boundary["box"], source.shape[1], source.shape[0]]
         except (ValueError, OSError) as e:
             status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
             return 1

@@ -22,6 +22,7 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
   if (map.props.length) lines.push(`  프롭 배치 ${JSON.stringify(map.props)}`)
   if (map.version !== 1) {
     if (map.actors.length) lines.push(`  캐릭터 배치와 꼬리표 ${JSON.stringify(map.actors)}`)
+    if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
     if (map.exits.length) lines.push(`  출구 ${JSON.stringify(map.exits)}`)
   }
   return lines

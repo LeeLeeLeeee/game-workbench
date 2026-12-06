@@ -1,10 +1,14 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { isMapFix, mapCanvas, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, type MapOutput as MapData } from '../../../shared/maker/map'
+import { isMapFix, mapCanvas, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainReviewSettings, type MapOutput as MapData } from '../../../shared/maker/map'
 import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
+import { DISPLAY_EDGE } from '../../../shared/display'
 import type { Point } from '../../../shared/maker/projection'
+import { useSessionSlot } from '../../wb/SessionMemoryContext'
+import { TerrainReviewFields } from './TerrainReviewFields'
+import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
 import type { FinalOutputProps } from './FinalOutput'
 import { backdropProblem, changedProps, dataUrlSha256, previewWithoutBackground, readPropMetadata, readProps, type PropFiles, type PropMetadata } from './mapBackdrop'
@@ -14,12 +18,19 @@ const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight:
 
 type MapOutputProps = Omit<FinalOutputProps<'map'>, 'children'> & {
   onTerrainRevision?: (revision: string | null) => void
+  designBackground?: boolean
+  onDesignBackground?: (enabled: boolean) => void
+  onTerrainSettings?: (settings: TerrainReviewSettings) => void
 }
 
-export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, roomDoodle }: MapOutputProps) {
+export function MapOutput({ gameId, view, version, controls, editable, backdrop, edits, onEdits, onTerrainRevision, designBackground, onDesignBackground, onTerrainSettings, roomDoodle }: MapOutputProps) {
   const reviewingTerrain = onTerrainRevision !== undefined
+  const reviewDrafts = useSessionSlot('map-terrain-settings', () => new Map<string, TerrainReviewSettings>())
+  const [review, setReview] = useState<{ key: string; settings: TerrainReviewSettings }>()
   const [data, setData] = useState<MapData | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const [split, setSplit] = useState(50)
+  const [designBox, setDesignBox] = useState<number[] | null>(null)
   const [concept, setConcept] = useState<string | null>(null)
   const [selectedMode, setMode] = useState<'preview' | 'concept' | 'terrain'>('preview')
   const mode = reviewingTerrain ? 'terrain' : selectedMode
@@ -68,7 +79,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const fit = Math.max(0.01, Math.min((area[0] - 24) / width, (area[1] - 24) / height))
   const initial = [4, 2, 1].find((value) => value <= fit) ?? fit
   const scale = zoom === 'fit' ? fit : zoom ?? initial
-  const pad = 10 / scale
+  const comparing = reviewingTerrain && concept !== null
+  const pad = comparing ? 0 : 10 / scale
   useEffect(() => {
     if (stage === null) return
     const observer = new ResizeObserver(([entry]) => {
@@ -94,7 +106,15 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         const grid = readMapOutput({ ...settings, ...json, version: 1, props: [], missingTilesets: [], junctions: 0,
           preview: { size: mapCanvas(settings), origin: [0, 0] } }, settings)
         if (!grid) throw new Error('칸 색상표를 읽을 수 없습니다.')
+        const key = JSON.stringify([gameId, view.char, json.revision])
+        const choices = reviewDrafts.get(key) ?? readTerrainReviewSettings(json.settings, grid.terrains, settings.view) ?? { styles: [], links: [] }
+        setReview({ key, settings: choices })
+        onTerrainSettings?.(choices)
         setData(grid)
+        const box = json.designBox
+        setDesignBox(Array.isArray(box) && box.length === 6 && box.every((n) => Number.isInteger(n)) ? box : null)
+        onDesignBackground?.(picture !== null && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE &&
+          (typeof json.designBackground === 'boolean' ? json.designBackground : settings.view === 'side'))
         onTerrainRevision?.(json.revision)
         const recovery = json.recovery
         if (isRecord(recovery) && typeof recovery.id === 'string' && typeof recovery.message === 'string') {
@@ -120,7 +140,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       if (reviewingTerrain) setLoadProblem(error instanceof Error ? error.message : String(error))
     })
     return () => { alive = false; onTerrainRevision?.(null) }
-  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onEdits])
+  }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onDesignBackground, onTerrainSettings, onEdits, reviewDrafts])
   useEffect(() => {
     if (!needPropMetadata || !data) return
     let alive = true
@@ -161,14 +181,24 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const clearNote = cleared === null ? '아래 재질을 빼는 중' : 'problem' in cleared ? cleared.problem
     : `아래 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
   const tw = settings.tileSize, th = mapTileHeight(settings)
-  const selected = data.terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
+  const styleById = new Map(review?.settings.styles.map((entry) => [entry.id, entry]))
+  const terrains = reviewingTerrain ? data.terrains.map((entry) => {
+    const style = styleById.get(entry.id)
+    return style ? { ...entry, ...style, material: style.material } : entry
+  }) : data.terrains
+  const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
+  const sideRows = reviewingTerrain && settings.view === 'side'
+    ? data.terrain.map((row, y) => row.map((saved, x) => changed.get(`${x},${y}`) ?? saved)) : null
+  const mixed = sideRows && sideRows[0].some((cell) => sideRows[sideRows.length - 1].includes(cell))
+  const solid = new Set(terrains.filter(({ pass }) => pass === 'block' || pass === 'platform').map(({ id }) => id))
+  const footing = sideRows?.some((row, y) => y > 0 && row.some((cell, x) => solid.has(cell) && !solid.has(sideRows[y - 1][x])))
   const [activeX, activeY] = active
   const activeTerrain = changed.get(`${activeX},${activeY}`) ?? data.terrain[activeY]?.[activeX]
   const activeIndex = data.terrains.findIndex((t) => t.id === activeTerrain)
   const cellInfo = reviewingTerrain && activeIndex >= 0
-    ? `지형 칸 ${activeX}, ${activeY} · ${mapTerrainName(data.terrains[activeIndex], activeIndex)}` : null
+    ? `지형 칸 ${activeX}, ${activeY} · ${mapTerrainName(terrains[activeIndex], activeIndex)}` : null
   const canUndo = editable && (draft !== null || undoBulk !== null)
   const undoNote = reviewingTerrain && canUndo
     ? (undoBulk ? '마지막 일괄 칠하기를 되돌립니다. 손으로 칠한 칸은 남습니다.' : '모든 수정을 되돌려 처음 칸 색상표로 돌아갑니다.')
@@ -227,7 +257,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       {mode !== 'concept' && <div className="light-views" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
     </>, controls)}
     {(editable || reviewingTerrain) && mode !== 'concept' && <div className="mk-map-tools">
-      <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{data.terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
+      <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
       {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => {
         setBulkUndo({ session, draft: latest.current })
         update(paintTerrain(latest.current, comparison.paintCells))
@@ -237,14 +267,26 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         setBulkUndo(null)
       }}>수정 되돌리기</Button>}
     </div>}
+    {reviewingTerrain && review && <TerrainReviewFields gameId={gameId} map={settings} terrains={terrains} selected={selected}
+      disabled={!editable} draft={review.settings} onChange={(choices) => {
+        reviewDrafts.set(review.key, choices)
+        setReview({ ...review, settings: choices })
+        onTerrainSettings?.(choices)
+      }} />}
+    {sideRows && !footing && <p role="status" className="caption mk-notice">발 디딜 곳이 없습니다. 땅 지형의 통행을 막힘이나 발판으로 바꾸세요.</p>}
+    {mixed && <p className="caption">같은 색이 땅과 하늘에 있습니다. 두 곳의 통행이 다르면 다른 색을 칠하세요.</p>}
     {reviewingTerrain && editable && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
-    <div className={reviewingTerrain ? 'mk-map-compare' : 'mk-map-single'}>
-    {reviewingTerrain && <figure className="mk-map-picture"><figcaption className="caption">고른 디자인</figcaption>
-      <div className="mk-img-stage mk-map-stage" data-backdrop={backdrop}>{concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p>}</div>
-    </figure>}
-    <figure className="mk-map-picture"><figcaption className={reviewingTerrain ? "caption" : "sr-only"}>{reviewingTerrain ? "지형 칸" : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+    {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) > DISPLAY_EDGE &&
+      <p className="caption">방 배경 한 변은 {DISPLAY_EDGE}px 이하여야 합니다.</p>}
+    {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE && <label className="caption">
+      <input type="checkbox" checked={designBackground ?? settings.view === 'side'} disabled={!editable}
+        onChange={(event) => onDesignBackground?.(event.currentTarget.checked)} /> 디자인 그림을 방 배경으로 쓰기
+    </label>}
+    <figure className="mk-map-picture">
+      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? '고른 디자인 / 지형 칸' : reviewingTerrain ? '지형 칸' : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
       <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop} data-clear={showClear || undefined}>
-        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <svg width={width * scale + 20} height={height * scale + 20} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
+        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <div className="mk-map-comparison-canvas" style={{ width: (width + pad * 2) * scale }}>
+        <svg width={(width + pad * 2) * scale} height={(height + pad * 2) * scale} viewBox={`${-pad} ${-pad} ${width + pad * 2} ${height + pad * 2}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
           onPointerDown={(e) => { if (!editable) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}
           onPointerMove={(e) => { if (!editable || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (!cell) return; paint(cell, lastCell.current ?? cell); lastCell.current = cell }}
           onPointerUp={(e) => { lastCell.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
@@ -266,6 +308,12 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
               }
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); paint(active) }
             }} />}
+          {comparing && <g pointerEvents="none" clipPath={`url(#${id}-design)`}>
+            <defs><clipPath id={`${id}-design`}><rect width={width * split / 100} height={height} /></clipPath></defs>
+            {designBox ? <svg width={width} height={height} viewBox={designBox.slice(0, 4).join(' ')} preserveAspectRatio="none">
+              <image href={concept} width={designBox[4]} height={designBox[5]} />
+            </svg> : <image href={concept} width={width} height={height} preserveAspectRatio="none" />}
+          </g>}
           {positions.map((p, index) => {
             const [x, y] = mapCellPosition(settings, p.x, p.y)
             return <circle key={index} cx={x + tw / 2 + data.preview.origin[0]} cy={y + th / 2 + data.preview.origin[1]} r={6 / scale} fill="#ff3b70" fillOpacity={0.7} stroke="#fff" strokeWidth={1 / scale}
@@ -275,10 +323,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
               onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
               onKeyDown={(e) => { const move = MOVES[e.key]; if (!editable || !move) return; e.preventDefault(); moveProp(index, [p.x + move[0], p.y + move[1]]) }} />
           })}
-        </svg>}
+        </svg>
+        {comparing && <ComparisonDivider split={split} setSplit={setSplit} leftLabel="고른 디자인" />}
+      </div>}
       </div>
     </figure>
-    </div>
     {editable && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
     <span className="caption" role="status" aria-live="polite">{(reviewingTerrain ? cellInfo : announcement) || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {comparison && mode !== 'concept' && <div className="mk-room-doodle-read">

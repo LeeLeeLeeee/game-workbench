@@ -2,11 +2,11 @@ import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSceneLayout, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
@@ -17,7 +17,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, StageToolbar, type StageBox } from '../../ui/StageOverlay'
-import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomAssetList, RoomExitFields, RoomItemFields, RoomScale, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
 import { RoomResizeDialog, RoomResizeHistory, RoomResizeNotice } from './RoomResizeDialog'
@@ -44,7 +44,8 @@ const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
 
 function placementName(room: RoomSnapshot, map: RoomPlacement, item: RoomItem) {
-  const name = item.kind === 'prop' ? map.props[item.index]?.name : map.actors[item.index]?.asset
+  const name = item.kind === 'prop' ? map.props[item.index]?.name
+    : (item.kind === 'actor' ? map.actors : map.items)?.[item.index]?.asset
   return name ? roomAssetName(room, { kind: item.kind, name }) : ''
 }
 
@@ -124,7 +125,7 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
     <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 프롭)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
-    <p>놓은 캐릭터, 프롭, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.</p>
+    <p>놓은 캐릭터, 프롭, 아이템, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.</p>
     <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
@@ -398,7 +399,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     passToggled.current = true
     setLayers((current) => ({ ...current, pass: { visible, opacity: visible ? current.pass.opacity || 100 : current.pass.opacity } }))
   }
-  const layerOpacity = (id: keyof typeof layers) => layers[id].visible ? layers[id].opacity / 100 : 0
+  const layerOpacity = (id: keyof typeof layers | 'item') => {
+    const layer = layers[id === 'item' ? 'actor' : id]
+    return layer.visible ? layer.opacity / 100 : 0
+  }
   const passOpacity = layerOpacity('pass')
   const groundOpacity = layerOpacity('ground'), outsideOpacity = layerOpacity('outside')
   const lighting = layerOpacity('light'), hatchOpacity = layerOpacity('hatch')
@@ -470,22 +474,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed }, setData),
-    [settings, map.terrain, map.terrains, map.seed, setData])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData, undefined, initial.materials),
+    [settings, map.terrain, map.terrains, map.seed, map.pictures, setData, initial.materials])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
-  const useOriginalGround = map.tilesets.length === 0 && map.terrain === initial.placement.terrain
+  const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
   const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
-    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges },
+    ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,
-    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, initial.originalGround, ground.image])
+    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
-    map.props === initial.placement.props && map.actors.length === 0 && map.exits.length === 0 &&
+    map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
     // The registered picture has no lights: a dimmed or lit room shows the stage instead.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
   const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
@@ -494,10 +498,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
-  const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${tag})`] : []).join(', '), [map.actors])
+  const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${roomActorTagName(tag)})`] : []).join(', '), [map.actors])
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
-  const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites),
-    [initial.props, initial.actors, stageMap, openExits, wallSprites])
+  const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
+    [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
   const [exitsToKeep, setExitsToKeep] = useState<Record<string, string>>({})
@@ -771,11 +775,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setActivePicture(null)
   }
 
-  async function addPicture() {
+  async function addPicture(from?: 'design') {
     setPictureError('')
     setPictureImporting(true)
     try {
-      const result = await window.wb.makerRoomImportPicture(gameId, name)
+      const result = await window.wb.makerRoomImportPicture(gameId, name, from)
       if (!result) return
       if (!result.ok) {
         setPictureError(result.message)
@@ -845,7 +849,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!updatePlacement(next)) return
     setItem(selected)
     setSelectedCell(null)
-    if (asset.kind === 'actor') setAsset(null)
+    if (asset.kind !== 'prop') setAsset(null)
     setTarget(null)
   }
   function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
@@ -853,9 +857,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (selected.kind === 'actor') {
       const actor = current.actors[selected.index]
       if (!actor || (snap && !cell)) return current
-      const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
+      const nextAt = current.view === 'side'
+        ? snapSideRoomFoot(current, snap && cell ? [roomCellFoot(current, cell)[0], pixel[1]] : pixel)
+        : snap && cell ? roomCellFoot(current, cell) : pixel
       if (actor.at[0] === nextAt[0] && actor.at[1] === nextAt[1]) return current
       return { ...current, actors: current.actors.map((entry, i) => i === selected.index ? { ...entry, at: nextAt } : entry) }
+    }
+    if (selected.kind === 'item') {
+      const entry = current.items?.[selected.index]
+      if (!entry || (snap && !cell)) return current
+      const nextAt = snap && cell ? roomCellFoot(current, cell) : pixel
+      if (entry.at[0] === nextAt[0] && entry.at[1] === nextAt[1]) return current
+      return { ...current, items: current.items?.map((item, i) => i === selected.index ? { ...item, at: nextAt } : item) }
     }
     const prop = current.props[selected.index]
     if (!prop || (snap && !cell)) return current
@@ -872,9 +885,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   function added(current: RoomPlacement, asset: RoomAsset, at: Point, cell: Point) {
     const order = roomNextOrder(current)
+    if (asset.kind === 'item') {
+      const items = current.items ?? []
+      const selected = { kind: asset.kind, index: items.length }
+      const next = { ...current, items: [...items, { asset: asset.name, at: roomCellFoot(current, cell), order }] }
+      return { selected, next: moved(next, selected, at, cell, snap) }
+    }
     const selected = { kind: asset.kind, index: asset.kind === 'actor' ? current.actors.length : current.props.length }
     const next: RoomPlacement = asset.kind === 'actor'
-      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: placeScale, tag: '', order }] }
+      ? { ...current, actors: [...current.actors, { asset: asset.name, at: roomCellFoot(current, cell), scale: initial.actors[asset.name]?.gameScale ?? 1, tag: initial.actors[asset.name]?.role ?? '', order }] }
       : { ...current, props: [...current.props, { name: asset.name, x: cell[0], y: cell[1], order,
         ...(placeScale === 1 ? {} : { scale: placeScale }) }] }
     if (asset.kind === 'prop' && current.version === 3 && !snap) {
@@ -882,6 +901,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const [fx, fy] = roomPropFoot(current, cell, footprint)
       const [cx, cy] = roomCellFoot(current, cell)
       at = [at[0] + fx - cx, at[1] + fy - cy]
+    }
+    if (asset.kind === 'actor' && current.view === 'side') {
+      const [x, y] = roomCellFoot(current, cell)
+      const foot = snapSideRoomFoot(current, [snap ? x : Math.round(at[0]), y - current.tileSize], snap ? [x, y] : [Math.round(at[0]), Math.round(at[1])])
+      next.actors[selected.index] = { ...next.actors[selected.index], at: foot }
+      return { selected, next }
     }
     return { selected, next: moved(next, selected, at, cell, snap) }
   }
@@ -896,7 +921,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     for (let i = ordered.length - 1; i >= 0; i--) {
       const sprite = ordered[i]
       const { kind } = sprite
-      const movable = kind === 'actor' || kind === 'prop'
+      const movable = kind === 'actor' || kind === 'prop' || kind === 'item'
       if (!layerOpacity(kind) || (!movable && stageMap.version !== 3) || at[0] < sprite.x || at[1] < sprite.y) continue
       const { image } = sprite.prop
       const dx = Math.floor(at[0] - sprite.x), dy = Math.floor(at[1] - sprite.y)
@@ -1191,6 +1216,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (updatePlacement({ ...map, actors: [...map.actors, { ...map.actors[item.index], order }] })) {
         setItem({ ...item, index: map.actors.length })
       }
+    } else if (item.kind === 'item') {
+      const items = map.items ?? []
+      if (updatePlacement({ ...map, items: [...items, { ...items[item.index], order }] })) {
+        setItem({ ...item, index: items.length })
+      }
     } else {
       if (updatePlacement({ ...map, props: [...map.props, { ...map.props[item.index], order }] })) {
         setItem({ ...item, index: map.props.length })
@@ -1200,6 +1230,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function remove() {
     if (!item) return
     const next = item.kind === 'actor' ? { ...map, actors: map.actors.filter((_, i) => i !== item.index) }
+      : item.kind === 'item' ? { ...map, items: map.items?.filter((_, i) => i !== item.index) }
       : { ...map, props: map.props.map((prop, i) => prop.order === undefined ? { ...prop, order: i } : prop).filter((_, i) => i !== item.index) }
     if (updatePlacement(next)) {
       setItem(null)
@@ -1461,17 +1492,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!asset || !target || (asset.kind === 'prop' && map.props.length >= 1024)) return null
     const hit = stageHit(target)
     return hit ? added(map, asset, hit.ground, hit.cell) : null
-  }, [asset, target, map, stageMap, heightTiles, settings, footprints, snap, placeScale])
+  }, [asset, target, map, stageMap, heightTiles, settings, footprints, initial.actors, snap, placeScale])
   const transient = useMemo(() => ghost?.next ?? (drag && moving && target ? dragged(map, target, drag) : map),
     [ghost, drag, moving, target, map, stageMap, heightTiles, settings, footprints, snap])
   const draggedItem = moving ? drag?.item : undefined
   const draggedProp = draggedItem?.kind === 'prop' ? transient.props[draggedItem.index] : undefined
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
-  const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? pictureMove?.at
+  const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
+  const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? draggedPickup?.at ?? pictureMove?.at
   const visual = useMemo(() => transient === map ? stageMap : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient,
     [transient, map, stageMap, flatView])
-  const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites),
-    [visual, stageMap, sprites, initial.props, initial.actors, openExits, wallSprites])
+  const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites, initial.items),
+    [visual, stageMap, sprites, initial.props, initial.actors, initial.items, openExits, wallSprites])
   const unreachable = reachability?.cells
   const frame = useMemo(() => roomFrame(background, visual, initial.props, displayed, initial.wallSets, unreachable, hatchOpacity),
     [background, visual, initial.props, displayed, initial.wallSets, unreachable, hatchOpacity])
@@ -1633,8 +1665,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ]) : []
   const allItems = useMemo(() => [
     ...map.props.map((prop, index) => ({ kind: 'prop' as const, index, order: prop.order ?? index })),
-    ...map.actors.map((actor, index) => ({ kind: 'actor' as const, index, order: actor.order }))
-  ].sort((a, b) => a.order - b.order), [map.props, map.actors])
+    ...map.actors.map((actor, index) => ({ kind: 'actor' as const, index, order: actor.order })),
+    ...(map.items ?? []).map((item, index) => ({ kind: 'item' as const, index, order: item.order }))
+  ].sort((a, b) => a.order - b.order), [map.props, map.actors, map.items])
   const updateExit = (patch: Partial<RoomPlacement['exits'][number]>) => {
     if (!exit) {
       setExitDraft({ ...exitDraft, ...patch })
@@ -1718,8 +1751,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const terrainShortName = hoverTerrain !== null && hoverTerrain >= 0 && map.terrains[hoverTerrain].label !== undefined ? terrainName : terrainName.split(':')[0]
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
   const gameDifference = registered && !published ? initial.legacyGameDifference : undefined
+  const placementKind = asset?.kind ?? item?.kind
   const activeLayer = tool === 'place'
-    ? (asset?.kind ?? item?.kind) === 'actor' ? ['actor', '캐릭터'] as const : ['prop', '프롭'] as const
+    ? placementKind === 'actor' || placementKind === 'item' ? ['actor', '캐릭터·아이템'] as const : ['prop', '프롭'] as const
     : tool === 'picture' ? selectedPicture?.layer === 'front' ? ['front', '방 그림 앞'] as const : ['back', '방 그림 뒤'] as const
     : tool === 'terrain' ? ['ground', '지형 바닥'] as const
       : tool === 'height' ? ['height', '높은 바닥·계단'] as const
@@ -1935,7 +1969,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             setHoverItem(null)
             setTarget(null)
           }} onDragEnd={() => setTarget(null)} />
-          {asset && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
+          {asset?.kind === 'prop' && <RoomScale label="놓을 배율" value={placeScale} disabled={locked} onChange={setPlaceScale} />}
         </>
           : tool === 'exit' ? <>
             <Button disabled={locked} aria-pressed={exitMode === 'new'} onClick={() => {
@@ -2096,6 +2130,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </>}
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
           <Button disabled={locked || pictureImporting} onClick={() => void addPicture()}>그림 가져오기</Button>
+          {!map.pictures?.some(({ id }) => id === DESIGN_BACKGROUND_ID) && <Button disabled={locked || pictureImporting}
+            onClick={() => void addPicture('design')}>디자인 그림을 방 배경으로 쓰기</Button>}
           {pictureError && <p role="alert">{pictureError}</p>}
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
             onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
@@ -2265,11 +2301,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {allItems.map((entry) => {
             const prop = entry.kind === 'prop' && map.props[entry.index]
             const actor = entry.kind === 'actor' && map.actors[entry.index]
-            const cell = prop ? [prop.x, prop.y] : actor && cellAt([actor.at[0], actor.at[1] - (map.view === 'side' ? 0.5 : 0)])
+            const at = actor ? actor.at : entry.kind === 'item' ? map.items?.[entry.index]?.at : undefined
+            const cell = prop ? [prop.x, prop.y] : at && cellAt([at[0], at[1] - (map.view === 'side' ? 0.5 : 0)])
             const position = cell ? `칸 ${cell.join(', ')}` : '방 밖'
             const name = placementName(initial, map, entry)
             const light = prop && initial.props[prop.name]?.light
-            const detail = actor && actor.tag ? `${actor.tag} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
+            const detail = actor && actor.tag ? `${roomActorTagName(actor.tag)} · ${position}` : light ? `${position} · ${propLightSummary(light, map.tileSize)}` : position
             return <Button key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
               aria-label={`${name} · ${detail}`} disabled={locked}
               data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
@@ -2431,9 +2468,9 @@ function TileLinkFields({ id, name, link, room, disabled, onLink }: {
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
   const unused = room.unusedTilesets?.includes(name)
   return <>
-    <label htmlFor={`${id}-upper`}>위 지형</label>
+    <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
     <select id={`${id}-upper`} value={upper} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>{terrains}</select>
-    <label htmlFor={`${id}-lower`}>아래 지형</label>
+    <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
     <select id={`${id}-lower`} value={lower} disabled={disabled} onChange={(event) => setLower(event.target.value)}>{terrains}</select>
     <Button disabled={disabled || upper === lower || (link?.upper === upper && link.lower === lower)}
       onClick={() => onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>

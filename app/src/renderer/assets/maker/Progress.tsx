@@ -29,6 +29,7 @@ import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { CharacterScaleReview } from './CharacterScaleReview'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
 import { MapOutput } from './MapOutput'
+import type { TerrainReviewSettings } from '../../../shared/maker/map'
 import { ROOM_DOODLE_READ_PROBLEM, RoomDoodleToggles, useRequestedRoomDoodle } from './RoomDoodleOverlay'
 import { isMapFix, type MapFix } from '../../../shared/maker/map'
 import type { MakerViewOf } from '../../../shared/types'
@@ -278,6 +279,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [jointView, setJointView] = useState<'joints' | 'base'>('joints')
   const [pictureView, setPictureView] = useState<string | null>(null)
   const [jointCheck, setJointCheck] = useState<JointCheck | null>(null)
+  const [designBackground, setDesignBackground] = useState<boolean>()
+  const [terrainSettings, setTerrainSettings] = useState<TerrainReviewSettings>()
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
   const [stepFix, setFix] = useState<FixEdits | null>(null)
   const stepDrafts = useRef(new Map<string, StepDraft>())
@@ -661,7 +664,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
     if (terrainView && terrainRevision) {
-      const draft = { revision: terrainRevision, cells: isMapFix(fix) ? fix.terrain : [] }
+      const draft = { revision: terrainRevision, designBackground, settings: terrainSettings, cells: isMapFix(fix) ? fix.terrain : [] }
       void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
       return
     }
@@ -1262,7 +1265,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView} onView={working ? undefined : setTouchView} patches={touchedRegions ?? undefined}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
-          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} roomDoodle={roomDoodle} />}
+          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} designBackground={designBackground} onDesignBackground={setDesignBackground} onTerrainSettings={setTerrainSettings} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !materialReview && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
           (rejected.length > 0 || hasDesignSheet) && (job.kind === 'character' || !displayImage)
             ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}
