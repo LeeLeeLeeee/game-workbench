@@ -15,7 +15,7 @@ from PIL import Image
 import decisions as make_decisions
 import status
 from map_height import RULES as HEIGHT_RULES, read_height
-from map_geometry import apply_fix, asset_name, classify, terrain_label, valid_layout
+from map_geometry import apply_fix, asset_name, classify, rgb, terrain_label, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
@@ -285,25 +285,43 @@ def revision(d, rec, data):
 
 def suggested_styles(s, data):
     grid = data["terrain"]
+    side = s["view"] == "side"
     top, bottom = set(grid[0]), set(grid[-1])
-    totals = Counter(cell for row in grid for cell in row)
-    floor = max(data["terrains"], key=lambda tile: totals[tile["id"]])["id"]
+    labels = {}
+    if not side:
+        totals = Counter(cell for row in grid for cell in row)
+        floor = max(data["terrains"], key=lambda tile: totals[tile["id"]])["id"]
+        edges = Counter(cell for y, row in enumerate(grid) for x, cell in enumerate(row)
+                        if y in (0, len(grid) - 1) or x in (0, len(row) - 1))
+        colors = {tile["id"]: rgb(tile["color"]) for tile in data["terrains"]
+                  if tile["id"].startswith("color:") and totals[tile["id"]] and tile["id"] != floor
+                  and re.fullmatch(r"#[0-9a-fA-F]{6}", tile["color"])}
+        water = {color_id for color_id, (red, green, blue) in colors.items()
+                 if blue >= 128 and blue >= max(red, green) + 32 and green >= red}
+        wall = min((color_id for color_id, channels in colors.items()
+                    if color_id not in water and max(channels) <= 100
+                    and edges[color_id] >= 2 and edges[color_id] * 2 >= totals[color_id]),
+                   key=lambda color_id: sum(colors[color_id]), default=None)
+        labels = dict.fromkeys(water, "물")
+        labels[floor] = "바닥"
+        if wall is not None:
+            labels[wall] = "벽"
     styles = []
     for i, terrain in enumerate(data["terrains"]):
-        id, name = terrain["id"], terrain["name"]
+        terrain_id, name = terrain["id"], terrain["name"]
         label = terrain.get("label", name)
-        if id.startswith("color:"):
-            if s["view"] == "side" and (id in top) != (id in bottom):
-                label = "땅" if id in bottom else "하늘"
-            else:
-                label = "바닥" if id == floor else f"색 {i + 1}"
+        needs_label = terrain_id.startswith("color:") and "label" not in terrain
+        if needs_label and side and (terrain_id in top) != (terrain_id in bottom):
+            label = "땅" if terrain_id in bottom else "하늘"
+        elif needs_label:
+            label = labels.get(terrain_id, f"색 {i + 1}")
         if not terrain_label(label):
             label = f"색 {i + 1}"
-        if s["view"] == "side":
-            blocking = id in bottom and id not in top
+        if side:
+            blocking = terrain_id in bottom and terrain_id not in top
         else:
             blocking = any(word in label for word in ("벽", "물", "wall", "water"))
-        styles.append({"id": id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})
+        styles.append({"id": terrain_id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})
     return styles
 
 
