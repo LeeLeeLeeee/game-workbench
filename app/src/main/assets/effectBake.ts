@@ -363,7 +363,7 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
     const preview = bakePreview(baked, record)
     const latest = join(baked, 'latest.json')
     if (lstatSync(latest, { throwIfNoEntry: false }) && !plainFile(latest)) throw new Error('baked/latest.json은 일반 파일이어야 합니다.')
-    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet) }
+    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible: !preview.emptyReason }
     const previous = plainFile(latest) ? readFileSync(latest, 'utf8') : ''
     if (previous !== `${JSON.stringify(pointer, null, 2)}\n`) writeJsonAtomic(latest, pointer)
     return { ok: true, record, preview }

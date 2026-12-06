@@ -10,6 +10,7 @@ const Core = preload("combat.gd")
 const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
+const PROJECTILE_PICTURE_API := 1
 const DEFAULT_HURTBOX := {"x":-12,"y":-30,"width":24,"height":30}
 
 @export_enum("side", "top") var view := "side"
@@ -34,6 +35,7 @@ var _pending_aim := Vector2.ZERO
 var _pending_fire := false
 var _budget := 0.0
 var _reported_effects := {}
+var _projectile_picture := ""
 var _baked := BakedEffects.new()
 var _debug_contact = null
 var _debug_time := -1
@@ -68,6 +70,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	combat = definition
 	delivery = {"speed":160,"radius":6,"lifetimeMs":1600,"pierce":false}
 	delivery.merge(method, true)
+	_projectile_picture = Assets.projectile_effect(skill_path, data.get("id")) if delivery.kind == "projectile" else ""
 	if delivery.kind == "area":
 		delivery.speed = 0
 		delivery.pierce = true
@@ -242,8 +245,13 @@ func _feedback(current: Dictionary, events: Array):
 		if piece.kind == "sound": _play_sound(piece.sound, piece.volume)
 		if piece.kind == "effect":
 			_request_effect(piece.effect, piece.attach, Vector2(piece.offsetX, piece.offsetY), event, current, piece.scale, piece.flip)
-	if delivery.has("bodyEffect") and events.any(func(event): return event.kind == "spawn"):
-		_request_effect(delivery.bodyEffect, "projectile", Vector2.ZERO, events.filter(func(e): return e.kind == "spawn")[0], current)
+	var body: String = delivery.get("bodyEffect", "")
+	var is_picture := not _projectile_picture.is_empty()
+	if is_picture: body = _projectile_picture
+	if not body.is_empty():
+		for event in events:
+			if event.kind == "spawn":
+				_request_effect(body, "projectile", Vector2.ZERO, event, current, 1.0, true, is_picture)
 	for field in ["effects", "sounds"]:
 		var refs: Array = skill.get(field, [])
 		for i in refs.size():
@@ -296,12 +304,12 @@ func get_baked_anchor(attach: String, event: Dictionary, current: Dictionary):
 	var anchor = event.anchors.get(attach)
 	return _core.vec(anchor) if anchor else null
 
-func _request_effect(id: String, attach: String, offset: Vector2, event: Dictionary, current: Dictionary, scale := 1.0, flip := true):
+func _request_effect(id: String, attach: String, offset: Vector2, event: Dictionary, current: Dictionary, scale := 1.0, flip := true, projectile_picture := false):
 	var invocation := event
 	if int(event.time) < state.time - 1:
 		invocation = event.duplicate()
 		invocation.time = state.time - 1
-	var has_bake := _baked.request(id, attach, offset, invocation, current, scale, flip)
+	var has_bake := _baked.request(id, attach, offset, invocation, current, scale, flip, projectile_picture)
 	var anchor = event.contact if attach == "contact" else event.anchors.get(attach)
 	if not anchor:
 		if not has_bake: _log_effect(id + ":" + attach, "이펙트 건너뜀 · %s · %s 기준점 없음" % [id, attach])

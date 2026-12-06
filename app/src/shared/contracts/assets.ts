@@ -260,6 +260,7 @@ export interface EffectEntry {
   sheetImage: string | null
   /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
   aseprite: string | null
+  baked?: boolean
   usedBy: { id: string; name: string }[]
 }
 

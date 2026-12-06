@@ -105,10 +105,10 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
   </>
 }
 
-/** 발동: 발동 구간 · 맞는 프레임 · 날아가는 몸통 이펙트. */
+/** 발동: 발동 구간 · 맞는 프레임 · 날아가는 그림. */
 export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [] }: {
   draft: SkillFile; set: Patch; aMotion: MotionView | null; frameCount: number | null
-  /** E5: 날아가는 몸통 이펙트로 고를 수 있는 이펙트(id·이름). */
+  /** E5: 날아가는 그림로 고를 수 있는 이펙트(id·이름). */
   effects?: { id: string; name: string }[]
 }) {
   const options = (count: number | null) => frameOptions(count, aMotion)
@@ -125,17 +125,19 @@ export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [
       <label className="xp-field"><span className="fx-lbl">맞는 프레임</span><select className="input" aria-label="스킬 맞는 프레임" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
       <label className="xp-field"><span className="fx-lbl">발동 끝</span><select className="input" aria-label="발동 끝" value={draft.activeEnd} onChange={(event) => setEdge('activeEnd', Number(event.target.value))}>{options(frameCount)}</select></label>
     </div>
-    {draft.version === 2 && delivery?.kind === 'projectile' && <label className="xp-field"><span className="fx-lbl">날아가는 몸통 이펙트</span>
-      <select className="input" aria-label="날아가는 몸통 이펙트" value={delivery.bodyEffect ?? ''} onChange={(event) => {
+    {draft.version === 2 && delivery?.kind === 'projectile' && <label className="xp-field"><span className="fx-lbl">날아가는 그림</span>
+      <select className="input" aria-label="날아가는 그림" value={delivery.bodyEffect ?? ''} onChange={(event) => {
         // 계약의 projectile 필드만 남기고 bodyEffect를 바꾼다(없음 = 필드 없음).
         const body = event.target.value
         set({ combat: { ...(draft.combat ?? DEFAULT_COMBAT), delivery: { kind: 'projectile', speed: delivery.speed, radius: delivery.radius, lifetimeMs: delivery.lifetimeMs, pierce: delivery.pierce,
           ...(delivery.origin !== undefined && { origin: delivery.origin }), ...(body && { bodyEffect: body }) } } })
       }}>
         <option value="">없음 · 점으로 표시</option>
-        {delivery.bodyEffect && !effects.some((item) => item.id === delivery.bodyEffect) && <option value={delivery.bodyEffect}>{delivery.bodyEffect} (없음)</option>}
+        {delivery.bodyEffect && !effects.some((item) => item.id === delivery.bodyEffect) && <option value={delivery.bodyEffect}>{delivery.bodyEffect} (다시 굽기 필요)</option>}
         {effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
+      </select>
+      {!effects.length && <span className="caption">이펙트 화면에서 Godot용 시트를 먼저 구우세요.</span>}
+    </label>}
   </>
 }
 

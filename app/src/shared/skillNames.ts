@@ -10,6 +10,8 @@ export interface SkillNameEntry {
 export interface SkillNameTable {
   version: 1
   skills: Record<string, SkillNameEntry>
+  /** Baked effect IDs keyed by skill ID, including skills that have no game name yet. */
+  projectileEffects?: Record<string, string>
 }
 
 export interface SkillNamesRead {
