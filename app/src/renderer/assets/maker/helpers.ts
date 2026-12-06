@@ -462,7 +462,7 @@ export function previewQuality(preview: CandidatePreview | null): { text: string
     const text = !density.warning ? `촘촘함 ${ratio}배` : density.ratio >= 1 ? `정한 칸 수보다 ${ratio}배 촘촘하게 그림 · 줄이면 탁해질 수 있음` : `정한 칸 수보다 성기게 그림 (${ratio}배)`
     lines.push({ text, warn: density.warning })
   }
-  if (clusters?.warning) lines.push({ text: '외톨이 칸이 많거나 색 덩어리가 너무 작아 지저분해 보일 수 있습니다.', warn: true })
+  if (clusters?.warning) lines.push({ text: '색이 작은 조각으로 흩어져 그림이 지저분해 보일 수 있습니다.', warn: true })
   return lines
 }
 

@@ -12,7 +12,8 @@ const SHORT_DIAGNOSIS = 240
  * Under a 디자인 후보: the agent's dry run of 02 (칸 크기 · 키 · 맞음) and how densely it was drawn, problems and dense or
  * speckled drawing as warnings. Nothing without one.
  */
-export function CandidateNote({ preview, oneLine = false, kind }: { preview: CandidatePreview | null
+export function CandidateNote({ preview, oneLine = false, kind, sharedWarnings }: { preview: CandidatePreview | null
+  sharedWarnings?: ReadonlySet<string>
   /** Names the checks as 자세히 does for this kind (a tileset's alpha is 투명 칸; U2 review P3-2). */
   kind?: ReadyAssetKind
   /** Under a candidate on the review screen: the summary on one line (the rest of it in its title), so three fit side by
@@ -20,12 +21,14 @@ export function CandidateNote({ preview, oneLine = false, kind }: { preview: Can
   oneLine?: boolean }) {
   const summary = previewSummary(preview)
   if (summary === null) return null
-  const quality = previewQuality(preview)
-  const warn = !preview?.ok || !preview.fits || summary.problems.length > 0 || quality.some((q) => q.warn)
+  const quality = previewQuality(preview).filter((q) => !q.warn || !sharedWarnings?.has(q.text))
+  const problems = preview?.ok && preview.fits
+    ? summary.problems.filter((text) => !sharedWarnings?.has(text)) : summary.problems
+  const warn = !preview?.ok || !preview.fits || problems.length > 0 || quality.some((q) => q.warn)
   const issues = checkIssues(preview?.checks ?? [], kind)
   if (oneLine) {
     const info = [`미리보기: ${summary.line}`, ...quality.filter((q) => !q.warn).map((q) => q.text)]
-    const warnings = [...quality.filter((q) => q.warn).map((q) => q.text), ...summary.problems]
+    const warnings = [...quality.filter((q) => q.warn).map((q) => q.text), ...problems]
     return <div className="mk-preview-note mk-preview-compact" data-warn={warn}>
       <p className="caption mk-preview-line" title={info.join('\n')}>{info.join(' · ')}</p>
       {warnings.map((text) => <p key={text} className="mk-preview-problem">{text}</p>)}
@@ -35,7 +38,7 @@ export function CandidateNote({ preview, oneLine = false, kind }: { preview: Can
   return <div className="mk-preview-note" data-warn={warn}>
     <p className="caption">미리보기: {summary.line}</p>
     {quality.map((q) => <p key={q.text} className={q.warn ? 'mk-preview-problem' : 'caption'}>{q.text}</p>)}
-    {summary.problems.map((p) => <p key={p} className="mk-preview-problem">{p}</p>)}
+    {problems.map((p) => <p key={p} className="mk-preview-problem">{p}</p>)}
     {issues}
   </div>
 }

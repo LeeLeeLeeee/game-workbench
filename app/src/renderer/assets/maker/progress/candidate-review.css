@@ -2,6 +2,14 @@
   display: contents;
 }
 
+.mk-candidate-warnings {
+  flex: none;
+}
+
+.mk-candidate-warnings p {
+  margin: 0;
+}
+
 .mk-candidate-hit {
   position: absolute;
   padding: 0;

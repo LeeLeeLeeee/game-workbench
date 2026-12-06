@@ -5,7 +5,7 @@ import type { MakerActionResult, MakerView } from '../../../../shared/types'
 import { Badge, Button } from '../../../ui'
 import { StageMark, StageTag, StageToolbar, type StageAction } from '../../../ui/StageOverlay'
 import { CandidateNote, checkIssues } from '../ReviewNotes'
-import { previewSummary } from '../helpers'
+import { previewQuality, previewSummary } from '../helpers'
 import type { ImageDoodle, ImageFn, ImageOverlay, ImageStage } from './MakerImage'
 import { DesignMarkup } from './DesignMarkup'
 import './candidate-review.css'
@@ -112,6 +112,7 @@ function CandidateStage({ stage, char, asset, attempt, file, name, action, reaso
 export function CandidateReview({ view, pickStep, candidateView, repick, frozen, image, roomDoodle, onPick, onCompareMarkup, rejected = [], rejectedPick, onStage, stageMarkup }: CandidateProps) {
   const { overlay: candidateOverlay, openMarkup } = useCandidateOverlay(view, pickStep.attempt)
   const overlay = onStage ? candidateOverlay : undefined
+  const warnings = sharedWarnings(view, [...pickStep.candidates, ...rejected])
   const cards = pickStep.candidates.map((file, i) => {
     const preview = view.previews[file] ?? null
     const number = i + 1
@@ -122,7 +123,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       : { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
     const content = <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle, undefined, overlay?.(file, name, action, undefined, stageMarkup))}
-      <CandidateNote preview={preview} oneLine kind={view.job.kind} />
+      <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />
       <WallOutline file={preview?.wallOutline?.file} image={image} />
       {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
         이 후보는 픽셀 변환(02)에서 실패합니다. {preview.wallOutline?.repairable
@@ -141,9 +142,9 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     return { file, name, content }
   })
   const allCards = [...cards, ...rejected.map((file, i) =>
-    rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay, pickStep.candidates.length))]
+    rejectedTry(view, file, i + 1, image, warnings, roomDoodle, rejectedPick, overlay, pickStep.candidates.length))]
   return (
-    <CandidateGrid view={view} candidateView={candidateView} cards={allCards}>
+    <CandidateGrid view={view} candidateView={candidateView} cards={allCards} warnings={warnings}>
       <CandidateQualityDetails view={view} cards={allCards} />
       {pickStep.state === 'failed' && <p className="caption">{hasVisualExclusion(view, rejected)
         ? '후보별로 제외 이유와 검사 결과를 확인하세요.' : '실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.'}</p>}
@@ -204,8 +205,21 @@ function candidateName(view: MakerView, file: string, number: number): string {
   return view.designSources ? `${view.designSources[file] === 'agy' ? 'agy' : 'Codex'} ${label}` : label
 }
 
-function CandidateGrid({ view, candidateView, cards, children }: {
+function sharedWarnings(view: MakerView, files: readonly string[]): ReadonlySet<string> {
+  if (files.length < 2) return new Set()
+  const [first, ...rest] = files.map((file) => {
+    const preview = view.previews[file] ?? null
+    const quality = previewQuality(preview).filter((q) => q.warn).map((q) => q.text)
+    // A passing preview can include a warning about the feet. Failed previews keep their reasons on their cards.
+    const problems = preview?.ok && preview.fits ? previewSummary(preview)?.problems ?? [] : []
+    return new Set([...quality, ...problems])
+  })
+  return new Set([...first].filter((text) => rest.every((warnings) => warnings.has(text))))
+}
+
+function CandidateGrid({ view, candidateView, cards, children, warnings }: {
   view: MakerView; candidateView?: CandidateProps['candidateView']; cards: CandidateCard[]; children: ReactNode
+  warnings?: ReadonlySet<string>
 }) {
   const row = (items: CandidateCard[], columns = items.length, notes?: ReactNode, key?: string) =>
     <div key={key} className="mk-candidates" data-layout="decision" data-count={items.length} data-view={candidateView}
@@ -214,15 +228,18 @@ function CandidateGrid({ view, candidateView, cards, children }: {
       {notes}
     </div>
   const { designSources } = view
-  if (!designSources) return row(cards, cards.length, children)
-
-  return <div className="mk-candidate-rows">
-    {(['codex', 'agy'] as const).map((source) => {
-      const group = cards.filter(({ file }) => (designSources[file] ?? 'codex') === source)
-      return group.length > 0 && row(group, Math.min(group.length, 3), undefined, source)
-    })}
-    <div className="mk-candidate-notes">{children}</div>
-  </div>
+  return <>
+    {warnings && warnings.size > 0 && <div className="mk-candidate-warnings">
+      {[...warnings].map((text) => <p key={text} className="mk-preview-problem">모든 후보 · {text}</p>)}
+    </div>}
+    {designSources ? <div className="mk-candidate-rows">
+      {(['codex', 'agy'] as const).map((source) => {
+        const group = cards.filter(({ file }) => (designSources[file] ?? 'codex') === source)
+        return group.length > 0 && row(group, Math.min(group.length, 3), undefined, source)
+      })}
+      <div className="mk-candidate-notes">{children}</div>
+    </div> : row(cards, cards.length, children)}
+  </>
 }
 
 function CandidateQualityDetails({ view, cards }: { view: MakerView; cards: { file: string; name: string }[] }) {
@@ -265,9 +282,10 @@ export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejec
         ? '자른 후보가 없어 Codex 원본 시트만 보여 줍니다.'
         : '자른 후보가 없어 원본 시트를 보여 줍니다.'}</p>
   </>
-  const cards = files.map((file, i) => rejectedTry(view, file, i + 1, image, roomDoodle, rejectedPick, overlay))
+  const warnings = sharedWarnings(view, files)
+  const cards = files.map((file, i) => rejectedTry(view, file, i + 1, image, warnings, roomDoodle, rejectedPick, overlay))
   return (
-    <CandidateGrid view={view} cards={cards}>
+    <CandidateGrid view={view} cards={cards} warnings={warnings}>
       <CandidateQualityDetails view={view} cards={cards} />
       <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
         : '검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.'}</p>
@@ -275,7 +293,7 @@ export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejec
   )
 }
 
-function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, roomDoodle?: ImageDoodle, pick?: RejectedPick, overlay?: CandidateOverlay, accepted = 0) {
+function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, warnings: ReadonlySet<string>, roomDoodle?: ImageDoodle, pick?: RejectedPick, overlay?: CandidateOverlay, accepted = 0) {
   const preview = view.previews[file] ?? null
   const checks = view.rejectedChecks?.[file] ?? []
   const exclusion = checks.find(check => check.id === 'visualExclusion')
@@ -296,7 +314,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
     {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined, undefined,
       overlay?.(file, name, action, explanation || (unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐')))}
     <p className="mk-rejected-word">{visualOnly ? '그림 판단 제외' : unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐'}</p>
-    {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} />}
+    {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />
     {more.map((c) => <p key={c.id} className="mk-preview-problem">{c.detail}</p>)}
     {checkIssues(more, view.job.kind)}
