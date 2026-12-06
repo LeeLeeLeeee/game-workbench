@@ -35,4 +35,9 @@ export interface EffectBakeRecord {
 }
 
 export type EffectBakeStatus = { latest: EffectBakeRecord | null; matches: boolean }
-export type EffectBakeResult = { ok: true; record: EffectBakeRecord } | { ok: false; message: string }
+export interface EffectBakePreview {
+  layers: { id: string; image: string; pixelated: boolean }[]
+  emptyReason?: string
+}
+
+export type EffectBakeResult = { ok: true; record: EffectBakeRecord; preview: EffectBakePreview } | { ok: false; message: string }

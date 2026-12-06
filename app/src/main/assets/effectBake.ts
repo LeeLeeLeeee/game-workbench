@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
 import { layerPaint, paintMaterial, pixelOpacity, type PaintPixel } from '../../shared/effectPixels'
-import type { BakedEffectLayer, EffectBakeInput, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
+import type { BakedEffectLayer, EffectBakeInput, EffectBakePreview, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
 import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { readEffect } from './playAssets'
@@ -300,6 +300,30 @@ function spriteFrames(layer: BakedEffectLayer, path: string): string {
   return `[gd_resource type="SpriteFrames" load_steps=${cells.length + 2} format=3]\n\n[ext_resource type="Texture2D" path="${path}" id="1"]\n\n${cells.join('\n')}\n[resource]\nanimations = [{ "frames": [${frames.join(',\n')}], "loop": ${layer.loop}, "name": &"default", "speed": ${FPS}.0 }]\n`
 }
 
+function bakePreview(baked: string, record: EffectBakeRecord): EffectBakePreview {
+  const layers = record.layers.flatMap(layer => {
+    const sheet = PNG.sync.read(readFileSync(join(baked, layer.png.slice('baked/'.length))))
+    const { cellWidth, cellHeight, columns, frameCount } = layer
+    for (let y = 0; y < sheet.height; y++) {
+      for (let x = 0; x < sheet.width; x++) {
+        if (!sheet.data[(y * sheet.width + x) * 4 + 3]) continue
+        const column = Math.floor(x / cellWidth)
+        const row = Math.floor(y / cellHeight)
+        if (row * columns + column >= frameCount) continue
+        const frame = new PNG({ width: cellWidth, height: cellHeight })
+        PNG.bitblt(sheet, frame, column * cellWidth, row * cellHeight, cellWidth, cellHeight, 0, 0)
+        return [{ id: layer.id, image: `data:image/png;base64,${PNG.sync.write(frame).toString('base64')}`,
+          pixelated: layer.display !== 'smooth' }]
+      }
+    }
+    return []
+  })
+  if (layers.length) return { layers }
+  const reasons = [...new Set(record.warnings.map(({ reason }) => reason))]
+  const transparency = record.layers.length ? ['구운 층의 모든 픽셀이 투명합니다.'] : []
+  return { layers, emptyReason: [...transparency, ...reasons].join(' ') || '구운 층이 없습니다.' }
+}
+
 export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResult {
   try {
     const { effectId, seed, sampleMs } = input
@@ -336,12 +360,13 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
         rmSync(staging, { recursive: true, force: true })
       }
     }
+    const preview = bakePreview(baked, record)
     const latest = join(baked, 'latest.json')
     if (lstatSync(latest, { throwIfNoEntry: false }) && !plainFile(latest)) throw new Error('baked/latest.json은 일반 파일이어야 합니다.')
     const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet) }
     const previous = plainFile(latest) ? readFileSync(latest, 'utf8') : ''
     if (previous !== `${JSON.stringify(pointer, null, 2)}\n`) writeJsonAtomic(latest, pointer)
-    return { ok: true, record }
+    return { ok: true, record, preview }
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
