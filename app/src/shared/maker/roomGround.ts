@@ -144,19 +144,28 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
     mask.forEach((inside, i) => { if (inside) block.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4) })
     blocks.set(t.id, block)
   }
-  const direct = new Map<string, RoomImage>()
+  type MaterialTexture = { source: RoomImage; tiles: Map<number, RoomImage> }
+  const direct = new Map<string, MaterialTexture>()
   for (const { id, material } of map.terrains) {
     const source = material ? materials?.[material] : undefined
-    if (!source) continue
+    if (source) direct.set(id, { source, tiles: new Map() })
+  }
+  // Adjacent diamonds see the same texture at a given output pixel.
+  const materialTile = ({ source, tiles }: MaterialTexture, left: number, top: number): RoomImage => {
+    const phaseX = left % w, phaseY = top % w
+    const phase = phaseY * w + phaseX
+    const cached = tiles.get(phase)
+    if (cached) return cached
     const tile = roomImage(w, h)
     mask.forEach((inside, i) => {
       if (!inside) return
-      const x = Math.floor((2 * (i % w) + 1) * source.width / (2 * w))
-      const y = Math.floor((2 * Math.floor(i / w) + 1) * source.height / (2 * h))
-      const start = (y * source.width + x) * 4
+      const x = (phaseX + i % w) % w
+      const y = (phaseY + Math.floor(i / w)) % w
+      const start = (y * w + x) * 4
       tile.data.set(source.data.subarray(start, start + 4), i * 4)
     })
-    direct.set(id, tile)
+    tiles.set(phase, tile)
+    return tile
   }
   for (const set of sets) {
     const key = pairKey([set.upper, set.lower])
@@ -215,9 +224,14 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
       const [left, top] = mapCellPosition(settings, x, y)
       if (hidden.size) footprint(left, top, (i) => { field[i] = 255 })
       if (hidden.has(id)) continue
+      const texture = direct.get(id)
+      if (texture) {
+        compositeRoomImage(image, materialTile(texture, left, top), left, top, undefined, pick(-2))
+        continue
+      }
       const material = pure.get(id)
-      let tile = direct.get(id) ?? block, bitmask = -2
-      if (!direct.has(id) && material && !blocked.has(y * cols + x)) {
+      let tile = block, bitmask = -2
+      if (material && !blocked.has(y * cols + x)) {
         const { set, side } = material
         const useVariant = set.layout === 47 && set.variants &&
           (side === 'lower' || adjacent(x, y).every((neighbor) => neighbor === id))

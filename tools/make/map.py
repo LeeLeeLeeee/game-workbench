@@ -82,9 +82,7 @@ def registered_materials(d, settings, terrains):
             metadata = registered_file(root, name, "material.json")
             image = registered_file(root, name, "tiles.png")
             meta = read_layout(metadata, name)
-            if (not valid_material_settings(meta) or meta.get("version") != 1
-                    or settings["view"] == "quarter" or meta.get("view", "side") != settings["view"]
-                    or meta["tileSize"] != settings["tileSize"]):
+            if not valid_material_settings(meta) or meta.get("version") != 1 or meta["tileSize"] != settings["tileSize"]:
                 raise ValueError()
             size = meta["tileSize"]
             with Image.open(image) as strip:
@@ -643,7 +641,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         terrain[key] = previous[key]
                 style = styles.get(terrain["id"])
                 if style and style != prior_styles.get(terrain["id"]):
-                    terrain.update(label=style["label"], pass=style["pass"])
+                    terrain.update({"label": style["label"], "pass": style["pass"]})
                     if "material" in style:
                         terrain["material"] = style["material"]
                     else:

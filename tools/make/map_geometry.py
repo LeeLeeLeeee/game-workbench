@@ -412,16 +412,24 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     mask = tile_mask(s)
     colors = {t["id"]: t["color"] for t in terrains}
     direct = {}
+    material_tiles = {}
     if materials:
         for t in terrains:
             source = materials.get(t.get("material"))
-            if source is None:
-                continue
-            xs = [(2 * x + 1) * source.width // (2 * w) for x in range(w)]
-            ys = [(2 * y + 1) * source.height // (2 * h) for y in range(h)]
-            pixels = np.asarray(source)[np.ix_(ys, xs)]
+            if source is not None:
+                direct[t["id"]] = np.asarray(source)
+
+    def material_tile(terrain_id, left, top):
+        phase_x, phase_y = left % w, top % w
+        key = (terrain_id, phase_x, phase_y)
+        if key not in material_tiles:
+            xs = (phase_x + np.arange(w)) % w
+            ys = (phase_y + np.arange(h)) % w
+            pixels = direct[terrain_id][np.ix_(ys, xs)]
             pixels[~mask] = 0
-            direct[t["id"]] = Image.fromarray(pixels)
+            material_tiles[key] = Image.fromarray(pixels)
+        return material_tiles[key]
+
     hidden = {t["id"] for t in terrains if t.get("draw") is False}
     field = Image.new("L", size)
     footprint = Image.fromarray((mask * 255).astype("uint8"))
@@ -487,8 +495,11 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
-            tile = direct.get(terrain_id, blocks.get(terrain_id))
-            if terrain_id not in direct and (x, y) not in blocked and terrain_id in pure:
+            if terrain_id in direct:
+                base.alpha_composite(material_tile(terrain_id, *at), at)
+                continue
+            tile = blocks.get(terrain_id)
+            if (x, y) not in blocked and terrain_id in pure:
                 ts, side = pure[terrain_id]
                 vary = ts["layout"] == 47 and "variants" in ts and (side == "lower" or blob_mask(terrain, x, y) == 255)
                 tile = pure_tile(ts, side, x, y, vary)

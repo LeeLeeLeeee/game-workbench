@@ -3,7 +3,7 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
-import { fitsMap, mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
@@ -22,7 +22,7 @@ const unknownMaterial = { source: 'words', description: '' } as const
 
 function roomMaterialSettings(raw: unknown) {
   if (!isRecord(raw) || raw.version !== 1 || !isMaterialSettings(raw)) return null
-  return { tileSize: raw.tileSize, view: raw.view ?? 'side', variants: raw.variants }
+  return { tileSize: raw.tileSize, variants: raw.variants }
 }
 
 export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMaterialReader): NonNullable<MapAssets['materials']> {
@@ -31,7 +31,7 @@ export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMa
     try {
       const bytes = store.readRegisteredMapMaterial(name, 'material.json')
       const settings = bytes && roomMaterialSettings(JSON.parse(bytes.toString('utf8')))
-      return settings ? [{ name, displayName: title, tileSize: settings.tileSize, view: settings.view }] : []
+      return settings ? [{ name, displayName: title, tileSize: settings.tileSize }] : []
     } catch {
       return []
     }
@@ -152,7 +152,7 @@ export function roomResources(game: string, settings: MapSettings,
       const from = registeredSource(name, 'material.json')
       if (!from) throw new Error()
       const meta = roomMaterialSettings(readJsonOptional(file(from, 'material.json')))
-      if (!meta || settings.view === 'quarter' || !fitsMap(meta, settings)) throw new Error()
+      if (!meta || meta.tileSize !== w) throw new Error()
       const { tileSize, variants } = meta
       const strip = png(from, 'tiles.png')
       if (strip.width !== tileSize * variants || strip.height !== tileSize) throw new Error()
