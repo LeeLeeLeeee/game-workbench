@@ -103,6 +103,25 @@ describe('migration lock', () => {
 })
 
 describe('writeProfile', () => {
+  it('uses the median visible character height until the game sets its own height', () => {
+    for (const [folder, height, kind] of [
+      ['small', 24, 'character'], ['mid', 46, 'character'], ['tall', 50, 'character'],
+      ['giant', 90, 'character'], ['empty', 0, 'character'], ['item', 4, 'item']
+    ] as const) {
+      const dir = join(game, 'assets/characters', folder)
+      json(join(dir, 'asset.json'), { version: 1, kind, motions: {} })
+      const image = new PNG({ width: 8, height: 96 })
+      for (let y = 3; y < 3 + height; y++) image.data[(y * image.width + 2) * 4 + 3] = 255
+      writeFileSync(join(dir, '기준그림.png'), PNG.sync.write(image))
+    }
+    const profile = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8'))
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(profile()).toMatchObject({ referenceHeight: 48, tileSize: { width: 16, height: 16 } })
+    json(join(game, 'art/make/_game.json'), { version: 1, view: 'side', tileSize: 16, characterHeightRatio: 2 })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
+    expect(profile()).toMatchObject({ referenceHeight: 32 })
+  })
+
   it('writes the profile with reference pictures in a folder per version and raises the version only when something changed', () => {
     const knight = join(game, 'assets/characters/knight')
     mkdirSync(knight, { recursive: true })

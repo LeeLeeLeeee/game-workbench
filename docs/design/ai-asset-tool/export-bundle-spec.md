@@ -94,4 +94,4 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
 }
 ```
 
-`view`는 `"side"` 또는 `"top"`입니다. `tileSize`와 `referenceHeight`의 단위는 픽셀입니다. `tileSize`, `palette`, `style`, `referenceHeight`는 게임에서 정한 값이 없으면 `null`로 기록하고, 참고 그림이 없으면 빈 배열을 씁니다. `grip`은 PNG 왼쪽 위를 원점으로 하는 픽셀 좌표입니다. aixel은 제작에 쓴 프로필과 참고 PNG를 에셋 작업 폴더에 복사해 둡니다.
+`view`는 `"side"` 또는 `"top"`입니다. `tileSize`와 `referenceHeight`의 단위는 픽셀입니다. 게임에 키 기준을 정했으면 `referenceHeight`에 타일 크기와 키 비율을 곱해 적습니다. 키 기준이 없으면 등록 캐릭터 그림에서 투명 여백을 뺀 키의 중앙값을 적습니다. 잴 수 있는 캐릭터가 없으면 `null`로 기록합니다. `tileSize`, `palette`, `style`은 게임에서 정한 값이 없으면 `null`로 기록하고, 참고 그림이 없으면 빈 배열을 씁니다. `grip`은 PNG 왼쪽 위를 원점으로 하는 픽셀 좌표입니다. aixel은 제작에 쓴 프로필과 참고 PNG를 에셋 작업 폴더에 복사해 둡니다.
