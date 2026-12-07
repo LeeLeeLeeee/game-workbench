@@ -8,8 +8,9 @@ import { sha256 } from '../infra/jsonStore'
 import { isMapPictureFile } from '../../shared/maker/map'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
+import { aixelRigRole } from './aixelRig'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
-import { characterMotionSheets, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { characterMotionSheets, contractPathProblem, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import {
   matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, registrationWorkPath, validHash,
   type RegistrationV2
@@ -106,9 +107,11 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
     (file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
 }
 
-function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
+function aixelRemovedOutput(record: RegistrationV2, maker: string, file: JournalFile) {
+  const sheet = !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png')
+  const rigFile = aixelRigRole(file.path) !== undefined && !contractPathProblem(file.path)
   return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
-    !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') &&
+    (sheet || rigFile) &&
     validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
     record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
 }
@@ -1101,7 +1104,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const owner = previousFiles && Object.hasOwn(previousFiles, file.path) ? previousFiles[file.path] : undefined
     const validOutput = file.gamePath === true ? aixelExternalFile(next, maker, file)
       : removed
-      ? aixelRemovedSheet(next, maker, file) || (next.kind === 'map' && journal.previousRevision > 0 && journal.previousHash !== null && file.before !== null &&
+      ? aixelRemovedOutput(next, maker, file) || (next.kind === 'map' && journal.previousRevision > 0 && journal.previousHash !== null && file.before !== null &&
         isMapPictureFile(file.path) && !Object.hasOwn(next.files, file.path) &&
         (committed || (owner?.writer === 'make' && owner.role === 'output' && owner.state === 'active' &&
           (owner.sha256 === file.before || currentHash === adoption?.after))))
@@ -1118,7 +1121,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const selectedArchive = (token: string) => `${work}/originals/selected-${index}-${token}`
     const stagedFile = registrationPath(game, staged).stat
     if (removed && (stagedFile || file.rollbackMove || file.externalRollback)) {
-      throw new Error(`삭제한 방 그림의 복원 위치를 확인하세요: ${target}`)
+      throw new Error(`삭제한 파일의 복원 위치를 확인하세요: ${target}`)
     }
     const originalSave = committed ? undefined : recoverOriginalCapture(game, path, journal, file, backup)
     const savedRollback = committed ? undefined : capturePath(game, retained, file.rollbackMove)

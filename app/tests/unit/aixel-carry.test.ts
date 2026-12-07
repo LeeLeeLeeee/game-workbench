@@ -50,6 +50,18 @@ describe('carryAnswers', () => {
     expect(Object.keys(carryAnswers(plan(), next, answers))).toEqual(['file:기준그림.png'])
   })
 
+  it('asks about the rig again after a part changes without changing the basis PNG', () => {
+    const part = '06-parts/parts/arm.json'
+    const withRig = (hash: string) => plan(p => {
+      const choice = p.choices[0]
+      if (choice.kind === 'file') choice.rigPaths = [choice.path, part]
+      p.files.push({ ...p.files[1], path: part, game: hash })
+    })
+    expect(carryAnswers(withRig('arm-before'), withRig('arm-after'), answers)).toEqual({
+      'lost:m': answers['lost:m'], 'hand:m': answers['hand:m']
+    })
+  })
+
   it('carries nothing to another asset', () => {
     expect(carryAnswers(plan(), plan((p) => { p.source = { ...p.source, assetId: 'b' } }), answers)).toEqual({})
   })

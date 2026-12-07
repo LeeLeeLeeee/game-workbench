@@ -693,3 +693,179 @@ it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists th
   expect(existsSync(path)).toBe(pick === 'keep')
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
 })
+
+const rigFile = '06-parts/rig.json'
+const composite = '06-parts/recompose.png'
+const armPart = '06-parts/parts/arm.json'
+const armLayer = '06-parts/layers/arm.png'
+
+function addBundleFiles(entries: Record<string, Buffer | string>, changes: Parameters<typeof writeManifest>[0] = {}) {
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as typeof fixture
+  for (const [path, bytes] of Object.entries(entries)) {
+    mkdirSync(join(bundle, path, '..'), { recursive: true })
+    writeFileSync(join(bundle, path), bytes)
+  }
+  writeManifest({ ...manifest, ...changes,
+    files: { ...manifest.files, ...Object.fromEntries(Object.entries(entries).map(([path, bytes]) => [path, sha256(bytes)])) } })
+}
+
+function rigEdition(edition: number, parts: string[], cuts = ['a', 'b']) {
+  writeCutEdition(edition, cuts)
+  const base = readFileSync(join(bundle, png))
+  const { width, height } = PNG.sync.read(base)
+  const rig = { version: 1, base: '../' + png, canvas: [width, height], body: 'biped',
+    slots: parts.map(part => ({ name: 'slot-' + part, bone: part, part })) }
+  const files: Record<string, string | Buffer> = { [rigFile]: JSON.stringify(rig), [composite]: base }
+  for (const part of parts) {
+    files[`06-parts/parts/${part}.json`] = JSON.stringify({ at: [0, 0], rows: ['A'] })
+    files[`06-parts/layers/${part}.png`] = base
+  }
+  addBundleFiles(files, { version: 3, rig: { body: 'biped', weaponPart: false, hasPartRig: true } })
+  return rig
+}
+
+function directionEdition() {
+  writeCutEdition(1, ['a'])
+  const current = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8')) as typeof layout
+  const directions = { set: 'quarter', base: 'se', drawn: ['se', 'ne'], flip: { sw: 'se', nw: 'ne' } }
+  const path = '기준그림-ne.png'
+  addBundleFiles({ 'asset.json': JSON.stringify({ ...current, directions }), [path]: readFileSync(join(bundle, png)) })
+  return { path, directions }
+}
+
+it('registers a direction-only v2 bundle with its drawn PNG and cut IDs', () => {
+  const { path, directions } = directionEdition()
+  expect(importAixelBundle(bundle, game)).toEqual({ status: 'installed', dir: destination })
+  expect(readFileSync(join(game, destination, path))).toEqual(readFileSync(join(bundle, path)))
+  expect(getCharacter(game, shortName)).toMatchObject({ directions, hasPartRig: false })
+  expect(record()).toMatchObject({ aixelCutIds: { 기준그림: ['base'], attack: ['a'] } })
+})
+
+it('rejects a direction-only v2 bundle when its direction PNG is the wrong size', () => {
+  const { path } = directionEdition()
+  addBundleFiles({ [path]: cutPicture(['a']) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('기준 그림과 방향 그림의 크기가 다릅니다') })
+})
+
+it('registers a v3 rig and removes retired managed parts while preserving game-only files and motion cut IDs', () => {
+  rigEdition(1, ['body', 'arm'])
+  expect(importAixelBundle(bundle, game)).toEqual({ status: 'installed', dir: destination })
+  expect(getCharacter(game, shortName)).toMatchObject({ body: 'biped', hasPartRig: true })
+  expect(record()).toMatchObject({ files: {
+    [rigFile]: { role: 'rig' }, [armPart]: { role: 'part' }, [armLayer]: { role: 'layer' }, [composite]: { role: 'output' }
+  }, aixelCutIds: { 기준그림: ['base'], attack: ['a', 'b'] } })
+  const local = join(game, destination, '06-parts/layers/game-only.png')
+  writeFileSync(local, cutPicture(['a']))
+  rigEdition(2, ['body'], ['b', 'a'])
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [1, 0] }))
+  expect(plan.files).toContainEqual(expect.objectContaining({ path: armPart, state: 'bundle-removed' }))
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  expect(existsSync(join(game, destination, armPart))).toBe(false)
+  expect(existsSync(join(game, destination, armLayer))).toBe(false)
+  expect(readFileSync(local)).toEqual(cutPicture(['a']))
+  expect(record()).toMatchObject({ aixelCutIds: { attack: ['b', 'a'] } })
+})
+
+it('keeps game references to the single rest picture when v3 gives that picture a new cut ID', () => {
+  writeCutEdition(1, ['a'])
+  importAixelBundle(bundle, game)
+  const skill = skillFile()
+  writeFileSync(skill, JSON.stringify({ version: 1, character: shortName, motion: '기준그림', hitFrame: 0 }))
+  rigEdition(2, ['body'], ['a'])
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as typeof fixture
+  writeManifest({ ...manifest, motions: { ...manifest.motions,
+    기준그림: { ...fixture.motions.기준그림, cutIds: ['rig-base'] } } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: '기준그림', frameMap: [0] }))
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ motion: '기준그림', hitFrame: 0 })
+  expect(record()).toMatchObject({ aixelCutIds: { 기준그림: ['rig-base'] } })
+})
+
+it.each(['keep-game', 'take-bundle'] as const)('resolves an edited and retired v3 part as a whole rig (%s)', pick => {
+  rigEdition(1, ['arm', 'body'])
+  importAixelBundle(bundle, game)
+  const dir = join(game, destination)
+  const layer = PNG.sync.read(readFileSync(join(dir, armLayer)))
+  layer.data.set([99, 37, 12, 255], 0)
+  const edited = PNG.sync.write(layer)
+  writeFileSync(join(dir, armLayer), edited)
+  rigEdition(2, ['body'])
+  const plan = planAixelImport(bundle, game)
+  const id = 'file:' + rigFile
+  expect(plan.choices).toEqual([expect.objectContaining({
+    kind: 'file', id, rigPaths: expect.arrayContaining([png, rigFile, composite, armPart, armLayer])
+  })])
+  expect(apply(plan, { [id]: { kind: 'file', pick } })).toMatchObject({ status: 'updated' })
+  if (pick === 'keep-game') {
+    expect(readFileSync(join(dir, armLayer))).toEqual(edited)
+    expect(existsSync(join(dir, armPart))).toBe(true)
+    rigEdition(3, ['body'])
+    expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', to: 3 })
+    expect(readFileSync(join(dir, armLayer))).toEqual(edited)
+  } else {
+    expect(existsSync(join(dir, armLayer))).toBe(false)
+    expect(existsSync(join(dir, armPart))).toBe(false)
+    expect(readFileSync(join(dir, rigFile))).toEqual(readFileSync(join(bundle, rigFile)))
+  }
+})
+
+it('requires replacement when the game rig is incomplete and its bundle also changes', () => {
+  rigEdition(1, ['body', 'arm'])
+  importAixelBundle(bundle, game)
+  rmSync(join(game, destination, armLayer))
+  rigEdition(2, ['body', 'arm', 'leg'])
+  const plan = planAixelImport(bundle, game)
+  const id = 'file:' + rigFile
+  expect(plan.choices).toEqual([expect.objectContaining({ id, keepGameDisabledReason: expect.stringContaining(armLayer) })])
+  expect(apply(plan, { [id]: { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'needs-choices', missing: [id] })
+  expect(existsSync(join(game, destination, armLayer))).toBe(false)
+  expect(apply(plan, { [id]: { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated' })
+  expect(existsSync(join(game, destination, armLayer))).toBe(true)
+})
+
+it('rejects v3 rigs with a different base reference, missing part, layer size or composite', () => {
+  const rig = rigEdition(1, ['body', 'arm'])
+  addBundleFiles({ [rigFile]: JSON.stringify({ ...rig, base: '../base.png' }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('기준 그림 경로') })
+  addBundleFiles({ [rigFile]: JSON.stringify({ ...rig, canvas: [1, 1] }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('캔버스 크기가 기준그림.png와 다릅니다') })
+  addBundleFiles({ [rigFile]: JSON.stringify({ ...rig, slots: [...rig.slots, { name: 'another-arm', part: 'arm' }] }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('부위 이름과 중복') })
+  addBundleFiles({ [rigFile]: JSON.stringify({ ...rig, slots: [{ name: 'arm', part: 'missing' }] }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('06-parts/parts/missing.json') })
+  addBundleFiles({ [rigFile]: JSON.stringify(rig), [armLayer]: cutPicture(['a']) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('리그 캔버스와 PNG 크기') })
+  const base = readFileSync(join(bundle, png))
+  const changed = PNG.sync.read(base)
+  changed.data.set([99, 37, 12, 255], 0)
+  addBundleFiles({ [armLayer]: base, [composite]: PNG.sync.write(changed) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('픽셀이 기준그림.png와 다릅니다') })
+  expect(existsSync(join(game, destination))).toBe(false)
+})
+
+it.each(['after-publish', 'after-commit'] as const)('recovers all of a v3 rig update cut off at %s', phase => {
+  rigEdition(1, ['arm', 'body'])
+  importAixelBundle(bundle, game)
+  const dir = join(game, destination)
+  const files = [rigFile, armPart, armLayer, composite, png]
+  const before = files.map(path => readFileSync(join(dir, path)))
+  rigEdition(2, ['leg', 'body'])
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === phase) throw new Error('interrupted')
+  })).toThrow('interrupted')
+  const committed = phase === 'after-commit'
+  expect(recoverAixelImports(game)).toEqual([{ assetId: fixture.assetId, state: committed ? 'complete' : 'restored' }])
+  expect(record()).toMatchObject({ source: { exportVersion: committed ? 2 : 1 } })
+  expect(existsSync(join(dir, '06-parts/parts/leg.json'))).toBe(committed)
+  if (committed) {
+    expect(existsSync(join(dir, armPart))).toBe(false)
+    expect(existsSync(join(dir, armLayer))).toBe(false)
+    expect(readFileSync(join(dir, rigFile))).toEqual(readFileSync(join(bundle, rigFile)))
+  } else {
+    expect(files.map(path => readFileSync(join(dir, path)))).toEqual(before)
+  }
+})

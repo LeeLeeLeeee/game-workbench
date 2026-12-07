@@ -23,9 +23,9 @@ const png = (): Buffer => {
   image.data.set([200, 40, 40, 255], 0)
   return PNG.sync.write(image)
 }
-function bundle(assetId: string, exportVersion: number, profile: { gameId: string; version: number } | null = null, libraryId = 'lib-1'): void {
+function bundle(assetId: string, exportVersion: number, profile: { gameId: string; version: number } | null = null, libraryId = 'lib-1', version = 1): void {
   json(join(library, 'exports', assetId, 'export.json'), {
-    version: 1, libraryId, assetId, exportVersion, kind: 'character', name: `에셋 ${assetId.slice(0, 1)}`,
+    version, libraryId, assetId, exportVersion, kind: 'character', name: `에셋 ${assetId.slice(0, 1)}`,
     motions: {}, files: { '기준그림.png': 'x' }, profile, rig: { body: null, weaponPart: false, hasPartRig: false }
   })
 }
@@ -56,6 +56,15 @@ describe('readLibraryView', () => {
     expect(readLibraryView({ path: game }, { gameId: 'g' })).toEqual({ state: 'no-library' })
     const view = readLibraryView({ path: game, aixelLibrary: game }, { gameId: 'g' })
     expect(view.state).toBe('unreadable')
+  })
+
+  it('lists v2 and v3 while skipping an unsupported manifest version', () => {
+    bundle(A, 4, null, 'lib-1', 2)
+    bundle(B, 1, null, 'lib-1', 3)
+    bundle(C, 10, null, 'lib-1', 4)
+    const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
+    if (view.state !== 'ready') throw new Error(view.state)
+    expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, B])
   })
 
   it('lists this game\'s bundles as new, newer, same or blocked and counts the others', () => {
