@@ -700,6 +700,42 @@ def test_design_preview_keeps_standard_diamonds_and_reports_a_real_hole(tileset_
     assert read(out / "checks.json") == good_report["checks"] + report["checks"]
 
 
+def test_design_preview_counts_a_hole_smaller_than_a_cell(tileset_dir):
+    """A few transparent pixels in one cell vanish on the logical grid; the count is the source's (2026-12-07 review)."""
+    s = {**SETTINGS, "tileSize": 32, "view": "quarter"}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    out = tileset_dir / "01-design"
+    out.mkdir()
+    picture = np.asarray(Image.fromarray(sample(s)).resize((canvas(s)[0] * 4, canvas(s)[1] * 4), Image.Resampling.NEAREST)).copy()
+    picture[400:402, 800:802, 3] = 0
+    Image.fromarray(picture).save(out / "design-v1.png")
+
+    assert pixel.preview(tileset_dir, "01-design/design-v1.png") == 0
+    alpha = next(c for c in read(out / "design-v1.preview.json")["checks"] if c["id"] == "alpha")
+    assert not alpha["ok"] and alpha["issues"]
+    assert alpha["detail"].startswith("원본 견본의 면 안에 빈 곳이 있습니다(빈 곳이 있는 칸 1개).")
+
+
+def test_design_preview_does_not_read_a_lowered_patch_as_narrower(tileset_dir):
+    """Moved down, the patch's widest row is lower: comparing rows at one height read it as 14 cells narrower."""
+    s = {**SETTINGS, "tileSize": 32, "layout": 47, "view": "quarter", "variantPatch": True}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    out = tileset_dir / "01-design"
+    out.mkdir()
+    picture = flat_sample(s)
+    width = canvas(s)[0]
+    picture[4:, width:] = picture[:-4, width:].copy()
+    picture[:4, width:] = 0
+    Image.fromarray(picture).resize((picture.shape[1] * 4, picture.shape[0] * 4), Image.Resampling.NEAREST).save(out / "design-v1.png")
+
+    assert pixel.preview(tileset_dir, "01-design/design-v1.png") == 0
+    alpha = next(c for c in read(out / "design-v1.preview.json")["checks"] if c["id"] == "alpha")
+    assert not alpha["ok"]
+    assert "오른쪽 견본이 참조보다 아래로 4칸 밀림 (" in alpha["detail"] and "섬이 참조보다" not in alpha["detail"]
+
+
 def test_design_preview_names_a_narrow_island_instead_of_empty_cells(tileset_dir):
     """1차 쿼터뷰: an island drawn narrower than the frame failed as empty cells and was taken for an alpha problem."""
     s = {**SETTINGS, "tileSize": 32, "layout": 47, "view": "quarter", "variantPatch": True}
@@ -784,6 +820,8 @@ def test_design_preview_limits_edge_fill_to_one_cell(tileset_dir, off_size_desig
     if trim == 6:
         assert not report["ok"], report
         assert not alpha["ok"] and "한 칸" in alpha["detail"] and alpha["issues"]
+        sides = "왼쪽 위" if one_side else "왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래"
+        assert f"원본 견본의 {sides} 가장자리가 한 칸 넘게 비었습니다(빈 칸 " in alpha["detail"]
         assert pixel.run(tileset_dir) == 1
         step = status.read_status(tileset_dir)["steps"]["02-pixel"]
         assert step["cause"] == "design"
