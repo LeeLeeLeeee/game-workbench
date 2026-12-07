@@ -38,7 +38,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const [showChanges, setShowChanges] = useState(false)
   const [variants, setVariants] = useState<string | null>(null)
   const [output, setOutput] = useState<Output | null>(null)
-  const [mode, setMode] = useState<'island' | 'sheet' | 'variants' | 'brush'>('island')
+  const [chosenMode, setMode] = useState<'island' | 'sheet' | 'variants' | 'brush' | null>(null)
   const [choosingTile, setChoosingTile] = useState(false)
   const [variantSide, setVariantSide] = useState<TilesetSide | null>(null)
   const [focused, setFocused] = useState(0)
@@ -62,6 +62,10 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const correction = applied && applied.edits && 'tiles' in applied.edits ? applied.edits.transforms?.[0] : undefined
   const failed = step?.checks.filter((check) => !check.ok) ?? []
   const marking = editable && !(failed.length === 1 && failed[0].id === 'aseprite')
+  const maskCheck = step?.checks.find(({ id }) => id === 'masks')
+  const maskTiles = new Set(maskCheck?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]) ?? [])
+  const suggestMarks = maskCheck?.ok === false && maskTiles.size > 0
+  const mode = chosenMode ?? (suggestMarks ? 'sheet' : 'island')
   const canInspect = mode === 'sheet' || mode === 'brush'
   const snapshot = reading?.version === version ? reading.snapshot : null
   const inspection = snapshot?.inspection ?? null
@@ -115,10 +119,11 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     }, () => { if (alive) { setSrc(null); setIsland(null); setOutput(null); setHarmonized(null); setLower(null); setVariants(null) } })
     return () => { alive = false }
   }, [gameId, view.char, settings, version])
+  const markTiles = (tiles: number[]): void => onEdits(tiles.length || suggestMarks ? { tiles } : null)
   const toggle = (index: number): void => {
     if (!marking || output === null) return
     const next = selected.includes(index) ? selected.filter((n) => n !== index) : [...selected, index]
-    onEdits(next.length ? { tiles: next } : null)
+    markTiles(next)
   }
   const chooseMode = (next: typeof mode): void => {
     setChoosingTile(false)
@@ -132,8 +137,6 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   }
   if (src === null) return <div className="mk-empty">아직 결과가 없습니다</div>
   const bad = new Set((inspection?.mismatches ?? output?.mismatches)?.flatMap((m) => [m.a, m.b]) ?? [])
-  const maskCheck = step?.checks.find(({ id }) => id === 'masks')
-  const maskTiles = new Set(maskCheck?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]) ?? [])
   const issues = (index: number) => tileIssue(index, inspection, maskTiles, bad)
   const masksOk = (mode !== 'island' ? inspection?.masksOk : undefined) ?? maskCheck?.ok
   const maskProblem = inspection ? inspection.maskProblem : maskCheck?.ok === false && !maskCheck.issues?.length ? TILESET_MASK_UNDECIDABLE : undefined
@@ -220,8 +223,12 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     </div>}
     <p role="status" className="caption">{!mismatches ? '검사 결과를 읽을 수 없습니다. 자세히를 확인하세요.'
       : mismatches.length ? `이웃 경계 검사 · 맞지 않는 경계 ${mismatches.length}쌍${mode === 'brush' ? '' : ' · 붉은 표시'}` : '이웃 경계 검사 · 모든 이웃 타일의 경계가 이어집니다.'}
-      {masksOk !== undefined && (masksOk ? ' · 재질 검사 통과' : ' · 재질 검사 실패 · 확정하려면 재질을 고쳐야 합니다.')}
+      {masksOk !== undefined && (masksOk ? ' · 재질 검사 통과' : ' · 재질 검사 실패')}
     </p>
+    {maskCheck?.ok === false && marking && <p className="caption">{selected.length
+      ? '수정 표시를 확인한 뒤 「표시한 타일 다시 요청」을 누르세요.'
+      : suggestMarks ? '걸린 타일을 표시한 뒤 「표시한 타일 다시 요청」을 누르세요.'
+      : '검사 결과에서 위·아래 재질을 확인하세요.'}</p>}
     {mode === 'sheet' && <p className="caption">분홍 테두리는 재질 검사 실패 · 노란 테두리는 수정 표시</p>}
     {mode === 'sheet' && guide && <p className="caption">{MASK_GUIDE_LEGEND}</p>}
     {target && <TilesetTileReview key={target.tile} tile={target.tile} settings={settings} inspection={tileReview?.inspection ?? null}
@@ -239,7 +246,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
     {mode === 'sheet' && <p className="caption" role="status">{choosingTile
       ? '이웃을 보거나 보정할 타일을 고르세요.'
       : marking ? '타일 모음에서 누르거나 방향키와 Enter로 고칠 타일을 표시하세요.' : ''}</p>}
-    <div className="mk-material-selection"><p className="caption" aria-live="polite">{selected.length ? `수정 표시 ${selected.map(label).join(', ')}` : '수정 표시 없음'}</p>{selected.length > 0 && <Button onClick={() => onEdits(null)}>표시 지우기</Button>}</div>
+    <div className="mk-material-selection"><p className="caption" aria-live="polite">{selected.length ? `수정 표시 ${selected.map(label).join(', ')}` : '수정 표시 없음'}</p>{selected.length > 0 && <Button onClick={() => markTiles([])}>표시 지우기</Button>}</div>
     <details><summary>자세히</summary><p className="caption">{output ? `이웃 ${output.pairs}쌍 검사 · ${settings.layout}장 · 연결 값 오름차순, 한 줄 8장` : '타일 연결 정보를 읽을 수 없습니다.'}</p>
       {output && <ul>{output.mismatches.map((m, i) => <li key={i}>{m.a === -1 ? '아래 재질' : `${m.a + 1}번`} → {m.b === -1 ? '아래 재질' : `${m.b + 1}번`} · {m.direction === 'right' ? '오른쪽' : '아래쪽'} · 다른 픽셀 {m.pixels}개</li>)}</ul>}
     </details>

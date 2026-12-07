@@ -55,6 +55,7 @@ import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, co
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
+import { TilesetOutput } from '../../src/renderer/assets/maker/TilesetOutput'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
 import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
@@ -513,6 +514,41 @@ describe('maker run status in the header', () => {
     render()
     expect(head()).toEqual({ word: '멈춤', rest: expect.stringMatching(/^에이전트를 실행하지 못했습니다\. 설정/) })
   })
+})
+
+it('keeps the failed material tile sheet open while editing is frozen', async () => {
+  const spec = newSpec('cliff_tiles', { kind: 'tileset', tileset: {
+    tileSize: 16, view: 'side', layout: 16,
+    upper: { source: 'words', description: '바위' }, lower: { source: 'words', description: '하늘' }
+  } }, NOW, [])
+  if (!spec.ok || spec.value.kind !== 'tileset') throw new Error('invalid tileset fixture')
+  const base = viewOf(null, 0)
+  const step: MakerView['job']['steps'][number] = { ...base.job.steps[0], id: '05-tileset', canFix: true, checks: [
+    { id: 'masks', ok: false, detail: '재질 검사 실패', issues: [{ tile: 3 }] }
+  ] }
+  const tilesetView = { ...base, spec: spec.value, job: { ...base.job, steps: [step] } }
+  vi.stubGlobal('window', { wb: {
+    makerImage: async (_game: string, _name: string, file: string) => file === 'tiles.png' ? 'data:image/png;base64,atlas' : null,
+    makerJson: async () => null, makerInspectTileset: () => new Promise(() => undefined)
+  } })
+  const tiles = (editable: boolean) => {
+    h.cursor = 0
+    const output = TilesetOutput({ gameId: 'g', view: tilesetView, version: 'same-result', controls: null,
+      children: null, backdrop: 'light', editable, edits: { tiles: [3] }, onEdits: vi.fn() })
+    for (const effect of h.effects.splice(0)) effect()
+    return elements(output).find((el) => el.type === 'button' && el.props.children === '타일 모음')
+  }
+
+  tiles(true)
+  await vi.waitFor(() => expect(tiles(true)?.props.pressed).toBe(true))
+  expect(tiles(false)?.props.pressed).toBe(true)
+
+  for (const cleanup of h.cleanups.values()) cleanup()
+  h.cleanups.clear()
+  h.slots = []
+  h.deps.clear()
+  tiles(false)
+  await vi.waitFor(() => expect(tiles(false)?.props.pressed).toBe(true))
 })
 
 describe('map review handoff', () => {
