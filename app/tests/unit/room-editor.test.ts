@@ -341,6 +341,25 @@ it('uses the game baseline and measures an actor without its transparent frame p
   expect(openRoom(game, legacyRoom).characterReferenceHeight).toBe(TEMPLATE_HUMAN_HEIGHT)
 })
 
+it('uses a registered character base picture when there is no motion', () => {
+  const folder = registeredRoomPath(game, 'still_knight')
+  mkdirSync(folder)
+  const frame = { frameWidth: 80, frameHeight: 64, frameCount: 1, anchor: { x: 41, y: 58 } }
+  const meta = { version: 1, kind: 'character', role: 'player', motions: { 기준그림: frame } }
+  const picture = join(registeredRoomPath(game, 'knight'), 'idle.png')
+  writeJsonAtomic(join(folder, 'asset.json'), meta)
+  cpSync(picture, join(folder, '기준그림.png'))
+
+  expect(openRoom(game, legacyRoom).actors.still_knight).toMatchObject({
+    file: join('assets/characters/still_knight', '기준그림.png'),
+    image: { width: 80, height: 64 }, role: 'player', anchor: [41, 58]
+  })
+
+  cpSync(picture, join(folder, 'walk.png'))
+  writeJsonAtomic(join(folder, 'asset.json'), { ...meta, motions: { ...meta.motions, walk: frame } })
+  expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', 'walk.png'))
+})
+
 it('recovers placements and exports two numbered scenes without rewriting the registered room', () => {
   const registered = registeredRoomPath(game, legacyRoom)
   const files = ['map.json', 'map-preview.png']

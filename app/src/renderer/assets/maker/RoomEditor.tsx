@@ -499,6 +499,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const actorTags = useMemo(() => map.actors.flatMap(({ asset, tag }) => tag ? [`${asset} (${roomActorTagName(tag)})`] : []).join(', '), [map.actors])
+  const registeredPlayer = useMemo(() => {
+    const players = Object.keys(initial.actors).filter((asset) => initial.actors[asset].role === 'player')
+    return players.length === 1 ? players[0] : undefined
+  }, [initial.actors])
+  const playerMismatch = registeredPlayer && map.actors.some(({ asset, tag }) => tag === 'player' && asset !== registeredPlayer)
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
     [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
@@ -761,6 +766,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (next === current) return false
     return edit(next.walls !== current.walls || next.exits !== current.exits ? resolveRoomWalls(next, initial.wallSets, current) : next,
       false, remember)
+  }
+
+  function replaceRoomPlayer(player: string) {
+    const current = latest.current
+    updatePlacement({ ...current, actors: current.actors.map((actor) =>
+      actor.tag === 'player' && actor.asset !== player ? { ...actor, asset: player } : actor) })
   }
 
   function changePicture(picture: MapPicture) {
@@ -1802,6 +1813,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} 기록 파일을 복구한 뒤 방을 다시 넣으면 좌표 이동을 기록하고 확인할 수 있습니다.</p>}
     {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
+    {registeredPlayer && playerMismatch && <div className="room-message">
+      <span role="status">이 방의 시작 캐릭터가 등록된 주인공과 다릅니다. 새 주인공은 ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’입니다.</span>{' '}
+      <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
+    </div>}
     {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture') &&
       <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
         feature={tool === 'picture' ? 'pictures' : undefined} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
@@ -1823,6 +1838,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <li>캐릭터 꼬리표 {actorTags || '없음'}</li>
           <li>벽 {wallCount}칸</li>
           {doodleBlockCount > 0 && <li>낙서로 막은 통행 {doodleBlockCount}칸</li>}
+          <li>소품 {map.props.length}개</li>
           <li>그림 {map.pictures?.length ?? 0}장</li>
         </ul>
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
