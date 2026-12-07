@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, s
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { deleteMake, makeDisplayName, renameMake } from '../../src/main/maker/management'
+import { deleteMake, makeDisplayName, renameMake, renameRegisteredAsset, sharesDisplayName } from '../../src/main/maker/management'
 
 let game = ''
 const dir = () => join(game, 'art/make/test_hero')
@@ -23,6 +23,65 @@ describe('maker asset management', () => {
     expect(renameMake(game, 'test_hero', '  숲의 기사  ')).toEqual({ ok: true })
     expect(makeDisplayName(game, 'test_hero')).toBe('숲의 기사')
     expect(['spec.json', 'status.json'].map((file) => readFileSync(join(dir(), file), 'utf8'))).toEqual(before)
+  })
+
+  describe('names on registered assets', () => {
+    const registered = (name: string) => join(game, 'assets/characters', name)
+    const manifest = (name: string) => JSON.parse(readFileSync(join(registered(name), 'asset.json'), 'utf8'))
+    const register = (name: string, linked: boolean, recordedDir = 'assets/characters/' + name) => {
+      mkdirSync(registered(name), { recursive: true })
+      writeFileSync(join(registered(name), 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: name, role: 'player', motions: {} }))
+      if (linked) writeFileSync(join(game, 'art/make', name, 'registered.json'), JSON.stringify({ version: 1, asset: name, dir: recordedDir }))
+    }
+    beforeEach(() => {
+      mkdirSync(join(game, '.workbench'), { recursive: true })
+      writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters' }))
+    })
+
+    it('renames the registered asset this make put in the game, keeping its other fields', () => {
+      register('test_hero', true)
+      expect(renameMake(game, 'test_hero', '등불지기')).toEqual({ ok: true })
+      expect(makeDisplayName(game, 'test_hero')).toBe('등불지기')
+      expect(manifest('test_hero')).toEqual({ version: 1, kind: 'character', displayName: '등불지기', role: 'player', motions: {} })
+    })
+
+    it('leaves a same-name registered asset that came from elsewhere', () => {
+      register('test_hero', false)
+      expect(sharesDisplayName(game, 'test_hero', 'make')).toBe(false)
+      expect(renameMake(game, 'test_hero', '등불지기')).toEqual({ ok: true })
+      expect(manifest('test_hero').displayName).toBe('test_hero')
+    })
+
+    it('leaves a same-name asset in a folder other than the one the v1 record names', () => {
+      register('test_hero', true, 'assets/old-characters/test_hero')
+      expect(sharesDisplayName(game, 'test_hero', 'make')).toBe(false)
+      expect(sharesDisplayName(game, 'test_hero', 'registered')).toBe(false)
+      expect(renameMake(game, 'test_hero', '등불지기')).toEqual({ ok: true })
+      expect(manifest('test_hero').displayName).toBe('test_hero')
+      expect(renameRegisteredAsset(game, 'test_hero', '가져온 영웅')).toEqual({ ok: true })
+      expect(makeDisplayName(game, 'test_hero')).toBe('등불지기')
+    })
+
+    it('renames from the registered asset page, with its make when linked', () => {
+      register('test_hero', true)
+      expect(sharesDisplayName(game, 'test_hero', 'make')).toBe(true)
+      expect(sharesDisplayName(game, 'test_hero', 'registered')).toBe(true)
+      expect(renameRegisteredAsset(game, 'test_hero', ' 지하실 등불지기 ')).toEqual({ ok: true })
+      expect(manifest('test_hero').displayName).toBe('지하실 등불지기')
+      expect(makeDisplayName(game, 'test_hero')).toBe('지하실 등불지기')
+
+      register('lone_asset', false)
+      expect(sharesDisplayName(game, 'lone_asset', 'registered')).toBe(false)
+      expect(renameRegisteredAsset(game, 'lone_asset', '혼자 넣은 에셋')).toEqual({ ok: true })
+      expect(manifest('lone_asset').displayName).toBe('혼자 넣은 에셋')
+      expect(existsSync(join(game, 'art/make/lone_asset'))).toBe(false)
+
+      register('other_hero', false)
+      mkdirSync(join(game, 'art/make/other_hero'))
+      expect(renameRegisteredAsset(game, 'other_hero', '다른 영웅')).toEqual({ ok: true })
+      expect(existsSync(join(game, 'art/make/other_hero/_display.json'))).toBe(false)
+      expect(renameRegisteredAsset(game, 'missing_asset', '없는 에셋').ok).toBe(false)
+    })
   })
 
   it.each([' ', 'a'.repeat(81), '두\n줄', '\u0000'])('refuses invalid display names: %j', (name) => {

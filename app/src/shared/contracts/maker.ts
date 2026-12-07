@@ -1,4 +1,5 @@
 import type { HumanCheckView } from '../humanCheck'
+import type { AssetRole } from './assets'
 import type { AgentCommands, AutoRun } from '../agents'
 import type { ArtStyleId } from '../maker/artStyles'
 import type { CandidatePreview, CharacterSpecFile, Criteria, Outline, SpecByKind, SpecFile, StepCheck } from '../maker/files'
@@ -139,10 +140,13 @@ export interface MakerView {
   humanCheck?: Partial<Record<StepId, HumanCheckView>>
   characterRegistration?: {
     motions: string[]
-    basis?: { reason: string; canRestore: boolean; restoreProblem?: string }
+    /** role: the registered asset's 게임에서 쓰는 역할; copiedTo: the copy that took the current 기준 그림. */
+    basis?: { reason: string; canRestore: boolean; restoreProblem?: string; role?: AssetRole; copiedTo?: string }
     partChanges?: Record<string, string>
     recoveryNotice?: string
   }
+  /** Made by 새 이름으로 복사 from `name` (shown as title); role: the source's role it moves at its first registration. */
+  copiedFrom?: { name: string; title: string; role?: AssetRole }
   canOpenAseprite?: boolean
   touchAsepriteUnexported?: boolean
   asepriteUnexported?: { step: '07-directions' | '06-poses'; files: string[] }

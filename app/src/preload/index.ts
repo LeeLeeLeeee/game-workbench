@@ -40,6 +40,8 @@ const assets: AssetsApi = {
   openAssetInAseprite: invoke('openAssetInAseprite'),
   listCharacters: invoke('listCharacters'),
   assetSetRole: invoke('assetSetRole'),
+  assetRename: invoke('assetRename'),
+  assetSharesName: invoke('assetSharesName'),
   assetSetGameScale: invoke('assetSetGameScale'),
   gameCodeHandoff: invoke('gameCodeHandoff'),
   getCharacter: invoke('getCharacter'),

@@ -1,4 +1,4 @@
-import { isAssetRole, type AssetRegistrationMetadata, type AssetRole } from '../../../shared/contracts/assets'
+import { ASSET_ROLES, isAssetRole, type AssetRegistrationMetadata, type AssetRole } from '../../../shared/contracts/assets'
 import { AssetRoleOptions } from '../AssetRoleSelect'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
@@ -222,7 +222,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [pendingRole, setPendingRole] = useState<{ key: string; run: (metadata: AssetRegistrationMetadata) => void }>()
   const roleChoice = useRef<{ key: string; value: AssetRole }>(undefined)
   const withRegistrationMetadata = (run: (metadata?: AssetRegistrationMetadata) => void): void => {
-    if (alreadyRegistered || (registration && !['new', 'reinstall', 'blocked'].includes(registration.state)) ||
+    // A changed 기준 그림 (basis) is confirmed without going in the game: the registered asset keeps its role.
+    if (alreadyRegistered || basis || (registration && !['new', 'reinstall', 'blocked'].includes(registration.state)) ||
         !['character', 'prop', 'item'].includes(job.kind)) {
       run()
       return
@@ -248,6 +249,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const pendingDoodlePick = useRef<{ assetKey: string; file: string } | null>(null)
   const copyDialog = useRef<HTMLDialogElement>(null)
   const [copyName, setCopyName] = useState('')
+  const [copyMovesRole, setCopyMovesRole] = useState(true)
   const [copyProblem, setCopyProblem] = useState('')
   const [copyBusy, setCopyBusy] = useState(false)
   const [migrationPrompt, setMigrationPrompt] = useState<{ assetKey: string; message: string }>()
@@ -880,7 +882,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     setCopyBusy(true)
     setCopyProblem('')
     try {
-      const result = await window.wb.makerCopyCharacter(gameId, view.char, copyName.trim())
+      const result = await window.wb.makerCopyCharacter(gameId, view.char, copyName.trim(), !!basis?.role && copyMovesRole)
       if (!result.ok) {
         setCopyProblem(result.problems.map(problem => problem.message).join(' '))
         return
@@ -904,11 +906,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       )}>등록할 때 그림으로 되돌리기</Button>
       {onOpenMaterial && <Button disabled={frozen} onClick={() => {
         setCopyName('')
+        setCopyMovesRole(true)
         setCopyProblem('')
         copyDialog.current?.showModal()
       }}>새 이름으로 복사</Button>}
     </div>
     {!basis.canRestore && <p className="caption">{basis.restoreProblem}</p>}
+    {basis.copiedTo && <p className="caption">이 그림은 복사본 {basis.copiedTo}에 있습니다. 게임에는 등록할 때 그림과 동작이 그대로 있고, 이 제작은 할 일에 나오지 않습니다.</p>}
   </>
   const register = () => registerWithApproval(registration?.approval ?? registration?.revision)
   const openRegistered = (): void => { void act(async () => {
@@ -1137,6 +1141,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <label className="mk-field">새 영문 이름
             <input className="input" autoFocus required value={copyName} disabled={copyBusy} onChange={event => setCopyName(event.target.value)} />
           </label>
+          {view.displayName && view.displayName !== view.char && <p className="caption">보이는 이름 「{view.displayName}」도 함께 복사합니다.</p>}
+          {basis?.role && <label className="mk-field">
+            <span><input type="checkbox" checked={copyMovesRole} disabled={copyBusy} onChange={event => setCopyMovesRole(event.target.checked)} />
+              {' '}역할({ASSET_ROLES[basis.role]})도 새 에셋으로 옮기기</span>
+            <span className="caption">새 에셋을 이 역할로 게임에 넣을 때 옮기고, {assetName}의 역할은 비웁니다. 방에 놓인 캐릭터는 방 편집에서 바꿉니다.</span>
+          </label>}
           {copyProblem && <p role="alert">{copyProblem}</p>}
           <div className="mk-basis-actions">
             <Button type="button" disabled={copyBusy} onClick={() => copyDialog.current?.close()}>취소</Button>
@@ -1155,11 +1165,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         pendingRole.run({ role })
       }}>
         <label>이 에셋은 게임에서 무엇인가요?
-          <select className="input" name="role" required defaultValue={job.kind === 'prop' || job.kind === 'item' ? job.kind : ''}>
+          <select className="input" name="role" required defaultValue={view.copiedFrom?.role ?? (job.kind === 'prop' || job.kind === 'item' ? job.kind : '')}>
             <option value="" disabled>역할 고르기</option>
             <AssetRoleOptions />
           </select>
         </label>
+        {view.copiedFrom?.role && <p className="caption">
+          이 역할로 넣으면 복사한 원래 에셋 {view.copiedFrom.title}의 역할({ASSET_ROLES[view.copiedFrom.role]})이 이 에셋으로 옮겨집니다.
+        </p>}
         <div className="mk-manage-footer">
           <Button type="button" onClick={() => roleDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary">게임에 넣기</Button>

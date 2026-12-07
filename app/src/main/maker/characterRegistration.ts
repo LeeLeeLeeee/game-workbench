@@ -18,6 +18,8 @@ import {
 } from './characterEditTransaction'
 import { createMakeStore, makeDir } from './store'
 import { getMake } from './usecases'
+import { readCharacterCopy, readMakeDisplayName } from './management'
+import { readAssetInfo } from '../assets/layout'
 
 type View = Omit<MakerView, 'runCommands'>
 
@@ -36,7 +38,7 @@ function inspect(game: string, view: View) {
   const next = final.canConfirm || final.state === 'done' ? registrationHash(game, `${stage}/${source}`) : null
   const current = installed === null && next !== null ? registrationHash(game, dir + '/기준그림.png') : null
   const reason = next !== null && next !== (installed ?? current) ? characterBasisProblem(motions) : undefined
-  return { dir, motions, stage, step, source, installed, final, record: state.record, reason }
+  return { dir, motions, stage, step, source, installed, next, final, record: state.record, reason }
 }
 
 type RegistrationInfo = NonNullable<ReturnType<typeof inspect>>
@@ -79,6 +81,9 @@ function archivedInputs(game: string, view: View, step: CharacterStep, archive: 
   if (step === '06-parts' && touchEditorUnexported(game, view.dir)) {
     throw new Error('04-touch/base.aseprite에 PNG로 내보내지 않은 수정이 있습니다. 부위를 되돌리기 전에 픽셀 손질 단계에서 다시 내보내세요.')
   }
+  if (changed.some(path => /^0[1-3]-/.test(path))) {
+    throw new Error(`디자인이나 픽셀 그림을 다시 만들어 앞 단계 그림이 등록할 때와 다릅니다(${changed.join(' · ')}). 그래서 등록할 때 그림으로 되돌릴 수 없습니다. 바뀐 그림은 새 이름으로 복사하세요.`)
+  }
   if (changed.length) throw new Error(`이전 시도와 기준 입력이 다릅니다. ${changed.join(' · ')} 파일을 등록할 때로 되돌리거나 새 이름으로 복사하세요.`)
   return inputs
 }
@@ -101,6 +106,27 @@ function matchingAttempt(game: string, view: View, info: RegistrationInfo) {
   return { problem: problem ?? '이전 시도에서 등록할 때 그림과 같은 파일을 찾지 못했습니다.' }
 }
 
+/** The copy (새 이름으로 복사) that took this make's current 기준 그림; the make itself then waits for nothing. */
+function copiedTo(game: string, char: string, next: string | null): string | undefined {
+  if (next === null) return
+  let names: string[]
+  try { names = readdirSync(makeDir(game)) } catch { return }
+  return names.find(name => {
+    if (name === char) return false
+    const copy = readCharacterCopy(game, name)
+    return copy?.from === char && copy.basis === next
+  })
+}
+
+export function characterCopiedTo(game: string, view: View): string | undefined {
+  try {
+    const info = inspect(game, view)
+    return info?.reason ? copiedTo(game, view.char, info.next) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function characterRegistrationReview(game: string, view: View): MakerView['characterRegistration'] {
   const recoveryNotice = view.job.kind === 'character' ? characterEditRecoveryNotice(game, view.dir) : undefined
   try {
@@ -108,7 +134,10 @@ export function characterRegistrationReview(game: string, view: View): MakerView
     if (!info) return recoveryNotice ? { motions: [], recoveryNotice } : undefined
     const { dir, motions, final, reason } = info
     const candidate = reason ? matchingAttempt(game, view, info) : undefined
-    const basis = reason ? { reason, canRestore: !!candidate?.archive, restoreProblem: candidate?.problem } : undefined
+    const role = reason ? readAssetInfo(registrationPath(game, dir).path).role : undefined
+    const copy = reason ? copiedTo(game, view.char, info.next) : undefined
+    const basis = reason ? { reason, canRestore: !!candidate?.archive, restoreProblem: candidate?.problem,
+      ...(role ? { role } : {}), ...(copy ? { copiedTo: copy } : {}) } : undefined
     if (final.id !== '06-parts' || !final.canConfirm) return { motions, basis, recoveryNotice }
     const rig = registrationJson(game, view.dir + '/' + CHARACTER_RIG)
     const partChanges = Object.fromEntries(rigPartNames(rig).flatMap(part => {
@@ -204,8 +233,14 @@ export function restoreCharacterBasis(game: string, char: string, checkpoint?: C
   })
 }
 
-export function copyCharacterForRegistration(game: string, char: string, name: string, checkpoint?: CharacterEditCheckpoint): MakerActionResult {
-  return changeBasis(game, char, view => {
+/**
+ * 새 이름으로 복사: the revised character under a new name, with its shown name. `_copy.json` records the source and the
+ * 기준 그림 it took (the source then leaves 할 일) and, with moveRole, the source's role and registered folder: the role moves at
+ * the copy's first registration only from that folder.
+ */
+export function copyCharacterForRegistration(game: string, char: string, name: string, checkpoint?: CharacterEditCheckpoint,
+  options: { moveRole?: boolean } = {}): MakerActionResult {
+  return changeBasis(game, char, (view, info) => {
     if (typeof name !== 'string' || !ASSET_NAME.test(name)) throw new Error('새 이름은 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 2~32자로 입력하세요.')
     if (name === char) throw new Error('제작이나 게임에서 이미 쓰는 이름입니다. 다른 이름을 입력하세요.')
     const maker = relative(game, join(makeDir(game), name))
@@ -219,7 +254,7 @@ export function copyCharacterForRegistration(game: string, char: string, name: s
       const work = prepareCharacterEdit(game, name)
       writeJsonAtomic(registrationPath(game, work + '/journal').path, { version: 1, kind: 'copy' })
       const copied = registrationPath(game, work + '/staged').path
-      const skip = new Set(['_display.json', 'registered.json', 'registered-v2.json', REGISTRATION_MARKER])
+      const skip = new Set(['_display.json', '_copy.json', 'registered.json', 'registered-v2.json', REGISTRATION_MARKER])
       let topLevel = 0
       copyFiles(source, copied, path => {
         if (dirname(path) !== source) return false
@@ -228,6 +263,10 @@ export function copyCharacterForRegistration(game: string, char: string, name: s
         return false
       })
       renameCharacterCopy(copied, char, name, source, destination.path, view.dir, maker)
+      const shown = readMakeDisplayName(game, char)
+      if (shown) writeJsonAtomic(join(copied, '_display.json'), { name: shown })
+      const role = options.moveRole ? readAssetInfo(registrationPath(game, info.dir).path).role : undefined
+      writeJsonAtomic(join(copied, '_copy.json'), { version: 1, from: char, basis: info.next, ...(role ? { role, fromDir: info.dir } : {}) })
       if (registrationPath(game, maker).stat || registrationPath(game, dir).stat) throw new Error('새 이름의 경로가 이미 사용 중입니다.')
       renameSync(copied, destination.path)
       rmSync(registrationPath(game, work).path, { recursive: true })

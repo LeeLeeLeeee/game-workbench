@@ -968,6 +968,65 @@ archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.produ
     expect(existsSync(join(dest, editor))).toBe(false)
   }, 30_000)
 
+  it('carries the shown name, takes the source out of To Do and moves its role when the copy goes in the game', () => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    writeJson(join(f.production, '_display.json'), { name: '심지 광부' })
+    const assetJson = join(f.dest, 'asset.json')
+    writeJson(assetJson, { ...JSON.parse(readFileSync(assetJson, 'utf8')), displayName: '심지 광부', role: 'player' })
+    expect(f.review()).toMatchObject({ role: 'player' })
+    expect(f.review()?.copiedTo).toBeUndefined()
+    expect(f.todo()?.place).toBe('todo')
+
+    const name = 'wick_copy'
+    expect(copyCharacterForRegistration(f.game, 'wick_hero', name, undefined, { moveRole: true })).toEqual({ ok: true })
+    const copy = join(f.game, 'art/make', name)
+    expect(JSON.parse(readFileSync(join(copy, '_display.json'), 'utf8'))).toEqual({ name: '심지 광부' })
+    expect(JSON.parse(readFileSync(join(copy, '_copy.json'), 'utf8'))).toMatchObject({ version: 1, from: 'wick_hero', role: 'player',
+      fromDir: 'assets/characters/wick_hero' })
+    expect(getMake(createMakeStore(f.game), name, new Date().toISOString())?.stale).toBeFalsy()
+    expect(f.review()?.copiedTo).toBe(name)
+    expect(f.todo()?.place).toBe('registered')
+
+    // A later change to the source's picture is new work again.
+    changePixel(join(f.production, basis))
+    expect(f.review()?.copiedTo).toBeUndefined()
+    expect(f.todo()?.place).toBe('todo')
+
+    const registered = registerMake(f.game, name, { metadata: { role: 'player' } })
+    expect(registered, JSON.stringify(registered)).toMatchObject({ ok: true, notice: expect.stringContaining('심지 광부의 역할(주인공)을 이 에셋으로 옮겼습니다') })
+    expect(JSON.parse(readFileSync(assetJson, 'utf8')).role).toBeUndefined()
+    expect(JSON.parse(readFileSync(join(f.game, 'assets/characters', name, 'asset.json'), 'utf8'))).toMatchObject({ role: 'player', displayName: '심지 광부' })
+  }, 30_000)
+
+  it('moves the role only from the registered folder the copy was made from', () => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    const assetJson = join(f.dest, 'asset.json')
+    writeJson(assetJson, { ...JSON.parse(readFileSync(assetJson, 'utf8')), role: 'player' })
+    expect(copyCharacterForRegistration(f.game, 'wick_hero', 'wick_copy', undefined, { moveRole: true })).toEqual({ ok: true })
+    // The game now keeps its assets elsewhere, with an imported hero of the same name.
+    const imported = join(f.game, 'assets/imported/wick_hero')
+    mkdirSync(imported, { recursive: true })
+    writeJson(join(imported, 'asset.json'), { version: 1, kind: 'character', role: 'player', motions: {} })
+    writeJson(join(f.game, '.workbench/settings.json'), { ...JSON.parse(readFileSync(join(f.game, '.workbench/settings.json'), 'utf8')), characterDir: 'assets/imported' })
+    const registered = registerMake(f.game, 'wick_copy', { metadata: { role: 'player' } })
+    expect(registered, JSON.stringify(registered)).toMatchObject({ ok: true, notice: expect.stringContaining('등록 폴더가 복사할 때와 달라 역할을 옮기지 않았습니다') })
+    expect(JSON.parse(readFileSync(join(imported, 'asset.json'), 'utf8')).role).toBe('player')
+    expect(JSON.parse(readFileSync(assetJson, 'utf8')).role).toBe('player')
+  }, 30_000)
+
+  it('keeps the source role when the copy is not told to move it', () => {
+    const f = revisedWick()
+    changePixel(join(f.production, basis))
+    const assetJson = join(f.dest, 'asset.json')
+    writeJson(assetJson, { ...JSON.parse(readFileSync(assetJson, 'utf8')), role: 'player' })
+    expect(f.copy('wick_copy')).toEqual({ ok: true })
+    expect(JSON.parse(readFileSync(join(f.game, 'art/make/wick_copy/_copy.json'), 'utf8')).role).toBeUndefined()
+    expect(registerMake(f.game, 'wick_copy', { metadata: { role: 'player' } })).toMatchObject({ ok: true })
+    expect(JSON.parse(readFileSync(assetJson, 'utf8')).role).toBe('player')
+  }, 30_000)
+
   it('copies a corrupt old rig byte for byte without disabling valid attempts', () => {
     const f = revisedWick()
     const broken = f.archive()

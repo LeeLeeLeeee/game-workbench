@@ -76,6 +76,10 @@ export interface AssetsApi {
   openAssetInAseprite(gameId: string, name: string, source: 'maker' | 'registered', motion?: string): Promise<ActionResult>
   listCharacters(gameId: string): Promise<CharacterListView>
   assetSetRole(gameId: string, name: string, role: AssetRole): Promise<ActionResult>
+  /** Shown name of a registered asset (asset.json displayName), and of the make that put it there. */
+  assetRename(gameId: string, name: string, displayName: string): Promise<MakerActionResult>
+  /** Whether a make and the registered asset it put in the game carry one name, seen from that screen. */
+  assetSharesName(gameId: string, name: string, source: 'make' | 'registered'): Promise<boolean>
   assetSetGameScale(gameId: string, name: string, scale: number): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
@@ -188,7 +192,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRegister(gameId: string, char: string, approval?: string, metadata?: AssetRegistrationMetadata): Promise<MakerRegistrationResult>
   makerRegistrationImages(gameId: string, char: string, path: string, approval: string): Promise<RegistrationChoiceImages | null>
   makerRestoreCharacterBasis(gameId: string, char: string): Promise<MakerActionResult>
-  makerCopyCharacter(gameId: string, char: string, name: string): Promise<MakerActionResult>
+  makerCopyCharacter(gameId: string, char: string, name: string, moveRole?: boolean): Promise<MakerActionResult>
   makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>

@@ -13,6 +13,7 @@ import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { AsepriteButton } from './AsepriteButton'
+import { RenameDialog } from './maker/MakerActions'
 import { AnimationJobView, AnimationRequestForm, REQUEST_HELP, RequestRecord, useAnimationJobs, useAnimationRequest } from './AnimationPanel'
 import { directionRequest } from './directionRequest'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
@@ -639,6 +640,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
 
   const kindLabel = ASSET_KINDS.find((k) => k.id === kind)?.label ?? '에셋'
   const title = character.displayName ?? character.name
+  const [renaming, setRenaming] = useState(false)
   const isMap = kind === 'map'
   const registered = overview?.registered.find((row) => row.name === character.name)
   const mapPicture = isMap && viewTab === 'picture'
@@ -653,6 +655,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     ? '다시 요청하면 방 편집에서 저장한 배치를 이어 씁니다.'
     : '인물·벽·출구 배치는 방 편집 탭에서 고칩니다.' : null
   const more: MoreItem[] = [
+    { label: '이름 변경', onSelect: () => setRenaming(true) },
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
@@ -780,6 +783,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
+      {renaming && <RenameDialog asset={{ gameId, name: character.name, source: 'registered' }} name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {
+        const result = await window.wb.assetRename(gameId, character.name, name)
+        if (result.ok) {
+          onCharacter(view => view?.name === character.name ? { ...view, displayName: name.trim() } : view)
+          onReload()
+        }
+        return result
+      }} />}
       {remakeButton}
       {onMake && registered?.made && (isCharacter || kind === 'item') && <AttachmentAction key={`attachment:${character.name}`} gameId={gameId} asset={character.name} onOpen={() => onMake(character.name)} />}
       {newAssetAction}{createRoomButton}

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { AgentTarget } from '../../../shared/agents'
 import { experimentShowsInTodo, type TodoItem } from '../../../shared/todo'
-import type { MakerView } from '../../../shared/types'
+import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Spinner, type MoreItem } from '../../ui'
 import { useAgentRun } from '../../ui/useAgentRun'
@@ -23,34 +23,66 @@ interface MakerActionsProps {
 export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDeleted }: MakerActionsProps): { items: MoreItem[]; aseprite: ReactNode; dialog: ReactNode } {
   const char = view?.char ?? ''
   const [mode, setMode] = useState<'rename' | 'delete' | null>(null)
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const displayName = view?.displayName ?? char
+  const dir = view?.dir ?? ''
+  const items: MoreItem[] = view === null ? [] : [
+    { label: '이름 변경', onSelect: () => setMode('rename') },
+    { label: '삭제', onSelect: () => setMode('delete') },
+    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, dir) }
+  ]
+  const aseprite = view?.canOpenAseprite ? <AsepriteButton gameId={gameId} name={char} source="maker" /> : null
+  const dialog = (
+    <>
+      {mode === 'rename' && <RenameDialog asset={{ gameId, name: char, source: 'make' }} name={displayName} dir={dir} onClose={() => setMode(null)}
+        save={async (name) => {
+          await beforeAction()
+          const result = await window.wb.makerRename(gameId, char, name)
+          if (result.ok) await onRenamed()
+          return result
+        }} />}
+      {mode === 'delete' && <DeleteDialog target={{ kind: 'make', gameId, char }} name={displayName} dir={dir}
+        beforeAction={beforeAction} onClose={() => setMode(null)} onDeleted={onDeleted} />}
+    </>
+  )
+  return { items, aseprite, dialog }
+}
+
+interface RenameDialogProps {
+  /** The asset and the screen it is renamed from, to say when the other screen's name changes with it. */
+  asset: { gameId: string; name: string; source: 'make' | 'registered' }
+  name: string
+  dir: string
+  /** Saves the name; the dialog closes on ok and shows the problems otherwise. */
+  save: (name: string) => Promise<MakerActionResult>
+  onClose: () => void
+}
+
+/** 에셋 이름 변경, on a make (에셋 관리) and on a registered asset (더 보기): one shown name for both. */
+export function RenameDialog({ asset, name: current, dir, save, onClose }: RenameDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const id = useId()
-  const displayName = view?.displayName ?? char
+  const [name, setName] = useState(current)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [shared, setShared] = useState(false)
   useEffect(() => {
-    if (mode === 'rename') dialogRef.current?.showModal()
-  }, [mode])
-
-  const open = (next: 'rename' | 'delete'): void => {
-    setName(displayName)
-    setError(null)
-    setMode(next)
-  }
-
+    dialogRef.current?.showModal()
+  }, [])
+  useEffect(() => {
+    let alive = true
+    window.wb.assetSharesName(asset.gameId, asset.name, asset.source).then((next) => { if (alive) setShared(next) }, () => undefined)
+    return () => { alive = false }
+  }, [asset.gameId, asset.name, asset.source])
   const submit = async (): Promise<void> => {
-    if (busy || mode === null) return
+    if (busy) return
     setBusy(true)
     setError(null)
     try {
-      await beforeAction()
-      const result = await window.wb.makerRename(gameId, char, name)
+      const result = await save(name)
       if (!result.ok) {
         setError(result.problems.map((p) => p.message).join(' '))
         return
       }
-      await onRenamed()
       dialogRef.current?.close()
     } catch (e) {
       setError(errorText(e))
@@ -58,41 +90,24 @@ export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDelet
       setBusy(false)
     }
   }
-
-  const dir = view?.dir ?? ''
-  const items: MoreItem[] = view === null ? [] : [
-    { label: '이름 변경', onSelect: () => open('rename') },
-    { label: '삭제', onSelect: () => open('delete') },
-    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, dir) }
-  ]
-  const aseprite = view?.canOpenAseprite ? <AsepriteButton gameId={gameId} name={char} source="maker" /> : null
-  const dialog = (
-    <>
-      {mode === 'rename' && (
-        <dialog ref={dialogRef} className="mk-manage-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
-          onClose={() => setMode(null)} onCancel={(e) => { if (busy) e.preventDefault() }} onKeyDown={(e) => e.stopPropagation()}>
-          <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
-            <h2 id={`${id}-title`} className="h-card">에셋 이름 변경</h2>
-            <p id={`${id}-description`} className="caption">
-              화면에 보이는 이름만 바꿉니다. 파일 이름(영문)은 그대로입니다.
-            </p>
-            <label className="field">보이는 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
-            <code className="caption">{dir}</code>
-            {error && <p role="alert">{error}</p>}
-            <div className="mk-manage-footer">
-              <Button disabled={busy} onClick={() => dialogRef.current?.close()}>취소</Button>
-              <Button type="submit" variant="primary" disabled={busy || name.trim() === ''} icon={busy ? <Spinner /> : undefined}>
-                {busy ? '처리 중…' : '저장'}
-              </Button>
-            </div>
-          </form>
-        </dialog>
-      )}
-      {mode === 'delete' && <DeleteDialog target={{ kind: 'make', gameId, char }} name={displayName} dir={dir}
-        beforeAction={beforeAction} onClose={() => setMode(null)} onDeleted={onDeleted} />}
-    </>
-  )
-  return { items, aseprite, dialog }
+  return <dialog ref={dialogRef} className="mk-manage-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
+    onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault() }} onKeyDown={(e) => e.stopPropagation()}>
+    <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <h2 id={`${id}-title`} className="h-card">에셋 이름 변경</h2>
+      <p id={`${id}-description`} className="caption">
+        화면에 보이는 이름만 바꿉니다. 파일 이름(영문)은 그대로입니다.{shared && ' 게임에 넣은 에셋 화면과 제작 화면의 이름이 함께 바뀝니다.'}
+      </p>
+      <label className="field">보이는 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
+      <code className="caption">{dir}</code>
+      {error && <p role="alert">{error}</p>}
+      <div className="mk-manage-footer">
+        <Button disabled={busy} onClick={() => dialogRef.current?.close()}>취소</Button>
+        <Button type="submit" variant="primary" disabled={busy || name.trim() === ''} icon={busy ? <Spinner /> : undefined}>
+          {busy ? '처리 중…' : '저장'}
+        </Button>
+      </div>
+    </form>
+  </dialog>
 }
 
 interface DeleteDialogProps {

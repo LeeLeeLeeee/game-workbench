@@ -27,6 +27,8 @@ export const IPC = {
   revealAddon: 'wb:reveal-addon',
   listCharacters: 'wb:list-characters',
   assetSetRole: 'wb:asset-set-role',
+  assetRename: 'wb:asset-rename',
+  assetSharesName: 'wb:asset-shares-name',
   assetSetGameScale: 'wb:asset-set-game-scale',
   gameCodeHandoff: 'wb:game-code-handoff',
   getCharacter: 'wb:get-character',
