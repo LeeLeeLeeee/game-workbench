@@ -207,6 +207,7 @@ function RegisteredCard({ gameId, row, aixel, onOpen }: { gameId: string; row: R
     <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}
       {aixel !== undefined && <b className="ah-state">aixel 새 판 v{aixel}</b>}
       {row.working > 0 && <b className="ah-state"><Spinner />새 동작 만드는 중{row.working > 1 ? ` ${row.working}` : ''}</b>}</span>
+    {row.rigLabel && <span className="ah-task caption">{row.rigLabel}</span>}
     {row.aixelManaged && <span className="ah-task caption">aixel에서 관리</span>}
     {row.kind === 'map' && row.made && <span className="ah-task caption">작업 파일 있음</span>}
   </button>

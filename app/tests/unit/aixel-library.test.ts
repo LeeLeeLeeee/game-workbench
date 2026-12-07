@@ -90,6 +90,20 @@ describe('readLibraryView', () => {
   })
 })
 
+describe('readLibraryView: bundle versions', () => {
+  it('lists the bundle versions the importer reads (v2 names cuts) and skips others', () => {
+    bundle(A, 1)
+    bundle(B, 2)
+    bundle(C, 1)
+    const manifest = (id: string) => join(library, 'exports', id, 'export.json')
+    json(manifest(B), { ...JSON.parse(readFileSync(manifest(B), 'utf8')), version: 2 })
+    json(manifest(C), { ...JSON.parse(readFileSync(manifest(C), 'utf8')), version: 99 })
+    const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
+    if (view.state !== 'ready') throw new Error(view.state)
+    expect(view.entries.map((entry) => [entry.source.assetId, entry.source.exportVersion]).sort()).toEqual([[A, 1], [B, 2]].sort())
+  })
+})
+
 describe('readNotices', () => {
   it('names installed assets whose library has a higher export, and nothing without a library', () => {
     bundle(A, 4)
