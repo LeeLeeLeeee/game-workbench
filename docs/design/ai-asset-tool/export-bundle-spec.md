@@ -19,6 +19,7 @@ exports/<assetId>/
 | `libraryId` | 라이브러리의 고정 ID. 비어 있지 않은 문자열. |
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
+| `exportedAt` | 묶음을 내보낸 UTC 시각. ISO 8601 문자열. 이 필드가 없던 옛 묶음은 `export.json`의 파일 수정 시각을 표시합니다. |
 | `kind` | 에셋 종류. M0은 `"character"`. |
 | `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
 | `motions` | 동작 파일의 이름을 키로 쓰는 객체. 각 값은 `{ "motionId": "<UUID>" }`이고, v2는 `"cutIds": [...]`를 함께 씁니다. 동작 이름을 바꿔도 ID는 유지합니다. M0은 `"기준그림"` 한 항목. |
@@ -120,6 +121,7 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
   "gameId": "sprite-lab",
   "version": 1,
   "view": "side",
+  "camera": "side",
   "tileSize": { "width": 16, "height": 16 },
   "palette": ["#101018", "#ece8d0"],
   "style": "윤곽선이 있는 픽셀 그림",
@@ -129,4 +131,10 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
 }
 ```
 
-`view`는 `"side"` 또는 `"top"`입니다. `tileSize`와 `referenceHeight`의 단위는 픽셀입니다. `tileSize`, `palette`, `style`, `referenceHeight`는 게임에서 정한 값이 없으면 `null`로 기록하고, 참고 그림이 없으면 빈 배열을 씁니다. `grip`은 PNG 왼쪽 위를 원점으로 하는 픽셀 좌표입니다. aixel은 제작에 쓴 프로필과 참고 PNG를 에셋 작업 폴더에 복사해 둡니다.
+`view`는 `"side"` 또는 `"top"`입니다. `camera`에는 세부 시점인 `"side"`, `"top-down"`, `"quarter"` 중 하나를 씁니다. 옛 프로필에는 `camera`가 없을 수 있습니다. `tileSize`는 게임 타일 격자의 가로·세로 픽셀 수입니다. `tileSize`, `palette`, `style`은 게임에서 정한 값이 없으면 `null`로 기록합니다.
+
+게임에서 키 비율을 정하면 세로 타일 크기와 키 비율을 곱해 `referenceHeight`를 정합니다. 키 비율이 없으면 등록 캐릭터의 기준 그림에서 투명 여백을 뺀 키에 게임 배율을 곱하고, 그 키들의 중앙값을 반올림합니다. 최소 키는 1픽셀입니다. 게임에서 만들고 aixel로 이전한 캐릭터는 새 판을 가져온 뒤에도 포함합니다. aixel에서 처음 가져온 캐릭터는 제외합니다. 잴 수 있는 캐릭터가 없으면 `null`로 기록합니다.
+
+aixel의 자동 캐릭터 캔버스는 기준 키에 2픽셀을 더한 값을 8의 배수로 올린 정사각형입니다. 최소 64×64이며, 그림이 넓으면 02에서 가로를 늘릴 수 있습니다. 기준 키가 없으면 aixel의 기본 키를 씁니다.
+
+참고 그림이 없으면 빈 배열을 씁니다. `grip`은 PNG 왼쪽 위를 원점으로 하는 픽셀 좌표입니다. aixel은 제작에 쓴 프로필과 참고 PNG를 에셋 작업 폴더에 복사해 둡니다. 저장한 프로필과 현재 프로필의 `view`, `tileSize`, `palette`, `style`, `referenceHeight` 중 하나라도 다르면 경고합니다. 두 프로필에 `camera`가 있을 때는 세부 시점도 비교합니다. 참고 그림 목록만 바뀌면 경고 없이 현재 작업을 이어갑니다. 제작 때 저장한 프로필을 읽을 수 없는 에셋은 판 번호를 비교합니다.

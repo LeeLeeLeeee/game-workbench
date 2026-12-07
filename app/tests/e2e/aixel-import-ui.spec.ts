@@ -122,6 +122,7 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await shot('4-2b-no-name')
   await name.fill('용암 주술사')
   await page.getByRole('button', { name: '보스' }).click()
+  await expect(page.getByText('방에 처음 놓을 때는 역할이 「보스」입니다.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
   await shot('4-2c-imported')
@@ -134,21 +135,35 @@ test('4-1d the same version again installs nothing', async () => {
   await shot('4-1d-same')
 })
 
-test('a higher version is listed as 새 판, noticed on the asset list, and fast-forwards', async () => {
-  publish(2, edited(readFileSync(join(SOURCE, '기준그림.png')), 40, [240, 200, 60]))
-  await page.getByRole('button', { name: '다시 읽기' }).click()
-  await expect(page.getByText('aixel v2 · 게임 v1')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'v2 가져오기' })).toBeEnabled()
-  await shot('4-1-newer-no-choices')
+test('an open asset gets the new version notice; the update names the values it keeps', async () => {
   await page.getByRole('button', { name: '에셋 목록으로 돌아가기' }).click()
-  await expect(page.getByText('aixel 새 판 v2')).toBeVisible()
-  await expect(page.getByRole('button', { name: /aixel에서 가져오기 · 새 판 1/ })).toBeVisible()
-  await shot('list-new-version')
-  await page.getByRole('button', { name: /aixel에서 가져오기 · 새 판 1/ }).click()
+  const card = page.getByRole('button', { name: /용암 주술사.*aixel에서 관리/ })
+  await expect(card).toBeVisible()
+  await card.click()
+  await expect(page.getByText('aixel에서 관리', { exact: true })).toBeVisible()
+  await expect(page.getByText('제작 기록 없음', { exact: true })).toHaveCount(0)
+
+  const notice = page.getByRole('button', { name: 'aixel 새 판 v2 · 가져오기에서 보기' })
+  await expect(notice).toHaveCount(0)
+  publish(2, edited(readFileSync(join(SOURCE, '기준그림.png')), 40, [240, 200, 60]))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(notice).toBeVisible()
+
+  const dir = join(game, 'assets/characters', ASSET)
+  const asset = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
+  asset.motions.idle = { ...asset.motions.기준그림 }
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify(asset))
+  copyFileSync(join(dir, '기준그림.png'), join(dir, 'idle.png'))
+  await notice.click()
+  await expect(page.getByText('aixel v2 · 게임 v1')).toBeVisible()
+  await expect(page.locator('.ai-lead')).toContainText(/v2 \(\d+월 \d+일 내보냄\)/)
+  await expect(page.getByText('게임에서 더한 동작 그대로 · idle')).toBeVisible()
+  await expect(page.getByText('이름 「용암 주술사」 · 역할 보스 · 게임 배율 1배')).toBeVisible()
+  await shot('4-1-newer-no-choices')
   await page.getByRole('button', { name: 'v2 가져오기' }).click()
-  // The M0 stand-in writes the name and role after the first install, so its fast-forward stops on asset.json (4-4 with
-  // the core's reason); the merge core keeps those fields as the game's and imports.
-  await expect(page.getByText(/^가져왔습니다|^설치하지 못했습니다/)).toBeVisible()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  await expect(page.getByText('고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
+  await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
   await shot('4-4-fail-real-or-imported')
 })
 

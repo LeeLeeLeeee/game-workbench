@@ -1,12 +1,12 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
-import { registrationRecordPath } from '../../src/main/assets/registrationState'
+import { registrationJournalPaths, registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
@@ -218,6 +218,36 @@ it.each([
   })).toThrow('interrupted')
   expect(importAixelBundle(bundle, game)).toEqual({ status, dir: destination })
   expect(registeredAssets(game).assets).toMatchObject([{ name: shortName, hasPictures: true }])
+})
+
+it('keeps the recorded game picture byte-for-byte after an editor saves in place', () => {
+  const published = readFileSync(join(bundle, png))
+  importAixelBundle(bundle, game)
+  const journalPath = [...registrationJournalPaths(game)][0]
+  const work = dirname(join(game, journalPath))
+  const journal: { files: { path: string }[] } = JSON.parse(readFileSync(join(game, journalPath), 'utf8'))
+  const staged = join(work, 'staged', String(journal.files.findIndex(({ path }) => path === png)))
+  const baseline = join(game, '.workbench/aixel-imports', fixture.assetId, 'pictures', sha256(published) + '.png')
+  const live = join(game, destination, png)
+  const edited = writeEdition2()
+  writeFileSync(live, edited)
+  expect(readFileSync(staged)).toEqual(published)
+  expect(readFileSync(baseline)).toEqual(published)
+  expect(statSync(live).nlink).toBe(1)
+})
+
+it('finishes a committed import when a private publication link has already been cleaned up', () => {
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === 'after-commit') throw new Error('interrupted')
+  })).toThrow('interrupted')
+  const work = dirname(join(game, [...registrationJournalPaths(game)][0]))
+  const staged = join(work, 'staged')
+  const publication = readdirSync(staged).find(name => name.startsWith('publish-'))
+  if (!publication) throw new Error('missing publication')
+  rmSync(join(staged, publication))
+  expect(recoverAixelImports(game)).toEqual([{ assetId: fixture.assetId, state: 'complete' }])
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'already-installed' })
+  expect(statSync(join(game, destination, png)).nlink).toBe(1)
 })
 
 it('recovers interrupted imports across assets without opening their bundles', () => {
@@ -554,6 +584,34 @@ it('starts a migrated registration in the existing game folder using the lock ed
   expect(planAixelImport(bundle, game).status).toBe('same')
   expect(existsSync(join(game, destination))).toBe(false)
   expect(record()).toMatchObject({ dir, revision: 1, source: { exportVersion: 2 } })
+})
+
+it('uses the bundle timestamp and falls back to the manifest modification time for old bundles', () => {
+  const path = join(bundle, 'export.json')
+  const manifest = JSON.parse(readFileSync(path, 'utf8'))
+  manifest.exportedAt = '2026-11-01T00:00:00.000Z'
+  writeFileSync(path, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).exportedAt).toBe(manifest.exportedAt)
+  manifest.exportedAt = 'invalid'
+  writeFileSync(path, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).exportedAt).toBeNull()
+  delete manifest.exportedAt
+  writeFileSync(path, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).exportedAt).toBe(statSync(path).mtime.toISOString())
+})
+
+it('keeps the game palette link on a migrated asset while importing new colors', () => {
+  const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
+  const palette = { file: 'palettes/sprite-lab.gpl', colors: ['#112233', '#445566'] }
+  const { target } = writeMigration(picture, JSON.stringify({ ...JSON.parse(bytes), palette }))
+  writeMotionEdition(2, 'attack', 4)
+  const incoming = JSON.stringify({ ...JSON.parse(bytes), palette: { file: null, colors: ['#aabbcc', '#ddeeff'] } })
+  writeFileSync(join(bundle, 'asset.json'), incoming)
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8'))
+  writeManifest({ ...manifest, files: { ...manifest.files, 'asset.json': sha256(incoming) } })
+  const plan = planAixelImport(bundle, game)
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(join(target, 'asset.json'), 'utf8')).palette).toEqual({ ...palette, colors: ['#aabbcc', '#ddeeff'] })
 })
 
 it.each([false, true])('uses bundle hashes for a re-encoded migrated PNG (game edited: %s)', edited => {

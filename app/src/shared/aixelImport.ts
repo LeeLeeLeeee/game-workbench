@@ -1,6 +1,7 @@
 // Contract between the aixel import screen (M3-import-ui) and the merge core (M3-merge).
 // Explained in docs/design/ai-asset-tool/import-contract.md. Types only.
 
+import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole } from './contracts/assets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
@@ -317,6 +318,9 @@ export interface AixelNotices {
   /** null when no library is set or it cannot be read; then there are no notices. */
   library: string | null
   newVersions: AixelNewVersion[]
+  fresh?: number
+  recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
+  rolledBack?: AixelRolledBack[]
 }
 
 // ───────────────────────── Game profile (5-5) ─────────────────────────

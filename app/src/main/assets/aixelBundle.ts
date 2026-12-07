@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { parseAixelRig } from './aixelMetadata'
@@ -15,6 +17,18 @@ export const aixelAssetName = (id: string) => `aixel_${BigInt(`0x${id.replaceAll
 export const aixelMotionName = (name: unknown): name is string =>
   safeRegistrationPath(name) && name === name.normalize('NFC') && !name.includes('/') &&
   !name.startsWith('.') && !/_(n|albedo)$/i.test(name)
+
+/** Bundles written before exportedAt used the manifest's file time. */
+export function aixelBundleExportedAt(folder: string, exportedAt: unknown): string | null {
+  if (exportedAt !== undefined) {
+    return typeof exportedAt === 'string' && Number.isFinite(Date.parse(exportedAt)) ? exportedAt : null
+  }
+  try {
+    return statSync(join(folder, 'export.json')).mtime.toISOString()
+  } catch {
+    return null
+  }
+}
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
@@ -131,7 +145,7 @@ export function readAixelBundle(folder: string) {
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...(cutIds ? { cutIds } : {}) }))
-  const exportedAt = typeof manifest.exportedAt === 'string' ? manifest.exportedAt : null
+  const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
   return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, cutIds }
 }
 

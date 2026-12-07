@@ -1,6 +1,6 @@
 // 만들기 as an agent target: how a run of it starts and what 할 일 and 에셋 목록 say about each made asset.
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
 import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, canRecheckDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
@@ -10,10 +10,12 @@ import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutc
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
+import { installedAixel, readManagedLock } from '../aixel/library'
 import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
+import { readSettings } from '../workbench'
 import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
@@ -67,7 +69,10 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
   return { decisionId: id, decisionAt: at, stepId: held.id, nextStepId: next.id }
 }
 
-function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry | null {
+function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf, installedDirs: ReadonlySet<string>, characterDir: string | null): MakeEntry | null {
+  if (characterDir !== null && installedDirs.has(resolve(game, characterDir, char).normalize('NFC'))) return null
+  const lock = installedDirs.size ? readManagedLock(game, char) : null
+  if (lock && installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC'))) return null
   const target: AgentTarget = { kind: 'make', gameId, char }
   const lastRun = runOf(target)
   let title = char
@@ -220,10 +225,12 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     : item(target, 'stopped', title, next, run, updatedAt, denialsAreWarnings))
 }
 
-export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf): MakeEntry[] {
+export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf,
+  installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))): MakeEntry[] {
+  const { characterDir } = readSettings(game)
   return withRegistrationDirectoryListing(game, entries => {
     const store = createMakeStore(game, undefined, entries)
-    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued) ?? [])
+    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, installedDirs, characterDir) ?? [])
   })
 }
 

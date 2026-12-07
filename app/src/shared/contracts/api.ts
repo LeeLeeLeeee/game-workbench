@@ -426,7 +426,7 @@ export interface AixelApi {
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
   aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
   aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
-  aixelNotices(gameId: string): Promise<import('../aixelImport').AixelNotices>
+  aixelNotices(gameId: string, dismissRecovery?: boolean): Promise<import('../aixelImport').AixelNotices>
   aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
   aixelManagedLock(gameId: string, char: string): Promise<import('../aixelImport').AixelManagedLock | null>
   /** Base picture and motions of an installed asset's registered folder (game-relative `dir`). */
