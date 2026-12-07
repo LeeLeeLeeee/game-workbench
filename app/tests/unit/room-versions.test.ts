@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -125,20 +125,68 @@ it('puts a version in the game only while the working room is still that version
   const opened = newRoom()
   const saved = saveRoomVersion(game, room, opened.revision)
   if (!saved.ok) throw new Error(saved.message)
-  expect(roomVersionPublishProblem(game, room, 1)).toBeUndefined()
-  expect(roomVersionPublishProblem(game, room, 2)).toContain('2판을 읽을 수 없습니다')
+  expect(roomVersionPublishProblem(game, room, 1, opened.revision)).toBeUndefined()
+  expect(roomVersionPublishProblem(game, room, 2, opened.revision)).toContain('2판을 읽을 수 없습니다')
   expect(publishRoom(game, room, opened.revision)).toMatchObject({ ok: true })
   recordRoomInGame(game, room, 1)
   const published = openRoom(game, room)
   expect(published.versions).toMatchObject({ inGame: 1 })
   // Going into the game rewrites derived fields only: the room is still version 1.
-  expect(roomVersionPublishProblem(game, room, 1)).toBeUndefined()
+  expect(roomVersionPublishProblem(game, room, 1, published.revision)).toBeUndefined()
   edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
-  expect(roomVersionPublishProblem(game, room, 1)).toContain('1판 뒤로 방을 고쳤습니다')
+  expect(roomVersionPublishProblem(game, room, 1, openRoom(game, room).revision)).toContain('1판 뒤로 방을 고쳤습니다')
+  // A window that read the room before that edit gets publishRoom's conflict, which offers the newest room.
+  expect(roomVersionPublishProblem(game, room, 1, published.revision)).toBeUndefined()
 })
 
 it('drops unreadable version records', () => {
   expect(parseRoomVersions(null).versions).toEqual([])
   expect(parseRoomVersions({ schemaVersion: 1, inGame: 5, versions: [{ version: 2, savedAt: 'b' }, { version: 0, savedAt: 'x' }, { version: 1, savedAt: 'a' }, 'x'] }))
     .toEqual({ schemaVersion: 1, versions: [{ version: 1, savedAt: 'a' }, { version: 2, savedAt: 'b' }] })
+})
+
+it('never overwrites a stored version when the index is lost or cannot be read', () => {
+  const opened = newRoom()
+  const saved = saveRoomVersion(game, room, opened.revision)
+  if (!saved.ok) throw new Error(saved.message)
+  const folder = join(game, roomVersionsFolder(room))
+  const first = readFileSync(join(folder, '1.json'))
+  // A stopped save can leave the stored room without its index line: its number is still taken.
+  rmSync(join(folder, 'index.json'))
+  const revision = edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
+  const next = saveRoomVersion(game, room, revision)
+  if (!next.ok) throw new Error(next.message)
+  expect(next.versions.versions.map(({ version }) => version)).toEqual([2])
+  expect(readFileSync(join(folder, '1.json'))).toEqual(first)
+  // An index that exists but cannot be read is left as it is, and nothing new is written.
+  writeFileSync(join(folder, 'index.json'), '{')
+  const third = saveRoomVersion(game, room, edit((map) => { map.exits = [] }))
+  expect(third).toMatchObject({ ok: false, message: expect.stringContaining('index.json') })
+  expect(readFileSync(join(folder, 'index.json'), 'utf8')).toBe('{')
+  expect(existsSync(join(folder, '3.json'))).toBe(false)
+})
+
+it('makes a new version instead of reopening a scene edited in Godot or made with older preview scripts', () => {
+  const opened = newRoom()
+  const first = tryRoomVersion(game, room, opened.revision, scripts)
+  if (!first.ok) throw new Error(first.message)
+  // A scene the user changed in Godot is not the room any more: it keeps its number and the room gets a new one.
+  const scene = join(game, first.scene.path)
+  writeFileSync(scene, readFileSync(scene, 'utf8') + '\nwalk_speed = 120.0\n')
+  const edited = tryRoomVersion(game, room, opened.revision, scripts)
+  if (!edited.ok) throw new Error(edited.message)
+  expect(edited.version).toBe(2)
+  expect(readFileSync(scene, 'utf8')).toContain('walk_speed = 120.0')
+  // After an app update changes room_preview.gd, the old scene would draw the room the old way.
+  const updated = join(root, 'scripts')
+  cpSync(scripts, updated, { recursive: true })
+  writeFileSync(join(updated, 'room_preview.gd'), readFileSync(join(updated, 'room_preview.gd'), 'utf8') + '\n# newer preview\n')
+  const newer = tryRoomVersion(game, room, opened.revision, updated)
+  if (!newer.ok) throw new Error(newer.message)
+  expect(newer.version).toBe(3)
+  expect(readFileSync(join(game, newer.scene.path, '../room_preview.gd'), 'utf8')).toContain('# newer preview')
+  // With nothing changed, the scene is reused as it is.
+  const same = tryRoomVersion(game, room, opened.revision, updated)
+  if (!same.ok) throw new Error(same.message)
+  expect(same.scene).toEqual(newer.scene)
 })

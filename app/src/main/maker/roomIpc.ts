@@ -72,7 +72,7 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version): Promise<RoomPublishResult> => {
     if (version !== undefined) {
       let stale: string | undefined
-      try { stale = roomVersionPublishProblem(getGame(gameId).path, room, version) }
+      try { stale = roomVersionPublishProblem(getGame(gameId).path, room, version, revision) }
       catch (error) { stale = error instanceof Error ? error.message : String(error) }
       if (stale) return { ok: false, message: stale }
     }
@@ -83,8 +83,10 @@ export function registerRoomIpc(ctx: MainContext): void {
     const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
     if (!result.ok) return result
     if (version !== undefined) {
-      recordRoomInGame(getGame(gameId).path, room, version)
-      if ('room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
+      let recorded = true
+      // The room is in the game already: an unreadable version index only leaves 「게임에 든 판」 unwritten.
+      try { recordRoomInGame(getGame(gameId).path, room, version) } catch { recorded = false }
+      if (recorded && 'room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
     }
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result

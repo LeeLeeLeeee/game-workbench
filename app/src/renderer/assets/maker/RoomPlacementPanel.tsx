@@ -58,8 +58,10 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
   room: RoomSnapshot; map: RoomPlacement; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
-  const [shown, setShown] = useState<RoomItem['kind']>('actor')
-  const kind = selected?.kind ?? shown
+  const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
+  // A tab shows another kind even while something is being placed; picking a card shows its own kind.
+  useEffect(() => { if (selected) setShown(selected.kind) }, [selected])
+  const kind = shown
   const names = {
     actor: Object.keys(room.actors).sort(),
     prop: Object.keys(room.props).filter((name) => room.props[name].folder).sort(),

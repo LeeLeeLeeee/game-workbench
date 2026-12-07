@@ -82,7 +82,9 @@ roomTest('explains legacy registration migration and points to room editing', as
   await expect(gameStatus).toContainText('옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.')
   expect(readFileSync(installed)).toEqual(before)
   await expect(editor.getByRole('group', { name: '방 편집 도구' })).toBeVisible()
-  await expectPublishNotice(editor.getByRole('button', { name: '게임에 다시 넣기', exact: true }), compatibility)
+  // The room editor's 넣기 button names the saved version it puts in.
+  await expectPublishNotice(editor.getByRole('region', { name: 'Godot에서 해 보기' })
+    .getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }), compatibility)
 })
 
 roomTest('approves an archived v1 generation and publishes the confirmed revision from Todo', async ({ room: { game, start } }) => {

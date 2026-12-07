@@ -25,6 +25,23 @@ export function sceneVersions(game: string, name: string) {
 }
 
 export const readRoomVersionsFile = (game: string, room: string): RoomVersionsFile => parseRoomVersions(readOptional(indexPath(game, room)))
+
+const unreadableIndex = '저장한 방의 판 기록(index.json)을 읽을 수 없어 기록을 바꾸지 않았습니다. 그 파일을 고치거나 옮긴 뒤 다시 하세요.'
+
+/** Before writing: an index that exists but cannot be read is never replaced by an empty one. */
+function readIndexForWrite(game: string, room: string): RoomVersionsFile {
+  let raw: unknown
+  try { raw = readJsonOptional(indexPath(game, room)) } catch { throw new Error(unreadableIndex) }
+  if (raw !== undefined && (!isRecord(raw) || raw.schemaVersion !== 1 || !Array.isArray(raw.versions))) throw new Error(unreadableIndex)
+  return parseRoomVersions(raw)
+}
+
+/** Numbers of the stored rooms, `<n>.json`, which outlive an index that was lost or never written. */
+function snapshotVersions(game: string, room: string): number[] {
+  const folder = resolveInside(game, roomVersionsFolder(room))
+  return existsSync(folder) ? readdirSync(folder).flatMap((entry) => /^[1-9]\d*\.json$/.test(entry) ? [Number(entry.slice(0, -5))] : [])
+    .filter(Number.isSafeInteger) : []
+}
 export const readRoomChecks = (game: string, room: string): RoomChecksFile => parseRoomChecks(readOptional(checksPath(game, room)))
 
 /** The stored room of one version, as it was saved. The caller checks its shape. */
@@ -36,7 +53,7 @@ export function readRoomVersion(game: string, room: string, version: number): un
 /** Numbers are never reused, even after old scene folders are pruned or a record is lost. */
 function nextVersion(game: string, room: string, file: RoomVersionsFile, checks: RoomChecksFile): number {
   return 1 + Math.max(0, ...file.versions.map(({ version }) => version), ...checks.checks.map(({ version }) => version),
-    ...sceneVersions(game, room).versions)
+    ...sceneVersions(game, room).versions, ...snapshotVersions(game, room))
 }
 
 export const nextRoomVersion = (game: string, room: string): number =>
@@ -52,7 +69,7 @@ export function roomVersionsView(game: string, room: string, read: (value: unkno
 }
 
 export function addRoomVersion(game: string, room: string, placement: RoomPlacement, now = new Date().toISOString()): RoomVersionRecord {
-  const file = readRoomVersionsFile(game, room)
+  const file = readIndexForWrite(game, room)
   const record = { version: nextVersion(game, room, file, readRoomChecks(game, room)), savedAt: now }
   mkdirSync(resolveInside(game, roomVersionsFolder(room)), { recursive: true })
   writeJsonAtomic(snapshotPath(game, room, record.version), placement)
@@ -66,7 +83,7 @@ export function addRoomVersion(game: string, room: string, placement: RoomPlacem
 }
 
 export function markRoomInGame(game: string, room: string, version: number): void {
-  const file = readRoomVersionsFile(game, room)
+  const file = readIndexForWrite(game, room)
   if (!file.versions.some((record) => record.version === version)) return
   writeJsonAtomic(indexPath(game, room), { ...file, inGame: version })
 }

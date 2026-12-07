@@ -415,15 +415,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const groundOpacity = layerOpacity('ground'), outsideOpacity = layerOpacity('outside')
   const lighting = layerOpacity('light'), hatchOpacity = layerOpacity('hatch')
   const [scene, setScene] = useState(initial.scene)
+  /** False when the newest scene was made from other materials or another add-on than the room has now. */
+  const [sceneFresh, setSceneFresh] = useState(initial.sceneCurrent)
   const addon = usePlayAddon(gameId)
   const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
+  /** The outside floor changed with the add-on after the room went into the game: its registered preview is old. */
+  const [outsideSincePublish, setOutsideSincePublish] = useState(false)
   const [sceneOpening, setSceneOpening] = useState('')
   const [sceneOpenError, setSceneOpenError] = useState('')
   const [makingScene, setMakingScene] = useState(false)
   useEffect(() => {
     if (!addon[0]) return
     const next = map.view === 'quarter' && addon[0].outsideFloor
-    if (next !== outsideFloor) setOutsideFloor(next)
+    if (next === outsideFloor) return
+    setOutsideFloor(next)
+    setSceneFresh(false)
+    setOutsideSincePublish(true)
   }, [addon[0], map.view, outsideFloor])
   const draggingItem = useRef<{
     pointer: number; item: RoomItem; start: Point; offset: Point; previousItem: RoomItem | null; previousCell: Point | null
@@ -1340,7 +1347,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function updateRoomAddon(note: string, supportsOutside: boolean) {
     setAddonNote(note)
     const next = map.view === 'quarter' && supportsOutside
-    if (next !== outsideFloor) setOutsideFloor(next)
+    if (next === outsideFloor) return
+    setOutsideFloor(next)
+    setSceneFresh(false)
+    setOutsideSincePublish(true)
   }
 
   async function acknowledgeResize(id: string) {
@@ -1380,6 +1390,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const result = await window.wb.makerRoomVersionTry(gameId, name, save.current.revision)
       if (!result.ok) throw new Error(result.message)
       setScene(result.scene)
+      setSceneFresh(true)
       setVersions(result.versions)
       setMakingScene(false)
       setSceneOpening('Godot을 여는 중…')
@@ -1451,10 +1462,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setMap(next)
         setSnapshot(room)
         setScene(room.scene)
+        setSceneFresh(room.sceneCurrent)
         setOutsideFloor(room.outsideFloor)
         if (room.versions) setVersions(room.versions)
         publishedPlacement.current = room.inGame ? next : null
         setPublished(room.inGame)
+        setOutsideSincePublish(false)
         setRegistered(room.registered)
         setJustPublished(registered ? 'again' : 'new')
       } else {
@@ -1789,6 +1802,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const registration = registrationReview?.registration
   const registrationConflict = registration?.conflict
   const moreId = useId()
+  const urgentCard = useRef<HTMLElement>(null)
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const terrainShortName = hoverTerrain !== null && hoverTerrain >= 0 && map.terrains[hoverTerrain].label !== undefined ? terrainName : terrainName.split(':')[0]
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
@@ -1814,12 +1828,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const gameLine = versions.inGame !== undefined ? `게임에는 ${versions.inGame}판` : gameState
   const saveState = failure ? '저장 실패' : saving ? '저장 중…' : '저절로 저장됨'
   const publishBlocked = needsPassCheck ? '통행 확인을 먼저 하세요' : materialIssues.length ? '재료 확정이 먼저입니다'
-    : heightRegistrationProblem ? '게임이 높이 있는 방을 아직 읽지 못합니다' : ''
-  const nothingToPublish = published && !materialChanges.length
+    : heightRegistrationProblem ? '게임이 높이 있는 방을 아직 읽지 못합니다' : acknowledgingResize ? '크기 바꾼 기록을 남기는 중입니다' : ''
+  const lockReason = failure ? '저장에 실패해 멈췄습니다 · 오른쪽 알림을 보세요' : initial.recovery ? '작업 초안 충돌을 먼저 고르세요'
+    : hasDuplicateExits ? '같은 칸의 출구를 먼저 정리하세요' : recovering ? '작업 초안을 복구하는 중입니다'
+      : publishing ? '게임에 넣는 중입니다' : makingScene ? '장면을 만드는 중입니다' : saving ? '저장하는 중입니다' : ''
+  const nothingToPublish = published && !materialChanges.length && !outsideSincePublish
   const publishTarget = currentVersion?.version ?? versions.next
   const publishAction = nothingToPublish ? undefined : {
     label: currentVersion ? `저장한 방 ${currentVersion.version}판을 게임에 넣기` : `${versions.next}판으로 저장하고 게임에 넣기`,
     disabled: locked || saving || acknowledgingResize || !!publishBlocked, reason: publishBlocked || undefined,
+    describedBy: [heightRegistrationProblem && compatibilityId, passNotice && passHintId,
+      materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined,
     onClick: () => void askPublish()
   }
   const publishTried = currentVersion?.check?.tried
@@ -1887,6 +1906,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       foot: stageBox(sprite.screenAt[0], sprite.screenAt[1], 0, 0), size: roomActorHeight(initial, actor.asset, actor.scale) }]
   }) : []
   const pickedExit = tool === 'exit' ? exit : undefined
+  // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
+  const hasUrgent = !!recovery || !!notice || !!failure || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
+  const showUrgent = <Button onClick={() => {
+    urgentCard.current?.scrollIntoView({ block: 'nearest' })
+    urgentCard.current?.focus()
+  }}>알림 보기</Button>
   const alerts = <>
     {passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>
@@ -1897,14 +1922,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         else setPass('block')
         setFocusFooting(true)
       }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
-      {needsPassCheck && <Button disabled={locked || saving} onClick={confirmPass}>통행 확인</Button>}
+      {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
+      {hasUrgent && showUrgent}
+    </> : hasUrgent ? <>
+      <span className="room-chip" data-warn>알림</span> <span>급한 알림이 오른쪽 아래 「알림」에 있습니다</span>
+      {showUrgent}
     </> : map.view !== 'side' && playerCount !== 1 ? <>
       <span className="room-chip">알림</span> {playerCount
         ? `주인공 시작이 ${playerCount}곳입니다 · 막지는 않고, 통행은 ${playerCount}곳 모두를 출발점으로 셉니다`
         : '주인공 시작이 없습니다 · 막지는 않고, 통행은 출구에서 갈 수 있는 칸으로 셉니다'}
     </> : <span className="room-reason">알릴 것이 없습니다</span>}
   </>
-  const hasUrgent = !!recovery || !!notice || !!failure || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const hasInfo = initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || !!compatibilityNotice || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
@@ -2433,50 +2461,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
         </div>
         <RoomGodotRow versions={versions} current={currentVersion} changes={changesSinceVersion}
-          working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving}
+          stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
+          working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving} disabledReason={lockReason}
           problem={sceneOpenError || undefined} alerts={alerts}
           publish={publishAction}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>
       <aside className="room-side" aria-label="방 정보">
-        {hasUrgent && <section className="room-card room-alerts" aria-label="알림">
-          {notice && <p role="alert">{notice}</p>}
-          {failure && <p role="alert">{failure.message}</p>}
-          {(failure || notice) && <>
-            <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
-            <p className="caption" id={reloadHintId}>{reloadHint}</p>
-          </>}
-          {recovery && <section className="room-conflicts" aria-label="작업 초안 충돌">
-            <h2>작업 초안 충돌</h2>
-            <ul role="list">{recovery.conflicts.map((entry) => {
-              const { label, saved, mine } = conflictLabels(entry, map)
-              const wholeRoom = entry.kind === 'room'
-              const savedLabel = wholeRoom ? '저장된 판' : '저장된 값'
-              const mineLabel = wholeRoom ? '내 판' : '내 값'
-              return <li key={entry.id}>
-                <p>{label}</p>
-                {wholeRoom && <p>작업을 이어갈 방 전체를 고르세요. 다른 판은 방 작업 폴더에 보관합니다.</p>}
-                <p>{savedLabel} · {saved}</p>
-                <p>{mineLabel} · {mine}</p>
-                <Button disabled={recovering} onClick={() => void recover(recovery.draft,
-                  { revision: initial.revision, id: entry.id, use: 'saved' })}>{wholeRoom ? savedLabel : '저장된 값 유지'}</Button>
-                <Button disabled={recovering} onClick={() => void recover(recovery.draft,
-                  { revision: initial.revision, id: entry.id, use: 'mine' })}>{wholeRoom ? mineLabel : entry.kind === 'prop' && !entry.saved ? '내 프롭 추가' : '내 값 적용'}</Button>
-              </li>
-            })}</ul>
-          </section>}
-          {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
-            <p key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
-          {compatibilityError && <div>
-            <p role="alert">방 호환성을 읽을 수 없습니다. {compatibilityError}</p>
-            <Button variant="text" onClick={() => setCompatibilityAttempt(attempt => attempt + 1)}>호환성 다시 확인</Button>
-          </div>}
-          {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving || hasDuplicateExits} onClick={() => void recover(draft)}>
-            작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
-          </Button>)}
-          {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
-        </section>}
         <section className="room-card room-picked" aria-label="고른 것">
           {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
@@ -2590,7 +2582,44 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </div>
         </section>
         <RoomSavedPanel versions={versions} current={currentVersion} changes={changesSinceVersion} saveState={saveState}
-          disabled={locked || saving} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
+          disabled={locked || saving} disabledReason={lockReason} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
+        {hasUrgent && <section className="room-card room-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
+          {notice && <p role="alert">{notice}</p>}
+          {failure && <p role="alert">{failure.message}</p>}
+          {(failure || notice) && <>
+            <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
+            <p className="caption" id={reloadHintId}>{reloadHint}</p>
+          </>}
+          {recovery && <section className="room-conflicts" aria-label="작업 초안 충돌">
+            <h2>작업 초안 충돌</h2>
+            <ul role="list">{recovery.conflicts.map((entry) => {
+              const { label, saved, mine } = conflictLabels(entry, map)
+              const wholeRoom = entry.kind === 'room'
+              const savedLabel = wholeRoom ? '저장된 판' : '저장된 값'
+              const mineLabel = wholeRoom ? '내 판' : '내 값'
+              return <li key={entry.id}>
+                <p>{label}</p>
+                {wholeRoom && <p>작업을 이어갈 방 전체를 고르세요. 다른 판은 방 작업 폴더에 보관합니다.</p>}
+                <p>{savedLabel} · {saved}</p>
+                <p>{mineLabel} · {mine}</p>
+                <Button disabled={recovering} onClick={() => void recover(recovery.draft,
+                  { revision: initial.revision, id: entry.id, use: 'saved' })}>{wholeRoom ? savedLabel : '저장된 값 유지'}</Button>
+                <Button disabled={recovering} onClick={() => void recover(recovery.draft,
+                  { revision: initial.revision, id: entry.id, use: 'mine' })}>{wholeRoom ? mineLabel : entry.kind === 'prop' && !entry.saved ? '내 프롭 추가' : '내 값 적용'}</Button>
+              </li>
+            })}</ul>
+          </section>}
+          {materialIssues.length > 0 && <div id={materialsId}>{materialIssues.map(({ name, message, pending }) =>
+            <p key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>}
+          {compatibilityError && <div>
+            <p role="alert">방 호환성을 읽을 수 없습니다. {compatibilityError}</p>
+            <Button variant="text" onClick={() => setCompatibilityAttempt(attempt => attempt + 1)}>호환성 다시 확인</Button>
+          </div>}
+          {!recovery && drafts.map((draft, i) => <Button key={draft} disabled={recovering || publishing || saving || hasDuplicateExits} onClick={() => void recover(draft)}>
+            작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
+          </Button>)}
+          {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
+        </section>}
         {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}

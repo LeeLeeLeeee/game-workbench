@@ -1586,6 +1586,18 @@ function roomSceneAt(game: string, name: string, version: number): RoomScene | n
   return { path, version, revision, content }
 }
 
+/**
+ * A scene folder is reused only as the app wrote it, with the preview scripts this app ships. A scene edited
+ * in Godot, or one made before an app update changed room_preview.gd or map.gd, would show another room.
+ */
+function sceneStillMade(game: string, scene: RoomScene, scripts: string): boolean {
+  const folder = resolveInside(game, dirname(scene.path))
+  try {
+    if (readFileSync(join(folder, sceneFingerprintFile), 'utf8') !== sceneFingerprint(folder)) return false
+    return ['map.gd', 'room_preview.gd'].every((file) => readFileSync(join(folder, file)).equals(readFileSync(join(scripts, file))))
+  } catch { return false }
+}
+
 function latestRoomScene(game: string, name: string): RoomScene | null {
   for (const version of sceneVersions(game, name).versions) {
     const scene = roomSceneAt(game, name, version)
@@ -1637,9 +1649,13 @@ export function noteRoomCheck(game: string, name: string, version: number, mark:
   })
 }
 
-/** Why the working room cannot go into the game as this version, or nothing. */
-export function roomVersionPublishProblem(game: string, name: string, version: number): string | undefined {
+/**
+ * Why the working room cannot go into the game as this version, or nothing. A room changed elsewhere since the
+ * window read it is left to publishRoom, which names the conflict and offers to read the newest room.
+ */
+export function roomVersionPublishProblem(game: string, name: string, version: number, revision: string): string | undefined {
   const files = roomFiles(game, name)
+  if (revision !== files.revision()) return undefined
   const { settings, placement } = workingPlacement(game, name, files)
   let saved: RoomPlacement
   try { saved = checkPlacement(readRoomVersion(game, name, version), settings, legacyExitCells) }
@@ -1731,7 +1747,7 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
       const existing = newest === undefined ? null : roomSceneAt(game, name, newest)
       let version = newest
       const scene = writeRoomScene(game, name, files, room, revision, scripts, (content) => {
-        if (existing && existing.content === content) return existing
+        if (existing && existing.content === content && sceneStillMade(game, existing, scripts)) return existing
         // A scene made from other materials or another add-on keeps its number: this room gets a new one.
         if (newest === undefined || existing) version = addRoomVersion(game, name, placement).version
         return version ?? nextRoomVersion(game, name)

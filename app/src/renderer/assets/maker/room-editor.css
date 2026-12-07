@@ -73,10 +73,10 @@
 /* Godot 줄: 세 칸의 너비와 줄 높이가 상태와 상관없이 같습니다. */
 .room-godot {
   flex: none; display: grid; grid-template-columns: 132px minmax(0, 1fr) 232px; gap: 16px; align-items: start;
-  height: 112px; box-sizing: border-box; padding: 12px 16px; border-top: 1px solid var(--graphite); overflow: hidden;
+  height: 136px; box-sizing: border-box; padding: 12px 16px; border-top: 1px solid var(--graphite); overflow: hidden;
 }
 .room-godot h2 { margin: 0 0 6px; font-size: 13px; }
-.room-godot-status { display: grid; grid-template-rows: 22px 28px 20px; gap: 4px; min-width: 0; }
+.room-godot-status { display: grid; grid-template-rows: 22px 28px 28px 20px; gap: 4px; min-width: 0; }
 .room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-godot-line { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; font-size: 12px; overflow: hidden; white-space: nowrap; }
 .room-godot-line > span:not(.room-chip) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -123,13 +123,17 @@
 .room-placed-role { color: var(--fog); overflow: hidden; text-overflow: ellipsis; }
 .room-saved-work { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .room-saved-work > div { display: grid; min-width: 0; color: var(--fog); }
+/* One line each, so a long state or reason never pushes the compare row out of the fixed card. */
+.room-saved-work > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .room-saved-work strong { color: var(--white); }
 .room-saved-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto; display: grid; align-content: start; gap: 6px; }
 .room-saved-list li { display: grid; gap: 1px; color: var(--fog); }
 .room-saved-list li > div { display: flex; align-items: baseline; gap: 6px; }
 .room-saved-list strong { color: var(--white); }
 .room-saved-check { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-saved > button { justify-content: center; }
+.room-saved-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.room-saved-row button { flex: none; justify-content: center; }
+.room-saved-row .room-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .room-publish-dialog .room-publish-warning { color: var(--room-warn); }
 .room-publish-caution { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px; border-radius: 6px; background: var(--graphite); }
