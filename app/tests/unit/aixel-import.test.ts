@@ -92,6 +92,7 @@ const animationRequest: AnimationRequest = {
 }
 
 it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game parts untouched', hasPartRig => {
+  writeSettings(game, { characterDir: 'assets/characters', palette: null, view: 'top' })
   const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
   const { target } = writeMigration(picture, bytes)
   const parts = join(target, '06-parts')
