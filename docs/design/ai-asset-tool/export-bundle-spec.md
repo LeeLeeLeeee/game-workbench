@@ -1,0 +1,95 @@
+# aixel 내보내기 묶음 v1
+
+aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. M0 가져오기에는 캐릭터 기준 그림 한 장을 사용합니다.
+
+## 묶음 폴더
+
+```text
+exports/<assetId>/
+  export.json
+  asset.json
+  기준그림.png
+```
+
+`export.json`과 `asset.json`은 UTF-8 JSON입니다. PNG 이름은 NFC로 기록합니다.
+
+| `export.json` 필드 | 값 |
+|---|---|
+| `version` | 묶음 형식 판. 이 규격은 `1`. |
+| `libraryId` | 라이브러리의 고정 ID. 비어 있지 않은 문자열. |
+| `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
+| `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
+| `kind` | 에셋 종류. M0은 `"character"`. |
+| `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
+| `motions` | 동작 파일의 이름을 키로 쓰는 객체. 각 값은 `{ "motionId": "<UUID>" }`. 동작 이름을 바꿔도 ID는 유지합니다. M0은 `"기준그림"` 한 항목. |
+| `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
+| `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
+| `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
+
+`asset.json`에는 제작 필드를 기록합니다. M0 기준 그림의 픽셀 너비와 높이는 PNG와 같아야 합니다.
+
+```json
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": { "frameWidth": 64, "frameHeight": 64, "frameCount": 1 }
+  }
+}
+```
+
+제작 팔레트는 선택 항목입니다. 쓰는 경우 `"palette": { "file": null, "colors": ["#101018", "#ece8d0"] }`처럼 기록합니다. `file`은 출처 표기이며 `colors`에는 2–256개의 색을 넣습니다. 그림이 참고한 게임 프로필의 팔레트와 에셋의 픽셀 크기는 각각 프로필과 `asset.json`에서 확인합니다.
+
+기준 그림 동작에 `durations`, `loop`, `hand`, `frameIntents`를 넣으면 Workbench는 기존 동작 형식으로 읽습니다. 첫 판은 그림 한 장과 제작 정보만 설치합니다. (`app/src/main/assets/layout.ts:114`)
+
+## 종류별 파일과 기존 코드
+
+기준 그림 이외의 행은 이후 묶음이 참고할 현재 게임 파일입니다.
+
+| 종류 | 묶음에 넣을 파일 | Workbench 계약 |
+|---|---|---|
+| 캐릭터 기준 그림 (M0) | `기준그림.png`, `asset.json`의 한 프레임 동작 | 기존 등록도 `기준그림.png`를 설치합니다. 목록은 이 이름을 기준 그림으로 표시하고 크기와 개수를 동작 메타데이터에서 읽습니다. `app/src/main/assets/registrationOutput.ts:281`, `app/src/main/assets/scan.ts:424`, `app/src/main/assets/layout.ts:114` |
+| 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
+| 아이템 | `<이름>.png`, `item.json`의 `size`, `grip`. 자세가 있으면 `<이름>.poses.png`와 자세 정보 | `app/src/main/assets/registrationOutput.ts:291`, `tools/make/item.py:41` |
+| 소품 | `<이름>.png`, `prop.json` | `app/src/main/assets/registrationOutput.ts:301` |
+| 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png` | `app/src/main/assets/registrationOutput.ts:305` |
+| 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
+| 이펙트 | `sheet.png`, `effect.json`의 `sheet`(크기, 프레임 수, 프레임 시간, 반복, 기준점) | `app/src/main/assets/playAssets.ts:97`, `app/src/shared/playAssets.ts:235` |
+
+Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel의 편집 원본, `rig.json`과 부위 레이어는 라이브러리에 둡니다. 목록의 리그 정보에는 `export.json.rig`를 씁니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
+
+## Workbench에서 가져오기
+
+저장소 루트에서 앱을 빌드한 뒤 묶음 폴더와 Godot 게임 폴더를 지정합니다.
+
+```sh
+npm --prefix app run build
+node app/out/main/aixel-import.js "<묶음 폴더>" "<게임 폴더>"
+```
+
+게임의 캐릭터 등록 폴더에 `aixel_<ID>`를 만듭니다. 기본 등록 폴더는 `assets/characters/`입니다. 폴더 이름의 `<ID>`는 UUID를 32진수(`0–9`, `a–v`)로 바꾼 26자리 값입니다. 원래 UUID는 등록 기록에 둡니다.
+
+등록 폴더의 `.workbench-registration`은 `source: { type: "asset-tool", libraryId, assetId, exportVersion }`, 설치 파일의 해시, `motions`, `rig`, `profile`을 기록합니다. 게임 안의 `.workbench/aixel-imports/<assetId>/registered-v2.json`은 설치 경로와 출처를 보관합니다.
+
+명령 결과는 `status`와 게임 기준 상대 경로 `dir`을 담은 JSON입니다. 첫 설치는 `installed`를 돌려줍니다. 출처와 판, 묶음 내용이 같으면 `already-installed`를 돌려주고 등록 파일은 그대로 둡니다. 이미 등록한 에셋에 다른 판이나 같은 판의 다른 내용을 넣으면 오류를 반환합니다.
+
+## 게임 프로필
+
+Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.json`에 둡니다. 프로필을 쓰는 기능은 M3 범위입니다. `version`은 같은 게임 프로필의 내용이 바뀔 때 증가하고, `schemaVersion`은 파일 형식을 가리킵니다. 참고 PNG의 경로는 프로필 파일이 있는 폴더를 기준으로 합니다.
+
+```json
+{
+  "schemaVersion": 1,
+  "gameId": "sprite-lab",
+  "version": 1,
+  "view": "side",
+  "tileSize": { "width": 16, "height": 16 },
+  "palette": ["#101018", "#ece8d0"],
+  "style": "윤곽선이 있는 픽셀 그림",
+  "referenceHeight": 48,
+  "characters": [{ "name": "기사", "file": "sprite-lab/knight.png" }],
+  "items": [{ "name": "검", "file": "sprite-lab/sword.png", "grip": { "x": 4, "y": 12 } }]
+}
+```
+
+`view`는 `"side"` 또는 `"top"`입니다. `tileSize`와 `referenceHeight`의 단위는 픽셀입니다. `tileSize`, `palette`, `style`, `referenceHeight`는 게임에서 정한 값이 없으면 `null`로 기록하고, 참고 그림이 없으면 빈 배열을 씁니다. `grip`은 PNG 왼쪽 위를 원점으로 하는 픽셀 좌표입니다. aixel은 제작에 쓴 프로필과 참고 PNG를 에셋 작업 폴더에 복사해 둡니다.

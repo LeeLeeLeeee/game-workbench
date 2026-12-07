@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "kind": "character",
+  "motions": {
+    "기준그림": {
+      "frameWidth": 72,
+      "frameHeight": 64,
+      "frameCount": 1
+    }
+  }
+}
