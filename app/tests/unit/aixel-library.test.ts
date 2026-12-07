@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { describeRecovery, folderSummary, installedAixel, readLibraryView, readManagedLock, readNotices } from '../../src/main/aixel/library'
 import { writeProfile } from '../../src/main/aixel/profile'
+import { assetOverview } from '../../src/main/assets/overview'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -89,7 +90,9 @@ describe('readNotices', () => {
 
 describe('migration lock', () => {
   it('reads aixel-managed.json and counts the migrated asset as installed from migrate', () => {
-    mkdirSync(join(game, 'assets/characters/rock_golem'), { recursive: true })
+    json(join(game, 'assets/characters/rock_golem/asset.json'), {
+      version: 1, kind: 'character', displayName: '바위 골렘', motions: {}
+    })
     const lock = {
       version: 1, managedBy: 'aixel', libraryId: 'lib-1', assetId: A, name: 'rock_golem', registeredDir: 'assets/characters/rock_golem',
       migratedAt: '2026-12-08T03:12:45.120Z', exportVersion: 1, motions: { 기준그림: B }, gameFiles: { 'asset.json': 'h' }
@@ -99,6 +102,9 @@ describe('migration lock', () => {
     expect(installedAixel(game)).toMatchObject([{ base: 'migrate', asset: 'rock_golem', source: { assetId: A, exportVersion: 1 } }])
     json(join(game, 'art/make/other/aixel-managed.json'), { ...lock, managedBy: 'someone' })
     expect(readManagedLock(game, 'other')).toBeNull()
+    const overview = assetOverview('g', game, () => null)
+    expect(overview.registered).toContainEqual(expect.objectContaining({ name: 'rock_golem', aixelManaged: true, made: false }))
+    expect(overview.makes.some(({ char }) => char === 'rock_golem')).toBe(false)
   })
 })
 
@@ -117,8 +123,13 @@ describe('writeProfile', () => {
     const profile = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8'))
     expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
     expect(profile()).toMatchObject({ referenceHeight: 48, tileSize: { width: 16, height: 16 } })
-    json(join(game, 'art/make/_game.json'), { version: 1, view: 'side', tileSize: 16, characterHeightRatio: 2 })
+    installed(A, 1)
+    const aixelPicture = join(game, 'assets/characters/aixel_1111/기준그림.png')
+    writeFileSync(aixelPicture, readFileSync(join(game, 'assets/characters/giant/기준그림.png')))
     expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
+    expect(profile()).toMatchObject({ referenceHeight: 48 })
+    json(join(game, 'art/make/_game.json'), { version: 1, view: 'side', tileSize: 16, characterHeightRatio: 2 })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 3 })
     expect(profile()).toMatchObject({ referenceHeight: 32 })
   })
 

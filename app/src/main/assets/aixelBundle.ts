@@ -3,7 +3,7 @@ import { isRecord } from '../workbench'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { parseProductionPalette, readAssetLayout } from './layout'
-import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { contractPathProblem, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
 export const aixelUuid = (value: unknown): value is string => typeof value === 'string' &&
@@ -104,7 +104,8 @@ export function readAixelBundle(folder: string) {
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
   // Keep the M0 digest so games can recognize a bundle that they already installed.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes }))
-  const exportedAt = typeof manifest.exportedAt === 'string' ? manifest.exportedAt : null
+  const exportedAt = typeof manifest.exportedAt === 'string' && Number.isFinite(Date.parse(manifest.exportedAt))
+    ? manifest.exportedAt : registrationPath(folder, 'export.json').stat?.mtime.toISOString() ?? null
   return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions }
 }
 

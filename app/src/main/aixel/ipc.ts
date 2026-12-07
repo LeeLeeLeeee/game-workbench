@@ -103,7 +103,12 @@ export function registerAixelIpc(ctx: MainContext): void {
     if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return result
   })
-  handle('aixelNotices', (gameId) => readNotices(getGame(gameId)))
+  handle('aixelNotices', (gameId) => {
+    const game = getGame(gameId)
+    const notices = readNotices(game)
+    const recovered = recoveredSince.get(gameId)
+    return recovered?.length ? { ...notices, ...describeRecovery(game, recovered) } : notices
+  })
   handle('aixelWriteProfile', (gameId) => {
     const game = getGame(gameId)
     return writeProfile(game.path, game.id, game.aixelLibrary)

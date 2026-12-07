@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
+import { installedAixel, readManagedLock } from '../aixel/library'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
@@ -41,10 +42,15 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     return { setup, check }
   }
   const inGame = new Set(found.assets.map((asset) => asset.name))
+  const installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
+  const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
+    installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
   const entries = makeEntries(gameId, game, runOf, now, auto, queued)
   // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
   const madeHere = new Map(entries.filter((entry) => entry.place === 'registered').map((entry) => [entry.char, entry]))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
+    const lock = readManagedLock(game, entry.char)
+    if (managed.has(entry.char) || (lock && installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC')))) return []
     if (entry.place === 'registered' && (entry.kind !== 'map' || inGame.has(entry.char))) return []
     const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char),
       ...(entry.registeredRoom ? { registeredRoom: true } : {}),
@@ -66,7 +72,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
   const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({
-    ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: madeHere.has(asset.name),
+    ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !managed.has(asset.name) && madeHere.has(asset.name),
+    ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
     ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
     ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
   }))

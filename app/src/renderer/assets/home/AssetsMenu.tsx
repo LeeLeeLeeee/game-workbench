@@ -61,7 +61,7 @@ export function AssetsMenu({ gameId, route, onRoute, onRequestOpened, onGym, onO
       onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom, roomList })} />
   }
   if (route.view === 'make') return <AssetPage key={route.char} gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={back} backLabel={backLabel} onDeleted={back} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onOpenMaterial={openMaterial} onOpenSettings={onOpenSettings}
-    onAixelImport={(focus) => aixelImport(focus, '제작 화면에서 열었습니다', `${route.char}(으)로 돌아가기`)}
+    onAixelImport={(focus, title) => aixelImport(focus, '제작 화면에서 열었습니다', `「${title}」 제작 화면으로 돌아가기`)}
     onNewAssetName={(kind) => onRoute({ view: 'new', draft: null, alternative: { name: route.char, kind }, fromRoom, roomList })}
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom, roomList })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom, roomList })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} initialRequestMotion={route.requestMotion} onRequestOpened={onRequestOpened} registrationMigrated={route.completion === 'migration'}

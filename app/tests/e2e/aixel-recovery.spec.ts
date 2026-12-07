@@ -87,7 +87,10 @@ test.afterAll(async () => {
   if (root && !process.env.AIXEL_KEEP) rmSync(root, { recursive: true, force: true })
 })
 
-test('imports cut off before the app started are recovered and named on the import screen', async () => {
+test('imports cut off before the app started are recovered and named on the asset list and import screen', async () => {
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  await expect(list.getByText('설치 중 끊긴 「불꽃 정령」 v1 가져오기를 마저 끝냈습니다')).toBeVisible()
+  await expect(list.getByText('설치 중 끊긴 「돌 거인」 가져오기를 되돌렸습니다')).toBeVisible()
   await page.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   await expect(page.getByText('설치 중 끊긴 「불꽃 정령」 v1 가져오기를 마저 끝냈습니다')).toBeVisible()
   await expect(page.getByText('설치 중 끊긴 「돌 거인」 가져오기를 되돌렸습니다')).toBeVisible()
