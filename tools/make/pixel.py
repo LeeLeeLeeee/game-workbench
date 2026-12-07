@@ -1175,11 +1175,13 @@ def run(d, offset=None, box=None, touch_outline=None):
     source, source_hash = load_design(d / path, spec.get("kind"))
     if spec.get("kind") == "map":
         from map_geometry import colour_map
-        from map_terrain import TERRAIN, classified, colour_edits, overwrite_note, painted, update_painted
+        from map_terrain import (TERRAIN, classified, colour_edits, overwrite_note, painted,
+                                 retain_terrains, saved_classification, update_painted)
         tile_hashes = {}
         previous_message = st["steps"][STEP]["message"] or ""
         previous_notice = previous_message if previous_message.startswith("먼저 저장한 지형을 덮어쓴 ") else None
         try:
+            saved = saved_classification(d, st["manifestSha256"])
             saved_box = preview_map_box(d, path, source_hash, spec["map"]["size"]) if box is None and spec["map"]["view"] == "quarter" else None
             if saved_box is not None:
                 try:
@@ -1188,9 +1190,21 @@ def run(d, offset=None, box=None, touch_outline=None):
                     saved_box = None
             if saved_box is None:
                 image, boundary = colour_map(source, spec["map"], colors, box)
-            data = classified(d, spec, image=image, tile_hashes=tile_hashes)
+            active_spec = spec
+            if saved:
+                active_spec = {**spec, "map": {**spec["map"], "tilesets": [saved["classifiedTileset"]]}}
+            data = classified(d, active_spec, image=image, tile_hashes=tile_hashes, source=source,
+                              box=boundary["box"] if boundary else None)
+            if saved:
+                data["terrains"] = retain_terrains(data["terrains"], saved["terrains"])
+                for key in ("classifiedTileset", "classifiedRequest", "terrainReviewSettings", "designBackground"):
+                    if key in saved:
+                        data[key] = saved[key]
             if boundary is not None:
                 data["designBox"] = [*boundary["box"], source.shape[1], source.shape[0]]
+        except status.Stop as e:
+            status.finish(d, STEP, "failed", message=str(e), cause="tool")
+            return 1
         except (ValueError, OSError) as e:
             status.finish(d, STEP, "failed", checks=[{"id": "grid", "ok": False, "detail": str(e)}], message=str(e), cause="design")
             return 1

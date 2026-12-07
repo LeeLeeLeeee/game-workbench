@@ -1,0 +1,144 @@
+import { _electron as electron, expect, test } from '@playwright/test'
+import { createHash } from 'node:crypto'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { emptyDecisions, type StatusFile } from '../../src/shared/maker/files'
+import type { MapSettings } from '../../src/shared/maker/map'
+import { buildManifest, buildRequests } from '../../src/shared/maker/requests'
+import { newSpec } from '../../src/shared/maker/spec'
+import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '..', '..')
+const ROOM = 'painted_room'
+const KIT = 'garden_tiles'
+const GREEN = 'color:#205020'
+const PURPLE = 'color:#6a326a'
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+
+function write(path: string, content: string | Buffer) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+function image(path: string, width: number, height: number, color: (x: number, y: number) => number) {
+  const png = new PNG({ width, height })
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) png.data.writeUInt32BE(color(x, y), (y * width + x) * 4)
+  }
+  write(path, PNG.sync.write(png))
+}
+
+function fixture(root: string) {
+  const game = join(root, 'game')
+  const room = join(game, 'art/make', ROOM)
+  const kit = join(game, 'art/make', KIT)
+  const userData = join(root, 'userData')
+  const at = new Date().toISOString()
+  const map: MapSettings = { size: [8, 8], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '지형 비교' }
+  const tileSettings: TilesetSettings = {
+    tileSize: 16, view: map.view, layout: 16,
+    upper: { source: 'words', description: '풀' }, lower: { source: 'words', description: '흙' }
+  }
+  const mapSpec = newSpec(ROOM, { kind: 'map', map }, at, [])
+  const kitSpec = newSpec(KIT, { kind: 'tileset', tileset: tileSettings }, at, [])
+  if (!mapSpec.ok || !kitSpec.ok) throw new Error('Invalid terrain fixture')
+  const spec = { ...mapSpec.value, criteria: {
+    ...mapSpec.value.criteria, palette: { file: null, colors: ['#205020', '#6a326a'] }
+  } }
+  const specText = JSON.stringify(spec)
+  write(join(room, 'spec.json'), specText)
+  write(join(kit, 'spec.json'), JSON.stringify(kitSpec.value))
+  write(join(game, 'project.godot'), '[application]\nconfig/name="Terrain Test"\n')
+  const config: AppConfig = {
+    games: [{ id: 'terrain', path: game, name: 'Terrain Test', godotPath: null }],
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'terrain', tab: 'assets', item: null }
+  }
+  write(join(userData, 'config.json'), JSON.stringify(config))
+
+  const requests = buildRequests(spec, null)
+  for (const request of requests.steps) write(join(room, request.file), request.markdown)
+  const manifest = JSON.stringify(buildManifest(requests, at, sha256(specText), map.view, map.tileSize))
+  write(join(room, 'requests/manifest.json'), manifest)
+  const progress: StatusFile = { version: 1, char: ROOM, manifestSha256: sha256(manifest), updatedAt: at, steps: {} }
+  const makeStep = (state: 'done' | 'needs_review' | 'pending') => ({
+    state, attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null
+  })
+  progress.steps['01-design'] = { ...makeStep('done'), outputs: [{ file: '01-design/a.png', label: '고른 디자인' }] }
+  progress.steps['02-pixel'] = { ...makeStep('needs_review'), outputs: [{ file: '02-pixel/pixel.png', label: '칸 색상표' }] }
+  progress.steps['05-map'] = makeStep('pending')
+  write(join(room, 'status.json'), JSON.stringify(progress))
+  write(join(room, 'decisions.json'), JSON.stringify(emptyDecisions(ROOM)))
+  image(join(room, '01-design/a.png'), 128, 128, (x) => x < 64 ? 0x805030ff : 0x205020ff)
+  image(join(room, '02-pixel/pixel.png'), 8, 8, () => 0x205020ff)
+  const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill(GREEN))
+  terrain[0][1] = PURPLE
+  write(join(room, '02-pixel/terrain.json'), JSON.stringify({
+    version: 1, terrains: [{ id: GREEN, name: '풀색', color: '#205020' }, { id: PURPLE, name: '보라', color: '#6a326a' }],
+    terrain, edits: [{ x: 1, y: 0, terrain: PURPLE }]
+  }))
+  write(join(kit, 'status.json'), JSON.stringify({ ...progress, char: KIT, steps: { '05-tileset': makeStep('done') } }))
+  write(join(kit, 'tileset.json'), JSON.stringify({
+    ...tileSettings, version: 1, columns: 8, tileWidth: 16, tileHeight: 16, pairs: 0, mismatches: [], tiles: tileEntries(tileSettings)
+  }))
+  image(join(kit, 'tiles.png'), 128, 32, (x, y) => y >= 16 && x >= 112 ? 0x205020ff : 0x805030ff)
+  return { room, userData }
+}
+
+test('compares late tileset classification, cancels without saving, and keeps saved and draft paint on apply', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-terrain-comparison-'))
+  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  try {
+    const { room, userData } = fixture(root)
+    const testApp = join(root, 'app')
+    cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+    cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
+    symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
+    symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
+    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
+    app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+    const page = await app.firstWindow()
+    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${ROOM}"]`).click()
+    const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+    await review.getByLabel('칠할 지형', { exact: true }).selectOption(GREEN)
+    await review.getByRole('button', { name: '지형 칸', exact: true }).press('Enter')
+    await review.getByLabel('등록 타일셋').selectOption(KIT)
+    const compare = review.getByRole('button', { name: '타일셋 두 재질로 다시 나누기' })
+    const terrainPath = join(room, '02-pixel/terrain.json')
+    const decisionPath = join(room, 'decisions.json')
+    const before = readFileSync(terrainPath, 'utf8')
+    const decisions = readFileSync(decisionPath, 'utf8')
+
+    await compare.click()
+    const dialog = page.getByRole('dialog', { name: '두 재질로 다시 나눈 결과' })
+    const current = dialog.getByRole('img', { name: '현재 칸 색상표', exact: true })
+    const proposal = dialog.getByRole('img', { name: '다시 나눈 칸 색상표', exact: true })
+    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다.')).toBeVisible()
+    await expect(current.locator('[data-cell="2,0"]')).toHaveAttribute('data-terrain', GREEN)
+    await expect(proposal.locator('[data-cell="2,0"]')).toHaveAttribute('data-terrain', 'words:흙')
+    await expect(proposal.locator('[data-cell="0,0"]')).toHaveAttribute('data-terrain', GREEN)
+    await expect(proposal.locator('[data-cell="1,0"]')).toHaveAttribute('data-terrain', PURPLE)
+    await dialog.getByRole('button', { name: '취소' }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(readFileSync(terrainPath, 'utf8')).toBe(before)
+    expect(readFileSync(decisionPath, 'utf8')).toBe(decisions)
+
+    await compare.click()
+    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다.')).toBeVisible()
+    await dialog.getByRole('button', { name: '적용하고 확정' }).click()
+    await expect.poll(() => JSON.parse(readFileSync(join(room, 'status.json'), 'utf8')).steps['02-pixel'].state).toBe('done')
+    expect(JSON.parse(readFileSync(terrainPath, 'utf8'))).toMatchObject({
+      classifiedTileset: KIT,
+      terrainReviewSettings: { links: [{ name: KIT, upper: 'words:풀', lower: 'words:흙' }] }
+    })
+    expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0]).toEqual([
+      GREEN, PURPLE, 'words:흙', 'words:흙', 'words:풀', 'words:풀', 'words:풀', 'words:풀'
+    ])
+  } finally {
+    await app?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

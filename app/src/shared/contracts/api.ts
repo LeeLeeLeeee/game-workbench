@@ -220,8 +220,11 @@ export interface MakerApi extends RoomDoodleApi {
   /** confirmGate → decisions.json. */
   makerConfirm(gameId: string, char: string, step: StepId, reason?: string, terrainReview?: {
     revision: string; cells: import('../maker/map').MapFix['terrain']; designBackground?: boolean; settings?: import('../maker/map').TerrainReviewSettings
+    reclassification?: { tileset: string; token: string }
   }, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
-  makerMapTerrain(gameId: string, char: string): Promise<unknown>
+  makerMapTerrain(gameId: string, char: string, draft?: {
+    revision: string; cells: import('../maker/map').MapFix['terrain']; tileset: string
+  }): Promise<unknown>
   /** requestRedo → decisions.json. */
   makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean, retry?: StrongerRetry): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */

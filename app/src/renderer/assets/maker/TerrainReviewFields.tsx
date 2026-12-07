@@ -4,9 +4,10 @@ import { Button } from '../../ui'
 
 const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
 
-export function TerrainReviewFields({ gameId, map, terrains, selected, draft, disabled, onChange }: {
+export function TerrainReviewFields({ gameId, map, terrains, selected, draft, disabled, onChange, onReclassify }: {
   gameId: string; map: MapSettings; terrains: MapTerrain[]; selected: string
   draft: TerrainReviewSettings; disabled: boolean; onChange: (draft: TerrainReviewSettings) => void
+  onReclassify?: (tileset: string) => void
 }) {
   const [assets, setAssets] = useState<MapAssets | null>(null)
   const [kit, setKit] = useState('')
@@ -57,6 +58,7 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         <option value="">고르기</option>
         {kits.map(({ name, displayName }) => <option key={name} value={name}>{displayName}{draft.links.some((entry) => entry.name === name) ? ' · 연결됨' : ''}</option>)}
       </select></label>
+      {onReclassify && <Button disabled={disabled || !tile} onClick={() => onReclassify(kit)}>타일셋 두 재질로 다시 나누기</Button>}
       {tile && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
         event.preventDefault()
         const fields = new FormData(event.currentTarget)

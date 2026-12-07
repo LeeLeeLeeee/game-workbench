@@ -25,7 +25,7 @@ from step_state import json_bytes
 from _common.files import write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import actor_sprites, canvas, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
-from map_terrain import backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
+from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -488,9 +488,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         terrains, sets, props, inputs = [], [], {}, []
     terrains = terrains or palette_terrains(spec)
     try:
-        placements, changes = arguments(s, placements, no_props, cells, terrains, bool(placement_sources(d) or walls or exits))
+        paint_terrains = table(d, spec, terrains)["terrains"] if cells and (d / TERRAIN).is_file() else terrains
+        placements, changes = arguments(s, placements, no_props, cells, paint_terrains, bool(placement_sources(d) or walls or exits))
         strokes, doors = structure_arguments(s, walls, exits)
-    except ValueError as e:
+    except (ValueError, status.Stop) as e:
         print(e)
         return 1
     try:
@@ -585,6 +586,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
         def build(snapshot):
             nonlocal original_layout
             base, (previous, conflicts) = snapshot
+            effective_terrains = base["terrains"] if base.get("classifiedTileset") else terrains
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
             design_image = None
             requested = base.get("designBackground", s["view"] == "side")
@@ -610,7 +612,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
             if not valid_brightness(layout.get("brightness", 100)):
                 raise ValueError("방 밝기는 10~100%의 정수여야 합니다. 방 편집에서 밝기를 다시 저장하세요.")
-            problem = layout_problem(s, layout, terrains)
+            problem = layout_problem(s, layout, effective_terrains)
             if problem and placements is None and not no_props:
                 raise ValueError(problem)
             if problem:
@@ -628,7 +630,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             new = Counter((p["name"], p["x"], p["y"]) for p in layout["props"])
             summary = f"프롭 추가 {sum((new - old).values())}개 · 제거 {sum((old - new).values())}개 · 유지 {sum((new & old).values())}개 · 바꾼 칸 {count}개"
             old_terrains = {t["id"]: t for t in layout.get("terrains", [])} if not legacy else {}
-            layers = [t.copy() for t in terrains]
+            layers = [t.copy() for t in effective_terrains]
             review_settings = base.get("terrainReviewSettings", {})
             prior_review = layout.get("terrainReviewSettings", {})
             styles = {entry["id"]: entry for entry in review_settings.get("styles", [])}
