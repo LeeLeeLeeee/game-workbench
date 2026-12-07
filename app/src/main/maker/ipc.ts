@@ -234,7 +234,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
   const thenAgent = async (gameId: string, char: string, result: MakerActionResult, priority = false): Promise<MakerActionResult> =>
     result.ok ? { ...result, autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, priority) } : result
-  const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm', draft?: unknown): Promise<unknown> => {
+  const terrainCommand = async (gameId: string, char: string, action: 'review' | 'confirm' | 'reclassify', draft?: unknown): Promise<unknown> => {
     if (!ASSET_NAME.test(char) || getMake(store(gameId), char, now())?.spec.kind !== 'map') throw new Error('맵을 찾을 수 없습니다.')
     const repo = dirname(app.getAppPath())
     const env = await toolEnv()
@@ -332,8 +332,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerMapTerrain', async (gameId, char) => {
-    const result = await terrainCommand(gameId, char, 'review')
+  handle('makerMapTerrain', async (gameId, char, draft) => {
+    const result = await terrainCommand(gameId, char, draft ? 'reclassify' : 'review', draft)
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })

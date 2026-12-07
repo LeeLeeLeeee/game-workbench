@@ -2122,6 +2122,12 @@
 .mk-map-output > :not(.mk-map-picture) { flex-shrink: 0; }
 .mk-map-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .mk-map-tools .input { width: auto; min-width: 120px; max-width: 240px; }
+.mk-terrain-dialog { width: min(960px, calc(100vw - 32px)); }
+.mk-terrain-comparison { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.mk-terrain-comparison figure { margin: 0; text-align: center; }
+.mk-terrain-comparison :is(svg, img) { display: block; width: 100%; max-height: 50vh; object-fit: contain; }
+.mk-terrain-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; list-style: none; }
+.mk-terrain-legend li { display: flex; align-items: center; gap: 6px; }
 .mk-map-undo-note { margin: 0; min-height: 1lh; text-align: center; }
 .mk-room-doodle-read { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .mk-room-doodle-counts { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; }

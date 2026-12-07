@@ -1,0 +1,404 @@
+{
+  "version": 1,
+  "terrains": [
+    {
+      "id": "color:#1a1c2c",
+      "name": "색 1",
+      "color": "#1a1c2c"
+    },
+    {
+      "id": "color:#222034",
+      "name": "색 2",
+      "color": "#222034"
+    },
+    {
+      "id": "color:#29366f",
+      "name": "색 3",
+      "color": "#29366f"
+    },
+    {
+      "id": "color:#333c57",
+      "name": "색 4",
+      "color": "#333c57"
+    },
+    {
+      "id": "color:#5d275d",
+      "name": "색 5",
+      "color": "#5d275d"
+    },
+    {
+      "id": "color:#b13e53",
+      "name": "색 6",
+      "color": "#b13e53"
+    },
+    {
+      "id": "color:#d04648",
+      "name": "색 7",
+      "color": "#d04648"
+    },
+    {
+      "id": "color:#1b1b2a",
+      "name": "색 8",
+      "color": "#1b1b2a"
+    },
+    {
+      "id": "color:#4e5470",
+      "name": "색 9",
+      "color": "#4e5470"
+    },
+    {
+      "id": "color:#8b93af",
+      "name": "색 10",
+      "color": "#8b93af"
+    },
+    {
+      "id": "color:#c7cfdd",
+      "name": "색 11",
+      "color": "#c7cfdd"
+    },
+    {
+      "id": "color:#94b0c2",
+      "name": "색 12",
+      "color": "#94b0c2"
+    },
+    {
+      "id": "color:#e8b04b",
+      "name": "색 13",
+      "color": "#e8b04b"
+    },
+    {
+      "id": "color:#5a3a29",
+      "name": "색 14",
+      "color": "#5a3a29"
+    },
+    {
+      "id": "color:#6abe30",
+      "name": "색 15",
+      "color": "#6abe30"
+    },
+    {
+      "id": "color:#99e550",
+      "name": "색 16",
+      "color": "#99e550"
+    },
+    {
+      "id": "color:#45283c",
+      "name": "색 17",
+      "color": "#45283c"
+    },
+    {
+      "id": "color:#76428a",
+      "name": "색 18",
+      "color": "#76428a"
+    },
+    {
+      "id": "color:#ef7d57",
+      "name": "색 19",
+      "color": "#ef7d57"
+    },
+    {
+      "id": "color:#ffcd75",
+      "name": "색 20",
+      "color": "#ffcd75"
+    },
+    {
+      "id": "color:#3b5dc9",
+      "name": "색 21",
+      "color": "#3b5dc9"
+    },
+    {
+      "id": "color:#41a6f6",
+      "name": "색 22",
+      "color": "#41a6f6"
+    },
+    {
+      "id": "color:#73eff7",
+      "name": "색 23",
+      "color": "#73eff7"
+    },
+    {
+      "id": "color:#f4f4f4",
+      "name": "색 24",
+      "color": "#f4f4f4"
+    }
+  ],
+  "terrain": [
+    [
+      "color:#5a3a29",
+      "color:#b13e53",
+      "color:#5d275d",
+      "color:#5d275d",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#5a3a29",
+      "color:#5a3a29",
+      "color:#5d275d",
+      "color:#5d275d"
+    ],
+    [
+      "color:#5d275d",
+      "color:#5a3a29",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#8b93af",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#b13e53",
+      "color:#b13e53"
+    ],
+    [
+      "color:#5a3a29",
+      "color:#5a3a29",
+      "color:#8b93af",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#5d275d",
+      "color:#5d275d"
+    ],
+    [
+      "color:#5d275d",
+      "color:#b13e53",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#5d275d"
+    ],
+    [
+      "color:#5d275d",
+      "color:#b13e53",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#b13e53",
+      "color:#5d275d"
+    ],
+    [
+      "color:#5d275d",
+      "color:#b13e53",
+      "color:#8b93af",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#8b93af",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#5a3a29",
+      "color:#5d275d"
+    ],
+    [
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#5a3a29",
+      "color:#5d275d"
+    ],
+    [
+      "color:#5a3a29",
+      "color:#5a3a29",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#b13e53",
+      "color:#b13e53"
+    ],
+    [
+      "color:#5a3a29",
+      "color:#5a3a29",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#4e5470",
+      "color:#8b93af",
+      "color:#4e5470",
+      "color:#76428a",
+      "color:#76428a",
+      "color:#4e5470",
+      "color:#b13e53",
+      "color:#b13e53"
+    ],
+    [
+      "color:#5d275d",
+      "color:#45283c",
+      "color:#b13e53",
+      "color:#76428a",
+      "color:#94b0c2",
+      "color:#8b93af",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53",
+      "color:#b13e53"
+    ]
+  ],
+  "designBox": [
+    34,
+    350,
+    1300,
+    720,
+    1374,
+    1145
+  ],
+  "edits": [],
+  "designBackground": false,
+  "terrainReviewSettings": {
+    "styles": [
+      {
+        "id": "color:#1a1c2c",
+        "label": "색 1",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#1b1b2a",
+        "label": "색 8",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#222034",
+        "label": "색 2",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#29366f",
+        "label": "색 3",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#333c57",
+        "label": "색 4",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#3b5dc9",
+        "label": "색 21",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#41a6f6",
+        "label": "색 22",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#45283c",
+        "label": "색 17",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#4e5470",
+        "label": "바닥",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#5a3a29",
+        "label": "벽",
+        "pass": "block"
+      },
+      {
+        "id": "color:#5d275d",
+        "label": "색 5",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#6abe30",
+        "label": "색 15",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#73eff7",
+        "label": "색 23",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#76428a",
+        "label": "색 18",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#8b93af",
+        "label": "색 10",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#94b0c2",
+        "label": "색 12",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#99e550",
+        "label": "색 16",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#b13e53",
+        "label": "색 6",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#c7cfdd",
+        "label": "색 11",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#d04648",
+        "label": "색 7",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#e8b04b",
+        "label": "색 13",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#ef7d57",
+        "label": "색 19",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#f4f4f4",
+        "label": "색 24",
+        "pass": "walk"
+      },
+      {
+        "id": "color:#ffcd75",
+        "label": "색 20",
+        "pass": "walk"
+      }
+    ],
+    "links": []
+  },
+  "decision": "d2",
+  "overwritten": 0
+}

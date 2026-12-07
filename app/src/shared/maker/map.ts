@@ -66,6 +66,7 @@ export function roomPictureOrder<T extends Pick<MapPicture, 'order'>>(pictures: 
 }
 
 export interface MapFix { terrain: { x: number; y: number; terrain: string }[]; props: { index: number; x: number; y: number }[] }
+export interface TerrainClassification { tileset: string; token: string; cells: MapFix['terrain'] }
 
 export const mapCellKey = ({ x, y }: { x: number; y: number }): string => `${x},${y}`
 

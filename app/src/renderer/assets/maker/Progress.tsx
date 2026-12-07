@@ -28,7 +28,7 @@ import { useStartRun } from '../../ui/AgentHandoff'
 import { decisionKeyIgnored } from '../../ui/decisionKeys'
 import { CharacterScaleReview } from './CharacterScaleReview'
 import { FinalOutput, OUTPUT_BACKDROPS } from './FinalOutput'
-import { MapOutput } from './MapOutput'
+import { MapOutput, type AppliedTerrainClassification } from './MapOutput'
 import type { TerrainReviewSettings } from '../../../shared/maker/map'
 import { ROOM_DOODLE_READ_PROBLEM, RoomDoodleToggles, useRequestedRoomDoodle } from './RoomDoodleOverlay'
 import { isMapFix, type MapFix } from '../../../shared/maker/map'
@@ -285,6 +285,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const [designBackground, setDesignBackground] = useState<boolean>()
   const [terrainSettings, setTerrainSettings] = useState<TerrainReviewSettings>()
   const [terrainRevision, setTerrainRevision] = useState<string | null>(null)
+  const [terrainClassification, setTerrainClassification] = useState<AppliedTerrainClassification>()
   const [stepFix, setFix] = useState<FixEdits | null>(null)
   const stepDrafts = useRef(new Map<string, StepDraft>())
   /** The step just given its kept edits back by a stage tab: the new review key below must not clear them. */
@@ -677,11 +678,19 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     <p className="caption" key={name}>{message}{pending && onOpenMaterial && <Button variant="text" onClick={() => onOpenMaterial(name)}>{name} 확정 화면 열기</Button>}</p>)}</div>
   const showDecisionDestination = stage.id === active.id && !terrainView && !view.stale && !lastGate && (gateStep !== null || (picking && pickStep.canPick) || rejected.some(file => view.rejectedPickReasons?.[file]))
   const canConfirmNow = gateStep !== null && view.asepriteUnexported?.step !== gateStep.id && !earlierConversion && (terrainView ? terrainRevision !== null : stage.id === active.id) && !view.stale && !frozen && !hasUnsentEdits && materialBlockers.length === 0 && (!lastGate || !view.mapRegistrationProblem) && (requiredReason === null || confirmReason.trim() !== '')
+  const confirmTerrain = (): void => {
+    if (!gateStep || !canConfirmNow || !terrainRevision) return
+    const reclassification = terrainClassification?.revision === terrainRevision ? terrainClassification.selection : undefined
+    const draft = { revision: terrainRevision, designBackground, settings: terrainSettings, cells: isMapFix(fix) ? fix.terrain : [], reclassification }
+    void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => {
+      setTerrainClassification(undefined)
+      setSelected(null)
+    })
+  }
   const confirm = (): void => {
     if (!gateStep || !canConfirmNow) return
-    if (terrainView && terrainRevision) {
-      const draft = { revision: terrainRevision, designBackground, settings: terrainSettings, cells: isMapFix(fix) ? fix.terrain : [] }
-      void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, draft), () => setSelected(null))
+    if (terrainView) {
+      confirmTerrain()
       return
     }
     const save = (metadata?: AssetRegistrationMetadata) => { void act(() => window.wb.makerConfirm(gameId, view.char, gateStep.id, confirmReason, undefined, metadata)) }
@@ -725,6 +734,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (!previous) return
     if (previous.char !== view.char) {
       setFix(null)
+      setTerrainClassification(undefined)
       setPaintNotice('')
       return
     }
@@ -735,6 +745,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         setPaintNotice(`다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${count}개를 버렸습니다.`)
       }
       setFix(null)
+      setTerrainClassification(undefined)
     }
   }, [view.char, job.kind, job.steps, step.id, step.attempt, stepFix, busy])
 
@@ -1296,7 +1307,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!picking && touchReview && !comparisonView && <TouchCompare review={touchReview} image={image} view={touchView} onView={working ? undefined : setTouchView} patches={touchedRegions ?? undefined}
           room={touchReview.room && <WallRoomReview gameId={gameId} char={view.char} file={touchReview.room} version={version} />} />}
         {terrainView && <MapOutput controls={outputControls} gameId={gameId} view={terrainView} version={version}
-          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} designBackground={designBackground} onDesignBackground={setDesignBackground} onTerrainSettings={setTerrainSettings} roomDoodle={roomDoodle} />}
+          editable={canConfirmNow} backdrop={backdrop} edits={fix} onEdits={setFix} onTerrainRevision={setTerrainRevision} designBackground={designBackground} onDesignBackground={setDesignBackground} onTerrainSettings={setTerrainSettings}
+          terrainClassification={terrainClassification} onTerrainClassification={setTerrainClassification} roomDoodle={roomDoodle} />}
         {!terrainView && !picking && !materialReview && !touchReview && !comparisonView && stage.id !== 'joints' && stage.id !== 'parts' && stage.id !== 'finish' && stage.id !== 'poses' && stage.id !== 'directions' && stage.id !== 'complete' && (
           (rejected.length > 0 || hasDesignSheet) && (job.kind === 'character' || !displayImage)
             ? <>{candidatesTitle}<RejectedDesigns key={JSON.stringify([assetKey, step.attempt])}

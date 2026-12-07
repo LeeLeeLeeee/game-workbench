@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "char": "yard_tiles_16",
+  "createdAt": "2026-12-06T22:25:53.732Z",
+  "tileset": {
+    "tileSize": 16,
+    "view": "top-down",
+    "layout": 16,
+    "upper": {
+      "source": "asset",
+      "name": "basalt_floor"
+    },
+    "lower": {
+      "source": "asset",
+      "name": "brick_wall"
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 208,
+      "rows": 208
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#1a1c2c",
+        "#222034",
+        "#29366f",
+        "#333c57",
+        "#5d275d",
+        "#b13e53",
+        "#d04648",
+        "#1b1b2a",
+        "#4e5470",
+        "#8b93af",
+        "#c7cfdd",
+        "#94b0c2",
+        "#e8b04b",
+        "#5a3a29",
+        "#6abe30",
+        "#99e550",
+        "#45283c",
+        "#76428a",
+        "#ef7d57",
+        "#ffcd75",
+        "#3b5dc9",
+        "#41a6f6",
+        "#73eff7",
+        "#f4f4f4"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": null,
+    "description": "등불 마당의 청회색 판석 바닥과 적갈색 벽돌 담. 위에서 수직으로 본 16px 타일. 등록 재질의 색과 줄눈을 유지합니다. 견본 외곽 안을 평평한 불투명 색으로 채우고 칸이 또렷한 픽셀로 그립니다. 검은 안내 격자선, 안티앨리어싱, 그림자, 글자를 추가하지 않습니다.",
+    "equipment": [],
+    "mustKeep": []
+  },
+  "styleRef": null
+}

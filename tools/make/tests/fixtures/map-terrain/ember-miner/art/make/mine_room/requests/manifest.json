@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "char": "mine_room",
+  "createdAt": "2026-11-26T22:13:42.870Z",
+  "specSha256": "783d1d0e893fe8c1849851e1b2cdd3bfce5e46f5bc69eacbec0b3cd24d248d69",
+  "view": "side",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": false,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "05-map",
+      "file": "requests/05-map.md",
+      "gate": true,
+      "outDir": "05-map"
+    }
+  ]
+}

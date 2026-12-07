@@ -176,6 +176,47 @@ def classify(image, terrains):
     return [[terrains[i]["id"] for i in row] for row in closest]
 
 
+def material_features(pixels):
+    light = pixels.mean(axis=-1, keepdims=True)
+    # Compare colour independently of most lighting changes. The light term
+    # still distinguishes materials with similar hues, including greys.
+    return np.concatenate(((pixels - light) / (light + 12), light / 510), axis=-1)
+
+
+def classify_materials(source, s, box, tiles, fallback):
+    from pixel import sample_foreground
+
+    cols, rows = s["size"]
+    height, width = source.shape[:2]
+    foreground = sample_foreground(source)[0] if box is not None else source[..., 3] > 0
+    percentiles = (20, 50, 80)
+    references = []
+    for image in tiles.values():
+        rgba = np.asarray(image)
+        pixels = rgba[..., :3][rgba[..., 3] == 255]
+        references.append(np.percentile(material_features(pixels), percentiles, axis=0))
+    references = np.asarray(references)
+    offsets = (np.arange(12) + .5) / 12
+    x = np.arange(cols)[:, None, None] + offsets[None, None, :]
+    ids = list(tiles)
+    for row in range(rows):
+        y = row + offsets[None, :, None]
+        if box is None:
+            px, py = np.broadcast_arrays(x * width / cols, y * height / rows)
+        else:
+            bx, by, bw, bh = box
+            px = bx + (x - y + rows) * bw / (cols + rows)
+            py = by + (x + y) * bh / (cols + rows)
+        px, py = px.astype(int).clip(0, width - 1), py.astype(int).clip(0, height - 1)
+        for col, (samples, mask) in enumerate(zip(source[py, px, :3], foreground[py, px])):
+            if not mask.any():
+                continue
+            distribution = np.percentile(material_features(samples[mask]), percentiles, axis=0)
+            distance = np.abs(references - distribution).sum(axis=(1, 2))
+            fallback[row][col] = ids[distance.argmin()]
+    return fallback
+
+
 def rim_box(lefts, rights, cols, rows):
     spans = rights - lefts + 1
     widest = np.flatnonzero(spans >= spans.max() - 6)

@@ -15,7 +15,7 @@ from PIL import Image
 import decisions as make_decisions
 import status
 from map_height import RULES as HEIGHT_RULES, read_height
-from map_geometry import apply_fix, asset_name, classify, rgb, terrain_label, valid_layout
+from map_geometry import apply_fix, asset_name, classify, classify_materials, rgb, terrain_label, valid_layout
 
 PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
@@ -35,15 +35,23 @@ def backup_placement_file(d, attempt, source, content, reason):
     return str(backup.relative_to(d))
 
 
-def classified(d, spec, terrains=None, image=None, tile_hashes=None):
+def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=None, box=None, sets=()):
     if terrains is None:
         from map import palette_terrains, resources
-        terrains = resources(d, {**spec["map"], "props": []}, tile_hashes=tile_hashes)[0] or palette_terrains(spec)
+        terrains, sets, _, _ = resources(d, {**spec["map"], "props": []}, tile_hashes=tile_hashes)
+        terrains = terrains or palette_terrains(spec)
     if image is None:
         image = Image.open(d / PIXEL).convert("RGBA")
     if image.size != tuple(spec["map"]["size"]) or image.getextrema()[3] != (255, 255):
         raise ValueError("색상표는 타일 한 칸당 픽셀 하나이며 빈 칸 없이 채워야 합니다.")
-    return {"version": 1, "terrains": terrains, "terrain": classify(image, terrains)}
+    grid = classify(image, terrains)
+    if spec["map"]["view"] in ("top-down", "quarter") and source is not None and sets:
+        tiles = {}
+        for entry in sets:
+            tiles.setdefault(entry["upper"], entry["tiles"][max(entry["tiles"])])
+            tiles.setdefault(entry["lower"], entry["lowerImage"])
+        grid = classify_materials(source, spec["map"], box, tiles, grid)
+    return {"version": 1, "terrains": terrains, "terrain": grid}
 
 
 def cells_valid(s, cells, ids):
@@ -65,7 +73,7 @@ def table(d, spec, terrains=None):
     if not isinstance(palette, list) or not palette or any(
             not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("id", "name", "color")) for t in palette):
         raise ValueError("칸 색상표의 지형 목록을 읽을 수 없습니다.")
-    ids = {t["id"] for t in (terrains if terrains is not None else palette)}
+    ids = {t["id"] for t in (terrains if terrains is not None and not data.get("classifiedTileset") else palette)}
     if not valid_layout(spec["map"], {"terrain": data.get("terrain"), "props": []}, ids):
         raise ValueError("칸 색상표의 지형 칸을 읽을 수 없습니다.")
     if not cells_valid(spec["map"], data.get("edits", []), ids):
@@ -137,6 +145,22 @@ def read_paint(d, path, step, version, *, default_version=None):
     except (ValueError, OSError):
         pass
     raise status.Stop(f"{path.relative_to(d)}에서 칠한 칸을 읽을 수 없습니다. 파일을 복구한 뒤 {step}을 다시 요청하세요.")
+
+
+def saved_classification(d, request):
+    sources = recent_files(d / TERRAIN)
+    if sources:
+        data = read_paint(d, sources[-1], "칸 색상표", (1,))
+        if data.get("classifiedTileset") and data.get("classifiedRequest") == request:
+            return data
+    return None
+
+
+def retain_terrains(terrains, previous):
+    palette = {tile["id"]: tile for tile in terrains}
+    for tile in previous:
+        palette.setdefault(tile["id"], tile)
+    return list(palette.values())
 
 
 def colour_edits(d, spec, terrains):
@@ -364,6 +388,81 @@ def review_settings(s, data, settings):
     return {"styles": sorted(styles, key=lambda entry: entry["id"]), "links": sorted(links, key=lambda entry: entry["name"])}
 
 
+def reclassified(d, spec, state, data, cells, name):
+    from map import resources
+    from map_geometry import valid_quarter_box
+    from pixel import load_design
+
+    if not asset_name(name):
+        raise ValueError("등록 타일셋을 고르세요.")
+    s = spec["map"]
+    terrains, sets, _, _ = resources(
+        d, {**s, "tilesets": [name], "props": []}, record_revisions=True)
+    design = state["steps"]["01-design"]["outputs"]
+    if not design:
+        raise status.Stop("고른 디자인이 없습니다.")
+    source, source_hash = load_design(d / design[0]["file"], "map")
+    box = None
+    if s["view"] == "quarter":
+        box = data.get("designBox", [])[:4]
+        if not valid_quarter_box(box, source.shape[1], source.shape[0]):
+            raise status.Stop("디자인의 마름모 영역을 다시 지정한 뒤 칸 색상표를 만드세요.")
+    new = classified(d, spec, terrains, source=source, box=box, sets=sets)
+    saved, conflicts = colour_edits(d, spec, data["terrains"])
+    edits, overwritten = merge_paint(saved, cells)
+    entry = sets[0]
+    link = {k: entry[k] for k in ("name", "upper", "lower")}
+    # Keep the old IDs available to archived and current 05-map paint.
+    result = {**new, "terrains": retain_terrains(terrains, data["terrains"]), "edits": edits,
+              "classifiedTileset": name, "classifiedRequest": state["manifestSha256"]}
+    result = painted(result, edits)
+    token = layout_fingerprint([result, source_hash, entry["revision"]])
+    return result, link, token, len(conflicts | overwritten)
+
+
+def used_terrains(data, extra=()):
+    ids = {*extra, *(cell for row in data["terrain"] for cell in row)}
+    return [tile for tile in data["terrains"] if tile["id"] in ids]
+
+
+def classification_settings(s, data, link, previous):
+    existing = {style["id"]: style for style in previous["styles"]}
+    styles = {style["id"]: style for style in suggested_styles(s, data)}
+    styles.update(existing)
+    if s["view"] == "side":
+        for part, passage in (("upper", "block"), ("lower", "walk")):
+            if link[part] not in existing:
+                styles[link[part]]["pass"] = passage
+    return review_settings(s, data, {
+        "styles": list(styles.values()),
+        "links": [*filter(lambda item: item["name"] != link["name"], previous["links"]), link],
+    })
+
+
+def preview_classification(d, expected, cells, name, applied_token=None, settings=None):
+    with locked(d, "map-decisions"):
+        _, spec, _, state, _ = status.load(d)
+        rec = review_step(spec, state)
+        data = table(d, spec)
+        if (expected != revision(d, rec, data) or status.changed_inputs(d, rec)
+                or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]})):
+            raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
+        result, link, token, _ = reclassified(d, spec, state, data, cells, name)
+        comparison = {"terrain": result["terrain"], "token": token, "kept": len(result["edits"])}
+        if applied_token is None:
+            return {**comparison, "terrains": used_terrains(result, (link["upper"], link["lower"]))}
+        check_classification_token(applied_token, token)
+        previous = (review_settings(spec["map"], data, settings) if settings is not None
+                    else data.get("terrainReviewSettings", {"styles": [], "links": []}))
+        return {**comparison, "terrains": result["terrains"],
+                "settings": classification_settings(spec["map"], result, link, previous)}
+
+
+def check_classification_token(expected, current):
+    if expected != current:
+        raise status.Stop("디자인이나 타일셋이 바뀌었습니다. 결과를 다시 비교하세요.")
+
+
 def review(d):
     with locked(d, "map-decisions"):
         _, spec, _, st, decisions = status.load(d)
@@ -373,7 +472,13 @@ def review(d):
             status.save(d, st)
         data = table(d, spec)
         result = {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
-        result["settings"] = data.get("terrainReviewSettings", {"styles": suggested_styles(spec["map"], data), "links": []})
+        settings = data.get("terrainReviewSettings", {"styles": suggested_styles(spec["map"], data), "links": []})
+        if data.get("classifiedTileset"):
+            linked = (link[part] for link in settings["links"] for part in ("upper", "lower"))
+            result["terrains"] = used_terrains(data, linked)
+            ids = {tile["id"] for tile in result["terrains"]}
+            settings = {**settings, "styles": [style for style in settings["styles"] if style["id"] in ids]}
+        result["settings"] = settings
         for key in ("designBackground", "designBox"):
             if key in data:
                 result[key] = data[key]
@@ -408,11 +513,14 @@ def linked_redo(confirm, redo):
 def confirmation_matches(d, spec, rec, dec, data, allow_new_paint=False):
     change = dec.get("terrainReview", {})
     expected = change.get("revision", "")
-    if status.changed_inputs(d, rec) or not cells_valid(spec["map"], change.get("cells"), {t["id"] for t in data["terrains"]}):
+    palette = change.get("classification", data)["terrains"]
+    if status.changed_inputs(d, rec) or not cells_valid(spec["map"], change.get("cells"), {t["id"] for t in palette}):
         return False
     current = revision(d, rec, data)
     if data.get("decision") == dec["id"]:
-        return "." not in expected or expected.split(".")[0] == current.split(".")[0]
+        return "classification" in change or "." not in expected or expected.split(".")[0] == current.split(".")[0]
+    if "classification" in change:
+        return expected == current
     if allow_new_paint and "." in expected:
         return expected.split(".")[0] == current.split(".")[0]
     return expected == (current if "." in expected else current.split(".")[1])
@@ -432,7 +540,8 @@ def retire_confirmation(d, spec, st, decisions, live_confirmation=None):
                 and confirmation_matches(d, spec, rec, dec, table(d, spec), dec["id"] == live_confirmation)):
             continue
         message = "칸 색상표나 입력이 바뀌어 저장한 확정을 처리할 수 없습니다. 복구한 칸을 확인하세요."
-        rec.update(message=message, terrainRecovery={"id": dec["id"], "cells": dec.get("terrainReview", {}).get("cells", []), "message": message})
+        change = dec.get("terrainReview", {})
+        rec.update(message=message, terrainRecovery={"id": dec["id"], "cells": change.get("originalCells", change.get("cells", [])), "message": message})
         if changed:
             rec["checks"] = [c for c in rec["checks"] if c["id"] != "inputs"] + [
                 {"id": "inputs", "ok": False, "detail": f"끝난 뒤 바뀐 입력: {', '.join(changed)}"}]
@@ -451,6 +560,7 @@ def apply_confirmation(d, spec, st, dec):
     change = dec["terrainReview"]
     cells = change["cells"]
     choices = {key: change[key] for key in ("designBackground", "terrainReviewSettings") if key in change}
+    classification = change.get("classification")
     initial = table(d, spec)
     if not confirmation_matches(d, spec, rec, dec, initial, allow_new_paint=True):
         raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
@@ -462,6 +572,11 @@ def apply_confirmation(d, spec, st, dec):
             raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
         if data.get("decision") == dec["id"]:
             return None, data.get("overwritten", 0)
+        if classification is not None:
+            if not confirmation_matches(d, spec, rec, dec, data):
+                raise status.Stop("칸 색상표나 입력이 바뀌었습니다. 다시 열어 확인하세요.")
+            count = classification["overwritten"]
+            return {**data, **classification, **choices, "decision": dec["id"]}, count
         edits, overwritten = merge_paint(saved, cells)
         if (path.exists() and edits == data.get("edits", [])
                 and all(data.get(k) == v for k, v in choices.items())
@@ -480,10 +595,11 @@ def apply_confirmation(d, spec, st, dec):
     rec["endedAt"] = dec["at"]
     rec["terrainConfirmedAttempt"] = rec["attempt"]
     rec.pop("terrainRecovery", None)
-    rec["message"] = " · ".join(filter(None, ("칸 색상표 확정됨", overwrite_note(overwritten))))
+    message = "두 재질로 다시 나눈 칸 색상표 확정됨" if classification is not None else "칸 색상표 확정됨"
+    rec["message"] = " · ".join(filter(None, (message, overwrite_note(overwritten))))
 
 
-def confirm(d, expected, cells, design_background=None, settings=None):
+def confirm(d, expected, cells, design_background=None, settings=None, reclassification=None):
     """Called by the app. Journal both decisions before applying either of them."""
     if design_background is not None and type(design_background) is not bool:
         raise ValueError("디자인 배경 설정을 읽을 수 없습니다.")
@@ -510,15 +626,27 @@ def confirm(d, expected, cells, design_background=None, settings=None):
                 saved = pending[0].get("terrainReview")
                 if saved is None:
                     raise status.Stop("먼저 저장한 결정을 처리하세요.")
-                if cells and cells != saved["cells"]:
+                if (cells and cells != saved["cells"]) or (reclassification is not None
+                                                          and reclassification.get("token") != saved.get("classificationToken")):
                     raise status.Stop("앞서 저장한 확정이 남아 있습니다. 수정 되돌리기를 누른 뒤 확정해 복구하세요.")
                 return None, pending[0]["id"]
             data = table(d, spec)
             current = revision(d, rec, data)
-            if not isinstance(expected, str) or expected.split(".")[0] != current.split(".")[0] or not cells_valid(spec["map"], cells, {t["id"] for t in data["terrains"]}):
+            s = spec["map"]
+            if not isinstance(expected, str) or expected.split(".")[0] != current.split(".")[0]:
+                raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
+            classification = None
+            if reclassification is not None:
+                original_cells = reclassification["cells"]
+                if expected != current or not cells_valid(s, original_cells, {t["id"] for t in data["terrains"]}):
+                    raise status.Stop("칸 색상표가 바뀌었습니다. 결과를 다시 비교하세요.")
+                classification, link, token, overwritten = reclassified(d, spec, st, data, original_cells, reclassification["tileset"])
+                check_classification_token(reclassification["token"], token)
+            edited = classification if classification is not None else data
+            if not cells_valid(s, cells, {t["id"] for t in edited["terrains"]}):
                 raise status.Stop("칸 색상표가 바뀌었습니다. 다시 열어 확인하세요.")
             if settings is not None:
-                settings_change = review_settings(spec["map"], data, settings)
+                settings_change = review_settings(s, edited, settings)
                 if expected != current and settings_change != data.get("terrainReviewSettings"):
                     raise status.Stop("지형 설정이 바뀌었습니다. 다시 열어 확인하세요.")
                 from map import registered_materials, resources
@@ -528,6 +656,12 @@ def confirm(d, expected, cells, design_background=None, settings=None):
                     resources(d, {**spec["map"], "tilesets": names, "props": []})
             else:
                 settings_change = None
+            if reclassification is not None:
+                edits, _ = merge_paint(classification["edits"], cells)
+                classification = {**painted(classification, cells), "edits": edits, "overwritten": overwritten}
+                if settings_change is None:
+                    previous = data.get("terrainReviewSettings", {"styles": [], "links": []})
+                    settings_change = classification_settings(s, classification, link, previous)
             first = max(map(make_decisions.decision_number, decisions), default=0) + 1
             id = f"d{first}"
             at = status.now_iso()
@@ -536,14 +670,17 @@ def confirm(d, expected, cells, design_background=None, settings=None):
                 change["designBackground"] = design_background
             if settings_change is not None:
                 change["terrainReviewSettings"] = settings_change
+            if classification is not None:
+                change.update(classification=classification, classificationToken=token, originalCells=original_cells)
             new = [{"id": id, "step": "02-pixel", "kind": "confirm", "reason": None, "choice": None,
                     "at": at, "terrainReview": change}]
             count = sum(data["terrain"][c["y"]][c["x"]] != c["terrain"] for c in cells)
             background_changed = design_background is not None and data.get("designBackground") != design_background
             settings_changed = settings_change is not None and data.get("terrainReviewSettings") != settings_change
-            if (count or background_changed or settings_changed) and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
+            if (count or background_changed or settings_changed or classification is not None) and st["steps"]["05-map"]["state"] in ("needs_review", "done", "failed"):
                 new.append({"id": f"d{first + 1}", "step": "05-map", "kind": "redo", "choice": None,
-                            "reason": f"칸 색상표에서 {count}칸 고침", "at": at, "afterTerrainConfirm": id})
+                            "reason": "칸 색상표에서 두 재질로 다시 나눔" if classification is not None else f"칸 색상표에서 {count}칸 고침",
+                            "at": at, "afterTerrainConfirm": id})
             return {**file, "decisions": [*decisions, *new]}, id
 
         decision = update_painted(d, path, read, journal)
@@ -561,7 +698,7 @@ def confirm(d, expected, cells, design_background=None, settings=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("review", "confirm", "placement-edits"))
+    parser.add_argument("action", choices=("review", "confirm", "placement-edits", "reclassify"))
     parser.add_argument("asset", type=Path)
     args = parser.parse_args()
     try:
@@ -575,7 +712,12 @@ def main():
             result = {key: layout[key] for key in ("terrainEdits", "terrainMigratedFrom", "terrainMigrationCount") if layout and key in layout}
         else:
             draft = json.load(sys.stdin)
-            result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"), draft.get("settings"))
+            if args.action == "reclassify":
+                result = preview_classification(args.asset, draft["revision"], draft["cells"], draft["tileset"],
+                                                draft.get("token"), draft.get("settings"))
+            else:
+                result = confirm(args.asset, draft["revision"], draft["cells"], draft.get("designBackground"),
+                                 draft.get("settings"), draft.get("reclassification"))
         print(json.dumps(result, ensure_ascii=False))
         return 0
     except (status.Stop, ValueError, OSError, KeyError, TypeError) as e:

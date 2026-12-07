@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "char": "cellar_room",
+  "manifestSha256": "a5953af1c4ad161493c7f3ebdee96a5201103fe6a7773dfd8f501659beebcc7d",
+  "updatedAt": "2026-12-07T05:17:00.344Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-07T02:38:38.122Z",
+      "endedAt": "2026-12-07T02:40:24.198Z",
+      "handled": [
+        "d1"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v1.png",
+        "01-design/design-v2.png"
+      ],
+      "checks": [
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "두 후보 모두 청회색 판석 바닥을 가운데에, 벽돌을 가장자리에 배치했습니다.\n출구 없이 둘러싸인 방처럼 보이는지, 앞쪽을 낮게 보여 준 구도에서 바닥을 읽기 쉬운지 확인하세요.\n선반과 상자 같은 소품이 시험용 방에 어울리는지 비교하세요.\n뒤쪽 벽이 바닥 꼭짓점을 가려 두 후보 모두 마름모 영역을 직접 지정했습니다. 12×10 칸 색상표 미리보기를 통과했습니다."
+        }
+      ],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-07T02:41:05.152Z",
+      "endedAt": "2026-12-07T02:41:30.128Z",
+      "handled": [
+        "d2"
+      ],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "칸 색상표"
+        },
+        {
+          "file": "02-pixel/pixel-4x.png",
+          "label": "칸 색상표 4배"
+        },
+        {
+          "file": "02-pixel/terrain.json",
+          "label": "지형 칸"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "12×10 · 타일 한 칸당 색 하나"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 색으로 변환 · 빈 칸 없음"
+        }
+      ],
+      "message": "칸 색상표 확정됨",
+      "inputs": {
+        "01-design/design-v2.png": "38b8832009360816bfcdf622c8d3bc7f5b725057ebf388f671dabcb34a476c57"
+      },
+      "terrainConfirmedAttempt": 1
+    },
+    "05-map": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-07T02:41:55.470Z",
+      "endedAt": "2026-12-07T02:41:55.491Z",
+      "handled": [
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "map.json",
+          "label": "맵 데이터"
+        },
+        {
+          "file": "map-ground.png",
+          "label": "바닥 그림"
+        },
+        {
+          "file": "map-preview.png",
+          "label": "배치 미리보기"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "12×10칸 · 한 칸 32px"
+        },
+        {
+          "id": "terrain",
+          "ok": true,
+          "detail": "재질 24종 · 모든 지형 칸 확인"
+        },
+        {
+          "id": "props",
+          "ok": true,
+          "detail": "프롭 0개 · 위치 확인"
+        },
+        {
+          "id": "resources",
+          "ok": true,
+          "detail": "고른 완성 에셋의 크기·시점·그림 확인"
+        },
+        {
+          "id": "preview",
+          "ok": true,
+          "detail": "타일셋 없이 색 블록으로 그립니다."
+        }
+      ],
+      "message": "프롭 추가 0개 · 제거 0개 · 유지 0개 · 바꾼 칸 0개. 컨셉과 배치 초안을 확인하세요. Godot에서 실제 배치는 직접 합니다.",
+      "inputs": {
+        "02-pixel/pixel.png": "565d4b08be262db825f5001233f3415919553718f82bde62fe382c372995444e",
+        "02-pixel/terrain.json": "2808b81ce2447f3603c3184a5712aeae9eebe6fe099bd98af628606599ea5b9a"
+      }
+    }
+  }
+}
