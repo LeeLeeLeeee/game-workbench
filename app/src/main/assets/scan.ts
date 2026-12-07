@@ -26,6 +26,7 @@ import type {
 } from '../../shared/types'
 import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
+import { readAixelRig } from './aixelMetadata'
 import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
@@ -373,6 +374,8 @@ export function getCharacter(gamePath: string, character: string): CharacterView
 }
 
 function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart' | 'hasPartRig'> {
+  const imported = readAixelRig(dir)
+  if (imported) return imported
   try {
     const rig: unknown = JSON.parse(readFileSync(join(dir, '06-parts', 'rig.json'), 'utf8'))
     if (!isRecord(rig)) return { body: null, weaponPart: false, hasPartRig: false }

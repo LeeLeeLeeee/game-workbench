@@ -11,17 +11,22 @@ import type { FrameBox } from '../../shared/combat'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
 
+export function parseProductionPalette(palette: unknown): AssetManifest['palette'] {
+  if (!isRecord(palette) || (palette.file !== null && typeof palette.file !== 'string') ||
+      !Array.isArray(palette.colors) || palette.colors.length < 2 || palette.colors.length > 256) return undefined
+  const colors = palette.colors.filter((color: unknown): color is string => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
+  if (colors.length !== palette.colors.length) return undefined
+  return { file: palette.file, colors: colors.map(color => color.toLowerCase()) }
+}
+
 export function readAssetInfo(dir: string): { displayName?: string; kind?: ReadyAssetKind; palette?: AssetManifest['palette']; role?: AssetRole; gameScale?: number } {
   try {
     const raw: unknown = JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))
     if (!isRecord(raw) || raw.version !== 1) return {}
     const kind = ASSET_KINDS.find((entry) => entry.id === raw.kind)?.id
-    const palette = raw.palette
-    const validPalette = isRecord(palette) && (palette.file === null || typeof palette.file === 'string') &&
-      Array.isArray(palette.colors) && palette.colors.length >= 2 && palette.colors.length <= 256 &&
-      palette.colors.every((color: unknown) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color))
+    const palette = parseProductionPalette(raw.palette)
     return { kind, gameScale: isGameScale(raw.gameScale) ? raw.gameScale : undefined, role: isAssetRole(raw.role) ? raw.role : undefined, displayName: typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : undefined,
-      ...(validPalette ? { palette: { file: palette.file as string | null, colors: (palette.colors as string[]).map((color) => color.toLowerCase()) } } : {}) }
+      ...(palette ? { palette } : {}) }
   } catch {
     return {}
   }

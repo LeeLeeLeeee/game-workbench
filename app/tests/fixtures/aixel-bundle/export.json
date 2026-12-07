@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "libraryId": "sprite-lab-fixture",
+  "assetId": "5f782fa9-b900-4934-af3c-01e3977223a6",
+  "exportVersion": 1,
+  "kind": "character",
+  "name": "aixel 용암 슬라임",
+  "motions": {
+    "기준그림": {
+      "motionId": "45fdf3de-7797-4fc1-8f61-2b204cefb5ed"
+    }
+  },
+  "files": {
+    "asset.json": "b13255114c13a7017497ebde3af4e0158ed7004ac978bc53ab3c18b0a8def6af",
+    "기준그림.png": "96437bd88321f84cfe2899eafbcd67a91b0bea1f1ba939f0b7028e873b1c2cf5"
+  },
+  "profile": null,
+  "rig": {
+    "body": null,
+    "weaponPart": false,
+    "hasPartRig": false
+  }
+}
