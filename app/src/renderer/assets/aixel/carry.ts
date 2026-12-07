@@ -28,7 +28,7 @@ export function answerAllowed(choice: AixelImportChoice, answer: AixelImportAnsw
  * did not change. An answer given while looking at a picture the game has since saved again is dropped and asked again.
  */
 export function carryAnswers(before: AixelImportPlan | null, next: AixelImportPlan, answers: Record<string, AixelImportAnswer>): Record<string, AixelImportAnswer> {
-  if (!before || before.bundle !== next.bundle || before.source.assetId !== next.source.assetId) return {}
+  if (!before || before.source.assetId !== next.source.assetId) return {}
   const kept: Record<string, AixelImportAnswer> = {}
   for (const choice of next.choices) {
     const answer = answers[choice.id]

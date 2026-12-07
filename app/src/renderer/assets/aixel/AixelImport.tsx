@@ -381,7 +381,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
   // Only the latest request of each kind may write state; an older answer arriving late is dropped.
   const libraryTicket = useRef(0)
   const planTicket = useRef(0)
-  /** The bundle the screen shows now; responses for any other bundle are ignored. */
+  /** aixel asset the screen shows now; responses for any other asset are ignored. Plans name the bundle by its real path, so ids compare. */
   const shown = useRef<string | null>(null)
   /** Last plan and answers, kept across a reload so answers that still hold carry over. */
   const last = useRef<{ plan: AixelImportPlan | null; answers: Record<string, AixelImportAnswer> }>({ plan: null, answers: {} })
@@ -407,11 +407,11 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
   const entries = view?.state === 'ready' ? view.entries : []
   const entry = entries.find((e) => e.source.assetId === selected) ?? null
-  shown.current = entry?.bundle ?? null
+  shown.current = entry?.source.assetId ?? null
 
-  const loadPlan = useCallback(async (bundle: string) => {
+  const loadPlan = useCallback(async (bundle: string, assetId: string) => {
     const ticket = ++planTicket.current
-    const fresh = (): boolean => ticket === planTicket.current && shown.current === bundle
+    const fresh = (): boolean => ticket === planTicket.current && shown.current === assetId
     try {
       const next = await window.wb.aixelPlan(gameId, bundle)
       if (!fresh()) return
@@ -433,15 +433,16 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
   useEffect(() => {
     setResult(null)
     // A reload of the same bundle keeps the plan on screen (no layout shift); another bundle starts empty.
-    if (last.current.plan?.bundle !== entry?.bundle) { setPlan(null); setAnswers({}) }
-    if (entry) void loadPlan(entry.bundle)
+    if (last.current.plan?.source.assetId !== entry?.source.assetId) { setPlan(null); setAnswers({}) }
+    if (entry) void loadPlan(entry.bundle, entry.source.assetId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the picked bundle or its version changes
   }, [entry?.bundle, entry?.source.exportVersion, loadPlan, reread])
 
   // The plan must be for the bundle and version the list shows; otherwise the list is read again first.
-  const planFits = plan !== null && entry !== null && plan.bundle === entry.bundle && plan.source.exportVersion === entry.source.exportVersion
+  const planOf = (p: AixelImportPlan | null, e: AixelLibraryEntry | null): boolean => p !== null && e !== null && p.source.assetId === e.source.assetId
+  const planFits = planOf(plan, entry) && plan?.source.exportVersion === entry?.source.exportVersion
   useEffect(() => {
-    if (plan && entry && plan.bundle === entry.bundle && !planFits) void read()
+    if (planOf(plan, entry) && !planFits) void read()
   }, [plan, entry, planFits, read])
 
   const counts = useMemo(() => ({
@@ -458,15 +459,16 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
   const install = async (): Promise<void> => {
     if (!plan || !planFits || busy) return
-    const target = plan.bundle
+    const target = plan.source.assetId
+    const folder = entry?.bundle ?? plan.bundle
     setBusy(target)
     try {
-      const next = await window.wb.aixelApply(gameId, { bundle: target, planHash: plan.planHash, answers, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
+      const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== target) { if (finished) await read(); return }
       setResult(next)
-      if (next.status === 'stale') { await loadPlan(target); return }
+      if (next.status === 'stale') { await loadPlan(folder, target); return }
       if (finished) {
         if (plan.status === 'first-install' && values) setSaved(values)
         await read()
@@ -590,8 +592,8 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
       <main className="ai-detail">
         {!entry && <p className="ai-empty-line">라이브러리의 내보내기 폴더에 이 게임 프로필로 만든 것이 없습니다. aixel에서 「게임에 보내기」를 하면 여기에 나옵니다.</p>}
-        {entry && (!plan || plan.bundle !== entry.bundle) && <p className="ai-empty-line">{problem ?? '견주고 있습니다…'}</p>}
-        {entry && plan && plan.bundle === entry.bundle && <>
+        {entry && !planOf(plan, entry) && <p className="ai-empty-line">{problem ?? '견주고 있습니다…'}</p>}
+        {entry && plan && planOf(plan, entry) && <>
           <header className="ai-title">
             <h2>{plan.installed?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[plan.kind]}</span>
           </header>
@@ -635,7 +637,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       </main>
     </div>
 
-    {entry && plan && plan.bundle === entry.bundle && <footer className="ai-bar">
+    {entry && plan && planOf(plan, entry) && <footer className="ai-bar">
       {failed && <span className="ai-chip ai-chip-warn">문제</span>}
       <div className="ai-bar-text">
         {failed ? <><b>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</b>
@@ -652,9 +654,9 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
           {!failed && (left > 0 || nameMissing) && <span className="ai-warn">{nameMissing ? '이름을 적어야 가져올 수 있습니다' : `고를 것이 ${left}개 남았습니다`}</span>}
           {!failed && left === 0 && !nameMissing && plan.status === 'update' && plan.choices.length > 0 && <span className="ai-sub">누르면 고른 대로 설치합니다</span>}
           {!planFits && <span className="ai-sub">목록과 묶음의 판이 달라 다시 읽고 있습니다</span>}
-          {installing && busy !== plan.bundle && <span className="ai-sub">다른 에셋을 설치하고 있습니다</span>}
+          {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋을 설치하고 있습니다</span>}
           <button type="button" className="ai-go" disabled={installing || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install()}>
-            {busy === plan.bundle ? '설치하는 중…' : failed ? '다시 시도' : plan.status === 'first-install' ? '가져오기' : `${v} 가져오기`}</button>
+            {busy === plan.source.assetId ? '설치하는 중…' : failed ? '다시 시도' : plan.status === 'first-install' ? '가져오기' : `${v} 가져오기`}</button>
         </>}
     </footer>}
   </div>

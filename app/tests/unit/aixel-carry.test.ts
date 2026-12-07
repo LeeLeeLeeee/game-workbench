@@ -50,7 +50,7 @@ describe('carryAnswers', () => {
     expect(Object.keys(carryAnswers(plan(), next, answers))).toEqual(['file:기준그림.png'])
   })
 
-  it('carries nothing to another bundle', () => {
-    expect(carryAnswers(plan(), plan((p) => { p.bundle = '/lib/exports/b' }), answers)).toEqual({})
+  it('carries nothing to another asset', () => {
+    expect(carryAnswers(plan(), plan((p) => { p.source = { ...p.source, assetId: 'b' } }), answers)).toEqual({})
   })
 })
