@@ -10,7 +10,7 @@ import { isMapPictureFile } from '../../shared/maker/map'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
-import { characterMotionSheets, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
+import { characterMotionSheets, emptyRegistrationDirectory, hasStaticRegistration, registrationHash, registrationJson, registrationPath, safeRegistrationPath, TILESET_VARIANTS } from './registrationOutput'
 import {
   matchingMarker, registrationSiblings, parseV2, pendingRegistration, REGISTRATION_JOURNALS, REGISTRATION_MARKER, registrationId, registrationRecordPath, registrationWorkPath, validHash,
   type RegistrationV2
@@ -96,7 +96,7 @@ const isAixelMaker = (maker: string) => aixelMakerAsset(maker) !== undefined
 const aixelSkillFolder = /^assets\/skills\/[a-z][a-z0-9-]{0,47}$/
 
 function isAixelRegistration(record: RegistrationV2, maker: string) {
-  return isAixelMaker(maker) && ['character', 'item', 'prop', 'effect'].includes(record.kind) &&
+  return isAixelMaker(maker) && ['character', 'item', 'prop', 'effect', 'material', 'tileset', 'wall'].includes(record.kind) &&
     isRecord(record) && isRecord(record.source) && record.source.type === 'asset-tool' &&
     maker === '.workbench/aixel-imports/' + record.source.assetId
 }
@@ -112,7 +112,8 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
 function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
   return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
     (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
-      record.kind === 'item' && file.path === basename(record.dir) + '.poses.png') &&
+      record.kind === 'item' && file.path === basename(record.dir) + '.poses.png' ||
+      record.kind === 'tileset' && file.path === TILESET_VARIANTS) &&
     validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
     record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
 }

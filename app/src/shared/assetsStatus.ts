@@ -4,6 +4,8 @@ import { badge, unchecked } from './statusBadge'
 
 // ───────────────────────── Asset statuses (spec §3) ─────────────────────────
 
+export const AIXEL_ASEPRITE_BLOCK = 'aixel에서 관리하는 그림은 aixel에서 고칩니다.'
+
 const CHECK_BADGES: Record<CheckStatus, BadgeView> = {
   pass: { text: '통과', tier: 'done' },
   fail: { text: '실패', tier: 'attention' },

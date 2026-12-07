@@ -25,8 +25,8 @@ import { supportsRoomPictures } from '../gym/playAddon'
 import { pictureLoaderOldMessage, readRoomPicture, roomPictureLoader } from './mapPictures'
 import { parseMotionLayout, readAssetLayout } from './layout'
 import {
-  CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasTilesetVariants, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
-  readImage, referenceMotionConflict, registrationBytes, registrationHash, registrationJson, registrationMotionPaths, registrationPath, rigPartNames, TILESET_VARIANTS, WALL_EXPORTS, type FileComparison, type FileState
+  CHARACTER_RIG, characterBasisProblem, characterMotionNames, characterMotionSheets, compareRegistration, contractPathProblem, emptyRegistrationDirectory, hasV2Registration, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths,
+  readImage, referenceMotionConflict, registrationBytes, registrationHash, registrationJson, registrationMotionPaths, registrationPath, rigPartNames, TILESET_VARIANTS, validateTilesetVariants, WALL_EXPORTS, type FileComparison, type FileState
 } from './registrationOutput'
 import {
   AUTO_FRAME_FIELDS, attemptCandidates, automaticFrameFields, previewLegacyRegistration, readRegistration, REGISTRATION_MARKER, registrationBackups, registrationChoicePath, registrationRecordPath,
@@ -105,23 +105,6 @@ function validateCharacterRig(root: string, read: (path: string) => Buffer | nul
     if (image.width !== width || image.height !== height) {
       throw new Error(`레이어 크기가 리그와 다릅니다: ${root}/${layer}`)
     }
-  }
-}
-
-function validateTilesetVariants(metadata: unknown, read: () => { width: number; height: number }) {
-  if (!hasTilesetVariants(metadata)) return
-  const { variants, tileWidth, tileHeight } = metadata
-  const validCount = (count: unknown): count is number =>
-    typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 4
-  if (!isRecord(variants) || variants.file !== TILESET_VARIANTS ||
-      !validCount(variants.upper) || !validCount(variants.lower) || variants.upper + variants.lower === 0 ||
-      typeof tileWidth !== 'number' || typeof tileHeight !== 'number') {
-    throw new Error('tileset.json의 variants에 variants.png와 위·아래 타일 수를 확인하세요.')
-  }
-  const width = tileWidth * (variants.upper + variants.lower)
-  const image = read()
-  if (image.width !== width || image.height !== tileHeight) {
-    throw new Error(`variants.png의 크기가 tileset.json과 다릅니다. 필요: ${width}×${tileHeight}, 실제: ${image.width}×${image.height}`)
   }
 }
 

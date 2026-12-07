@@ -70,7 +70,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
   const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({
-    ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !managed.has(asset.name) && madeHere.has(asset.name),
+    ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !asset.aixelManaged && !managed.has(asset.name) && madeHere.has(asset.name),
     ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
     ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
     ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),

@@ -103,7 +103,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerMapAssets', (gameId) => {
     const game = getGame(gameId).path
     const make = createMakeStore(game)
-    const assets = listMapAssets(make)
+    // Python map generation reads the maker folders for these choices.
+    const assets = listMapAssets(make, make.listChars())
     const named = <T extends { name: string; displayName: string }>(choices: T[], kind: 'tileset' | 'wall' | 'prop'): T[] =>
       choices.map((choice) => {
         if (choice.displayName !== choice.name) return choice

@@ -125,6 +125,23 @@ export function hasTilesetVariants(metadata: unknown): metadata is Record<string
   return isRecord(metadata) && Object.hasOwn(metadata, 'variants')
 }
 
+export function validateTilesetVariants(metadata: unknown, read: () => { width: number; height: number }) {
+  if (!hasTilesetVariants(metadata)) return
+  const { variants, tileWidth, tileHeight } = metadata
+  const validCount = (count: unknown): count is number =>
+    typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 4
+  if (!isRecord(variants) || variants.file !== TILESET_VARIANTS ||
+      !validCount(variants.upper) || !validCount(variants.lower) || variants.upper + variants.lower === 0 ||
+      typeof tileWidth !== 'number' || typeof tileHeight !== 'number') {
+    throw new Error('tileset.json의 variants에 variants.png와 위·아래 타일 수를 확인하세요.')
+  }
+  const width = tileWidth * (variants.upper + variants.lower)
+  const image = read()
+  if (image.width !== width || image.height !== tileHeight) {
+    throw new Error(`variants.png의 크기가 tileset.json과 다릅니다. 필요: ${width}×${tileHeight}, 실제: ${image.width}×${image.height}`)
+  }
+}
+
 export type OutputRole = 'output' | 'editor' | 'rig' | 'part' | 'layer' | 'reference'
 type ContractPath = { path: string; source: string; role: OutputRole }
 export type RegistrationOutput = ContractPath & { sha256: string | null }

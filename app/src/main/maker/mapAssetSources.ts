@@ -4,10 +4,12 @@ import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type Map
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
+import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, tileSettings } from '../assets/aixelTileBundle'
+import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { pngThumbnail } from '../infra/pngThumb'
 import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader } from './ports'
 
-export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
+export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'> & Partial<RegisteredMapMaterialReader>
 
 export type MapMaterialSources = MapAssetSources & RegisteredMapMaterialReader
 
@@ -15,7 +17,7 @@ export function mapMaterialBlockers(store: MapMaterialSources, map: MapSettings)
   const names = [...new Set([...map.tilesets, ...(map.wallSets ?? [])])]
   if (!names.length) return []
   const makerNames = new Set(store.listChars())
-  const assets = listMapAssets(store, names.filter((name) => makerNames.has(name)))
+  const assets = listMapAssets(store, names)
   const options = mapAssetChoices(assets, map)
   return MAP_ASSET_FIELDS.flatMap(({ key, label }) => {
     if (key === 'props') return []
@@ -122,12 +124,24 @@ export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: stri
     if (!image) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
     return PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
   }
+  const terrain = (part: 'upper' | 'lower') => {
+    const choice = settings[part]
+    const label = choice.source === 'asset' ? choice.name : choice.description.trim()
+    return { id: choice.source + ':' + label, name: label }
+  }
+  return pureTiles(name, settings, read, terrain)
+}
+
+function pureTiles(name: string, settings: TilesetSettings, read: (file: string) => PNG | null,
+  identity: (part: 'upper' | 'lower') => Pick<MapTerrain, 'id' | 'name'>): { terrain: MapTerrain; tile: PNG }[] {
   const atlas = read('tiles.png')
+  if (!atlas) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
   const [w, h] = tileDimensions(settings)
   return (['upper', 'lower'] as const).map((part) => {
     const index = part === 'upper' ? settings.layout - 1 : 0
     const tile = new PNG({ width: w, height: h })
     const source = part === 'lower' && settings.layout === 47 ? read('lower.png') : atlas
+    if (!source) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
     PNG.bitblt(source, tile, source === atlas ? index % 8 * w : 0, source === atlas ? Math.floor(index / 8) * h : 0, w, h, 0, 0)
     const sums = [0, 0, 0]
     let count = 0
@@ -142,9 +156,7 @@ export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: stri
       const value = mean - low === 0.5 ? low + low % 2 : Math.round(mean)
       return value.toString(16).padStart(2, '0')
     }).join('')
-    const choice = settings[part]
-    const label = choice.source === 'asset' ? choice.name : choice.description.trim()
-    return { tile, terrain: { id: `${choice.source === 'asset' ? 'asset' : 'words'}:${label}`, name: label, color } }
+    return { tile, terrain: { ...identity(part), color } }
   })
 }
 
@@ -153,8 +165,45 @@ export function readAssetDisplayName(store: Pick<MapAssetSources, 'readJson'>, n
   return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name : name
 }
 
+function installedMapAsset(store: MapAssetSources, name: string) {
+  const read = (file: string) => store.readRegisteredMapMaterial?.(name, file)
+  const json = (file: string): unknown => {
+    const bytes = read(file)
+    return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
+  }
+  const marker = json(REGISTRATION_MARKER)
+  if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source) || marker.source.type !== 'asset-tool') return null
+  if (marker.kind !== 'tileset' && marker.kind !== 'wall') return null
+  const layout = json('asset.json')
+  const displayName = isRecord(layout) && typeof layout.displayName === 'string' && layout.displayName.trim() ? layout.displayName : name
+  const image = (file: string) => {
+    const bytes = read(file)
+    return bytes ? PNG.sync.read(bytes) : null
+  }
+  if (marker.kind === 'wall') {
+    const wall = mapWallChoice(json('wall.json'), image)
+    if (!wall) return null
+    const { tileSize, view, atlas, pieceHeight } = wall
+    return { wall: { name, displayName, description: displayName, tileSize, view, image: pngThumbnail(atlas, tileSize, pieceHeight).image } }
+  }
+  const ids = readRegisteredTileMaterials(marker)
+  const raw = json('tileset.json')
+  const settings = tileSettings(raw)
+  const output = settings && readTilesetOutput(raw, settings)
+  if (!ids || !settings || !output || !tilesetImagesMatch(output, image)) return null
+  const [upperName, lowerName] = [materialLabel(ids.materials.upper), materialLabel(ids.materials.lower)]
+  const pure = pureTiles(name, settings, image, part => ({
+    id: aixelMaterialId(ids.libraryId, ids.materials[part]), name: materialLabel(ids.materials[part])
+  }))
+  const { tile } = pure[0]
+  return { tileset: { name, displayName, description: displayName, settings: {
+    ...settings, upper: { source: 'words' as const, description: upperName }, lower: { source: 'words' as const, description: lowerName }
+  }, upperName, lowerName, upperDescription: upperName, lowerDescription: lowerName,
+    terrains: pure.map(entry => entry.terrain), image: pngThumbnail(tile, tile.width, tile.height).image } }
+}
+
 /** Same-game resources with readable final output. Props still need approval before selection. */
-export function listMapAssets(store: MapAssetSources, names = store.listChars()): MapAssets {
+export function listMapAssets(store: MapAssetSources, names = [...new Set([...store.listChars(), ...store.listRegisteredMapMaterials?.() ?? []])]): MapAssets {
   const wallSets: NonNullable<MapAssets['wallSets']> = []
   const result: MapAssets = { tilesets: [], props: [] }
   const readImage = (name: string, file: string): PNG | null => {
@@ -163,6 +212,15 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
   }
   for (const name of names) {
     try {
+      const installed = installedMapAsset(store, name)
+      if (installed?.wall) {
+        wallSets.push(installed.wall)
+        continue
+      }
+      if (installed?.tileset) {
+        result.tilesets.push(installed.tileset)
+        continue
+      }
       // Wall specifications are also readable while the maker's wall workflow ships separately.
       const raw = store.readJson(name, 'spec.json')
       if (isRecord(raw) && raw.kind === 'wall') {

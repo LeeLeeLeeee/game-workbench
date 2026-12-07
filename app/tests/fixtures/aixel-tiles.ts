@@ -1,0 +1,83 @@
+import { createHash } from 'node:crypto'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { MATERIAL_EDGES } from '../../src/shared/maker/material'
+import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
+import wallRules from '../../src/shared/maker/wallRules.json'
+
+export const TILE_LIBRARY = 'tile-library'
+export const TILE_ASSETS = {
+  material: { id: 'b322698c-9fe6-4fd5-b827-a51fa335366e', name: '돌바닥' },
+  tileset: { id: '71a2269b-fe69-463f-9785-336921d973fd', name: '강가 타일셋' },
+  wall: { id: '1f77db09-4fcd-465b-8da5-9363b2b190ff', name: '돌담 세트' }
+}
+export const TILE_MATERIALS = {
+  upper: { source: 'asset', assetId: TILE_ASSETS.material.id, name: '돌바닥' },
+  lower: { source: 'words', description: '물' }
+} as const
+type Kind = keyof typeof TILE_ASSETS
+export const tileJson = (value: unknown) => Buffer.from(JSON.stringify(value))
+
+export function tileImage(width: number, height: number, hue = 0) {
+  const image = new PNG({ width, height })
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const edge = Math.floor(x / 16) % 8
+      const phase = x * 7 + Math.floor(y / 4) * 89
+      const ground = x % 16 < 8 + ((edge + y) % 5)
+      const palette = ground ? [95, 138, 79] : [46, 100, 138]
+      image.data.set([...palette.map(channel => channel + (phase % 31) + hue), 255], (y * width + x) * 4)
+    }
+  }
+  return PNG.sync.write(image)
+}
+
+export function materialFiles() {
+  const tileSize = 16, variants = 3
+  const seams = Array.from({ length: variants }, () => MATERIAL_EDGES.map(edge => ({
+    edge, difference: 0, inside: 0, threshold: 1, score: 0, ok: true, severity: 'pass'
+  })))
+  return { 'material.json': tileJson({ version: 1, tileSize, repeat: 'both', variants, seams }), 'tiles.png': tileImage(tileSize * variants, tileSize) }
+}
+
+export function tilesetFiles({ variantCount = 0, view = 'top-down', layout = 47 }: {
+  variantCount?: number; view?: TilesetSettings['view']; layout?: TilesetSettings['layout']
+} = {}): Record<string, Buffer> {
+  const settings: TilesetSettings = { tileSize: 16, view, layout,
+    upper: { source: 'words', description: '돌바닥' }, lower: { source: 'words', description: '물' } }
+  const height = view === 'quarter' ? 8 : 16
+  const variants = { file: 'variants.png', upper: 1, lower: variantCount - 1,
+    weights: { upper: [1, 1], lower: Array.from({ length: variantCount }, () => 1) } }
+  const json = { version: 1, tileSize: 16, view, layout, tileWidth: 16, tileHeight: height, columns: 8,
+    tiles: tileEntries(settings), mismatches: [], pairs: layout === 47 ? 392 : 128, lower: layout === 47 ? 'lower.png' : null, godot: {},
+    ...(variantCount ? { variants } : {}) }
+  return {
+    'tileset.json': tileJson(json), 'tiles.png': tileImage(128, Math.ceil(layout / 8) * height), 'lower.png': tileImage(16, height, 15),
+    ...(variantCount ? { 'variants.png': tileImage(16 * variantCount, height, 30) } : {})
+  }
+}
+
+export function wallFiles(hue = 0) {
+  const pieces = wallRules.pieces.slice(0, 6).map(([role, mask], index) => ({ role, mask, index, atlas: [index, 0] }))
+  const json = { version: 1, view: 'quarter', tileSize: 16, tileWidth: 16, tileHeight: 8, columns: 6,
+    high: { file: 'walls.png', height: 32 }, low: { file: 'walls-low.png', height: 8 }, pieces, fallback: wallRules.fallback }
+  return { 'wall.json': tileJson(json), 'walls.png': tileImage(96, 40, hue), 'walls-low.png': tileImage(96, 16, hue) }
+}
+
+export function publishTileBundle(library: string, kind: Kind, exportVersion: number, outputs: Record<string, Buffer>,
+  extra: Record<string, unknown> = {}) {
+  const asset = TILE_ASSETS[kind]
+  const folder = join(library, 'exports', asset.id)
+  rmSync(folder, { recursive: true, force: true })
+  mkdirSync(folder, { recursive: true })
+  const files = { 'asset.json': tileJson({ version: 1, kind, palette: { file: null, colors: ['#5f8a4f', '#2e648a'] } }), ...outputs }
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(folder, name), bytes)
+  writeFileSync(join(folder, 'export.json'), tileJson({
+    version: 2, libraryId: TILE_LIBRARY, assetId: asset.id, exportVersion, kind, name: asset.name, profile: null, motions: {},
+    exportedAt: '2026-12-08T09:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },
+    ...(kind === 'tileset' ? { materials: TILE_MATERIALS } : {}),
+    files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, createHash('sha256').update(bytes).digest('hex')])), ...extra
+  }))
+  return folder
+}

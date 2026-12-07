@@ -1,6 +1,6 @@
 import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { isAssetFps } from '../../shared/assetsStatus'
+import { AIXEL_ASEPRITE_BLOCK, isAssetFps } from '../../shared/assetsStatus'
 import type { AgentTarget, AutoRun } from '../../shared/agents'
 import { queuePositionLabel } from '../../shared/agents'
 import { AIXEL_MOTION_BLOCK, DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
@@ -807,7 +807,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
         onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
       {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
-      <AsepriteButton key={`aseprite:${character.name}`} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
+      <AsepriteButton key={`aseprite:${character.name}`} gameId={gameId} name={character.name} source="registered" motion={motion?.name}
+        blockReason={character.aixelManaged ? AIXEL_ASEPRITE_BLOCK : undefined} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>

@@ -1,0 +1,162 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { readLibraryView } from '../../src/main/aixel/library'
+import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { asepriteAssetFile } from '../../src/main/assets/aseprite'
+import { registeredAssets } from '../../src/main/assets/scan'
+import type { AixelImportApply } from '../../src/shared/aixelImport'
+import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
+
+let root: string
+let game: string
+let library: string
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'wb-aixel-tiles-'))
+  game = join(root, 'game')
+  library = join(root, 'library')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  mkdirSync(library)
+  writeFileSync(join(game, 'project.godot'), '')
+  writeFileSync(join(game, '.workbench', 'settings.json'), tileJson({ characterDir: 'assets/characters', palette: null }))
+  writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '지도 그림' }))
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+function apply(bundle: string, answers: AixelImportApply['answers'] = {}) {
+  return applyAixelImport(game, { bundle, planHash: planAixelImport(bundle, game).planHash, answers })
+}
+const take = { kind: 'file', pick: 'take-bundle' } as const
+const keep = { kind: 'file', pick: 'keep-game' } as const
+const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
+
+it('lists and installs v2 material, tileset and wall bundles with game frame metadata and aixel provenance', () => {
+  const examples = [
+    { kind: 'material', files: materialFiles(), pictures: [['tiles', 48, 16]], detail: '재질 16px · 모두 반복 · 변형 3' },
+    { kind: 'tileset', files: tilesetFiles(), pictures: [['tiles', 128, 96], ['lower', 16, 16]],
+      detail: '타일셋 47장 · 16px · 탑다운 · 위 돌바닥, 아래 물' },
+    { kind: 'wall', files: wallFiles(), pictures: [['walls', 96, 40], ['walls-low', 96, 16]],
+      detail: '벽 세트 쿼터뷰 · 높이 2칸 · 조각 6' }
+  ] as const
+  for (const { kind, files, pictures, detail } of examples) {
+    const bundle = publishTileBundle(library, kind, 1, files)
+    expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install', kind, bundleSummary: { detail } })
+    const imported = importAixelBundle(bundle, game)
+    expect(imported).toMatchObject({ status: 'installed', dir: expect.stringMatching(/^assets\/characters\/aixel_/) })
+    const dir = join(game, imported.dir)
+    const { id, name } = TILE_ASSETS[kind]
+    for (const [path, bytes] of Object.entries(files)) expect(readFileSync(join(dir, path))).toEqual(bytes)
+    expect(read(join(dir, 'asset.json'))).toMatchObject({
+      kind, displayName: name, palette: { file: null, colors: ['#5f8a4f', '#2e648a'] },
+      motions: Object.fromEntries(pictures.map(([picture, width, height]) => [
+        picture, { frameCount: 1, frameWidth: width, frameHeight: height }
+      ]))
+    })
+    expect(read(join(dir, '.workbench-registration'))).toMatchObject({
+      kind, source: { type: 'asset-tool', libraryId: TILE_LIBRARY, assetId: id, exportVersion: 1 },
+      ...(kind === 'tileset' ? { materials: TILE_MATERIALS } : {})
+    })
+    expect(planAixelImport(bundle, game).status).toBe('same')
+  }
+  const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
+  expect(view.state).toBe('ready')
+  if (view.state !== 'ready') return
+  expect(view.entries).toHaveLength(3)
+  for (const { kind, pictures } of examples) {
+    expect(view.entries).toEqual(expect.arrayContaining([expect.objectContaining({
+      kind, name: TILE_ASSETS[kind].name, thumbnail: expect.objectContaining({ path: expect.stringContaining('/' + pictures[0][0] + '.png') })
+    })]))
+    expect(registeredAssets(game).assets).toEqual(expect.arrayContaining([expect.objectContaining({ kind, aixelManaged: true })]))
+  }
+})
+
+it('rejects the wrong version, extra hashed files, invalid dimensions, and a mismatched file hash', () => {
+  expect(planAixelImport(publishTileBundle(library, 'material', 1, materialFiles(), { version: 1 }), game).status).toBe('blocked')
+  const payload = materialFiles()
+  expect(planAixelImport(publishTileBundle(library, 'material', 1, { ...payload, 'extra.png': payload['tiles.png'] }), game).status).toBe('blocked')
+  expect(planAixelImport(publishTileBundle(library, 'material', 1, { ...payload, 'tiles.png': tileImage(47, 16) }), game))
+    .toMatchObject({ status: 'blocked', why: expect.stringContaining('48×16') })
+  const bundle = publishTileBundle(library, 'wall', 1, wallFiles())
+  writeFileSync(join(bundle, 'walls-low.png'), tileImage(96, 16, 12))
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  expect(registeredAssets(game).assets).toHaveLength(0)
+})
+
+it('offers one wall picture choice when only the low wall was edited and preserves the old editor file', () => {
+  const old = wallFiles()
+  const bundle = publishTileBundle(library, 'wall', 1, old)
+  const { dir } = importAixelBundle(bundle, game)
+  const dest = join(game, dir)
+  const edited = tileImage(96, 16, 10)
+  writeFileSync(join(dest, 'walls-low.png'), edited)
+  writeFileSync(join(dest, 'walls.aseprite'), 'game editor original')
+  publishTileBundle(library, 'wall', 2, old)
+  const plan = planAixelImport(bundle, game)
+  expect(plan).toMatchObject({ notes: ['예전 편집본은 남기고 쓰지 않습니다.'],
+    choices: [{ id: 'file:walls.png', kind: 'file', related: ['walls-low.png'] }],
+    files: expect.arrayContaining([expect.objectContaining({ path: 'walls-low.png', state: 'game-changed' })]) })
+  expect(apply(bundle).status).toBe('needs-choices')
+  expect(apply(bundle, { 'file:walls.png': keep }).status).toBe('updated')
+  expect(readFileSync(join(dest, 'walls-low.png'))).toEqual(edited)
+  expect(readFileSync(join(dest, 'walls.png'))).toEqual(old['walls.png'])
+
+  const next = wallFiles(20)
+  publishTileBundle(library, 'wall', 3, next)
+  const olderPlan = planAixelImport(bundle, game)
+  writeFileSync(join(dest, 'walls-low.png'), tileImage(96, 16, 11))
+  expect(applyAixelImport(game, { bundle, planHash: olderPlan.planHash, answers: { 'file:walls.png': take } }).status).toBe('stale')
+  expect(apply(bundle, { 'file:walls.png': take }).status).toBe('updated')
+  expect(readFileSync(join(dest, 'walls-low.png'))).toEqual(next['walls-low.png'])
+  expect(readFileSync(join(dest, 'walls.png'))).toEqual(next['walls.png'])
+  expect(readFileSync(join(dest, 'walls.aseprite'), 'utf8')).toBe('game editor original')
+})
+
+it('validates selected variants together with their metadata before writing and removes the strip by choice', () => {
+  const old = tilesetFiles({ variantCount: 2 })
+  const bundle = publishTileBundle(library, 'tileset', 1, old)
+  const { dir } = importAixelBundle(bundle, game)
+  const dest = join(game, dir)
+  const edited = tileImage(32, 16, 10)
+  writeFileSync(join(dest, 'variants.png'), edited)
+  publishTileBundle(library, 'tileset', 2, tilesetFiles({ variantCount: 3 }))
+  expect(apply(bundle, { 'file:variants.png': keep })).toMatchObject({ status: 'failed', why: expect.stringContaining('variants.png') })
+  expect(readFileSync(join(dest, 'tileset.json'))).toEqual(old['tileset.json'])
+  expect(readFileSync(join(dest, 'variants.png'))).toEqual(edited)
+
+  publishTileBundle(library, 'tileset', 3, tilesetFiles())
+  expect(planAixelImport(bundle, game).choices.map(choice => choice.id).sort()).toEqual(['file:tileset.json', 'file:variants.png'])
+  expect(apply(bundle, { 'file:tileset.json': take, 'file:variants.png': take }).status).toBe('updated')
+  expect(existsSync(join(dest, 'variants.png'))).toBe(false)
+  expect(read(join(dest, 'asset.json'))).not.toHaveProperty('motions.variants')
+})
+
+it('updates the recorded material identity when only the bundle material reference changes', () => {
+  const files = tilesetFiles()
+  const bundle = publishTileBundle(library, 'tileset', 1, files)
+  const { dir } = importAixelBundle(bundle, game)
+  const materials = { ...TILE_MATERIALS, upper: { source: 'words', description: '풀' } }
+  publishTileBundle(library, 'tileset', 2, files, { materials })
+  expect(apply(bundle).status).toBe('updated')
+  expect(read(join(game, dir, '.workbench-registration'))).toMatchObject({ materials })
+})
+
+it('keeps the old Aseprite file without opening it for an aixel-managed tileset', () => {
+  const bundle = publishTileBundle(library, 'tileset', 1, tilesetFiles())
+  const { dir } = importAixelBundle(bundle, game)
+  const dest = join(game, dir)
+  writeFileSync(join(dest, 'tiles.aseprite'), 'old game editor file')
+  expect(() => asepriteAssetFile(game, dir.split('/').at(-1)!, 'registered', 'tiles')).toThrow('aixel에서 관리하는 그림')
+  expect(readFileSync(join(dest, 'tiles.aseprite'), 'utf8')).toBe('old game editor file')
+})
+
+it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)('recovers a wall installation interrupted at %s', (checkpoint, state) => {
+  const bundle = publishTileBundle(library, 'wall', 1, wallFiles())
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === checkpoint) throw new Error('interrupted')
+  })).toThrow('interrupted')
+  expect(recoverAixelImports(game)).toEqual([{ assetId: TILE_ASSETS.wall.id, state }])
+  expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
+  expect(recoverAixelImports(game)).toEqual([])
+})

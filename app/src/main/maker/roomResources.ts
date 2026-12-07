@@ -8,6 +8,8 @@ import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
+import { aixelMaterialId, readRegisteredTileMaterials } from '../assets/aixelTileBundle'
+import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
 import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
@@ -111,9 +113,16 @@ export function roomResources(game: string, settings: MapSettings,
       if (lowerImage.width !== w || lowerImage.height !== h) throw new Error()
       const bytes = [metadata, atlasBytes]
       if (lowerBytes) bytes.push(lowerBytes)
+      const ids = registered ? readRegisteredTileMaterials(registrationJson(game, join(registered, REGISTRATION_MARKER))) : null
+      const materials = ids ? {
+        upper: aixelMaterialId(ids.libraryId, ids.materials.upper), lower: aixelMaterialId(ids.libraryId, ids.materials.lower)
+      } : raw.materials ?? (spec?.kind === 'tileset' && state === 'done'
+        ? { upper: materialId(spec.tileset.upper), lower: materialId(spec.tileset.lower) } : null)
+      const pair = isRecord(materials) && typeof materials.upper === 'string' && typeof materials.lower === 'string'
+        ? { upper: materials.upper, lower: materials.lower } : null
       const decoded: (typeof tiles)[string] = {
         displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
-        layout: meta.layout, upper: '', lower: '', lowerImage: pixels(lowerImage),
+        layout: meta.layout, upper: pair?.upper ?? '', lower: pair?.lower ?? '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
       }
       if (meta.variants) {
@@ -136,11 +145,8 @@ export function roomResources(game: string, settings: MapSettings,
       materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)
       if (state === 'needs_review') tilesetReviews.push(name)
       if (!declared.has(name) || unusedTilesets.includes(name)) continue
-      const materials = raw.materials ?? (spec?.kind === 'tileset' && state === 'done'
-        ? { upper: materialId(spec.tileset.upper), lower: materialId(spec.tileset.lower) } : null)
-      if (isRecord(materials) && typeof materials.upper === 'string' && typeof materials.lower === 'string' &&
-          materials.upper !== materials.lower && terrainIds.has(materials.upper) && terrainIds.has(materials.lower)) {
-        inferred.push({ name, upper: materials.upper, lower: materials.lower })
+      if (pair && pair.upper !== pair.lower && terrainIds.has(pair.upper) && terrainIds.has(pair.lower)) {
+        inferred.push({ name, ...pair })
       }
     } catch {
       if (declared.has(name) && !unusedTilesets.includes(name)) warnings.push(`${name} 타일셋 그림을 읽을 수 없습니다.`)

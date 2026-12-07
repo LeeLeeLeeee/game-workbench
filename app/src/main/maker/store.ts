@@ -125,6 +125,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       return revision + 1
     },
     listChars: () => subfolders(root, entries),
+    listRegisteredMapMaterials: () => subfolders(dirname(registeredDirectory(gamePath, 'room')), entries),
     readRegisteredMapMaterial(name, file) {
       const source = join(registeredDirectory(gamePath, name), file)
       return registrationBytes(gamePath, relative(gamePath, source).split(sep).join('/'))

@@ -1,0 +1,61 @@
+import { _electron as electron, expect, test } from '@playwright/test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { AppConfig } from '../../src/shared/types'
+import { materialFiles, publishTileBundle, TILE_LIBRARY, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
+
+test('shows the three tile bundle summaries and imports a tileset through Electron', async ({}, testInfo) => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-aixel-tiles-ui-'))
+  const game = join(root, 'game')
+  const library = join(root, 'library')
+  const userData = join(root, 'userData')
+  const appDir = join(__dirname, '..', '..')
+  const shot = process.env.AIXEL_TILE_SHOT ?? testInfo.outputPath('tileset-import.png')
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  mkdirSync(library)
+  mkdirSync(userData)
+  mkdirSync(dirname(shot), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="지도 게임"\n')
+  writeFileSync(join(game, '.workbench/settings.json'), tileJson({ characterDir: 'assets/characters' }))
+  writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '지도 그림' }))
+  publishTileBundle(library, 'material', 1, materialFiles())
+  publishTileBundle(library, 'tileset', 1, tilesetFiles())
+  publishTileBundle(library, 'wall', 1, wallFiles())
+  const config: AppConfig = {
+    games: [{ id: 'map', path: game, name: '지도 게임', godotPath: null, aixelLibrary: library }],
+    godotPath: null, last: { gameId: 'map', tab: 'assets', item: null }
+  }
+  writeFileSync(join(userData, 'config.json'), tileJson(config))
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) if (value !== undefined && key !== 'ELECTRON_RENDERER_URL') env[key] = value
+  const app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  try {
+    const page = await app.firstWindow()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+    await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
+    const detail = page.locator('.ai-detail')
+    const preview = detail.locator('.ai-frame > span')
+    await page.getByRole('button', { name: /^돌담 세트/ }).click()
+    await expect(detail.getByText('벽 세트 쿼터뷰 · 높이 2칸 · 조각 6')).toBeVisible()
+    await page.getByRole('button', { name: /^돌바닥/ }).click()
+    await expect(detail.getByText('재질 16px · 모두 반복 · 변형 3')).toBeVisible()
+    await page.getByRole('button', { name: /^강가 타일셋/ }).click()
+    await expect(detail.getByText('타일셋 47장 · 16px · 탑다운 · 위 돌바닥, 아래 물')).toBeVisible()
+    await expect(preview).toBeVisible()
+    await page.screenshot({ path: shot })
+    const footer = page.locator('.ai-bar')
+    await footer.getByRole('button', { name: '가져오기', exact: true }).click()
+    await expect(detail.getByText(/이제 게임에 있습니다/)).toBeVisible()
+    await expect(preview).toBeVisible()
+    await footer.getByRole('button', { name: '에셋 목록으로 돌아가기' }).click()
+    const assets = page.getByRole('main', { name: '에셋 목록' })
+    await expect(assets.getByText('aixel에서 관리', { exact: true })).toBeVisible()
+    await assets.getByText('강가 타일셋', { exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Aseprite로 열기' })).toBeDisabled()
+    await expect(page.getByText('aixel에서 관리하는 그림은 aixel에서 고칩니다.')).toBeVisible()
+  } finally {
+    await app.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -85,6 +85,7 @@ export interface StyleRefPort {
 
 export interface RegisteredMapMaterialReader {
   readRegisteredMapMaterial(name: string, file: string): Buffer | null
+  listRegisteredMapMaterials?(): string[]
 }
 
 export interface RoomDoodleFiles {

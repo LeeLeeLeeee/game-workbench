@@ -2319,7 +2319,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
             </select>
           </div>)}
-          {tileNames.length > 0 && <TileLinks names={tileNames} room={map} disabled={locked} onLink={(name, link) => {
+          {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} onLink={(name, link) => {
             remember()
             const current = latest.current
             const tilesets = [...current.tilesets]
@@ -2741,29 +2741,32 @@ function TerrainLabelField({ label, placeholder, disabled, onSave }: {
   </div>
 }
 
-function TileLinks({ names, room, disabled, onLink }: {
-  names: string[]; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileUse) => void
+function TileLinks({ names, tiles, room, disabled, onLink }: {
+  names: string[]; tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileUse) => void
 }) {
   const id = useId()
   const [selected, setName] = useState(names[0])
   const name = names.includes(selected) ? selected : names[0]
   const link = room.tilesets.find((entry) => entry.name === name)
+  const tile = tiles[name]
+  const defaults = tile && tile.upper !== tile.lower && room.terrains.some(({ id }) => id === tile.upper)
+    && room.terrains.some(({ id }) => id === tile.lower) ? { upper: tile.upper, lower: tile.lower } : undefined
   return <div className="room-links">
     <h2>타일셋 연결</h2>
     <label htmlFor={`${id}-tile`}>타일셋</label>
     <select id={`${id}-tile`} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)}>
-      {names.map((tile) => <option key={tile}>{tile}</option>)}
+      {names.map((name) => <option key={name} value={name}>{tiles[name]?.displayName || name}</option>)}
     </select>
-    <TileLinkFields key={JSON.stringify([name, link])} id={id} name={name} link={link} room={room} disabled={disabled} onLink={onLink} />
+    <TileLinkFields key={JSON.stringify([name, link, defaults])} id={id} name={name} link={link} defaults={defaults} room={room} disabled={disabled} onLink={onLink} />
   </div>
 }
 
-function TileLinkFields({ id, name, link, room, disabled, onLink }: {
-  id: string; name: string; link?: TileLink; room: RoomPlacement; disabled: boolean
+function TileLinkFields({ id, name, link, defaults, room, disabled, onLink }: {
+  id: string; name: string; link?: TileLink; defaults?: Pick<TileLink, 'upper' | 'lower'>; room: RoomPlacement; disabled: boolean
   onLink: (name: string, link: TileUse) => void
 }) {
-  const [upper, setUpper] = useState(link?.upper ?? room.terrains[0].id)
-  const [lower, setLower] = useState(link?.lower ?? room.terrains[1]?.id ?? upper)
+  const [upper, setUpper] = useState(link?.upper ?? defaults?.upper ?? room.terrains[0].id)
+  const [lower, setLower] = useState(link?.lower ?? defaults?.lower ?? room.terrains[1]?.id ?? upper)
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
   const unused = room.unusedTilesets?.includes(name)
   return <>

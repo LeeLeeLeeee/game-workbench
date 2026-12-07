@@ -7,6 +7,7 @@ import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
 import { parseEffect, readSheet } from '../../shared/playAssets'
+import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
@@ -88,12 +89,18 @@ export function readManagedLock(gamePath: string, name: string): AixelManagedLoc
   }
 }
 
-/** The imported rig summary is authoritative. A migrated asset may still be waiting for its first import. */
-export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+export function readAixelRegistration(dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
   const marker = readJson(join(dir, REGISTRATION_MARKER))
   if (isRecord(marker) && marker.version === 1 && isRecord(marker.source) && marker.source.type === 'asset-tool') {
     return { rig: parseAixelRig(marker.rig) }
   }
+  return null
+}
+
+/** The imported rig summary is authoritative. A migrated asset may still be waiting for its first import. */
+export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+  const imported = readAixelRegistration(dir)
+  if (imported) return imported
   const registered = resolve(dir).normalize('NFC')
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)
@@ -203,7 +210,7 @@ function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] 
     return bundle.files['sheet.png'] && isRecord(json) ? effectThumbnail(bundle.folder, json.sheet) : null
   }
   if (bundle.kind !== 'character') {
-    const name = bundle.kind + '.png'
+    const name = isAixelTileKind(bundle.kind) ? tilePicture(bundle.kind) : bundle.kind + '.png'
     return bundle.files[name] ? staticThumbnail(bundle.folder, name) : null
   }
   if (!bundle.files['기준그림.png']) return null
@@ -295,8 +302,8 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
 /** Base picture and motions of a bundle or registered folder, from its `asset.json`. */
 export function folderSummary(folder: string): AixelFolderSummary {
   const raw = readJson(join(folder, 'asset.json'))
-  if (isRecord(raw) && (raw.kind === 'item' || raw.kind === 'prop')) {
-    const name = basename(folder) + '.png'
+  if (isRecord(raw) && (raw.kind === 'item' || raw.kind === 'prop' || isAixelTileKind(raw.kind))) {
+    const name = isAixelTileKind(raw.kind) ? tilePicture(raw.kind) : basename(folder) + '.png'
     return { base: existsSync(join(folder, name)) ? staticThumbnail(folder, name) : null, motions: [],
       colors: isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0 }
   }

@@ -142,7 +142,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
   return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle,
     production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
-    oldCutIds: cutIds(raw.aixelCutIds) }
+    oldCutIds: cutIds(raw.aixelCutIds), oldMaterials: raw.aixelMaterials, oldBundleMaterials: raw.aixelBundleMaterials }
 }
 
 /** Resolve the game name by identity, including characters migrated from this game. */

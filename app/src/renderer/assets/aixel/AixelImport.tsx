@@ -73,7 +73,8 @@ function useImage(gameId: string, ref: AixelImageRef | null, thumb = false, stam
 /** One frame of a sheet, scaled to fit `box` px. */
 function Frame({ sheet, index = 0, box, dim }: { sheet: SpriteSheet | null; index?: number; box: number; dim?: boolean }) {
   if (!sheet) return <span className="ai-frame" style={{ width: box, height: box }} />
-  const scale = Math.max(1, Math.floor(box / Math.max(sheet.frameWidth, sheet.frameHeight))) || box / Math.max(sheet.frameWidth, sheet.frameHeight)
+  const fit = box / Math.max(sheet.frameWidth, sheet.frameHeight)
+  const scale = fit < 1 ? fit : Math.floor(fit)
   return <span className={`ai-frame${dim ? ' ai-dim' : ''}`} style={{ width: box, height: box }}>
     <span style={{ width: sheet.frameWidth * scale, height: sheet.frameHeight * scale, backgroundImage: `url(${sheet.image})`,
       backgroundSize: `${sheet.sheetWidth * scale}px ${sheet.sheetHeight * scale}px`, backgroundPosition: `${-index * sheet.frameWidth * scale}px 0` }} />
@@ -115,29 +116,55 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   const file = plan.files.find((f) => f.path === choice.path)
   const v = `v${plan.source.exportVersion}`
   const pick = answer?.kind === 'file' ? answer.pick : null
-  const base = useImage(gameId, file?.images?.base ?? null, true, file?.base ?? null)
-  const game = useImage(gameId, file?.images?.game ?? null, true, file?.game ?? null)
-  const bundle = useImage(gameId, file?.images?.bundle ?? null, true, file?.bundle ?? null)
-  const label = choice.motion ?? [choice.path, ...(choice.related ?? [])].join(" · ")
-  const noun = choice.related?.length ? '그림과 정보' : file?.images ? '그림' : '파일'
+  const label = choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
+  const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
+  const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
+  const noun = wallPair ? '벽 그림 두 장' : choice.related?.length ? '그림과 정보' : file?.images ? '그림' : '파일'
+  const message = wallPair ? '높은 벽과 낮은 벽 그림을 함께 고르세요.'
+    : remove ? '게임에서 고친 변형 그림이 새 판에서 빠졌습니다.'
+    : choice.related?.length ? '크기와 정보가 서로 맞도록 함께 고르세요.'
+    : file?.state === 'game-changed' ? `게임에서 고친 파일입니다 · aixel ${v}의 파일과 다릅니다`
+    : `게임에서도 고쳤고 aixel ${v}에서도 바뀐 파일입니다 · 한쪽만 쓸 수 있습니다`
+  const nextLabel = remove ? '변형 그림 지우기' : '새 판으로 바꾸기'
+  const keepBody = remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
+    : `지금 게임 ${noun}을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`
+  const nextBody = remove ? '게임에서 고친 variants.png를 지웁니다.'
+    : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.`
+    : `aixel ${v} ${noun}(으)로 바꿉니다. 게임에서 고친 것은 덮입니다.`
+  const pictures = (wallPair ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
+    .filter((file): file is AixelFileCompare => !!file?.images)
   return <section className="ai-card" aria-label={`${n}. ${label}`}>
-    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">{choice.related?.length ? '크기와 정보가 서로 맞도록 함께 고르세요' : <>게임에서도 고쳤고 aixel {v}에서도 고친 파일입니다 · 한쪽만 쓸 수 있습니다</>}</span>
-      <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : '새 판으로 바꾸기'}` : '아직 안 고름'}</span></header>
+    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">{message}</span>
+      <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : nextLabel}` : '아직 안 고름'}</span></header>
     <div className="ai-file">
-      {file?.images ? <Compare gameId={gameId} file={file} /> : null}
-      {file?.images && <div className="ai-threes">
-        <span className="ai-sub">세 그림을 견준 결과{choice.pixels ? ` · 둘 다 고친 칸 ${choice.pixels.overlap}칸` : ''}</span>
-        <div className="ai-three"><Frame sheet={base} box={56} /><span><b>처음 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
-        <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b><br />{choice.pixels ? `게임에서 ${choice.pixels.game}칸 고침` : '게임에서 고침'}</span></div>
-        <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel {v}</b><br />{choice.pixels ? `v${plan.installed?.exportVersion ?? '?'}에서 ${choice.pixels.bundle}칸 고침` : '새 판에서 고침'}</span></div>
-      </div>}
-      <div className="ai-options">
-        <span className="ai-sub">어느 쪽 {noun}을 쓸지 고르세요</span>
-        <Option title="게임 것 지키기" body={choice.keepGameDisabledReason ?? `지금 게임 ${noun}을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
-        <Option title="새 판으로 바꾸기" body={`aixel ${v} ${noun}(으)로 바꿉니다.${choice.pixels ? ` 게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.` : ' 게임에서 고친 것은 덮입니다.'}`} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
+      {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : undefined} />}
+      <div className="ai-options" style={pictures.length ? { gridColumn: 3 } : undefined}>
+        <span className="ai-sub">어느 쪽 ${noun}을 쓸지 고르세요</span>
+        <Option title="게임 것 지키기" body={choice.keepGameDisabledReason ?? keepBody} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
+        <Option title={nextLabel} body={nextBody} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
       </div>
     </div>
+    {pictures[1] && <div className="ai-file">
+      <FilePictures gameId={gameId} plan={plan} file={pictures[1]} label="낮은 벽" />
+    </div>}
   </section>
+}
+
+function FilePictures({ gameId, plan, file, label }: { gameId: string; plan: AixelImportPlan; file: AixelFileCompare; label?: string }) {
+  const base = useImage(gameId, file.images?.base ?? null, true, file.base)
+  const game = useImage(gameId, file.images?.game ?? null, true, file.game)
+  const bundle = useImage(gameId, file.images?.bundle ?? null, true, file.bundle)
+  const pixels = file.pixels
+  return <>
+    {file.images?.game && file.images.bundle ? <Compare gameId={gameId} file={file} /> : <div />}
+    <div className="ai-threes">
+      {label && <b>{label}</b>}
+      <span className="ai-sub">세 그림을 견준 결과{pixels ? ` · 둘 다 고친 칸 ${pixels.overlap}칸` : ''}</span>
+      <div className="ai-three"><Frame sheet={base} box={56} /><span><b>지난번 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
+      <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b><br />{!file.images?.game ? '그림 없음' : pixels ? `게임에서 ${pixels.game}칸 고침` : '지금 게임 그림'}</span></div>
+      <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel v{plan.source.exportVersion}</b><br />{!file.images?.bundle ? '새 판에 그림 없음' : pixels ? `지난 판에서 ${pixels.bundle}칸 고침` : '새 판 그림'}</span></div>
+    </div>
+  </>
 }
 
 type KindChoice = Extract<AixelImportChoice, { kind: 'item-made-for' | 'item-poses' | 'effect-sheet' }>

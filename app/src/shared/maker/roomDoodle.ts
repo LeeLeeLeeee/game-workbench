@@ -58,6 +58,7 @@ export const isRoomDoodleStructure = (key: string): key is RoomDoodleStructure =
 
 function isTerrainKey(key: string): boolean {
   if (key.startsWith('asset:')) return ASSET_NAME.test(key.slice(6))
+  if (/^aixel:.+\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key)) return true
   if (key.startsWith('color:')) return HEX_COLOR.test(key.slice(6))
   if (!key.startsWith('words:')) return false
   const description = key.slice(6)

@@ -1,8 +1,10 @@
 import { execFile, spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
+import { AIXEL_ASEPRITE_BLOCK } from '../../shared/assetsStatus'
 import { directionInfo } from '../../shared/maker/directions'
 import type { ActionResult, MakerView } from '../../shared/types'
+import { readAixelManagement } from '../aixel/library'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { createMakeStore } from '../maker/store'
 import { getMake } from '../maker/usecases'
@@ -46,6 +48,7 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   }
   if (source !== 'registered') throw new Error('에셋 종류가 올바르지 않습니다.')
   const dir = registeredDirectory(gamePath, name)
+  if (readAixelManagement(gamePath, dir)) throw new Error(AIXEL_ASEPRITE_BLOCK)
   const names = readdirSync(dir)
   if (names.includes('wall.json') && assetFile(gamePath, join(dir, 'asset.json')) && readAssetInfo(dir).kind === 'wall') {
     const picture = motion ?? 'walls'

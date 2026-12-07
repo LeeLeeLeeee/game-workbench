@@ -68,7 +68,7 @@ it('registers the basis PNG with provenance, installed hashes and its list entry
     motions: fixture.motions
   })
   expect(registeredAssets(game).assets).toEqual([
-    { name: shortName, title: fixture.name, kind: 'character', detail: '기준 그림', hasPictures: true }
+    { name: shortName, title: fixture.name, kind: 'character', detail: '기준 그림', hasPictures: true, aixelManaged: true }
   ])
   expect(getCharacter(game, shortName)).toMatchObject({ ...fixture.rig, motions: [{ sheet: { ...layout.motions.기준그림 } }] })
 })

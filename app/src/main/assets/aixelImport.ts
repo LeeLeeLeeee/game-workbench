@@ -12,6 +12,7 @@ import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels } from './aixelFiles'
 import { buildKindPlan, persistKind } from './aixelKindImport'
+import { buildTilePlan, persistTileKind } from './aixelTileImport'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
@@ -278,7 +279,8 @@ type ImportContext = ReturnType<typeof buildCharacterPlan>
 function buildPlan(folder: string, game: string, bundle: AixelBundle) {
   return bundle.kind === 'character'
     ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle) }
-    : { kind: 'other' as const, context: buildKindPlan(folder, game, bundle) }
+    : 'materials' in bundle ? { kind: 'tile' as const, context: buildTilePlan(folder, game, bundle) }
+      : { kind: 'other' as const, context: buildKindPlan(folder, game, bundle) }
 }
 
 function recoveryAsset(game: string, path: string, id: string) {
@@ -611,6 +613,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         else missing.push(choice.id)
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
+      if (built.kind === 'tile') return persistTileKind(game, built.context, answers, checkpoint)
       if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint)
       const values = plan.status === 'first-install' ? request.gameValues : null
       if (plan.status === 'first-install' && (!values || typeof values.displayName !== 'string' || !values.displayName.trim() ||

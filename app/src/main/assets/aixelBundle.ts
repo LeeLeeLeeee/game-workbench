@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { readKindBundle } from './aixelKindBundle'
+import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
+import type { AixelAssetKind } from '../../shared/aixelImport'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { parseProductionPalette, readAssetLayout } from './layout'
@@ -15,8 +17,8 @@ import { aixelUuid } from './aixelIdentity'
 export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
-export const aixelBundleKind = (version: unknown, kind: unknown): kind is 'character' | 'item' | 'prop' | 'effect' =>
-  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect'))
+export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
+  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelMotionName = (name: unknown): name is string =>
@@ -93,9 +95,20 @@ export function readAixelBundle(folder: string) {
         !isRecord(manifest.motions) || Object.keys(manifest.motions).length) {
       throw new Error('캐릭터 이외 묶음은 동작과 리그를 담을 수 없습니다.')
     }
+    function kindHashes(inputs: ReadonlyMap<string, Buffer>) {
+      const hashes = Object.fromEntries(['asset.json', ...inputs.keys()].sort().map(path => [path, String(files[path])]))
+      if (Object.keys(files).length !== Object.keys(hashes).length) throw new Error('export.json에서 종류에 맞는 파일 목록을 확인하세요.')
+      return hashes
+    }
+    if (isAixelTileKind(kind)) {
+      if (manifest.madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
+      const data = readTileBundle(kind, layout, manifest.materials, read)
+      const hashes = kindHashes(data.inputs)
+      const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes, materials: data.materials }))
+      return { ...common, ...data, hash, hashes }
+    }
     const data = readKindBundle(kind, layout, manifest.madeFor, read)
-    const hashes = Object.fromEntries(['asset.json', ...data.inputs.keys()].sort().map(path => [path, String(files[path])]))
-    if (Object.keys(files).length !== Object.keys(hashes).length) throw new Error('export.json에서 종류에 맞는 파일 목록을 확인하세요.')
+    const hashes = kindHashes(data.inputs)
     const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes, madeFor: data.kind === 'item' ? data.madeFor : null }))
     return { ...common, ...data, hash, hashes }
   }
