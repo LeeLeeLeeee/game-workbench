@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs'
-import { sep } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { BrowserWindow, dialog } from 'electron'
 import { PNG } from 'pngjs'
 import type { SpriteSheet } from '../../shared/types'
@@ -7,8 +7,8 @@ import { EVENTS } from '../../shared/ipc'
 import { getGame, loadConfig, setGameAixel } from '../config'
 import { handle, type MainContext } from '../context'
 import { pngThumbnail } from '../infra/pngThumb'
-import { applyImport, planImport } from './importApi'
-import { readLibraryInfo, readLibraryView, readManagedLock, readNotices } from './library'
+import { applyImport, planImport, recoverImports } from './importApi'
+import { describeRecovery, folderSummary, readLibraryInfo, readLibraryView, readManagedLock, readNotices, type RecoveredImport } from './library'
 import { writeProfile } from './profile'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
@@ -39,7 +39,24 @@ function sheet(path: string, frameWidth: number, frameHeight: number, frameCount
   }
 }
 
+/** Interrupted imports finished or rolled back since the import screen last read the library, per game id. */
+const recoveredSince = new Map<string, RecoveredImport[]>()
+
+function recoverInto(gameId: string, gamePath: string): RecoveredImport[] {
+  let found: RecoveredImport[] = []
+  try {
+    found = recoverImports(gamePath)
+  } catch (error) {
+    console.warn('중단된 aixel 가져오기를 복구하지 못했습니다.', gamePath, error instanceof Error ? error.message : error)
+  }
+  if (found.length) recoveredSince.set(gameId, [...(recoveredSince.get(gameId) ?? []), ...found])
+  return found
+}
+
 export function registerAixelIpc(ctx: MainContext): void {
+  // Startup: the app's registration scan leaves aixel journals to recoverAixelImports, so the screen can say what happened.
+  for (const game of loadConfig().games) recoverInto(game.id, game.path)
+
   handle('aixelSettings', (gameId) => {
     const game = getGame(gameId)
     return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false }
@@ -61,9 +78,13 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelSetProfileAuto', (gameId, on) => {
     setGameAixel(gameId, { aixelProfileAuto: on })
   })
-  handle('aixelLibrary', (gameId) => {
+  handle('aixelLibrary', (gameId, recover) => {
     const game = getGame(gameId)
-    return readLibraryView(game, { gameId: game.id })
+    if (recover !== true) return readLibraryView(game, { gameId: game.id })
+    if (recoverInto(game.id, game.path).length) ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
+    const found = recoveredSince.get(game.id) ?? []
+    recoveredSince.delete(game.id)
+    return readLibraryView(game, { gameId: game.id, ...describeRecovery(game, found) })
   })
   handle('aixelImage', (gameId, ref, thumb) => {
     const game = getGame(gameId)
@@ -88,6 +109,11 @@ export function registerAixelIpc(ctx: MainContext): void {
     return writeProfile(game.path, game.id, game.aixelLibrary)
   })
   handle('aixelManagedLock', (gameId, char) => readManagedLock(getGame(gameId).path, char))
+  handle('aixelInstalledSummary', (gameId, dir) => {
+    const game = getGame(gameId)
+    const folder = resolve(game.path, dir)
+    return inside(folder, game.path) && folder !== resolve(game.path) ? folderSummary(folder) : null
+  })
 
   // Automatic profile refresh (5-5): game settings changed or the character folder changed (a new registration).
   // The watcher reports both through ctx.emit, so the emit is wrapped here instead of touching each writer.

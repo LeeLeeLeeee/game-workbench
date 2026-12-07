@@ -420,7 +420,8 @@ export interface AixelApi {
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   aixelPickLibrary(gameId: string): Promise<{ library: string } | { problem: string } | null>
   aixelSetProfileAuto(gameId: string, on: boolean): Promise<void>
-  aixelLibrary(gameId: string): Promise<import('../aixelScreen').AixelLibraryScreen>
+  /** recover: finish or roll back interrupted aixel imports first (the import screen asks; counters do not). */
+  aixelLibrary(gameId: string, recover?: boolean): Promise<import('../aixelScreen').AixelLibraryScreen>
   /** A picture inside the game or its library folder, as a sheet; null when unreadable or outside both. */
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
   aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
@@ -428,6 +429,8 @@ export interface AixelApi {
   aixelNotices(gameId: string): Promise<import('../aixelImport').AixelNotices>
   aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
   aixelManagedLock(gameId: string, char: string): Promise<import('../aixelImport').AixelManagedLock | null>
+  /** Base picture and motions of an installed asset's registered folder (game-relative `dir`). */
+  aixelInstalledSummary(gameId: string, dir: string): Promise<import('../aixelScreen').AixelFolderSummary | null>
 }
 
 export type WorkbenchMethods = ConfigApi & AssetsApi & MakerApi & GymApi & AgentsApi & EventsApi & AixelApi

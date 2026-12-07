@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { installedAixel, readLibraryView, readManagedLock, readNotices } from '../../src/main/aixel/library'
+import { describeRecovery, folderSummary, installedAixel, readLibraryView, readManagedLock, readNotices } from '../../src/main/aixel/library'
 import { writeProfile } from '../../src/main/aixel/profile'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -103,7 +103,7 @@ describe('migration lock', () => {
 })
 
 describe('writeProfile', () => {
-  it('writes the profile with reference pictures and raises the version only when something changed', () => {
+  it('writes the profile with reference pictures in a folder per version and raises the version only when something changed', () => {
     const knight = join(game, 'assets/characters/knight')
     mkdirSync(knight, { recursive: true })
     writeFileSync(join(knight, '기준그림.png'), png())
@@ -112,10 +112,47 @@ describe('writeProfile', () => {
     const first = writeProfile(game, 'g', library)
     expect(first).toMatchObject({ status: 'written', version: 1 })
     const file = JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8')) as Record<string, unknown>
-    expect(file).toMatchObject({ schemaVersion: 1, gameId: 'g', view: 'side', camera: 'side', tileSize: { width: 16, height: 16 }, characters: [{ name: '기사', file: 'g/characters/기사.png' }], items: [] })
-    expect(readFileSync(join(library, 'profiles/g/characters/기사.png')).equals(png())).toBe(true)
+    expect(file).toMatchObject({ schemaVersion: 1, gameId: 'g', view: 'side', camera: 'side', tileSize: { width: 16, height: 16 }, characters: [{ name: '기사', file: 'g/v1/characters/knight.png' }], items: [] })
+    expect(readFileSync(join(library, 'profiles/g/v1/characters/knight.png')).equals(png())).toBe(true)
     expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 1 })
     json(join(game, '.workbench/settings.json'), { characterDir: 'assets/characters', palette: null, view: 'top' })
     expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
+    // The previous version's pictures stay for a reader that still holds the v1 JSON; older ones go.
+    expect(existsSync(join(library, 'profiles/g/v1/characters/knight.png'))).toBe(true)
+    json(join(game, '.workbench/settings.json'), { characterDir: 'assets/characters', palette: null, view: 'side' })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 3 })
+    expect(existsSync(join(library, 'profiles/g/v1'))).toBe(false)
+    expect(existsSync(join(library, 'profiles/g/v2/characters/knight.png'))).toBe(true)
+  })
+
+  it('gives two assets with the same display name their own picture', () => {
+    for (const folder of ['knight', 'knight_2']) {
+      const dir = join(game, 'assets/characters', folder)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, '기준그림.png'), png())
+      json(join(dir, 'asset.json'), { version: 1, kind: 'character', displayName: '기사', motions: {} })
+    }
+    writeProfile(game, 'g', library)
+    const file = JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8')) as { characters: { name: string; file: string }[] }
+    expect(file.characters).toEqual([{ name: '기사', file: 'g/v1/characters/knight.png' }, { name: '기사', file: 'g/v1/characters/knight_2.png' }])
+  })
+})
+
+describe('installed summary and recovery lines', () => {
+  it('reads the registered folder\'s base picture and motions', () => {
+    const dir = join(game, 'assets/characters/aixel_1111')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '기준그림.png'), png())
+    json(join(dir, 'asset.json'), { version: 1, kind: 'character', motions: { 기준그림: { frameCount: 1, frameWidth: 4, frameHeight: 4 }, idle: { frameCount: 6 } } })
+    expect(folderSummary(dir)).toEqual({ base: { path: join(dir, '기준그림.png'), frameWidth: 4, frameHeight: 4, frameCount: 1 },
+      motions: [{ name: '기준그림', frames: 1 }, { name: 'idle', frames: 6 }], colors: 0 })
+  })
+
+  it('names finished imports with their new version and rolled-back ones with what stayed', () => {
+    bundle(A, 3)
+    bundle(B, 1)
+    installed(A, 3)
+    const lines = describeRecovery({ path: game, aixelLibrary: library }, [{ assetId: A, state: 'complete' }, { assetId: B, state: 'restored' }])
+    expect(lines).toEqual({ recovered: [{ assetId: A, displayName: '게임 1', exportVersion: 3 }], rolledBack: [{ assetId: B, displayName: '에셋 2', exportVersion: null }] })
   })
 })

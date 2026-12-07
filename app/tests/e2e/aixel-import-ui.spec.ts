@@ -107,8 +107,8 @@ test('4-3 no library, then pick one: the folder becomes this game\'s library and
   await expect(page.getByText('라이브러리 「내 픽셀 작업실」')).toBeVisible()
   const profile = JSON.parse(readFileSync(join(library, 'profiles', 'sprite-lab.json'), 'utf8')) as { version: number; characters: { file: string }[] }
   expect(profile.version).toBe(1)
-  expect(profile.characters.map((c) => c.file)).toEqual(['sprite-lab/characters/기사.png'])
-  expect(existsSync(join(library, 'profiles', 'sprite-lab', 'characters', '기사.png'))).toBe(true)
+  expect(profile.characters.map((c) => c.file)).toEqual(['sprite-lab/v1/characters/knight.png'])
+  expect(existsSync(join(library, 'profiles', 'sprite-lab', 'v1', 'characters', 'knight.png'))).toBe(true)
 })
 
 test('4-2 first install asks for the name; the import writes the game values with it', async () => {
@@ -181,7 +181,8 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
     choices: [
       { kind: 'file', id: 'file:기준그림.png', path: '기준그림.png', motion: '기준 그림', pixels: { game: 26, bundle: 94, overlap: 26 } },
       { kind: 'lost-frames', id: 'lost:attack', motionId: 'm-attack', gameName: '공격', gameFrames: 8, bundleFrames: 6, lostFrames: [6, 7], gameEditedSheet: false,
-        values: [{ id: 'hurtbox:attack:hit', where: 'skill-hitbox', file: 'skills/fire.json', label: '공격이 닿는 범위', from: 6, to: 6 }] },
+        values: [{ id: 'hurtbox:attack:hit', where: 'skill-hitbox', file: 'skills/fire.json', label: '공격이 닿는 범위', from: 6, to: 6 },
+          { id: 'skill:fire:sound:attack', where: 'skill-sound', file: 'skills/fire.json', label: '휘두르는 소리', from: 7, to: 7 }] },
       { kind: 'removed-motion', id: 'removed:roar', motionId: 'm-roar', gameName: '포효 동작', uses: [{ file: 'rooms/arena.json', label: '용암 결투장에서 보스가 나타날 때' }] },
       { kind: 'hand', id: 'hand:attack', motionId: 'm-attack', gameName: '공격', gameChange: '오른손을 2px 내렸고', keepGameDisabledReason: '게임의 손 위치는 8컷 것이라 6컷인 새 판에 맞지 않습니다' }
     ],
@@ -201,16 +202,35 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
 
   await page.getByRole('button', { name: /^새 판으로 바꾸기/ }).click()
   await page.getByRole('button', { name: /^새 판으로 바꾸고 범위 옮기기/ }).click()
-  await expect(page.getByText('옮길 컷을 아직 안 고름')).toBeVisible()
+  await expect(page.getByText('옮길 곳 2개 남음')).toBeVisible()
+  await page.getByRole('button', { name: '「공격이 닿는 범위」 → 새 5번 컷' }).click()
+  await expect(page.getByText('옮길 곳 1개 남음')).toBeVisible()
   await shot('4-1a-move-pick-cut')
-
-  await page.getByRole('button', { name: '새 5번 컷으로 옮기기' }).click()
+  // Each value moves to its own cut of the new sheet.
+  await page.getByRole('button', { name: '「휘두르는 소리」 → 새 6번 컷' }).click()
+  await expect(page.getByText('「공격이 닿는 범위」 → 새 5번, 「휘두르는 소리」 → 새 6번', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '게임에 남기기' }).click()
   await expect(page.getByRole('button', { name: '게임 것 지키기', exact: true })).toBeDisabled()
   await expect(page.getByText('게임 것을 지킬 수 없습니다: 게임의 손 위치는 8컷 것이라 6컷인 새 판에 맞지 않습니다')).toBeVisible()
   await page.getByRole('button', { name: '새 판 값으로 바꾸기' }).click()
   await expect(page.getByText('누르면 고른 대로 설치합니다')).toBeVisible()
   await shot('4-1b-ready')
+
+  // The game saves the base picture again after the pick: the install is stale, and the picture answer is asked again
+  // while the other answers (their files did not change) carry over.
+  const resaved: AixelImportPlan = { ...plan, planHash: 'fixture-2', files: plan.files.map((file) => file.path === '기준그림.png' ? { ...file, game: 'b2' } : file) }
+  await app.evaluate(({ ipcMain }, fixture) => {
+    ipcMain.removeHandler('wb:aixel-plan')
+    ipcMain.handle('wb:aixel-plan', () => fixture)
+    ipcMain.removeHandler('wb:aixel-apply')
+    ipcMain.handle('wb:aixel-apply', () => ({ status: 'stale', why: '계획을 본 뒤 게임 파일이나 묶음이 바뀌었습니다.' }))
+  }, resaved)
+  await page.getByRole('button', { name: 'v3 가져오기' }).click()
+  await expect(page.getByText('고를 것이 1개 남았습니다')).toBeVisible()
+  await expect(page.getByText('가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다')).toBeVisible()
+  await shot('4-1-stale-asks-again')
+  await page.getByRole('button', { name: /^새 판으로 바꾸기/ }).click()
+  await expect(page.getByText('누르면 고른 대로 설치합니다')).toBeVisible()
 
   const failed: AixelImportResult = { status: 'failed', why: '게임 폴더의 공격 동작 그림을 다른 프로그램이 쓰고 있었습니다', unchanged: true }
   await app.evaluate(({ ipcMain }, result) => {
@@ -223,7 +243,7 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
   await shot('4-4-fail')
 
   const done: AixelImportResult = { status: 'updated', asset: plan.installed?.asset ?? '', dir: plan.installed?.dir ?? '', from: 2, to: 3,
-    received: ['기준 그림 · 새 판 그림', '공격 6컷 · 범위는 새 5번 컷으로 옮김'], kept: ['이름 「용암 주술사」, 역할 보스, 게임 배율 1배', '포효 동작 · v3에는 없음', '손 위치 · 새 판 값'] }
+    received: ['기준 그림 · 새 판 그림', '공격 6컷 · 닿는 범위는 새 5번, 소리는 새 6번 컷으로 옮김'], kept: ['이름 「용암 주술사」, 역할 보스, 게임 배율 1배', '포효 동작 · v3에는 없음', '손 위치 · 새 판 값'] }
   await app.evaluate(({ ipcMain }, result) => {
     ipcMain.removeHandler('wb:aixel-apply')
     ipcMain.handle('wb:aixel-apply', () => result)

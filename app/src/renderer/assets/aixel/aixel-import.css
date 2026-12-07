@@ -76,6 +76,13 @@
 .ai-cut-pick[aria-pressed='true'] { border: 2px solid #58c478; }
 .ai-cut-num { font-size: 12px; font-weight: 600; }
 .ai-cut-new { min-height: 17px; font-size: 11px; color: var(--fog); }
+.ai-cuts-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ai-cuts-col > .ai-cuts { padding-top: 8px; }
+.ai-move { display: flex; flex-direction: column; gap: 4px; }
+.ai-move-label { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.ai-move .ai-cuts { justify-content: flex-start; padding: 8px; flex-wrap: wrap; }
+.ai-roles button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ai-recovered { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: var(--midnight); font-size: 12px; }
 .ai-cut-tag { position: absolute; top: -20px; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }
 .ai-narrow .ai-option { padding: 7px 12px; }
 .ai-foot { margin: 0; font-size: 12px; color: var(--fog); }

@@ -255,7 +255,8 @@ export const IPC = {
   aixelApply: 'wb:aixel-apply',
   aixelNotices: 'wb:aixel-notices',
   aixelWriteProfile: 'wb:aixel-write-profile',
-  aixelManagedLock: 'wb:aixel-managed-lock'
+  aixelManagedLock: 'wb:aixel-managed-lock',
+  aixelInstalledSummary: 'wb:aixel-installed-summary'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

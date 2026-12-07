@@ -5,12 +5,11 @@ import type {
 } from '../../shared/aixelImport'
 import { sha256 } from '../infra/jsonStore'
 import { readAssetInfo } from '../assets/layout'
-import { isRecord } from '../workbench'
 import * as mergeCore from '../assets/aixelImport'
 import { importAixelBundle } from '../assets/aixelImport'
 import { setRegisteredAssetMetadata } from '../assets/transfer'
 import { renameRegisteredAsset } from '../maker/management'
-import { installedAixel, readBundles } from './library'
+import { folderSummary, installedAixel, readBundles, type RecoveredImport } from './library'
 
 // The screen calls planAixelImport / applyAixelImport from M3-merge (import-contract.md). Until that branch is merged,
 // those exports are missing here and the M0 command path stands in: first install, same version, and fast-forward
@@ -18,10 +17,14 @@ import { installedAixel, readBundles } from './library'
 const core: Record<string, unknown> = { ...mergeCore }
 const mergedPlan = core.planAixelImport as PlanAixelImport | undefined
 const mergedApply = core.applyAixelImport as ApplyAixelImport | undefined
+const mergedRecover = core.recoverAixelImports as ((game: string) => RecoveredImport[]) | undefined
 
 export const planImport: PlanAixelImport = (bundle, game) => mergedPlan ? mergedPlan(bundle, game) : fallbackPlan(bundle, game)
 
 export const applyImport: ApplyAixelImport = (game, request) => mergedApply ? mergedApply(game, request) : fallbackApply(game, request)
+
+/** Finishes or rolls back every interrupted aixel import of the game (M3-merge recoverAixelImports); none without the core. */
+export const recoverImports = (game: string): RecoveredImport[] => mergedRecover ? mergedRecover(game) : []
 
 /** Whether the merge core is linked (tests and the report say which path ran). */
 export const mergeCoreLinked = (): boolean => mergedPlan !== undefined && mergedApply !== undefined
@@ -45,7 +48,7 @@ function fallbackPlan(bundle: string, game: string): AixelImportPlan {
     planHash: sha256(JSON.stringify([manifest, installed ?? null])), status, why, source: found.source, name: found.name, kind: found.kind,
     bundle, exportedAt: found.exportedAt,
     installed: installed ? { asset: installed.asset, dir: installed.dir, exportVersion: installed.source.exportVersion, importedAt: installed.importedAt, displayName: installed.displayName, base: installed.base } : null,
-    bundleSummary: bundleSummary(bundle), files: [], motions: [], choices: [],
+    bundleSummary: folderSummary(bundle), files: [], motions: [], choices: [],
     gameKeeps: installed ? gameKeeps(game, installed.dir, installed.displayName) : null,
     suggested: installed ? null : { displayName: found.name, role: 'enemy', gameScale: 1 }
   }
@@ -74,20 +77,6 @@ function fallbackApply(game: string, request: AixelImportApply): AixelImportResu
     }
   } catch (error) {
     return { status: 'failed', why: error instanceof Error ? error.message : String(error), unchanged: true }
-  }
-}
-
-function bundleSummary(bundle: string): AixelImportPlan['bundleSummary'] {
-  let raw: unknown
-  try { raw = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8')) } catch { raw = undefined }
-  const motions = isRecord(raw) && isRecord(raw.motions) ? Object.entries(raw.motions).flatMap(([name, motion]) =>
-    isRecord(motion) && typeof motion.frameCount === 'number' ? [{ name, frames: motion.frameCount, motion }] : []) : []
-  const base = motions.find((m) => m.name === '기준그림')?.motion
-  const palette = isRecord(raw) && isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0
-  return {
-    base: base && typeof base.frameWidth === 'number' && typeof base.frameHeight === 'number'
-      ? { path: join(bundle, '기준그림.png'), frameWidth: base.frameWidth, frameHeight: base.frameHeight, frameCount: 1 } : null,
-    motions: motions.map(({ name, frames }) => ({ name, frames })), colors: palette
   }
 }
 
