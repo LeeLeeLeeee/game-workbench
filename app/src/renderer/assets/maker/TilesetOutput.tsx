@@ -65,7 +65,7 @@ export function TilesetOutput({ gameId, view, version, editable, edits, onEdits 
   const maskCheck = step?.checks.find(({ id }) => id === 'masks')
   const maskTiles = new Set(maskCheck?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]) ?? [])
   const suggestMarks = maskCheck?.ok === false && maskTiles.size > 0
-  const mode = chosenMode ?? (marking && suggestMarks ? 'sheet' : 'island')
+  const mode = chosenMode ?? (suggestMarks ? 'sheet' : 'island')
   const canInspect = mode === 'sheet' || mode === 'brush'
   const snapshot = reading?.version === version ? reading.snapshot : null
   const inspection = snapshot?.inspection ?? null

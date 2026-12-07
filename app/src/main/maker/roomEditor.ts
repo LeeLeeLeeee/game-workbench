@@ -406,10 +406,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const store = createMakeStore(game)
   const makerNames = new Set(store.listChars())
   const pictures = roomPictures(game, placement, fromInstalled && !writesWork ? files.installedPicture : files.sourcePicture, resources.warnings)
-  const samePictures = (placement.pictures ?? []).every(({ id, file }) => {
-    try { return !!pictures?.[id] && pictures[id].hash === registrationHash(game, files.installedPicture(file)) }
-    catch { return false }
-  })
+  const samePictures = sameRegisteredRoomPictures(game, files, placement, pictures)
   const resizedGround = originalGround?.side && !placement.tilesets.length && placement.resizeChanges?.length
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
@@ -443,6 +440,28 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     installedTerrains: isRecord(inGame) ? inGame.terrains : undefined,
     installedPreviewOutsideApi: isRecord(inGame) ? inGame.previewOutsideApi : undefined,
     preparedPreviewOutsideApi: isRecord(made) ? made.previewOutsideApi : undefined
+  }
+}
+
+function sameRegisteredRoomPictures(game: string, files: RoomFiles, map: RoomPlacement,
+  pictures: Record<string, RoomPictureImage> | undefined): boolean {
+  return (map.pictures ?? []).every(({ id, file }) => {
+    try { return !!pictures?.[id] && pictures[id].hash === registrationHash(game, files.installedPicture(file)) }
+    catch { return false }
+  })
+}
+
+export function sameWorkingRoomPictures(game: string, name: string, map: RoomPlacement, hasPlacement: boolean): boolean {
+  if (!map.pictures?.length) return true
+  try {
+    const files = roomFiles(game, name)
+    const source = (file: string) => {
+      const path = files.sourcePicture(file)
+      return hasPlacement || registrationPath(game, path).stat ? path : files.installedPicture(file)
+    }
+    return sameRegisteredRoomPictures(game, files, map, roomPictures(game, map, source, []))
+  } catch {
+    return false
   }
 }
 

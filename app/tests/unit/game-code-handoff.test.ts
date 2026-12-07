@@ -1,12 +1,13 @@
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { gameCodeHandoff } from '../../src/main/assets/gameCodeHandoff'
 import { writeSettings } from '../../src/main/workbench'
 import type { GameEntry } from '../../src/shared/contracts/shell'
 import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { legacyRoom, registeredRoomPath } from '../fixtures/rooms'
+import { legacyRoom, placementPath, registeredRoomPath } from '../fixtures/rooms'
 
 let game: GameEntry
 
@@ -77,4 +78,45 @@ it('uses the registered map for the current room when differences are limited to
   const revised = gameCodeHandoff(game, legacyRoom, { ...work, actors: [actor] })
   expect(revised).toContain('map.json (확정 예정) · 형식 v2')
   expect(revised).toContain(`캐릭터 배치와 꼬리표 ${JSON.stringify([actor])}`)
+})
+
+it('marks the current room planned when only a working picture has changed', () => {
+  const registered = registeredRoomPath(game.path, legacyRoom)
+  const registeredMap = join(registered, 'map.json')
+  const original = JSON.parse(readFileSync(registeredMap, 'utf8')) as MapOutput
+  const picture = { id: 'cloud', file: 'pictures/cloud.png', layer: 'back' as const, at: [16, 16] as [number, number], order: 0 }
+  const map = { ...writeMapOutput(original, {}), pictures: [picture] }
+  const placement = placementPath(game.path, legacyRoom)
+  mkdirSync(join(dirname(placement), 'pictures'), { recursive: true })
+  mkdirSync(join(registered, 'pictures'), { recursive: true })
+  cpSync(resolve('../examples/sprite-lab/art/make', legacyRoom, 'spec.json'), join(dirname(dirname(placement)), 'spec.json'))
+  writeFileSync(registeredMap, JSON.stringify(map))
+  writeFileSync(placement, JSON.stringify(map))
+  const installed = join(registered, picture.file)
+  const working = join(dirname(placement), picture.file)
+  const png = new PNG({ width: 1, height: 1 })
+  png.data.set([24, 32, 56, 255])
+  writeFileSync(installed, PNG.sync.write(png))
+  cpSync(installed, working)
+
+  expect(gameCodeHandoff(game, legacyRoom)).toContain('map.json · 형식 v2')
+  png.data.set([80, 98, 121, 255])
+  writeFileSync(working, PNG.sync.write(png))
+
+  expect(gameCodeHandoff(game, legacyRoom)).toContain('map.json (확정 예정) · 형식 v2')
+  expect(gameCodeHandoff(game, legacyRoom, map)).toContain('map.json (확정 예정) · 형식 v2')
+})
+
+it('explains empty wall cells and v3 height data in the map guide', () => {
+  const registeredMap = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
+  const v3 = resolve('tests/fixtures/height-room/map.json')
+  expect(gameCodeHandoff(game)).not.toContain('heights[y][x]')
+  cpSync(v3, registeredMap)
+
+  const handoff = gameCodeHandoff(game)
+  expect(handoff).toContain('walls[y][x]가 null이거나 wallPieces[y][x]가 -1이면 벽이 없는 칸입니다.')
+  expect(handoff).toContain('heights[y][x]는 칸의 높이 단계(0–3)이고, heightStep은 한 단의 픽셀 높이입니다.')
+  expect(handoff).toContain('heightFaces는 단과 계단 옆면에 쓰는 벽 세트 이름입니다.')
+  expect(handoff).toContain('stairs의 cell은 계단 칸, up은 오르는 방향(N은 북쪽, W는 서쪽)입니다.')
+  expect(handoff).toContain('계단은 낮은 쪽의 heights 값에서 up 쪽 가장자리까지 한 단 올라갑니다.')
 })

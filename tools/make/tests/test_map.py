@@ -286,6 +286,26 @@ def test_side_terrain_defaults_block_ground_that_also_reaches_the_ceiling():
     }
 
 
+@pytest.mark.parametrize("ground_rows", [4, 5])
+def test_side_terrain_defaults_block_ground_covering_half_or_more(ground_rows):
+    terrains = [{"id": "rock", "name": "바위"}, {"id": "sky", "name": "하늘"}]
+    grid = [["sky"] * 8 for _ in range(8 - ground_rows)] + [["rock"] * 8 for _ in range(ground_rows)]
+
+    styles = map_terrain.suggested_styles(SETTINGS, {"terrains": terrains, "terrain": grid})
+
+    assert {style["id"]: style["pass"] for style in styles} == {"rock": "block", "sky": "walk"}
+
+
+@pytest.mark.parametrize(("column", "passage"), [(0, "block"), (3, "walk")])
+def test_side_terrain_defaults_for_background_column(column, passage):
+    terrains = [{"id": "rock", "name": "바위"}, {"id": "sky", "name": "하늘"}, {"id": "fall", "name": "폭포"}]
+    grid = [[material] * column + ["fall"] + [material] * (7 - column) for material in ["sky"] * 6 + ["rock"] * 2]
+
+    styles = map_terrain.suggested_styles(SETTINGS, {"terrains": terrains, "terrain": grid})
+
+    assert {style["id"]: style["pass"] for style in styles} == {"rock": "block", "sky": "walk", "fall": passage}
+
+
 def test_classification_uses_nearest_rgb_and_stable_ties():
     source = Image.fromarray(np.array([[(33, 79, 33), (130, 81, 48), (80, 80, 40)]], np.uint8))
     assert classify(source, TERRAINS) == [["grass", "dirt", "grass"]]

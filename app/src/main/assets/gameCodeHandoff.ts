@@ -6,7 +6,7 @@ import type { GameEntry } from '../../shared/contracts/shell'
 import { ASSET_KINDS, CAMERA_VIEWS, DEFAULT_GAME_MAKE } from '../../shared/maker/kinds'
 import { readRoomMapOutput, withV1MapDefaults, type MapOutput } from '../../shared/maker/map'
 import { ASSET_NAME } from '../../shared/validators'
-import { sameRegisteredRoom } from '../maker/roomEditor'
+import { sameRegisteredRoom, sameWorkingRoomPictures } from '../maker/roomEditor'
 import { createMakeStore } from '../maker/store'
 import { readSettings } from '../workbench'
 import { readPresentation } from './metadata'
@@ -27,9 +27,14 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
     lines.push(
       '  바닥 그림은 map.json과 같은 폴더에 있습니다. ground.file이 가리키는 map-ground.png를 읽으세요.',
       '  벽은 walls[y][x]가 지정한 세트의 walls.png(:low면 walls-low.png)에서 wallPieces[y][x]에 해당하는 조각을 읽으세요. 조각 위치는 wall.json에 있습니다.',
+      '  walls[y][x]가 null이거나 wallPieces[y][x]가 -1이면 벽이 없는 칸입니다.',
       '  pass에서 #은 막힘, .은 걸음, =은 옆뷰 발판입니다. actors의 at은 캐릭터 발 위치(픽셀)입니다.',
     )
   }
+  if (map.version === 3) lines.push(
+    '  heights[y][x]는 칸의 높이 단계(0–3)이고, heightStep은 한 단의 픽셀 높이입니다. heightFaces는 단과 계단 옆면에 쓰는 벽 세트 이름입니다.',
+    '  stairs의 cell은 계단 칸, up은 오르는 방향(N은 북쪽, W는 서쪽)입니다. 계단은 낮은 쪽의 heights 값에서 up 쪽 가장자리까지 한 단 올라갑니다.',
+  )
   if (map.props.length) lines.push(`  프롭 배치 ${JSON.stringify(map.props)}`)
   if (map.version !== 1) {
     if (map.actors.length) lines.push(`  캐릭터 배치와 꼬리표 ${JSON.stringify(map.actors)}`)
@@ -70,14 +75,15 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     if (kind !== 'map') continue
     const presentation = readPresentation(dir, 'map')
     const map = presentation?.kind === 'map' ? presentation.data : null
-    const work = name === current ? draftMap(name, draft) : null
-    const changed = work !== null && (map === null || (work.version === 1
-      ? !isDeepStrictEqual(map, work) : !sameRegisteredRoom({ ...map }, work)))
+    const { map: work, hasPlacement } = (name === current ? draftMap(name, draft) : null) ?? {}
+    const changed = work !== undefined && (map === null || (work.version === 1
+      ? !isDeepStrictEqual(map, work)
+      : !sameRegisteredRoom({ ...map }, work) || !sameWorkingRoomPictures(game.path, name, work, hasPlacement === true)))
     const shown = changed ? work : map
     if (shown) rooms.push({ created: roomAge(name, dir), text: roomLines(name, resource(join(dir, 'map.json')), shown, changed) })
   }
   if (current && ASSET_NAME.test(current) && !assets.some(asset => asset.kind === 'map' && asset.name === current)) {
-    const work = draftMap(current, draft)
+    const work = draftMap(current, draft)?.map
     if (work) {
       const path = `${readSettings(game.path).characterDir ?? 'assets/characters'}/${current}/map.json`
       rooms.push({ created: roomAge(current), text: roomLines(current, `res://${path}`, work, true) })
@@ -101,13 +107,15 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
     return dir ? statSync(dir, { throwIfNoEntry: false })?.birthtimeMs ?? Infinity : Infinity
   }
 
-  function draftMap(name: string, edited?: MapOutput): MapOutput | null {
+  function draftMap(name: string, edited?: MapOutput) {
     try {
       const spec = store.readSpec(name)
       if (spec?.kind !== 'map') return null
       const fallback = readRoomMapOutput(store.readJson(name, 'map.json'), spec.map)
       const raw = edited ?? withV1MapDefaults(store.readJson(name, '05-map/placement.json'), fallback)
-      return readRoomMapOutput(raw, spec.map, { allowDuplicateExitCells: true }) ?? fallback
+      const placement = readRoomMapOutput(raw, spec.map, { allowDuplicateExitCells: true })
+      const map = placement ?? fallback
+      return map ? { map, hasPlacement: placement !== null } : null
     } catch {
       return null
     }
