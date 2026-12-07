@@ -195,8 +195,8 @@ export function roomResources(game: string, settings: MapSettings,
       if (!isRecord(meta) || !isRecord(meta.motions)) throw new Error()
       const kind = meta.kind ?? (registeredSource(name, 'prop.json') ? 'prop' : 'character')
       if (kind !== 'character') throw new Error()
-      const motion = ['idle', 'stand', ...Object.keys(meta.motions)].find((id) =>
-        /^[a-z0-9_-]+$/.test(id) && existsSync(join(game, from, `${id}.png`)))
+      const motionIds = Object.keys(meta.motions).filter((id) => /^[a-z0-9_-]+$/.test(id))
+      const motion = ['idle', 'stand', ...motionIds, '기준그림'].find((id) => existsSync(join(game, from, `${id}.png`)))
       if (!motion) throw new Error()
       const frame = meta.motions[motion]
       if (!isRecord(frame)) throw new Error()

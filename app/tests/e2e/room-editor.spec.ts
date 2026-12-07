@@ -159,6 +159,63 @@ async function sentDoodleCell(x: number, y: number) {
   await canvas.click({ position: { x: (x + 0.5) * dims.width / 32, y: (y + 0.5) * dims.height / 16 } })
 }
 
+test('places a registered base-picture character and replaces the old room player in place', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'top-down')
+  const installed = sha256File(fixture.installedMap)
+  const oldPlayerFolder = registeredRoomPath(game, 'knight')
+  const oldPlayerManifest = join(oldPlayerFolder, 'asset.json')
+  writeFileSync(oldPlayerManifest, JSON.stringify({ ...JSON.parse(readFileSync(oldPlayerManifest, 'utf8')), displayName: '마당지기' }))
+  const nextPlayer = registeredRoomPath(game, 'yard_keeper')
+  mkdirSync(nextPlayer)
+  writeFileSync(join(nextPlayer, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', role: 'player',
+    displayName: '마당지기', motions: { 기준그림: { frameWidth: 80, frameHeight: 64, frameCount: 1, anchor: { x: 31, y: 51 } } } }))
+  cpSync(join(oldPlayerFolder, 'idle.png'), join(nextPlayer, '기준그림.png'))
+
+  const oldPlayer: RoomPlacement['actors'][number] = { asset: 'knight', at: [39, 57], scale: 0.75, tag: 'player', order: 0 }
+  const guard: RoomPlacement['actors'][number] = { asset: 'knight', at: [88, 72], scale: 1, tag: 'enemy', order: 1 }
+  const before = readPlacement(game, sentDoodleRoom)
+  writeFileSync(fixture.workFile, JSON.stringify({ ...before, actors: [oldPlayer, guard] }))
+
+  await openSentDoodleRoom()
+  const replace = roomButton('새 주인공으로 바꾸기')
+  const notice = room().getByRole('status').filter({ hasText: '이 방의 시작 캐릭터' })
+  await expect(notice).toContainText('‘마당지기’(knight)에서 ‘마당지기’(yard_keeper)로')
+  await expect(notice).toContainText('새 주인공에는 아직 동작이 없습니다.')
+  await expect(notice).toContainText('게임에 다시 넣으면 게임에 반영됩니다.')
+  expect(readPlacement(game, sentDoodleRoom).actors).toEqual([oldPlayer, guard])
+  await replace.click()
+  const replaced = [{ ...oldPlayer, asset: 'yard_keeper' }, guard]
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors).toEqual(replaced)
+  await expect(roomButton('마당지기 · 주인공 시작 · 칸 2, 3')).toBeVisible()
+  await expect(replace).toHaveCount(0)
+
+  await roomButton('되돌리기').click()
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors).toEqual([oldPlayer, guard])
+  await expect(replace).toBeVisible()
+  await roomButton('다시 하기').click()
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors).toEqual(replaced)
+
+  await roomButton('마당지기').last().click() // The list sorts knight before yard_keeper by asset ID.
+  await sentDoodleCell(8, 5)
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).actors[2]).toMatchObject({
+    asset: 'yard_keeper', at: roomCellFoot(before, [8, 5]), tag: 'player'
+  })
+  expect(sha256File(fixture.installedMap)).toBe(installed)
+})
+
+test('counts side-view props separately from pictures in the room republish dialog', async () => {
+  createRoomWithSentDoodle(game, 'side')
+  await openSentDoodleRoom()
+  await roomButton('extra_rock').click()
+  await sentDoodleCell(4, 4)
+  await sentDoodleCell(7, 4)
+  await expect.poll(() => readPlacement(game, sentDoodleRoom).props).toHaveLength(2)
+
+  await republish().click()
+  await expect(republishDialog().getByText('소품 2개', { exact: true })).toBeVisible()
+  await expect(republishDialog().getByText('그림 0장', { exact: true })).toBeVisible()
+})
+
 test('sent room doodle applies only the selected top-down blocks, then undoes and redoes the group', async () => {
   const fixture = createRoomWithSentDoodle(game, 'top-down')
   const initial = sha256File(fixture.installedMap)
