@@ -162,11 +162,14 @@ async function sentDoodleCell(x: number, y: number) {
 test('places a registered base-picture character and replaces the old room player in place', async () => {
   const fixture = createRoomWithSentDoodle(game, 'top-down')
   const installed = sha256File(fixture.installedMap)
+  const oldPlayerFolder = registeredRoomPath(game, 'knight')
+  const oldPlayerManifest = join(oldPlayerFolder, 'asset.json')
+  writeFileSync(oldPlayerManifest, JSON.stringify({ ...JSON.parse(readFileSync(oldPlayerManifest, 'utf8')), displayName: '마당지기' }))
   const nextPlayer = registeredRoomPath(game, 'yard_keeper')
   mkdirSync(nextPlayer)
   writeFileSync(join(nextPlayer, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', role: 'player',
     displayName: '마당지기', motions: { 기준그림: { frameWidth: 80, frameHeight: 64, frameCount: 1, anchor: { x: 31, y: 51 } } } }))
-  cpSync(join(registeredRoomPath(game, 'knight'), 'idle.png'), join(nextPlayer, '기준그림.png'))
+  cpSync(join(oldPlayerFolder, 'idle.png'), join(nextPlayer, '기준그림.png'))
 
   const oldPlayer: RoomPlacement['actors'][number] = { asset: 'knight', at: [39, 57], scale: 0.75, tag: 'player', order: 0 }
   const guard: RoomPlacement['actors'][number] = { asset: 'knight', at: [88, 72], scale: 1, tag: 'enemy', order: 1 }
@@ -175,7 +178,10 @@ test('places a registered base-picture character and replaces the old room playe
 
   await openSentDoodleRoom()
   const replace = roomButton('새 주인공으로 바꾸기')
-  await expect(room().getByRole('status').filter({ hasText: '이 방의 시작 캐릭터' })).toContainText('마당지기')
+  const notice = room().getByRole('status').filter({ hasText: '이 방의 시작 캐릭터' })
+  await expect(notice).toContainText('‘마당지기’(knight)에서 ‘마당지기’(yard_keeper)로')
+  await expect(notice).toContainText('새 주인공에는 아직 동작이 없습니다.')
+  await expect(notice).toContainText('게임에 다시 넣으면 게임에 반영됩니다.')
   expect(readPlacement(game, sentDoodleRoom).actors).toEqual([oldPlayer, guard])
   await replace.click()
   const replaced = [{ ...oldPlayer, asset: 'yard_keeper' }, guard]
@@ -189,7 +195,7 @@ test('places a registered base-picture character and replaces the old room playe
   await roomButton('다시 하기').click()
   await expect.poll(() => readPlacement(game, sentDoodleRoom).actors).toEqual(replaced)
 
-  await roomButton('마당지기').click()
+  await roomButton('마당지기').last().click() // The list sorts knight before yard_keeper by asset ID.
   await sentDoodleCell(8, 5)
   await expect.poll(() => readPlacement(game, sentDoodleRoom).actors[2]).toMatchObject({
     asset: 'yard_keeper', at: roomCellFoot(before, [8, 5]), tag: 'player'

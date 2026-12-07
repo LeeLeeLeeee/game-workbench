@@ -503,7 +503,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const players = Object.keys(initial.actors).filter((asset) => initial.actors[asset].role === 'player')
     return players.length === 1 ? players[0] : undefined
   }, [initial.actors])
-  const playerMismatch = registeredPlayer && map.actors.some(({ asset, tag }) => tag === 'player' && asset !== registeredPlayer)
+  const previousPlayers = registeredPlayer ? [...new Set(map.actors
+    .filter(({ asset, tag }) => tag === 'player' && asset !== registeredPlayer)
+    .map(({ asset }) => asset))] : []
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
     [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
@@ -1813,8 +1815,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {initial.resizeHistoryProblem && <p className="caption" role="status">{initial.resizeHistoryProblem} 기록 파일을 복구한 뒤 방을 다시 넣으면 좌표 이동을 기록하고 확인할 수 있습니다.</p>}
     {!!initial.resizeHistory?.length && <RoomResizeHistory entries={initial.resizeHistory}
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
-    {registeredPlayer && playerMismatch && <div className="room-message">
-      <span role="status">이 방의 시작 캐릭터가 등록된 주인공과 다릅니다. 새 주인공은 ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’입니다.</span>{' '}
+    {registeredPlayer && previousPlayers.length > 0 && <div className="room-message">
+      <span role="status">
+        이 방의 시작 캐릭터를 {previousPlayers.map((name) => `‘${roomAssetName(initial, { kind: 'actor', name })}’(${name})`).join(', ')}에서{' '}
+        ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’({registeredPlayer})로 바꿀 수 있습니다.
+        {initial.actors[registeredPlayer].file.split(/[/\\]/).at(-1) === '기준그림.png' && ' 새 주인공에는 아직 동작이 없습니다.'}
+        {registered ? ' 게임에 다시 넣으면 게임에 반영됩니다.' : ' 게임에 넣으면 반영됩니다.'}
+      </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
     {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture') &&
