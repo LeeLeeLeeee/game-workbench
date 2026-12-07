@@ -1,12 +1,14 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { importAixelBundle } from '../../src/main/assets/aixelImport'
+import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
+import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { writeSettings } from '../../src/main/workbench'
 import { ASSET_NAME } from '../../src/shared/validators'
@@ -73,13 +75,13 @@ it('installs into the configured directory and reads the exported rig and produc
   writeSettings(game, { characterDir: 'game-assets', palette: null, view: 'top' })
   const rig = { body: 'biped', weaponPart: true, hasPartRig: true }
   const palette = { file: null, colors: ['#112233', '#aabbcc'] }
-  const bytes = JSON.stringify({ ...layout, palette, role: 'enemy', gameScale: 4 })
+  const bytes = JSON.stringify({ ...layout, palette, role: 'boss', gameScale: 4 })
   writeFileSync(join(bundle, 'asset.json'), bytes)
   writeManifest({ rig, files: { ...fixture.files, 'asset.json': sha256(bytes) },
     profile: { gameId: 'sprite-lab', version: 2 } })
   expect(importAixelBundle(bundle, game).dir).toBe(`game-assets/${shortName}`)
   expect(getCharacter(game, shortName)).toMatchObject({ ...rig, paletteSource: 'production', paletteSwatches: palette.colors })
-  expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).not.toHaveProperty('role')
+  expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'enemy', gameScale: 1 })
 })
 
 it('returns the same registration after a game-side rename and hand edit', () => {
@@ -119,44 +121,44 @@ it('fast-forwards an untouched install to a newer edition, keeping a game-side r
   expect(registeredAssets(game).assets).toMatchObject([{ name: 'edited-slime', hasPictures: true }])
 })
 
-it('stops a newer edition when the game edited an installed file', () => {
+it('updates production fields and preserves the game role, scale and display name', () => {
   importAixelBundle(bundle, game)
   const file = join(game, destination, 'asset.json')
-  const contents = JSON.stringify({ ...layout, role: 'boss' })
-  writeFileSync(file, contents)
-  writeEdition2()
-  expect(() => importAixelBundle(bundle, game)).toThrow(`게임에서 고친 파일이 있어 덮지 않습니다: ${destination}/asset.json.`)
-  expect(readFileSync(file, 'utf8')).toBe(contents)
-  expect(readFileSync(join(game, destination, png)).equals(readFileSync(join(fixtureDir, png)))).toBe(true)
-  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+  const values = { role: 'boss', gameScale: 2, displayName: '게임 이름' }
+  writeFileSync(file, JSON.stringify({ ...layout, ...values }))
+  const next = writeEdition2()
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject(values)
+  expect(readFileSync(join(game, destination, png))).toEqual(next)
 })
 
-it('stops a newer edition when the game edited only the marker rig', () => {
+it('uses the journal baseline even when the game marker hash is edited', () => {
   importAixelBundle(bundle, game)
-  const file = join(game, destination, '.workbench-registration')
-  const marker = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
-  const contents = JSON.stringify({ ...marker, rig: { ...(marker.rig as Record<string, unknown>), weaponPart: true } })
-  writeFileSync(file, contents)
-  writeEdition2()
-  expect(() => importAixelBundle(bundle, game)).toThrow(`게임에서 고친 파일이 있어 덮지 않습니다: ${destination}/.workbench-registration.`)
-  expect(readFileSync(file, 'utf8')).toBe(contents)
-  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
-})
-
-it('stops a newer edition when the game edited asset.json and its marker hash together', () => {
-  importAixelBundle(bundle, game)
-  const layoutFile = join(game, destination, 'asset.json')
-  const markerFile = join(game, destination, '.workbench-registration')
-  const layoutText = JSON.stringify({ ...layout, role: 'boss' })
-  writeFileSync(layoutFile, layoutText)
+  const dir = join(game, destination)
+  const picture = join(dir, png)
+  const original = readFileSync(picture)
+  const edited = PNG.sync.read(original)
+  edited.data.set([10, 20, 30, 255], 0)
+  const local = PNG.sync.write(edited)
+  writeFileSync(picture, local)
+  const markerFile = join(dir, '.workbench-registration')
   const marker = JSON.parse(readFileSync(markerFile, 'utf8')) as { files: Record<string, string> }
-  const markerText = JSON.stringify({ ...marker, files: { ...marker.files, 'asset.json': sha256(Buffer.from(layoutText)) } })
-  writeFileSync(markerFile, markerText)
+  writeFileSync(markerFile, JSON.stringify({ ...marker, files: { ...marker.files, [png]: sha256(local) } }))
   writeEdition2()
-  expect(() => importAixelBundle(bundle, game)).toThrow(`${destination}/asset.json, ${destination}/.workbench-registration.`)
-  expect(readFileSync(layoutFile, 'utf8')).toBe(layoutText)
-  expect(readFileSync(markerFile, 'utf8')).toBe(markerText)
-  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.files).toContainEqual(expect.objectContaining({
+    path: png, state: 'both-changed', base: sha256(original), pixels: { game: 1, bundle: 1, overlap: 1 }
+  }))
+  expect(() => importAixelBundle(bundle, game)).toThrow('가져오기 화면에서')
+  expect(readFileSync(picture)).toEqual(local)
+  expect(record()).toHaveProperty('revision', 1)
+  expect(apply(plan, { ['file:' + png]: { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  expect(readFileSync(picture)).toEqual(local)
+
+  const next = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as { files: unknown }
+  writeManifest({ exportVersion: 3, files: next.files })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(readFileSync(picture)).toEqual(local)
 })
 
 it('stops a newer edition when the last install journal is gone', () => {
@@ -219,4 +221,265 @@ it.each([
   const marker: unknown = JSON.parse(readFileSync(join(game, destination, '.workbench-registration'), 'utf8'))
   expect(marker).toMatchObject({ source: { exportVersion: 2 }, files: { [png]: sha256(bytes) } })
   expect(record()).toMatchObject({ revision: 2, source: { exportVersion: 2 } })
+})
+
+const attackId = '9d884470-da65-4716-b47c-db97869812b4'
+function writeMotionEdition(edition: number, name: string, frames: number, frameWidth = 2, frameHeight = 2) {
+  const motion = { frameWidth, frameHeight, frameCount: frames, durations: Array.from({ length: frames }, () => 75) }
+  const image = new PNG({ width: frames * motion.frameWidth, height: motion.frameHeight })
+  image.data.fill(100)
+  const picture = PNG.sync.write(image)
+  const bytes = JSON.stringify({ ...layout, motions: { ...layout.motions, [name]: motion } })
+  writeFileSync(join(bundle, name + '.png'), picture)
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  writeManifest({ exportVersion: edition, motions: { ...fixture.motions, [name]: { motionId: attackId } },
+    files: { ...fixture.files, [name + '.png']: sha256(picture), 'asset.json': sha256(bytes) } })
+  return { motion, bytes, picture }
+}
+
+function apply(plan: AixelImportPlan, answers: AixelImportApply['answers'] = {}) {
+  return applyAixelImport(game, { bundle: plan.bundle, planHash: plan.planHash, answers, gameValues: plan.suggested ?? undefined })
+}
+
+function skillFile() {
+  const path = join(game, 'assets/skills/slime-strike')
+  mkdirSync(path, { recursive: true })
+  return join(path, 'skill.json')
+}
+
+it('rejects a plan when the game file changes after preview', () => {
+  importAixelBundle(bundle, game)
+  writeEdition2()
+  const plan = planAixelImport(bundle, game)
+  writeFileSync(join(game, destination, 'asset.json'), JSON.stringify({ ...layout, role: 'boss' }))
+  expect(apply(plan)).toMatchObject({ status: 'stale' })
+  expect(record()).toHaveProperty('revision', 1)
+})
+
+it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit'] as const)(
+  'recovers a renamed motion and its skill together after an interruption at %s', phase => {
+    const { picture } = writeMotionEdition(1, 'attack', 4)
+    importAixelBundle(bundle, game)
+    const skill = skillFile()
+    writeFileSync(skill, JSON.stringify({ version: 1, character: shortName, motion: 'attack', hitFrame: 3 }))
+    writeMotionEdition(2, 'slash', 4)
+    const plan = planAixelImport(bundle, game)
+    expect(plan.motions).toContainEqual(expect.objectContaining({
+      state: 'renamed', gameName: 'attack', bundleName: 'slash', frameMap: [0, 1, 2, 3]
+    }))
+    expect(() => importAixelBundle(bundle, game, point => {
+      if (point === phase) throw new Error('interrupted')
+    })).toThrow('interrupted')
+    recoverAssetRegistrations([{ path: game }])
+    const committed = phase === 'after-commit'
+    expect(JSON.parse(readFileSync(skill, 'utf8')).motion).toBe(committed ? 'slash' : 'attack')
+    expect(existsSync(join(game, destination, 'attack.png'))).toBe(!committed)
+    expect(existsSync(join(game, destination, 'slash.png'))).toBe(committed)
+    expect(importAixelBundle(bundle, game)).toMatchObject({ status: phase === 'after-commit' ? 'already-installed' : 'updated' })
+    expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ motion: 'slash', hitFrame: 3 })
+    expect(existsSync(join(game, destination, 'attack.png'))).toBe(false)
+    expect(readFileSync(join(game, destination, 'slash.png'))).toEqual(picture)
+  }
+)
+
+it('lists lost skill and hurtbox frames and keeps a game-only motion and companion image', () => {
+  const { motion, picture } = writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const dir = join(game, destination)
+  const current = { ...layout, reactions: { hit: 'flinch' }, motions: { ...layout.motions, flinch: motion,
+    attack: { ...motion, hurtboxes: [{ id: 'torso', from: 3, to: 3 }], sound: 'strike' } } }
+  writeFileSync(join(dir, 'asset.json'), JSON.stringify(current))
+  writeFileSync(join(dir, 'flinch.png'), picture)
+  writeFileSync(join(dir, 'attack_n.png'), picture)
+  const skill = skillFile()
+  writeFileSync(skill, JSON.stringify({ version: 1, name: '공격', character: shortName, motion: 'attack',
+    activeStart: 3, activeEnd: 3, hitFrame: 3, hitboxes: [{ from: 3, to: 3, group: 1 }],
+    sounds: [{ at: 'frame', frame: 3 }], effects: [{ at: 'frame', frame: 1 }] }))
+  writeMotionEdition(2, 'attack', 2)
+
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [0, 1, null, null] }))
+  expect(plan.choices).toMatchObject([{ kind: 'lost-frames', id: 'frames:' + attackId, lostFrames: [2, 3] }])
+  const choice = plan.choices[0]
+  if (choice?.kind !== 'lost-frames') throw new Error('expected lost frames')
+  expect(choice.values.map(value => value.where)).toEqual([
+    'hurtbox', 'skill-active', 'skill-active', 'skill-active', 'skill-hitbox', 'skill-sound'
+  ])
+  expect(apply(plan)).toMatchObject({ status: 'needs-choices' })
+  expect(apply(plan, { [choice.id]: { kind: 'lost-frames', pick: 'drop' } })).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({
+    activeStart: 1, activeEnd: 1, hitFrame: 1, hitboxes: [], sounds: [], effects: [{ frame: 1 }]
+  })
+  expect(JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8'))).toMatchObject({
+    reactions: current.reactions, motions: { attack: { frameCount: 2, hurtboxes: [], sound: 'strike' }, flinch: motion }
+  })
+  expect(readFileSync(join(dir, 'attack_n.png'))).toEqual(picture)
+  expect(readFileSync(join(dir, 'flinch.png'))).toEqual(picture)
+})
+
+function writeMigration(picture: Buffer, bytes: string,
+  hashes: { gameFiles?: Record<string, string>; bundleFiles?: Record<string, string> } = {}) {
+  const dir = 'assets/characters/old-slime'
+  const target = join(game, dir)
+  const lockDir = join(game, 'art/make/old-slime')
+  const original = readFileSync(join(fixtureDir, png))
+  mkdirSync(target, { recursive: true })
+  mkdirSync(lockDir, { recursive: true })
+  writeFileSync(join(target, 'asset.json'), bytes)
+  writeFileSync(join(target, 'attack.png'), picture)
+  writeFileSync(join(target, png), original)
+  writeFileSync(join(lockDir, 'aixel-managed.json'), JSON.stringify({
+    version: 1, managedBy: 'aixel', libraryId: fixture.libraryId, assetId: fixture.assetId,
+    name: 'old-slime', registeredDir: dir, exportVersion: 1, migratedAt: '2026-12-01T00:00:00.000Z',
+    motions: { 기준그림: fixture.motions.기준그림.motionId, attack: attackId },
+    gameFiles: { 'asset.json': sha256(bytes), [png]: sha256(original), 'attack.png': sha256(picture), ...hashes.gameFiles },
+    bundleFiles: hashes.bundleFiles
+  }))
+  return { dir, target }
+}
+
+it('starts a migrated registration in the existing game folder using the lock edition and hashes', () => {
+  const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
+  const { dir } = writeMigration(picture, bytes)
+  writeMotionEdition(2, 'attack', 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.installed).toMatchObject({ asset: 'old-slime', dir, exportVersion: 1, base: 'migrate' })
+  expect(apply(plan)).toMatchObject({ status: 'updated', from: 1, to: 2, dir })
+  expect(planAixelImport(bundle, game).status).toBe('same')
+  expect(existsSync(join(game, destination))).toBe(false)
+  expect(record()).toMatchObject({ dir, revision: 1, source: { exportVersion: 2 } })
+})
+
+it.each([false, true])('uses bundle hashes for a re-encoded migrated PNG (game edited: %s)', edited => {
+  const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
+  const image = PNG.sync.read(picture)
+  const original = PNG.sync.write(image, { deflateLevel: 0 })
+  expect(sha256(original)).not.toBe(sha256(picture))
+  expect(PNG.sync.read(original).data).toEqual(image.data)
+  const bundleFiles = { ...fixture.files, 'asset.json': sha256(bytes), 'attack.png': sha256(picture) }
+  const { dir, target } = writeMigration(original, bytes, { bundleFiles })
+  const attack = join(target, 'attack.png')
+  if (edited) {
+    image.data[0] += 1
+    writeFileSync(attack, PNG.sync.write(image))
+  }
+  const gamePicture = readFileSync(attack)
+  writeMotionEdition(2, 'attack', 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.files).toContainEqual(expect.objectContaining({ path: 'attack.png',
+    state: edited ? 'game-changed' : 'unchanged', base: sha256(original), game: sha256(gamePicture), bundle: sha256(picture) }))
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated', dir, from: 1, to: 2 })
+  expect(readFileSync(attack)).toEqual(gamePicture)
+})
+
+it('updates referenced key-pose PNGs and leaves game references, Aseprite and part files intact', () => {
+  const pose = 'references/attack.png'
+  const keyPoses = { file: pose, columns: 1, frames: [1] }
+  mkdirSync(join(bundle, 'references'))
+  function writePoseEdition(edition: number) {
+    const { motion, picture } = writeMotionEdition(edition, 'attack', 4)
+    const image = PNG.sync.read(picture)
+    image.data[0] += edition
+    const posePicture = PNG.sync.write(image)
+    const bytes = JSON.stringify({ ...layout, motions: { ...layout.motions, attack: { ...motion, keyPoses } } })
+    writeFileSync(join(bundle, pose), posePicture)
+    writeFileSync(join(bundle, 'asset.json'), bytes)
+    writeManifest({ exportVersion: edition, motions: { ...fixture.motions, attack: { motionId: attackId } },
+      files: { ...fixture.files, 'asset.json': sha256(bytes), 'attack.png': sha256(picture), [pose]: sha256(posePicture) } })
+    return { posePicture, bytes }
+  }
+  const first = writePoseEdition(1)
+  const attack = readFileSync(join(bundle, 'attack.png'))
+  const { dir, target } = writeMigration(attack, first.bytes, { gameFiles: { [pose]: sha256(first.posePicture) } })
+  mkdirSync(join(target, 'references'))
+  mkdirSync(join(target, '06-parts'))
+  writeFileSync(join(target, pose), first.posePicture)
+  const kept = { 'references/notes.png': first.posePicture, 'attack.aseprite': Buffer.from('editable source'),
+    '06-parts/arm.png': first.posePicture }
+  for (const [path, bytes] of Object.entries(kept)) writeFileSync(join(target, path), bytes)
+
+  const next = writePoseEdition(2)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.files).toContainEqual(expect.objectContaining({ path: pose, state: 'bundle-changed' }))
+  for (const path of Object.keys(kept)) {
+    expect(plan.files).toContainEqual(expect.objectContaining({ path, state: 'game-owned' }))
+  }
+  expect(apply(plan)).toMatchObject({ status: 'updated', dir })
+  expect(readFileSync(join(target, pose))).toEqual(next.posePicture)
+  expect(JSON.parse(readFileSync(join(target, 'asset.json'), 'utf8')).motions.attack.keyPoses).toEqual(keyPoses)
+  for (const [path, bytes] of Object.entries(kept)) expect(readFileSync(join(target, path))).toEqual(bytes)
+})
+
+it('offers a hand choice for competing edits and keeps the selected hand for the next edition', () => {
+  importAixelBundle(bundle, game)
+  const path = join(game, destination, 'asset.json')
+  const localHand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }] }
+  const nextHand = { ...localHand, frames: [{ ...localHand.frames[0], at: [5, 3] }] }
+  const withHand = (hand: typeof localHand) => JSON.stringify({
+    ...layout, motions: { 기준그림: { ...layout.motions.기준그림, hand } }
+  })
+  writeFileSync(path, withHand(localHand))
+  const bytes = withHand(nextHand)
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  const files = { ...fixture.files, 'asset.json': sha256(bytes) }
+  writeManifest({ exportVersion: 2, files })
+  const plan = planAixelImport(bundle, game)
+  const id = 'hand:' + fixture.motions.기준그림.motionId
+  expect(plan.choices).toMatchObject([{ id, kind: 'hand' }])
+  expect(apply(plan, { [id]: { kind: 'hand', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  writeManifest({ exportVersion: 3, files })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ motions: { 기준그림: { hand: localHand } } })
+})
+
+it.each([
+  { name: 'fewer frames', frameCount: 2, frameWidth: 2, frameHeight: 2, keepMotion: false },
+  { name: 'narrower frames', frameCount: 4, frameWidth: 1, frameHeight: 2, keepMotion: false },
+  { name: 'shorter frames', frameCount: 4, frameWidth: 2, frameHeight: 1, keepMotion: false },
+  { name: 'fewer frames while retaining the game motion', frameCount: 2, frameWidth: 2, frameHeight: 2, keepMotion: true }
+])('checks game-only hand edits before applying a bundle with $name', ({ frameCount, frameWidth, frameHeight, keepMotion }) => {
+  const { motion, picture } = writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const dir = join(game, destination)
+  const path = join(dir, 'asset.json')
+  const hand = { version: 1, source: 'marked', frames: Array.from({ length: 4 }, () => ({ at: [1, 1], pose: 'held', layer: 'front' })) }
+  const local = JSON.stringify({ ...layout, motions: { ...layout.motions, attack: { ...motion, hand } } })
+  writeFileSync(path, local)
+  const otherAnswers: AixelImportApply['answers'] = {}
+  if (keepMotion) {
+    writeFileSync(skillFile(), JSON.stringify({ version: 1, character: shortName, motion: 'attack', hitFrame: 3 }))
+    otherAnswers['frames:' + attackId] = { kind: 'lost-frames', pick: 'keep-game' }
+  }
+  writeMotionEdition(2, 'attack', frameCount, frameWidth, frameHeight)
+
+  const plan = planAixelImport(bundle, game)
+  const id = 'hand:' + attackId
+  expect(plan.choices).toContainEqual(expect.objectContaining({ id, kind: 'hand', keepGameDisabledReason: expect.stringMatching(/컷 수나 그림 크기/) }))
+  expect(apply(plan, { ...otherAnswers, [id]: { kind: 'hand', pick: 'keep-game' } })).toMatchObject({ status: 'needs-choices', missing: [id] })
+  expect(readFileSync(path, 'utf8')).toBe(local)
+  expect(readFileSync(join(dir, 'attack.png'))).toEqual(picture)
+  expect(apply(plan, { ...otherAnswers, [id]: { kind: 'hand', pick: 'take-bundle' } })).toMatchObject({ status: 'updated' })
+  const updated = JSON.parse(readFileSync(path, 'utf8')).motions.attack
+  if (keepMotion) expect(updated).toMatchObject({ ...motion, hand })
+  else {
+    expect(updated).toMatchObject({ frameCount, frameWidth, frameHeight })
+    expect(updated).not.toHaveProperty('hand')
+  }
+})
+
+it.each(['keep', 'delete'] as const)('offers to %s a removed motion and lists the skill that uses it', pick => {
+  writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  const skill = skillFile()
+  writeFileSync(skill, JSON.stringify({ version: 1, name: '공격', character: shortName, motion: 'attack' }))
+  writeManifest({ exportVersion: 2 })
+  writeFileSync(join(bundle, 'asset.json'), readFileSync(join(fixtureDir, 'asset.json')))
+  const plan = planAixelImport(bundle, game)
+  const id = 'removed:' + attackId
+  expect(plan.choices).toMatchObject([{ id, kind: 'removed-motion', uses: [{ file: 'assets/skills/slime-strike/skill.json' }] }])
+  expect(apply(plan, { [id]: { kind: 'removed-motion', pick } })).toMatchObject({ status: 'updated' })
+  const path = join(game, destination, 'attack.png')
+  expect(existsSync(path)).toBe(pick === 'keep')
+  expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions.attack !== undefined).toBe(pick === 'keep')
 })

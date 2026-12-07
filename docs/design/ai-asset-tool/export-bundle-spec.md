@@ -40,7 +40,7 @@ exports/<assetId>/
 
 제작 팔레트는 선택 항목입니다. 쓰는 경우 `"palette": { "file": null, "colors": ["#101018", "#ece8d0"] }`처럼 기록합니다. `file`은 출처 표기이며 `colors`에는 2–256개의 색을 넣습니다. 그림이 참고한 게임 프로필의 팔레트와 에셋의 픽셀 크기는 각각 프로필과 `asset.json`에서 확인합니다.
 
-기준 그림 동작에 `durations`, `loop`, `hand`, `frameIntents`를 넣으면 Workbench는 기존 동작 형식으로 읽습니다. 첫 판은 그림 한 장과 제작 정보만 설치합니다. (`app/src/main/assets/layout.ts:114`)
+Workbench는 기준 그림과 묶음에 든 동작 시트를 함께 설치합니다. `durations`, `loop`, `hand`, `frameIntents`는 기존 동작 형식으로 읽습니다. (`app/src/main/assets/layout.ts:114`)
 
 ## 종류별 파일과 기존 코드
 
@@ -71,7 +71,9 @@ node app/out/main/aixel-import.js "<묶음 폴더>" "<게임 폴더>"
 
 등록 폴더의 `.workbench-registration`은 `source: { type: "asset-tool", libraryId, assetId, exportVersion }`, 설치 파일의 해시, `motions`, `rig`, `profile`을 기록합니다. 게임 안의 `.workbench/aixel-imports/<assetId>/registered-v2.json`은 설치 경로와 출처를 보관합니다.
 
-명령 결과는 `status`와 게임 기준 상대 경로 `dir`을 담은 JSON입니다. 첫 설치는 `installed`를 돌려줍니다. 출처와 판, 묶음 내용이 같으면 `already-installed`를 돌려주고 등록 파일은 그대로 둡니다. 더 높은 판을 넣으면 앞으로 감습니다. 게임의 `asset.json`, `기준그림.png`, 등록 표식이 지난 설치 때 그대로면 새 판으로 바꿔 쓰고 `updated`(`from`, `to`에 판 번호)를 돌려줍니다. 이때 명령은 바꾼 판을 표준 오류에 한 줄 글로도 알립니다. 게임에서 고친 파일이 있으면 그 파일을 말하고 멈춥니다. 손수정과 합치기는 aixel 가져오기 화면(M3)에서 합니다. 더 낮은 판이나 같은 판의 다른 내용을 넣으면 오류를 반환합니다.
+명령 결과는 `status`와 게임 기준 상대 경로 `dir`을 담은 JSON입니다. 첫 설치는 `installed`를 반환합니다. 출처와 판, 묶음 내용이 같으면 등록 파일을 그대로 두고 `already-installed`를 반환합니다. 더 높은 판은 지난 설치와 현재 게임, 새 묶음을 견줘 합칩니다. 설치에 성공하면 `updated`와 `from`, `to` 판 번호를 반환합니다. 사용자가 고를 항목이 있으면 목록을 표준 오류로 출력하고 쓰기 전에 멈춥니다. 가져오기 화면에서 그 항목을 고를 수 있습니다. 더 낮은 판이나 같은 판의 다른 내용을 넣으면 오류를 반환합니다.
+
+`art/make/<이름>/aixel-managed.json`으로 이전 이력이 확인되면 그 파일에 기록된 기존 등록 폴더를 이어받습니다. 첫 가져오기는 잠금 파일의 이전 판 번호와 파일 해시를 기준으로 삼습니다.
 
 ## 게임 프로필
 
