@@ -9,7 +9,7 @@ import { registeredDirectoryForWrite } from './registeredDirectory'
 import { OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationHash, registrationJson, registrationPath } from './registrationOutput'
 import {
   matchingMarker, parseV2, pendingRegistration, REGISTRATION_MARKER, registrationRecordPath, registrationSiblings,
-  validHash, type RegistrationV2
+  registrationWorkPath, validHash, type RegistrationV2
 } from './registrationState'
 import {
   executeRegistration, recoverRegistration, registrationJsonBytes, withRegistrationLock, type RegistrationCheckpoint
@@ -101,23 +101,23 @@ export function importAixelBundle(folder: string, gameFolder: string, checkpoint
       const dir = dirs[0]
       if (from.exportVersion === source.exportVersion) return { status: 'already-installed' as const, dir }
 
-      // Fast-forward only: every installed file must still be what the last import wrote.
-      const installed = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
-      const installedFiles = isRecord(installed) ? installed.files : undefined
-      const installedSource = isRecord(installed) ? installed.source : undefined
-      const layoutHash = isRecord(installedFiles) ? installedFiles['asset.json'] : undefined
-      const pngBefore = record.files[basePng]?.sha256
-      const markerHash = registrationHash(game, `${dir}/${REGISTRATION_MARKER}`)
-      const layoutBefore = registrationHash(game, `${dir}/asset.json`)
-      const pngNow = registrationHash(game, `${dir}/${basePng}`)
-      const markerKept = isRecord(installedSource) && isRecord(installedFiles) &&
-        JSON.stringify(installedSource) === JSON.stringify(from) && Object.keys(installedFiles).length === 2 &&
-        validHash(layoutHash) && installedFiles[basePng] === pngBefore
-      const changed = [
-        ...(layoutBefore === null || layoutBefore !== layoutHash ? ['asset.json'] : []),
-        ...(pngNow === null || pngNow !== pngBefore ? [basePng] : []),
-        ...(markerKept ? [] : [REGISTRATION_MARKER])
-      ]
+      // Fast-forward only: every installed file must still be what the last import wrote, as its completed journal says.
+      const lastJournal = `${registrationWorkPath(record.registrationId, record.transactionId)}/journal`
+      const journal = registrationJson(game, lastJournal)
+      const journalFiles = isRecord(journal) && journal.state === 'complete' && journal.maker === maker &&
+        journal.nextHash === registrationHash(game, registrationRecordPath(maker)) && Array.isArray(journal.files)
+        ? journal.files : undefined
+      const installedHash = (file: string) => {
+        const entry = journalFiles?.find(item => isRecord(item) && item.path === file)
+        return isRecord(entry) && validHash(entry.after) ? entry.after : null
+      }
+      const installedFiles = ['asset.json', basePng, REGISTRATION_MARKER] as const
+      if (installedFiles.some(file => installedHash(file) === null)) {
+        throw new Error(`지난 설치 일지를 찾지 못해 게임에서 고친 파일이 있는지 확인할 수 없습니다: ${lastJournal}. ` +
+          '새 판을 넣지 않았습니다. 합치기는 aixel 가져오기 화면(M3)에서 합니다.')
+      }
+      const current = Object.fromEntries(installedFiles.map(file => [file, registrationHash(game, `${dir}/${file}`)]))
+      const changed = installedFiles.filter(file => current[file] !== installedHash(file))
       if (changed.length) {
         throw new Error(`게임에서 고친 파일이 있어 덮지 않습니다: ${changed.map(file => `${dir}/${file}`).join(', ')}. ` +
           '합치기는 aixel 가져오기 화면(M3)에서 합니다.')
@@ -132,9 +132,9 @@ export function importAixelBundle(folder: string, gameFolder: string, checkpoint
       executeRegistration(game, { maker, record: updated, previousHash: registrationHash(game, registrationRecordPath(maker)),
         destination: 'existing', settingsHash, statusHash: null, makerLayoutHash: null,
         checks: [{ path: settingsPath, hash: settingsHash }], writes: [
-          { path: 'asset.json', before: layoutBefore, bytes: assetJson },
-          { path: basePng, before: pngNow, bytes: png },
-          { path: REGISTRATION_MARKER, before: markerHash, bytes: nextMarker }
+          { path: 'asset.json', before: current['asset.json'], bytes: assetJson },
+          { path: basePng, before: current[basePng], bytes: png },
+          { path: REGISTRATION_MARKER, before: current[REGISTRATION_MARKER], bytes: nextMarker }
         ] }, checkpoint)
       return { status: 'updated' as const, dir, from: from.exportVersion, to: source.exportVersion }
     }

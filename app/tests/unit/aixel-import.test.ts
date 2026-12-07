@@ -131,6 +131,43 @@ it('stops a newer edition when the game edited an installed file', () => {
   expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
 })
 
+it('stops a newer edition when the game edited only the marker rig', () => {
+  importAixelBundle(bundle, game)
+  const file = join(game, destination, '.workbench-registration')
+  const marker = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
+  const contents = JSON.stringify({ ...marker, rig: { ...(marker.rig as Record<string, unknown>), weaponPart: true } })
+  writeFileSync(file, contents)
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow(`게임에서 고친 파일이 있어 덮지 않습니다: ${destination}/.workbench-registration.`)
+  expect(readFileSync(file, 'utf8')).toBe(contents)
+  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+})
+
+it('stops a newer edition when the game edited asset.json and its marker hash together', () => {
+  importAixelBundle(bundle, game)
+  const layoutFile = join(game, destination, 'asset.json')
+  const markerFile = join(game, destination, '.workbench-registration')
+  const layoutText = JSON.stringify({ ...layout, role: 'boss' })
+  writeFileSync(layoutFile, layoutText)
+  const marker = JSON.parse(readFileSync(markerFile, 'utf8')) as { files: Record<string, string> }
+  const markerText = JSON.stringify({ ...marker, files: { ...marker.files, 'asset.json': sha256(Buffer.from(layoutText)) } })
+  writeFileSync(markerFile, markerText)
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow(`${destination}/asset.json, ${destination}/.workbench-registration.`)
+  expect(readFileSync(layoutFile, 'utf8')).toBe(layoutText)
+  expect(readFileSync(markerFile, 'utf8')).toBe(markerText)
+  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+})
+
+it('stops a newer edition when the last install journal is gone', () => {
+  importAixelBundle(bundle, game)
+  rmSync(join(game, '.workbench/registration'), { recursive: true })
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow('지난 설치 일지를 찾지 못해')
+  expect(readFileSync(join(game, destination, png)).equals(readFileSync(join(fixtureDir, png)))).toBe(true)
+  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+})
+
 it('stops an older edition after a newer one', () => {
   writeEdition2()
   importAixelBundle(bundle, game)
@@ -168,6 +205,7 @@ it.each([
 })
 
 it.each([
+  ['after-originals', 'updated'],
   ['after-publish', 'updated'],
   ['after-commit', 'already-installed']
 ] as const)('recovers an interrupted fast-forward at %s and ends on the newer edition', (phase, status) => {
@@ -178,5 +216,7 @@ it.each([
   })).toThrow('interrupted')
   expect(importAixelBundle(bundle, game)).toMatchObject({ status, dir: destination })
   expect(readFileSync(join(game, destination, png)).equals(bytes)).toBe(true)
+  const marker: unknown = JSON.parse(readFileSync(join(game, destination, '.workbench-registration'), 'utf8'))
+  expect(marker).toMatchObject({ source: { exportVersion: 2 }, files: { [png]: sha256(bytes) } })
   expect(record()).toMatchObject({ revision: 2, source: { exportVersion: 2 } })
 })

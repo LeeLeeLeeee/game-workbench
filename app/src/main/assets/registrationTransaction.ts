@@ -1022,7 +1022,18 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const marker = dir + '/' + REGISTRATION_MARKER
   if (committed || journal.previousRevision > 0) {
     const liveMarker = registrationJson(game, marker)
-    if ((liveMarker !== undefined || committed || !publishesMarker) && !matchingMarker(liveMarker, next)) {
+    // An update stopped after its originals moved away: the old marker is only in this journal's backup.
+    const archivedMarker = () => {
+      const index = journal.files.findIndex(file => isRecord(file) && file.path === REGISTRATION_MARKER)
+      const file = journal.files[index]
+      if (index < 0 || !isRecord(file) || !validHash(file.before) || !isIdentity(file.original)) return false
+      const backup = slot(work, 'originals', index)
+      const saved = registrationPath(game, backup).stat ? backup : capturePath(game, backup, file.originalMove)
+      return saved !== undefined && movedFileMatches(game, saved, file.original, file.before) &&
+        matchingMarker(registrationJson(game, saved), next)
+    }
+    if ((liveMarker !== undefined || committed || !publishesMarker) && !matchingMarker(liveMarker, next) &&
+        !(liveMarker === undefined && !committed && archivedMarker())) {
       throw new Error(`복구할 등록의 표식을 확인하세요: ${marker}`)
     }
   }
