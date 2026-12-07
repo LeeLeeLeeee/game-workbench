@@ -38,6 +38,9 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
   if (map.props.length) lines.push(`  프롭 배치 ${JSON.stringify(map.props)}`)
   if (map.version !== 1) {
     if (map.actors.length) lines.push(`  캐릭터 배치와 꼬리표 ${JSON.stringify(map.actors)}`)
+    if (map.actors.some(actor => actor.facing === 'left')) lines.push(
+      '  캐릭터는 map.gd의 facings(tag)로 보는 쪽을 읽으세요. 같은 꼬리표(tag)의 spots(tag)와 순서가 같으므로, 값이 -1인 캐릭터는 그림을 좌우로 뒤집고(예: flip_h), 1이면 원래 그림을 쓰세요.',
+    )
     if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
     if (map.exits.length) lines.push(`  출구 ${JSON.stringify(map.exits)}`)
   }

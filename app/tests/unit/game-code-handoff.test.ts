@@ -78,6 +78,12 @@ it('uses the registered map for the current room when differences are limited to
   const revised = gameCodeHandoff(game, legacyRoom, { ...work, actors: [actor] })
   expect(revised).toContain('map.json (확정 예정) · 형식 v2')
   expect(revised).toContain(`캐릭터 배치와 꼬리표 ${JSON.stringify([actor])}`)
+  expect(revised).not.toContain('facings(tag)')
+  expect(gameCodeHandoff(game, legacyRoom, { ...work, actors: [{ ...actor, facing: 'right' }] })).not.toContain('facings(tag)')
+
+  const left = { ...actor, facing: 'left' as const }
+  expect(gameCodeHandoff(game, legacyRoom, { ...work, actors: [left] }))
+    .toContain('map.gd의 facings(tag)로 보는 쪽을 읽으세요. 같은 꼬리표(tag)의 spots(tag)와 순서가 같으므로, 값이 -1인 캐릭터는 그림을 좌우로 뒤집고(예: flip_h), 1이면 원래 그림을 쓰세요.')
 })
 
 it('marks the current room planned when only a working picture has changed', () => {
