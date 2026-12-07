@@ -9,7 +9,7 @@ import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
-import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, publishRoom, saveRoom, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -58,14 +58,35 @@ export function registerRoomIpc(ctx: MainContext): void {
   })
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
+  handle('makerRoomVersionSave', (gameId, room, revision) => saveRoomVersion(getGame(gameId).path, room, revision))
+  handle('makerRoomVersionTry', (gameId, room, revision) =>
+    tryRoomVersion(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
+  handle('makerRoomVersionRead', (gameId, room, version) => readRoomVersionPlacement(getGame(gameId).path, room, version))
+  handle('makerRoomCheck', (gameId, room, version, mark) => {
+    const versions = noteRoomCheck(getGame(gameId).path, room, version, mark)
+    // The room list shows the newest record.
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return versions
+  })
   handle('makerRoomAcknowledgeResize', (gameId, room, id) => acknowledgeRoomResize(getGame(gameId).path, room, id))
-  handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate): Promise<RoomPublishResult> => {
+  handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version): Promise<RoomPublishResult> => {
+    if (version !== undefined) {
+      let stale: string | undefined
+      try { stale = roomVersionPublishProblem(getGame(gameId).path, room, version) }
+      catch (error) { stale = error instanceof Error ? error.message : String(error) }
+      if (stale) return { ok: false, message: stale }
+    }
     // Right after the add-on was replaced, every add-on file is checked again, not only map.gd (astra review 2, item 8).
     const addon = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
     const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
     if (problem) return { ok: false, message: problem, addonOutdated: true }
     const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
-    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    if (!result.ok) return result
+    if (version !== undefined) {
+      recordRoomInGame(getGame(gameId).path, room, version)
+      if ('room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
+    }
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
 }

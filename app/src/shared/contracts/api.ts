@@ -19,6 +19,7 @@ import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
+import type { RoomCheckMark, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
@@ -176,7 +177,15 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>
   makerRoomAcknowledgeResize(gameId: string, room: string, id: string): Promise<RoomResizeReceipt[]>
   /** `afterAddonUpdate`: the editor puts the room in right after replacing the add-on; the whole add-on is checked first. */
-  makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval, afterAddonUpdate?: boolean): Promise<RoomPublishResult>
+  /** `version`: the saved version that goes in. The working room must still be that version; it is then marked as the one in the game. */
+  makerRoomPublish(gameId: string, room: string, revision: string, approval?: RoomPublishApproval, afterAddonUpdate?: boolean, version?: number): Promise<RoomPublishResult>
+  /** 「판으로 저장」: keeps the working room as the next numbered version. */
+  makerRoomVersionSave(gameId: string, room: string, revision: string): Promise<RoomVersionSave>
+  /** 「Godot에서 해 보기」: saves a version when the working room is not one yet, and makes that version's scene. */
+  makerRoomVersionTry(gameId: string, room: string, revision: string): Promise<RoomVersionTry>
+  makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>
+  /** Writes 「장면 열었음」 or 「직접 해 봄」 for one version into room-checks.json. */
+  makerRoomCheck(gameId: string, room: string, version: number, mark: RoomCheckMark): Promise<RoomVersions>
   makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>

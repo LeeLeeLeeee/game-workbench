@@ -1,0 +1,92 @@
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseRoomChecks, roomChecksPath, type RoomChecksFile, type RoomPlayCheck } from '../../shared/maker/roomChecks'
+import type { RoomPlacement } from '../../shared/maker/room'
+import { ROOM_TRY_NOTE_MAX, ROOM_VERSION_SNAPSHOTS, parseRoomVersions, roomVersionsFolder, type RoomCheckMark, type RoomVersionRecord, type RoomVersions, type RoomVersionsFile } from '../../shared/maker/roomVersions'
+import { isRecord } from '../../shared/validators'
+import { readJsonOptional, writeJsonAtomic } from '../infra/jsonStore'
+import { resolveInside } from '../infra/pathGuard'
+
+const indexPath = (game: string, room: string) => resolveInside(game, join(roomVersionsFolder(room), 'index.json'))
+const snapshotPath = (game: string, room: string, version: number) =>
+  resolveInside(game, join(roomVersionsFolder(room), `${version}.json`))
+const checksPath = (game: string, room: string) => resolveInside(game, roomChecksPath(room))
+
+/** A file that cannot be read counts as no record: these notes never block editing. */
+function readOptional(file: string): unknown {
+  try { return readJsonOptional(file) } catch { return undefined }
+}
+
+export function sceneVersions(game: string, name: string) {
+  const folder = resolveInside(game, join('generated/rooms', name))
+  const versions = existsSync(folder) ? readdirSync(folder)
+    .filter((entry) => /^[1-9]\d*$/.test(entry)).map(Number).filter(Number.isSafeInteger).sort((a, b) => b - a) : []
+  return { folder, versions }
+}
+
+export const readRoomVersionsFile = (game: string, room: string): RoomVersionsFile => parseRoomVersions(readOptional(indexPath(game, room)))
+export const readRoomChecks = (game: string, room: string): RoomChecksFile => parseRoomChecks(readOptional(checksPath(game, room)))
+
+/** The stored room of one version, as it was saved. The caller checks its shape. */
+export function readRoomVersion(game: string, room: string, version: number): unknown {
+  if (!Number.isSafeInteger(version) || version < 1) return undefined
+  return readOptional(snapshotPath(game, room, version))
+}
+
+/** Numbers are never reused, even after old scene folders are pruned or a record is lost. */
+function nextVersion(game: string, room: string, file: RoomVersionsFile, checks: RoomChecksFile): number {
+  return 1 + Math.max(0, ...file.versions.map(({ version }) => version), ...checks.checks.map(({ version }) => version),
+    ...sceneVersions(game, room).versions)
+}
+
+export const nextRoomVersion = (game: string, room: string): number =>
+  nextVersion(game, room, readRoomVersionsFile(game, room), readRoomChecks(game, room))
+
+export function roomVersionsView(game: string, room: string, read: (value: unknown) => RoomPlacement | undefined): RoomVersions {
+  const file = readRoomVersionsFile(game, room)
+  const checks = readRoomChecks(game, room)
+  const byVersion = new Map(checks.checks.map((check) => [check.version, check]))
+  const versions = file.versions.map((record) => ({ ...record, check: byVersion.get(record.version) })).reverse()
+  const latest = versions.length ? read(readRoomVersion(game, room, versions[0].version)) : undefined
+  return { versions, inGame: file.inGame, latest, next: nextVersion(game, room, file, checks) }
+}
+
+export function addRoomVersion(game: string, room: string, placement: RoomPlacement, now = new Date().toISOString()): RoomVersionRecord {
+  const file = readRoomVersionsFile(game, room)
+  const record = { version: nextVersion(game, room, file, readRoomChecks(game, room)), savedAt: now }
+  mkdirSync(resolveInside(game, roomVersionsFolder(room)), { recursive: true })
+  writeJsonAtomic(snapshotPath(game, room, record.version), placement)
+  const versions = [...file.versions, record]
+  writeJsonAtomic(indexPath(game, room), { ...file, versions })
+  const kept = new Set(versions.slice(-ROOM_VERSION_SNAPSHOTS).map(({ version }) => version))
+  for (const { version } of versions) {
+    if (!kept.has(version) && version !== file.inGame) rmSync(snapshotPath(game, room, version), { force: true })
+  }
+  return record
+}
+
+export function markRoomInGame(game: string, room: string, version: number): void {
+  const file = readRoomVersionsFile(game, room)
+  if (!file.versions.some((record) => record.version === version)) return
+  writeJsonAtomic(indexPath(game, room), { ...file, inGame: version })
+}
+
+export function markRoomCheck(game: string, room: string, version: number, mark: RoomCheckMark, now = new Date().toISOString()): void {
+  if (!readRoomVersionsFile(game, room).versions.some((record) => record.version === version)) {
+    throw new Error(`저장한 방 ${version}판의 기록이 없습니다.`)
+  }
+  if (!isRecord(mark)) throw new Error('남길 기록을 읽을 수 없습니다.')
+  // Read again right before writing, so a record of another version is not lost.
+  const file = readRoomChecks(game, room)
+  const previous = file.checks.find((check) => check.version === version)
+  const next: RoomPlayCheck = { ...previous, version }
+  if ('opened' in mark) next.sceneOpenedAt = now
+  else if (mark.tried === 'ok') next.tried = { result: 'ok', note: '', at: now }
+  else if (mark.tried === 'problem' && typeof mark.note === 'string') {
+    const note = mark.note.replace(/\s+/gu, ' ').trim().slice(0, ROOM_TRY_NOTE_MAX)
+    if (!note) throw new Error('무엇이 문제였는지 한 줄로 적어 주세요.')
+    next.tried = { result: 'problem', note, at: now }
+  } else throw new Error('남길 기록을 읽을 수 없습니다.')
+  const checks = [...file.checks.filter((check) => check.version !== version), next].sort((a, b) => a.version - b.version)
+  writeJsonAtomic(checksPath(game, room), { schemaVersion: 1, checks })
+}

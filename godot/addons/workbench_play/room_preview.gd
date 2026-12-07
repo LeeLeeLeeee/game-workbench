@@ -68,6 +68,10 @@ func _ready() -> void:
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
 		sprite.offset = -Vector2(anchor[0], anchor[1])
+		if mark.get("facing", "right") == "left":
+			# The room editor's 「보는 쪽: 왼쪽」: the same picture mirrored about its foot point.
+			sprite.flip_h = true
+			sprite.offset.x = float(anchor[0]) - float(asset.size[0])
 		sprite.scale = Vector2.ONE * float(mark.scale)
 		var order := int(mark.order)
 		var actor: Node2D = sprite
