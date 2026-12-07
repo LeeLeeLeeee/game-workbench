@@ -20,7 +20,7 @@ export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tiles
 /** A picture the main process can serve. `path` is absolute; the screen loads it through the existing image IPC. */
 export interface AixelImageRef {
   path: string
-  /** Frame size when the PNG is a horizontal strip; whole PNG otherwise. */
+  /** Frame size when the PNG is a horizontal strip; 0 = the whole PNG. */
   frameWidth: number
   frameHeight: number
   frameCount: number

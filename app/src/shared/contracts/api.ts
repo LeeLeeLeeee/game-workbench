@@ -414,7 +414,23 @@ export interface EventsApi {
 }
 
 /** Flat methods retained while callers migrate to domain namespaces. */
-export type WorkbenchMethods = ConfigApi & AssetsApi & MakerApi & GymApi & AgentsApi & EventsApi
+/** aixel library: import screen, new-version notices, game profile, migration lock (M3, import-contract.md). */
+export interface AixelApi {
+  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean }>
+  /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
+  aixelPickLibrary(gameId: string): Promise<{ library: string } | { problem: string } | null>
+  aixelSetProfileAuto(gameId: string, on: boolean): Promise<void>
+  aixelLibrary(gameId: string): Promise<import('../aixelImport').AixelLibraryView>
+  /** A picture inside the game or its library folder, as a sheet; null when unreadable or outside both. */
+  aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
+  aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
+  aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
+  aixelNotices(gameId: string): Promise<import('../aixelImport').AixelNotices>
+  aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
+  aixelManagedLock(gameId: string, char: string): Promise<import('../aixelImport').AixelManagedLock | null>
+}
+
+export type WorkbenchMethods = ConfigApi & AssetsApi & MakerApi & GymApi & AgentsApi & EventsApi & AixelApi
 
 export interface WorkbenchApi extends WorkbenchMethods {
   config: ConfigApi
@@ -423,6 +439,7 @@ export interface WorkbenchApi extends WorkbenchMethods {
   gym: GymApi
   agents: AgentsApi
   events: EventsApi
+  aixel: AixelApi
 }
 
 export interface RoomDoodleApi {
