@@ -51,3 +51,30 @@ it('only includes the game screen line when the game has a screen setting', () =
   expect(gameCodeHandoff({ ...game, screen: { width: 320, height: 180, scale: 3 } }))
     .toContain('게임 내부 화면 320×180px · 정수 배율 3배')
 })
+
+it('uses the registered map for the current room when differences are limited to working metadata', () => {
+  const file = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
+  const original = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
+  const map = writeMapOutput(original, {})
+  writeFileSync(file, JSON.stringify(map))
+  const work = { ...map, items: [], designBackground: true, preview: { ...map.preview, origin: [8, 8] as [number, number] } }
+  const maker = join(game.path, 'art/make', legacyRoom)
+  mkdirSync(join(maker, '05-map'), { recursive: true })
+  cpSync(resolve('../examples/sprite-lab/art/make', legacyRoom, 'spec.json'), join(maker, 'spec.json'))
+  writeFileSync(join(maker, '05-map/placement.json'), JSON.stringify(work))
+
+  const registeredLine = `- ${legacyRoom} · res://assets/characters/${legacyRoom}/map.json · 형식 v2`
+  expect(gameCodeHandoff(game, legacyRoom)).toContain(registeredLine)
+  const handoff = gameCodeHandoff(game, legacyRoom, work)
+  expect(handoff).toContain(registeredLine)
+  expect(handoff).toContain('ground.file이 가리키는 map-ground.png')
+  expect(handoff).toContain('walls[y][x]')
+  expect(handoff).toContain('wallPieces[y][x]')
+  expect(handoff).toContain('pass에서 #은 막힘')
+  expect(handoff).toContain('actors의 at은 캐릭터 발 위치')
+
+  const actor = { asset: 'knight', at: [44, 56] as [number, number], scale: 1, tag: 'player', order: 0 }
+  const revised = gameCodeHandoff(game, legacyRoom, { ...work, actors: [actor] })
+  expect(revised).toContain('map.json (확정 예정) · 형식 v2')
+  expect(revised).toContain(`캐릭터 배치와 꼬리표 ${JSON.stringify([actor])}`)
+})

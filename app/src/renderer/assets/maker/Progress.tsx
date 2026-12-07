@@ -349,7 +349,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     terrain: [...new Map([...recoveredCells, ...(localFix?.terrain ?? [])].map((cell) => [`${cell.x},${cell.y}`, cell])).values()],
     props: localFix?.props ?? []
   } : localFix
-  const fix = editingPlacement ? placementFix : stepFix
+  const failedMasks = step.id === '05-tileset' && step.canFix
+    ? step.checks.find(({ id, ok }) => id === 'masks' && !ok) : undefined
+  const failedTiles = [...new Set(failedMasks?.issues?.flatMap(({ tile }) => tile === undefined ? [] : [tile]))]
+  const suggestedTileFix = failedTiles.length ? { tiles: failedTiles } : null
+  // An empty tile edit means the user cleared the suggested marks for this result.
+  const fix = editingPlacement ? placementFix
+    : stepFix && 'tiles' in stepFix && !stepFix.tiles.length ? null : stepFix ?? suggestedTileFix
   const rebaseNotice = step.canFix && rebasedCells?.length
     ? `다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${rebasedCells.length}개를 새 배치 위에 다시 올렸습니다.`
     : ''
@@ -638,7 +644,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   const advancing = job.started && job.steps.some((s) => s.state === 'running' || s.state === 'pending')
   const unsentJoints = fix !== null && 'joints' in fix
-  const hasUnsentEdits = unsentJoints || (fix !== null && !('cells' in fix) && terrainView === null)
+  const hasUnsentEdits = unsentJoints || (fix !== null && fix !== suggestedTileFix && !('cells' in fix) && terrainView === null)
   const lightFix = job.kind === 'prop' && fix !== null && ('light' in fix || 'glow' in fix)
   const changedPropFields = lightFix ? [
     'anchor' in fix && '바닥 기준점', 'collision' in fix && '부딪히는 영역',

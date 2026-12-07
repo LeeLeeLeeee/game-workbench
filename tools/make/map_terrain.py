@@ -288,7 +288,10 @@ def suggested_styles(s, data):
     side = s["view"] == "side"
     top, bottom = set(grid[0]), set(grid[-1])
     labels = {}
-    if not side:
+    if side:
+        interior = Counter(cell for row in grid[1:-1] for cell in row[1:-1])
+        open_terrain = max(data["terrains"], key=lambda tile: interior[tile["id"]])["id"]
+    else:
         totals = Counter(cell for row in grid for cell in row)
         floor = max(data["terrains"], key=lambda tile: totals[tile["id"]])["id"]
         edges = Counter(cell for y, row in enumerate(grid) for x, cell in enumerate(row)
@@ -323,7 +326,7 @@ def suggested_styles(s, data):
             if suggested_counts[label] > 1:
                 label = f"{label} {suggested_counts[label]}"
         if side:
-            blocking = terrain_id in bottom and terrain_id not in top
+            blocking = terrain_id in bottom and terrain_id != open_terrain
         else:
             blocking = any(word in label for word in ("벽", "물", "wall", "water"))
         styles.append({"id": terrain_id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})

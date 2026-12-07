@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
 import type { ActionResult } from '../../shared/contracts/shell'
@@ -423,7 +424,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       tilesets: [...settings.tilesets, ...Object.keys(resources.tiles).filter((name) => makerNames.has(name))],
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined })),
-    inGame: isRecord(inGame) && sameRoom(inGame, placement) && samePictures && !resizedGround,
+    inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround,
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
@@ -446,15 +447,15 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
-function sameRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
-  const editable = ['terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
+export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
+  const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
-  return a.version === b.version && !b.passCheck && editable.every((key) => equal(a[key], b[key])) &&
-    equal(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
-    (b.version !== 3 || heights.every((key) => equal(a[key], b[key]))) &&
-    equal(a.items ?? [], b.items ?? []) &&
-    equal(readMapPictures(a.pictures), b.pictures ?? []) &&
+  return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
+    isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
+    (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
+    isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
+    isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
 }
 

@@ -270,6 +270,22 @@ def test_unknown_map_version_keeps_files_byte_for_byte(map_dir, source, capsys):
     assert [path.read_bytes() for path in paths] == before
 
 
+def test_side_terrain_defaults_block_ground_that_also_reaches_the_ceiling():
+    terrains = [
+        {"id": "rock", "name": "갯바위"},
+        {"id": "mist", "name": "안개"},
+        {"id": "ledge", "name": "발판", "pass": "platform"},
+    ]
+    grid = [["rock"] * 8] + [["rock", *(["mist"] * 6), "rock"] for _ in range(6)]
+    grid.append(["rock", "mist", "ledge", "rock", "rock", "rock", "rock", "rock"])
+
+    styles = map_terrain.suggested_styles(SETTINGS, {"terrains": terrains, "terrain": grid})
+
+    assert {style["id"]: style["pass"] for style in styles} == {
+        "rock": "block", "mist": "walk", "ledge": "platform",
+    }
+
+
 def test_classification_uses_nearest_rgb_and_stable_ties():
     source = Image.fromarray(np.array([[(33, 79, 33), (130, 81, 48), (80, 80, 40)]], np.uint8))
     assert classify(source, TERRAINS) == [["grass", "dirt", "grass"]]
