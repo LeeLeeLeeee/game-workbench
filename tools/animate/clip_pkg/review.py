@@ -112,9 +112,11 @@ def look_prompt(spec, durations, subject=None, fixed_notes="", reference=False):
     how = f"{style['title']}: {' → '.join(style['flow'])}" if style else (spec.get("styleHint") or "").strip() or "정해 두지 않음"
     start = ("\nreference.png: 동작이 시작하는 기준 그림(등록된 모습, 프레임과 같은 배율)." if reference else "")
     facing = (" 기준 그림과 같은 방향을 보는지(비스듬한 앞모습이 옆모습으로 돌지 않았는지, 두 눈이 보이던 얼굴이 한 눈이 되지 않았는지),"
-              " 옷·머리·피부 색이 기준 그림과 같은지(한 색이 다른 색으로 바뀌거나 넓이가 크게 줄지 않았는지)도 씁니다." if reference else "")
-    differs = ("\n   - 기준과 다름: 요청에 몸을 돌리라는 말이 없는데 기준 그림과 다른 방향을 봄, 옷·머리·피부 색이 바뀌거나 한 색의 넓이가 크게 줄거나 늘어남"
-               "(예: 청록 앞치마가 회색이 됨), 기준 그림의 옷차림·소품이 사라지거나 없던 것이 생김." if reference else "")
+              " 옷·머리·피부의 색 자체가 기준 그림과 같은지(예: 청록 앞치마가 회색이 됨)도 씁니다."
+              " 자세, 가림, 그늘 때문에 어떤 색이 보이는 넓이만 달라진 것은 색이 바뀐 것이 아닙니다." if reference else "")
+    differs = ("\n   - 기준과 다름: 요청에 몸을 돌리라는 말이 없는데 기준 그림과 다른 방향을 봄, 옷·머리·피부의 색 자체가 다른 색으로 바뀜"
+               "(예: 청록 앞치마가 회색이 됨), 기준 그림의 옷차림·소품이 사라지거나 없던 것이 생김."
+               " 무릎을 굽히거나 팔이 옷을 가려 보이는 넓이만 달라진 것은 넣지 않습니다." if reference else "")
     return f"""당신은 이 애니메이션을 만든 사람이 아니고 계획도 모릅니다. 붙인 그림 {'세' if reference else '두'} 장만 보고 판단합니다. 다른 파일은 열지 않습니다.
 
 그린 대상: {subject or spec['asset']}
@@ -336,7 +338,7 @@ def colour_shift(arrays, reference, least=0.06):
             now = sum(got.get(c, 0) for c in family) / total
             if max(now, was) >= least and min(now, was) < 0.5 * max(now, was):
                 out.append({"frame": i, "text": f"{name} 계열 색(#{bytes(main).hex()} 등) {now:.0%} (기준 {was:.0%}): "
-                                                "옷이나 몸의 색이 바뀌었는지 보세요"})
+                                                "옷이나 몸의 색이 바뀌었는지 보세요(자세나 가림으로 보이는 넓이만 달라졌을 수도 있습니다)"})
     return out
 
 

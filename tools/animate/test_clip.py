@@ -860,6 +860,7 @@ class ClipTests(unittest.TestCase):
         first = colour_notes("first-draft.png")
         self.assertEqual([w["frame"] for w in first], list(range(1, 9)))
         self.assertTrue(first[0]["text"].startswith("청록 계열 색(#") and "(기준 17%)" in first[0]["text"], first[0])
+        self.assertIn("자세나 가림으로 보이는 넓이만 달라졌을 수도", first[0]["text"])
         self.assertEqual(colour_notes("registered.png"), [])
 
     def test_look_shows_the_reference_and_asks_about_facing_and_colours(self):
@@ -881,7 +882,8 @@ class ClipTests(unittest.TestCase):
         prompt, pictures = asked[0]
         self.assertEqual(pictures, ["strip.png", "onion.png", "reference.png"])
         self.assertIn("기준 그림과 같은 방향을 보는지", prompt)
-        self.assertIn("옷·머리·피부 색이 기준 그림과 같은지", prompt)
+        self.assertIn("옷·머리·피부의 색 자체가 기준 그림과 같은지", prompt)
+        self.assertIn("보이는 넓이만 달라진 것은 넣지 않습니다", prompt)   # a bent knee or an arm over the clothes is no colour change
         self.assertIn("기준과 다름", prompt)
         self.assertEqual((got["problems"][0]["kind"], got["problems"][0]["both"]), ("기준과 다름", True))
         start = Image.open(self.folder / "look/frames-1/reference.png")
