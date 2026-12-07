@@ -3772,6 +3772,14 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await publish().click()
   await expect(publishDialog().locator('.room-publish-caution'))
     .toHaveText('주의 1판은 직접 해 보고 「문제 있음」으로 남긴 판입니다(문이 안 열림). 그래도 넣을까요?')
+  // The code-AI note and 「복사」 share one line, above a separate line of 취소 and 넣기.
+  const handoff = await publishDialog().locator('.room-publish-handoff').boundingBox()
+  const note = await publishDialog().getByText('이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요.').boundingBox()
+  const copy = await publishDialog().locator('.room-publish-handoff').getByRole('button', { name: '복사', exact: true }).boundingBox()
+  const cancel = await publishDialog().getByRole('button', { name: '취소', exact: true }).boundingBox()
+  expect(Math.abs((copy!.y + copy!.height / 2) - (note!.y + note!.height / 2))).toBeLessThan(4)
+  expect(copy!.x).toBeGreaterThan(note!.x + note!.width)
+  expect(cancel!.y).toBeGreaterThanOrEqual(handoff!.y + handoff!.height)
   await publishDialog().getByRole('button', { name: '취소', exact: true }).click()
 
   await godotRow().getByRole('button', { name: '문제 없음으로 남기기' }).click()

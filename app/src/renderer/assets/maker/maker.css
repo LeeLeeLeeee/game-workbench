@@ -784,8 +784,11 @@
   gap: 6px;
 }
 
-.room-publish-dialog .mk-manage-footer { flex-wrap: wrap; }
-.room-publish-compatibility { flex-basis: 100%; }
+/* The code-AI text sits on its own line (note and 「복사」), above the 취소 / 넣기 buttons. */
+.room-publish-handoff { display: grid; gap: 6px; margin-top: 12px; }
+.room-publish-handoff .room-publish-compatibility { display: flex; align-items: center; gap: 8px; }
+.room-publish-handoff .room-publish-compatibility .caption { flex: 1; min-width: 0; margin: 0; }
+.room-publish-handoff .room-publish-compatibility button { flex: none; }
 
 /* One tab at a time; a long one scrolls inside, not the page. */
 .mk-tab-panel {

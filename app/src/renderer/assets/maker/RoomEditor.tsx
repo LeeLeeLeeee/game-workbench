@@ -2046,11 +2046,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </dl>
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
+        {compatibilityNotice && <div className="room-publish-handoff" id={publishCompatibilityId}>
+          {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
+          <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+        </div>}
         <div className="mk-manage-footer">
-          {compatibilityNotice && <div id={publishCompatibilityId}>
-            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
-            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
-          </div>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || !!publishBlocked}
             aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
