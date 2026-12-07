@@ -11,7 +11,7 @@ import { RoomEditor, type RoomAssetRequest } from '../maker/RoomEditor'
 import { screenOf } from '../maker/kindScreens'
 import { makerStages } from '../../../shared/maker/stages'
 import { DetailSettings } from './DetailSettings'
-import { aixelLockReason, useAixelLock } from '../aixel/entry'
+import { aixelLockReason, AixelNewVersionLink, useAixelLock, useAixelNotices } from '../aixel/entry'
 import '../maker/maker.css'
 import './home.css'
 
@@ -69,10 +69,11 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
   /** aixel에서 가져오기, opened at this asset when it came from aixel. */
-  onAixelImport?: (assetId: string | null) => void
+  onAixelImport?: (assetId: string, title: string) => void
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
   const lock = useAixelLock(gameId, char)
+  const aixelNew = useAixelNotices(gameId, Boolean(lock))?.newVersions.find((entry) => entry.assetId === lock?.assetId)
   const [room, setRoom] = useState<string | null>(null)
   const needsPlacementRecovery = view?.registration?.nextAction === 'recover-room-placement' ||
     view?.job.steps.some((step) => !!step.placementRecovery)
@@ -91,7 +92,9 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
     const registeredName = lock.registeredDir.split('/').at(-1) ?? lock.name
     return <div className="review-screen" role="region" aria-label="에셋 한 장">
       <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={view?.displayName ?? char} status={{ word: 'aixel에서 관리', rest: aixelLockReason(lock) }}
-        actions={onAixelImport && <Button onClick={() => onAixelImport(lock.assetId)}>aixel에서 가져오기</Button>}
+        actions={onAixelImport && (aixelNew
+          ? <AixelNewVersionLink notice={aixelNew} onOpen={(assetId) => onAixelImport(assetId, view?.displayName ?? char)} />
+          : <Button onClick={() => onAixelImport(lock.assetId, view?.displayName ?? char)}>aixel에서 가져오기</Button>)}
         primary={<Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
         <p>이 에셋은 aixel 라이브러리로 옮겼습니다. 여기서는 요청, 실행, 확정, 손질을 하지 않습니다.</p>

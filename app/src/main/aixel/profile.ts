@@ -3,12 +3,12 @@ import { join, resolve } from 'node:path'
 import type { AixelGameProfile, AixelProfileWrite } from '../../shared/aixelImport'
 import { DEFAULT_TILE_SIZE, type CameraView } from '../../shared/maker/kinds'
 import { readAssetInfo } from '../assets/layout'
-import { readPalette } from '../assets/scan'
+import { readPalette, registeredCharacterScales } from '../assets/scan'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { createMakeStore } from '../maker/store'
 import { getGameMake } from '../maker/usecases'
 import { isRecord, readSettings } from '../workbench'
-import { readLibraryInfo } from './library'
+import { installedAixel, readLibraryInfo } from './library'
 
 /** The profile file aixel reads, plus `camera` (aixel ignores fields it does not know; `view` stays side or top). */
 export type WrittenProfile = AixelGameProfile & { camera: CameraView }
@@ -49,6 +49,18 @@ function references(gamePath: string): { characters: Reference[]; items: Referen
   return { characters, items }
 }
 
+function registeredReferenceHeight(gamePath: string, characterDir: string | null): number | null {
+  if (characterDir === null) return null
+  const managed = new Set(installedAixel(gamePath).map(({ dir }) => resolve(gamePath, dir).normalize('NFC')))
+  const heights = registeredCharacterScales(gamePath)
+    .filter(({ name }) => !managed.has(resolve(gamePath, characterDir, name).normalize('NFC')))
+    .map(({ height }) => height).sort((a, b) => a - b)
+  if (heights.length === 0) return null
+  const first = Math.floor((heights.length - 1) / 2)
+  const second = Math.floor(heights.length / 2)
+  return Math.round((heights[first] + heights[second]) / 2)
+}
+
 /**
  * What the game says now; `version` is filled by writeProfile. Picture paths are relative to the version folder
  * (`characters/<registered folder>.png`); writeProfile puts them under `<gameId>/v<version>/`.
@@ -74,7 +86,7 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Omit<
       tileSize: { width: tile, height: tile },
       palette: palette ? palette.map((color) => color.toLowerCase()) : null,
       style: null,
-      referenceHeight: make.characterHeightRatio === undefined ? null : Math.round(make.characterHeightRatio * tile),
+      referenceHeight: make.characterHeightRatio === undefined ? registeredReferenceHeight(gamePath, settings.characterDir) : Math.round(make.characterHeightRatio * tile),
       characters: refs.characters.map((ref) => ({ name: ref.name, file: place('characters', ref) })),
       items: refs.items.map((ref) => ({ name: ref.name, file: place('items', ref), grip: ref.grip ?? { x: 0, y: 0 } }))
     }

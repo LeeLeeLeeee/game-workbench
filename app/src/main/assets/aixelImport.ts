@@ -371,9 +371,10 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     if (values.role !== null) layout.role = values.role
     layout.gameScale = values.gameScale
   }
-  delete layout.palette
+  const paletteFile = isRecord(current?.palette) && typeof current.palette.file === 'string' ? current.palette.file : null
   delete layout.directions
-  if (bundle.palette) layout.palette = bundle.palette
+  if (bundle.palette) layout.palette = { ...bundle.palette, file: paletteFile }
+  else if (paletteFile === null) delete layout.palette
   if (bundle.directions) layout.directions = bundle.directions
 
   const writes = new Map<string, RegistrationWrite>()

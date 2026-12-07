@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult,
-  AixelLibraryEntry
+  AixelLibraryEntry, AixelNotices
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
-import type { AixelFolderSummary, AixelLibraryScreen, AixelRolledBack } from '../../../shared/aixelScreen'
+import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
+import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
@@ -28,6 +29,12 @@ const day = (iso: string | null): string => {
   if (!iso) return ''
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일`
+}
+
+const roleLabel = (role: AssetRole | null): string => ROLES.find((option) => option.id === role)?.label ?? '안 정함'
+const dated = (iso: string | null, action: string): string => {
+  const date = day(iso)
+  return date ? ` (${date} ${action})` : ''
 }
 
 /** 은 or 는 after `word` (the last syllable's final consonant); 은(는) after other letters. */
@@ -261,7 +268,7 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, ro
           return <button key={role.label} type="button" aria-pressed={values.role === role.id} disabled={off} aria-description={off ? ROLE_CLEAR_OFF : undefined}
             onClick={() => onChange({ ...values, role: role.id })}>{role.label}</button>
         })}</div>
-        <span className="ai-sub">방에 놓으면 처음부터 「{ROLES.find((role) => role.id === values.role)?.label ?? '안 정함'}」으로 놓입니다. {roleClearOff && values.role !== null ? ROLE_CLEAR_OFF : '놓은 뒤 방 편집기에서 바꿀 수 있습니다.'}</span></div>
+        <span className="ai-sub">{values.role === null ? '처음 놓을 때 정해진 역할이 없습니다.' : `방에 처음 놓을 때는 역할이 「${roleLabel(values.role)}」입니다.`} {roleClearOff && values.role !== null ? ROLE_CLEAR_OFF : '놓은 뒤 방 편집기에서 바꿀 수 있습니다.'}</span></div>
       <div className="ai-value"><span className="ai-sub">게임 배율</span>
         <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
           <span>{values.gameScale}배</span>
@@ -374,7 +381,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
   const [reread, setReread] = useState(0)
   const [ratio, setRatio] = useState<number | null>(null)
   /** Interrupted imports recovery finished or rolled back while this screen was open. */
-  const [recovery, setRecovery] = useState<{ done: { displayName: string; exportVersion: number }[]; undone: AixelRolledBack[] }>({ done: [], undone: [] })
+  const [recovery, setRecovery] = useState<{ done: NonNullable<AixelNotices['recovered']>; undone: NonNullable<AixelNotices['rolledBack']> }>({ done: [], undone: [] })
   /** Registered folder of the installed asset as it is now (after an install or on the same version). */
   const [installedNow, setInstalledNow] = useState<AixelFolderSummary | null>(null)
 
@@ -561,11 +568,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
   return <div className="ai-screen">{crumbs}
     <div className="ai-body">
       <aside className="ai-list">
-        {(recovery.done.length > 0 || recovery.undone.length > 0) && <div className="ai-recovered" role="status">
-          {recovery.done.map((r) => <span key={`done-${r.displayName}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 v{r.exportVersion} 가져오기를 마저 끝냈습니다</b></span>)}
-          {recovery.undone.map((r) => <span key={`undone-${r.assetId}`}><b>설치 중 끊긴 「{r.displayName}」 가져오기를 되돌렸습니다</b>
-            <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 v${r.exportVersion} 그대로입니다`}</span></span>)}
-        </div>}
+        <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
         <h3>이 게임 프로필로 만든 것</h3>
         <span className="ai-sub">{counts.all}개 · 새 판 {counts.newer} · 새로 {counts.new} · 같은 판 {counts.same}</span>
         <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} {counts[f.id]}</button>)}</div>
@@ -598,18 +601,20 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
             <h2>{plan.installed?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[plan.kind]}</span>
           </header>
           <p className="ai-sub ai-lead">{imported
-            ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel ${v}을 처음 가져왔습니다 · 이제 게임에 있습니다`
-              : `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다 · 고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다`
-            : plan.status === 'first-install' ? `aixel ${v}(${day(plan.exportedAt)} 내보냄) · 게임에는 아직 없습니다`
+            ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel에서 ${v} 판을 처음 가져왔습니다 · 이제 게임에 있습니다`
+              : `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다`
+            : plan.status === 'first-install' ? `aixel ${v}${dated(plan.exportedAt, '내보냄')} · 게임에는 아직 없습니다`
               : plan.status === 'same' ? `게임과 aixel 모두 ${v} · 같은 판입니다`
                 : plan.status === 'blocked' ? plan.why
-                  : `게임에는 v${plan.installed?.exportVersion}(${day(plan.installed?.importedAt ?? null)} 가져옴) · aixel에는 ${v}(${day(plan.exportedAt)} 내보냄)${plan.choices.length ? ` · 게임에서 고친 것과 겹치는 곳 ${plan.choices.length}곳을 고른 뒤 가져오기` : ' · 겹치는 곳 없이 새 판을 그대로 받습니다'}`}</p>
+                  : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${plan.choices.length ? ` · 게임에서 고친 것과 겹치는 곳 ${plan.choices.length}곳을 고른 뒤 가져오기` : ' · 고를 곳 없이 새 판을 가져올 수 있습니다'}`}</p>
 
           {imported?.status === 'updated' && <section className="ai-summary">
             <div><b>aixel {v}에서 받은 것</b>{imported.received.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
             <div><b>게임에 남긴 것</b>{imported.kept.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
           </section>}
 
+          {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
+            <p className="ai-sub">게임에서 더한 동작 그대로 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motion.gameName).join(', ')}</p>}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {
             if (choice.kind === 'file') return <FileChoice key={choice.id} gameId={gameId} plan={plan} choice={choice} answer={answers[choice.id]} n={++n} onAnswer={(a) => setAnswers((all) => ({ ...all, [choice.id]: a }))} />
             if (choice.kind === 'lost-frames') return <LostFramesChoice key={choice.id} gameId={gameId} plan={plan} choice={choice} answer={answers[choice.id]} n={++n} onAnswer={(a) => setAnswers((all) => ({ ...all, [choice.id]: a }))} />
@@ -647,7 +652,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
               : plan.status === 'same' || result?.status === 'already-installed' ? <><b>aixel과 같은 판입니다 · 가져올 것이 없습니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>
                 : plan.status === 'first-install' ? <><b>가져오면 방 편집기의 「놓을 것 · {KIND_LABEL[plan.kind]}」에 나옵니다</b><span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span></>
                   : plan.status === 'blocked' ? <><b>가져올 수 없습니다</b><span className="ai-sub">{plan.why}</span></>
-                    : <><b>게임에서 정한 값 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
+                    : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
       </div>
       {imported ? <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>

@@ -8,7 +8,7 @@ import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
-import { AixelNewVersionLink, useAixelNewVersions } from './aixel/entry'
+import { AixelNewVersionLink, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
@@ -398,7 +398,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   onNew: (seed: NewAssetSeed) => void
   onAixelImport?: (assetId: string | null) => void
 }) {
-  const aixelNew = useAixelNewVersions(gameId).get(character.name)
+  const aixelNew = useAixelNotices(gameId)?.newVersions.find((entry) => entry.asset === character.name)
   const { overview } = useAssetOverview(gameId)
   const narrow = useNarrow()
   const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
@@ -652,7 +652,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const canRemake = isMap ? mapPicture && registered?.mapDesign : registered?.made
   const remakeButton = onMake && canRemake
     ? <Button onClick={() => onMake(character.name)}>{isMap ? '디자인부터 다시 만들기' : '고쳐서 다시 만들기'}</Button> : null
-  const newAssetAction = (!isMap || mapPicture) && registered?.made === false && <>
+  const newAssetAction = registered?.aixelManaged ? <span className="caption">aixel에서 관리</span>
+    : (!isMap || mapPicture) && registered?.made === false && <>
     <span className="caption">제작 기록 없음</span>
     <Button onClick={() => onNew({ kind, name: character.name, title })}>새 에셋에서 만들기</Button>
   </>

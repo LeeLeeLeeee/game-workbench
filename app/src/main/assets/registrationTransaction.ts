@@ -44,6 +44,7 @@ type JournalFile = {
   before: string | null
   after: string | null
   original: FileIdentity | null
+  publication?: FileIdentity
   originalMove?: Capture
   externalOriginal?: FileIdentity
   rollbackMove?: Capture
@@ -333,6 +334,24 @@ function writeJournal(game: string, path: string, journal: Journal | ProbingJour
 }
 
 const slot = (work: string, folder: 'staged' | 'originals', index: number) => `${work}/${folder}/${index}`
+const publicationSlot = (work: string, index: number, file: JournalFile) =>
+  file.publication ? `${work}/staged/publish-${index}` : slot(work, 'staged', index)
+
+// Aixel keeps a separate copy of the bytes. After the record commits, recovery can identify each publication
+// from the journal even if the private link has already been removed.
+function releasePublications(game: string, work: string, journal: Journal) {
+  if (!journal.files.some(file => file.publication)) return
+  const dir = work + '/staged'
+  checkParents(game, { [dir]: journal.parents[dir] })
+  for (const [index, file] of journal.files.entries()) {
+    if (!file.publication) continue
+    const published = registrationPath(game, publicationSlot(work, index, file))
+    if (!published.stat) continue
+    if (!sameFile(published.stat, file.publication)) throw new Error(`게시 작업 파일이 교체되었습니다: ${published.path}`)
+    unlinkSync(published.path)
+  }
+  syncFile(registrationPath(game, dir).path)
+}
 const directoryEntry = (work: string, path: string) => `${work}/staged/directory-${sha256(path)}`
 const isIdentity = (value: unknown): value is FileIdentity =>
   isRecord(value) && Number.isSafeInteger(value.dev) && Number.isSafeInteger(value.ino)
@@ -739,13 +758,19 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
         const stat = registrationPath(game, target).stat
         if ((stat?.dev ?? device) !== device) throw crossDevice(target)
         let after: string | null = null
+        let publication: FileIdentity | undefined
         if (file.bytes !== null) {
           const staged = slot(work, 'staged', index)
           writeNew(registrationPath(game, staged).path, file.bytes)
           after = sha256(file.bytes)
           checkHash(game, staged, after)
+          if (isAixelRegistration(record, maker)) {
+            const publish = registrationPath(game, `${work}/staged/publish-${index}`).path
+            writeNew(publish, file.bytes)
+            publication = identity(lstatSync(publish))
+          }
         }
-        const output = { path: file.path, gamePath: file.gamePath, before: file.before, after, original: stat ? identity(stat) : null }
+        const output = { path: file.path, gamePath: file.gamePath, before: file.before, after, original: stat ? identity(stat) : null, publication }
         if (file.gamePath && !aixelExternalFile(record, maker, output)) throw new Error(`가져오기 파일 경로를 확인하세요. ${target}`)
         return output
       })
@@ -829,7 +854,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     createTargetFolder(parent)
     const folder = registrationPath(game, parent)
     checkParents(game, publishParents)
-    const staged = slot(work, 'staged', index)
+    const staged = publicationSlot(work, index, file)
     checkHash(game, staged, file.after)
     if (index === 0) verify()
     linkSync(registrationPath(game, staged).path, registrationPath(game, target).path)
@@ -840,7 +865,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   verify()
   checkParents(game, publishParents)
   for (const [index, file] of journal.files.entries()) {
-    const staged = registrationPath(game, slot(work, 'staged', index))
+    const staged = registrationPath(game, publicationSlot(work, index, file))
     const target = writeTarget(dir, file)
     checkHash(game, target, file.after)
     if (file.after !== null && !sameFile(staged.stat, registrationPath(game, target).stat)) {
@@ -851,6 +876,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   publishRecord(game, work, tx, journal.nextHash)
   checkpoint?.('after-commit')
   applyDefaultRegistrationSettings(game, dir)
+  releasePublications(game, work, journal)
   writeJournal(game, journalPath, { ...journal, state: 'complete' })
 }
 
@@ -1095,6 +1121,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const locations = journal.files.map((file, index) => {
     if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !isHashOrNull(file.after) ||
         (file.gamePath !== undefined && file.gamePath !== true) ||
+        (file.publication !== undefined && (!isIdentity(file.publication) || file.after === null || !isAixelRegistration(next, maker))) ||
         (file.before === null ? file.original !== null : !isIdentity(file.original))) throw new Error(`등록 일지의 파일 위치를 확인하세요: ${path}`)
     const spelling = writeTarget(dir, file).normalize('NFC').toLowerCase()
     const removed = file.after === null
@@ -1113,10 +1140,13 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     seen.add(spelling)
     const target = writeTarget(dir, file)
     const backup = slot(work, 'originals', index)
-    const staged = slot(work, 'staged', index)
+    const staged = publicationSlot(work, index, file)
     const retained = `${work}/originals/rollback-${index}`
     const selectedArchive = (token: string) => `${work}/originals/selected-${index}-${token}`
     const stagedFile = registrationPath(game, staged).stat
+    if (file.publication && (stagedFile ? !sameFile(stagedFile, file.publication) : !committed)) {
+      throw new Error(`게시 작업 파일을 확인하세요: ${staged}`)
+    }
     if (removed && (stagedFile || file.rollbackMove || file.externalRollback)) {
       throw new Error(`삭제한 방 그림의 복원 위치를 확인하세요: ${target}`)
     }
@@ -1170,7 +1200,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         throw new Error(`등록 폴더가 바뀌었습니다: ${dir}. 게시 파일을 확인하세요: ${target}, ${staged}`)
       }
     }
-    const ours = sameFile(current.stat, stagedFile)
+    const ours = sameFile(current.stat, file.publication ?? stagedFile)
     const original = sameFile(current.stat, file.original)
     if (previous.stat && !sameFile(previous.stat, file.original)) {
       throw new Error(`원본 보관 파일의 위치를 확인하세요: ${backup}`)
@@ -1330,6 +1360,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
       applyRecordAdoption(game, path, journal, adoption)
     }
   }
+  if (committed) releasePublications(game, work, journal)
   finish()
   return { state, keptEditedFile: keptEditedFile(), editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
     [originalSave, editorSave, archive].filter((save): save is string => save !== undefined)) }
