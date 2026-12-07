@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
-import { installedAixel } from '../aixel/library'
+import { partRigLabel } from '../../shared/assetsStatus'
+import { installedAixel, readAixelRegistration } from '../aixel/library'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
@@ -69,12 +70,17 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   // One asset, one card: a made asset that is still listed (unfinished, damaged record, name taken) carries the
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
-  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({
-    ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !managed.has(asset.name) && madeHere.has(asset.name),
-    ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
-    ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
-    ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
-  }))
+  const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => {
+    const rig = asset.kind === 'character' && found.characterDir !== null
+      ? readAixelRegistration(resolve(game, found.characterDir, asset.name))?.rig : undefined
+    return {
+      ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !managed.has(asset.name) && madeHere.has(asset.name),
+      ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
+      ...(rig ? { rigLabel: partRigLabel(rig) } : {}),
+      ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
+      ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
+    }
+  })
   const sounds = listSounds(game)
   return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
 }

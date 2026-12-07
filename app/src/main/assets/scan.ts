@@ -12,6 +12,7 @@ import {
   characterBadge,
   isAssetFps,
   noNormalNote,
+  partRigLabel,
 } from '../../shared/assetsStatus'
 import type {
   CharacterListView,
@@ -338,10 +339,11 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   const paletteName = paletteFile === null ? null : basename(paletteFile)
   const sizes = [...new Set(motions.map(({ sheet }) => kind === 'character'
     ? `${sheet.frameWidth}×${sheet.frameHeight}` : `${sheet.sheetWidth}×${sheet.sheetHeight}`))]
-  const managed = kind === 'character' ? readAixelManagement(gamePath, dir) : null
+  const managed = readAixelManagement(gamePath, dir)
   const summary = [
     sizes.length === 1 ? sizes[0] : sizes.length > 1 ? `${kind === 'character' ? '동작' : '파일'}별 크기 ${sizes.join(' / ')}` : null,
     kind === 'character' ? characterMotionSummary(motions) : `이미지 ${motions.length}개`,
+    kind === 'character' && managed?.rig ? partRigLabel(managed.rig) : null,
     production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx),
     kind === 'prop' ? propLightLabel(dir) : null
   ]
