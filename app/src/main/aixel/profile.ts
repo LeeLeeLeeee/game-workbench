@@ -10,7 +10,7 @@ import { getGameMake } from '../maker/usecases'
 import { isRecord, readSettings } from '../workbench'
 import { installedAixel, readLibraryInfo } from './library'
 
-/** The profile file aixel reads, plus `camera` (aixel ignores fields it does not know; `view` stays side or top). */
+/** Workbench profiles include the exact camera preset as well as side/top. */
 export type WrittenProfile = AixelGameProfile & { camera: CameraView }
 
 /** At most this many characters and items go into a profile, so the folder stays small. */
@@ -51,14 +51,16 @@ function references(gamePath: string): { characters: Reference[]; items: Referen
 
 function registeredReferenceHeight(gamePath: string, characterDir: string | null): number | null {
   if (characterDir === null) return null
-  const managed = new Set(installedAixel(gamePath).map(({ dir }) => resolve(gamePath, dir).normalize('NFC')))
+  const newImports = new Set(installedAixel(gamePath).filter(({ base, migrated }) => base === 'import' && !migrated)
+    .map(({ dir }) => resolve(gamePath, dir).normalize('NFC')))
   const heights = registeredCharacterScales(gamePath)
-    .filter(({ name }) => !managed.has(resolve(gamePath, characterDir, name).normalize('NFC')))
-    .map(({ height }) => height).sort((a, b) => a - b)
+    .filter(({ name }) => !newImports.has(resolve(gamePath, characterDir, name).normalize('NFC')))
+    .map(({ name, height }) => height * (readAssetInfo(resolve(gamePath, characterDir, name)).gameScale ?? 1))
+    .sort((a, b) => a - b)
   if (heights.length === 0) return null
   const first = Math.floor((heights.length - 1) / 2)
   const second = Math.floor(heights.length / 2)
-  return Math.round((heights[first] + heights[second]) / 2)
+  return Math.max(1, Math.round((heights[first] + heights[second]) / 2))
 }
 
 /**

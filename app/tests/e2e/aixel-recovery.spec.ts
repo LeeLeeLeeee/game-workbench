@@ -51,7 +51,7 @@ function cutOff(folder: string, game: string, phase: string): void {
   throw new Error(`${phase}에서 끊지 못했습니다`)
 }
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-aixel-recover-'))
   const game = join(root, 'game')
   const library = join(root, 'library')
@@ -82,7 +82,7 @@ test.beforeAll(async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
 })
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   if (app) await app.close()
   if (root && !process.env.AIXEL_KEEP) rmSync(root, { recursive: true, force: true })
 })
@@ -102,4 +102,17 @@ test('imports cut off before the app started are recovered and named on the asse
   // Reading again keeps the notice on screen; nothing is left to recover.
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('설치 중 끊긴 「불꽃 정령」 v1 가져오기를 마저 끝냈습니다')).toBeVisible()
+})
+
+test('dismisses startup recovery notices from the asset list', async () => {
+  const list = page.getByRole('main', { name: '에셋 목록' })
+  const notice = page.getByText('설치 중 끊긴 「불꽃 정령」 v1 가져오기를 마저 끝냈습니다')
+  const open = page.getByRole('button', { name: 'aixel에서 가져오기 · 새로 1' })
+  await expect(open).toBeVisible()
+  await expect(list.getByText('설치 중 끊긴 「돌 거인」 가져오기를 되돌렸습니다')).toBeVisible()
+  await list.getByRole('button', { name: '복구 소식 닫기' }).click()
+  await expect(notice).toHaveCount(0)
+  await open.click()
+  await expect(page.getByText('aixel v1 · 게임에 없음')).toBeVisible()
+  await expect(notice).toHaveCount(0)
 })

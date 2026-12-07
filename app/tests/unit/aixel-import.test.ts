@@ -421,9 +421,15 @@ it('starts a migrated registration in the existing game folder using the lock ed
   expect(record()).toMatchObject({ dir, revision: 1, source: { exportVersion: 2 } })
 })
 
-it('uses the export manifest modification time when the bundle has no timestamp', () => {
+it('uses the bundle timestamp and falls back to the manifest modification time for old bundles', () => {
   const path = join(bundle, 'export.json')
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
+  manifest.exportedAt = '2026-11-01T00:00:00.000Z'
+  writeFileSync(path, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).exportedAt).toBe(manifest.exportedAt)
+  manifest.exportedAt = 'invalid'
+  writeFileSync(path, JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game).exportedAt).toBeNull()
   delete manifest.exportedAt
   writeFileSync(path, JSON.stringify(manifest))
   expect(planAixelImport(bundle, game).exportedAt).toBe(statSync(path).mtime.toISOString())

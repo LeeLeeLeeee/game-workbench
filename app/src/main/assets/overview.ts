@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
-import { installedAixel, readManagedLock } from '../aixel/library'
+import { installedAixel } from '../aixel/library'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
@@ -45,12 +45,10 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
   const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
     installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
-  const entries = makeEntries(gameId, game, runOf, now, auto, queued)
+  const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs)
   // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
   const madeHere = new Map(entries.filter((entry) => entry.place === 'registered').map((entry) => [entry.char, entry]))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
-    const lock = readManagedLock(game, entry.char)
-    if (managed.has(entry.char) || (lock && installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC')))) return []
     if (entry.place === 'registered' && (entry.kind !== 'map' || inGame.has(entry.char))) return []
     const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char),
       ...(entry.registeredRoom ? { registeredRoom: true } : {}),

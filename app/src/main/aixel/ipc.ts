@@ -39,7 +39,7 @@ function sheet(path: string, frameWidth: number, frameHeight: number, frameCount
   }
 }
 
-/** Interrupted imports finished or rolled back since the import screen last read the library, per game id. */
+/** Interrupted imports finished or rolled back until shown on the import screen or dismissed on the asset list. */
 const recoveredSince = new Map<string, RecoveredImport[]>()
 
 function recoverInto(gameId: string, gamePath: string): RecoveredImport[] {
@@ -103,11 +103,10 @@ export function registerAixelIpc(ctx: MainContext): void {
     if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return result
   })
-  handle('aixelNotices', (gameId) => {
+  handle('aixelNotices', (gameId, dismissRecovery) => {
     const game = getGame(gameId)
-    const notices = readNotices(game)
-    const recovered = recoveredSince.get(gameId)
-    return recovered?.length ? { ...notices, ...describeRecovery(game, recovered) } : notices
+    if (dismissRecovery === true) recoveredSince.delete(gameId)
+    return readNotices(game, recoveredSince.get(gameId))
   })
   handle('aixelWriteProfile', (gameId) => {
     const game = getGame(gameId)

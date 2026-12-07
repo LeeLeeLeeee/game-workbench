@@ -398,7 +398,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   onNew: (seed: NewAssetSeed) => void
   onAixelImport?: (assetId: string | null) => void
 }) {
-  const aixelNew = useAixelNotices(gameId)?.newVersions.find((entry) => entry.asset === character.name)
+  const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
   const { overview } = useAssetOverview(gameId)
   const narrow = useNarrow()
   const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
