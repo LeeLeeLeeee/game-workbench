@@ -105,7 +105,7 @@ export type AixelLibraryView =
  * unchanged: game = base and bundle = base.  game-changed: only the game moved (kept).
  * bundle-changed: only the bundle moved (taken).  both-changed: both moved to different bytes (a choice).
  * bundle-added: new in the bundle, absent in base and game.  bundle-removed: in base, gone from the bundle.
- * game-owned: never written by an import (짝 그림, references/, files the game added); never touched.
+ * game-owned: companions, references/ outside bundle key poses, and other game files; never touched.
  */
 export type AixelFileState =
   | 'unchanged' | 'game-changed' | 'bundle-changed' | 'both-changed'
@@ -198,7 +198,7 @@ export type AixelImportChoice =
       gameName: string
       uses: AixelMotionUse[]
     }
-  /** 4-1 ③ `hand` was changed in the game and the bundle also brings a different one. */
+  /** 4-1 ③ A game `hand` edit conflicts with the bundle's `hand` or frame layout. */
   | {
       kind: 'hand'
       id: string
@@ -206,6 +206,8 @@ export type AixelImportChoice =
       gameName: string
       /** Korean summary of the game edit, e.g. 오른손을 2px 내림. Null when not describable. */
       gameChange: string | null
+      /** Korean reason why this hand cannot be kept with the new motion layout. */
+      keepGameDisabledReason?: string
     }
 
 export type AixelImportAnswer =
@@ -357,4 +359,6 @@ export interface AixelManagedLock {
   motions: Record<string, string>
   /** Registered folder file → SHA-256 at migration; the import base when `base` is 'migrate'. */
   gameFiles: Record<string, string>
+  /** Exported bundle file → SHA-256 at migration, if recorded by the exporter. */
+  bundleFiles?: Record<string, string>
 }

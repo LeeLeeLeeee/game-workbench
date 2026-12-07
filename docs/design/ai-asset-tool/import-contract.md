@@ -16,7 +16,7 @@
 셋을 비교합니다. 지난 설치, 지금 게임 파일, 새 묶음입니다. 지난 설치는 두 곳에서 옵니다(`AixelBase`).
 
 - `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. M3-merge는 설치할 때 설치한 파일의 기준 사본을 `.workbench/aixel-imports/<assetId>/` 아래에 남기고, 그 사본으로 그림의 칸 수를 셉니다. 사본이 없는 옛 설치는 `pixels`와 `images.base`가 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
-- `migrate`: 이전한 에셋은 등록 기록 대신 잠금 파일의 `gameFiles`를 기준으로 씁니다. 그림 바이트는 없으므로 이전 뒤 첫 가져오기에서는 `pixels`가 `null`일 수 있습니다.
+- `migrate`: 게임 파일은 잠금 파일의 `gameFiles`와, 새 묶음 파일은 이전 때 내보낸 `bundleFiles`와 비교합니다. 옛 잠금 파일에 `bundleFiles`가 없으면 양쪽에 `gameFiles`를 씁니다. 기준 그림 바이트가 없으면 `pixels`와 `images.base`는 `null`입니다.
 
 ## 파일마다 비교 (`AixelFileCompare.state`)
 
@@ -28,7 +28,7 @@
 | `both-changed` | 둘 다 바뀌었고 서로 다름 | 고를 것(`file`) |
 | `bundle-added` | 묶음에만 있음 | 새로 씀 |
 | `bundle-removed` | 기준에 있었는데 묶음에 없음 | 그 동작의 `removed-motion` 답을 따름 |
-| `game-owned` | 가져오기가 쓴 적 없음(짝 그림, `references/`, 게임이 더한 파일) | 손대지 않음 |
+| `game-owned` | 짝 그림, 묶음의 `keyPoses.file`로 쓰이지 않는 `references/` 파일, 게임이 더한 파일 | 손대지 않음 |
 
 둘 다 바뀌었지만 결과 바이트가 같으면 `unchanged`로 봅니다. `asset.json`은 파일로 고르지 않습니다. 제작 필드는 새 판으로, game-workbench 필드는 게임 것으로 합치고(5-3절 표), 동작 단위 결정만 고를 것으로 냅니다.
 
@@ -49,7 +49,9 @@
 | `file` | 파일이 `both-changed`. 단, 그 동작에 `lost-frames`가 있으면 내지 않음 | `keep-game` / `take-bundle` |
 | `lost-frames` | 새 판의 동작 컷이 줄었고, 게임 값(`AixelFrameValue`)이 사라질 컷을 가리킴. 게임에서 그 시트를 고치지 않았어도 냄 | `keep-game`(옛 시트와 값을 모두 지킴) / `move`(값마다 새 컷 번호) / `drop`(새 판으로 바꾸고 그 값을 지움) |
 | `removed-motion` | 동작이 `removed` | `keep` / `delete` |
-| `hand` | 게임에서 `hand`를 고쳤고(기준과 다름) 새 판의 `hand`도 기준과 다름 | `keep-game` / `take-bundle` |
+| `hand` | 게임에서 `hand`를 고쳤고 새 판의 `hand`와 다르며, 새 판에서도 `hand`를 고쳤거나 게임의 손 위치가 새 컷 수 또는 크기에 맞지 않음 | `keep-game` / `take-bundle`. `keepGameDisabledReason`이 있으면 이유를 표시하고 `take-bundle`만 허용 |
+
+`hand` 답은 새 판의 동작을 적용할 때 쓰입니다. `file`이나 `lost-frames`에서 기존 동작 전체를 유지하면 그 동작의 손 위치도 유지합니다.
 
 `AixelFrameValue`가 가리키는 게임 값은 `asset.json` 동작의 `hurtboxes`(`from`, `to`), 스킬 파일의 `activeStart`·`activeEnd`·`hitFrame`과 `hitboxes[].from`·`to`, 소리와 이펙트의 `frame`입니다. 컷 번호는 모두 0부터 세고, 끝 컷을 포함합니다.
 
@@ -57,7 +59,7 @@
 
 ## 계획 해시
 
-`planHash`는 묶음 해시, 계획을 만들 때 읽은 게임 파일 모두(등록 폴더 파일, 등록 기록, 잠금 파일, 동작을 가리키는 스킬 파일, 설정)의 해시, 고를 것 목록으로 만듭니다. `applyAixelImport`는 계획을 다시 만들어 해시를 견주고, 다르면 아무것도 쓰지 않고 `stale`을 돌려줍니다. 화면은 그때 계획을 다시 읽고, 같은 `id`의 고를 것이 남아 있으면 답을 이어 씁니다.
+`planHash`는 묶음 해시, 계획을 만들 때 읽은 게임 파일 모두(등록 폴더 파일, 등록 기록, 잠금 파일, 동작을 가리키는 스킬 파일, 설정)의 해시, 고를 것 목록으로 만듭니다. `applyAixelImport`는 계획을 다시 만들어 해시를 견주고, 다르면 아무것도 쓰지 않고 `stale`을 돌려줍니다. 화면은 그때 계획을 다시 읽고, 같은 `id`의 고를 것이 남아 있으면 아직 유효한 답을 이어 씁니다.
 
 ## 설치와 결과
 
