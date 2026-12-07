@@ -1,5 +1,3 @@
-import { aixelAssetName } from './aixelBundle'
-import { aixelMakerAsset } from './aixelInstalled'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -225,11 +223,6 @@ export function recoverAssetRegistrations(games: readonly Pick<GameEntry, 'path'
         try {
           const raw = registrationJson(game, path)
           if (!isRecord(raw) || raw.state === 'complete' || raw.state === 'restored' || !safeRegistrationPath(raw.maker)) continue
-          const sourceId = aixelMakerAsset(raw.maker)
-          if (sourceId) {
-            runAssetRecovery(game, raw.maker, aixelAssetName(sourceId), path)
-            continue
-          }
           const char = raw.maker.split('/').at(-1)!
           if (!CHAR_NAME.test(char) || relative(game, join(makeDir(game), char)) !== raw.maker) continue
           runAssetRecovery(game, raw.maker, char, path)

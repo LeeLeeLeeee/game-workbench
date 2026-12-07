@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
+import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
@@ -220,6 +220,31 @@ it.each([
   expect(registeredAssets(game).assets).toMatchObject([{ name: shortName, hasPictures: true }])
 })
 
+it('recovers interrupted imports across assets without opening their bundles', () => {
+  writeSettings(game, { characterDir: 'assets/characters', palette: null })
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === 'after-publish') throw new Error('interrupted')
+  })).toThrow('interrupted')
+
+  const committedAssetId = '3da88447-0da6-5471-b47c-db97869812b4'
+  writeManifest({ assetId: committedAssetId })
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === 'after-commit') throw new Error('interrupted')
+  })).toThrow('interrupted')
+  rmSync(bundle, { recursive: true })
+
+  recoverAssetRegistrations([{ path: game }])
+  const recovered = recoverAixelImports(game)
+  expect(recovered).toHaveLength(2)
+  expect(recovered).toEqual(expect.arrayContaining([
+    { assetId: fixture.assetId, state: 'restored' },
+    { assetId: committedAssetId, state: 'complete' }
+  ]))
+  expect(existsSync(join(game, destination, 'asset.json'))).toBe(false)
+  expect(registeredAssets(game).assets).toHaveLength(1)
+  expect(recoverAixelImports(game)).toEqual([])
+})
+
 it.each([
   ['after-originals', 'updated'],
   ['after-publish', 'updated'],
@@ -284,8 +309,10 @@ it.each(['after-probe-link', 'after-originals', 'after-publish', 'after-commit']
     expect(() => importAixelBundle(bundle, game, point => {
       if (point === phase) throw new Error('interrupted')
     })).toThrow('interrupted')
-    recoverAssetRegistrations([{ path: game }])
     const committed = phase === 'after-commit'
+    expect(recoverAixelImports(game)).toEqual([
+      { assetId: fixture.assetId, state: committed ? 'complete' : 'restored' }
+    ])
     expect(JSON.parse(readFileSync(skill, 'utf8')).motion).toBe(committed ? 'slash' : 'attack')
     expect(existsSync(join(game, destination, 'attack.png'))).toBe(!committed)
     expect(existsSync(join(game, destination, 'slash.png'))).toBe(committed)

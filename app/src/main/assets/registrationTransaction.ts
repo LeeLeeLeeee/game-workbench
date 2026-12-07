@@ -1022,7 +1022,7 @@ function recoverProbing(game: string, maker: string, asset: string, path: string
   const { editorSaves, keepWork } = reclaimProbes(game, path, journal)
   finishProbing(game, path, journal, keepWork)
   if (editorSaves.length) console.warn(`등록 검사 복원에서 발견한 외부 저장본의 경로: ${editorSaves.join(', ')}`)
-  return { editorSaves, keptEditedFile: false }
+  return { state: 'restored' as const, editorSaves, keptEditedFile: false }
 }
 
 function recoverLocked(game: string, maker: string, asset: string, path: string, journal: Journal, choice?: MaterialRecoveryChoice) {
@@ -1071,7 +1071,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   if (![maker, work, work + '/staged', work + '/originals'].every(parent => Object.hasOwn(journal.parents, parent))) {
     throw new Error(`등록 일지의 폴더를 확인하세요: ${path}`)
   }
-  const finish = () => writeJournal(game, path, { ...journal, state: committed ? 'complete' : 'restored' })
+  const state = committed ? 'complete' as const : 'restored' as const
+  const finish = () => writeJournal(game, path, { ...journal, state })
   const keptEditedFile = () => journal.files.some(file => file.decision?.use === 'current' && !file.decision.original)
   const firstRegistration = !committed && journal.previousRevision === 0 && journal.previousHash === null
   const wasDetached = (path: string) => {
@@ -1330,6 +1331,6 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
   }
   finish()
-  return { keptEditedFile: keptEditedFile(), editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
+  return { state, keptEditedFile: keptEditedFile(), editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
     [originalSave, editorSave, archive].filter((save): save is string => save !== undefined)) }
 }
