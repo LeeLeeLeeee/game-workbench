@@ -49,6 +49,33 @@ const roomOrigin: Point = [0, 0]
 const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
 
+function spaceActorLabels(overlay: HTMLDivElement) {
+  const labels = [...overlay.querySelectorAll<HTMLElement>('[data-actor-label]')]
+  for (const label of labels) label.style.translate = ''
+  const bounds = overlay.getBoundingClientRect()
+  const entries = labels.map(label => ({ label, rect: label.getBoundingClientRect() }))
+    .sort((a, b) => a.rect.top - b.rect.top)
+  const placed: { left: number; right: number; top: number; bottom: number }[] = []
+  const gap = 2
+  for (const { label, rect } of entries) {
+    const overlapping = placed.filter(other => rect.left < other.right && rect.right > other.left)
+    const preferred = Math.max(bounds.top, Math.min(rect.top, bounds.bottom - rect.height))
+    let top = preferred
+    for (const other of overlapping.sort((a, b) => a.top - b.top)) {
+      if (top < other.bottom + gap && top + rect.height + gap > other.top) top = other.bottom + gap
+    }
+    if (top + rect.height > bounds.bottom) {
+      let above = preferred
+      for (const other of overlapping.reverse()) {
+        if (above < other.bottom + gap && above + rect.height + gap > other.top) above = other.top - rect.height - gap
+      }
+      if (above >= bounds.top) top = above
+    }
+    placed.push({ left: rect.left, right: rect.right, top, bottom: top + rect.height })
+    if (top !== rect.top) label.style.translate = `0 ${top - rect.top}px`
+  }
+}
+
 function placementName(room: RoomSnapshot, map: RoomPlacement, item: RoomItem) {
   const name = item.kind === 'prop' ? map.props[item.index]?.name
     : (item.kind === 'actor' ? map.actors : map.items)?.[item.index]?.asset
@@ -1789,6 +1816,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : compatibilityWarning
   /** Beside the code handoff: the height problem, or why workbench-map.json could not be read. */
   const compatibilityLine = heightRegistrationProblem ? compatibilityNotice : compatibility.problem
+  const hasCodeHandoff = !!compatibilityNotice || map.actors.some(actor => actor.facing === 'left')
   useScreenHelp(ROOM_HELP)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
@@ -1898,13 +1926,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : tool === 'exit' && exitMode === 'move' ? '출구 옮기기 · 옮길 빈 칸을 누르세요 · Esc로 그만둡니다' : ''
   const marksShown = !showOriginal && !comparing && !inspectingDoodle && !(cameraPreview && !!map.pictures?.length)
   const reference = initial.characterReferenceHeight
-  const actorMarks = marksShown && (nameTags || sizeView) ? displayed.flatMap((sprite) => {
-    if (sprite.kind !== 'actor' || !layerOpacity('actor')) return []
+  const actorLayerVisible = layerOpacity('actor') > 0
+  const actorOverlays = useRef<HTMLDivElement>(null)
+  // Measure both sets of labels even when a view hides one, so toggling it keeps the other labels in place.
+  const actorMarks = marksShown && actorLayerVisible ? displayed.flatMap((sprite) => {
+    if (sprite.kind !== 'actor') return []
     const actor = visual.actors[sprite.index]
     if (!actor) return []
     return [{ sprite, actor, box: stageBox(sprite.x, sprite.y, sprite.width, sprite.height),
       foot: stageBox(sprite.screenAt[0], sprite.screenAt[1], 0, 0), size: roomActorHeight(initial, actor.asset, actor.scale) }]
-  }) : []
+  }).sort((a, b) => a.sprite.index - b.sprite.index) : []
+  useLayoutEffect(() => {
+    if (marksShown && actorLayerVisible && actorOverlays.current) spaceActorLabels(actorOverlays.current)
+  }, [marksShown, actorLayerVisible, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
   const hasUrgent = !!recovery || !!notice || !!failure || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
@@ -1933,7 +1967,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : '주인공 시작이 없습니다 · 막지는 않고, 통행은 출구에서 갈 수 있는 칸으로 셉니다'}
     </> : <span className="room-reason">알릴 것이 없습니다</span>}
   </>
-  const hasInfo = initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || !!compatibilityNotice || keptPropCount > 0 ||
+  const hasInfo = initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || hasCodeHandoff || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
@@ -2046,14 +2080,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </dl>
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
-        {compatibilityNotice && <div className="room-publish-handoff" id={publishCompatibilityId}>
+        {hasCodeHandoff && <div className="room-publish-handoff" id={publishCompatibilityId}>
           {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
           <GameCodeHandoff gameId={gameId} room={name} draft={map} />
         </div>}
         <div className="mk-manage-footer">
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
           <Button type="submit" variant="primary" disabled={locked || saving || acknowledgingResize || !!publishBlocked}
-            aria-describedby={[footingWarning && publishPassId, compatibilityNotice && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
+            aria-describedby={[footingWarning && publishPassId, hasCodeHandoff && publishCompatibilityId].filter(Boolean).join(' ') || undefined}>
             {registered ? '확인하고 다시 넣기' : '확인하고 넣기'}
           </Button>
         </div>
@@ -2418,7 +2452,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </div>
             </div>}
           </div>
-          <div className="room-stage-overlays" style={{ width: stageView.width, height: stageView.height }}>
+          <div ref={actorOverlays} className="room-stage-overlays" style={{ width: stageView.width, height: stageView.height }}>
             {canInspectPlacement && hoverItem && hoverBox && visibleBox(hoverBox) && <>
               <StageMark box={hoverBox} />
               {!nameTags && <StageTag box={hoverBox} bounds={stageView}>{placementName(initial, map, hoverItem)}</StageTag>}
@@ -2427,8 +2461,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {canInspectPlacement && hoveredCell && visibleBox(hoveredCell.box) && <StageTag box={hoveredCell.box} bounds={stageView}>
               {hoveredCell.name} · <RoomPassLabel pass={hoveredCell.pass} />
             </StageTag>}
-            {nameTags && actorMarks.map(({ sprite, actor, box }) => visibleBox(box) &&
-              <span key={`name:${sprite.index}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>
+            {actorMarks.map(({ sprite, actor, box }) => visibleBox(box) &&
+              <span key={`name:${sprite.index}`} className="room-name-tag" data-actor-label=""
+                style={{ left: box.x + box.width / 2, top: box.y, visibility: nameTags ? undefined : 'hidden' }}>
                 {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{actor.tag && ` · ${roomActorTagName(actor.tag)}`}
               </span>)}
             {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map(({ id, cell }) => {
@@ -2436,13 +2471,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
               return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>출구 · {id}</span>
             })}
-            {sizeView && actorMarks.map(({ sprite, box, foot, size }) => {
+            {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
               const tall = size.height * zoom
-              return <span key={`size:${sprite.index}`} className="room-size-mark" style={{ left: box.x + box.width, top: foot.y - tall, height: tall }}>
-                <span className="room-size-label">{size.label}</span>
+              return <span key={`size:${sprite.index}`} className="room-size-mark" style={{ left: box.x + box.width, top: foot.y - tall, height: tall, visibility: sizeView ? undefined : 'hidden' }}>
+                <span className="room-size-label" data-actor-label="">{size.label}</span>
                 {reference !== undefined && <span className="room-size-reference" style={{ bottom: reference * zoom, width: box.width + 28 }}>
-                  <span>기준 {reference}px</span>
+                  <span data-actor-label="">기준 {reference}px</span>
                 </span>}
               </span>
             })}
@@ -2624,7 +2659,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}
           {materialChanges.length > 0 && <p>게임에 넣은 뒤 {needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전</p>}
-          {compatibilityNotice && <div id={compatibilityId}>
+          {hasCodeHandoff && <div id={compatibilityId}>
             {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
             <GameCodeHandoff gameId={gameId} room={name} draft={map} />
           </div>}

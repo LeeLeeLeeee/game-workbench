@@ -563,7 +563,7 @@ test('compares a placed character with the game height and shows its saved scale
   await expect(size).toHaveCSS('height', '52px')
   await page.screenshot({ path: testInfo.outputPath('placed-character.png') })
   await sizeView.click()
-  await expect(size).toHaveCount(0)
+  await expect(size).toBeHidden()
   await expect(pickedRow('배치 배율')).toContainText('1배')
   await expect(room().getByRole('spinbutton', { name: '이 방에서만' })).toHaveCount(0)
 
@@ -600,6 +600,47 @@ test('compares a placed character with the game height and shows its saved scale
   await roomCanvas().press('ArrowDown')
   await expect(guide()).toHaveCSS('height', '64px')
   await expect(guide()).toHaveText('기준 키 64px')
+})
+
+test('keeps nearby character labels apart when selecting characters and toggling views', async () => {
+  await openLegacy()
+  for (const point of [[7, 5], [8, 5]] as const) {
+    await pickAsset('knight')
+    await page.mouse.click(...await cell(oldSettings, [...point]))
+  }
+  const names = room().locator('.room-name-tag[data-actor-label]')
+  const sizes = room().locator('.room-size-label')
+  const allLabels = room().locator('[data-actor-label]')
+  const positions = () => allLabels.evaluateAll(labels => labels.map(label => {
+    const { left, top, right, bottom } = label.getBoundingClientRect()
+    return { left, top, right, bottom }
+  }))
+  await expect(names).toHaveCount(2)
+  await expect(names.last()).toBeVisible()
+  const original = await positions()
+
+  const sizeView = room().getByRole('button', { name: /^크기 보기 (켬|끔)$/ })
+  await sizeView.click()
+  await expect(sizes.last()).toBeVisible()
+  expect(await positions()).toEqual(original)
+  expect(original).toHaveLength(6)
+  for (const [i, rect] of original.entries()) {
+    for (const other of original.slice(i + 1)) {
+      expect(rect.left >= other.right || rect.right <= other.left ||
+        rect.top >= other.bottom || rect.bottom <= other.top).toBe(true)
+    }
+  }
+
+  await room().getByRole('button', { name: 'knight · 칸 (7, 5)', exact: true }).click()
+  expect(await positions()).toEqual(original)
+  const nameView = room().getByRole('button', { name: /^이름표 (켬|끔)$/ })
+  await nameView.click()
+  await expect(names.last()).toBeHidden()
+  expect(await positions()).toEqual(original)
+  await nameView.click()
+  await sizeView.click()
+  await expect(sizes.last()).toBeHidden()
+  expect(await positions()).toEqual(original)
 })
 
 test('offers a wall set awaiting approval in a quarter-view map request', async ({}, testInfo) => {
@@ -1972,7 +2013,38 @@ test('copies the room connection instructions when the game lacks map support be
   await copyInstructions(dialog).click()
   await expect(dialog.getByRole('status')).toHaveText('복사했습니다.')
   await expect.poll(clipboardText).toContain(`이번에 연결할 방 ${name}`)
+  expect(await clipboardText()).not.toContain('facings(tag)')
   expect(readFileSync(installed)).toEqual(initial)
+})
+
+test('offers the left-facing character handoff in both room panels with map support', async () => {
+  const name = 'facing_connection_guide'
+  createSideRoom(name)
+  const placement = readPlacement(game, name)
+  placement.actors.push({ asset: 'knight', at: [64, 80], scale: 1, tag: 'enemy', order: 0 })
+  writeFileSync(placementPath(game, name), JSON.stringify(placement))
+  await restart()
+  await card('make', name).click()
+
+  const info = room().getByRole('region', { name: '알아 둘 것' })
+  const copy = (scope: ReturnType<typeof room>) => scope.getByRole('button', { name: '복사', exact: true })
+  const clipboardText = () => app!.evaluate(({ clipboard }) => clipboard.readText())
+  await expect(copy(info)).toHaveCount(0)
+  await publish().click()
+  await expect(copy(publishDialog())).toHaveCount(0)
+  await publishDialog().getByRole('button', { name: '취소', exact: true }).click()
+
+  await placed().filter({ hasText: 'knight' }).click()
+  await picked().getByRole('group', { name: '보는 쪽' }).getByRole('button', { name: '왼쪽', exact: true }).click()
+  await expect.poll(() => readPlacement(game, name).actors[0]?.facing).toBe('left')
+  await copy(info).click()
+  await expect.poll(clipboardText).toContain('map.gd의 facings(tag)')
+
+  await publish().click()
+  await app!.evaluate(({ clipboard }) => clipboard.clear())
+  await copy(publishDialog()).click()
+  await expect.poll(clipboardText).toContain('map.gd의 facings(tag)')
+  await expect.poll(clipboardText).toContain('"facing":"left"')
 })
 
 test('publishes changed height when the game opts into map version 3', async () => {
