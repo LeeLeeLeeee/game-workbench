@@ -11,13 +11,15 @@ import { validHash } from './registrationState'
 
 export const aixelUuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
-export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelAssetName = (id: string) => `aixel_${BigInt(`0x${id.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
 export const aixelMotionName = (name: unknown): name is string =>
   safeRegistrationPath(name) && name === name.normalize('NFC') && !name.includes('/') &&
   !name.startsWith('.') && !/_(n|albedo)$/i.test(name)
+
+/** The export.json versions this importer reads; the library list shows only these. */
+export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 
 /** Bundles written before exportedAt used the manifest's file time. */
 export function aixelBundleExportedAt(folder: string, exportedAt: unknown): string | null {
