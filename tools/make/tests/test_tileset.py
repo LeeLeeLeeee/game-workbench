@@ -724,6 +724,31 @@ def test_design_preview_names_a_narrow_island_instead_of_empty_cells(tileset_dir
     assert alpha["detail"].endswith(pixel.MISFIT_ACTION) and report["problems"] == [alpha["detail"]]
 
 
+def test_recheck_design_promotes_a_fixed_tileset_candidate_of_a_failed_try(tileset_dir):
+    s = {**SETTINGS, "tileSize": 32, "view": "quarter"}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    out = tileset_dir / "01-design"
+    out.mkdir()
+    design = out / "design-v1.png"
+    hole = sample(s)
+    hole[100:110, 200:210, 3] = 0
+    Image.fromarray(hole).resize((hole.shape[1] * 4, hole.shape[0] * 4), Image.Resampling.NEAREST).save(design)
+    status.finish(tileset_dir, "01-design", "failed", message="견본 면에 빈 칸")
+    attempt = status.read_status(tileset_dir)["steps"]["01-design"]["attempt"]
+
+    assert pixel.recheck_design(tileset_dir, attempt).startswith("통과한 후보가 없습니다. ")
+    assert status.read_status(tileset_dir)["steps"]["01-design"]["state"] == "failed"
+
+    Image.fromarray(sample(s)).resize((hole.shape[1] * 4, hole.shape[0] * 4), Image.Resampling.NEAREST).save(design)
+    assert pixel.recheck_design(tileset_dir, attempt) == "후보 1장 통과. 계속할 후보를 고르세요."
+    step = status.read_status(tileset_dir)["steps"]["01-design"]
+    assert step["state"] == "needs_review" and step["attempt"] == attempt and step["candidates"] == ["01-design/design-v1.png"]
+    assert step["checks"] and all(check["ok"] for check in step["checks"])
+    with pytest.raises(status.Stop):
+        pixel.recheck_design(tileset_dir, attempt)
+
+
 @pytest.fixture
 def off_size_design(tileset_dir):
     settings = {**SETTINGS, "tileSize": 32, "view": "quarter"}

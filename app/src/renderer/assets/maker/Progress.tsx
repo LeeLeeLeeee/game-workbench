@@ -10,7 +10,7 @@ import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, 
 import { CHARACTER_BASIS_NEXT_STEP, poseAsepriteUnexportedMessage, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import { towardsPart, type JointCheck } from './progress/partReview'
-import { canRecheckMaterialDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { canRecheckDesign, currentStage, failedStageUserTask, failureRedoStep, finishReviewNote, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { ASSET_KINDS, singlePixelArt } from '../../../shared/maker/kinds'
@@ -431,9 +431,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const recheckKey = JSON.stringify([assetKey, design?.attempt])
   const recheck = designRecheck?.key === recheckKey ? designRecheck : null
   const rechecking = recheck?.pending === true || (recheck?.promoted === true && design?.state === 'failed')
-  const canRecheckMaterial = canRecheckMaterialDesign(active.step, job.kind, view.materialDesignFiles)
-  const failedMaterialDesign = active.state === 'failed' && canRecheckMaterial
-  const showRecheck = failedMaterialDesign && !view.stale && !frozen
+  const canRecheckFailedDesign = canRecheckDesign(active.step, job.kind, view.designFiles)
+  const failedRecheckableDesign = active.state === 'failed' && canRecheckFailedDesign
+  const showRecheck = failedRecheckableDesign && !view.stale && !frozen
   const recheckAvailable = showRecheck && !agentBusy
   const canRecheck = recheckAvailable && !rechecking
   const recheckDesign = async (): Promise<void> => {
@@ -444,7 +444,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     let promoted = false
     let message: string
     try {
-      const result = await window.wb.makerRecheckMaterialDesign(gameId, view.char, design.attempt)
+      const result = await window.wb.makerRecheckDesign(gameId, view.char, design.attempt)
       promoted = result.ok && result.promoted
       message = result.ok ? result.notice : result.problems[0]?.message ?? '현재 후보를 다시 검사하지 못했습니다.'
       await onChanged()
@@ -459,9 +459,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
-  const materialReview = view.materialDesignFiles?.length && step.id === '01-design' && (step.state === 'failed' || step.state === 'needs_review')
-    ? view.materialDesignFiles : null
-  const recheckMessage = !agentBusy && step.waiting === null ? recheck?.message ?? (canRecheckMaterial && !view.stale && !view.fileProblem && !job.broken
+  const materialReview = job.kind === 'material' && view.designFiles?.length && step.id === '01-design' && (step.state === 'failed' || step.state === 'needs_review')
+    ? view.designFiles : null
+  const recheckMessage = !agentBusy && step.waiting === null ? recheck?.message ?? (canRecheckFailedDesign && !view.stale && !view.fileProblem && !job.broken
     ? '검사 기준이 바뀌었으면 새로 그리지 않고 지금 후보로 다시 검사할 수 있습니다' : undefined) : undefined
   const confirmsDesignRedo = design?.state === 'done' && job.steps.slice(job.steps.indexOf(design) + 1).some(later => later.state !== 'pending')
   const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
@@ -533,15 +533,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const { data: partReview, preview: partPreview, loading: partsLoading, reload: reloadParts } = usePartReview(gameId, view.char, partsVersion, partsFolder, view.skeleton?.canvas ?? [1, 1],
     ['parts', 'complete'].includes(stage.id) && partsStep !== undefined && (reviewableParts || partsStep.outputs.length > 0) && partsStep.state !== 'pending', reviewableParts, failedParts)
   // Failures the user can resolve here are still their turn.
-  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, canRecheckMaterial, partEdit: view.partEdit ?? null }
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, canRecheckFailedDesign, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
-    : failedMaterialDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
+    : failedRecheckableDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
-  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckMaterial && !rejectedPickDisabled
+  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckFailedDesign && !rejectedPickDisabled
     && failureOptions.canPickRejected && task === userFix
+  // A material shows the recheck's words above its candidates; a tileset has only this line for them.
   const failureHint = stage.id !== active.id ? undefined : recheckAvailable
-    ? '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
+    ? (!materialReview && recheck?.message) || '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
     : canPickAfterVisualFailure ? '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.' : undefined
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
@@ -1038,7 +1039,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? lastOutcome : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
-    : active.state === 'running' || (failedMaterialDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
+    : active.state === 'running' || (failedRecheckableDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
     ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null

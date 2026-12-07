@@ -1344,26 +1344,32 @@ def preview_report(d, path, manifest, spec, skeleton, box=None):
     return report
 
 
-def recheck_material_design(d, attempt):
+def recheck_design(d, attempt):
+    """A failed material or tileset design's current candidates against today's checks, without drawing again."""
     with lock_dir(d):
         manifest, spec, skeleton, progress, decisions = status.load(d)
         step = "01-design"
         record = progress["steps"][step]
         handled = {ident for rec in progress["steps"].values() for ident in rec["handled"]}
-        if (spec.get("kind") != "material" or record["state"] != "failed" or record["attempt"] != attempt
+        kind = spec.get("kind")
+        if (kind not in ("material", "tileset") or record["state"] != "failed" or record["attempt"] != attempt
                 or any(dec["id"] not in handled for dec in decisions)):
-            raise status.Stop("현재 재질 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.")
+            raise status.Stop("현재 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.")
         paths = sorted((path.relative_to(d) for path in (d / step).glob("design-v*.png")
                         if re.fullmatch(r"design-v[1-9][0-9]*\.png", path.name) and not path.is_symlink() and path.is_file()),
                        key=lambda path: int(path.stem.removeprefix("design-v")))
         if not paths:
             raise status.Stop("이번 시도에 다시 검사할 후보 그림이 없습니다.")
         reports = [preview_report(d, path, manifest, spec, skeleton) for path in paths]
-        status.write_json_atomic(d / step / "checks.json", [check for report in reports for check in report["checks"]])
+        checks = [check for report in reports for check in report["checks"]]
+        status.write_json_atomic(d / step / "checks.json", checks)
         passed = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
         if passed:
-            status.finish(d, step, "needs_review", candidates=passed)
+            # The agent's tileset finish carries checks.json too (steps/01-design.md).
+            status.finish(d, step, "needs_review", candidates=passed, checks=checks if kind == "tileset" else ())
             return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
+        if kind == "tileset":
+            return f"통과한 후보가 없습니다. {next(problem for report in reports for problem in report['problems'])}"
         best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
         width, height = best.get("drawnSize", best["logicalSize"])
         return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
@@ -1375,7 +1381,7 @@ if __name__ == "__main__":
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
     ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json을 씁니다 (상태·02-pixel 그대로)")
-    ap.add_argument("--recheck-design", type=int, metavar="ATTEMPT", help="실패한 재질의 현재 후보를 다시 검사합니다.")
+    ap.add_argument("--recheck-design", type=int, metavar="ATTEMPT", help="실패한 재질·타일셋 디자인의 현재 후보를 다시 검사합니다.")
     ap.add_argument("--touch-outline", type=int, metavar="ATTEMPT", help="앱에서 고른 벽 윤곽 손질을 진행합니다.")
     args = ap.parse_args()
     if args.touch_outline is not None:
@@ -1388,7 +1394,7 @@ if __name__ == "__main__":
         sys.exit(preview(args.char_dir, args.preview, args.box))
     if args.recheck_design is not None:
         try:
-            print(recheck_material_design(args.char_dir, args.recheck_design))
+            print(recheck_design(args.char_dir, args.recheck_design))
         except (OSError, ValueError, status.Stop) as error:
             sys.exit(str(error))
         sys.exit(0)

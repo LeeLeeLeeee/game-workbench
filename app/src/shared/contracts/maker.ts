@@ -24,7 +24,7 @@ import type { ReferenceFigure } from '../maker/stickFigure'
  */
 export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerRegistrationResult; notice?: string } | { ok: false; problems: Problem[] }
 
-export type MaterialDesignRecheckResult = { ok: true; notice: string; promoted: boolean } | Extract<MakerActionResult, { ok: false }>
+export type DesignRecheckResult = { ok: true; notice: string; promoted: boolean } | Extract<MakerActionResult, { ok: false }>
 
 export type MakerRegistrationBackup = { path: string; backup: string }
 
@@ -198,8 +198,9 @@ export interface MakerView {
   designSheet?: string
   agyDesignSheet?: string
   designSources?: Record<string, 'codex' | 'agy'>
-  /** Current material designs in file order, including designs the check did not promote. */
-  materialDesignFiles?: string[]
+  /** Current material or tileset designs in file order, including designs the check did not promote: what
+   *  「현재 후보 다시 검사」 checks again. A material also lists them all as its candidates. */
+  designFiles?: string[]
   /**
    * The diagnosis text of each step whose status names one (status.json `diagnosis`, normally a failed 02), by step id.
    * The step's `cause` is on job.steps; stages.ts failureRoute gives the redo target and the words for it.

@@ -155,7 +155,7 @@ const maker: MakerApi = {
   makerApplyPartMoves: invoke('makerApplyPartMoves'),
   makerPick: invoke('makerPick'),
   makerTouchWallOutline: invoke('makerTouchWallOutline'),
-  makerRecheckMaterialDesign: invoke('makerRecheckMaterialDesign'),
+  makerRecheckDesign: invoke('makerRecheckDesign'),
   makerPresets: invoke('makerPresets'),
   makerSavePreset: invoke('makerSavePreset'),
   makerGameSettings: invoke('makerGameSettings'),
