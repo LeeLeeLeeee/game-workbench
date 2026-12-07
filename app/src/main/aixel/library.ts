@@ -4,6 +4,7 @@ import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
+import type { AixelLibraryScreen, AixelReference } from '../../shared/aixelScreen'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
@@ -126,6 +127,23 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
   return [...found.values()]
 }
 
+/** The first registered character that is not from aixel, with its base picture, for the size stage. */
+function referenceCharacter(gamePath: string, installed: InstalledAixel[], profile: unknown): AixelReference | null {
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const root = resolve(gamePath, settings.characterDir)
+  const aixelDirs = new Set(installed.map((entry) => resolve(gamePath, entry.dir)))
+  const referenceHeight = isRecord(profile) && typeof profile.referenceHeight === 'number' ? profile.referenceHeight : null
+  for (const name of folders(root).sort()) {
+    const dir = join(root, name)
+    if (aixelDirs.has(dir) || !existsSync(join(dir, '기준그림.png'))) continue
+    const info = readAssetInfo(dir)
+    if ((info.kind ?? 'character') !== 'character') continue
+    return { name: info.displayName ?? name, image: { path: join(dir, '기준그림.png'), frameWidth: 0, frameHeight: 0, frameCount: 1 }, gameScale: info.gameScale ?? 1, referenceHeight }
+  }
+  return null
+}
+
 /** Registered characters with no aixel source (left column foot). */
 function gameOnly(gamePath: string, installed: InstalledAixel[]): string[] {
   const settings = readSettings(gamePath)
@@ -164,7 +182,7 @@ export interface LibraryReadOptions {
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
 }
 
-export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryView {
+export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryScreen {
   const library = game.aixelLibrary ?? null
   if (!library) return { state: 'no-library' }
   const info = readLibraryInfo(library)
@@ -188,7 +206,8 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   return {
     state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
-    entries, otherProfiles: bundles.length - mine.length, gameOnly: { count: names.length, names }, recovered: options.recovered ?? []
+    entries, otherProfiles: bundles.length - mine.length, gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
+    reference: referenceCharacter(game.path, installed, profile)
   }
 }
 

@@ -84,14 +84,11 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
     if (openInRoom) setRoom(char)
   }, [char, openInRoom])
   const head = (title: string) => <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title} />
-  if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
-  if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
-  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
   // Migrated to aixel (m3-lock-file.md): the make is read-only here and the reason is said in words.
   if (lock) {
     const registeredName = lock.registeredDir.split('/').at(-1) ?? lock.name
     return <div className="review-screen" role="region" aria-label="에셋 한 장">
-      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={view.displayName ?? char} status={{ word: 'aixel에서 관리', rest: aixelLockReason(lock) }}
+      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={view?.displayName ?? char} status={{ word: 'aixel에서 관리', rest: aixelLockReason(lock) }}
         actions={onAixelImport && <Button onClick={() => onAixelImport(lock.assetId)}>aixel에서 가져오기</Button>}
         primary={<Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
@@ -100,6 +97,9 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
       </div>
     </div>
   }
+  if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
+  if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
+  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
   if (!needsPlacementRecovery && !needsRegistrationReview && (openInRoom || room === char)) {
     return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset}
       onOpenMaterial={onOpenMaterial} onRoomCreated={onOpenMaterial} />

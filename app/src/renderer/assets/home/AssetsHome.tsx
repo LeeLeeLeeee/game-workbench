@@ -68,7 +68,6 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
   onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: () => void; memory?: ListMemory
   onAixelImport?: (focus: string | null) => void
 }) {
-  const aixelNew = useAixelNewVersions(gameId)
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(HELP)
   const [own] = useState<ListMemory>({ query: '', filter: 'all', card: null })
@@ -108,6 +107,8 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
     } catch (error) { setNotice(errorText(error)) } finally { setImporting(false) }
   }
 
+  // After the list's own hooks: tests that seed hook slots by order keep their places.
+  const aixelNew = useAixelNewVersions(gameId)
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">

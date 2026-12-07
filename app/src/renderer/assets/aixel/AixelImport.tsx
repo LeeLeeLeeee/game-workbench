@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult,
-  AixelLibraryEntry, AixelLibraryView
+  AixelLibraryEntry
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
+import type { AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { errorText } from '../../input'
 import './aixel-import.css'
 
@@ -26,6 +27,13 @@ const day = (iso: string | null): string => {
   if (!iso) return ''
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일`
+}
+
+/** 은 or 는 after `word` (the last syllable's final consonant); 은(는) after other letters. */
+const topic = (word: string): string => {
+  const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00
+  if (code < 0 || code > 11171) return '은(는)'
+  return code % 28 === 0 ? '는' : '은'
 }
 
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
@@ -125,9 +133,9 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void; n: number
 }) {
   const v = `v${plan.source.exportVersion}`
-  const sheetFile = plan.files.find((f) => f.motion === choice.gameName && f.images)
-  const old = useImage(gameId, sheetFile?.images?.game ?? sheetFile?.images?.base ?? null)
   const pair = plan.motions.find((m) => m.motionId === choice.motionId)
+  const sheetFile = plan.files.find((f) => f.motion !== null && (f.motion === pair?.gameName || f.motion === choice.gameName) && f.images)
+  const old = useImage(gameId, sheetFile?.images?.game ?? sheetFile?.images?.base ?? null)
   const map = pair?.frameMap ?? Array.from({ length: choice.gameFrames }, (_, i) => i < choice.bundleFrames ? i : null)
   const lost = new Set(choice.lostFrames)
   const pick = answer?.kind === 'lost-frames' ? answer.pick : null
@@ -226,6 +234,74 @@ function GameValuesPanel({ values, onChange, saveNote, scaleNote }: { values: Ai
   </section>
 }
 
+/** Rows from the top of the first opaque pixel to the bottom of the last one, in the first frame. */
+function useOpaqueHeight(sheet: SpriteSheet | null): number | null {
+  const [height, setHeight] = useState<number | null>(null)
+  useEffect(() => {
+    if (!sheet) { setHeight(null); return }
+    let live = true
+    const img = new Image()
+    img.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = sheet.frameWidth
+      canvas.height = sheet.frameHeight
+      const g = canvas.getContext('2d')
+      if (!g) return
+      g.drawImage(img, 0, 0)
+      const data = g.getImageData(0, 0, sheet.frameWidth, sheet.frameHeight).data
+      let top = -1
+      let bottom = -1
+      for (let y = 0; y < sheet.frameHeight; y++) {
+        for (let x = 0; x < sheet.frameWidth; x++) {
+          if (data[(y * sheet.frameWidth + x) * 4 + 3] === 0) continue
+          if (top < 0) top = y
+          bottom = y
+          break
+        }
+      }
+      if (live) setHeight(top < 0 ? null : bottom - top + 1)
+    }
+    img.src = sheet.image
+    return () => { live = false }
+  }, [sheet])
+  return height
+}
+
+const STAGE_HEIGHT = 400
+const FLOOR = 70
+
+/** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
+function SizeStage({ gameId, view, picture, name, scale, onRatio }: {
+  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; name: string; scale: number
+  onRatio: (ratio: number | null) => void
+}) {
+  const ref = view.reference
+  const mine = useImage(gameId, picture)
+  const theirs = useImage(gameId, ref?.image ?? null)
+  const myHeight = useOpaqueHeight(mine)
+  const theirHeight = useOpaqueHeight(theirs)
+  const shown = myHeight === null ? null : Math.round(myHeight * scale)
+  const theirShown = theirHeight === null || !ref ? null : Math.round(theirHeight * ref.gameScale)
+  const base = ref?.referenceHeight ?? theirShown
+  const ratio = shown !== null && base ? Math.round((shown / base) * 100) / 100 : null
+  useEffect(() => { onRatio(ratio) }, [ratio, onRatio])
+  const tallest = Math.max(shown ?? 0, theirShown ?? 0, base ?? 0, 1)
+  const zoom = Math.max(1, Math.min(3, Math.floor((STAGE_HEIGHT - FLOOR - 60) / tallest)))
+  const sprite = (sheet: SpriteSheet | null, factor: number, left: string, tag: string) => sheet && <div className="ai-stage-actor" style={{ left, bottom: FLOOR }}>
+    <span className="ai-stage-tag">{tag}</span>
+    <span style={{ display: 'block', width: sheet.frameWidth * factor * zoom, height: sheet.frameHeight * factor * zoom, backgroundImage: `url(${sheet.image})`,
+      backgroundSize: `${sheet.sheetWidth * factor * zoom}px ${sheet.sheetHeight * factor * zoom}px`, imageRendering: 'pixelated' }} />
+  </div>
+  return <div className="ai-stage" style={{ height: STAGE_HEIGHT }}>
+    <span className="ai-stage-corner ai-left">방에서의 크기{ref ? ` · ${ref.name} 옆에 세워 본 모습` : ''}</span>
+    <span className="ai-stage-corner ai-right">{view.profile?.summary ? `${view.profile.summary} · ` : ''}{zoom}배로 보는 중</span>
+    <div className="ai-stage-floor" style={{ height: FLOOR }} />
+    {base !== null && <div className="ai-stage-line" style={{ bottom: FLOOR + base * zoom }}><span>기준 키 {base}px</span></div>}
+    {ref && sprite(theirs, ref.gameScale, '28%', `${ref.name} · 키 ${theirShown ?? '?'}px`)}
+    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${scale}배${shown !== null ? ` · 키 ${shown}px` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
+  </div>
+}
+
 function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undefined): boolean {
   if (!answer || answer.kind !== choice.kind) return false
   if (answer.kind === 'lost-frames' && answer.pick === 'move' && choice.kind === 'lost-frames') return choice.values.every((value) => answer.moves[value.id] !== undefined)
@@ -241,7 +317,7 @@ export interface AixelImportProps {
 }
 
 export function AixelImport({ gameId, from, focus }: AixelImportProps) {
-  const [view, setView] = useState<AixelLibraryView | null>(null)
+  const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<string | null>(focus ?? null)
@@ -250,6 +326,9 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
   const [values, setValues] = useState<AixelGameValues | null>(null)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<AixelImportResult | null>(null)
+  /** 다시 읽기 also compares the picked bundle again. */
+  const [reread, setReread] = useState(0)
+  const [ratio, setRatio] = useState<number | null>(null)
 
   const read = useCallback(async () => {
     try {
@@ -283,7 +362,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
     setPlan(null)
     if (entry) void loadPlan(entry.bundle, {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the picked bundle or its version changes
-  }, [entry?.bundle, entry?.source.exportVersion, loadPlan])
+  }, [entry?.bundle, entry?.source.exportVersion, loadPlan, reread])
 
   const counts = useMemo(() => ({
     all: entries.length, newer: entries.filter((e) => e.status === 'newer').length,
@@ -337,7 +416,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       <span className="ai-sub">이 게임 프로필{view.profile?.summary ? `(${view.profile.summary})` : ''}로 만든 것 먼저 · 이름, 역할, 게임 배율은 게임이 갖습니다</span>
       <span className="ai-grow" />
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" onClick={() => void read()}>다시 읽기</button>
+      <button type="button" className="ai-small" onClick={() => { setReread((n) => n + 1); void read() }}>다시 읽기</button>
     </> : <span className="ai-sub">{view?.state === 'unreadable' ? '라이브러리를 읽을 수 없습니다' : '라이브러리를 아직 고르지 않았습니다'}</span>}
     <span className={view?.state === 'ready' ? '' : 'ai-grow'} />
     <span className="ai-sub">{from.label}</span>
@@ -401,13 +480,14 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
             <h2>{plan.installed?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[plan.kind]}</span>
           </header>
           <p className="ai-sub ai-lead">{imported
-            ? `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다${imported.kept.length ? ' · 고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다' : ''}`
+            ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel ${v}을 처음 가져왔습니다 · 이제 게임에 있습니다`
+              : `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다 · 고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다`
             : plan.status === 'first-install' ? `aixel ${v}(${day(plan.exportedAt)} 내보냄) · 게임에는 아직 없습니다`
               : plan.status === 'same' ? `게임과 aixel 모두 ${v} · 같은 판입니다`
                 : plan.status === 'blocked' ? plan.why
                   : `게임에는 v${plan.installed?.exportVersion}(${day(plan.installed?.importedAt ?? null)} 가져옴) · aixel에는 ${v}(${day(plan.exportedAt)} 내보냄)${plan.choices.length ? ` · 게임에서 고친 것과 겹치는 곳 ${plan.choices.length}곳을 고른 뒤 가져오기` : ' · 겹치는 곳 없이 새 판을 그대로 받습니다'}`}</p>
 
-          {imported && <section className="ai-summary">
+          {imported?.status === 'updated' && <section className="ai-summary">
             <div><b>aixel {v}에서 받은 것</b>{imported.received.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
             <div><b>게임에 남긴 것</b>{imported.kept.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
           </section>}
@@ -420,9 +500,10 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
           {!imported && plan.status === 'update' && asks.length > 0 && <AskRows plan={plan} choices={asks} answers={answers} n={++n} onAnswer={(id, a) => setAnswers((all) => ({ ...all, [id]: a }))} />}
 
           {(plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
+            <SizeStage gameId={gameId} view={view} picture={plan.bundleSummary.base} name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} />
             <p className="ai-sub">{plan.status === 'first-install' && !imported ? 'aixel이 내놓은 것' : '지금 게임에 있는 것'} · {plan.bundleSummary.motions.length
               ? plan.bundleSummary.motions.map((m) => `${m.name} ${m.frames}컷`).join(', ') : '기준 그림'}{plan.bundleSummary.colors ? ` · 색 ${plan.bundleSummary.colors}가지` : ''}</p>
-            <GameValuesPanel values={values} saveNote={plan.status === 'first-install' && !imported ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} scaleNote={null}
+            <GameValuesPanel values={values} saveNote={plan.status === 'first-install' && !imported ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배를 넘습니다. 방에서 다른 캐릭터보다 많이 크게 보입니다.' : null}
               onChange={(next) => plan.status === 'first-install' && !imported ? setValues(next) : void saveInstalled(next)} />
           </>}
         </>}
@@ -432,7 +513,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
     {entry && plan && <footer className="ai-bar">
       {failed && <span className="ai-chip ai-chip-warn">문제</span>}
       <div className="ai-bar-text">
-        {failed ? <><b>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{plan.installed ? `은 v${plan.installed.exportVersion} 그대로입니다` : '은 들어가지 않았습니다'}</b>
+        {failed ? <><b>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</b>
           <span className="ai-sub">까닭: {failed.why} · 고른 것은 그대로 남아 있으니 다시 시도하세요</span></>
           : result?.status === 'stale' ? <><b>가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다</b><span className="ai-sub">{result.why} · 남은 고를 것을 확인하고 다시 누르세요</span></>
             : imported ? <><b>가져왔습니다{from.label.includes('방') ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b><span className="ai-sub">역할과 게임 배율은 그대로입니다</span></>

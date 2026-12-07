@@ -70,7 +70,7 @@
 .ai-option-body { font-size: 12px; line-height: 17px; color: var(--pearl); }
 .ai-picked { margin-left: 8px; font-size: 12px; }
 .ai-cuts-row { display: grid; grid-template-columns: 1fr 296px; gap: 16px; }
-.ai-cuts { display: flex; gap: 4px; padding-top: 20px; overflow-x: auto; background: var(--midnight); border-radius: 8px; padding: 22px 6px 6px; }
+.ai-cuts { align-self: start; display: flex; justify-content: space-between; gap: 4px; overflow: hidden; background: var(--midnight); border-radius: 8px; padding: 24px 8px 8px; }
 .ai-cut { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ai-cut-pick { padding: 0; border: 1px dashed var(--fog); background: transparent; border-radius: 6px; }
 .ai-cut-pick[aria-pressed='true'] { border: 2px solid #58c478; }
@@ -103,3 +103,11 @@
 /* 「aixel 새 판 v3 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.ai-stage { position: relative; flex: none; border-radius: 10px; overflow: hidden; background: var(--midnight); }
+.ai-stage-floor { position: absolute; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(90deg, #1d2633 0 16px, #18202b 16px 32px); }
+.ai-stage-corner { position: absolute; top: 12px; padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
+.ai-stage-corner.ai-left { left: 12px; } .ai-stage-corner.ai-right { right: 12px; }
+.ai-stage-actor { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ai-stage-tag { padding: 1px 6px; border-radius: 4px; background: var(--obsidian); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.ai-stage-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #58c478; }
+.ai-stage-line span { position: absolute; left: 12px; top: -10px; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }

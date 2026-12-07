@@ -420,7 +420,7 @@ export interface AixelApi {
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   aixelPickLibrary(gameId: string): Promise<{ library: string } | { problem: string } | null>
   aixelSetProfileAuto(gameId: string, on: boolean): Promise<void>
-  aixelLibrary(gameId: string): Promise<import('../aixelImport').AixelLibraryView>
+  aixelLibrary(gameId: string): Promise<import('../aixelScreen').AixelLibraryScreen>
   /** A picture inside the game or its library folder, as a sheet; null when unreadable or outside both. */
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
   aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
