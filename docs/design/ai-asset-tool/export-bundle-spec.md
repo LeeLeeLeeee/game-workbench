@@ -15,7 +15,7 @@ exports/<assetId>/
 
 | `export.json` 필드 | 값 |
 |---|---|
-| `version` | 묶음 형식 판. `1` 또는 `2`. v2는 동작마다 `cutIds`를 더합니다(아래 「v2: 컷 ID」). |
+| `version` | 묶음 형식 판. `1` 또는 `2`. v2는 동작마다 `cutIds`를 기록하며 방향 그림도 담을 수 있습니다. |
 | `libraryId` | 라이브러리의 고정 ID. 비어 있지 않은 문자열. |
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
@@ -71,6 +71,12 @@ Workbench는 설치할 때 `.workbench/aixel-imports/<assetId>/registered-v2.jso
 
 v1 묶음은 계속 읽습니다. v1 설치 뒤 처음 v2를 가져오는 판은 순번으로 맞추고, 그 판의 `cutIds`를 남겨 다음 판부터 ID로 맞춥니다.
 
+## v2 방향 그림과 부위 리그
+
+방향 그림을 확정했으면 `asset.json.directions`에 `set`, `base`, `drawn`, `flip`을 씁니다. `set`은 `top-down` 또는 `quarter`이며, `drawn`의 첫 항목은 `base`입니다. 기준 방향의 파일은 `기준그림.png`입니다. `drawn`의 나머지 방향에는 `기준그림-<방향>.png`를 한 장씩 넣습니다. 이 그림들의 너비와 높이는 기준 그림과 같습니다. `flip`은 뒤집을 방향을 원본 방향에 대응시키며 별도의 PNG가 필요하지 않습니다. 방향 PNG도 `export.json.files`에 해시를 기록합니다.
+
+부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다.
+
 ## 종류별 파일과 기존 코드
 
 기준 그림 이외의 행은 이후 묶음이 참고할 현재 게임 파일입니다.
@@ -85,7 +91,7 @@ v1 묶음은 계속 읽습니다. v1 설치 뒤 처음 v2를 가져오는 판은
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
 | 이펙트 | `sheet.png`, `effect.json`의 `sheet`(크기, 프레임 수, 프레임 시간, 반복, 기준점) | `app/src/main/assets/playAssets.ts:97`, `app/src/shared/playAssets.ts:235` |
 
-Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel의 편집 원본, `rig.json`과 부위 레이어는 라이브러리에 둡니다. 목록의 리그 정보에는 `export.json.rig`를 씁니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
+Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel에서 가져온 에셋은 목록에 `export.json.rig`의 리그 정보를 표시합니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
 
 ## Workbench에서 가져오기
 
