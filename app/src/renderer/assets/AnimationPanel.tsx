@@ -348,8 +348,6 @@ export function AnimationRequestForm({ form, onClose }: { form: AnimationRequest
     <div className="as-request-timing">
       {form.directionTiming ? <div className="as-field"><span>기준 동작의 컷 수와 시간</span>
         <p className="caption as-timing-readout">{request.frameCount}컷 · {form.directionTiming.join(', ')}ms · {request.loop ? '반복' : '반복 안 함'}</p>
-      </div> : custom ? <div className="as-field"><span>프레임 수 · 시간 · 반복</span>
-        <p className="caption as-timing-readout">{request.frameCount}컷 · {request.durationMs}ms · {request.loop ? '반복' : '반복 안 함'} ({preset.label}에서 시작)</p>
       </div> : <>
         <label>프레임 수<input className="input" type="number" min={2} max={16} value={request.frameCount} onChange={(e) => patch({ frameCount: Number(e.target.value) })} /></label>
         <label>한 프레임 시간<span className="as-unit"><input className="input" type="number" min={20} max={60000} step={10} value={request.durationMs} aria-label="한 프레임 기본 시간(ms)" onChange={(e) => patch({ durationMs: Number(e.target.value) })} />ms</span></label>

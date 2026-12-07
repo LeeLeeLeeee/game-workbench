@@ -1,5 +1,6 @@
 """Review and export the animation draft."""
 import aseprite_io
+import colorsys
 import human_check
 import json
 import shutil
@@ -50,17 +51,19 @@ LOOK_ANSWER = {"type": "object", "additionalProperties": False,
                    "readsAs": {"type": "string"}, "matchesRequest": {"type": "boolean"},
                    "problems": {"type": "array", "items": {"type": "object", "additionalProperties": False,
                                 "required": ["kind", "part", "severity", "frames", "what"],
-                                "properties": {"kind": {"type": "string", "enum": ["몸 구조", "물리", "읽힘"]},
+                                "properties": {"kind": {"type": "string", "enum": ["몸 구조", "물리", "읽힘", "기준과 다름"]},
                                                "part": {"type": "string", "enum": LOOK_PARTS},
                                                "severity": {"type": "string", "enum": ["visible", "minor"]},
                                                "frames": {"type": "array", "items": {"type": "integer"}}, "what": {"type": "string"}}}},
                    "natural": {"type": "boolean"}}}
 
 
-def look_sheets(images, durations, loop, out):
+def look_sheets(images, durations, loop, out, reference=None):
     """strip.png: the frames in time order, numbered with their ms; onion.png: each frame over the one before it,
     ghosted. 4 frames a row, cut to the box every frame's figure fits in (2 cells round it, the same for all so
-    movement shows) and scaled up to about 384 px a frame: a spider's thin legs are not lost in an empty canvas."""
+    movement shows) and scaled up to about 384 px a frame: a spider's thin legs are not lost in an empty canvas.
+    reference.png, when the work folder's reference is given: the pose the motion starts from at the frames' scale, so
+    the reviewer can say a draft turned the body or changed a colour (2026-12-07, lamp_keeper_v2 walk)."""
     from PIL import ImageDraw
     on = np.zeros(images[0].size[::-1], bool)
     for image in images:
@@ -91,13 +94,30 @@ def look_sheets(images, durations, loop, out):
             draw.text((x + 2, y + 4), f"{i + 1}번 {durations[i]}ms" + (f" (흐린 것 = {before + 1}번)" if ghost and before is not None else ""),
                       fill=(20, 20, 30, 255))
         sheet.save(out / f"{name}.png")
-    return [out / "strip.png", out / "onion.png"]
+    pictures = [out / "strip.png", out / "onion.png"]
+    if reference is not None:
+        start = Image.open(reference).convert("RGBA")
+        ys, xs = np.nonzero(np.array(start)[..., 3] > 0)
+        if len(ys):
+            start = start.crop((max(0, xs.min() - 2), max(0, ys.min() - 2), min(start.width, xs.max() + 3), min(start.height, ys.max() + 3)))
+        sheet = Image.new("RGBA", (start.width * sc, start.height * sc), bg)
+        sheet.alpha_composite(start.resize(sheet.size, Image.NEAREST))
+        sheet.save(out / "reference.png")
+        pictures.append(out / "reference.png")
+    return pictures
 
 
-def look_prompt(spec, durations, subject=None, fixed_notes=""):
+def look_prompt(spec, durations, subject=None, fixed_notes="", reference=False):
     style = spec.get("style")
     how = f"{style['title']}: {' → '.join(style['flow'])}" if style else (spec.get("styleHint") or "").strip() or "정해 두지 않음"
-    return f"""당신은 이 애니메이션을 만든 사람이 아니고 계획도 모릅니다. 붙인 그림 두 장만 보고 판단합니다. 다른 파일은 열지 않습니다.
+    start = ("\nreference.png: 동작이 시작하는 기준 그림(등록된 모습, 프레임과 같은 배율)." if reference else "")
+    facing = (" 기준 그림과 같은 방향을 보는지(비스듬한 앞모습이 옆모습으로 돌지 않았는지, 두 눈이 보이던 얼굴이 한 눈이 되지 않았는지),"
+              " 옷·머리·피부의 색 자체가 기준 그림과 같은지(예: 청록 앞치마가 회색이 됨)도 씁니다."
+              " 자세, 가림, 그늘 때문에 어떤 색이 보이는 넓이만 달라진 것은 색이 바뀐 것이 아닙니다." if reference else "")
+    differs = ("\n   - 기준과 다름: 요청에 몸을 돌리라는 말이 없는데 기준 그림과 다른 방향을 봄, 옷·머리·피부의 색 자체가 다른 색으로 바뀜"
+               "(예: 청록 앞치마가 회색이 됨), 기준 그림의 옷차림·소품이 사라지거나 없던 것이 생김."
+               " 무릎을 굽히거나 팔이 옷을 가려 보이는 넓이만 달라진 것은 넣지 않습니다." if reference else "")
+    return f"""당신은 이 애니메이션을 만든 사람이 아니고 계획도 모릅니다. 붙인 그림 {'세' if reference else '두'} 장만 보고 판단합니다. 다른 파일은 열지 않습니다.
 
 그린 대상: {subject or spec['asset']}
 요청한 동작: {spec['motion']} · {len(durations)}프레임 · {'반복' if spec.get('loop') else '한 번 재생 후 마지막 자세 유지'}
@@ -106,16 +126,16 @@ def look_prompt(spec, durations, subject=None, fixed_notes=""):
 설명: {(spec.get('brief') or '').strip() or '없음'}
 프레임 시간(ms): {', '.join(map(str, durations))}{fixed_notes}
 
-strip.png: 1번부터 시간 순서로 놓은 프레임(확대, 번호·시간 표시). onion.png: 각 프레임 뒤에 바로 앞 프레임을 흐리게 겹친 것(움직인 양).
+strip.png: 1번부터 시간 순서로 놓은 프레임(확대, 번호·시간 표시). onion.png: 각 프레임 뒤에 바로 앞 프레임을 흐리게 겹친 것(움직인 양).{start}
 
 순서대로 답합니다.
-1. frames: 프레임마다 실제로 보이는 것 한 줄. 팔·다리·머리·눈 같은 특징이 어디 있고 보이는지, 보는 사람 쪽(앞) 팔다리와 먼 쪽(뒤) 팔다리가 몸통 앞에 그려졌는지 뒤에 그려졌는지.
+1. frames: 프레임마다 실제로 보이는 것 한 줄. 팔·다리·머리·눈 같은 특징이 어디 있고 보이는지, 보는 사람 쪽(앞) 팔다리와 먼 쪽(뒤) 팔다리가 몸통 앞에 그려졌는지 뒤에 그려졌는지.{facing}
 2. readsAs: 전체가 무슨 동작으로 보이는지 한 문장. matchesRequest: 요청한 동작으로 읽히는지.
 3. problems: 자연스럽지 않은 곳을 프레임 번호와 함께 씁니다. 없으면 빈 목록. part는 그 곳이 있는 몸의 부분({', '.join(LOOK_PARTS)} 중 하나),
-   severity는 재생하면 바로 눈에 띄면 visible, 멈춰 놓고 자세히 봐야 보이면 minor입니다. kind는 셋 중 하나입니다.
+   severity는 재생하면 바로 눈에 띄면 visible, 멈춰 놓고 자세히 봐야 보이면 minor입니다. kind는 {'넷' if reference else '셋'} 중 하나입니다.
    - 몸 구조: 몸을 돌리지 않았는데 앞쪽 팔다리가 몸통 뒤로 들어가거나 뒤쪽 팔다리가 몸통 앞으로 나옴(몸을 통과함), 프레임 사이에 팔다리가 몸을 뚫고 지나감, 팔꿈치·무릎이 반대로 꺾임, 팔다리가 어깨·엉덩이에서 떨어지거나 길이·굵기가 바뀜, 머리·몸통 모양이 바뀜, 사람이나 동물 몸으로는 안 되는 자세.
    - 물리: 디딘 발이 미끄러짐, 발이 뜨거나 땅에 박힘, 무게 중심이 받침 밖인데 넘어지지 않음, 힘을 모으는 동작 없이 때림, 때린 뒤 반동·버팀이 없음, 몸의 무게에 비해 너무 가볍거나 빠름, 한 프레임 사이 이동이 커서 순간이동처럼 보임.
-   - 읽힘: 부위가 갑자기 사라지거나 나타남, 위치가 튐, 힘을 모으는·때리는 순간이 안 읽힘, 박자가 어색함.
+   - 읽힘: 부위가 갑자기 사라지거나 나타남, 위치가 튐, 힘을 모으는·때리는 순간이 안 읽힘, 박자가 어색함.{differs}
 4. natural: 이대로 게임에 넣어도 어색하지 않으면 true.
 점수를 만들지 말고 눈에 보이는 것을 쉬운 한국어로 씁니다."""
 
@@ -202,12 +222,13 @@ def look(folder, spec, stage, poses, by):
             break
         except FileExistsError:
             n += 1
-    pictures = look_sheets(images, durations, spec.get("loop"), out)
+    start = folder / "reference.png"
+    pictures = look_sheets(images, durations, spec.get("loop"), out, start if start.is_file() else None)
     _, made = made_spec(folder, spec["asset"])
     fixed = attachment(folder, spec, "userPoses", "user-poses.json")
     notes = "\n".join(f"{p['frame']}번: {p['note']}" for p in (fixed or {}).get("poses", []) if p.get("note"))
     prompt = look_prompt(spec, durations, ((made or {}).get("criteria", {}).get("description") or "").strip(),
-                         f"\n사용자가 고정한 자세 설명:\n{notes}" if notes else "")
+                         f"\n사용자가 고정한 자세 설명:\n{notes}" if notes else "", reference=start.is_file())
     accepted = look_accepted(folder)
     (first, model), (second, _) = ask_two_round(lambda n: look_ask(by, prompt, pictures, out, n),
                                                range(1, LOOK_ROUNDS + 1))
@@ -271,10 +292,60 @@ def reference_nudged(a, ref, reach=3, share=0.75):
     return False
 
 
+HUE_NAMES = ((15, "빨강·갈색"), (45, "주황·갈색"), (70, "노랑"), (150, "초록"), (200, "청록"), (255, "파랑"),
+             (290, "보라"), (345, "분홍"), (360, "빨강·갈색"))
+
+
+def colour_families(colours, gap=25):
+    """Colours with a hue (saturation at least .12, lightness .15-.92) grouped by it: neighbours at most `gap` degrees
+    apart, round the circle, with each colour's hue in degrees. Greys, outline darks and highlights are left out: how
+    much of them shows moves with any pose."""
+    hues = {}
+    for c in colours:
+        h, l, s = colorsys.rgb_to_hls(*(v / 255 for v in c))
+        if s >= 0.12 and 0.15 <= l <= 0.92:
+            hues[c] = h * 360
+    groups = []
+    for c in sorted(hues, key=hues.get):
+        if groups and hues[c] - hues[groups[-1][-1]] <= gap:
+            groups[-1].append(c)
+        else:
+            groups.append([c])
+    if len(groups) > 1 and hues[groups[0][0]] + 360 - hues[groups[-1][-1]] <= gap:
+        groups[0] = groups.pop() + groups[0]
+    return groups, hues
+
+
+def colour_shift(arrays, reference, least=0.06):
+    """Frames where a hue family's share of the figure is under half or over twice the reference's, either share at
+    least `least` (2026-12-07, lamp_keeper_v2 walk: the first draft turned the teal apron grey, teal 2-7% of the figure
+    against the reference's 17%, and the review only said the frames were the reference nudged; the registered redraw
+    kept 15%)."""
+    def counts(a):
+        on = a[..., 3] > 0
+        colours, n = np.unique(a[..., :3][on].reshape(-1, 3), axis=0, return_counts=True)
+        return {tuple(int(v) for v in c): int(k) for c, k in zip(colours, n)}, max(1, int(on.sum()))
+
+    base, base_total = counts(reference)
+    frames = [counts(a) for a in arrays]
+    families, hues = colour_families(set(base).union(*(c for c, _ in frames)))
+    out = []
+    for family in families:
+        main = max(family, key=lambda c: (base.get(c, 0), sum(f.get(c, 0) for f, _ in frames)))
+        name = next(n for top, n in HUE_NAMES if hues[main] < top)
+        was = sum(base.get(c, 0) for c in family) / base_total
+        for i, (got, total) in enumerate(frames, 1):
+            now = sum(got.get(c, 0) for c in family) / total
+            if max(now, was) >= least and min(now, was) < 0.5 * max(now, was):
+                out.append({"frame": i, "text": f"{name} 계열 색(#{bytes(main).hex()} 등) {now:.0%} (기준 {was:.0%}): "
+                                                "옷이나 몸의 색이 바뀌었는지 보세요(자세나 가림으로 보이는 넓이만 달라졌을 수도 있습니다)"})
+    return out
+
+
 def motion_warnings(spec, images, base_box, base_px, reference, held=()):
     """Numbers against reference.png that point at frames to look at (2026-11-18), never a block: width and painted
-    cells far off, the lowest row off the ground, half a loop later the same picture (a step not alternated), and a
-    loop's last→first change much bigger than the others. Frame 0 = the whole motion. A draft made by hold is the
+    cells far off, the lowest row off the ground, a main colour's share far off (colour_shift), half a loop later the
+    same picture (a step not alternated), and a loop's last→first change much bigger than the others. Frame 0 = the whole motion. A draft made by hold is the
     reference moved on purpose, so that one is not said (held)."""
     out = []
     arrays = [np.array(im.convert("RGBA")) for im in images]
@@ -295,6 +366,7 @@ def motion_warnings(spec, images, base_box, base_px, reference, held=()):
     if nudged:
         out.append({"frame": 0, "text": f"{', '.join(map(str, nudged))}번이 기준 그림을 몇 칸 옮긴 것과 거의 같습니다: "
                                         "새로 그린 동작이 아닙니다"})
+    out += colour_shift(arrays, reference)
 
     def same(a, b):
         both = masks[a] | masks[b]

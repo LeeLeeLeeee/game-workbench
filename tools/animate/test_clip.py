@@ -659,6 +659,7 @@ class ClipTests(unittest.TestCase):
         self.assertNotIn("먼 팔은 몸 뒤로", prompt + claude[2])
         pictures = [Path(codex[i + 1]).name for i, a in enumerate(codex) if a == "-i"]
         self.assertEqual(pictures, ["strip.png", "onion.png"])
+        self.assertNotIn("기준과 다름", prompt)          # no reference.png in the work folder yet: nothing to compare with
         self.assertEqual(codex[codex.index("-s") + 1], "read-only")
         self.assertEqual(Image.open(self.folder / "look/frames-1/strip.png").size[1] > 4 * 4, True)
 
@@ -844,6 +845,50 @@ class ClipTests(unittest.TestCase):
         texts = [w["text"] for w in clip.motion_warnings({"loop": False}, [Image.fromarray(moved), Image.fromarray(drawn)],
                                                          clip.figure_box(ref), int((ref[..., 3] > 0).sum()), ref)]
         self.assertTrue(any(t.startswith("1번이 기준 그림을 몇 칸 옮긴") for t in texts), texts)
+
+    def test_review_says_when_a_main_colour_shrinks_against_the_reference(self):
+        # lamp_keeper_v2's walk (glass-cellar, 2026-12-07): the first draft turned the teal apron grey, the registered
+        # redraw kept it. Frames as clip.py import --fit --ground cut them from the first generated sheet.
+        here = Path(__file__).with_name("fixtures") / "lamp-keeper-walk"
+        ref = np.array(Image.open(here / "reference.png").convert("RGBA"))
+
+        def colour_notes(sheet):
+            frames = np.array(Image.open(here / sheet).convert("RGBA"))
+            images = [Image.fromarray(frames[:, i * 41:(i + 1) * 41]) for i in range(8)]
+            warnings = clip.motion_warnings({"loop": True}, images, clip.figure_box(ref), int((ref[..., 3] > 0).sum()), ref)
+            return [w for w in warnings if "계열 색" in w["text"]]
+        first = colour_notes("first-draft.png")
+        self.assertEqual([w["frame"] for w in first], list(range(1, 9)))
+        self.assertTrue(first[0]["text"].startswith("청록 계열 색(#") and "(기준 17%)" in first[0]["text"], first[0])
+        self.assertIn("자세나 가림으로 보이는 넓이만 달라졌을 수도", first[0]["text"])
+        self.assertEqual(colour_notes("registered.png"), [])
+
+    def test_look_shows_the_reference_and_asks_about_facing_and_colours(self):
+        # the first lamp_keeper_v2 walk turned side-on and lost its teal apron; the reviewer only had the frames to go by
+        (self.folder / "draft.aseprite").write_bytes(b"draft")
+        self.frame(1).save(self.folder / "reference.png")
+        sheet = Image.new("RGBA", (8, 4))
+        sheet.paste(self.frame(1), (0, 0))
+        sheet.paste(self.frame(2), (4, 0))
+        asked = []
+
+        def ask(by, prompt, pictures, out, n):
+            asked.append((prompt, [p.name for p in pictures]))
+            turned = {"kind": "기준과 다름", "part": "몸 전체", "severity": "visible", "frames": [1, 2], "what": "옆모습으로 돎"}
+            return {"frames": [], "readsAs": "걷기", "matchesRequest": True, "problems": [turned], "natural": False}, "m"
+        with patch.object(clip.aseprite_io, "export_animation", return_value=(sheet, {"frames": [{"duration": 80}, {"duration": 80}]})), \
+                patch.object(clip_review, "look_ask", side_effect=ask):
+            got = clip.look(self.folder, {**self.spec, "motion": "walk"}, "frames", None, "codex")
+        prompt, pictures = asked[0]
+        self.assertEqual(pictures, ["strip.png", "onion.png", "reference.png"])
+        self.assertIn("기준 그림과 같은 방향을 보는지", prompt)
+        self.assertIn("옷·머리·피부의 색 자체가 기준 그림과 같은지", prompt)
+        self.assertIn("보이는 넓이만 달라진 것은 넣지 않습니다", prompt)   # a bent knee or an arm over the clothes is no colour change
+        self.assertIn("기준과 다름", prompt)
+        self.assertEqual((got["problems"][0]["kind"], got["problems"][0]["both"]), ("기준과 다름", True))
+        start = Image.open(self.folder / "look/frames-1/reference.png")
+        strip = Image.open(self.folder / "look/frames-1/strip.png")
+        self.assertEqual(start.size[1], strip.size[1] - 24)        # the reference at the frames' scale
 
     # A dark-edged red block, rows 1..8 and columns 2..6 of an 8x10 canvas: the registered original for hold.
     FIGURE = ["........", "..11111.", "..12221.", "..12221.", "..12221.", "..12221.", "..12221.", "..12221.",
