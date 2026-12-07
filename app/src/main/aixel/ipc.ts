@@ -1,0 +1,111 @@
+import { readFileSync, realpathSync } from 'node:fs'
+import { sep } from 'node:path'
+import { BrowserWindow, dialog } from 'electron'
+import { PNG } from 'pngjs'
+import type { SpriteSheet } from '../../shared/types'
+import { EVENTS } from '../../shared/ipc'
+import { getGame, loadConfig, setGameAixel } from '../config'
+import { handle, type MainContext } from '../context'
+import { pngThumbnail } from '../infra/pngThumb'
+import { applyImport, planImport } from './importApi'
+import { readLibraryInfo, readLibraryView, readManagedLock, readNotices } from './library'
+import { writeProfile } from './profile'
+
+/** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
+const PROFILE_DEBOUNCE_MS = 2000
+
+const inside = (path: string, root: string | null | undefined): boolean => {
+  if (!root) return false
+  try {
+    const real = realpathSync(path)
+    const base = realpathSync(root)
+    return real === base || real.startsWith(base + sep)
+  } catch {
+    return false
+  }
+}
+
+function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean): SpriteSheet | null {
+  try {
+    const bytes = readFileSync(path)
+    const png = PNG.sync.read(bytes)
+    const width = frameWidth > 0 ? Math.min(frameWidth, png.width) : png.width
+    const height = frameHeight > 0 ? Math.min(frameHeight, png.height) : png.height
+    if (thumb) return pngThumbnail(png, width, height)
+    return { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
+      frameWidth: width, frameHeight: height, frameCount: frameCount > 0 ? frameCount : Math.max(1, Math.floor(png.width / width)) }
+  } catch {
+    return null
+  }
+}
+
+export function registerAixelIpc(ctx: MainContext): void {
+  handle('aixelSettings', (gameId) => {
+    const game = getGame(gameId)
+    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false }
+  })
+  handle('aixelPickLibrary', async (gameId) => {
+    const game = getGame(gameId)
+    const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()
+    const options = { title: 'aixel 라이브러리 고르기', properties: ['openDirectory' as const], defaultPath: game.aixelLibrary ?? undefined }
+    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const folder = picked.canceled ? undefined : picked.filePaths[0]
+    if (!folder) return null
+    const info = readLibraryInfo(folder)
+    if ('why' in info) return { problem: info.why }
+    const next = setGameAixel(gameId, { aixelLibrary: folder })
+    if (next.aixelProfileAuto !== false) writeProfile(next.path, next.id, folder)
+    ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
+    return { library: folder }
+  })
+  handle('aixelSetProfileAuto', (gameId, on) => {
+    setGameAixel(gameId, { aixelProfileAuto: on })
+  })
+  handle('aixelLibrary', (gameId) => {
+    const game = getGame(gameId)
+    return readLibraryView(game, { gameId: game.id })
+  })
+  handle('aixelImage', (gameId, ref, thumb) => {
+    const game = getGame(gameId)
+    if (!inside(ref.path, game.path) && !inside(ref.path, game.aixelLibrary)) return null
+    return sheet(ref.path, ref.frameWidth, ref.frameHeight, ref.frameCount, thumb === true)
+  })
+  handle('aixelPlan', (gameId, bundle) => {
+    const game = getGame(gameId)
+    if (!inside(bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
+    return planImport(bundle, game.path)
+  })
+  handle('aixelApply', (gameId, request) => {
+    const game = getGame(gameId)
+    if (!inside(request.bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
+    const result = applyImport(game.path, request)
+    if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
+    return result
+  })
+  handle('aixelNotices', (gameId) => readNotices(getGame(gameId)))
+  handle('aixelWriteProfile', (gameId) => {
+    const game = getGame(gameId)
+    return writeProfile(game.path, game.id, game.aixelLibrary)
+  })
+  handle('aixelManagedLock', (gameId, char) => readManagedLock(getGame(gameId).path, char))
+
+  // Automatic profile refresh (5-5): game settings changed or the character folder changed (a new registration).
+  // The watcher reports both through ctx.emit, so the emit is wrapped here instead of touching each writer.
+  const timers = new Map<string, NodeJS.Timeout>()
+  const emit = ctx.emit.bind(ctx)
+  ctx.emit = (channel, payload) => {
+    emit(channel, payload)
+    if (channel !== EVENTS.changed) return
+    const changed = payload as { gameId: string | null; scope: string }
+    if (changed.gameId === null || (changed.scope !== 'settings' && changed.scope !== 'assets')) return
+    const gameId = changed.gameId
+    clearTimeout(timers.get(gameId))
+    timers.set(gameId, setTimeout(() => {
+      timers.delete(gameId)
+      const game = loadConfig().games.find((entry) => entry.id === gameId)
+      if (!game?.aixelLibrary || game.aixelProfileAuto === false) return
+      const result = writeProfile(game.path, game.id, game.aixelLibrary)
+      if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
+    }, PROFILE_DEBOUNCE_MS))
+  }
+}

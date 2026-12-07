@@ -245,7 +245,17 @@ export const IPC = {
   makerReflectAseprite: 'wb:maker-reflect-aseprite',
   animationRevert: 'wb:animation-revert',
   animationRestoreCut: 'wb:animation-restore-cut',
-  agentRunEnqueue: 'wb:agent-run-enqueue'
+  agentRunEnqueue: 'wb:agent-run-enqueue',
+  aixelSettings: 'wb:aixel-settings',
+  aixelPickLibrary: 'wb:aixel-pick-library',
+  aixelSetProfileAuto: 'wb:aixel-set-profile-auto',
+  aixelLibrary: 'wb:aixel-library',
+  aixelImage: 'wb:aixel-image',
+  aixelPlan: 'wb:aixel-plan',
+  aixelApply: 'wb:aixel-apply',
+  aixelNotices: 'wb:aixel-notices',
+  aixelWriteProfile: 'wb:aixel-write-profile',
+  aixelManagedLock: 'wb:aixel-managed-lock'
 } as const satisfies Record<InvokeMethod, string>
 
 /** webContents.send / ipcRenderer.on channels (main → renderer). */

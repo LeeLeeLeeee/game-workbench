@@ -15,7 +15,7 @@
 
 셋을 비교합니다. 지난 설치, 지금 게임 파일, 새 묶음입니다. 지난 설치는 두 곳에서 옵니다(`AixelBase`).
 
-- `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. 그림의 칸 수를 세려면 지난 설치 때의 PNG 바이트도 있어야 합니다. 지금 등록기는 바이트를 남기지 않으므로, M3-merge가 설치할 때 바이트를 `.workbench/aixel-imports/<assetId>/` 아래에 남깁니다. 바이트가 없으면 `pixels`와 `images.base`는 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
+- `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. M3-merge는 설치할 때 설치한 파일의 기준 사본을 `.workbench/aixel-imports/<assetId>/` 아래에 남기고, 그 사본으로 그림의 칸 수를 셉니다. 사본이 없는 옛 설치는 `pixels`와 `images.base`가 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
 - `migrate`: 게임 파일은 잠금 파일의 `gameFiles`와, 새 묶음 파일은 이전 때 내보낸 `bundleFiles`와 비교합니다. 옛 잠금 파일에 `bundleFiles`가 없으면 양쪽에 `gameFiles`를 씁니다. 기준 그림 바이트가 없으면 `pixels`와 `images.base`는 `null`입니다.
 
 ## 파일마다 비교 (`AixelFileCompare.state`)
@@ -38,7 +38,7 @@
 
 - `renamed`: 같은 ID, 다른 이름. 이름만 바꾸고, 그 동작 이름을 쓰는 스킬과 반응도 새 이름으로 고칩니다.
 - `removed`: 지난번에 설치했는데 새 판에 없음. 고를 것(`removed-motion`)을 냅니다. `uses`에 그 동작을 쓰는 스킬과 반응을 담아, 지우면 무엇이 끊기는지 화면이 보여 줍니다.
-- `frameMap`: 게임의 몇 번째 컷이 새 판의 몇 번째 컷인지(0부터). 사라진 컷은 `null`. 코어가 알 수 없으면 배열 대신 `null`을 넣고, 화면은 두 줄을 화살표 없이 보입니다. 묶음 v1에는 컷 ID가 없으므로, 지금은 컷 수가 같으면 1:1, 다르면 코어가 그림을 견주어 짐작하거나 `null`을 넣습니다.
+- `frameMap`: 게임의 몇 번째 컷이 새 판의 몇 번째 컷인지(0부터). 사라진 컷은 `null`. 코어가 알 수 없으면 배열 대신 `null`을 넣고, 화면은 두 줄을 화살표 없이 보입니다. 묶음 v1에는 컷 ID가 없으므로 같은 순번을 같은 컷으로 봅니다(8컷 → 6컷이면 `[0, 1, 2, 3, 4, 5, null, null]`). 컷 ID는 M4에서 넣습니다.
 
 ## 고를 것 (`AixelImportChoice`)
 

@@ -20,7 +20,7 @@ export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tiles
 /** A picture the main process can serve. `path` is absolute; the screen loads it through the existing image IPC. */
 export interface AixelImageRef {
   path: string
-  /** Frame size when the PNG is a horizontal strip; whole PNG otherwise. */
+  /** Frame size when the PNG is a horizontal strip; 0 = the whole PNG. */
   frameWidth: number
   frameHeight: number
   frameCount: number
@@ -142,7 +142,7 @@ export interface AixelMotionPair {
   bundleFrames: number | null
   /**
    * Old (game) frame index → new (bundle) frame index or null when the frame is gone. 0-based.
-   * null when the core cannot tell; the screen then shows both strips without arrows.
+   * M3: same index = same frame (bundle v1 has no frame ids; they come in M4). null when the core cannot tell.
    */
   frameMap: (number | null)[] | null
 }

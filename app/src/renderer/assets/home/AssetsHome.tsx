@@ -6,6 +6,7 @@ import type { SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
 import { Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { AixelImportButton, useAixelNewVersions } from '../aixel/entry'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
@@ -62,9 +63,10 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
-export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory }: {
+export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport }: {
   gameId: string; onNew: () => void; onMake: (char: string) => void; onDraft: (char: string) => void
   onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: () => void; memory?: ListMemory
+  onAixelImport?: (focus: string | null) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(HELP)
@@ -105,11 +107,13 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
     } catch (error) { setNotice(errorText(error)) } finally { setImporting(false) }
   }
 
+  // After the list's own hooks: tests that seed hook slots by order keep their places.
+  const aixelNew = useAixelNewVersions(gameId)
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
+      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton gameId={gameId} onOpen={() => onAixelImport(null)} />}</>}
       primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">
@@ -135,7 +139,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
       })}
       {visibleRegistered.length + visibleSounds.length > 0 && <section aria-label="게임에 들어간 것" className="ah-section">
         <h2 className="ah-section-head">게임에 들어간 것 <span>{visibleRegistered.length + visibleSounds.length}</span></h2>
-        <div className="ah-cards">{visibleRegistered.map((row) => <RegisteredCard key={row.name} gameId={gameId} row={row} onOpen={() => open(`registered:${row.name}`, () => onRegistered(row.name))} />)}
+        <div className="ah-cards">{visibleRegistered.map((row) => <RegisteredCard key={row.name} gameId={gameId} row={row} aixel={aixelNew.get(row.name)?.latestVersion} onOpen={() => open(`registered:${row.name}`, () => onRegistered(row.name))} />)}
           {visibleSounds.map((row) => <SoundCard key={row.id} row={row} onOpen={() => open(`sound:${row.id}`, () => onSound?.(row.id))} />)}</div>
       </section>}
       {visibleMakes.length + visibleRegistered.length + visibleSounds.length === 0 && <div className="ah-empty">
@@ -186,13 +190,14 @@ function MakeCard({ gameId, row, onOpen }: { gameId: string; row: MakeOverviewRo
   </button>
 }
 
-function RegisteredCard({ gameId, row, onOpen }: { gameId: string; row: RegisteredOverviewRow; onOpen: () => void }) {
+function RegisteredCard({ gameId, row, aixel, onOpen }: { gameId: string; row: RegisteredOverviewRow; aixel?: number; onOpen: () => void }) {
   const thumb = useThumb(gameId, 'registered', row.name, '')
   const kind = kindLabel(row.kind)
   return <button type="button" className="ah-card" data-state="registered" data-card={`registered:${row.name}`} title={`${row.title} · ${kind} · ${row.detail}`} onClick={onOpen}>
     <Thumb sheet={thumb} label={kind} />
     <span className="ah-name">{row.title}</span>
     <span className="ah-meta"><span className="caption">{kind} · {row.detail}</span>{row.reviews > 0 && <b className="ah-state">새 동작 확인 {row.reviews}</b>}
+      {aixel !== undefined && <b className="ah-state">aixel 새 판 v{aixel}</b>}
       {row.working > 0 && <b className="ah-state"><Spinner />새 동작 만드는 중{row.working > 1 ? ` ${row.working}` : ''}</b>}</span>
     {row.kind === 'map' && row.made && <span className="ah-task caption">작업 파일 있음</span>}
   </button>

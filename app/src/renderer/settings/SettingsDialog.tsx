@@ -12,6 +12,7 @@ import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
+import { AixelSettings } from './AixelSettings'
 import './settings.css'
 
 /** Field texts as typed; empty → null / no entry when saved. */
@@ -491,6 +492,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               </div>
             </div>
           </>}
+          <AixelSettings gameId={gameId} />
           <div className="field wide">
             <div className="settings-agents">
               {confirmRemove ? <>
