@@ -785,6 +785,37 @@ def test_recheck_design_promotes_a_fixed_tileset_candidate_of_a_failed_try(tiles
         pixel.recheck_design(tileset_dir, attempt)
 
 
+def test_recheck_design_keeps_visual_exclusions_and_reads_past_a_broken_file(tileset_dir):
+    """2026-12-07 review: the recheck rewrote checks.json from the dry runs alone and listed a candidate the agent had
+    excluded by eye; one unreadable PNG stopped the whole recheck."""
+    s = {**SETTINGS, "tileSize": 32, "view": "quarter"}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    out = tileset_dir / "01-design"
+    out.mkdir()
+    good = Image.fromarray(sample(s)).resize((canvas(s)[0] * 4, canvas(s)[1] * 4), Image.Resampling.NEAREST)
+    good.save(out / "design-v1.png")
+    (out / "design-v2.png").write_bytes(b"not a png")
+    exclusion = {"id": "visualExclusion", "ok": False, "candidate": "01-design/design-v1.png", "detail": "참조와 재질 경계가 다릅니다."}
+    status.write_json_atomic(out / "checks.json", [exclusion])
+    status.finish(tileset_dir, "01-design", "failed", message="그림 판단으로 제외")
+    attempt = status.read_status(tileset_dir)["steps"]["01-design"]["attempt"]
+
+    assert pixel.recheck_design(tileset_dir, attempt) == (
+        "자동 검사를 통과한 후보 1장은 그림 판단으로 제외돼 있습니다. 후보의 「이대로 쓰기」로 직접 고를 수 있습니다.")
+    assert status.read_status(tileset_dir)["steps"]["01-design"]["state"] == "failed"
+    checks = read(out / "checks.json")
+    assert exclusion in checks
+    broken = [c for c in checks if c["candidate"] == "01-design/design-v2.png"]
+    assert [c["id"] for c in broken] == ["preview"] and not broken[0]["ok"] and "읽을 수 없습니다" in broken[0]["detail"]
+
+    good.save(out / "design-v3.png")
+    assert pixel.recheck_design(tileset_dir, attempt) == "후보 1장 통과. 계속할 후보를 고르세요."
+    step = status.read_status(tileset_dir)["steps"]["01-design"]
+    assert step["state"] == "needs_review" and step["candidates"] == ["01-design/design-v3.png"]
+    assert exclusion in read(out / "checks.json")
+
+
 @pytest.fixture
 def off_size_design(tileset_dir):
     settings = {**SETTINGS, "tileSize": 32, "view": "quarter"}

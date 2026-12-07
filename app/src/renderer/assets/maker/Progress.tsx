@@ -538,12 +538,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
     : failedRecheckableDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
-  const canPickAfterVisualFailure = active.step?.id === '01-design' && !canRecheckFailedDesign && !rejectedPickDisabled
+  const canPickAfterVisualFailure = active.step?.id === '01-design' && !rejectedPickDisabled
     && failureOptions.canPickRejected && task === userFix
+  const pickHint = '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.'
   // A material shows the recheck's words above its candidates; a tileset has only this line for them.
   const failureHint = stage.id !== active.id ? undefined : recheckAvailable
-    ? (!materialReview && recheck?.message) || '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.'
-    : canPickAfterVisualFailure ? '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.' : undefined
+    ? [(!materialReview && recheck?.message) || '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.',
+      canPickAfterVisualFailure && pickHint].filter(Boolean).join(' ')
+    : canPickAfterVisualFailure ? pickHint : undefined
   const parts = usePartEdit({ gameId, char: view.char, partReview, onParts: stage.id === 'parts' && reviewableParts && directionsPending && !frozen && !view.stale,
     setNotice: (notice: string, recutFrom?: number) => {
       // A re-cut is the next attempt (decisions.py). If the reset for it already ran, there is nothing left to keep.

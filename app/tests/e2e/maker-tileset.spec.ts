@@ -343,6 +343,16 @@ status.finish(d, "01-design", "failed", message="견본 면에 빈 칸이 있습
 
     // The user fixes the candidate file by hand, as the misfit message asks, then checks it again.
     writeFileSync(design, readFileSync(join(dir, 'good.png')))
+    // An exclusion by eye outlives the recheck and keeps 「이대로 쓰기」 named beside it (2026-12-07 review).
+    const checksFile = join(dir, '01-design/checks.json')
+    writeFileSync(checksFile, JSON.stringify([{ id: 'visualExclusion', ok: false, candidate: '01-design/design-v1.png', detail: '참조와 재질 경계가 다릅니다.' }]))
+    await recheck.click()
+    await expect(page.getByText(/그림 판단으로 제외돼 있습니다\. 후보의 「이대로 쓰기」로 직접 고를 수 있습니다\./)).toBeVisible({ timeout: 45_000 })
+    expect(state()).toBe('failed')
+    await expect(page.getByText(/후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다\./)).toBeVisible()
+    await expect(page.getByRole('button', { name: '이대로 쓰기', exact: true })).toBeVisible()
+
+    writeFileSync(checksFile, '[]')
     await recheck.click()
     await expect.poll(state, { timeout: 45_000 }).toBe('needs_review')
     await expect(recheck).toHaveCount(0)

@@ -1366,6 +1366,16 @@ def preview_report(d, path, manifest, spec, skeleton, box=None):
     return report
 
 
+def checked_preview(d, path, manifest, spec, skeleton):
+    """preview_report, or a failed report when the picture cannot be read: one broken file must not stop the others."""
+    try:
+        return preview_report(d, path, manifest, spec, skeleton)
+    except (OSError, ValueError) as error:
+        detail = f"그림 파일을 읽을 수 없습니다: {error}"
+        return {"ok": False, "fits": False, "problems": [detail],
+                "checks": [{"id": "preview", "ok": False, "detail": detail, "candidate": path.as_posix()}]}
+
+
 def recheck_design(d, attempt):
     """A failed material or tileset design's current candidates against today's checks, without drawing again."""
     with lock_dir(d):
@@ -1382,17 +1392,30 @@ def recheck_design(d, attempt):
                        key=lambda path: int(path.stem.removeprefix("design-v")))
         if not paths:
             raise status.Stop("이번 시도에 다시 검사할 후보 그림이 없습니다.")
-        reports = [preview_report(d, path, manifest, spec, skeleton) for path in paths]
-        checks = [check for report in reports for check in report["checks"]]
-        status.write_json_atomic(d / step / "checks.json", checks)
-        passed = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
+        # The agent's judgement by eye is not rerun here: its exclusions stay and keep those candidates off the list.
+        checks_file = d / step / "checks.json"
+        names = {path.as_posix() for path in paths}
+        old = json.loads(checks_file.read_text(encoding="utf-8")) if checks_file.exists() else []
+        judged = [check for check in old if isinstance(check, dict) and check.get("id") == "visualExclusion"
+                  and check.get("candidate") in names]
+        excluded = {check["candidate"] for check in judged}
+        reports = [checked_preview(d, path, manifest, spec, skeleton) for path in paths]
+        checks = [check for report in reports for check in report["checks"]] + judged
+        status.write_json_atomic(checks_file, checks)
+        automatic = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
+        passed = [path for path in automatic if path not in excluded]
         if passed:
             # The agent's tileset finish carries checks.json too (steps/01-design.md).
             status.finish(d, step, "needs_review", candidates=passed, checks=checks if kind == "tileset" else ())
             return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
+        if automatic:
+            return f"자동 검사를 통과한 후보 {len(automatic)}장은 그림 판단으로 제외돼 있습니다. 후보의 「이대로 쓰기」로 직접 고를 수 있습니다."
         if kind == "tileset":
             return f"통과한 후보가 없습니다. {next(problem for report in reports for problem in report['problems'])}"
-        best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
+        read = [report.get("bestAttempt", report) for report in reports if "fitScore" in report.get("bestAttempt", report)]
+        if not read:
+            return f"통과한 후보가 없습니다. {reports[0]['problems'][0]}"
+        best = max(read, key=lambda match: match["fitScore"])
         width, height = best.get("drawnSize", best["logicalSize"])
         return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
 

@@ -238,7 +238,10 @@ export const partEditOf = (snapshot: { problem: string | null; canPrepare: boole
 /** Failed checks the user can act on in the app without asking the agent to run again. */
 export function failedStageUserTask(stage: Pick<MakerStage, 'state' | 'step'>, options?: StageTaskOptions): string | null {
   if (stage.state !== 'failed' || stage.step === null) return null
-  if (options?.canRecheckFailedDesign) return '지금 후보를 다시 검사하거나, 이유를 보고 다시 요청하세요'
+  if (options?.canRecheckFailedDesign) {
+    return options.canPickRejected ? '지금 후보를 다시 검사하거나, 제외된 후보를 이대로 쓰거나, 이유를 보고 다시 요청하세요'
+      : '지금 후보를 다시 검사하거나, 이유를 보고 다시 요청하세요'
+  }
   const { id, checks } = stage.step
   const failures = checks.filter((check) => !check.ok && check.severity !== 'warning')
   if (failures.length === 0) return null
