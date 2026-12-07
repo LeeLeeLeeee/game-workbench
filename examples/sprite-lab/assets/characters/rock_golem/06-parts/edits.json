@@ -113,7 +113,7 @@
     ]
   },
   {
-    "part": "torso",
+    "part": "leg_near_up",
     "cells": [
       [
         55,
@@ -278,7 +278,7 @@
     ]
   },
   {
-    "part": "torso",
+    "part": "leg_near_up",
     "cells": [
       [
         52,
@@ -421,5 +421,19 @@
         50
       ]
     ]
-  }
+  },
+  {
+    "part": "foot_near",
+    "box": [
+      52,
+      78,
+      62,
+      82
+    ],
+    "from": "leg_near_lo"
+  },
+  {"part": "leg_near_up", "box": [42, 51, 45, 51], "from": "torso"},
+  {"part": "leg_near_up", "box": [40, 52, 49, 52], "from": "torso"},
+  {"part": "leg_near_up", "box": [40, 53, 50, 54], "from": "torso"},
+  {"part": "leg_near_up", "box": [39, 55, 52, 60], "from": "torso"}
 ]

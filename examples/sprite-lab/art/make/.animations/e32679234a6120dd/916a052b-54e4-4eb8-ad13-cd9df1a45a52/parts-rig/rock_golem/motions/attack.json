@@ -1,0 +1,1432 @@
+{
+ "tag": "attack",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "attack:1",
+   "ms": 90,
+   "note": "시작. 등록 원본 자세.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      59,
+      35
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      32
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      62
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      35,
+      50
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      25
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      45,
+      19
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      28,
+      29
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      36
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:2",
+   "ms": 110,
+   "note": "예비. 무릎을 굽히며 두 팔을 어깨 높이로 끌어올린다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "p086_0",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      59,
+      28
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      33
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n019_0",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      65
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "p014_0",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      51
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      26
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      45,
+      20
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "n004_8",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "p007_2",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p208_3",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      38,
+      15
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "n041_4",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      29,
+      16
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:3",
+   "ms": 150,
+   "note": "예비 끝. 두 주먹을 머리 위에 함께 모아 높이 들고 상체를 뒤로 젖힌다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "p086_0",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      51,
+      14
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "p132_8",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      23
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n019_0",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      65
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "p019_0",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      39,
+      51
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "p008_0",
+     "z": 0,
+     "at": [
+      35,
+      27
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      35,
+      27
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      41,
+      19
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "p007_2",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      38,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p175_0",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      36,
+      20
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "p196_8",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      42,
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:4",
+   "ms": 60,
+   "note": "휘두름. 두 주먹이 머리 앞 위로 크게 원을 그리며 넘어온다. 몸이 앞으로 쏠린다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "p060_3",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      62,
+      23
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "p043_7",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      56,
+      31
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n002_7",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      62
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      36,
+      50
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      40,
+      25
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      40,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      19
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "n004_8",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      40,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p139_5",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      43,
+      24
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "p145_5",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      17
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:5",
+   "ms": 130,
+   "note": "타격. 몸을 낮추고 숙이며 쭉 뻗은 두 팔로 앞 아래를 내려찍는다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "n021_8",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      67,
+      44
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "n007_7",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      64,
+      40
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n042_9",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      68
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "n006_2",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      41,
+      56
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "n009_0",
+     "z": 0,
+     "at": [
+      49,
+      31
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      31
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      26
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "n044_8",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      53,
+      62
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "p015_6",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      47,
+      55
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p087_8",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      33
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "p072_3",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      -1,
+      1
+     ],
+     "pos": [
+      56,
+      42
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:6",
+   "ms": 120,
+   "note": "반동. 찍은 주먹이 튕겨 올라오고 몸이 2칸 올라온다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "n009_7",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      1
+     ],
+     "pos": [
+      66,
+      41
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "p005_8",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      62,
+      37
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n022_1",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      32,
+      65
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "n006_2",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      39,
+      53
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "n009_0",
+     "z": 0,
+     "at": [
+      47,
+      28
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      47,
+      28
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      53,
+      23
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "n029_6",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      60
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "p007_2",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      44,
+      52
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p087_8",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      48,
+      30
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "p094_7",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      37
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:7",
+   "ms": 110,
+   "note": "회수. 상체를 세우며 두 팔을 거둔다.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "n021_8",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      60,
+      36
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      56,
+      33
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "n019_0",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      65
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "p008_0",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      38,
+      51
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      40,
+      26
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      40,
+      26
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      20
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "n008_7",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "p007_2",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      40,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "p057_0",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      31
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "p049_2",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      42,
+      40
+     ]
+    }
+   ]
+  },
+  {
+   "label": "attack:8",
+   "ms": 110,
+   "note": "마무리. 1번과 같은 자세.",
+   "parts": [
+    {
+     "part": "arm_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "arm_far_up.arm_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      59,
+      35
+     ]
+    },
+    {
+     "part": "arm_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      32
+     ]
+    },
+    {
+     "part": "foot_far",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_lo.foot_far",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      73
+     ]
+    },
+    {
+     "part": "leg_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_far_up.leg_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      33,
+      62
+     ]
+    },
+    {
+     "part": "leg_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      35,
+      50
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      25
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      25
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      45,
+      19
+     ]
+    },
+    {
+     "part": "foot_near",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_lo.foot_near",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      72
+     ]
+    },
+    {
+     "part": "leg_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg_near_up.leg_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      58
+     ]
+    },
+    {
+     "part": "leg_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      50
+     ]
+    },
+    {
+     "part": "arm_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.arm_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      28,
+      29
+     ]
+    },
+    {
+     "part": "arm_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "arm_near_up.arm_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      36
+     ]
+    }
+   ]
+  }
+ ]
+}

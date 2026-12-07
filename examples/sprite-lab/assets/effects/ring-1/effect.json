@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "ring-1",
+  "name": "거미 내리찍기 충격파",
+  "description": "거미 마왕 공격의 타격(5번 프레임)에 두 앞발이 바닥을 찍을 때 퍼지는 금색 고리",
+  "style": "ring",
+  "params": {
+    "color": "#e8c45a",
+    "lifeMs": 260,
+    "startRadius": 2,
+    "endRadius": 22,
+    "thickness": 2,
+    "squash": 40
+  }
+}

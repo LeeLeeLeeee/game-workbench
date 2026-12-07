@@ -1,0 +1,83 @@
+[
+  {
+    "id": "boneOnFill",
+    "ok": true,
+    "severity": "pass",
+    "bones": {
+      "abdomen": 1.0,
+      "torso": 1.0,
+      "head": 1.0,
+      "leg1_far_up": 1.0,
+      "leg1_far_lo": 1.0,
+      "leg2_far_up": 1.0,
+      "leg2_far_lo": 1.0,
+      "leg3_far_up": 1.0,
+      "leg3_far_lo": 1.0,
+      "leg4_far_up": 1.0,
+      "leg4_far_lo": 1.0,
+      "leg1_near_up": 1.0,
+      "leg1_near_lo": 1.0,
+      "leg2_near_up": 1.0,
+      "leg2_near_lo": 1.0,
+      "leg3_near_up": 0.9090909090909091,
+      "leg3_near_lo": 1.0,
+      "leg4_near_up": 1.0,
+      "leg4_near_lo": 1.0
+    },
+    "detail": "뼈 선이 모두 그림 위"
+  },
+  {
+    "id": "offPicture",
+    "ok": true,
+    "severity": "pass",
+    "joints": [],
+    "detail": "그림 밖 관절 없음"
+  },
+  {
+    "id": "sharedLine",
+    "ok": true,
+    "severity": "pass",
+    "pairs": [],
+    "detail": "뼈가 서로 다른 팔다리 위"
+  },
+  {
+    "id": "boneLength",
+    "ok": true,
+    "severity": "warning",
+    "bones": [
+      "leg2_far_lo 0.5배",
+      "leg3_far_lo 0.4배",
+      "leg4_far_lo 0.3배",
+      "leg1_near_lo 0.4배",
+      "leg2_near_lo 0.4배",
+      "leg3_near_lo 0.4배"
+    ],
+    "detail": "뼈대와 길이가 많이 다른 팔다리 뼈(그림 크기에 맞춰 견줌): leg2_far_lo 0.5배, leg3_far_lo 0.4배, leg4_far_lo 0.3배, leg1_near_lo 0.4배, leg2_near_lo 0.4배, leg3_near_lo 0.4배"
+  },
+  {
+    "id": "sides",
+    "ok": true,
+    "severity": "pass",
+    "pairs": [
+      {
+        "near": "leg2_near_lo",
+        "far": "leg2_far_lo",
+        "nearLum": 112.1,
+        "farLum": 107.8,
+        "nearCells": 50,
+        "farCells": 47,
+        "odd": false
+      },
+      {
+        "near": "leg4_near_lo",
+        "far": "leg4_far_lo",
+        "nearLum": 100.3,
+        "farLum": 92.1,
+        "nearCells": 297,
+        "farCells": 43,
+        "odd": false
+      }
+    ],
+    "detail": "가까운 쪽·먼 쪽 밝기 방향이 모든 쌍에서 같음"
+  }
+]

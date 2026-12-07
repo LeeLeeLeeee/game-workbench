@@ -1,0 +1,66 @@
+{
+  "version": 2,
+  "id": "skill-2",
+  "name": "거미 마왕 앞다리 내리찍기",
+  "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+  "character": "test",
+  "motion": "attack",
+  "activeStart": 4,
+  "activeEnd": 4,
+  "hitFrame": 4,
+  "damage": 2,
+  "cooldownMs": 900,
+  "staging": {
+    "hitstop": 90,
+    "flash": 90,
+    "knockback": 8,
+    "shake": 3,
+    "shakeMs": 200,
+    "screenFlash": 0,
+    "soundOffset": 0,
+    "volume": 60
+  },
+  "effects": [
+    {
+      "effect": "ring-1",
+      "at": "frame",
+      "frame": 4,
+      "when": "always",
+      "attach": "ground",
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1.5,
+      "flip": false
+    }
+  ],
+  "combat": {
+    "dashDistance": 0,
+    "dashMs": 180,
+    "hitstopTarget": "both",
+    "stunMs": 320,
+    "recoveryMs": 180,
+    "knockMs": 220,
+    "knockEase": "out",
+    "knockDirection": "away",
+    "reaction": "light",
+    "flashColor": "#ffffff",
+    "flashStrength": 55,
+    "delivery": {
+      "kind": "melee"
+    }
+  },
+  "hitboxes": [
+    {
+      "id": "attack",
+      "from": 4,
+      "to": 4,
+      "group": 1,
+      "box": {
+        "x": 8,
+        "y": -28,
+        "width": 40,
+        "height": 28
+      }
+    }
+  ]
+}

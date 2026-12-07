@@ -1,0 +1,12 @@
+{
+  "part": "torso",
+  "scale": 8,
+  "key": "lime",
+  "cells": [
+    39,
+    37,
+    79,
+    62
+  ],
+  "hidden": 234
+}

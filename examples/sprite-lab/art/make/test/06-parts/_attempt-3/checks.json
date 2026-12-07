@@ -1,0 +1,1539 @@
+[
+  {
+    "id": "recompose",
+    "ok": true,
+    "detail": "기준 그림과 차이 0px"
+  },
+  {
+    "id": "joints",
+    "ok": true,
+    "severity": "warning",
+    "angle": 15,
+    "detail": "±15° 연결 검사 18개, 실패 0개, 주의 9개",
+    "joints": [
+      {
+        "joint": "leg2_far_lo",
+        "part": "leg2_far_lo",
+        "parent": "leg2_far_up",
+        "pivot": [
+          78,
+          61
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 2,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                80,
+                64
+              ],
+              [
+                80,
+                65
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                75,
+                64
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg2_far_lo.png"
+      },
+      {
+        "joint": "leg3_far_lo",
+        "part": "leg3_far_lo",
+        "parent": "leg3_far_up",
+        "pivot": [
+          59,
+          64
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 5,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                61,
+                67
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                57,
+                67
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg3_far_lo.png"
+      },
+      {
+        "joint": "leg1_far_lo",
+        "part": "leg1_far_lo",
+        "parent": "leg1_far_up",
+        "pivot": [
+          88,
+          35
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 3,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 3,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                91,
+                35
+              ],
+              [
+                92,
+                36
+              ],
+              [
+                92,
+                38
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg1_far_lo.png"
+      },
+      {
+        "joint": "leg4_far_lo",
+        "part": "leg4_far_lo",
+        "parent": "leg4_far_up",
+        "pivot": [
+          41,
+          63
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 4,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                43,
+                66
+              ],
+              [
+                42,
+                67
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 4,
+            "interiorGap": 1,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                44,
+                64
+              ],
+              [
+                38,
+                66
+              ],
+              [
+                39,
+                66
+              ],
+              [
+                38,
+                67
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg4_far_lo.png"
+      },
+      {
+        "joint": "leg1_far_up",
+        "part": "leg1_far_up",
+        "parent": "torso",
+        "pivot": [
+          79,
+          43
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                79,
+                46
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                83,
+                42
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg1_far_up.png"
+      },
+      {
+        "joint": "leg3_far_up",
+        "part": "leg3_far_up",
+        "parent": "torso",
+        "pivot": [
+          59,
+          49
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg3_far_up.png"
+      },
+      {
+        "joint": "leg4_far_up",
+        "part": "leg4_far_up",
+        "parent": "torso",
+        "pivot": [
+          47,
+          48
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg4_far_up.png"
+      },
+      {
+        "joint": "leg2_far_up",
+        "part": "leg2_far_up",
+        "parent": "torso",
+        "pivot": [
+          73,
+          47
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg2_far_up.png"
+      },
+      {
+        "joint": "abdomen",
+        "part": "abdomen",
+        "parent": "torso",
+        "pivot": [
+          55,
+          44
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 29,
+        "radius": 12,
+        "limits": {
+          "gap": 19,
+          "interiorGap": 6,
+          "detached": 15
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-abdomen.png"
+      },
+      {
+        "joint": "head",
+        "part": "head",
+        "parent": "torso",
+        "pivot": [
+          70,
+          41
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 23,
+        "radius": 12,
+        "limits": {
+          "gap": 15,
+          "interiorGap": 5,
+          "detached": 12
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 5,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 5,
+            "interiorGap": 5,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                76,
+                32
+              ],
+              [
+                76,
+                33
+              ],
+              [
+                77,
+                33
+              ],
+              [
+                78,
+                33
+              ],
+              [
+                79,
+                34
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-head.png"
+      },
+      {
+        "joint": "leg1_near_up",
+        "part": "leg1_near_up",
+        "parent": "torso",
+        "pivot": [
+          75,
+          45
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 4,
+        "radius": 3,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 2
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg1_near_up.png"
+      },
+      {
+        "joint": "leg4_near_up",
+        "part": "leg4_near_up",
+        "parent": "torso",
+        "pivot": [
+          58,
+          43
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 9,
+        "radius": 6,
+        "limits": {
+          "gap": 6,
+          "interiorGap": 2,
+          "detached": 5
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg4_near_up.png"
+      },
+      {
+        "joint": "leg3_near_up",
+        "part": "leg3_near_up",
+        "parent": "torso",
+        "pivot": [
+          52,
+          49
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 10,
+        "radius": 6,
+        "limits": {
+          "gap": 7,
+          "interiorGap": 2,
+          "detached": 5
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg3_near_up.png"
+      },
+      {
+        "joint": "leg2_near_up",
+        "part": "leg2_near_up",
+        "parent": "torso",
+        "pivot": [
+          66,
+          49
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg2_near_up.png"
+      },
+      {
+        "joint": "leg1_near_lo",
+        "part": "leg1_near_lo",
+        "parent": "leg1_near_up",
+        "pivot": [
+          88,
+          63
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 5,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                90,
+                66
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg1_near_lo.png"
+      },
+      {
+        "joint": "leg3_near_lo",
+        "part": "leg3_near_lo",
+        "parent": "leg3_near_up",
+        "pivot": [
+          49,
+          63
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 7,
+        "radius": 5,
+        "limits": {
+          "gap": 5,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 1,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 1,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                49,
+                68
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg3_near_lo.png"
+      },
+      {
+        "joint": "leg2_near_lo",
+        "part": "leg2_near_lo",
+        "parent": "leg2_near_up",
+        "pivot": [
+          67,
+          63
+        ],
+        "ok": true,
+        "severity": "warning",
+        "width": 8,
+        "radius": 5,
+        "limits": {
+          "gap": 6,
+          "interiorGap": 2,
+          "detached": 4
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 3,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 3,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                70,
+                63
+              ],
+              [
+                70,
+                66
+              ],
+              [
+                70,
+                67
+              ]
+            ],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 2,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [
+              [
+                64,
+                63
+              ],
+              [
+                65,
+                67
+              ]
+            ],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg2_near_lo.png"
+      },
+      {
+        "joint": "leg4_near_lo",
+        "part": "leg4_near_lo",
+        "parent": "leg4_near_up",
+        "pivot": [
+          51,
+          24
+        ],
+        "ok": true,
+        "severity": "pass",
+        "width": 6,
+        "radius": 4,
+        "limits": {
+          "gap": 4,
+          "interiorGap": 2,
+          "detached": 3
+        },
+        "wrongSide": false,
+        "present": true,
+        "restDetached": 0,
+        "gap": 0,
+        "detached": 0,
+        "poses": [
+          {
+            "angle": -15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          },
+          {
+            "angle": 15,
+            "gap": 0,
+            "interiorGap": 0,
+            "detached": 0,
+            "present": true,
+            "gapCells": [],
+            "detachedCells": []
+          }
+        ],
+        "image": "review/motion-leg4_near_lo.png"
+      }
+    ],
+    "offPicture": []
+  },
+  {
+    "id": "misassigned",
+    "ok": true,
+    "severity": "warning",
+    "detail": "잘못 배정 의심: leg2_far_lo 3칸, leg2_far_up 3칸",
+    "parts": {
+      "leg2_far_lo": 3,
+      "leg3_far_lo": 0,
+      "leg1_far_lo": 0,
+      "leg4_far_lo": 0,
+      "leg1_far_up": 0,
+      "leg3_far_up": 0,
+      "leg4_far_up": 0,
+      "leg2_far_up": 3,
+      "abdomen": 0,
+      "torso": 0,
+      "head": 0,
+      "leg1_near_up": 0,
+      "leg4_near_up": 0,
+      "leg3_near_up": 0,
+      "leg2_near_up": 0,
+      "leg1_near_lo": 0,
+      "leg3_near_lo": 0,
+      "leg2_near_lo": 0,
+      "leg4_near_lo": 0
+    },
+    "suspects": [
+      {
+        "part": "leg2_far_lo",
+        "suggestedPart": "leg2_far_up",
+        "material": "grey",
+        "cells": [
+          [
+            76,
+            63
+          ],
+          [
+            76,
+            64
+          ],
+          [
+            77,
+            64
+          ]
+        ]
+      },
+      {
+        "part": "leg2_far_up",
+        "suggestedPart": "leg2_far_lo",
+        "material": "hue0",
+        "cells": [
+          [
+            79,
+            62
+          ],
+          [
+            79,
+            63
+          ]
+        ]
+      },
+      {
+        "part": "leg2_far_up",
+        "suggestedPart": "leg1_near_up",
+        "material": "hue0",
+        "cells": [
+          [
+            75,
+            52
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "hidden",
+    "ok": true,
+    "detail": "가려진 곳 채움: leg2_far_lo, leg3_far_lo, leg1_far_lo, leg4_far_lo, leg1_far_up, leg3_far_up, leg4_far_up, leg2_far_up, abdomen, torso, head, leg1_near_up, leg4_near_up, leg3_near_up, leg2_near_up"
+  },
+  {
+    "id": "fit",
+    "ok": true,
+    "detail": "관절 36개를 그림에 맞춤, 가장 많이 옮긴 것 leg3_near_lo 51칸"
+  },
+  {
+    "id": "crumbs",
+    "ok": true,
+    "detail": "부스러기 없음"
+  },
+  {
+    "id": "emptyParts",
+    "ok": true,
+    "severity": "pass",
+    "parts": [],
+    "detail": "빈 부위 없음"
+  },
+  {
+    "id": "tinyParts",
+    "ok": true,
+    "severity": "pass",
+    "detail": "부위 19개, 작은 조각 없음"
+  },
+  {
+    "id": "boneOnPart",
+    "ok": true,
+    "severity": "pass",
+    "detail": "뼈 선이 모두 제 부위 위"
+  },
+  {
+    "id": "stand",
+    "ok": true,
+    "severity": "pass",
+    "detail": "기본 자세 변환 점검: 조각 1개"
+  },
+  {
+    "id": "whole",
+    "ok": true,
+    "severity": "pass",
+    "parts": {},
+    "detail": "가려진 곳까지 모든 부위가 온전함"
+  },
+  {
+    "id": "stub",
+    "ok": true,
+    "severity": "pass",
+    "parts": [],
+    "detail": "팔다리가 모두 관절에 닿음"
+  },
+  {
+    "id": "flex",
+    "ok": true,
+    "severity": "warning",
+    "limbs": {
+      "leg1_far": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 45,
+          "pinholes": 12,
+          "hiddenShown": 30,
+          "clipped": 6
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 0,
+          "pinholes": 0,
+          "hiddenShown": 10,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 8,
+          "pinholes": 8,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 1,
+          "pinholes": 1,
+          "hiddenShown": 9,
+          "clipped": 0
+        }
+      ],
+      "leg2_far": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 46,
+          "pinholes": 3,
+          "hiddenShown": 11,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 4,
+          "pinholes": 4,
+          "hiddenShown": 2,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 26,
+          "pinholes": 2,
+          "hiddenShown": 2,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        }
+      ],
+      "leg3_far": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 1,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 27,
+          "pinholes": 2,
+          "hiddenShown": 6,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 3,
+          "pinholes": 3,
+          "hiddenShown": 0,
+          "clipped": 0
+        }
+      ],
+      "leg4_far": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 15,
+          "pinholes": 3,
+          "hiddenShown": 1,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 25,
+          "pinholes": 2,
+          "hiddenShown": 5,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        }
+      ],
+      "leg1_near": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 3,
+          "pinholes": 3,
+          "hiddenShown": 34,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 16,
+          "pinholes": 2,
+          "hiddenShown": 28,
+          "clipped": 9
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 41,
+          "pinholes": 2,
+          "hiddenShown": 5,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 40,
+          "clipped": 0
+        }
+      ],
+      "leg2_near": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 24,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 3,
+          "pinholes": 3,
+          "hiddenShown": 20,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 10,
+          "pinholes": 2,
+          "hiddenShown": 1,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 19,
+          "clipped": 0
+        }
+      ],
+      "leg3_near": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 30,
+          "pinholes": 5,
+          "hiddenShown": 49,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 11,
+          "pinholes": 2,
+          "hiddenShown": 37,
+          "clipped": 0
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 21,
+          "pinholes": 4,
+          "hiddenShown": 12,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 71,
+          "clipped": 0
+        }
+      ],
+      "leg4_near": [
+        {
+          "pose": "0",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 0,
+          "clipped": 0
+        },
+        {
+          "pose": "fwd60",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 235,
+          "clipped": 0
+        },
+        {
+          "pose": "back45",
+          "pieces": 1,
+          "holes": 44,
+          "pinholes": 2,
+          "hiddenShown": 195,
+          "clipped": 59
+        },
+        {
+          "pose": "bend60",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 183,
+          "clipped": 0
+        },
+        {
+          "pose": "up",
+          "pieces": 1,
+          "holes": 2,
+          "pinholes": 2,
+          "hiddenShown": 144,
+          "clipped": 0
+        }
+      ]
+    },
+    "image": "review/flex-4x.png",
+    "detail": "크게 꺾으면 떨어진 조각·작은 구멍이 늘어남(원래 자세보다): leg1_far fwd60 조각 1개·작은 구멍 12칸, leg1_far bend60 조각 1개·작은 구멍 8칸, leg2_far fwd60 조각 1개·작은 구멍 3칸, leg2_far back45 조각 1개·작은 구멍 4칸, leg3_far up 조각 1개·작은 구멍 3칸, leg4_far fwd60 조각 1개·작은 구멍 3칸, leg1_near fwd60 조각 1개·작은 구멍 3칸, leg2_near back45 조각 1개·작은 구멍 3칸, leg3_near fwd60 조각 1개·작은 구멍 5칸, leg3_near bend60 조각 1개·작은 구멍 4칸 — review/flex-4x.png를 봅니다"
+  },
+  {
+    "id": "look",
+    "ok": true,
+    "severity": "warning",
+    "by": "codex",
+    "problems": [
+      {
+        "part": "torso",
+        "kind": "잘린 면",
+        "pose": "앞으로, 위로",
+        "severity": "visible",
+        "what": "leg3_near를 앞으로 돌리면 다리가 가리던 갈색 배 밑선이 긴 수평선으로 드러납니다. leg4_near를 들면 등 쪽의 반듯한 윗면도 보입니다.",
+        "fix": "배 밑선은 양끝으로 갈수록 올라가게 다듬고, 등선은 배와 목 사이를 잇는 곡선으로 복원합니다.",
+        "both": true
+      },
+      {
+        "part": "head",
+        "kind": "잘린 면",
+        "pose": "정지, 앞으로",
+        "severity": "visible",
+        "what": "왼쪽 뿔 아래의 갈색 부분이 수직으로 내려오다가 납작하게 끝납니다. leg4_near를 앞으로 돌리면 이 모서리가 드러납니다.",
+        "fix": "뿔 밑에서 흰 얼굴 뒤로 이어지는 머리 윤곽을 그리고, 목과 겹치는 끝을 둥글게 닫습니다.",
+        "both": false
+      },
+      {
+        "part": "head",
+        "kind": "남의 덩어리",
+        "pose": "정지",
+        "severity": "visible",
+        "what": "부위도에서 흰 턱 아래에 검은 꺾쇠와 갈색 조각이 머리에서 떨어져 있습니다. 원래 자세에서는 몸통과 앞다리 뿌리에 놓이는 픽셀입니다.",
+        "fix": "검은 밑선은 torso에, 오른쪽 갈색 조각은 leg1_near_up의 뿌리에 맞춰 옮깁니다.",
+        "both": true
+      },
+      {
+        "part": "leg2_near_up",
+        "kind": "빠진 곳",
+        "pose": "정지",
+        "severity": "visible",
+        "what": "부위도에서 뿌리의 주황색 픽셀과 청색 다리 마디 사이로 회색 배경이 가로질러 보입니다. 위 마디가 두 조각입니다.",
+        "fix": "몸통 쪽 회전축부터 청색 마디까지 다리 살과 양쪽 윤곽을 이어 그립니다.",
+        "both": true
+      },
+      {
+        "part": "leg3_near_up",
+        "kind": "남의 덩어리",
+        "pose": "정지, 앞으로",
+        "severity": "visible",
+        "what": "청색 다리 왼쪽에 몸통 밑선과 같은 짙은 갈색 턱이 붙어 있습니다. 앞으로 돌리면 이 턱도 다리를 따라 돌아갑니다.",
+        "fix": "옆으로 튀어나온 갈색 밑선은 torso로 옮기고, 그 자리에 다리 뿌리의 윤곽을 이어 그립니다.",
+        "both": true
+      },
+      {
+        "part": "leg4_near_up",
+        "kind": "굵기·모양",
+        "pose": "정지, 뒤로",
+        "severity": "visible",
+        "what": "주황색 능선 옆의 청회색 부분이 중간에서 삼각형으로 불룩해졌다가 갑자기 좁아집니다. 뒤로 돌리면 돌기가 배 위에 드러납니다.",
+        "fix": "양쪽 관절의 폭을 기준으로 청회색 바깥선을 다듬어 마디의 굵기가 서서히 변하게 합니다.",
+        "both": true
+      },
+      {
+        "part": "leg3_far_up",
+        "kind": "빠진 곳",
+        "pose": "정지",
+        "severity": "minor",
+        "what": "부위도에서 굵은 윗부분이 가늘어지는 왼쪽 경계에 누락 표시가 한 픽셀 있습니다.",
+        "fix": "표시된 픽셀을 이웃한 다리 윤곽색으로 채웁니다.",
+        "both": false
+      },
+      {
+        "part": "leg3_far_lo",
+        "kind": "잘린 면",
+        "pose": "정지",
+        "severity": "visible",
+        "what": "가운데 갈색 뒷다리는 아래쪽까지 폭이 거의 그대로이고, 발끝이 수평으로 끊겨 보입니다.",
+        "fix": "아래쪽 갈색 면을 발끝으로 갈수록 좁히고 어두운 외곽선을 끝에서 닫습니다.",
+        "both": true
+      },
+      {
+        "part": "leg1_far_up",
+        "kind": "잘린 면",
+        "pose": "굽힘",
+        "severity": "visible",
+        "what": "첫째 줄에서 정강이를 안으로 접으면 주황색 무릎의 오른쪽 끝이 수직으로 잘린 채 드러납니다.",
+        "fix": "회전축을 감싸도록 무릎 바깥 윤곽을 둥글게 잇습니다.",
+        "both": true
+      },
+      {
+        "part": "torso",
+        "kind": "남의 덩어리",
+        "pose": "앞으로, 뒤로, 위로",
+        "severity": "visible",
+        "what": "첫째 다리가 움직여도 원래 허벅지가 있던 자리에는 머리 오른쪽 아래로 뾰족한 갈색 조각이 남습니다.",
+        "fix": "몸통 오른쪽 위로 튀어나온 조각을 leg1_far_up의 갈색 윤곽으로 옮깁니다.",
+        "both": true
+      },
+      {
+        "part": "leg3_far_up",
+        "kind": "굵기·모양",
+        "pose": "정지",
+        "severity": "visible",
+        "what": "허벅지 위쪽은 폭이 일정한데, 중간에서 왼쪽 윤곽만 직각으로 꺾여 아래쪽 폭이 갑자기 절반가량으로 줄어듭니다.",
+        "fix": "왼쪽 윤곽을 여러 줄에 걸쳐 한 픽셀씩 좁혀 무릎 굵기로 잇습니다.",
+        "both": true
+      },
+      {
+        "part": "leg1_near_up",
+        "kind": "빠진 곳",
+        "pose": "앞으로, 위로",
+        "severity": "visible",
+        "what": "몸통 쪽 갈색 밑동의 아래 윤곽이 파여 있어 다리를 앞으로 뻗으면 접합부가 갈라져 보인다.",
+        "fix": "머리에 남은 갈색 조각을 맞춰 넣고 회전축 둘레를 둥글게 채운다.",
+        "both": false
+      },
+      {
+        "part": "leg4_near_lo",
+        "kind": "굵기·모양",
+        "pose": "정지, 굽힘",
+        "severity": "minor",
+        "what": "무릎 안쪽의 짧은 검은 선이 갈고리처럼 튀어나온다.",
+        "fix": "튀어나온 선을 무릎의 둥근 윤곽 안으로 정리한다.",
+        "both": false
+      }
+    ],
+    "detail": "다른 모델의 지적(두 번 다 짚었거나 바로 보임): torso 잘린 면: leg3_near를 앞으로 돌리면 다리가 가리던 갈색 배 밑선이 긴 수평선으로 드러납니다. leg4_near를 들면 등 쪽의 반듯한 윗면도 보입니다.; head 잘린 면: 왼쪽 뿔 아래의 갈색 부분이 수직으로 내려오다가 납작하게 끝납니다. leg4_near를 앞으로 돌리면 이 모서리가 드러납니다.; head 남의 덩어리: 부위도에서 흰 턱 아래에 검은 꺾쇠와 갈색 조각이 머리에서 떨어져 있습니다. 원래 자세에서는 몸통과 앞다리 뿌리에 놓이는 픽셀입니다.; leg2_near_up 빠진 곳: 부위도에서 뿌리의 주황색 픽셀과 청색 다리 마디 사이로 회색 배경이 가로질러 보입니다. 위 마디가 두 조각입니다.; leg3_near_up 남의 덩어리: 청색 다리 왼쪽에 몸통 밑선과 같은 짙은 갈색 턱이 붙어 있습니다. 앞으로 돌리면 이 턱도 다리를 따라 돌아갑니다.; leg4_near_up 굵기·모양: 주황색 능선 옆의 청회색 부분이 중간에서 삼각형으로 불룩해졌다가 갑자기 좁아집니다. 뒤로 돌리면 돌기가 배 위에 드러납니다.; leg3_far_lo 잘린 면: 가운데 갈색 뒷다리는 아래쪽까지 폭이 거의 그대로이고, 발끝이 수평으로 끊겨 보입니다.; leg1_far_up 잘린 면: 첫째 줄에서 정강이를 안으로 접으면 주황색 무릎의 오른쪽 끝이 수직으로 잘린 채 드러납니다.; torso 남의 덩어리: 첫째 다리가 움직여도 원래 허벅지가 있던 자리에는 머리 오른쪽 아래로 뾰족한 갈색 조각이 남습니다.; leg3_far_up 굵기·모양: 허벅지 위쪽은 폭이 일정한데, 중간에서 왼쪽 윤곽만 직각으로 꺾여 아래쪽 폭이 갑자기 절반가량으로 줄어듭니다.; leg1_near_up 빠진 곳: 몸통 쪽 갈색 밑동의 아래 윤곽이 파여 있어 다리를 앞으로 뻗으면 접합부가 갈라져 보인다.; 한 번만 짚은 자잘한 것(참고) 2개: leg3_far_up 빠진 곳, leg4_near_lo 굵기·모양"
+  },
+  {
+    "id": "aseprite",
+    "ok": true,
+    "detail": "Aseprite 합친 그림과 기준 그림 차이 0px"
+  }
+]

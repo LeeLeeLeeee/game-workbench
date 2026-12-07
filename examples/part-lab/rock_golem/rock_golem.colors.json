@@ -1,0 +1,28 @@
+{
+ "grey_ramps": [],
+ "fx_parts": [],
+ "outline": "#14121a",
+ "ramps": {
+  "stone": ["#2f3644", "#3b4252", "#2a5a7a", "#6b7385", "#a3abbb", "#dde3ec"],
+  "moss": ["#22301c", "#3d5230", "#5f7a45", "#8ea26a", "#d9c99a"],
+  "earth": ["#2e1d14", "#321f15", "#5a3622", "#8a5a36", "#b98454"],
+  "gold": ["#6e4f1e", "#b58a2e", "#e8c45a"],
+  "clay": ["#8a5040", "#c98a6a", "#f0c09a"],
+  "lava": ["#4a1f14", "#8a3a20", "#c0602e"]
+ },
+ "material_order": ["stone", "moss", "earth", "gold", "clay", "lava"],
+ "parts": {
+  "arm_far_lo": ["earth", "moss", "stone"],
+  "arm_far_up": ["earth", "moss", "stone"],
+  "foot_far": ["earth", "stone"],
+  "leg_far_lo": ["earth", "moss", "stone"],
+  "leg_far_up": ["earth", "moss", "stone"],
+  "torso": ["clay", "earth", "gold", "lava", "moss", "stone"],
+  "head": ["earth", "gold", "moss", "stone"],
+  "foot_near": ["earth", "stone"],
+  "leg_near_lo": ["earth", "moss", "stone"],
+  "leg_near_up": ["earth", "stone"],
+  "arm_near_up": ["earth", "stone"],
+  "arm_near_lo": ["earth", "moss", "stone"]
+ }
+}

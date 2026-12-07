@@ -1,0 +1,12 @@
+{
+  "part": "leg2_near_up",
+  "scale": 8,
+  "key": "lime",
+  "cells": [
+    65,
+    50,
+    71,
+    66
+  ],
+  "hidden": 23
+}

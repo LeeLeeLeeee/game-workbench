@@ -1,0 +1,57 @@
+{
+  "motion": "walk",
+  "sourceMotion": "idle",
+  "sourceFrame": 0,
+  "frameCount": 8,
+  "durationMs": 100,
+  "loop": true,
+  "direction": "기준 그림과 같은 방향",
+  "purpose": "제자리에서 이동하는 반복 동작. 게임 속 이동 거리는 코드가 맡는다.",
+  "brief": "\n\n다시 요청: 남은문제 해결해봐\n",
+  "route": "sheet",
+  "sourceJob": "94ac6a0b-1960-4060-b7bf-fe921c7a358a",
+  "style": {
+    "title": "두 발 걷기",
+    "flow": [
+      "앞발 접지",
+      "몸이 내려가며 체중을 받음",
+      "다리 교차",
+      "몸이 올라감",
+      "반대 발로 반복"
+    ]
+  },
+  "styleHint": "",
+  "version": 1,
+  "id": "42f47fb0-7408-42a1-8056-cf72363b1972",
+  "asset": "rock_golem",
+  "parent": "585f9e5b-2cb9-4045-a803-1ad90f47cd5f",
+  "createdAt": "2026-11-20T13:46:40.946Z",
+  "frameWidth": 96,
+  "frameHeight": 84,
+  "source": {
+    "file": "art/make/.animations/e32679234a6120dd/94ac6a0b-1960-4060-b7bf-fe921c7a358a/sheet.png",
+    "sha256": "f4f608ff6de80079d60bd678d406b95cd4cfd4b3ef84f733ea2409b95babec70",
+    "layout": "[96,84,6]",
+    "palette": [
+      "#6b7385",
+      "#14121a",
+      "#2e1d14",
+      "#3b4252",
+      "#3d5230",
+      "#a3abbb",
+      "#8ea26a",
+      "#dde3ec",
+      "#8a3a20",
+      "#c0602e",
+      "#8a5040",
+      "#e8c45a",
+      "#22301c",
+      "#321f15",
+      "#2f3644",
+      "#5a3622"
+    ],
+    "paletteSha256": "5e0826e2cabd2daca21ac8cc6aa90652ab6b0c8af113631cf420e3a2624f2f61"
+  },
+  "rig": true,
+  "body": "biped"
+}

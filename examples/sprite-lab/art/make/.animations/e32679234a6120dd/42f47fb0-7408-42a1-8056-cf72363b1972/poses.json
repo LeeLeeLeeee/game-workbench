@@ -1,0 +1,4 @@
+{"poses": [
+  {"frame": 1, "note": "near 발 앞 접지, far 발 뒤, 팔은 몸 옆", "ik": {"leg_near": [59, 76], "leg_far": [37, 76], "arm_near": [58, 56], "arm_far": [44, 58]}},
+  {"frame": 5, "note": "far 발 앞 접지, near 발 뒤, 팔은 몸 옆", "ik": {"leg_far": [58, 76], "leg_near": [39, 76], "arm_near": [62, 56], "arm_far": [42, 58]}}
+]}

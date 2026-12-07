@@ -1,0 +1,752 @@
+{
+  "version": 1,
+  "char": "test",
+  "body": "custom",
+  "canvas": [
+    156,
+    80
+  ],
+  "ground_y": 78,
+  "height": 60,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "pivot": [
+        63,
+        44
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "abdomen",
+      "parent": "root",
+      "pivot": [
+        63,
+        44
+      ],
+      "radius": 11,
+      "part": "abdomen",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "torso",
+      "parent": "root",
+      "pivot": [
+        69,
+        44
+      ],
+      "radius": 7,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "head",
+      "parent": "torso",
+      "pivot": [
+        85,
+        42
+      ],
+      "radius": 4,
+      "part": "head",
+      "side": "center",
+      "group": "head"
+    },
+    {
+      "name": "hip1_far",
+      "parent": "torso",
+      "pivot": [
+        84,
+        42
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg1_far_up",
+      "parent": "hip1_far",
+      "pivot": [
+        84,
+        42
+      ],
+      "radius": 2,
+      "part": "leg1_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg1_far_lo",
+      "parent": "leg1_far_up",
+      "pivot": [
+        109,
+        29
+      ],
+      "radius": 2,
+      "part": "leg1_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip2_far",
+      "parent": "torso",
+      "pivot": [
+        80,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg2_far_up",
+      "parent": "hip2_far",
+      "pivot": [
+        80,
+        43
+      ],
+      "radius": 2,
+      "part": "leg2_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg2_far_lo",
+      "parent": "leg2_far_up",
+      "pivot": [
+        83,
+        18
+      ],
+      "radius": 2,
+      "part": "leg2_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip3_far",
+      "parent": "torso",
+      "pivot": [
+        76,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg3_far_up",
+      "parent": "hip3_far",
+      "pivot": [
+        76,
+        43
+      ],
+      "radius": 2,
+      "part": "leg3_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg3_far_lo",
+      "parent": "leg3_far_up",
+      "pivot": [
+        70,
+        20
+      ],
+      "radius": 2,
+      "part": "leg3_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip4_far",
+      "parent": "torso",
+      "pivot": [
+        72,
+        44
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg4_far_up",
+      "parent": "hip4_far",
+      "pivot": [
+        72,
+        44
+      ],
+      "radius": 2,
+      "part": "leg4_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg4_far_lo",
+      "parent": "leg4_far_up",
+      "pivot": [
+        56,
+        21
+      ],
+      "radius": 2,
+      "part": "leg4_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip1_near",
+      "parent": "torso",
+      "pivot": [
+        84,
+        42
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg1_near_up",
+      "parent": "hip1_near",
+      "pivot": [
+        84,
+        42
+      ],
+      "radius": 2,
+      "part": "leg1_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg1_near_lo",
+      "parent": "leg1_near_up",
+      "pivot": [
+        107,
+        28
+      ],
+      "radius": 2,
+      "part": "leg1_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip2_near",
+      "parent": "torso",
+      "pivot": [
+        80,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg2_near_up",
+      "parent": "hip2_near",
+      "pivot": [
+        80,
+        43
+      ],
+      "radius": 2,
+      "part": "leg2_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg2_near_lo",
+      "parent": "leg2_near_up",
+      "pivot": [
+        90,
+        18
+      ],
+      "radius": 2,
+      "part": "leg2_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip3_near",
+      "parent": "torso",
+      "pivot": [
+        76,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg3_near_up",
+      "parent": "hip3_near",
+      "pivot": [
+        76,
+        43
+      ],
+      "radius": 2,
+      "part": "leg3_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg3_near_lo",
+      "parent": "leg3_near_up",
+      "pivot": [
+        75,
+        19
+      ],
+      "radius": 2,
+      "part": "leg3_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip4_near",
+      "parent": "torso",
+      "pivot": [
+        72,
+        44
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg4_near_up",
+      "parent": "hip4_near",
+      "pivot": [
+        72,
+        44
+      ],
+      "radius": 2,
+      "part": "leg4_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg4_near_lo",
+      "parent": "leg4_near_up",
+      "pivot": [
+        56,
+        18
+      ],
+      "radius": 2,
+      "part": "leg4_near_lo",
+      "side": "near",
+      "group": "leg"
+    }
+  ],
+  "ik": {
+    "leg1_far": {
+      "bones": [
+        "leg1_far_up",
+        "leg1_far_lo"
+      ],
+      "end": [
+        132,
+        78
+      ],
+      "bend": 1
+    },
+    "leg2_far": {
+      "bones": [
+        "leg2_far_up",
+        "leg2_far_lo"
+      ],
+      "end": [
+        90,
+        78
+      ],
+      "bend": 1
+    },
+    "leg3_far": {
+      "bones": [
+        "leg3_far_up",
+        "leg3_far_lo"
+      ],
+      "end": [
+        55,
+        78
+      ],
+      "bend": -1
+    },
+    "leg4_far": {
+      "bones": [
+        "leg4_far_up",
+        "leg4_far_lo"
+      ],
+      "end": [
+        15,
+        78
+      ],
+      "bend": -1
+    },
+    "leg1_near": {
+      "bones": [
+        "leg1_near_up",
+        "leg1_near_lo"
+      ],
+      "end": [
+        141,
+        78
+      ],
+      "bend": 1
+    },
+    "leg2_near": {
+      "bones": [
+        "leg2_near_up",
+        "leg2_near_lo"
+      ],
+      "end": [
+        109,
+        78
+      ],
+      "bend": 1
+    },
+    "leg3_near": {
+      "bones": [
+        "leg3_near_up",
+        "leg3_near_lo"
+      ],
+      "end": [
+        73,
+        78
+      ],
+      "bend": -1
+    },
+    "leg4_near": {
+      "bones": [
+        "leg4_near_up",
+        "leg4_near_lo"
+      ],
+      "end": [
+        19,
+        78
+      ],
+      "bend": -1
+    }
+  },
+  "slots": [
+    {
+      "name": "leg2_far_lo",
+      "bone": "leg2_far_lo",
+      "part": "leg2_far_lo",
+      "bones": [
+        "leg2_far_lo"
+      ]
+    },
+    {
+      "name": "leg3_far_lo",
+      "bone": "leg3_far_lo",
+      "part": "leg3_far_lo",
+      "bones": [
+        "leg3_far_lo"
+      ]
+    },
+    {
+      "name": "leg1_far_lo",
+      "bone": "leg1_far_lo",
+      "part": "leg1_far_lo",
+      "bones": [
+        "leg1_far_lo"
+      ]
+    },
+    {
+      "name": "leg4_far_lo",
+      "bone": "leg4_far_lo",
+      "part": "leg4_far_lo",
+      "bones": [
+        "leg4_far_lo"
+      ]
+    },
+    {
+      "name": "leg1_far_up",
+      "bone": "leg1_far_up",
+      "part": "leg1_far_up",
+      "bones": [
+        "leg1_far_up"
+      ]
+    },
+    {
+      "name": "leg3_far_up",
+      "bone": "leg3_far_up",
+      "part": "leg3_far_up",
+      "bones": [
+        "leg3_far_up"
+      ]
+    },
+    {
+      "name": "leg4_far_up",
+      "bone": "leg4_far_up",
+      "part": "leg4_far_up",
+      "bones": [
+        "leg4_far_up"
+      ]
+    },
+    {
+      "name": "leg2_far_up",
+      "bone": "leg2_far_up",
+      "part": "leg2_far_up",
+      "bones": [
+        "leg2_far_up"
+      ]
+    },
+    {
+      "name": "abdomen",
+      "bone": "abdomen",
+      "part": "abdomen",
+      "bones": [
+        "abdomen"
+      ]
+    },
+    {
+      "name": "torso",
+      "bone": "torso",
+      "part": "torso",
+      "bones": [
+        "root",
+        "torso",
+        "hip1_far",
+        "hip2_far",
+        "hip3_far",
+        "hip4_far",
+        "hip1_near",
+        "hip2_near",
+        "hip3_near",
+        "hip4_near"
+      ]
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head",
+      "bones": [
+        "head"
+      ]
+    },
+    {
+      "name": "leg1_near_up",
+      "bone": "leg1_near_up",
+      "part": "leg1_near_up",
+      "bones": [
+        "leg1_near_up"
+      ]
+    },
+    {
+      "name": "leg4_near_up",
+      "bone": "leg4_near_up",
+      "part": "leg4_near_up",
+      "bones": [
+        "leg4_near_up"
+      ]
+    },
+    {
+      "name": "leg3_near_up",
+      "bone": "leg3_near_up",
+      "part": "leg3_near_up",
+      "bones": [
+        "leg3_near_up"
+      ]
+    },
+    {
+      "name": "leg2_near_up",
+      "bone": "leg2_near_up",
+      "part": "leg2_near_up",
+      "bones": [
+        "leg2_near_up"
+      ]
+    },
+    {
+      "name": "leg1_near_lo",
+      "bone": "leg1_near_lo",
+      "part": "leg1_near_lo",
+      "bones": [
+        "leg1_near_lo"
+      ]
+    },
+    {
+      "name": "leg3_near_lo",
+      "bone": "leg3_near_lo",
+      "part": "leg3_near_lo",
+      "bones": [
+        "leg3_near_lo"
+      ]
+    },
+    {
+      "name": "leg2_near_lo",
+      "bone": "leg2_near_lo",
+      "part": "leg2_near_lo",
+      "bones": [
+        "leg2_near_lo"
+      ]
+    },
+    {
+      "name": "leg4_near_lo",
+      "bone": "leg4_near_lo",
+      "part": "leg4_near_lo",
+      "bones": [
+        "leg4_near_lo"
+      ]
+    }
+  ],
+  "rest": {
+    "pivots": {
+      "root": [
+        63,
+        44
+      ],
+      "abdomen": [
+        63,
+        44
+      ],
+      "torso": [
+        69,
+        44
+      ],
+      "head": [
+        85,
+        42
+      ],
+      "hip1_far": [
+        84,
+        42
+      ],
+      "leg1_far_up": [
+        84,
+        42
+      ],
+      "leg1_far_lo": [
+        109,
+        29
+      ],
+      "hip2_far": [
+        80,
+        43
+      ],
+      "leg2_far_up": [
+        80,
+        43
+      ],
+      "leg2_far_lo": [
+        83,
+        18
+      ],
+      "hip3_far": [
+        76,
+        43
+      ],
+      "leg3_far_up": [
+        76,
+        43
+      ],
+      "leg3_far_lo": [
+        70,
+        20
+      ],
+      "hip4_far": [
+        72,
+        44
+      ],
+      "leg4_far_up": [
+        72,
+        44
+      ],
+      "leg4_far_lo": [
+        56,
+        21
+      ],
+      "hip1_near": [
+        84,
+        42
+      ],
+      "leg1_near_up": [
+        84,
+        42
+      ],
+      "leg1_near_lo": [
+        107,
+        28
+      ],
+      "hip2_near": [
+        80,
+        43
+      ],
+      "leg2_near_up": [
+        80,
+        43
+      ],
+      "leg2_near_lo": [
+        90,
+        18
+      ],
+      "hip3_near": [
+        76,
+        43
+      ],
+      "leg3_near_up": [
+        76,
+        43
+      ],
+      "leg3_near_lo": [
+        75,
+        19
+      ],
+      "hip4_near": [
+        72,
+        44
+      ],
+      "leg4_near_up": [
+        72,
+        44
+      ],
+      "leg4_near_lo": [
+        56,
+        18
+      ]
+    },
+    "ends": {
+      "leg1_far": [
+        132,
+        78
+      ],
+      "leg2_far": [
+        90,
+        78
+      ],
+      "leg3_far": [
+        55,
+        78
+      ],
+      "leg4_far": [
+        15,
+        78
+      ],
+      "leg1_near": [
+        141,
+        78
+      ],
+      "leg2_near": [
+        109,
+        78
+      ],
+      "leg3_near": [
+        73,
+        78
+      ],
+      "leg4_near": [
+        19,
+        78
+      ]
+    }
+  }
+}

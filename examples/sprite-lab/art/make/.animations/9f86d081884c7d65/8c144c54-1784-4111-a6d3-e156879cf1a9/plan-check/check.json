@@ -1,0 +1,326 @@
+{
+ "version": 1,
+ "frames": 8,
+ "ground": 78,
+ "travel": 2.0,
+ "loop": true,
+ "standTop": 19,
+ "height": 60,
+ "ms": [
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100
+ ],
+ "plan": [
+  {
+   "frame": 1,
+   "note": "모두 디딤 (B 뒤끝, A 앞끝). 몸 높음. 배·머리 원래",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg3_far_lo": [
+     53,
+     53
+    ],
+    "leg1_far_lo": [
+     99,
+     99
+    ],
+    "leg4_far_lo": [
+     45,
+     46
+    ],
+    "leg1_near_lo": [
+     92,
+     94
+    ],
+    "leg3_near_lo": [
+     51,
+     53
+    ],
+    "leg2_near_lo": [
+     62,
+     63
+    ]
+   },
+   "centre": [
+    59.7,
+    48.3
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.29,
+    "leg3_far": 0.29,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.22,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 2,
+   "note": "A 디딤 · B 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래(한 프레임 늦음)",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg4_far_lo": [
+     43,
+     44
+    ],
+    "leg1_near_lo": [
+     90,
+     91
+    ],
+    "leg3_near_lo": [
+     50,
+     50
+    ]
+   },
+   "centre": [
+    59.9,
+    48.7
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 3,
+   "note": "A 디딤 가운데 · B 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임",
+   "air": false,
+   "top": 21,
+   "contacts": {
+    "leg2_far_lo": [
+     78,
+     80
+    ],
+    "leg4_far_lo": [
+     41,
+     42
+    ],
+    "leg1_near_lo": [
+     88,
+     89
+    ],
+    "leg3_near_lo": [
+     48,
+     50
+    ]
+   },
+   "centre": [
+    60.1,
+    49.2
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 4,
+   "note": "A 디딤 · B 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐(한 프레임 늦음). 가까운 4번 1칸 더 듦(먼 4번 발끝과 구분)",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg2_far_lo": [
+     76,
+     77
+    ],
+    "leg4_far_lo": [
+     39,
+     40
+    ],
+    "leg1_near_lo": [
+     86,
+     87
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ]
+   },
+   "centre": [
+    60.3,
+    48.8
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.02,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 5,
+   "note": "모두 디딤 (A 뒤끝, B 앞끝). 몸 높음. 배·머리 원래. 가까운 2번 걸음을 2칸 뒤로 옮겨 먼 2번과 벌림",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     74,
+     75
+    ],
+    "leg3_far_lo": [
+     60,
+     62
+    ],
+    "leg1_far_lo": [
+     107,
+     107
+    ],
+    "leg4_far_lo": [
+     37,
+     37
+    ],
+    "leg1_near_lo": [
+     83,
+     84
+    ],
+    "leg4_near_lo": [
+     31,
+     32
+    ]
+   },
+   "centre": [
+    60.5,
+    48.5
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.29,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.3,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 6,
+   "note": "B 디딤 · A 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg3_far_lo": [
+     59,
+     60
+    ]
+   },
+   "centre": [
+    60.4,
+    48.9
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 7,
+   "note": "B 디딤 가운데 · A 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임. 가까운 1번 1칸 더 듦(안쪽 다리와 구분)",
+   "air": false,
+   "top": 21,
+   "contacts": {
+    "leg3_far_lo": [
+     56,
+     57
+    ]
+   },
+   "centre": [
+    60.0,
+    49.1
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 8,
+   "note": "B 디딤 · A 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg3_far_lo": [
+     55,
+     56
+    ],
+    "leg1_far_lo": [
+     101,
+     101
+    ],
+    "leg2_near_lo": [
+     64,
+     65
+    ],
+    "leg4_near_lo": [
+     25,
+     25
+    ]
+   },
+   "centre": [
+    60.0,
+    48.8
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.07,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  }
+ ],
+ "fails": [],
+ "warnings": [
+  {
+   "frame": 4,
+   "frames": [
+    4,
+    6
+   ],
+   "rule": "end",
+   "text": "4, 6번: 끝(주먹·손·발)이 덜 보이거나(앞 숫자: 보이는 양, 50% 미만) 윤곽이 배경에 덜 닿음(뒤 숫자, 60% 미만). 다른 부위에 붙거나 숨어 끝이 안 읽힘 — 가까운 4번 다리 아래 4번 100%·57%, 6번 100%·58%"
+  }
+ ],
+ "pass": true
+}

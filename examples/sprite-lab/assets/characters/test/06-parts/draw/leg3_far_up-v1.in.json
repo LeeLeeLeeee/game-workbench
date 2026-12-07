@@ -1,0 +1,12 @@
+{
+  "part": "leg3_far_up",
+  "scale": 8,
+  "key": "lime",
+  "cells": [
+    56,
+    46,
+    63,
+    68
+  ],
+  "hidden": 70
+}

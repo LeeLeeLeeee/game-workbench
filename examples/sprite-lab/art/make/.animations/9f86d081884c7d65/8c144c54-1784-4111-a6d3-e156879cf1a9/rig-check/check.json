@@ -1,0 +1,3690 @@
+{
+ "version": 1,
+ "frames": 8,
+ "ground": 78,
+ "travel": 2.0,
+ "loop": true,
+ "standTop": 19,
+ "height": 60,
+ "ms": [
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100,
+  100
+ ],
+ "plan": [
+  {
+   "frame": 1,
+   "note": "모두 디딤 (B 뒤끝, A 앞끝). 몸 높음. 배·머리 원래",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg3_far_lo": [
+     53,
+     53
+    ],
+    "leg1_far_lo": [
+     99,
+     99
+    ],
+    "leg4_far_lo": [
+     45,
+     46
+    ],
+    "leg1_near_lo": [
+     92,
+     94
+    ],
+    "leg3_near_lo": [
+     51,
+     53
+    ],
+    "leg2_near_lo": [
+     62,
+     63
+    ]
+   },
+   "centre": [
+    59.7,
+    48.3
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.29,
+    "leg3_far": 0.29,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.22,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 2,
+   "note": "A 디딤 · B 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래(한 프레임 늦음)",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg4_far_lo": [
+     43,
+     44
+    ],
+    "leg1_near_lo": [
+     90,
+     91
+    ],
+    "leg3_near_lo": [
+     50,
+     50
+    ]
+   },
+   "centre": [
+    59.9,
+    48.7
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 3,
+   "note": "A 디딤 가운데 · B 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임",
+   "air": false,
+   "top": 21,
+   "contacts": {
+    "leg2_far_lo": [
+     78,
+     80
+    ],
+    "leg4_far_lo": [
+     41,
+     42
+    ],
+    "leg1_near_lo": [
+     88,
+     89
+    ],
+    "leg3_near_lo": [
+     48,
+     50
+    ]
+   },
+   "centre": [
+    60.1,
+    49.2
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 4,
+   "note": "A 디딤 · B 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐(한 프레임 늦음). 가까운 4번 1칸 더 듦(먼 4번 발끝과 구분)",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg2_far_lo": [
+     76,
+     77
+    ],
+    "leg4_far_lo": [
+     39,
+     40
+    ],
+    "leg1_near_lo": [
+     86,
+     87
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ]
+   },
+   "centre": [
+    60.3,
+    48.8
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.02,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 5,
+   "note": "모두 디딤 (A 뒤끝, B 앞끝). 몸 높음. 배·머리 원래. 가까운 2번 걸음을 2칸 뒤로 옮겨 먼 2번과 벌림",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     74,
+     75
+    ],
+    "leg3_far_lo": [
+     60,
+     62
+    ],
+    "leg1_far_lo": [
+     107,
+     107
+    ],
+    "leg4_far_lo": [
+     37,
+     37
+    ],
+    "leg1_near_lo": [
+     83,
+     84
+    ],
+    "leg4_near_lo": [
+     31,
+     32
+    ]
+   },
+   "centre": [
+    60.5,
+    48.5
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.29,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.3,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 6,
+   "note": "B 디딤 · A 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg3_far_lo": [
+     59,
+     60
+    ]
+   },
+   "centre": [
+    60.4,
+    48.9
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 7,
+   "note": "B 디딤 가운데 · A 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임. 가까운 1번 1칸 더 듦(안쪽 다리와 구분)",
+   "air": false,
+   "top": 21,
+   "contacts": {
+    "leg3_far_lo": [
+     56,
+     57
+    ]
+   },
+   "centre": [
+    60.0,
+    49.1
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 8,
+   "note": "B 디딤 · A 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐",
+   "air": false,
+   "top": 20,
+   "contacts": {
+    "leg3_far_lo": [
+     55,
+     56
+    ],
+    "leg1_far_lo": [
+     101,
+     101
+    ],
+    "leg2_near_lo": [
+     64,
+     65
+    ],
+    "leg4_near_lo": [
+     25,
+     25
+    ]
+   },
+   "centre": [
+    60.0,
+    48.8
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.07,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  }
+ ],
+ "drawn": [
+  {
+   "frame": 1,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 75,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.947,
+     "cover": 1.0,
+     "match0": 0.947,
+     "deg": 4.1,
+     "want_eye": 8,
+     "keep": 0.973,
+     "inner_n": 40,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_lo": {
+     "n": 24,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.958,
+     "cover": 1.0,
+     "match0": 0.958,
+     "deg": -8.4,
+     "keep": 1.0,
+     "inner_n": 2,
+     "inner": 1.0,
+     "seen": false,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 221,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.955,
+     "cover": 1.0,
+     "match0": 0.955,
+     "deg": -4.3,
+     "want_eye": 7,
+     "want_core": 10,
+     "keep": 0.977,
+     "inner_n": 127,
+     "inner": 0.992,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_lo": {
+     "n": 65,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.938,
+     "cover": 1.0,
+     "match0": 0.938,
+     "deg": 33.2,
+     "keep": 1.0,
+     "inner_n": 31,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 80,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.975,
+     "cover": 1.0,
+     "match0": 0.975,
+     "deg": 6.2,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 45,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 34,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.853,
+     "cover": 1.0,
+     "match0": 0.853,
+     "deg": -8.4,
+     "keep": 1.0,
+     "inner_n": 11,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 41,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.78,
+     "cover": 1.0,
+     "match0": 0.78,
+     "deg": 5.2,
+     "keep": 0.927,
+     "inner_n": 19,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_far_up": {
+     "n": 59,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 382,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.997,
+     "cover": 1.0,
+     "match0": 0.997,
+     "deg": 0.0,
+     "want_eye": 64,
+     "want_core": 81,
+     "keep": 1.0,
+     "inner_n": 278,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 425,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.991,
+     "cover": 1.0,
+     "match0": 0.991,
+     "deg": 0.0,
+     "want_eye": 24,
+     "want_core": 67,
+     "keep": 1.0,
+     "inner_n": 301,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 449,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 342,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 110,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 61,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_up": {
+     "n": 160,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.981,
+     "cover": 0.988,
+     "match0": 0.981,
+     "deg": 0.0,
+     "want_core": 17,
+     "keep": 0.988,
+     "inner_n": 104,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 57,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.93,
+     "cover": 1.0,
+     "match0": 0.93,
+     "deg": 8.5,
+     "want_core": 3,
+     "keep": 1.0,
+     "inner_n": 26,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_up": {
+     "n": 53,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.962,
+     "cover": 1.0,
+     "match0": 0.962,
+     "deg": -12.5,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 80,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 11,
+     "keep": 1.0,
+     "inner_n": 42,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_lo": {
+     "n": 86,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.965,
+     "cover": 1.0,
+     "match0": 0.965,
+     "deg": 17.3,
+     "want_eye": 11,
+     "keep": 1.0,
+     "inner_n": 46,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 84,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.964,
+     "cover": 1.0,
+     "match0": 0.964,
+     "deg": -12.8,
+     "want_eye": 14,
+     "keep": 1.0,
+     "inner_n": 45,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 287,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.983,
+     "cover": 1.0,
+     "match0": 0.983,
+     "deg": -2.7,
+     "want_eye": 18,
+     "want_core": 49,
+     "keep": 0.993,
+     "inner_n": 176,
+     "inner": 0.994,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    }
+   },
+   "top": 19,
+   "bottom": 78,
+   "planTop": 19,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg1_far_lo",
+    "leg4_far_lo",
+    "leg1_near_lo",
+    "leg3_near_lo",
+    "leg2_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 1,
+    "stray": 76,
+    "stairs": 1,
+    "thick": 6,
+    "open": 0,
+    "holes": 0,
+    "gaps": 9,
+    "spurs": 4
+   },
+   "planDefects": {
+    "clumps": 6,
+    "stray": 81,
+    "stairs": 6,
+    "thick": 9,
+    "open": 21,
+    "holes": 0,
+    "gaps": 9,
+    "spurs": 7
+   },
+   "keep": {},
+   "innerLine": 347,
+   "refInnerLine": 361,
+   "offPalette": [],
+   "shimmerFromPrev": null
+  },
+  {
+   "frame": 2,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.987,
+     "cover": 1.0,
+     "match0": 0.987,
+     "deg": -20.0,
+     "want_eye": 8,
+     "keep": 0.987,
+     "inner_n": 41,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_far_lo": {
+     "n": 55,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.927,
+     "cover": 1.0,
+     "match0": 0.927,
+     "deg": 25.5,
+     "keep": 1.0,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 224,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.991,
+     "cover": 1.0,
+     "match0": 0.991,
+     "deg": 0.0,
+     "want_eye": 8,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 131,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_lo": {
+     "n": 63,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.921,
+     "cover": 0.984,
+     "match0": 0.921,
+     "deg": 39.5,
+     "keep": 0.968,
+     "inner_n": 30,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 72,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.972,
+     "cover": 1.0,
+     "match0": 0.972,
+     "deg": 19.7,
+     "want_core": 11,
+     "keep": 1.0,
+     "inner_n": 36,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_far_up": {
+     "n": 17,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.882,
+     "cover": 1.0,
+     "match0": 0.882,
+     "deg": -28.6,
+     "keep": 1.0,
+     "inner_n": 1,
+     "inner": 1.0,
+     "seen": false,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_up": {
+     "n": 43,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.884,
+     "cover": 1.0,
+     "match0": 0.884,
+     "deg": -7.7,
+     "keep": 1.0,
+     "inner_n": 21,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_far_up": {
+     "n": 58,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.931,
+     "cover": 1.0,
+     "match0": 0.931,
+     "deg": 19.4,
+     "keep": 0.966,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 430,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 61,
+     "want_core": 89,
+     "keep": 1.0,
+     "inner_n": 358,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 396,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.985,
+     "cover": 1.0,
+     "match0": 0.985,
+     "deg": 0.0,
+     "want_eye": 24,
+     "want_core": 68,
+     "keep": 0.997,
+     "inner_n": 274,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 428,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 321,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 111,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.982,
+     "cover": 1.0,
+     "match0": 0.982,
+     "deg": 8.9,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 62,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_near_up": {
+     "n": 141,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.993,
+     "cover": 1.0,
+     "match0": 0.993,
+     "deg": -369.3,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 90,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 60,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.967,
+     "cover": 1.0,
+     "match0": 0.967,
+     "deg": -10.7,
+     "want_core": 4,
+     "keep": 1.0,
+     "inner_n": 22,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 54,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.944,
+     "cover": 1.0,
+     "match0": 0.944,
+     "deg": 17.3,
+     "keep": 1.0,
+     "inner_n": 27,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 77,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.948,
+     "cover": 1.0,
+     "match0": 0.948,
+     "deg": -20.1,
+     "want_eye": 11,
+     "keep": 0.961,
+     "inner_n": 38,
+     "inner": 0.974,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_lo": {
+     "n": 86,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.895,
+     "cover": 1.0,
+     "match0": 0.895,
+     "deg": 29.6,
+     "want_eye": 9,
+     "keep": 1.0,
+     "inner_n": 46,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 82,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.902,
+     "cover": 1.0,
+     "match0": 0.902,
+     "deg": -37.5,
+     "want_eye": 14,
+     "keep": 0.976,
+     "inner_n": 47,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_near_lo": {
+     "n": 287,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.983,
+     "cover": 1.0,
+     "match0": 0.983,
+     "deg": -2.7,
+     "want_eye": 18,
+     "want_core": 49,
+     "keep": 0.993,
+     "inner_n": 176,
+     "inner": 0.994,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    }
+   },
+   "top": 20,
+   "bottom": 78,
+   "planTop": 20,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg4_far_lo",
+    "leg1_near_lo",
+    "leg3_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 6,
+    "stray": 78,
+    "stairs": 6,
+    "thick": 10,
+    "open": 1,
+    "holes": 0,
+    "gaps": 58,
+    "spurs": 9
+   },
+   "planDefects": {
+    "clumps": 15,
+    "stray": 84,
+    "stairs": 13,
+    "thick": 15,
+    "open": 25,
+    "holes": 0,
+    "gaps": 68,
+    "spurs": 14
+   },
+   "keep": {},
+   "innerLine": 368,
+   "refInnerLine": 387,
+   "offPalette": [],
+   "massRatio": [
+    0.997,
+    0.996
+   ],
+   "shimmerFromPrev": 20
+  },
+  {
+   "frame": 3,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 76,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.987,
+     "cover": 1.0,
+     "match0": 0.987,
+     "deg": -20.0,
+     "want_eye": 8,
+     "keep": 0.987,
+     "inner_n": 39,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_far_lo": {
+     "n": 56,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.929,
+     "cover": 1.0,
+     "match0": 0.929,
+     "deg": 35.7,
+     "keep": 0.964,
+     "inner_n": 32,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 221,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.95,
+     "cover": 1.0,
+     "match0": 0.95,
+     "deg": 4.9,
+     "want_eye": 7,
+     "want_core": 9,
+     "keep": 0.964,
+     "inner_n": 130,
+     "inner": 0.992,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_lo": {
+     "n": 68,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.941,
+     "cover": 1.0,
+     "match0": 0.941,
+     "deg": 33.2,
+     "keep": 1.0,
+     "inner_n": 33,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 66,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.985,
+     "cover": 1.0,
+     "match0": 0.985,
+     "deg": 19.7,
+     "want_core": 9,
+     "keep": 1.0,
+     "inner_n": 31,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_far_up": {
+     "n": 16,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.875,
+     "cover": 1.0,
+     "match0": 0.875,
+     "deg": -28.6,
+     "keep": 1.0,
+     "inner_n": 1,
+     "inner": 1.0,
+     "seen": false,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_up": {
+     "n": 35,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.8,
+     "cover": 1.0,
+     "match0": 0.8,
+     "deg": -11.2,
+     "keep": 1.0,
+     "inner_n": 17,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.588
+    },
+    "leg2_far_up": {
+     "n": 64,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.922,
+     "cover": 1.0,
+     "match0": 0.922,
+     "deg": 12.5,
+     "keep": 0.969,
+     "inner_n": 34,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 464,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.998,
+     "cover": 1.0,
+     "match0": 0.998,
+     "deg": 4.0,
+     "want_eye": 69,
+     "want_core": 104,
+     "keep": 0.998,
+     "inner_n": 378,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 362,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.989,
+     "cover": 1.0,
+     "match0": 0.989,
+     "deg": 0.0,
+     "want_eye": 22,
+     "want_core": 65,
+     "keep": 0.997,
+     "inner_n": 238,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 392,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 289,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 112,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.964,
+     "cover": 1.0,
+     "match0": 0.964,
+     "deg": 8.9,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 60,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_near_up": {
+     "n": 136,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.978,
+     "cover": 1.0,
+     "match0": 0.978,
+     "deg": -378.1,
+     "want_core": 14,
+     "keep": 0.993,
+     "inner_n": 83,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_near_up": {
+     "n": 59,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.949,
+     "cover": 1.0,
+     "match0": 0.949,
+     "deg": -10.7,
+     "want_core": 4,
+     "keep": 1.0,
+     "inner_n": 23,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 53,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.962,
+     "cover": 1.0,
+     "match0": 0.962,
+     "deg": 26.5,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 79,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.949,
+     "cover": 1.0,
+     "match0": 0.949,
+     "deg": -25.6,
+     "want_eye": 11,
+     "keep": 1.0,
+     "inner_n": 40,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_lo": {
+     "n": 86,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.965,
+     "cover": 1.0,
+     "match0": 0.965,
+     "deg": 17.3,
+     "want_eye": 11,
+     "keep": 1.0,
+     "inner_n": 46,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 82,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.902,
+     "cover": 1.0,
+     "match0": 0.902,
+     "deg": -37.5,
+     "want_eye": 14,
+     "keep": 0.976,
+     "inner_n": 47,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_near_lo": {
+     "n": 285,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.961,
+     "cover": 1.0,
+     "match0": 0.961,
+     "deg": -5.9,
+     "want_eye": 19,
+     "want_core": 42,
+     "keep": 1.0,
+     "inner_n": 175,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.223
+    }
+   },
+   "top": 21,
+   "bottom": 78,
+   "planTop": 21,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg2_far_lo",
+    "leg4_far_lo",
+    "leg1_near_lo",
+    "leg3_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 9,
+    "stray": 82,
+    "stairs": 4,
+    "thick": 15,
+    "open": 4,
+    "holes": 0,
+    "gaps": 3,
+    "spurs": 4
+   },
+   "planDefects": {
+    "clumps": 18,
+    "stray": 88,
+    "stairs": 16,
+    "thick": 23,
+    "open": 31,
+    "holes": 0,
+    "gaps": 3,
+    "spurs": 9
+   },
+   "keep": {},
+   "innerLine": 353,
+   "refInnerLine": 381,
+   "offPalette": [],
+   "massRatio": [
+    0.978,
+    0.978
+   ],
+   "shimmerFromPrev": 22
+  },
+  {
+   "frame": 4,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 76,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.987,
+     "cover": 1.0,
+     "match0": 0.987,
+     "deg": -20.0,
+     "want_eye": 8,
+     "keep": 0.987,
+     "inner_n": 39,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_far_lo": {
+     "n": 61,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.967,
+     "cover": 0.984,
+     "match0": 0.967,
+     "deg": 0.0,
+     "keep": 0.984,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 220,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.959,
+     "cover": 1.0,
+     "match0": 0.959,
+     "deg": 4.9,
+     "want_eye": 7,
+     "want_core": 8,
+     "keep": 0.968,
+     "inner_n": 131,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_lo": {
+     "n": 64,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.875,
+     "cover": 1.0,
+     "match0": 0.875,
+     "deg": 22.9,
+     "keep": 0.969,
+     "inner_n": 31,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 77,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.961,
+     "cover": 1.0,
+     "match0": 0.961,
+     "deg": 6.2,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 42,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 34,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.971,
+     "cover": 1.0,
+     "match0": 0.971,
+     "deg": 0.0,
+     "keep": 0.971,
+     "inner_n": 15,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 34,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.882,
+     "cover": 1.0,
+     "match0": 0.882,
+     "deg": -7.7,
+     "keep": 1.0,
+     "inner_n": 15,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_far_up": {
+     "n": 59,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.966,
+     "cover": 1.0,
+     "match0": 0.966,
+     "deg": 4.1,
+     "keep": 0.983,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.517
+    },
+    "abdomen": {
+     "n": 506,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.998,
+     "cover": 1.0,
+     "match0": 0.998,
+     "deg": 4.0,
+     "want_eye": 71,
+     "want_core": 110,
+     "keep": 0.998,
+     "inner_n": 422,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 333,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.988,
+     "cover": 1.0,
+     "match0": 0.988,
+     "deg": 0.0,
+     "want_eye": 20,
+     "want_core": 61,
+     "keep": 0.997,
+     "inner_n": 211,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 392,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 289,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 110,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.945,
+     "cover": 1.0,
+     "match0": 0.945,
+     "deg": 3.1,
+     "want_core": 14,
+     "keep": 0.982,
+     "inner_n": 61,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.721
+    },
+    "leg4_near_up": {
+     "n": 129,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.977,
+     "cover": 1.0,
+     "match0": 0.977,
+     "deg": -378.1,
+     "want_core": 13,
+     "keep": 0.992,
+     "inner_n": 76,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_near_up": {
+     "n": 58,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_core": 4,
+     "keep": 1.0,
+     "inner_n": 26,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 56,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.964,
+     "cover": 1.0,
+     "match0": 0.964,
+     "deg": 21.8,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 81,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.926,
+     "cover": 1.0,
+     "match0": 0.926,
+     "deg": -30.3,
+     "want_eye": 13,
+     "keep": 0.975,
+     "inner_n": 42,
+     "inner": 0.976,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_lo": {
+     "n": 86,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 9,
+     "keep": 1.0,
+     "inner_n": 47,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 80,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.912,
+     "cover": 1.0,
+     "match0": 0.912,
+     "deg": -22.8,
+     "want_eye": 14,
+     "keep": 1.0,
+     "inner_n": 44,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 287,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.986,
+     "cover": 1.0,
+     "match0": 0.986,
+     "deg": -2.7,
+     "want_eye": 18,
+     "want_core": 49,
+     "keep": 0.997,
+     "inner_n": 176,
+     "inner": 0.994,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.256
+    }
+   },
+   "top": 20,
+   "bottom": 78,
+   "planTop": 20,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg2_far_lo",
+    "leg4_far_lo",
+    "leg1_near_lo",
+    "leg3_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 14,
+    "stray": 81,
+    "stairs": 4,
+    "thick": 15,
+    "open": 1,
+    "holes": 0,
+    "gaps": 8,
+    "spurs": 5
+   },
+   "planDefects": {
+    "clumps": 16,
+    "stray": 86,
+    "stairs": 14,
+    "thick": 17,
+    "open": 24,
+    "holes": 0,
+    "gaps": 8,
+    "spurs": 12
+   },
+   "keep": {},
+   "innerLine": 327,
+   "refInnerLine": 342,
+   "offPalette": [],
+   "massRatio": [
+    0.989,
+    0.99
+   ],
+   "shimmerFromPrev": 25
+  },
+  {
+   "frame": 5,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 68,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.941,
+     "cover": 1.0,
+     "match0": 0.941,
+     "deg": -27.6,
+     "want_eye": 7,
+     "keep": 0.985,
+     "inner_n": 33,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_lo": {
+     "n": 56,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.929,
+     "cover": 1.0,
+     "match0": 0.929,
+     "deg": 8.4,
+     "keep": 0.946,
+     "inner_n": 27,
+     "inner": 0.963,
+     "seen": true,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 222,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.959,
+     "cover": 1.0,
+     "match0": 0.959,
+     "deg": 4.9,
+     "want_eye": 7,
+     "want_core": 8,
+     "keep": 0.968,
+     "inner_n": 132,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_lo": {
+     "n": 63,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.841,
+     "cover": 1.0,
+     "match0": 0.841,
+     "deg": 17.6,
+     "keep": 0.984,
+     "inner_n": 31,
+     "inner": 0.968,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 84,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.929,
+     "cover": 0.988,
+     "match0": 0.929,
+     "deg": -7.1,
+     "want_core": 14,
+     "keep": 0.952,
+     "inner_n": 49,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 44,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.955,
+     "cover": 1.0,
+     "match0": 0.955,
+     "deg": 8.4,
+     "keep": 1.0,
+     "inner_n": 21,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 43,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.884,
+     "cover": 1.0,
+     "match0": 0.884,
+     "deg": -7.7,
+     "keep": 1.0,
+     "inner_n": 21,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_far_up": {
+     "n": 59,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.536
+    },
+    "abdomen": {
+     "n": 464,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 62,
+     "want_core": 94,
+     "keep": 1.0,
+     "inner_n": 389,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 375,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.987,
+     "cover": 1.0,
+     "match0": 0.987,
+     "deg": 0.0,
+     "want_eye": 24,
+     "want_core": 64,
+     "keep": 0.997,
+     "inner_n": 253,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 428,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 321,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 112,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.991,
+     "cover": 1.0,
+     "match0": 0.991,
+     "deg": 0.0,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 61,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.721
+    },
+    "leg4_near_up": {
+     "n": 138,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.993,
+     "cover": 1.0,
+     "match0": 0.993,
+     "deg": -369.3,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 87,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 63,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_core": 4,
+     "keep": 1.0,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 53,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.962,
+     "cover": 1.0,
+     "match0": 0.962,
+     "deg": 17.3,
+     "keep": 1.0,
+     "inner_n": 27,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.897,
+     "cover": 1.0,
+     "match0": 0.897,
+     "deg": -36.5,
+     "want_eye": 12,
+     "keep": 0.974,
+     "inner_n": 41,
+     "inner": 0.976,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_near_lo": {
+     "n": 80,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.938,
+     "cover": 1.0,
+     "match0": 0.938,
+     "deg": -8.1,
+     "want_eye": 8,
+     "keep": 0.95,
+     "inner_n": 43,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 85,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.953,
+     "cover": 1.0,
+     "match0": 0.953,
+     "deg": -9.9,
+     "want_eye": 14,
+     "keep": 0.988,
+     "inner_n": 47,
+     "inner": 0.979,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 290,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 19,
+     "want_core": 45,
+     "keep": 1.0,
+     "inner_n": 176,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    }
+   },
+   "top": 19,
+   "bottom": 78,
+   "planTop": 19,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg2_far_lo",
+    "leg3_far_lo",
+    "leg1_far_lo",
+    "leg4_far_lo",
+    "leg1_near_lo",
+    "leg4_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 8,
+    "stray": 74,
+    "stairs": 3,
+    "thick": 8,
+    "open": 1,
+    "holes": 0,
+    "gaps": 9,
+    "spurs": 6
+   },
+   "planDefects": {
+    "clumps": 15,
+    "stray": 79,
+    "stairs": 16,
+    "thick": 12,
+    "open": 24,
+    "holes": 0,
+    "gaps": 9,
+    "spurs": 13
+   },
+   "keep": {},
+   "innerLine": 353,
+   "refInnerLine": 367,
+   "offPalette": [],
+   "massRatio": [
+    1.011,
+    1.012
+   ],
+   "shimmerFromPrev": 20
+  },
+  {
+   "frame": 6,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 70,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.9,
+     "cover": 1.0,
+     "match0": 0.9,
+     "deg": -35.5,
+     "want_eye": 7,
+     "keep": 0.914,
+     "inner_n": 36,
+     "inner": 0.944,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.667
+    },
+    "leg3_far_lo": {
+     "n": 62,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.903,
+     "cover": 1.0,
+     "match0": 0.903,
+     "deg": 29.0,
+     "keep": 0.935,
+     "inner_n": 31,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 220,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.959,
+     "cover": 1.0,
+     "match0": 0.959,
+     "deg": 4.9,
+     "want_eye": 7,
+     "want_core": 8,
+     "keep": 0.968,
+     "inner_n": 131,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg4_far_lo": {
+     "n": 52,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.962,
+     "cover": 1.0,
+     "match0": 0.962,
+     "deg": 33.2,
+     "keep": 1.0,
+     "inner_n": 23,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.974,
+     "cover": 1.0,
+     "match0": 0.974,
+     "deg": 6.2,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 44,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 43,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.86,
+     "cover": 1.0,
+     "match0": 0.86,
+     "deg": -14.8,
+     "keep": 0.93,
+     "inner_n": 20,
+     "inner": 0.95,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 10,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.8,
+     "cover": 1.0,
+     "match0": 0.8,
+     "deg": -18.1,
+     "keep": 1.0,
+     "inner_n": 0,
+     "inner": null,
+     "seen": false,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_far_up": {
+     "n": 58,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.931,
+     "cover": 1.0,
+     "match0": 0.931,
+     "deg": 19.4,
+     "keep": 0.966,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 520,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.998,
+     "cover": 1.0,
+     "match0": 0.998,
+     "deg": 0.0,
+     "want_eye": 68,
+     "want_core": 107,
+     "keep": 1.0,
+     "inner_n": 442,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 331,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.982,
+     "cover": 1.0,
+     "match0": 0.982,
+     "deg": 0.0,
+     "want_eye": 21,
+     "want_core": 63,
+     "keep": 0.997,
+     "inner_n": 213,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 412,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.998,
+     "cover": 1.0,
+     "match0": 0.998,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 305,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 111,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.982,
+     "cover": 1.0,
+     "match0": 0.982,
+     "deg": 8.9,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 62,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_up": {
+     "n": 131,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.977,
+     "cover": 1.0,
+     "match0": 0.977,
+     "deg": -374.0,
+     "want_core": 12,
+     "keep": 0.992,
+     "inner_n": 80,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 64,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.828,
+     "cover": 0.984,
+     "match0": 0.828,
+     "deg": -23.2,
+     "want_core": 2,
+     "keep": 0.969,
+     "inner_n": 26,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 56,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.964,
+     "cover": 1.0,
+     "match0": 0.964,
+     "deg": 21.8,
+     "keep": 1.0,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.897,
+     "cover": 1.0,
+     "match0": 0.897,
+     "deg": -36.5,
+     "want_eye": 12,
+     "keep": 0.974,
+     "inner_n": 41,
+     "inner": 0.976,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_near_lo": {
+     "n": 81,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.889,
+     "cover": 1.0,
+     "match0": 0.889,
+     "deg": 23.5,
+     "want_eye": 8,
+     "keep": 0.988,
+     "inner_n": 40,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_lo": {
+     "n": 80,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.912,
+     "cover": 1.0,
+     "match0": 0.912,
+     "deg": -22.8,
+     "want_eye": 14,
+     "keep": 1.0,
+     "inner_n": 44,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 290,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 19,
+     "want_core": 45,
+     "keep": 1.0,
+     "inner_n": 176,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.318
+    }
+   },
+   "top": 20,
+   "bottom": 78,
+   "planTop": 20,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg3_far_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 10,
+    "stray": 76,
+    "stairs": 3,
+    "thick": 19,
+    "open": 3,
+    "holes": 1,
+    "gaps": 25,
+    "spurs": 3
+   },
+   "planDefects": {
+    "clumps": 18,
+    "stray": 85,
+    "stairs": 14,
+    "thick": 25,
+    "open": 37,
+    "holes": 0,
+    "gaps": 29,
+    "spurs": 10
+   },
+   "keep": {},
+   "innerLine": 338,
+   "refInnerLine": 365,
+   "offPalette": [],
+   "massRatio": [
+    0.989,
+    0.991
+   ],
+   "shimmerFromPrev": 17
+  },
+  {
+   "frame": 7,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 72,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.903,
+     "cover": 1.0,
+     "match0": 0.903,
+     "deg": -32.9,
+     "want_eye": 6,
+     "keep": 0.944,
+     "inner_n": 35,
+     "inner": 0.971,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.6
+    },
+    "leg3_far_lo": {
+     "n": 60,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.917,
+     "cover": 1.0,
+     "match0": 0.917,
+     "deg": 22.5,
+     "keep": 1.0,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 208,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.995,
+     "cover": 1.0,
+     "match0": 0.995,
+     "deg": 0.0,
+     "want_eye": 8,
+     "want_core": 7,
+     "keep": 1.0,
+     "inner_n": 116,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.319
+    },
+    "leg4_far_lo": {
+     "n": 61,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.984,
+     "cover": 1.0,
+     "match0": 0.984,
+     "deg": 33.2,
+     "keep": 1.0,
+     "inner_n": 31,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 74,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.946,
+     "cover": 1.0,
+     "match0": 0.946,
+     "deg": 10.0,
+     "want_core": 13,
+     "keep": 1.0,
+     "inner_n": 40,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 36,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.833,
+     "cover": 1.0,
+     "match0": 0.833,
+     "deg": -21.9,
+     "keep": 0.972,
+     "inner_n": 15,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 27,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.778,
+     "cover": 1.0,
+     "match0": 0.778,
+     "deg": -18.1,
+     "keep": 1.0,
+     "inner_n": 10,
+     "inner": 1.0,
+     "seen": false,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_far_up": {
+     "n": 57,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.895,
+     "cover": 1.0,
+     "match0": 0.895,
+     "deg": 26.9,
+     "keep": 0.947,
+     "inner_n": 27,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 426,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.998,
+     "cover": 1.0,
+     "match0": 0.998,
+     "deg": 4.0,
+     "want_eye": 61,
+     "want_core": 91,
+     "keep": 0.998,
+     "inner_n": 343,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 379,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.982,
+     "cover": 1.0,
+     "match0": 0.982,
+     "deg": 0.0,
+     "want_eye": 22,
+     "want_core": 68,
+     "keep": 0.997,
+     "inner_n": 255,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 418,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 311,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 111,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.964,
+     "cover": 1.0,
+     "match0": 0.964,
+     "deg": 15.7,
+     "want_core": 12,
+     "keep": 0.991,
+     "inner_n": 62,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_up": {
+     "n": 141,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.993,
+     "cover": 1.0,
+     "match0": 0.993,
+     "deg": -369.3,
+     "want_core": 14,
+     "keep": 1.0,
+     "inner_n": 90,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 62,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.839,
+     "cover": 0.984,
+     "match0": 0.839,
+     "deg": -23.2,
+     "want_core": 2,
+     "keep": 0.984,
+     "inner_n": 24,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg2_near_up": {
+     "n": 54,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.944,
+     "cover": 1.0,
+     "match0": 0.944,
+     "deg": 17.3,
+     "keep": 1.0,
+     "inner_n": 27,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.897,
+     "cover": 1.0,
+     "match0": 0.897,
+     "deg": -36.5,
+     "want_eye": 12,
+     "keep": 0.987,
+     "inner_n": 41,
+     "inner": 0.976,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 1.0
+    },
+    "leg3_near_lo": {
+     "n": 88,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.784,
+     "cover": 1.0,
+     "match0": 0.784,
+     "deg": 26.6,
+     "want_eye": 9,
+     "keep": 0.977,
+     "inner_n": 48,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.833
+    },
+    "leg2_near_lo": {
+     "n": 82,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.939,
+     "cover": 1.0,
+     "match0": 0.939,
+     "deg": -27.9,
+     "want_eye": 13,
+     "keep": 0.976,
+     "inner_n": 45,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 287,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.983,
+     "cover": 1.0,
+     "match0": 0.983,
+     "deg": -2.7,
+     "want_eye": 18,
+     "want_core": 49,
+     "keep": 0.993,
+     "inner_n": 176,
+     "inner": 0.994,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.318
+    }
+   },
+   "top": 21,
+   "bottom": 78,
+   "planTop": 21,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg3_far_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 9,
+    "stray": 79,
+    "stairs": 4,
+    "thick": 13,
+    "open": 2,
+    "holes": 1,
+    "gaps": 58,
+    "spurs": 5
+   },
+   "planDefects": {
+    "clumps": 22,
+    "stray": 85,
+    "stairs": 13,
+    "thick": 20,
+    "open": 30,
+    "holes": 0,
+    "gaps": 59,
+    "spurs": 9
+   },
+   "keep": {},
+   "innerLine": 357,
+   "refInnerLine": 390,
+   "offPalette": [],
+   "massRatio": [
+    0.98,
+    0.982
+   ],
+   "shimmerFromPrev": 31
+  },
+  {
+   "frame": 8,
+   "parts": {
+    "leg2_far_lo": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.987,
+     "cover": 1.0,
+     "match0": 0.987,
+     "deg": -20.0,
+     "want_eye": 8,
+     "keep": 0.987,
+     "inner_n": 41,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg2_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_lo": {
+     "n": 57,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": -4.2,
+     "keep": 1.0,
+     "inner_n": 29,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_lo": {
+     "n": 228,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 8,
+     "want_core": 11,
+     "keep": 1.0,
+     "inner_n": 137,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg1_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_lo": {
+     "n": 63,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.921,
+     "cover": 0.984,
+     "match0": 0.921,
+     "deg": 39.5,
+     "keep": 0.968,
+     "inner_n": 30,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_far_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_far_up": {
+     "n": 78,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.949,
+     "cover": 1.0,
+     "match0": 0.949,
+     "deg": 3.2,
+     "want_core": 14,
+     "keep": 0.987,
+     "inner_n": 45,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_far_up": {
+     "n": 43,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.953,
+     "cover": 1.0,
+     "match0": 0.953,
+     "deg": -4.3,
+     "keep": 1.0,
+     "inner_n": 19,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_far_up": {
+     "n": 38,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.895,
+     "cover": 1.0,
+     "match0": 0.895,
+     "deg": -7.7,
+     "keep": 1.0,
+     "inner_n": 19,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_far_up": {
+     "n": 58,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.931,
+     "cover": 1.0,
+     "match0": 0.931,
+     "deg": 19.4,
+     "keep": 0.966,
+     "inner_n": 28,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "abdomen": {
+     "n": 379,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.997,
+     "cover": 1.0,
+     "match0": 0.997,
+     "deg": 4.0,
+     "want_eye": 63,
+     "want_core": 77,
+     "keep": 0.997,
+     "inner_n": 286,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "torso": {
+     "n": 405,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.995,
+     "cover": 1.0,
+     "match0": 0.995,
+     "deg": 0.0,
+     "want_eye": 22,
+     "want_core": 67,
+     "keep": 1.0,
+     "inner_n": 284,
+     "inner": 1.0,
+     "seen": true,
+     "joint": null,
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "head": {
+     "n": 438,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 17,
+     "want_core": 10,
+     "keep": 1.0,
+     "inner_n": 331,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_up": {
+     "n": 111,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.982,
+     "cover": 1.0,
+     "match0": 0.982,
+     "deg": 8.9,
+     "want_core": 12,
+     "keep": 1.0,
+     "inner_n": 62,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_up": {
+     "n": 160,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.981,
+     "cover": 0.988,
+     "match0": 0.981,
+     "deg": 0.0,
+     "want_core": 17,
+     "keep": 0.988,
+     "inner_n": 104,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_up": {
+     "n": 60,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.967,
+     "cover": 1.0,
+     "match0": 0.967,
+     "deg": -10.7,
+     "want_core": 4,
+     "keep": 1.0,
+     "inner_n": 22,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg2_near_up": {
+     "n": 51,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.98,
+     "cover": 1.0,
+     "match0": 0.98,
+     "deg": -8.2,
+     "keep": 1.0,
+     "inner_n": 26,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "torso",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg1_near_lo": {
+     "n": 77,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.948,
+     "cover": 1.0,
+     "match0": 0.948,
+     "deg": -20.1,
+     "want_eye": 11,
+     "keep": 0.961,
+     "inner_n": 38,
+     "inner": 0.974,
+     "seen": true,
+     "joint": "leg1_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg3_near_lo": {
+     "n": 86,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.895,
+     "cover": 1.0,
+     "match0": 0.895,
+     "deg": 29.6,
+     "want_eye": 9,
+     "keep": 1.0,
+     "inner_n": 46,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg3_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.87
+    },
+    "leg2_near_lo": {
+     "n": 85,
+     "dx": 0,
+     "dy": 0,
+     "match": 0.953,
+     "cover": 1.0,
+     "match0": 0.953,
+     "deg": -9.9,
+     "want_eye": 14,
+     "keep": 0.988,
+     "inner_n": 47,
+     "inner": 0.979,
+     "seen": true,
+     "joint": "leg2_near_up",
+     "rel": [
+      0,
+      0
+     ]
+    },
+    "leg4_near_lo": {
+     "n": 290,
+     "dx": 0,
+     "dy": 0,
+     "match": 1.0,
+     "cover": 1.0,
+     "match0": 1.0,
+     "deg": 0.0,
+     "want_eye": 19,
+     "want_core": 45,
+     "keep": 1.0,
+     "inner_n": 176,
+     "inner": 1.0,
+     "seen": true,
+     "joint": "leg4_near_up",
+     "rel": [
+      0,
+      0
+     ],
+     "carried": 0.318
+    }
+   },
+   "top": 20,
+   "bottom": 78,
+   "planTop": 20,
+   "shift": [
+    0,
+    0
+   ],
+   "anchors": [
+    "leg3_far_lo",
+    "leg1_far_lo",
+    "leg2_near_lo",
+    "leg4_near_lo"
+   ],
+   "outside": 0,
+   "defects": {
+    "clumps": 7,
+    "stray": 83,
+    "stairs": 4,
+    "thick": 12,
+    "open": 2,
+    "holes": 0,
+    "gaps": 10,
+    "spurs": 9
+   },
+   "planDefects": {
+    "clumps": 13,
+    "stray": 91,
+    "stairs": 9,
+    "thick": 17,
+    "open": 24,
+    "holes": 0,
+    "gaps": 10,
+    "spurs": 14
+   },
+   "keep": {},
+   "innerLine": 332,
+   "refInnerLine": 341,
+   "offPalette": [],
+   "massRatio": [
+    1.005,
+    1.005
+   ],
+   "shimmerFromPrev": 25
+  }
+ ],
+ "originalQuality": {
+  "clumps": 0,
+  "stray": 79,
+  "stairs": 3,
+  "thick": 0,
+  "open": 0,
+  "holes": 2,
+  "gaps": 0,
+  "spurs": 7
+ },
+ "fails": [
+  {
+   "frame": 6,
+   "rule": "turned",
+   "text": "6번: 먼 2번 다리 아래는 돌린 부위인데 안쪽 칸(36칸)이 자세 그림과 94%만 같음 → 가장자리만 고치고 안쪽은 그대로"
+  }
+ ],
+ "warnings": [
+  {
+   "frame": 4,
+   "frames": [
+    4,
+    6
+   ],
+   "rule": "end",
+   "text": "4, 6번: 끝(주먹·손·발)이 덜 보이거나(앞 숫자: 보이는 양, 50% 미만) 윤곽이 배경에 덜 닿음(뒤 숫자, 60% 미만). 다른 부위에 붙거나 숨어 끝이 안 읽힘 — 가까운 4번 다리 아래 4번 100%·57%, 6번 100%·58%"
+  },
+  {
+   "frame": 1,
+   "rule": "gaps",
+   "text": "1번: 계획에 있던 부위 사이 틈 9칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (80,38), (80,39), (62,57), (62,58), (62,59), (61,60). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 2,
+   "rule": "gaps",
+   "text": "2번: 계획에 있던 부위 사이 틈 58칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (80,36), (84,40), (84,41), (83,42), (84,42), (85,42). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 3,
+   "rule": "gaps",
+   "text": "3번: 계획에 있던 부위 사이 틈 3칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (38,59), (36,61), (36,62). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 4,
+   "rule": "gaps",
+   "text": "4번: 계획에 있던 부위 사이 틈 8칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (80,39), (73,56), (40,57), (73,57), (74,58), (74,59). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 5,
+   "rule": "gaps",
+   "text": "5번: 계획에 있던 부위 사이 틈 9칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (39,57), (40,57), (73,57), (39,58), (73,58), (73,59). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 6,
+   "rule": "gaps",
+   "text": "6번: 계획에 있던 부위 사이 틈 25칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (80,39), (80,40), (44,57), (45,57), (43,58), (44,58). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 7,
+   "rule": "gaps",
+   "text": "7번: 계획에 있던 부위 사이 틈 58칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (83,33), (82,35), (81,36), (80,37), (85,41), (84,42). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 8,
+   "rule": "gaps",
+   "text": "8번: 계획에 있던 부위 사이 틈 10칸이 몸 안에 갇혀 배경이 비침 — 칸(x,y): (80,39), (40,57), (62,57), (62,58), (63,58), (62,59). 자세상 자연스러운지 검증 담당이 판단"
+  },
+  {
+   "frame": 7,
+   "rule": "shimmer",
+   "text": "6→7번: 계획상 그대로인 칸 중 그림만 바뀐 칸 31개. 가장자리 손질을 프레임마다 따로 하면 일렁임"
+  }
+ ],
+ "pass": false
+}

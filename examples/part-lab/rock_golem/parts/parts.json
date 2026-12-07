@@ -1,0 +1,453 @@
+{
+ "char": "rock_golem",
+ "canvas": [
+  96,
+  84
+ ],
+ "ground_y": 82,
+ "base_tag": "attack",
+ "airborne_tags": [],
+ "facing": "right",
+ "palette": "palettes/rock_golem.gpl",
+ "colors": "rock_golem/rock_golem.colors.json",
+ "symbols": {
+  ".": "transparent",
+  "1": "outline",
+  "2": "stone.0",
+  "3": "stone.1",
+  "4": "stone.2",
+  "5": "stone.3",
+  "6": "stone.4",
+  "7": "stone.5",
+  "8": "moss.0",
+  "9": "moss.1",
+  "a": "moss.2",
+  "b": "moss.3",
+  "c": "moss.4",
+  "d": "earth.0",
+  "e": "earth.1",
+  "f": "earth.2",
+  "g": "earth.3",
+  "h": "earth.4",
+  "i": "gold.0",
+  "j": "gold.1",
+  "k": "gold.2",
+  "l": "clay.0",
+  "m": "clay.1",
+  "n": "clay.2",
+  "o": "lava.0",
+  "p": "lava.1",
+  "q": "lava.2"
+ },
+ "layers": [
+  {
+   "layer": 1,
+   "part": "arm_far_lo",
+   "tile_size": [
+    22,
+    25
+   ],
+   "parent": "arm_far_up",
+   "attach": "arm_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p035_1",
+    "p047_8",
+    "n006_5",
+    "p019_4"
+   ]
+  },
+  {
+   "layer": 2,
+   "part": "arm_far_up",
+   "tile_size": [
+    13,
+    15
+   ],
+   "parent": "torso",
+   "attach": "arm_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n029_5",
+    "n038_9",
+    "n035_2",
+    "n048_3"
+   ]
+  },
+  {
+   "layer": 3,
+   "part": "foot_far",
+   "tile_size": [
+    16,
+    7
+   ],
+   "parent": "leg_far_lo",
+   "attach": "foot_far",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 4,
+   "part": "leg_far_lo",
+   "tile_size": [
+    15,
+    16
+   ],
+   "parent": "leg_far_up",
+   "attach": "leg_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n020_0",
+    "n031_4",
+    "n016_8"
+   ]
+  },
+  {
+   "layer": 5,
+   "part": "leg_far_up",
+   "tile_size": [
+    12,
+    12
+   ],
+   "parent": "torso",
+   "attach": "leg_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p019_0",
+    "p023_5",
+    "p014_0",
+    "p007_6"
+   ]
+  },
+  {
+   "layer": 6,
+   "part": "torso",
+   "tile_size": [
+    28,
+    37
+   ],
+   "parent": null,
+   "attach": null,
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p008_0",
+    "n009_0"
+   ]
+  },
+  {
+   "layer": 7,
+   "part": "head",
+   "tile_size": [
+    17,
+    16
+   ],
+   "parent": "torso",
+   "attach": "head",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 8,
+   "part": "foot_near",
+   "tile_size": [
+    17,
+    9
+   ],
+   "parent": "leg_near_lo",
+   "attach": "foot_near",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 9,
+   "part": "leg_near_lo",
+   "tile_size": [
+    13,
+    18
+   ],
+   "parent": "leg_near_up",
+   "attach": "leg_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p004_0",
+    "p015_0",
+    "p010_9"
+   ]
+  },
+  {
+   "layer": 10,
+   "part": "leg_near_up",
+   "tile_size": [
+    12,
+    10
+   ],
+   "parent": "torso",
+   "attach": "leg_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p007_6",
+    "p036_7",
+    "p011_4",
+    "p019_0"
+   ]
+  },
+  {
+   "layer": 11,
+   "part": "arm_near_up",
+   "tile_size": [
+    12,
+    13
+   ],
+   "parent": "torso",
+   "attach": "arm_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n045_7",
+    "p130_5",
+    "p053_4",
+    "p023_2",
+    "n020_3",
+    "p005_3"
+   ]
+  },
+  {
+   "layer": 12,
+   "part": "arm_near_lo",
+   "tile_size": [
+    18,
+    17
+   ],
+   "parent": "arm_near_up",
+   "attach": "arm_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p059_6",
+    "p118_9",
+    "p085_9",
+    "p011_6",
+    "p023_6",
+    "n014_4"
+   ]
+  }
+ ],
+ "groups": {},
+ "rules": [
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "arm_far_lo"
+  },
+  {
+   "type": "above",
+   "part": "torso",
+   "target": "arm_far_up"
+  }
+ ]
+}

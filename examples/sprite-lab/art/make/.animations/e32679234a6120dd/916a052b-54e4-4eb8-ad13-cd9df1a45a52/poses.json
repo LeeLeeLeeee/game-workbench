@@ -1,0 +1,262 @@
+{
+ "loop": false,
+ "hit": {
+  "frame": 5,
+  "chain": "arm_near"
+ },
+ "poses": [
+  {
+   "frame": 1,
+   "ms": 90,
+   "note": "시작. 등록 원본 자세.",
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "ik": {
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 2,
+   "ms": 110,
+   "note": "예비. 무릎을 굽히며 두 팔을 어깨 높이로 끌어올린다.",
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     0,
+     1
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     30,
+     30
+    ],
+    "arm_far": [
+     66,
+     28
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 3,
+   "ms": 150,
+   "note": "예비 끝. 두 주먹을 머리 위에 함께 모아 높이 들고 상체를 뒤로 젖힌다.",
+   "rot": {
+    "torso": 8
+   },
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     -1,
+     1
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     48,
+     6
+    ],
+    "arm_far": [
+     58,
+     14
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 4,
+   "ms": 60,
+   "note": "휘두름. 두 주먹이 머리 앞 위로 크게 원을 그리며 넘어온다. 몸이 앞으로 쏠린다.",
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     1,
+     0
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     70,
+     18
+    ],
+    "arm_far": [
+     75,
+     24
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 5,
+   "ms": 130,
+   "note": "타격. 몸을 낮추고 숙이며 쭉 뻗은 두 팔로 앞 아래를 내려찍는다.",
+   "rot": {
+    "torso": -9
+   },
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     7,
+     6
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     76,
+     56
+    ],
+    "arm_far": [
+     86,
+     55
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 6,
+   "ms": 120,
+   "note": "반동. 찍은 주먹이 튕겨 올라오고 몸이 2칸 올라온다.",
+   "rot": {
+    "torso": -9
+   },
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     5,
+     3
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     77,
+     46
+    ],
+    "arm_far": [
+     86,
+     48
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 7,
+   "ms": 110,
+   "note": "회수. 상체를 세우며 두 팔을 거둔다.",
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "move": {
+    "root": [
+     1,
+     1
+    ]
+   },
+   "ik": {
+    "arm_near": [
+     56,
+     60
+    ],
+    "arm_far": [
+     79,
+     47
+    ],
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  },
+  {
+   "frame": 8,
+   "ms": 110,
+   "note": "마무리. 1번과 같은 자세.",
+   "world": {
+    "head": 0,
+    "foot_near": 0,
+    "foot_far": 0
+   },
+   "ik": {
+    "leg_near": [
+     56,
+     77
+    ],
+    "leg_far": [
+     36,
+     77
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,76 @@
+{
+  "version": 2,
+  "id": "skill-3",
+  "name": "내려찍기",
+  "description": "",
+  "character": "rock_golem",
+  "motion": "attack",
+  "activeStart": 3,
+  "activeEnd": 3,
+  "hitFrame": 3,
+  "damage": 1,
+  "cooldownMs": 600,
+  "staging": {
+    "hitstop": 70,
+    "flash": 90,
+    "knockback": 8,
+    "shake": 2,
+    "shakeMs": 160,
+    "screenFlash": 0,
+    "soundOffset": 0,
+    "volume": 60
+  },
+  "effects": [],
+  "combat": {
+    "dashDistance": 48,
+    "dashMs": 180,
+    "hitstopTarget": "both",
+    "stunMs": 320,
+    "recoveryMs": 180,
+    "knockMs": 220,
+    "knockEase": "out",
+    "knockDirection": "away",
+    "reaction": "light",
+    "flashColor": "#ffffff",
+    "flashStrength": 55,
+    "delivery": {
+      "kind": "melee"
+    }
+  },
+  "hitboxes": [
+    {
+      "id": "legacy",
+      "from": 3,
+      "to": 3,
+      "group": 1,
+      "box": {
+        "x": 8,
+        "y": -40,
+        "width": 24,
+        "height": 28
+      }
+    }
+  ],
+  "motionEvents": [
+    {
+      "id": "foot_down",
+      "frame": 2
+    }
+  ],
+  "feedbacks": [
+    {
+      "id": "effect-1",
+      "trigger": {
+        "kind": "hit"
+      },
+      "delayMs": 0,
+      "kind": "effect",
+      "effect": "sparks-1",
+      "attach": "target",
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1,
+      "flip": false
+    }
+  ]
+}

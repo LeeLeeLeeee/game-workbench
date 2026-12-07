@@ -1,0 +1,13 @@
+{
+  "asset": "leg2_near_up",
+  "version": 1,
+  "tool": "codex built-in image_gen",
+  "prompt": "Pixel art edit. The first image is one body part, \"leg2_near_up\", cut out of a pixel-art character sprite and shown 8x enlarged: each pixel-art pixel is a 8x8 block. The character: 거미 왕국의 마왕. The solid lime (#00ff00) area is the part of \"leg2_near_up\" that other parts drawn in front of it hide in the full sprite. The second image is the whole sprite, for reference.\n\nRepaint ONLY the lime area so that \"leg2_near_up\" becomes complete, as if the artist had drawn the whole part before the parts in front were placed over it: continue its own colors, pattern (plates, stripes, scales, cloth folds), shading and outline from its visible pixels. Use only colors already present in this part. Keep every other pixel exactly as it is, keep the same image size, the same 8x8 pixel grid and the same silhouette (paint nothing outside the lime area and the existing pixels), transparent background. Add no new features (eyes, spikes, text) unless the visible pixels clearly continue into the hidden area.\n",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/test/06-parts/draw/leg2_near_up-v1.in.png",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/test/06-parts/draw/whole.png"
+  ],
+  "seconds": 72,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a2083f-850c-7541-afac-75b1c891d9bd/exec-966a0677-2452-40ee-9f1b-50cff6bd5a4b.png",
+  "raw": "leg2_near_up-v1.png"
+}

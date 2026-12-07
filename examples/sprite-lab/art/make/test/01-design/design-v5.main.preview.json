@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "ok": true,
+  "height": 60,
+  "targetHeight": 60,
+  "block": [
+    5.47,
+    5.33
+  ],
+  "fits": true,
+  "problems": [
+    "바닥에 닿는 끝: 뼈대 8개, 그림 7덩어리. 다리가 빠졌거나 두 다리를 하나로 그렸는지 그림에서 봄"
+  ],
+  "density": {
+    "target": 60,
+    "recovered": 67,
+    "ratio": 1.12,
+    "warning": false
+  },
+  "clusters": {
+    "isolated": 0.09,
+    "mean": 4.6,
+    "warning": true
+  },
+  "feet": {
+    "expected": 8,
+    "seen": 7,
+    "warning": true
+  }
+}

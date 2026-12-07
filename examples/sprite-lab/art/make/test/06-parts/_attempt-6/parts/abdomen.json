@@ -1,0 +1,40 @@
+{
+ "at": [
+  24,
+  26
+ ],
+ "rows": [
+  ".............11111...........................",
+  "..........111hhhh111.........................",
+  "........11nhhhhhhjjn11111....................",
+  ".......1nnnhhhhhnnnnnnnn1111.................",
+  "......1nnnhhhhnnnnnnd1ddnnnn1111.............",
+  ".....1nnnhhhhhnnnnnnpdddnhhhhhhn1111.........",
+  "....1nnnnhhhhnnnnnpppdnnnhhhhhhhhhhn11.......",
+  "...1nnnnhhhhnnnnnpppnnnnhhhhhhhhhhhhhn11.....",
+  "...1nnhhhhhhnnnnnpppnnnhhhhhhnnnhhhhhhhn1....",
+  "..1hhhhhhhhhhnnnppppnhhhhhhnnnnnnnhhhhhhn1...",
+  "..1hhhhnnhhhhnnnpppphhhhhnnnnnnnnnnnnnnhhn1..",
+  ".1nnnnnnnnhhhhhippphhhhnnnnnnnnndnnnnnnnnh1..",
+  ".11111nnneeeeeeeppphhnnnnnnnndddddddddnnnnn1.",
+  ".1222211neeeeeeeeeennnnnnnnnddeeeeddddddddn1.",
+  ".1222221eee1111eennnnnnnnddddeeeeeeedddddddd1",
+  "1222222jj11222211nnnnnndddddee1111eeeejddddd1",
+  "1222222jj2222222nnnnnddddddep122221eejjee11d1",
+  "122222jj12222222nnnjjjjjdjee22222221jjj112211",
+  "122222jj22222221njjj111ieee12222222jji12222p1",
+  "122222j22222222jjj11222pee122222222jj22222pp1",
+  "1p2222222222221jj1222222ee222222222jpp222ppp1",
+  ".1p22222222222jj12222222j22222222222pp222ppp1",
+  ".1pp2222222222j122222222222222222222ppppppp11",
+  ".1pppp2222222pj2222222222222222222pppppppp11.",
+  "..1ppp22p2222p22222222222222222pppppppppp111.",
+  "...1pp22p212pp222222222222222ppppppppppp111..",
+  "....1pppppppp22222222pp222ppppppppppppp1111..",
+  ".....11pppppp222pppppppppppppppppppp111111...",
+  ".......1111pppppppppppppppppppppppp111111....",
+  "........11111pp11111111pppppppppp1111111.....",
+  ".........111111.......1111111111111111.......",
+  ".......................1111111111..1........."
+ ]
+}

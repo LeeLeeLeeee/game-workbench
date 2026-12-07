@@ -1,0 +1,33 @@
+{
+ "at": [
+  39,
+  37
+ ],
+ "rows": [
+  ".........1jj1111111111111111111111111111...",
+  "........1njj1bbbbbbbbbbbbbbbbbbbbbbbbbbb1..",
+  "........nnjhhhbbbbbbbbbbbbbbbbbbbbbbbbbb1..",
+  ".......1nnhjhjhbbbbbbbbbbbbbbbbbbbbbbbbb1..",
+  ".......mmnnhhhhjbbbbbbbbbbbbbbbbbbbbbbb1...",
+  "......1mccnnnhhnbbbbbbbbbbbbbbbbbbbbbb1....",
+  "......1cmmmnnnnnnbbbbbbbbbbbbbbbbbbbbb.....",
+  ".....1ccmmccmnnnnnnnbbbbbm11mmbbhh1bbb.....",
+  ".....11mmmcmmmcnnnn1bbbbmmmmmm15hhhcbb.....",
+  "....11b1cccmcccii11bbbbbbmmmm1nhhhh1bb.....",
+  "....1bbb11ccccci1bbbbbbbbmmm11nhhhggbbbb11.",
+  "...1bbbbbb11111i1nnnnnn11m11nnngggg1bbbbbb1",
+  "...bbbbbbbbbbbbbnnnnnnnn111mmm1nnn11nnbbbb1",
+  "..bbb1bbbbbbbbbbbjjjjjnnnnjjbbb1111p..1bbb1",
+  "..bb1i1111111bbbbbb11jjnnjebbbblll1p..1bbb1",
+  "..bb1iiiiiiiiiibbbbp11jjjj1bbbblll1p..1bbb1",
+  ".bbbb1iiiiiiiibbbbbblb1jj1bbbbblll1p...ll1.",
+  ".bbbbb1iiiiiiibbbbp1bb111bbbbbbll11p..1lbbb",
+  "11111p11iiiii1bbb2ibbbbbbbbbbbb11......1111",
+  ".......1iii11bbbbb11bbbbbbbbbb1............",
+  "........111llbbbb1..1...111111.............",
+  ".......1lllllbbbb1.........................",
+  "........11llbbbb1..........................",
+  ".........1l11111...........................",
+  ".........11b..............................."
+ ]
+}

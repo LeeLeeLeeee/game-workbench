@@ -1,5 +1,6 @@
 {
   "characterDir": "assets/characters",
   "palette": "palettes/sprite-lab.gpl",
-  "defaultFps": 10
+  "defaultFps": 10,
+  "view": "side"
 }

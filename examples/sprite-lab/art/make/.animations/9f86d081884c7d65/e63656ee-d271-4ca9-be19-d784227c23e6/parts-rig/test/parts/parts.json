@@ -1,0 +1,740 @@
+{
+ "char": "test",
+ "canvas": [
+  156,
+  80
+ ],
+ "ground_y": 78,
+ "base_tag": "attack",
+ "airborne_tags": [],
+ "facing": "right",
+ "palette": "palettes/test.gpl",
+ "colors": "test/test.colors.json",
+ "symbols": {
+  ".": "transparent",
+  "1": "outline",
+  "2": "r0.0",
+  "3": "r0.1",
+  "4": "r0.2",
+  "5": "r1.0",
+  "6": "r1.1",
+  "7": "r1.2",
+  "8": "r2.0",
+  "9": "r2.1",
+  "a": "r2.2",
+  "b": "r2.3",
+  "c": "r2.4",
+  "d": "r2.5",
+  "e": "r3.0",
+  "f": "r3.1",
+  "g": "r3.2",
+  "h": "r3.3",
+  "i": "r3.4",
+  "j": "r3.5",
+  "k": "r4.0",
+  "l": "r4.1",
+  "m": "r4.2",
+  "n": "r4.3",
+  "o": "r5.0",
+  "p": "r5.1",
+  "q": "r5.2"
+ },
+ "layers": [
+  {
+   "layer": 1,
+   "part": "leg2_far_lo",
+   "tile_size": [
+    9,
+    21
+   ],
+   "parent": "leg2_far_up",
+   "attach": "leg2_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n007_0",
+    "n015_2",
+    "n020_0",
+    "n026_8"
+   ]
+  },
+  {
+   "layer": 2,
+   "part": "leg3_far_lo",
+   "tile_size": [
+    10,
+    18
+   ],
+   "parent": "leg3_far_up",
+   "attach": "leg3_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p013_8",
+    "p016_9",
+    "p019_5",
+    "p025_0",
+    "p033_0"
+   ]
+  },
+  {
+   "layer": 3,
+   "part": "leg1_far_lo",
+   "tile_size": [
+    49,
+    48
+   ],
+   "parent": "leg1_far_up",
+   "attach": "leg1_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p006_5",
+    "p010_4",
+    "p010_7",
+    "p011_1",
+    "p015_6",
+    "p016_4",
+    "p018_0",
+    "p083_7",
+    "p086_9",
+    "p092_6",
+    "p093_3",
+    "p104_9",
+    "p106_7"
+   ]
+  },
+  {
+   "layer": 4,
+   "part": "leg4_far_lo",
+   "tile_size": [
+    10,
+    20
+   ],
+   "parent": "leg4_far_up",
+   "attach": "leg4_far_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p003_5",
+    "p003_7",
+    "p008_7",
+    "p015_6",
+    "p017_9",
+    "p021_1",
+    "p028_8"
+   ]
+  },
+  {
+   "layer": 5,
+   "part": "leg1_far_up",
+   "tile_size": [
+    18,
+    18
+   ],
+   "parent": "torso",
+   "attach": "leg1_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n004_9",
+    "n015_6",
+    "n022_1",
+    "p015_9",
+    "p021_3",
+    "p029_1",
+    "p033_9",
+    "p059_2",
+    "p073_1",
+    "p085_6",
+    "p088_1",
+    "p107_5",
+    "p115_7"
+   ]
+  },
+  {
+   "layer": 6,
+   "part": "leg3_far_up",
+   "tile_size": [
+    14,
+    22
+   ],
+   "parent": "torso",
+   "attach": "leg3_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n016_9",
+    "n019_7",
+    "n025_7",
+    "n028_6",
+    "n032_2",
+    "n034_6"
+   ]
+  },
+  {
+   "layer": 7,
+   "part": "leg4_far_up",
+   "tile_size": [
+    17,
+    20
+   ],
+   "parent": "torso",
+   "attach": "leg4_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n009_3",
+    "n010_4",
+    "n015_9",
+    "n019_4",
+    "n021_9",
+    "n026_7"
+   ]
+  },
+  {
+   "layer": 8,
+   "part": "leg2_far_up",
+   "tile_size": [
+    15,
+    19
+   ],
+   "parent": "torso",
+   "attach": "leg2_far_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p012_2",
+    "p013_3",
+    "p019_3",
+    "p023_7"
+   ]
+  },
+  {
+   "layer": 9,
+   "part": "abdomen",
+   "tile_size": [
+    45,
+    38
+   ],
+   "parent": "torso",
+   "attach": "abdomen",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n003_0",
+    "n008_0",
+    "n011_0",
+    "n012_0",
+    "n015_0",
+    "n016_0",
+    "n022_0",
+    "n024_0",
+    "p004_0"
+   ]
+  },
+  {
+   "layer": 10,
+   "part": "torso",
+   "tile_size": [
+    40,
+    29
+   ],
+   "parent": null,
+   "attach": null,
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 11,
+   "part": "head",
+   "tile_size": [
+    29,
+    25
+   ],
+   "parent": "torso",
+   "attach": "head",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base"
+   ]
+  },
+  {
+   "layer": 12,
+   "part": "leg1_near_up",
+   "tile_size": [
+    26,
+    24
+   ],
+   "parent": "torso",
+   "attach": "leg1_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n002_5",
+    "n005_7",
+    "p003_0",
+    "p012_6",
+    "p015_5",
+    "p021_2",
+    "p025_2",
+    "p028_3",
+    "p069_7",
+    "p075_7",
+    "p076_2",
+    "p078_7",
+    "p081_8",
+    "p089_2"
+   ]
+  },
+  {
+   "layer": 13,
+   "part": "leg4_near_up",
+   "tile_size": [
+    16,
+    27
+   ],
+   "parent": "torso",
+   "attach": "leg4_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n364_6",
+    "n365_0",
+    "n365_5",
+    "n365_6",
+    "n367_1",
+    "n370_6",
+    "n371_7",
+    "n376_2"
+   ]
+  },
+  {
+   "layer": 14,
+   "part": "leg3_near_up",
+   "tile_size": [
+    16,
+    20
+   ],
+   "parent": "torso",
+   "attach": "leg3_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n012_7",
+    "n016_6",
+    "n019_6",
+    "n024_7",
+    "n030_7"
+   ]
+  },
+  {
+   "layer": 15,
+   "part": "leg2_near_up",
+   "tile_size": [
+    9,
+    16
+   ],
+   "parent": "torso",
+   "attach": "leg2_near_up",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p013_6",
+    "p016_8",
+    "p019_8",
+    "p022_4",
+    "p025_0"
+   ]
+  },
+  {
+   "layer": 16,
+   "part": "leg1_near_lo",
+   "tile_size": [
+    19,
+    19
+   ],
+   "parent": "leg1_near_up",
+   "attach": "leg1_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n005_2",
+    "n006_2",
+    "n007_0",
+    "n008_6",
+    "n011_2",
+    "n023_1",
+    "p004_8",
+    "p008_1",
+    "p017_1",
+    "p020_4",
+    "p021_8",
+    "p060_8",
+    "p080_1"
+   ]
+  },
+  {
+   "layer": 17,
+   "part": "leg3_near_lo",
+   "tile_size": [
+    10,
+    20
+   ],
+   "parent": "leg3_near_up",
+   "attach": "leg3_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "p008_8",
+    "p015_4",
+    "p021_7",
+    "p029_4"
+   ]
+  },
+  {
+   "layer": 18,
+   "part": "leg2_near_lo",
+   "tile_size": [
+    11,
+    18
+   ],
+   "parent": "leg2_near_up",
+   "attach": "leg2_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n013_2",
+    "n016_9",
+    "n018_9",
+    "n025_5",
+    "n033_1"
+   ]
+  },
+  {
+   "layer": 19,
+   "part": "leg4_near_lo",
+   "tile_size": [
+    33,
+    56
+   ],
+   "parent": "leg4_near_up",
+   "attach": "leg4_near_lo",
+   "slack": 1,
+   "base_variant": "base",
+   "budget": {
+    "dw": [
+     -12,
+     12
+    ],
+    "dh": [
+     -12,
+     12
+    ],
+    "dpx": [
+     -60,
+     60
+    ]
+   },
+   "kind": "body",
+   "variants": [
+    "base",
+    "n002_9",
+    "n003_2",
+    "n004_0"
+   ]
+  }
+ ],
+ "groups": {},
+ "rules": []
+}

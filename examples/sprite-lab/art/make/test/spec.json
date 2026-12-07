@@ -1,0 +1,595 @@
+{
+  "version": 1,
+  "kind": "character",
+  "char": "test",
+  "createdAt": "2026-11-22T06:59:07.019Z",
+  "skeleton": {
+    "body": "custom",
+    "from": {
+      "template": "spider",
+      "preset": null
+    },
+    "bones": [
+      {
+        "name": "root",
+        "parent": null,
+        "head": [
+          -6,
+          34,
+          0
+        ],
+        "tail": [
+          0,
+          34,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "abdomen",
+        "parent": "root",
+        "head": [
+          -6,
+          34,
+          0
+        ],
+        "tail": [
+          -34,
+          42,
+          0
+        ],
+        "connected": false,
+        "side": "center",
+        "group": "torso",
+        "radius": 11,
+        "partOf": null
+      },
+      {
+        "name": "torso",
+        "parent": "root",
+        "head": [
+          0,
+          34,
+          0
+        ],
+        "tail": [
+          16,
+          36,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "torso",
+        "radius": 7,
+        "partOf": null
+      },
+      {
+        "name": "head",
+        "parent": "torso",
+        "head": [
+          16,
+          36,
+          0
+        ],
+        "tail": [
+          24,
+          34,
+          0
+        ],
+        "connected": true,
+        "side": "center",
+        "group": "head",
+        "radius": 4,
+        "partOf": null
+      },
+      {
+        "name": "hip1_far",
+        "parent": "torso",
+        "head": [
+          15,
+          35.88,
+          0
+        ],
+        "tail": [
+          15,
+          35.88,
+          -4
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg1_far_up",
+        "parent": "hip1_far",
+        "head": [
+          15,
+          35.88,
+          -4
+        ],
+        "tail": [
+          40,
+          49,
+          -32
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg1_far_lo",
+        "parent": "leg1_far_up",
+        "head": [
+          40,
+          49,
+          -32
+        ],
+        "tail": [
+          63,
+          0,
+          -38
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip2_far",
+        "parent": "torso",
+        "head": [
+          11,
+          35.38,
+          0
+        ],
+        "tail": [
+          11,
+          35.38,
+          -4
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg2_far_up",
+        "parent": "hip2_far",
+        "head": [
+          11,
+          35.38,
+          -4
+        ],
+        "tail": [
+          14,
+          60,
+          -22
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg2_far_lo",
+        "parent": "leg2_far_up",
+        "head": [
+          14,
+          60,
+          -22
+        ],
+        "tail": [
+          21,
+          0,
+          -57
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip3_far",
+        "parent": "torso",
+        "head": [
+          7,
+          34.88,
+          0
+        ],
+        "tail": [
+          7,
+          34.88,
+          -4
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg3_far_up",
+        "parent": "hip3_far",
+        "head": [
+          7,
+          34.88,
+          -4
+        ],
+        "tail": [
+          1,
+          58,
+          -25
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg3_far_lo",
+        "parent": "leg3_far_up",
+        "head": [
+          1,
+          58,
+          -25
+        ],
+        "tail": [
+          -14,
+          0,
+          -49
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip4_far",
+        "parent": "torso",
+        "head": [
+          3,
+          34.38,
+          0
+        ],
+        "tail": [
+          3,
+          34.38,
+          -4
+        ],
+        "connected": false,
+        "side": "far",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg4_far_up",
+        "parent": "hip4_far",
+        "head": [
+          3,
+          34.38,
+          -4
+        ],
+        "tail": [
+          -13,
+          57,
+          -22
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg4_far_lo",
+        "parent": "leg4_far_up",
+        "head": [
+          -13,
+          57,
+          -22
+        ],
+        "tail": [
+          -54,
+          0,
+          -43
+        ],
+        "connected": true,
+        "side": "far",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip1_near",
+        "parent": "torso",
+        "head": [
+          15,
+          35.88,
+          0
+        ],
+        "tail": [
+          15,
+          35.88,
+          4
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg1_near_up",
+        "parent": "hip1_near",
+        "head": [
+          15,
+          35.88,
+          4
+        ],
+        "tail": [
+          38,
+          50,
+          11
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg1_near_lo",
+        "parent": "leg1_near_up",
+        "head": [
+          38,
+          50,
+          11
+        ],
+        "tail": [
+          72,
+          0,
+          29
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip2_near",
+        "parent": "torso",
+        "head": [
+          11,
+          35.38,
+          0
+        ],
+        "tail": [
+          11,
+          35.38,
+          4
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg2_near_up",
+        "parent": "hip2_near",
+        "head": [
+          11,
+          35.38,
+          4
+        ],
+        "tail": [
+          21,
+          60,
+          19
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg2_near_lo",
+        "parent": "leg2_near_up",
+        "head": [
+          21,
+          60,
+          19
+        ],
+        "tail": [
+          40,
+          0,
+          49
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip3_near",
+        "parent": "torso",
+        "head": [
+          7,
+          34.88,
+          0
+        ],
+        "tail": [
+          7,
+          34.88,
+          4
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg3_near_up",
+        "parent": "hip3_near",
+        "head": [
+          7,
+          34.88,
+          4
+        ],
+        "tail": [
+          6,
+          59,
+          19
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg3_near_lo",
+        "parent": "leg3_near_up",
+        "head": [
+          6,
+          59,
+          19
+        ],
+        "tail": [
+          4,
+          0,
+          47
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "hip4_near",
+        "parent": "torso",
+        "head": [
+          3,
+          34.38,
+          0
+        ],
+        "tail": [
+          3,
+          34.38,
+          4
+        ],
+        "connected": false,
+        "side": "near",
+        "group": "torso",
+        "radius": 0,
+        "partOf": "torso"
+      },
+      {
+        "name": "leg4_near_up",
+        "parent": "hip4_near",
+        "head": [
+          3,
+          34.38,
+          4
+        ],
+        "tail": [
+          -13,
+          60,
+          20
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      },
+      {
+        "name": "leg4_near_lo",
+        "parent": "leg4_near_up",
+        "head": [
+          -13,
+          60,
+          20
+        ],
+        "tail": [
+          -50,
+          0,
+          55
+        ],
+        "connected": true,
+        "side": "near",
+        "group": "leg",
+        "radius": 2,
+        "partOf": null
+      }
+    ],
+    "pose": {}
+  },
+  "criteria": {
+    "grid": {
+      "cols": 156,
+      "rows": 80
+    },
+    "palette": {
+      "file": "palettes/sprite-lab.gpl",
+      "colors": [
+        "#14121a",
+        "#3b4252",
+        "#6b7385",
+        "#a3abbb",
+        "#dde3ec",
+        "#22301c",
+        "#3d5230",
+        "#5f7a45",
+        "#8ea26a",
+        "#d9c99a",
+        "#2e1d14",
+        "#5a3622",
+        "#8a5a36",
+        "#b98454",
+        "#6e4f1e",
+        "#b58a2e",
+        "#e8c45a",
+        "#8a5040",
+        "#c98a6a",
+        "#f0c09a",
+        "#4a1f14",
+        "#8a3a20",
+        "#c0602e",
+        "#2a5a7a",
+        "#2f3644",
+        "#321f15"
+      ]
+    },
+    "light": "top-left",
+    "outline": "darkest",
+    "artStyle": "console",
+    "description": "거미 왕국의 마왕",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  },
+  "parts": true,
+  "view": "side",
+  "styleRef": null
+}

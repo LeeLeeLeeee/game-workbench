@@ -1,0 +1,61 @@
+{
+ "part": "abdomen",
+ "variant": "n015_0",
+ "ref": [
+  30,
+  22
+ ],
+ "anchors": {},
+ "open_region": [],
+ "budget": null,
+ "rows": [
+  "..............11.111.........................",
+  "...........111ch1hhh11.......................",
+  ".........11cccchhhhhh11......................",
+  "........1cccchhhhhhhhdd1.....................",
+  "......11cccchhhhhccccccc111..................",
+  ".....11cccchhhhhhccccccccco1.................",
+  "....11hhhhhhhhhccccccccb1ooo11...............",
+  "...11hhhhhhhhhccccccooooocchhh11.............",
+  "...1ccchcchhhhhccccoooocccchhhh111...........",
+  "..11111cccchhhhcccoooocccccchhhhhh1..........",
+  "..1ppp11ccchhhhcccooooccccccchhhhhd1.........",
+  ".1ppppp11cfffffh7ooooccccccccchhhhdd11.......",
+  ".1pppppp1ffffffffooocccccccccchhddddhh1......",
+  "1pppppppddf111ffffoo77ccccccchhhdddhhcc11....",
+  "1ppppppddp1ppp11ff77777cccchhhhhhhhccccb11...",
+  "1pppppdd1pppppp117777777hhhhhhhhhccccccbb11..",
+  "1pppppdppppppppp1dhhhhhhhhhhhhcccccccbbbbb1..",
+  "1oppppppppppppppdddddddddcccccccccccbbbbbb1..",
+  "1ooppppppppppppddddddddddcccccccccbbbbbbb711.",
+  "1oopppppppppppdddd77777bbbbbbbbbbbbbbbccccc1.",
+  "1ooopppppppppdddd1117777bbbbbbbbbbbcccccccc1.",
+  ".1oopppppppppddoooo1177777bbbbbbddddcccbbbb1.",
+  "..1oppopppppddooopppp117777bbbbdddddbbbbbbb1.",
+  "..1oooop1pppdooopppppp117777bdddddd1bb11bbb1.",
+  "...1ooooopppdooppppppppp17ddddddd111111111b1.",
+  "....1ooooppppopppppppppppdddd1111111ppppppo1.",
+  ".....1oooopppppppppppppppddooooooppppppppo1..",
+  ".....1oooopppppppppppppppddoooooppppppppoo1..",
+  ".....111oooooooooooopppoodoooooppppppppooo1..",
+  "........11111111ooooooooooooooppppppppooo1...",
+  "................11oooooooooopppppooooooo11...",
+  "..................1oooopppppppoooooooooo1....",
+  "...................1oooppppoooooooooooo1.....",
+  "....................111ooooooooooooooo1......",
+  ".......................1111oo1ooooo111.......",
+  "...........................1..1o111..........",
+  ".............................................",
+  "............................................."
+ ],
+ "tile_size": [
+  45,
+  38
+ ],
+ "ramps": [
+  "r1",
+  "r2",
+  "r3",
+  "r5"
+ ]
+}

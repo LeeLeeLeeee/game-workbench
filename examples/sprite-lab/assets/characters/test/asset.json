@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "kind": "character",
+  "displayName": "test",
+  "palette": {
+    "file": "palettes/sprite-lab.gpl",
+    "colors": [
+      "#14121a",
+      "#3b4252",
+      "#6b7385",
+      "#a3abbb",
+      "#dde3ec",
+      "#22301c",
+      "#3d5230",
+      "#5f7a45",
+      "#8ea26a",
+      "#d9c99a",
+      "#2e1d14",
+      "#5a3622",
+      "#8a5a36",
+      "#b98454",
+      "#6e4f1e",
+      "#b58a2e",
+      "#e8c45a",
+      "#8a5040",
+      "#c98a6a",
+      "#f0c09a",
+      "#4a1f14",
+      "#8a3a20",
+      "#c0602e",
+      "#2a5a7a",
+      "#2f3644",
+      "#321f15"
+    ]
+  },
+  "motions": {
+    "기준그림": {
+      "frameWidth": 156,
+      "frameHeight": 80,
+      "frameCount": 1
+    },
+    "attack": {
+      "frameWidth": 156,
+      "frameHeight": 80,
+      "frameCount": 8,
+      "durations": [
+        90,
+        90,
+        160,
+        60,
+        220,
+        110,
+        90,
+        90
+      ],
+      "loop": false
+    },
+    "walk": {
+      "frameWidth": 156,
+      "frameHeight": 80,
+      "frameCount": 8,
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "loop": true
+    }
+  }
+}

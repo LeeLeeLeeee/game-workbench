@@ -1,0 +1,137 @@
+{
+  "checks": [
+    {
+      "actual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "ground": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1.0,
+              "y": 0.0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110.0,
+            "y": 146.0
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "ground": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 5,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1.0,
+              "y": 0.0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "miss",
+            "label": "빗나감",
+            "seq": 2,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 620,
+            "timeMs": 620,
+            "view": "side",
+            "x": 110.0,
+            "y": 146.0
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "ground": {
+                "x": 110.0,
+                "y": 146.0
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1.0,
+              "y": 0.0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1090,
+            "timeMs": 1090,
+            "view": "side",
+            "x": 110.0,
+            "y": 146.0
+          }
+        ],
+        "targets": [],
+        "x": 110.0,
+        "y": 146.0
+      },
+      "caseId": "empty"
+    }
+  ]
+}

@@ -38,6 +38,22 @@
       "frameWidth": 96,
       "frameHeight": 84,
       "frameCount": 1
+    },
+    "attack": {
+      "frameWidth": 96,
+      "frameHeight": 84,
+      "frameCount": 8,
+      "durations": [
+        90,
+        110,
+        150,
+        60,
+        130,
+        120,
+        110,
+        110
+      ],
+      "loop": false
     }
   }
 }

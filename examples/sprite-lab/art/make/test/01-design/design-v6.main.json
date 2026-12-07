@@ -1,0 +1,15 @@
+{
+  "sheet": "01-design/sheet-v2.png",
+  "sheetSha256": "31a1c3c93a3f180d77e25b6cf5b2d86f679d20753ac666c260c78233366b05ce",
+  "mainSha256": "581517d4a4fcfff81d1c262aa28ccea4637e097cf50f3a211f50906f252c07c5",
+  "box": [
+    1025,
+    320,
+    505,
+    410
+  ],
+  "sheetSize": [
+    1536,
+    1024
+  ]
+}

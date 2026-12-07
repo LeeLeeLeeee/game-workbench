@@ -1,0 +1,39 @@
+{
+  "checks": [
+    {
+      "detail": "명중 true · HP 28.0 · 대상 128.00px · idle · 충돌 false",
+      "name": "현재 설정 · 앱과 Godot 비교",
+      "passed": true
+    },
+    {
+      "detail": "명중 true · HP 20.0 · 대상 190.00px · idle · 충돌 false",
+      "name": "거리 안 · 1회 피해",
+      "passed": true
+    },
+    {
+      "detail": "명중 false · HP 30.0 · 대상 240.00px · idle · 충돌 false",
+      "name": "거리 밖 · 피해와 밀림 없음",
+      "passed": true
+    },
+    {
+      "detail": "명중 true · HP 20.0 · 대상 157.98px · idle · 충돌 true",
+      "name": "벽 앞 · 밀림 정지",
+      "passed": true
+    },
+    {
+      "detail": "명중 true · HP 20.0 · 대상 190.00px · idle · 충돌 false",
+      "name": "경직 · 행동 불가 후 회복",
+      "passed": true
+    },
+    {
+      "detail": "명중 true · HP 0.0 · 대상 190.00px · dead · 충돌 false",
+      "name": "HP 0 · 사망 유지",
+      "passed": true
+    },
+    {
+      "detail": "명중 true · HP 20.0 · 대상 162.99px · idle · 충돌 true",
+      "name": "프롭 · 밀림 정지",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+ "at": [
+  45,
+  19
+ ],
+ "rows": [
+  "...............1.1...",
+  "..............1m1....",
+  ".............1mm1....",
+  "............1mm1.....",
+  ".....11.....1mm1.....",
+  "....1n1....1cmm1.....",
+  "...1nnnn...1cmm1.....",
+  "..1nnnnnn..1cmm1.....",
+  "..1nnnnn1.11cmmm1....",
+  "11nnnnnnn1ccmcmm1.1..",
+  "1nnnnninnncc1cmmm1b..",
+  "1nnnnnninn1c1ccmmm1..",
+  "1nnnnnnnnn1c21ccmm1..",
+  "1nnnnnnnnn1221cccm1..",
+  ".1nnnppnpnn1pp1ccc1..",
+  ".1nnnpp1ppn1bpp1c1...",
+  ".1nnpppp1ppo122211...",
+  ".1n111ppp1p22121pp11.",
+  ".11...1ppp1p2o1ppppp1",
+  "......11pp1p2o31ppp1.",
+  ".....hhh1pp1p221pp1..",
+  ".....jhjh1pp1p221p1..",
+  ".....hhhhj1pp12221...",
+  ".....nnhhnn111p2o21..",
+  ".....nnnnnnnnn1p2231.",
+  "......mnnnnnnn1pp33..",
+  "......mmcnnnn1pppp...",
+  ".....mcccii11.111pp..",
+  "...1ccccci1......1p..",
+  "........1i1.......1.."
+ ]
+}

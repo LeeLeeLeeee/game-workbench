@@ -1,0 +1,13 @@
+{
+  "asset": "abdomen",
+  "version": 2,
+  "tool": "codex built-in image_gen",
+  "prompt": "Pixel art edit. The first image is one body part, \"abdomen\", cut out of a pixel-art character sprite and shown 8x enlarged: each pixel-art pixel is a 8x8 block. The character: 거미 왕국의 마왕. The solid lime (#00ff00) area is the part of \"abdomen\" that other parts drawn in front of it hide in the full sprite. The second image is the whole sprite, for reference.\n\nRepaint ONLY the lime area so that \"abdomen\" becomes complete, as if the artist had drawn the whole part before the parts in front were placed over it: continue its own colors, pattern (plates, stripes, scales, cloth folds), shading and outline from its visible pixels. Use only colors already present in this part. Keep every other pixel exactly as it is, keep the same image size, the same 8x8 pixel grid and the same silhouette (paint nothing outside the lime area and the existing pixels), transparent background. Add no new features (eyes, spikes, text) unless the visible pixels clearly continue into the hidden area.\n",
+  "references": [
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/test/06-parts/draw/abdomen-v2.in.png",
+    "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/art/make/test/06-parts/draw/whole.png"
+  ],
+  "seconds": 69,
+  "codexSource": "/Users/iyeonghyeon/.codex/generated_images/01a20827-5242-7911-9a0a-c31d5ee8c20b/exec-a8beb3d9-2c0c-4a0e-a1e8-bd3d6df15ed5.png",
+  "raw": "abdomen-v2.png"
+}

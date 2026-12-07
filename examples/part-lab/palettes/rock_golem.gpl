@@ -1,0 +1,31 @@
+GIMP Palette
+Name: rock_golem
+Columns: 8
+#
+0 0 0 transparent
+20 18 26 outline
+47 54 68 stone.0
+59 66 82 stone.1
+42 90 122 stone.2
+107 115 133 stone.3
+163 171 187 stone.4
+221 227 236 stone.5
+34 48 28 moss.0
+61 82 48 moss.1
+95 122 69 moss.2
+142 162 106 moss.3
+217 201 154 moss.4
+46 29 20 earth.0
+50 31 21 earth.1
+90 54 34 earth.2
+138 90 54 earth.3
+185 132 84 earth.4
+110 79 30 gold.0
+181 138 46 gold.1
+232 196 90 gold.2
+138 80 64 clay.0
+201 138 106 clay.1
+240 192 154 clay.2
+74 31 20 lava.0
+138 58 32 lava.1
+192 96 46 lava.2

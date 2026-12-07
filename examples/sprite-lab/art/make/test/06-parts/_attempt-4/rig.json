@@ -1,0 +1,1830 @@
+{
+  "version": 1,
+  "char": "test",
+  "body": "custom",
+  "canvas": [
+    156,
+    80
+  ],
+  "ground_y": 78,
+  "height": 60,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "pivot": [
+        55,
+        44
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "abdomen",
+      "parent": "root",
+      "pivot": [
+        55,
+        44
+      ],
+      "radius": 11,
+      "part": "abdomen",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "torso",
+      "parent": "root",
+      "pivot": [
+        62,
+        45
+      ],
+      "radius": 7,
+      "part": "torso",
+      "side": "center",
+      "group": "torso"
+    },
+    {
+      "name": "head",
+      "parent": "torso",
+      "pivot": [
+        70,
+        41
+      ],
+      "radius": 4,
+      "part": "head",
+      "side": "center",
+      "group": "head"
+    },
+    {
+      "name": "hip1_far",
+      "parent": "torso",
+      "pivot": [
+        79,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg1_far_up",
+      "parent": "hip1_far",
+      "pivot": [
+        79,
+        43
+      ],
+      "radius": 2,
+      "part": "leg1_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg1_far_lo",
+      "parent": "leg1_far_up",
+      "pivot": [
+        88,
+        35
+      ],
+      "radius": 2,
+      "part": "leg1_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip2_far",
+      "parent": "torso",
+      "pivot": [
+        73,
+        47
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg2_far_up",
+      "parent": "hip2_far",
+      "pivot": [
+        73,
+        47
+      ],
+      "radius": 2,
+      "part": "leg2_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg2_far_lo",
+      "parent": "leg2_far_up",
+      "pivot": [
+        78,
+        61
+      ],
+      "radius": 2,
+      "part": "leg2_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip3_far",
+      "parent": "torso",
+      "pivot": [
+        59,
+        49
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg3_far_up",
+      "parent": "hip3_far",
+      "pivot": [
+        59,
+        49
+      ],
+      "radius": 2,
+      "part": "leg3_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg3_far_lo",
+      "parent": "leg3_far_up",
+      "pivot": [
+        59,
+        64
+      ],
+      "radius": 2,
+      "part": "leg3_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip4_far",
+      "parent": "torso",
+      "pivot": [
+        47,
+        48
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "far",
+      "group": "torso"
+    },
+    {
+      "name": "leg4_far_up",
+      "parent": "hip4_far",
+      "pivot": [
+        47,
+        48
+      ],
+      "radius": 2,
+      "part": "leg4_far_up",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "leg4_far_lo",
+      "parent": "leg4_far_up",
+      "pivot": [
+        41,
+        63
+      ],
+      "radius": 2,
+      "part": "leg4_far_lo",
+      "side": "far",
+      "group": "leg"
+    },
+    {
+      "name": "hip1_near",
+      "parent": "torso",
+      "pivot": [
+        75,
+        45
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg1_near_up",
+      "parent": "hip1_near",
+      "pivot": [
+        75,
+        45
+      ],
+      "radius": 2,
+      "part": "leg1_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg1_near_lo",
+      "parent": "leg1_near_up",
+      "pivot": [
+        88,
+        63
+      ],
+      "radius": 2,
+      "part": "leg1_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip2_near",
+      "parent": "torso",
+      "pivot": [
+        66,
+        49
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg2_near_up",
+      "parent": "hip2_near",
+      "pivot": [
+        66,
+        49
+      ],
+      "radius": 2,
+      "part": "leg2_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg2_near_lo",
+      "parent": "leg2_near_up",
+      "pivot": [
+        67,
+        63
+      ],
+      "radius": 2,
+      "part": "leg2_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip3_near",
+      "parent": "torso",
+      "pivot": [
+        52,
+        49
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg3_near_up",
+      "parent": "hip3_near",
+      "pivot": [
+        52,
+        49
+      ],
+      "radius": 2,
+      "part": "leg3_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg3_near_lo",
+      "parent": "leg3_near_up",
+      "pivot": [
+        49,
+        63
+      ],
+      "radius": 2,
+      "part": "leg3_near_lo",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "hip4_near",
+      "parent": "torso",
+      "pivot": [
+        58,
+        43
+      ],
+      "radius": 0,
+      "part": "torso",
+      "side": "near",
+      "group": "torso"
+    },
+    {
+      "name": "leg4_near_up",
+      "parent": "hip4_near",
+      "pivot": [
+        58,
+        43
+      ],
+      "radius": 2,
+      "part": "leg4_near_up",
+      "side": "near",
+      "group": "leg"
+    },
+    {
+      "name": "leg4_near_lo",
+      "parent": "leg4_near_up",
+      "pivot": [
+        51,
+        24
+      ],
+      "radius": 2,
+      "part": "leg4_near_lo",
+      "side": "near",
+      "group": "leg"
+    }
+  ],
+  "ik": {
+    "leg1_far": {
+      "bones": [
+        "leg1_far_up",
+        "leg1_far_lo"
+      ],
+      "end": [
+        102,
+        76
+      ],
+      "bend": 1
+    },
+    "leg2_far": {
+      "bones": [
+        "leg2_far_up",
+        "leg2_far_lo"
+      ],
+      "end": [
+        82,
+        76
+      ],
+      "bend": 1
+    },
+    "leg3_far": {
+      "bones": [
+        "leg3_far_up",
+        "leg3_far_lo"
+      ],
+      "end": [
+        59,
+        76
+      ],
+      "bend": -1
+    },
+    "leg4_far": {
+      "bones": [
+        "leg4_far_up",
+        "leg4_far_lo"
+      ],
+      "end": [
+        38,
+        76
+      ],
+      "bend": -1
+    },
+    "leg1_near": {
+      "bones": [
+        "leg1_near_up",
+        "leg1_near_lo"
+      ],
+      "end": [
+        91,
+        76
+      ],
+      "bend": 1
+    },
+    "leg2_near": {
+      "bones": [
+        "leg2_near_up",
+        "leg2_near_lo"
+      ],
+      "end": [
+        68,
+        76
+      ],
+      "bend": 1
+    },
+    "leg3_near": {
+      "bones": [
+        "leg3_near_up",
+        "leg3_near_lo"
+      ],
+      "end": [
+        48,
+        76
+      ],
+      "bend": -1
+    },
+    "leg4_near": {
+      "bones": [
+        "leg4_near_up",
+        "leg4_near_lo"
+      ],
+      "end": [
+        27,
+        76
+      ],
+      "bend": -1
+    }
+  },
+  "slots": [
+    {
+      "name": "leg2_far_lo",
+      "bone": "leg2_far_lo",
+      "part": "leg2_far_lo",
+      "bones": [
+        "leg2_far_lo"
+      ]
+    },
+    {
+      "name": "leg3_far_lo",
+      "bone": "leg3_far_lo",
+      "part": "leg3_far_lo",
+      "bones": [
+        "leg3_far_lo"
+      ]
+    },
+    {
+      "name": "leg1_far_lo",
+      "bone": "leg1_far_lo",
+      "part": "leg1_far_lo",
+      "bones": [
+        "leg1_far_lo"
+      ]
+    },
+    {
+      "name": "leg4_far_lo",
+      "bone": "leg4_far_lo",
+      "part": "leg4_far_lo",
+      "bones": [
+        "leg4_far_lo"
+      ]
+    },
+    {
+      "name": "leg1_far_up",
+      "bone": "leg1_far_up",
+      "part": "leg1_far_up",
+      "bones": [
+        "leg1_far_up"
+      ]
+    },
+    {
+      "name": "leg3_far_up",
+      "bone": "leg3_far_up",
+      "part": "leg3_far_up",
+      "bones": [
+        "leg3_far_up"
+      ]
+    },
+    {
+      "name": "leg4_far_up",
+      "bone": "leg4_far_up",
+      "part": "leg4_far_up",
+      "bones": [
+        "leg4_far_up"
+      ]
+    },
+    {
+      "name": "leg2_far_up",
+      "bone": "leg2_far_up",
+      "part": "leg2_far_up",
+      "bones": [
+        "leg2_far_up"
+      ]
+    },
+    {
+      "name": "abdomen",
+      "bone": "abdomen",
+      "part": "abdomen",
+      "bones": [
+        "abdomen"
+      ]
+    },
+    {
+      "name": "torso",
+      "bone": "torso",
+      "part": "torso",
+      "bones": [
+        "root",
+        "torso",
+        "hip1_far",
+        "hip2_far",
+        "hip3_far",
+        "hip4_far",
+        "hip1_near",
+        "hip2_near",
+        "hip3_near",
+        "hip4_near"
+      ]
+    },
+    {
+      "name": "head",
+      "bone": "head",
+      "part": "head",
+      "bones": [
+        "head"
+      ]
+    },
+    {
+      "name": "leg1_near_up",
+      "bone": "leg1_near_up",
+      "part": "leg1_near_up",
+      "bones": [
+        "leg1_near_up"
+      ]
+    },
+    {
+      "name": "leg4_near_up",
+      "bone": "leg4_near_up",
+      "part": "leg4_near_up",
+      "bones": [
+        "leg4_near_up"
+      ]
+    },
+    {
+      "name": "leg3_near_up",
+      "bone": "leg3_near_up",
+      "part": "leg3_near_up",
+      "bones": [
+        "leg3_near_up"
+      ]
+    },
+    {
+      "name": "leg2_near_up",
+      "bone": "leg2_near_up",
+      "part": "leg2_near_up",
+      "bones": [
+        "leg2_near_up"
+      ]
+    },
+    {
+      "name": "leg1_near_lo",
+      "bone": "leg1_near_lo",
+      "part": "leg1_near_lo",
+      "bones": [
+        "leg1_near_lo"
+      ]
+    },
+    {
+      "name": "leg3_near_lo",
+      "bone": "leg3_near_lo",
+      "part": "leg3_near_lo",
+      "bones": [
+        "leg3_near_lo"
+      ]
+    },
+    {
+      "name": "leg2_near_lo",
+      "bone": "leg2_near_lo",
+      "part": "leg2_near_lo",
+      "bones": [
+        "leg2_near_lo"
+      ]
+    },
+    {
+      "name": "leg4_near_lo",
+      "bone": "leg4_near_lo",
+      "part": "leg4_near_lo",
+      "bones": [
+        "leg4_near_lo"
+      ]
+    }
+  ],
+  "rest": {
+    "pivots": {
+      "root": [
+        63,
+        44
+      ],
+      "abdomen": [
+        63,
+        44
+      ],
+      "torso": [
+        69,
+        44
+      ],
+      "head": [
+        85,
+        42
+      ],
+      "hip1_far": [
+        84,
+        42
+      ],
+      "leg1_far_up": [
+        84,
+        42
+      ],
+      "leg1_far_lo": [
+        109,
+        29
+      ],
+      "hip2_far": [
+        80,
+        43
+      ],
+      "leg2_far_up": [
+        80,
+        43
+      ],
+      "leg2_far_lo": [
+        83,
+        18
+      ],
+      "hip3_far": [
+        76,
+        43
+      ],
+      "leg3_far_up": [
+        76,
+        43
+      ],
+      "leg3_far_lo": [
+        70,
+        20
+      ],
+      "hip4_far": [
+        72,
+        44
+      ],
+      "leg4_far_up": [
+        72,
+        44
+      ],
+      "leg4_far_lo": [
+        56,
+        21
+      ],
+      "hip1_near": [
+        84,
+        42
+      ],
+      "leg1_near_up": [
+        84,
+        42
+      ],
+      "leg1_near_lo": [
+        107,
+        28
+      ],
+      "hip2_near": [
+        80,
+        43
+      ],
+      "leg2_near_up": [
+        80,
+        43
+      ],
+      "leg2_near_lo": [
+        90,
+        18
+      ],
+      "hip3_near": [
+        76,
+        43
+      ],
+      "leg3_near_up": [
+        76,
+        43
+      ],
+      "leg3_near_lo": [
+        75,
+        19
+      ],
+      "hip4_near": [
+        72,
+        44
+      ],
+      "leg4_near_up": [
+        72,
+        44
+      ],
+      "leg4_near_lo": [
+        56,
+        18
+      ]
+    },
+    "ends": {
+      "leg1_far": [
+        132,
+        78
+      ],
+      "leg2_far": [
+        90,
+        78
+      ],
+      "leg3_far": [
+        55,
+        78
+      ],
+      "leg4_far": [
+        15,
+        78
+      ],
+      "leg1_near": [
+        141,
+        78
+      ],
+      "leg2_near": [
+        109,
+        78
+      ],
+      "leg3_near": [
+        73,
+        78
+      ],
+      "leg4_near": [
+        19,
+        78
+      ]
+    }
+  },
+  "tips": {
+    "abdomen": [
+      26,
+      42
+    ],
+    "head": [
+      75,
+      21
+    ]
+  },
+  "edits": [
+    {
+      "part": "torso",
+      "box": [
+        63,
+        43,
+        75,
+        45
+      ],
+      "from": "head"
+    },
+    {
+      "part": "torso",
+      "box": [
+        76,
+        41,
+        85,
+        45
+      ],
+      "from": "head"
+    },
+    {
+      "part": "torso",
+      "box": [
+        56,
+        46,
+        85,
+        56
+      ],
+      "from": "head"
+    },
+    {
+      "part": "torso",
+      "box": [
+        67,
+        42,
+        74,
+        50
+      ],
+      "from": "leg1_near_up"
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        77,
+        40,
+        85,
+        45
+      ],
+      "from": "leg1_near_up"
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        78,
+        46,
+        79,
+        46
+      ],
+      "from": "leg1_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        63,
+        50,
+        64,
+        53
+      ],
+      "from": "leg2_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        43,
+        50,
+        48,
+        56
+      ],
+      "from": "leg3_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        48,
+        46,
+        53,
+        48
+      ],
+      "from": "leg3_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        44,
+        47,
+        49,
+        56
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          45,
+          46
+        ],
+        [
+          46,
+          46
+        ],
+        [
+          43,
+          48
+        ],
+        [
+          43,
+          49
+        ]
+      ]
+    },
+    {
+      "part": "torso",
+      "box": [
+        41,
+        50,
+        43,
+        52
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        40,
+        53,
+        43,
+        54
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        63,
+        54,
+        64,
+        57
+      ],
+      "from": "leg3_far_up"
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        80,
+        41,
+        86,
+        47
+      ],
+      "from": "torso"
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        80,
+        41,
+        86,
+        47
+      ],
+      "from": "head"
+    },
+    {
+      "part": "leg2_far_up",
+      "box": [
+        75,
+        50,
+        78,
+        54
+      ],
+      "from": "torso"
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          65,
+          48
+        ],
+        [
+          66,
+          48
+        ],
+        [
+          67,
+          48
+        ],
+        [
+          68,
+          48
+        ],
+        [
+          69,
+          48
+        ],
+        [
+          67,
+          50
+        ],
+        [
+          68,
+          50
+        ],
+        [
+          69,
+          50
+        ],
+        [
+          66,
+          51
+        ],
+        [
+          67,
+          51
+        ],
+        [
+          68,
+          51
+        ],
+        [
+          69,
+          51
+        ],
+        [
+          65,
+          52
+        ],
+        [
+          66,
+          52
+        ],
+        [
+          67,
+          52
+        ],
+        [
+          68,
+          52
+        ],
+        [
+          69,
+          52
+        ],
+        [
+          65,
+          53
+        ],
+        [
+          66,
+          53
+        ],
+        [
+          67,
+          53
+        ],
+        [
+          68,
+          53
+        ],
+        [
+          69,
+          53
+        ],
+        [
+          69,
+          54
+        ],
+        [
+          70,
+          54
+        ]
+      ]
+    },
+    {
+      "part": "leg1_near_up",
+      "cells": [
+        [
+          75,
+          45
+        ],
+        [
+          76,
+          45
+        ],
+        [
+          77,
+          45
+        ],
+        [
+          75,
+          46
+        ],
+        [
+          76,
+          46
+        ],
+        [
+          77,
+          46
+        ],
+        [
+          75,
+          47
+        ],
+        [
+          76,
+          47
+        ],
+        [
+          77,
+          47
+        ],
+        [
+          78,
+          47
+        ],
+        [
+          79,
+          47
+        ],
+        [
+          75,
+          48
+        ],
+        [
+          76,
+          48
+        ],
+        [
+          77,
+          48
+        ],
+        [
+          78,
+          48
+        ],
+        [
+          79,
+          48
+        ],
+        [
+          80,
+          48
+        ],
+        [
+          81,
+          48
+        ],
+        [
+          77,
+          49
+        ],
+        [
+          78,
+          49
+        ],
+        [
+          79,
+          49
+        ],
+        [
+          80,
+          49
+        ],
+        [
+          77,
+          50
+        ],
+        [
+          78,
+          50
+        ],
+        [
+          79,
+          50
+        ],
+        [
+          78,
+          51
+        ],
+        [
+          77,
+          52
+        ]
+      ]
+    },
+    {
+      "part": "head",
+      "box": [
+        55,
+        18,
+        63,
+        29
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "head",
+      "box": [
+        59,
+        30,
+        63,
+        34
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "head",
+      "cells": [
+        [
+          58,
+          30
+        ]
+      ]
+    },
+    {
+      "part": "abdomen",
+      "box": [
+        33,
+        26,
+        46,
+        28
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "abdomen",
+      "box": [
+        33,
+        29,
+        45,
+        30
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "abdomen",
+      "box": [
+        33,
+        31,
+        44,
+        32
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "abdomen",
+      "box": [
+        33,
+        33,
+        43,
+        36
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "abdomen",
+      "box": [
+        33,
+        37,
+        42,
+        38
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        39,
+        52,
+        39
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        40,
+        53,
+        40
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        41,
+        54,
+        42
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        43,
+        55,
+        43
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        44,
+        58,
+        45
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        46,
+        57,
+        46
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        51,
+        47,
+        55,
+        47
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        49,
+        48,
+        66,
+        55
+      ],
+      "from": "leg4_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        42,
+        49,
+        45,
+        49
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "torso",
+      "box": [
+        41,
+        50,
+        45,
+        52
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "torso",
+      "box": [
+        40,
+        53,
+        45,
+        54
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "torso",
+      "box": [
+        39,
+        55,
+        45,
+        55
+      ],
+      "from": "leg4_near_lo"
+    },
+    {
+      "part": "torso",
+      "box": [
+        46,
+        57,
+        51,
+        58
+      ],
+      "from": "leg3_near_up"
+    },
+    {
+      "part": "torso",
+      "box": [
+        46,
+        59,
+        50,
+        61
+      ],
+      "from": "leg3_near_up"
+    },
+    {
+      "part": "leg2_near_up",
+      "cells": [
+        [
+          67,
+          50
+        ],
+        [
+          68,
+          50
+        ],
+        [
+          69,
+          50
+        ],
+        [
+          66,
+          51
+        ],
+        [
+          67,
+          51
+        ],
+        [
+          68,
+          51
+        ],
+        [
+          69,
+          51
+        ],
+        [
+          66,
+          52
+        ],
+        [
+          67,
+          52
+        ],
+        [
+          68,
+          52
+        ],
+        [
+          69,
+          52
+        ],
+        [
+          65,
+          53
+        ],
+        [
+          66,
+          53
+        ],
+        [
+          67,
+          53
+        ],
+        [
+          68,
+          53
+        ],
+        [
+          69,
+          53
+        ],
+        [
+          69,
+          54
+        ]
+      ]
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          65,
+          50
+        ],
+        [
+          66,
+          50
+        ],
+        [
+          65,
+          51
+        ],
+        [
+          65,
+          49
+        ],
+        [
+          66,
+          49
+        ],
+        [
+          67,
+          49
+        ],
+        [
+          68,
+          49
+        ],
+        [
+          69,
+          49
+        ]
+      ]
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        81,
+        36,
+        86,
+        40
+      ],
+      "from": "torso"
+    },
+    {
+      "part": "leg1_far_up",
+      "box": [
+        78,
+        42,
+        79,
+        45
+      ],
+      "from": "torso"
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          49,
+          49
+        ],
+        [
+          50,
+          49
+        ],
+        [
+          51,
+          49
+        ],
+        [
+          52,
+          49
+        ],
+        [
+          49,
+          50
+        ],
+        [
+          50,
+          50
+        ],
+        [
+          51,
+          50
+        ],
+        [
+          49,
+          51
+        ],
+        [
+          50,
+          51
+        ],
+        [
+          51,
+          51
+        ],
+        [
+          49,
+          52
+        ],
+        [
+          50,
+          52
+        ],
+        [
+          51,
+          52
+        ],
+        [
+          52,
+          52
+        ],
+        [
+          53,
+          52
+        ],
+        [
+          49,
+          53
+        ],
+        [
+          50,
+          53
+        ],
+        [
+          51,
+          53
+        ],
+        [
+          52,
+          53
+        ],
+        [
+          53,
+          53
+        ],
+        [
+          49,
+          54
+        ],
+        [
+          50,
+          54
+        ],
+        [
+          51,
+          54
+        ],
+        [
+          52,
+          54
+        ],
+        [
+          49,
+          55
+        ],
+        [
+          50,
+          55
+        ],
+        [
+          51,
+          55
+        ],
+        [
+          49,
+          56
+        ],
+        [
+          50,
+          56
+        ],
+        [
+          51,
+          56
+        ]
+      ]
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          74,
+          49
+        ],
+        [
+          75,
+          49
+        ],
+        [
+          76,
+          49
+        ]
+      ]
+    },
+    {
+      "part": "torso",
+      "cells": [
+        [
+          78,
+          53
+        ],
+        [
+          79,
+          53
+        ],
+        [
+          77,
+          54
+        ],
+        [
+          78,
+          54
+        ],
+        [
+          79,
+          54
+        ],
+        [
+          80,
+          54
+        ],
+        [
+          81,
+          54
+        ],
+        [
+          78,
+          55
+        ],
+        [
+          79,
+          55
+        ],
+        [
+          80,
+          55
+        ],
+        [
+          81,
+          55
+        ]
+      ]
+    },
+    {
+      "part": "head",
+      "cells": [
+        [
+          61,
+          36
+        ],
+        [
+          62,
+          36
+        ],
+        [
+          63,
+          36
+        ],
+        [
+          64,
+          36
+        ],
+        [
+          60,
+          37
+        ],
+        [
+          61,
+          37
+        ],
+        [
+          62,
+          37
+        ],
+        [
+          63,
+          37
+        ],
+        [
+          64,
+          37
+        ],
+        [
+          65,
+          37
+        ],
+        [
+          61,
+          38
+        ],
+        [
+          62,
+          38
+        ],
+        [
+          63,
+          38
+        ],
+        [
+          64,
+          38
+        ],
+        [
+          61,
+          39
+        ],
+        [
+          62,
+          39
+        ],
+        [
+          63,
+          39
+        ],
+        [
+          62,
+          40
+        ],
+        [
+          63,
+          40
+        ]
+      ]
+    }
+  ],
+  "base": "../04-touch/base.png",
+  "symbols": {
+    ".": null,
+    "1": "#14121a",
+    "2": "#3b4252",
+    "3": "#6b7385",
+    "4": "#a3abbb",
+    "5": "#dde3ec",
+    "6": "#22301c",
+    "7": "#3d5230",
+    "8": "#5f7a45",
+    "9": "#8ea26a",
+    "a": "#d9c99a",
+    "b": "#2e1d14",
+    "c": "#5a3622",
+    "d": "#8a5a36",
+    "e": "#b98454",
+    "f": "#6e4f1e",
+    "g": "#b58a2e",
+    "h": "#e8c45a",
+    "i": "#8a5040",
+    "j": "#c98a6a",
+    "k": "#f0c09a",
+    "l": "#4a1f14",
+    "m": "#8a3a20",
+    "n": "#c0602e",
+    "o": "#2a5a7a",
+    "p": "#2f3644",
+    "q": "#321f15"
+  },
+  "thickness": {
+    "leg2_far_lo": 2.8,
+    "leg3_far_lo": 2.1,
+    "leg1_far_lo": 2.91,
+    "leg4_far_lo": 2.62,
+    "leg1_far_up": 2.41,
+    "leg3_far_up": 3.0,
+    "leg4_far_up": 2.41,
+    "leg2_far_up": 2.75,
+    "abdomen": 13.78,
+    "head": 14.02,
+    "leg1_near_up": 3.14,
+    "leg4_near_up": 4.11,
+    "leg3_near_up": 5.43,
+    "leg2_near_up": 2.69,
+    "leg1_near_lo": 2.29,
+    "leg3_near_lo": 4.05,
+    "leg2_near_lo": 2.69,
+    "leg4_near_lo": 2.65
+  }
+}

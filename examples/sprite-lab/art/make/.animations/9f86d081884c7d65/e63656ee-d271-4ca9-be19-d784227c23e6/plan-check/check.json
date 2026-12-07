@@ -1,0 +1,395 @@
+{
+ "version": 1,
+ "frames": 8,
+ "ground": 78,
+ "travel": 0.0,
+ "loop": false,
+ "standTop": 19,
+ "height": 60,
+ "ms": [
+  90,
+  90,
+  160,
+  60,
+  220,
+  110,
+  90,
+  90
+ ],
+ "plan": [
+  {
+   "frame": 1,
+   "note": "시작(등록 원본)",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     82,
+     83
+    ],
+    "leg3_far_lo": [
+     56,
+     58
+    ],
+    "leg1_far_lo": [
+     103,
+     103
+    ],
+    "leg4_far_lo": [
+     35,
+     36
+    ],
+    "leg1_near_lo": [
+     92,
+     94
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ],
+    "leg2_near_lo": [
+     68,
+     69
+    ],
+    "leg4_near_lo": [
+     26,
+     27
+    ]
+   },
+   "centre": [
+    60.0,
+    48.8
+   ],
+   "reach": {}
+  },
+  {
+   "frame": 2,
+   "note": "예비 시작: 몸 뒤·아래로 웅크림, 배 치켜듦, 머리 뒤로",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     82,
+     83
+    ],
+    "leg3_far_lo": [
+     56,
+     57
+    ],
+    "leg4_far_lo": [
+     36,
+     36
+    ],
+    "leg3_near_lo": [
+     46,
+     47
+    ],
+    "leg2_near_lo": [
+     68,
+     68
+    ],
+    "leg4_near_lo": [
+     26,
+     27
+    ]
+   },
+   "centre": [
+    57.7,
+    45.5
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 3,
+   "note": "예비 정점: 가장 웅크림, 배 끝 가장 높이",
+   "air": false,
+   "top": 6,
+   "contacts": {
+    "leg2_far_lo": [
+     81,
+     82
+    ],
+    "leg3_far_lo": [
+     56,
+     57
+    ],
+    "leg4_far_lo": [
+     35,
+     36
+    ],
+    "leg3_near_lo": [
+     46,
+     46
+    ],
+    "leg2_near_lo": [
+     68,
+     68
+    ]
+   },
+   "centre": [
+    58.0,
+    44.5
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 4,
+   "note": "내리찍는 중: 몸 앞·아래로, 배는 아직 위",
+   "air": false,
+   "top": 21,
+   "contacts": {
+    "leg2_far_lo": [
+     81,
+     82
+    ],
+    "leg3_far_lo": [
+     56,
+     58
+    ],
+    "leg4_far_lo": [
+     36,
+     36
+    ],
+    "leg2_near_lo": [
+     68,
+     69
+    ]
+   },
+   "centre": [
+    60.1,
+    46.2
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 5,
+   "note": "타격: 몸 가장 앞·아래, 머리 숙임, 배 내려오는 중",
+   "air": false,
+   "top": 23,
+   "contacts": {
+    "leg2_far_lo": [
+     81,
+     82
+    ],
+    "leg3_far_lo": [
+     56,
+     57
+    ],
+    "leg1_far_lo": [
+     113,
+     114
+    ],
+    "leg4_far_lo": [
+     36,
+     36
+    ],
+    "leg1_near_lo": [
+     93,
+     94
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ],
+    "leg2_near_lo": [
+     67,
+     68
+    ]
+   },
+   "centre": [
+    62.4,
+    50.7
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 6,
+   "note": "여운: 몸 조금 돌아옴, 배가 아래로 지나침",
+   "air": false,
+   "top": 22,
+   "contacts": {
+    "leg2_far_lo": [
+     81,
+     82
+    ],
+    "leg3_far_lo": [
+     56,
+     58
+    ],
+    "leg4_far_lo": [
+     36,
+     36
+    ],
+    "leg2_near_lo": [
+     68,
+     69
+    ]
+   },
+   "centre": [
+    61.1,
+    49.7
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 7,
+   "note": "돌아오는 중: 몸 제자리, 배 제자리, 앞다리 내려오는 중",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     82,
+     83
+    ],
+    "leg3_far_lo": [
+     56,
+     58
+    ],
+    "leg4_far_lo": [
+     35,
+     36
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ],
+    "leg2_near_lo": [
+     68,
+     69
+    ],
+    "leg4_near_lo": [
+     26,
+     27
+    ]
+   },
+   "centre": [
+    60.0,
+    48.4
+   ],
+   "reach": {
+    "leg1_far": 0.0,
+    "leg2_far": 0.0,
+    "leg3_far": 0.0,
+    "leg4_far": 0.0,
+    "leg1_near": 0.0,
+    "leg2_near": 0.0,
+    "leg3_near": 0.0,
+    "leg4_near": 0.0
+   }
+  },
+  {
+   "frame": 8,
+   "note": "끝(등록 원본)",
+   "air": false,
+   "top": 19,
+   "contacts": {
+    "leg2_far_lo": [
+     82,
+     83
+    ],
+    "leg3_far_lo": [
+     56,
+     58
+    ],
+    "leg1_far_lo": [
+     103,
+     103
+    ],
+    "leg4_far_lo": [
+     35,
+     36
+    ],
+    "leg1_near_lo": [
+     92,
+     94
+    ],
+    "leg3_near_lo": [
+     45,
+     47
+    ],
+    "leg2_near_lo": [
+     68,
+     69
+    ],
+    "leg4_near_lo": [
+     26,
+     27
+    ]
+   },
+   "centre": [
+    60.0,
+    48.8
+   ],
+   "reach": {}
+  }
+ ],
+ "fails": [],
+ "warnings": [
+  {
+   "frame": 2,
+   "rule": "vanish",
+   "text": "2번: 먼 1번 다리 위가 거의 다 가려져 사라짐(10/100칸 보임, 1번은 82칸). 몸 뒤로 가도 일부(팔꿈치·주먹)는 윤곽 밖으로 보이게"
+  },
+  {
+   "frame": 2,
+   "rule": "continuity",
+   "text": "1→2번: 가까운 1번 다리 아래가 이웃 프레임과 한 칸도 겹치지 않음. 너무 빨라 끊겨 보일 수 있음"
+  },
+  {
+   "frame": 5,
+   "rule": "continuity",
+   "text": "4→5번: 먼 1번 다리 아래가 이웃 프레임과 한 칸도 겹치지 않음. 너무 빨라 끊겨 보일 수 있음"
+  },
+  {
+   "frame": 5,
+   "rule": "continuity",
+   "text": "4→5번: 가까운 1번 다리 아래가 이웃 프레임과 한 칸도 겹치지 않음. 너무 빨라 끊겨 보일 수 있음"
+  }
+ ],
+ "pass": true
+}

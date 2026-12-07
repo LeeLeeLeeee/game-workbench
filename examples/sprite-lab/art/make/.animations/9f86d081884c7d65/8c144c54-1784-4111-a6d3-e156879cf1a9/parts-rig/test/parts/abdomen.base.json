@@ -1,0 +1,55 @@
+{
+ "part": "abdomen",
+ "variant": "base",
+ "ref": [
+  31,
+  18
+ ],
+ "anchors": {},
+ "open_region": [],
+ "budget": null,
+ "rows": [
+  ".............11111...........................",
+  "..........111hhhh111.........................",
+  "........11chhhhhhddc11111....................",
+  ".......1ccchhhhhcccccccoo111.................",
+  "......1ccchhhhccccccb1ochhhh1111.............",
+  ".....1ccchhhhhccccccoocchhhhhhhd11...........",
+  "....1cccchhhhcccccoooccccchhhhhhdd111........",
+  "...1cccchhhhcccccooocccccccchhhdddhhc111.....",
+  "...1cchhhhhhcccccooocccccccchhdddhhcccb11....",
+  "..1hhhhhhhhhhcccoooocccccccchhdddhccccbb11...",
+  "..1hhhhcchhhhcccoooocccccccchhhhhccccbbbb71..",
+  ".1cccccccchhhhh7oooccccccchhhhhcccccbbbbb71..",
+  ".11111cccfffffffooo777ccchhhhhcccccbbbbbccc1.",
+  ".1pppp11cfffffffff777777hhhhhcccccbbbbccccc1.",
+  ".1ppppp1fff1111ff77777hhhhccccccbbbbbccccbbc1",
+  "1ppppppdd11pppp117hhhhdddccccbbbbbbccccbbbbb1",
+  "1ppppppddppppppp1ddddddddbbbbbbbbbddddbbbbbb1",
+  "1pppppdd1pppppppddddd77bbbbbbbbbddddobb1111b1",
+  "1pppppddppppppp1ddd7777777bbbbbbdddd1b11pppo1",
+  "1pppppdppppppppddd1o17777777bbddddd111pppppo1",
+  "1opppppppppppp1ddooo1111777777ddd1111pppppoo1",
+  ".1opppppppppppddooopppp11177ddd11ooppppppooo1",
+  ".1ooppppppppppddoopppppppp1dddoooooppppppooo1",
+  ".1ooooppppppppdooopppppppppddoooooppppppooo1.",
+  "..1oooppopppppdooppppppppppddoooopppppooooo1.",
+  "...1ooppop1pppdoppppppppppoddoooopppoooooo1..",
+  "....1ooooooopppopppppppppooooooppppooooooo1..",
+  ".....11ooooopppppppooooooooooooppoooooooo1...",
+  ".......1oooooppooooooooooooppppooooooooo1....",
+  "........1oooooo1111111ooooppppoooooooo11.....",
+  "........1111111.......1oooooooooo11o11.......",
+  ".......................1111111111..1........."
+ ],
+ "tile_size": [
+  45,
+  32
+ ],
+ "ramps": [
+  "r1",
+  "r2",
+  "r3",
+  "r5"
+ ]
+}

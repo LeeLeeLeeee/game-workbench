@@ -1,0 +1,2343 @@
+{
+  "ok": true,
+  "runId": "2026-11-24T13-44-29-382Z-c4d89002",
+  "dir": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002",
+  "passed": true,
+  "checks": [
+    {
+      "name": "앞발 안",
+      "caseId": "inside",
+      "scope": "skill",
+      "skillId": "skill-2",
+      "view": "side",
+      "expected": {
+        "events": [
+          {
+            "kind": "hit",
+            "targetId": "A",
+            "group": 1,
+            "count": 1
+          }
+        ],
+        "targets": {
+          "A": {
+            "damageTaken": 2,
+            "hitCount": 1
+          }
+        }
+      },
+      "actual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 127,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": {
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "attackShapeId": "attack",
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "damage": 2,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": 1,
+            "hpAfter": 9997,
+            "hpBefore": 9999,
+            "hurtShape": {
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "hurtShapeId": "default-side",
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "seq": 2,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 400,
+            "timeMs": 400,
+            "view": "side",
+            "x": 127,
+            "y": 132
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1180,
+            "timeMs": 1180,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 1,
+            "hp": 9997,
+            "id": "A",
+            "x": 132,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "appActual": {
+        "x": 110,
+        "y": 146,
+        "targets": [
+          {
+            "id": "A",
+            "x": 132.00000000000017,
+            "y": 146,
+            "hp": 9997,
+            "hits": 1
+          }
+        ],
+        "events": [
+          {
+            "time": 0,
+            "timeMs": 0,
+            "seq": 1,
+            "frame": null,
+            "animFrame": 0,
+            "kind": "cast",
+            "label": "시전",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 400,
+            "timeMs": 400,
+            "seq": 2,
+            "frame": null,
+            "animFrame": 4,
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": 1,
+            "targetId": "A",
+            "target": "A",
+            "x": 127,
+            "y": 132,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": {
+                "x": 124,
+                "y": 146
+              },
+              "projectile": null,
+              "ground": {
+                "x": 127,
+                "y": 146
+              }
+            },
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "attackShape": {
+              "kind": "rect",
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ]
+            },
+            "hurtShape": {
+              "kind": "rect",
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ]
+            },
+            "attackShapeId": "attack",
+            "hurtShapeId": "default-side",
+            "hpBefore": 9999,
+            "hpAfter": 9997,
+            "damage": 2
+          },
+          {
+            "time": 1180,
+            "timeMs": 1180,
+            "seq": 3,
+            "frame": null,
+            "animFrame": 7,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          }
+        ]
+      },
+      "godotActual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 127,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": {
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "attackShapeId": "attack",
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "damage": 2,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": 1,
+            "hpAfter": 9997,
+            "hpBefore": 9999,
+            "hurtShape": {
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "hurtShapeId": "default-side",
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "seq": 2,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 400,
+            "timeMs": 400,
+            "view": "side",
+            "x": 127,
+            "y": 132
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1180,
+            "timeMs": 1180,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 1,
+            "hp": 9997,
+            "id": "A",
+            "x": 132,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "expectedPassed": true,
+      "parity": true,
+      "passed": true,
+      "detail": "기대값 충족 · 앱과 Godot 일치",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/godot.log"
+    },
+    {
+      "name": "끝 밖",
+      "caseId": "outside",
+      "scope": "skill",
+      "skillId": "skill-2",
+      "view": "side",
+      "expected": {
+        "targets": {
+          "A": {
+            "damageTaken": 0,
+            "hitCount": 0,
+            "unchangedPosition": true
+          }
+        },
+        "events": [
+          {
+            "kind": "miss",
+            "count": 1
+          }
+        ]
+      },
+      "actual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 5,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "miss",
+            "label": "빗나감",
+            "seq": 2,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 620,
+            "timeMs": 620,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1090,
+            "timeMs": 1090,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 0,
+            "hp": 9999,
+            "id": "A",
+            "x": 171,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "appActual": {
+        "x": 110,
+        "y": 146,
+        "targets": [
+          {
+            "id": "A",
+            "x": 171,
+            "y": 146,
+            "hp": 9999,
+            "hits": 0
+          }
+        ],
+        "events": [
+          {
+            "time": 0,
+            "timeMs": 0,
+            "seq": 1,
+            "frame": null,
+            "animFrame": 0,
+            "kind": "cast",
+            "label": "시전",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 620,
+            "timeMs": 620,
+            "seq": 2,
+            "frame": null,
+            "animFrame": 5,
+            "kind": "miss",
+            "label": "빗나감",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 1090,
+            "timeMs": 1090,
+            "seq": 3,
+            "frame": null,
+            "animFrame": 7,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          }
+        ]
+      },
+      "godotActual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 5,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "miss",
+            "label": "빗나감",
+            "seq": 2,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 620,
+            "timeMs": 620,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1090,
+            "timeMs": 1090,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 0,
+            "hp": 9999,
+            "id": "A",
+            "x": 171,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "expectedPassed": true,
+      "parity": true,
+      "passed": true,
+      "detail": "기대값 충족 · 앱과 Godot 일치",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/godot.log"
+    },
+    {
+      "name": "벽 앞",
+      "caseId": "wall",
+      "scope": "skill",
+      "skillId": "skill-2",
+      "view": "side",
+      "expected": {
+        "wall": {
+          "targetId": "A",
+          "edgeX": 133
+        },
+        "events": [
+          {
+            "kind": "hit",
+            "targetId": "A",
+            "group": 1,
+            "count": 1
+          }
+        ]
+      },
+      "actual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 127,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": {
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "attackShapeId": "attack",
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "damage": 2,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": 1,
+            "hpAfter": 9997,
+            "hpBefore": 9999,
+            "hurtShape": {
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "hurtShapeId": "default-side",
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "seq": 2,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 400,
+            "timeMs": 400,
+            "view": "side",
+            "x": 127,
+            "y": 132
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124.942199707031,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "wall",
+            "label": "벽/프롭 정지",
+            "seq": 3,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 500,
+            "timeMs": 500,
+            "view": "side",
+            "x": 124.942199707031,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 4,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1180,
+            "timeMs": 1180,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 1,
+            "hp": 9997,
+            "id": "A",
+            "x": 124.999999248685,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "appActual": {
+        "x": 110,
+        "y": 146,
+        "targets": [
+          {
+            "id": "A",
+            "x": 124.99999924868519,
+            "y": 146,
+            "hp": 9997,
+            "hits": 1
+          }
+        ],
+        "events": [
+          {
+            "time": 0,
+            "timeMs": 0,
+            "seq": 1,
+            "frame": null,
+            "animFrame": 0,
+            "kind": "cast",
+            "label": "시전",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 400,
+            "timeMs": 400,
+            "seq": 2,
+            "frame": null,
+            "animFrame": 4,
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": 1,
+            "targetId": "A",
+            "target": "A",
+            "x": 127,
+            "y": 132,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": {
+                "x": 124,
+                "y": 146
+              },
+              "projectile": null,
+              "ground": {
+                "x": 127,
+                "y": 146
+              }
+            },
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "attackShape": {
+              "kind": "rect",
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ]
+            },
+            "hurtShape": {
+              "kind": "rect",
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ]
+            },
+            "attackShapeId": "attack",
+            "hurtShapeId": "default-side",
+            "hpBefore": 9999,
+            "hpAfter": 9997,
+            "damage": 2
+          },
+          {
+            "time": 500,
+            "timeMs": 500,
+            "seq": 3,
+            "frame": null,
+            "animFrame": 4,
+            "kind": "wall",
+            "label": "벽/프롭 정지",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": "A",
+            "target": "A",
+            "x": 124.94220060105182,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": {
+                "x": 124.94220060105182,
+                "y": 146
+              },
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 1180,
+            "timeMs": 1180,
+            "seq": 4,
+            "frame": null,
+            "animFrame": 7,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          }
+        ]
+      },
+      "godotActual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 127,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": {
+              "corners": [
+                {
+                  "x": 118,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 118
+                },
+                {
+                  "x": 158,
+                  "y": 146
+                },
+                {
+                  "x": 118,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "attackShapeId": "attack",
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": {
+              "x": 127,
+              "y": 132
+            },
+            "damage": 2,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": 1,
+            "hpAfter": 9997,
+            "hpBefore": 9999,
+            "hurtShape": {
+              "corners": [
+                {
+                  "x": 136,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 116
+                },
+                {
+                  "x": 112,
+                  "y": 146
+                },
+                {
+                  "x": 136,
+                  "y": 146
+                }
+              ],
+              "kind": "rect"
+            },
+            "hurtShapeId": "default-side",
+            "kind": "hit",
+            "label": "A · 명중 −2",
+            "seq": 2,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 400,
+            "timeMs": 400,
+            "view": "side",
+            "x": 127,
+            "y": 132
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": {
+                "x": 124.942199707031,
+                "y": 146
+              }
+            },
+            "animFrame": 4,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "wall",
+            "label": "벽/프롭 정지",
+            "seq": 3,
+            "skillId": "skill-2",
+            "target": "A",
+            "targetId": "A",
+            "time": 500,
+            "timeMs": 500,
+            "view": "side",
+            "x": 124.942199707031,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 4,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1180,
+            "timeMs": 1180,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [
+          {
+            "hits": 1,
+            "hp": 9997,
+            "id": "A",
+            "x": 124.999999248685,
+            "y": 146
+          }
+        ],
+        "x": 110,
+        "y": 146
+      },
+      "expectedPassed": true,
+      "parity": true,
+      "passed": true,
+      "detail": "기대값 충족 · 앱과 Godot 일치",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/godot.log"
+    },
+    {
+      "name": "빈 바닥",
+      "caseId": "empty",
+      "scope": "skill",
+      "skillId": "skill-2",
+      "view": "side",
+      "expected": {
+        "events": [
+          {
+            "kind": "hit",
+            "count": 0
+          },
+          {
+            "kind": "block",
+            "count": 0
+          },
+          {
+            "kind": "invincible",
+            "count": 0
+          },
+          {
+            "kind": "miss",
+            "count": 1
+          }
+        ]
+      },
+      "actual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 5,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "miss",
+            "label": "빗나감",
+            "seq": 2,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 620,
+            "timeMs": 620,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1090,
+            "timeMs": 1090,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [],
+        "x": 110,
+        "y": 146
+      },
+      "appActual": {
+        "x": 110,
+        "y": 146,
+        "targets": [],
+        "events": [
+          {
+            "time": 0,
+            "timeMs": 0,
+            "seq": 1,
+            "frame": null,
+            "animFrame": 0,
+            "kind": "cast",
+            "label": "시전",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 620,
+            "timeMs": 620,
+            "seq": 2,
+            "frame": null,
+            "animFrame": 5,
+            "kind": "miss",
+            "label": "빗나감",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          },
+          {
+            "time": 1090,
+            "timeMs": 1090,
+            "seq": 3,
+            "frame": null,
+            "animFrame": 7,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "castId": 1,
+            "skillId": "skill-2",
+            "attackerId": "attacker",
+            "attackId": 1,
+            "group": null,
+            "targetId": null,
+            "x": 110,
+            "y": 146,
+            "view": "side",
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "target": null,
+              "projectile": null,
+              "ground": {
+                "x": 110,
+                "y": 146
+              }
+            },
+            "contact": null,
+            "attackShape": null,
+            "hurtShape": null,
+            "attackShapeId": null,
+            "hurtShapeId": null,
+            "hpBefore": null,
+            "hpAfter": null
+          }
+        ]
+      },
+      "godotActual": {
+        "events": [
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 0,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "cast",
+            "label": "시전",
+            "seq": 1,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 0,
+            "timeMs": 0,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 5,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "miss",
+            "label": "빗나감",
+            "seq": 2,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 620,
+            "timeMs": 620,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          },
+          {
+            "anchors": {
+              "attacker": {
+                "x": 110,
+                "y": 146
+              },
+              "ground": {
+                "x": 110,
+                "y": 146
+              },
+              "projectile": null,
+              "target": null
+            },
+            "animFrame": 7,
+            "attackId": 1,
+            "attackShape": null,
+            "attackShapeId": null,
+            "attackerId": "attacker",
+            "castId": 1,
+            "contact": null,
+            "direction": {
+              "x": 1,
+              "y": 0
+            },
+            "frame": null,
+            "group": null,
+            "hpAfter": null,
+            "hpBefore": null,
+            "hurtShape": null,
+            "hurtShapeId": null,
+            "kind": "ready",
+            "label": "다시 시전 가능",
+            "seq": 3,
+            "skillId": "skill-2",
+            "targetId": null,
+            "time": 1090,
+            "timeMs": 1090,
+            "view": "side",
+            "x": 110,
+            "y": 146
+          }
+        ],
+        "targets": [],
+        "x": 110,
+        "y": 146
+      },
+      "expectedPassed": true,
+      "parity": true,
+      "passed": true,
+      "detail": "기대값 충족 · 앱과 Godot 일치",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/skill/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": true,
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": false,
+        "x": 190
+      },
+      "caseId": "inside",
+      "detail": "명중 true · HP 20.0 · 대상 190.00px · idle · 충돌 false",
+      "expected": {
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": false,
+        "x": 190
+      },
+      "name": "거리 안 · 1회 피해",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": false,
+        "hits": 0,
+        "hp": 30,
+        "state": "idle",
+        "wall": false,
+        "x": 240
+      },
+      "caseId": "outside",
+      "detail": "명중 false · HP 30.0 · 대상 240.00px · idle · 충돌 false",
+      "expected": {
+        "hits": 0,
+        "hp": 30,
+        "state": "idle",
+        "wall": false,
+        "x": 240
+      },
+      "name": "거리 밖 · 피해와 밀림 없음",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": true,
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": true,
+        "x": 157.979644775391
+      },
+      "caseId": "wall",
+      "detail": "명중 true · HP 20.0 · 대상 157.98px · idle · 충돌 true",
+      "expected": {
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": true,
+        "x": 158
+      },
+      "name": "벽 앞 · 밀림 정지",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": true,
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": false,
+        "x": 190
+      },
+      "caseId": "stun",
+      "detail": "명중 true · HP 20.0 · 대상 190.00px · idle · 충돌 false",
+      "expected": {
+        "blockedAction": true,
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": false,
+        "x": 190
+      },
+      "name": "경직 · 행동 불가 후 회복",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": false,
+        "hits": 1,
+        "hp": 0,
+        "state": "dead",
+        "wall": false,
+        "x": 190
+      },
+      "caseId": "death",
+      "detail": "명중 true · HP 0.0 · 대상 190.00px · dead · 충돌 false",
+      "expected": {
+        "hits": 1,
+        "hp": 0,
+        "state": "dead",
+        "wall": false,
+        "x": 190
+      },
+      "name": "HP 0 · 사망 유지",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    },
+    {
+      "actual": {
+        "blockedAction": true,
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": true,
+        "x": 162.991058349609
+      },
+      "caseId": "prop",
+      "detail": "명중 true · HP 20.0 · 대상 162.99px · idle · 충돌 true",
+      "expected": {
+        "hits": 1,
+        "hp": 20,
+        "state": "idle",
+        "wall": true,
+        "x": 163
+      },
+      "name": "프롭 · 밀림 정지",
+      "passed": true,
+      "scope": "common",
+      "skillId": "probe-dash",
+      "view": "side",
+      "inputPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/input.json",
+      "logPath": ".workbench/combat-runs/2026-11-24T13-44-29-382Z-c4d89002/common/godot.log"
+    }
+  ],
+  "mutations": [],
+  "fingerprint": "85e173bf80a3346bdd40abd1f19e4dc5d70b6ae9762f5e89635fefeea5169486",
+  "outdated": false,
+  "changed": [],
+  "venue": "workbench",
+  "finishedAt": "2026-11-24T13:44:31.751Z"
+}

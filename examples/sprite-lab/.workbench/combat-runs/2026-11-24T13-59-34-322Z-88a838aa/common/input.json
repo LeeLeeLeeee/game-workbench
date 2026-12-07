@@ -1,0 +1,540 @@
+{
+  "version": 1,
+  "probeSha256": "7884567c146073bef2559ea14bb96722975a66ba593827a0b8552babdbfbbbc8",
+  "cases": [
+    {
+      "caseId": "inside",
+      "name": "거리 안 · 1회 피해",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 150,
+        "targetHp": 30,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 280,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": null,
+      "expected": {
+        "hp": 20,
+        "x": 190,
+        "state": "idle",
+        "hits": 1,
+        "wall": false
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    },
+    {
+      "caseId": "outside",
+      "name": "거리 밖 · 피해와 밀림 없음",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 240,
+        "targetHp": 30,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 280,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": null,
+      "expected": {
+        "hp": 30,
+        "x": 240,
+        "state": "idle",
+        "hits": 0,
+        "wall": false
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    },
+    {
+      "caseId": "wall",
+      "name": "벽 앞 · 밀림 정지",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 150,
+        "targetHp": 30,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 170,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": null,
+      "expected": {
+        "hp": 20,
+        "x": 158,
+        "state": "idle",
+        "hits": 1,
+        "wall": true
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    },
+    {
+      "caseId": "stun",
+      "name": "경직 · 행동 불가 후 회복",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 150,
+        "targetHp": 30,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 280,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": null,
+      "expected": {
+        "hp": 20,
+        "x": 190,
+        "state": "idle",
+        "hits": 1,
+        "wall": false,
+        "blockedAction": true
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    },
+    {
+      "caseId": "death",
+      "name": "HP 0 · 사망 유지",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 150,
+        "targetHp": 5,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 280,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": null,
+      "expected": {
+        "hp": 0,
+        "x": 190,
+        "state": "dead",
+        "hits": 1,
+        "wall": false
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    },
+    {
+      "caseId": "prop",
+      "name": "프롭 · 밀림 정지",
+      "scene": {
+        "attackerX": 60,
+        "targetX": 150,
+        "targetHp": 30,
+        "resistance": 0,
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "wallX": 280,
+        "map": null,
+        "prop": null,
+        "propX": 230,
+        "reactions": {
+          "light": null,
+          "heavy": null,
+          "down": null,
+          "death": null
+        }
+      },
+      "obstacle": {
+        "x": 175,
+        "y": 143,
+        "width": 10,
+        "height": 5
+      },
+      "expected": {
+        "hp": 20,
+        "x": 163,
+        "state": "idle",
+        "hits": 1,
+        "wall": true
+      },
+      "skill": {
+        "version": 1,
+        "id": "probe-dash",
+        "name": "검사 돌진",
+        "description": "",
+        "character": "knight",
+        "motion": "attack",
+        "activeStart": 1,
+        "activeEnd": 3,
+        "hitFrame": 2,
+        "hitbox": {
+          "x": 4,
+          "y": -30,
+          "width": 28,
+          "height": 28
+        },
+        "damage": 10,
+        "cooldownMs": 1200,
+        "staging": {
+          "hitstop": 70,
+          "flash": 90,
+          "knockback": 40,
+          "shake": 2,
+          "shakeMs": 160,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [],
+        "combat": {
+          "dashDistance": 60,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55
+        }
+      },
+      "durations": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total": 1200
+    }
+  ]
+}

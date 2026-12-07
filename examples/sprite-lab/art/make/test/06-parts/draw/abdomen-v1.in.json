@@ -1,0 +1,12 @@
+{
+  "part": "abdomen",
+  "scale": 8,
+  "key": "lime",
+  "cells": [
+    24,
+    26,
+    69,
+    58
+  ],
+  "hidden": 736
+}

@@ -1,0 +1,348 @@
+extends RefCounted
+# The 1 ms combat clock. The scene owns movement and calls this from both play and checks.
+var runtime
+var rules: Dictionary
+
+func _init(owner, config: Dictionary):
+	runtime = owner
+	rules = config
+
+func vec(p: Dictionary) -> Vector2:
+	return Vector2(p.x, p.y)
+
+func point(p: Vector2) -> Dictionary:
+	return {"x":p.x,"y":p.y}
+
+func direction(x: float, y: float, fallback := Vector2.RIGHT) -> Vector2:
+	return Vector2(x, y).normalized() if x or y else fallback
+
+func placed(origin: Vector2, local: Vector2, facing: Vector2) -> Vector2:
+	if rules.view == "side": return origin + Vector2(local.x * facing.x, local.y)
+	return origin + facing * local.x + Vector2(-facing.y, facing.x) * local.y
+
+func rect(box: Dictionary, origin: Vector2, facing: Vector2, center_y = false) -> Dictionary:
+	var x: float = box.x
+	var y: float = -box.height / 2.0 if center_y else box.y
+	var corners: Array = []
+	for offset in [Vector2(x,y), Vector2(x+box.width,y), Vector2(x+box.width,y+box.height), Vector2(x,y+box.height)]:
+		corners.append(point(placed(origin, offset, facing)))
+	return {"kind":"rect","corners":corners}
+
+func contact(a: Dictionary, b: Dictionary):
+	var bc: Array = b.corners.map(vec)
+	if a.kind == "circle":
+		var base: Vector2 = bc[0]
+		var px: Vector2 = bc[1] - base
+		var py: Vector2 = bc[3] - base
+		var delta: Vector2 = vec(a) - base
+		var closest := base + px * clampf(delta.dot(px) / px.length_squared(), 0, 1) + py * clampf(delta.dot(py) / py.length_squared(), 0, 1)
+		return point(closest) if closest.distance_squared_to(vec(a)) < a.radius * a.radius - 0.00000001 else null
+	var ac: Array = a.corners.map(vec)
+	for corners in [ac, bc]:
+		for i in 4:
+			var edge: Vector2 = corners[(i + 1) % 4] - corners[i]
+			var axis := Vector2(-edge.y, edge.x)
+			var ap := ac.map(func(p): return axis.dot(p))
+			var bp := bc.map(func(p): return axis.dot(p))
+			if minf(ap.max(), bp.max()) - maxf(ap.min(), bp.min()) <= 0.00000001: return null
+	var polygon := ac
+	var winding := signf((bc[1] - bc[0]).cross(bc[3] - bc[0]))
+	for i in 4:
+		var base: Vector2 = bc[i]
+		var edge: Vector2 = bc[(i + 1) % 4] - base
+		var clipped: Array = []
+		for j in polygon.size():
+			var p: Vector2 = polygon[j]
+			var q: Vector2 = polygon[(j + 1) % polygon.size()]
+			var dp := edge.cross(p - base) * winding
+			var dq := edge.cross(q - base) * winding
+			if dp >= 0: clipped.append(p)
+			if (dp >= 0) != (dq >= 0): clipped.append(p.lerp(q, dp / (dp - dq)))
+		polygon = clipped
+	if polygon.is_empty(): return null
+	var origin: Vector2 = polygon[0]
+	var sum := Vector2.ZERO
+	var area := 0.0
+	for i in polygon.size():
+		var p: Vector2 = polygon[i] - origin
+		var q: Vector2 = polygon[(i + 1) % polygon.size()] - origin
+		var weight := p.cross(q)
+		area += weight
+		sum += (p + q) * weight
+	return point(origin + sum / (3 * area)) if absf(area) > 0.00000001 else null
+
+func anchor_at(keys: Array, frame: int) -> Vector2:
+	var result := Vector2.ZERO
+	for key in keys:
+		if key.frame > frame: break
+		result = vec(key)
+	return result
+
+func log_event(cast: Dictionary, kind: String, label: String, extra := {}, target = null, anchor := ""):
+	var s: Dictionary = runtime.state
+	var skill: Dictionary = runtime.skill
+	var attacker := vec(s)
+	var projectile = point(vec(cast.shot)) if cast.shot else null
+	var hit = extra.get("contact")
+	var position = hit if hit else point(vec(target)) if target else projectile if projectile else point(attacker)
+	var names: Dictionary = skill.get("anchors", {})
+	var anchors := {}
+	for name in names:
+		anchors[name] = point(placed(attacker, anchor_at(names[name], cast.animFrame), cast.facing))
+	var ground: Dictionary = anchors.get(anchor, anchors.get("ground", hit if hit else point(attacker)))
+	anchors.merge({"attacker":point(attacker),"target":point(vec(target)) if target else null,"projectile":projectile}, true)
+	anchors.ground = {"x":ground.x,"y":rules.get("floorY", attacker.y)} if rules.view == "side" else ground
+	s.eventSeq = s.get("eventSeq", 0) + 1
+	var e := {"time":s.time,"timeMs":s.time,"seq":s.eventSeq,"frame":null,"animFrame":cast.animFrame,"kind":kind,"label":label,
+		"castId":cast.id,"attackerId":"attacker","attackId":cast.id,"skillId":skill.id,"group":null,"targetId":target.id if target else null,
+		"x":position.x,"y":position.y,"view":rules.view,"direction":point(cast.facing),"anchors":anchors,"contact":null,
+		"attackShape":null,"hurtShape":null,"attackShapeId":null,"hurtShapeId":null,"hpBefore":null,"hpAfter":null}
+	if target: e.target = target.id
+	e.merge(extra, true)
+	s.events.append(e)
+	if skill.version != 2: return
+	for piece in skill.get("feedbacks", []):
+		if piece.trigger.kind != kind or (kind == "motion" and piece.trigger.id != e.motionId): continue
+		s.get_or_add("pendingFeedback", []).append({"at":s.time + int(piece.delayMs),"source":e,"piece":piece,"cast":cast})
+
+func execute_feedback(targets: Array, before_clocks: bool):
+	var s: Dictionary = runtime.state
+	if not s.has("pendingFeedback"): return
+	var waiting := []
+	for entry in s.pendingFeedback:
+		if entry.at > s.time:
+			waiting.append(entry)
+			continue
+		var piece: Dictionary = entry.piece
+		var source: Dictionary = entry.source
+		if piece.kind == "hitstop" and piece.ms > 0:
+			var start: int = s.time - (1 if before_clocks else 0)
+			var end: int = start + int(piece.ms)
+			if piece.target != "target": s.stopUntil = maxi(s.stopUntil, end)
+			if piece.target != "attacker":
+				for t in targets:
+					if t.id != source.targetId: continue
+					var previous := maxi(start, t.stopUntil)
+					t.stopUntil = maxi(t.stopUntil, end)
+					if t.stunUntil > s.time: t.stunUntil += t.stopUntil - previous
+					break
+		var e := source.duplicate()
+		s.eventSeq += 1
+		e.merge({"seq":s.eventSeq,"time":s.time,"timeMs":s.time,"kind":"feedback","label":piece.id,"feedback":piece,"causeSeq":source.seq,
+			"hpBefore":null,"hpAfter":null,"attackShape":null,"hurtShape":null,"attackShapeId":null,"hurtShapeId":null}, true)
+		for key in ["damage", "replaces", "motionId"]: e.erase(key)
+		s.events.append(e)
+	s.pendingFeedback = waiting
+
+func finish(cast: Dictionary):
+	cast.done = true
+	if not cast.hit: log_event(cast, "miss", "빗나감")
+
+func hurt_shapes(t: Dictionary) -> Array:
+	var reaction = t.get("reactions", rules.get("reactions", {})).get(t.get("reaction", ""))
+	var motion = reaction if reaction else t.get("motion", rules.get("idle"))
+	var source: Array
+	if motion and motion.has("hurtboxes"):
+		var duration: float = motion.durations.reduce(func(sum, ms): return sum + ms, 0)
+		var age: float = t.age if reaction else t.clock
+		var frame: int = t.get("motionFrame", -1) if not reaction else -1
+		if frame < 0:
+			frame = runtime.anim_frame(fmod(age, duration) if motion.get("loop", not reaction) else age, motion.durations)
+		source = motion.hurtboxes.filter(func(b): return b.from <= frame and frame <= b.to)
+	else:
+		source = [{"id":"default-side","box":rules.hurtbox}] if rules.view == "side" else [{"id":"default-top","box":{"x":-8,"y":-8,"width":16,"height":16}}]
+	return source.map(func(b): return {"id":b.id,"shape":rect(b.box, vec(t), t.facing)})
+
+func object_hit_groups(skill: Dictionary, age: int, lifetime: int) -> Array:
+	if skill.version != 2 or not skill.has("hits"): return [1]
+	var groups := []
+	for hit in skill.hits:
+		if age >= hit.get("fromAgeMs", 0) and age < hit.get("toAgeMs", lifetime): groups.append(hit.group)
+	groups.sort()
+	return groups
+
+func apply_group(cast: Dictionary, group: int, attacks: Array, victims: Array) -> bool:
+	var s: Dictionary = runtime.state
+	var c: Dictionary = runtime.combat
+	var d: Dictionary = runtime.delivery
+	var skill: Dictionary = runtime.skill
+	var amount: int = skill.damage
+	if skill.version == 2:
+		for hit in skill.get("hits", []):
+			if hit.group != group: continue
+			amount = hit.get("damage", amount)
+			break
+	for attack in attacks:
+		for victim in victims:
+			var t: Dictionary = victim.target
+			if t.hp <= 0: continue
+			var key: String = str(group) + ":" + t.id
+			var prior = cast.shot.hits.get(t.id, 0) if cast.shot else 0
+			var legacy_multi = cast.shot and skill.version == 1 and d.maxHits > 1
+			if cast.contacts.has(key) and (not legacy_multi or prior >= d.maxHits or s.time - cast.contacts[key] < d.intervalMs): continue
+			for hurt in victim.shapes:
+				var hit = contact(attack.shape, hurt.shape)
+				if not hit: continue
+				cast.contacts[key] = s.time
+				if cast.shot: cast.shot.hits[t.id] = prior + 1
+				var invincible = t.defense == "invincible" and s.time < t.invincibleMs
+				var block: bool = t.defense == "block"
+				var hp: int = t.hp
+				var kind: String = "invincible" if invincible else "block" if block else "hit"
+				var damage: int = 0 if invincible else roundi(amount * (1 - t.blockPercent / 100.0)) if block else amount
+				t.hp = maxi(0, hp - damage)
+				var replaces: Array = []
+				if not invincible and skill.version == 2:
+					for piece in skill.get("feedbacks", []):
+						if piece.kind == "effect" or replaces.has(piece.kind): continue
+						if piece.trigger.kind == kind or (t.hp == 0 and piece.trigger.kind == "kill"): replaces.append(piece.kind)
+					replaces.sort()
+				var info := {"contact":hit,"group":group,"attackShape":attack.shape,"hurtShape":hurt.shape,
+					"attackShapeId":attack.id,"hurtShapeId":hurt.id,"hpBefore":hp,"hpAfter":t.hp,"damage":hp-t.hp}
+				var contact_info := info.duplicate()
+				if not replaces.is_empty(): contact_info.replaces = replaces
+				log_event(cast, kind, "%s · %s −%s" % [t.id, "무적" if invincible else "방어" if block else "명중", info.damage], contact_info, t)
+				t.hits += 1
+				t.lastHit = s.time
+				if not invincible:
+					cast.hit = true
+					if not replaces.has("hitstop"):
+						if c.hitstopTarget != "attacker": t.stopUntil = maxi(t.stopUntil, s.time + skill.staging.hitstop)
+						if c.hitstopTarget != "target": s.stopUntil = maxi(s.stopUntil, s.time + skill.staging.hitstop)
+					var stun_start: int = maxi(s.time, t.stopUntil) if skill.version == 2 else t.stopUntil
+					t.stunUntil = maxi(t.stunUntil, stun_start + c.stunMs)
+					t.reaction = "death" if t.hp == 0 else c.reaction
+					t.age = 0
+					var away := direction(t.x - s.x, 0 if rules.view == "side" else t.y - s.y, cast.facing)
+					var force: float = skill.staging.knockback * (1 - t.resistance / 100.0) * (1 if c.knockDirection == "away" else -1)
+					t.knock = {"age":0,"wall":false,"delta":away*force,"cast":cast}
+					if t.hp == 0:
+						info = info.duplicate()
+						info.merge({"hpBefore":0,"damage":0,"causeSeq":s.eventSeq}, true)
+						log_event(cast, "kill", t.id + " · 사망", info, t)
+				if d.kind == "projectile" and not d.pierce: return true
+				break
+	return false
+
+func step(input: Dictionary):
+	var s: Dictionary = runtime.state
+	var scene: Dictionary = runtime.scene
+	var skill: Dictionary = runtime.skill
+	var c: Dictionary = runtime.combat
+	var d: Dictionary = runtime.delivery
+	var times: Array = runtime.durations
+	var time: int = s.time
+	var side: bool = rules.view == "side"
+	var direct: bool = d.kind in ["dash", "melee"]
+	var total: int = times.reduce(func(sum, ms): return sum + ms, 0)
+	var start: int = times.slice(0, skill.activeStart).reduce(func(sum, ms): return sum + ms, 0)
+	var end: int = times.slice(0, skill.activeEnd+1).reduce(func(sum, ms): return sum + ms, 0)
+	var casts: Array = s.casts
+	var targets: Array = s.targets.duplicate()
+	targets.sort_custom(func(a,b): return a.id < b.id)
+	execute_feedback(targets, true)
+	for t in targets:
+		if not t.has("facing"):
+			t.facing = direction(scene.attacker.x-t.x, 0 if side else scene.attacker.y-t.y) if not t.has("initialFacing") else direction(t.initialFacing.x, 0 if side else t.initialFacing.y)
+		if time == 0 or time <= t.stopUntil: continue
+		t.clock += 1
+		if t.has("reaction"): t.age += 1
+		if t.hp > 0 and time >= t.stunUntil: t.erase("reaction")
+		var k = t.get("knock")
+		if not k or k.age >= c.knockMs: continue
+		var a: float = k.age / float(c.knockMs)
+		var b: float = (k.age+1) / float(c.knockMs)
+		var fraction: float = pow(1-a,3)-pow(1-b,3) if c.knockEase == "out" else b-a
+		var x: float = t.x + k.delta.x * fraction
+		var y: float = t.y + k.delta.y * fraction
+		runtime.move_body(t, x-t.x, y-t.y, 8)
+		k.age += 1
+		if not k.wall and sqrt(pow(t.x-x,2)+pow(t.y-y,2)) > 0.0000001:
+			k.wall = true
+			log_event(k.cast, "wall", "벽/프롭 정지", {}, t)
+	var last = casts.back() if casts.size() else null
+	var frozen: bool = time <= s.stopUntil and s.stopUntil > 0
+	var advance = last and time > last.time and time > s.stopUntil and last.clock < total + c.recoveryMs
+	if advance: last.clock += 1
+	if last and not last.ready and not frozen and time >= last.time+skill.cooldownMs and last.clock >= total+c.recoveryMs:
+		last.ready = true
+		log_event(last, "ready", "다시 시전 가능")
+	s.aimX = input.aimX
+	s.aimY = s.y if side else input.aimY
+	if not frozen and (not last or last.ready):
+		if input.dx or (not side and input.dy):
+			var movement := direction(input.dx, 0 if side else input.dy)
+			runtime.move_body(s, movement.x*0.075, movement.y*0.075, 6)
+		if input.fire:
+			s.serial += 1
+			s.castAt = time
+			s.facing = direction(s.aimX-s.x, 0 if side else s.aimY-s.y, s.facing)
+			var cast := {"id":s.serial,"time":time,"clock":0,"animFrame":0,"facing":s.facing,"aim":{"x":s.aimX,"y":s.aimY},
+				"hit":false,"done":false,"ready":false,"shot":null,"contacts":{}}
+			casts.append(cast)
+			log_event(cast, "cast", "시전")
+	var current = casts.back() if casts.size() else null
+	if current:
+		s.clock = current.clock
+		if is_same(current, last) and advance and d.kind == "dash" and current.clock > start and current.clock <= start+c.dashMs:
+			runtime.move_body(s, current.facing.x*c.dashDistance/c.dashMs, current.facing.y*c.dashDistance/c.dashMs, 6)
+	var victims := targets.map(func(t): return {"target":t,"shapes":hurt_shapes(t)})
+	s.shots = []
+	s.attackShapes = []
+	for cast in casts:
+		var frame: int = runtime.anim_frame(cast.clock, times)
+		var entered: bool = cast.time == time or cast.animFrame != frame
+		cast.animFrame = frame
+		if entered and cast.clock < total and skill.version == 2:
+			for motion in skill.get("motionEvents", []):
+				if motion.frame == frame:
+					log_event(cast, "motion", motion.id, {"motionId":motion.id}, null, motion.get("anchor", ""))
+		if cast.done or cast.clock < start: continue
+		if (direct and cast.clock >= end) or (cast.shot and time-cast.shot.born >= d.lifetimeMs):
+			finish(cast)
+			continue
+		if not cast.shot and not direct:
+			var origin: Vector2 = vec(cast.aim) if d.kind == "area" else vec(s)
+			var name = d.get("origin")
+			var keys: Dictionary = skill.get("anchors", {})
+			if name and keys.has(name): origin = placed(vec(s), anchor_at(keys[name], frame), cast.facing)
+			var aim := direction(cast.aim.x-origin.x, 0 if side else cast.aim.y-origin.y, cast.facing)
+			cast.shot = {"x":origin.x,"y":origin.y,"id":cast.id,"kind":d.kind,"born":time,"vx":aim.x*d.speed/1000.0,"vy":aim.y*d.speed/1000.0,"hits":{}}
+			log_event(cast, "spawn", "장판 생성" if d.kind == "area" else "투사체 생성")
+		if direct:
+			var boxes: Array = skill.get("hitboxes", [{"id":"legacy","from":skill.activeStart,"to":skill.activeEnd,"group":1,"box":skill.hitbox}] if skill.has("hitbox") else [])
+			var groups := {}
+			for box in boxes:
+				if frame < box.from or frame > box.to: continue
+				if not groups.has(box.group): groups[box.group] = []
+				var shape := rect(box.box, vec(s), cast.facing, skill.version == 1 and not side)
+				groups[box.group].append({"id":box.id,"shape":shape})
+				s.attackShapes.append(shape)
+			var order := groups.keys()
+			order.sort()
+			for group in order: apply_group(cast, group, groups[group], victims)
+			continue
+		var shot: Dictionary = cast.shot
+		var groups := object_hit_groups(skill, time - int(shot.born), d.lifetimeMs)
+		var steps: int = 0 if time == shot.born or d.kind == "area" else maxi(1, ceili(sqrt(shot.vx*shot.vx+shot.vy*shot.vy)/2))
+		for i in maxi(1, steps):
+			if steps:
+				shot.x += shot.vx / steps
+				shot.y += shot.vy / steps
+			var shape := {"kind":"circle","x":shot.x,"y":shot.y,"radius":d.radius}
+			if d.kind == "projectile" and runtime.blocked(shot.x, shot.y, d.radius):
+				log_event(cast, "wall", "투사체 · 지형에서 소멸", {"attackShape":shape,"attackShapeId":str(shot.id)})
+				finish(cast)
+				break
+			for group in groups:
+				if apply_group(cast, group, [{"id":str(shot.id),"shape":shape}], victims):
+					finish(cast)
+					break
+			if cast.done: break
+		if not cast.done:
+			s.shots.append(shot)
+			if not groups.is_empty(): s.attackShapes.append({"kind":"circle","x":shot.x,"y":shot.y,"radius":d.radius})
+	s.casts = casts.filter(func(cast): return not cast.done or is_same(cast, current))
+	execute_feedback(targets, false)
+	s.readyAt = maxi(current.time+skill.cooldownMs,time+maxi(0,s.stopUntil-time)+total+c.recoveryMs-current.clock) if current else time
+	s.time += 1

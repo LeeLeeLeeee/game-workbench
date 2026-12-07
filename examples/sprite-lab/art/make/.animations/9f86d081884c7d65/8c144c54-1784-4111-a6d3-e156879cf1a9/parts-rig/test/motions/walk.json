@@ -1,0 +1,2216 @@
+{
+ "tag": "walk",
+ "direction": "forward",
+ "repeat": 0,
+ "formula": "pos = pos[parent] + parent.anchors[anchor] - ref + offset; root uses at",
+ "frames": [
+  {
+   "label": "walk:1",
+   "ms": 100,
+   "note": "모두 디딤 (B 뒤끝, A 앞끝). 몸 높음. 배·머리 원래",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "p004_1",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      59
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "n008_4",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      61
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "n004_3",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      84,
+      30
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p033_2",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      41,
+      60
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p006_2",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      32
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n008_4",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      46
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "p005_2",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      41,
+      46
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      45
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      33
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      33
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      19
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      44
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "p008_5",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      51,
+      49
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "n012_5",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      62,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      86,
+      61
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p017_3",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      51,
+      60
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n012_8",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      60,
+      61
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "n002_7",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      22,
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:2",
+   "ms": 100,
+   "note": "A 디딤 · B 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래(한 프레임 늦음)",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n020_0",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      78,
+      58
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "p025_5",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      60
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      82,
+      29
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p039_5",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      60
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p019_7",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      31
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n028_6",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      47
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n007_7",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      47
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p019_4",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      46
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      27
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      34
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      34
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      20
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p008_9",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      45
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n369_3",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "n010_7",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      50
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p017_3",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      66,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n020_1",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      88,
+      60
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p029_6",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      59
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n037_5",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      63,
+      61
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "n002_7",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      26,
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:3",
+   "ms": 100,
+   "note": "A 디딤 가운데 · B 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n020_0",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      77,
+      59
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "p035_7",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      60
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "p004_9",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      82,
+      29
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p033_2",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      60
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p019_7",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      31
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n028_6",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      47
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n011_2",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      36,
+      47
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p012_5",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      46
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "p004_0",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      28
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      34
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      34
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      1
+     ],
+     "pos": [
+      55,
+      21
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p008_9",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      45
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n378_1",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "n010_7",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      50
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p026_5",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      67,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n025_6",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      86,
+      60
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p017_3",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      47,
+      60
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n037_5",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      65,
+      60
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "n005_9",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      26,
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:4",
+   "ms": 100,
+   "note": "A 디딤 · B 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐(한 프레임 늦음). 가까운 4번 1칸 더 듦(먼 4번 발끝과 구분)",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n020_0",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      59
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      1,
+      0
+     ],
+     "pos": [
+      58,
+      59
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "p004_9",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      84,
+      30
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p022_9",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      59
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p006_2",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      32
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      1,
+      -2
+     ],
+     "pos": [
+      57,
+      44
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n007_7",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      46
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p004_1",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      45
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "p004_0",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      27
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      33
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      33
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      1
+     ],
+     "pos": [
+      55,
+      20
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p003_1",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      44
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n378_1",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      22
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      49
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p021_8",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      67,
+      49
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n030_3",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      84,
+      60
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      45,
+      60
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n022_8",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      66,
+      60
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "n002_7",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      29,
+      22
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:5",
+   "ms": 100,
+   "note": "모두 디딤 (A 뒤끝, B 앞끝). 몸 높음. 배·머리 원래. 가까운 2번 걸음을 2칸 뒤로 옮겨 먼 2번과 벌림",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n027_6",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      73,
+      59
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "p008_4",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      59,
+      61
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "p004_9",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      86,
+      32
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p017_6",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      36,
+      59
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "n007_1",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      34
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "p008_4",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      56,
+      46
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n007_7",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      46
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      45
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      26
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      33
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      33
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      19
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      44
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n369_3",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      22
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      49,
+      49
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p017_3",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      66,
+      49
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n036_5",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      82,
+      61
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "n008_1",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      43,
+      61
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n009_9",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      68,
+      60
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      28,
+      22
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:6",
+   "ms": 100,
+   "note": "B 디딤 · A 듦. 착지 무게로 몸 1칸 내려감. 배·머리는 아직 원래",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n035_5",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      -1
+     ],
+     "pos": [
+      75,
+      57
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "p029_0",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      53,
+      62
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "p004_9",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      84,
+      31
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p033_2",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      36,
+      58
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p006_2",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      33
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n014_8",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      53,
+      47
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n018_1",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      35,
+      47
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p019_4",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      46
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      27
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      34
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      34
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      55,
+      20
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p008_9",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      45
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n374_0",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      51,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "n023_2",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      42,
+      51
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p021_8",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      67,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n036_5",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      85,
+      60
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p023_5",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      44,
+      59
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n022_8",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      66,
+      61
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      30,
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:7",
+   "ms": 100,
+   "note": "B 디딤 가운데 · A 가장 높이. 몸 낮음 유지. 배 끝 처짐(+4°), 머리 1칸 숙임. 가까운 1번 1칸 더 듦(안쪽 다리와 구분)",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n032_9",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      77,
+      56
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "p022_5",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      52,
+      61
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      83,
+      31
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p033_2",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      38,
+      57
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p010_0",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      33
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n021_9",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      51,
+      47
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n018_1",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      2,
+      -1
+     ],
+     "pos": [
+      37,
+      46
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p026_9",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      46
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "p004_0",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      28
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      34
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      34
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      1
+     ],
+     "pos": [
+      55,
+      21
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p015_7",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      45
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "n369_3",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      50,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "n023_2",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      1,
+      -1
+     ],
+     "pos": [
+      43,
+      50
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "p017_3",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      66,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n036_5",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      86,
+      58
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p026_6",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      45,
+      58
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n027_9",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      64,
+      61
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "n002_7",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      26,
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "label": "walk:8",
+   "ms": 100,
+   "note": "B 디딤 · A 착지 준비. 몸 다시 높음. 배·머리는 아직 처짐",
+   "parts": [
+    {
+     "part": "leg2_far_lo",
+     "variant": "n020_0",
+     "z": 0,
+     "anchor": "leg2_far_up.leg2_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      78,
+      57
+     ]
+    },
+    {
+     "part": "leg3_far_lo",
+     "variant": "n004_2",
+     "z": 0,
+     "anchor": "leg3_far_up.leg3_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      54,
+      61
+     ]
+    },
+    {
+     "part": "leg1_far_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg1_far_up.leg1_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      85,
+      31
+     ]
+    },
+    {
+     "part": "leg4_far_lo",
+     "variant": "p039_5",
+     "z": 0,
+     "anchor": "leg4_far_up.leg4_far_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      59
+     ]
+    },
+    {
+     "part": "leg1_far_up",
+     "variant": "p003_2",
+     "z": 0,
+     "anchor": "torso.leg1_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      32
+     ]
+    },
+    {
+     "part": "leg3_far_up",
+     "variant": "n004_3",
+     "z": 0,
+     "anchor": "torso.leg3_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      56,
+      46
+     ]
+    },
+    {
+     "part": "leg4_far_up",
+     "variant": "n007_7",
+     "z": 0,
+     "anchor": "torso.leg4_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      37,
+      46
+     ]
+    },
+    {
+     "part": "leg2_far_up",
+     "variant": "p019_4",
+     "z": 0,
+     "anchor": "torso.leg2_far_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      71,
+      45
+     ]
+    },
+    {
+     "part": "abdomen",
+     "variant": "p004_0",
+     "z": 0,
+     "anchor": "torso.abdomen",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      24,
+      27
+     ]
+    },
+    {
+     "part": "torso",
+     "variant": "base",
+     "z": 0,
+     "at": [
+      39,
+      33
+     ],
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      39,
+      33
+     ]
+    },
+    {
+     "part": "head",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.head",
+     "offset": [
+      0,
+      1
+     ],
+     "pos": [
+      55,
+      20
+     ]
+    },
+    {
+     "part": "leg1_near_up",
+     "variant": "p008_9",
+     "z": 0,
+     "anchor": "torso.leg1_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      75,
+      44
+     ]
+    },
+    {
+     "part": "leg4_near_up",
+     "variant": "base",
+     "z": 0,
+     "anchor": "torso.leg4_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      48,
+      23
+     ]
+    },
+    {
+     "part": "leg3_near_up",
+     "variant": "n010_7",
+     "z": 0,
+     "anchor": "torso.leg3_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      49
+     ]
+    },
+    {
+     "part": "leg2_near_up",
+     "variant": "n008_2",
+     "z": 0,
+     "anchor": "torso.leg2_near_up",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      63,
+      50
+     ]
+    },
+    {
+     "part": "leg1_near_lo",
+     "variant": "n020_1",
+     "z": 0,
+     "anchor": "leg1_near_up.leg1_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      88,
+      59
+     ]
+    },
+    {
+     "part": "leg3_near_lo",
+     "variant": "p029_6",
+     "z": 0,
+     "anchor": "leg3_near_up.leg3_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      46,
+      58
+     ]
+    },
+    {
+     "part": "leg2_near_lo",
+     "variant": "n009_9",
+     "z": 0,
+     "anchor": "leg2_near_up.leg2_near_lo",
+     "offset": [
+      0,
+      0
+     ],
+     "pos": [
+      62,
+      61
+     ]
+    },
+    {
+     "part": "leg4_near_lo",
+     "variant": "base",
+     "z": 0,
+     "anchor": "leg4_near_up.leg4_near_lo",
+     "offset": [
+      -1,
+      0
+     ],
+     "pos": [
+      24,
+      23
+     ]
+    }
+   ]
+  }
+ ]
+}

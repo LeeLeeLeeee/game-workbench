@@ -1,0 +1,880 @@
+{
+  "version": 2,
+  "bundle": {
+    "skill": {
+      "version": 2,
+      "id": "skill-2",
+      "name": "거미 마왕 앞다리 내리찍기",
+      "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+      "character": "test",
+      "motion": "attack",
+      "activeStart": 4,
+      "activeEnd": 4,
+      "hitFrame": 4,
+      "hitbox": {
+        "x": 8,
+        "y": -28,
+        "width": 40,
+        "height": 28
+      },
+      "damage": 2,
+      "cooldownMs": 900,
+      "staging": {
+        "hitstop": 90,
+        "flash": 90,
+        "knockback": 8,
+        "shake": 3,
+        "shakeMs": 200,
+        "screenFlash": 0,
+        "soundOffset": 0,
+        "volume": 60
+      },
+      "effects": [
+        {
+          "effect": "ring-1",
+          "at": "frame",
+          "frame": 4,
+          "when": "always",
+          "attach": "ground",
+          "offsetX": 0,
+          "offsetY": 0,
+          "scale": 1.5,
+          "flip": false
+        }
+      ],
+      "combat": {
+        "dashDistance": 0,
+        "dashMs": 180,
+        "hitstopTarget": "both",
+        "stunMs": 320,
+        "recoveryMs": 180,
+        "knockMs": 220,
+        "knockEase": "out",
+        "knockDirection": "away",
+        "reaction": "light",
+        "flashColor": "#ffffff",
+        "flashStrength": 55,
+        "delivery": {
+          "kind": "melee"
+        }
+      },
+      "hitboxes": [
+        {
+          "id": "attack",
+          "from": 4,
+          "to": 4,
+          "group": 1,
+          "box": {
+            "x": 8,
+            "y": -28,
+            "width": 40,
+            "height": 28
+          }
+        }
+      ]
+    },
+    "effects": [
+      {
+        "id": "ring-1",
+        "name": "거미 내리찍기 충격파",
+        "description": "거미 마왕 공격의 타격(5번 프레임)에 두 앞발이 바닥을 찍을 때 퍼지는 금색 고리",
+        "version": 1,
+        "style": "ring",
+        "params": {
+          "color": "#e8c45a",
+          "lifeMs": 260,
+          "startRadius": 2,
+          "endRadius": 22,
+          "thickness": 2,
+          "squash": 40
+        }
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": ".workbench/settings.json",
+      "sha256": "cefaed0ef61a67048e12d8c7eea52c1bcfe0070fec4b243733bd5127ec3d1278"
+    },
+    {
+      "path": "assets/characters/bat_cave/asset.json",
+      "sha256": "34c9884026066feaf9c8819008ccb4ce0c7abcea15aba41fef2527f25580152c"
+    },
+    {
+      "path": "assets/characters/bat_cave/attack.png",
+      "sha256": "a7dc4b9cbede9c3c4139fb7bdf539b428b8ae5768f01bbfc2706ec82c91a5ffc"
+    },
+    {
+      "path": "assets/characters/bat_cave/idle.png",
+      "sha256": "c9fa9b758d4f9031cd867b23b28f38644c4245fc345017f5dd8e36133a0444f5"
+    },
+    {
+      "path": "assets/characters/bat_cave/walk.png",
+      "sha256": "b1f0134bad5ac4bc383527f370be697117df3cc15a744c9396f393da5261b9ca"
+    },
+    {
+      "path": "assets/characters/bat_cave/기준그림.png",
+      "sha256": "0c189bf3d30ca2678da7d2128378510f9192ac9789b9f12e88b77e85541854a4"
+    },
+    {
+      "path": "assets/characters/test/asset.json",
+      "sha256": "47bbefdce385a1bb3adfe6c38b8fc200a22f8b096dba41214d5d51b1685ad9bd"
+    },
+    {
+      "path": "assets/characters/test/attack.png",
+      "sha256": "67c657ffd47912efbe2a9501d7bb7923b6e28213166188674f29671d7c037d92"
+    },
+    {
+      "path": "assets/characters/test/walk.png",
+      "sha256": "6fd3f5502993493c8d1b496e6e08b3c136c93d2a14a4f918ae7e2b9347259f44"
+    },
+    {
+      "path": "assets/characters/test/기준그림.png",
+      "sha256": "176f23c31f6ec5ecb9ec2e9b47f661841674f5f8aaf035022061f69681c4d271"
+    },
+    {
+      "path": "assets/skills/skill-2/checks.json",
+      "sha256": null
+    },
+    {
+      "path": "assets/skills/skill-2/skill.json",
+      "sha256": "d3dd0b32a6321759530b722c82530794c64942c958a4b3b27ab1feaeea7f5840"
+    }
+  ],
+  "runtimeFiles": [
+    {
+      "path": "tools/gym/arena_runtime.gd",
+      "sha256": "de790bd744468faed0903e5fbc34ef528726221abaf62cc44ee87a091ced56fc"
+    },
+    {
+      "path": "godot/addons/workbench_play/combat.gd",
+      "sha256": "a9421599e5f0b4240aed0d19f17a2c52ba3adbbed0716e16b3dcc138258d8edb"
+    },
+    {
+      "path": "godot/addons/workbench_play/judgment_draw.gd",
+      "sha256": "9767abbd899560c667cf6a6ad52e5d3d1665b79da96a7485da43a93cfdeedc71"
+    }
+  ],
+  "venue": "workbench",
+  "resultPath": "/Users/iyeonghyeon/agent-lab/game-workbench/examples/sprite-lab/.workbench/combat-runs/2026-11-24T13-59-34-322Z-88a838aa/skill/result.json",
+  "cases": [
+    {
+      "id": "inside",
+      "name": "앞발 안",
+      "view": "side",
+      "targetAsset": "bat_cave",
+      "scene": {
+        "attacker": {
+          "x": 110,
+          "y": 146
+        },
+        "aim": {
+          "x": 155,
+          "y": 146
+        },
+        "targets": [
+          {
+            "x": 124,
+            "y": 146,
+            "id": "A",
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 0,
+            "invincibleMs": 0,
+            "facing": {
+              "x": -1,
+              "y": 0
+            }
+          }
+        ],
+        "obstacles": [],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 155,
+            "aimY": 146
+          },
+          {
+            "time": 1,
+            "dx": 0,
+            "dy": 0,
+            "fire": false,
+            "aimX": 155,
+            "aimY": 146
+          }
+        ],
+        "durationMs": 1721
+      },
+      "expect": {
+        "events": [
+          {
+            "kind": "hit",
+            "targetId": "A",
+            "group": 1,
+            "count": 1
+          }
+        ],
+        "targets": {
+          "A": {
+            "damageTaken": 2,
+            "hitCount": 1
+          }
+        }
+      },
+      "caseId": "inside",
+      "durations": [
+        90,
+        90,
+        160,
+        60,
+        220,
+        110,
+        90,
+        90
+      ],
+      "rules": {
+        "view": "side",
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "floorY": 146,
+        "idle": {
+          "durations": [
+            85,
+            70,
+            100,
+            55,
+            95,
+            85,
+            75,
+            65
+          ],
+          "loop": true
+        },
+        "reactions": {}
+      },
+      "skill": {
+        "version": 2,
+        "id": "skill-2",
+        "name": "거미 마왕 앞다리 내리찍기",
+        "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+        "character": "test",
+        "motion": "attack",
+        "activeStart": 4,
+        "activeEnd": 4,
+        "hitFrame": 4,
+        "hitbox": {
+          "x": 8,
+          "y": -28,
+          "width": 40,
+          "height": 28
+        },
+        "damage": 2,
+        "cooldownMs": 900,
+        "staging": {
+          "hitstop": 90,
+          "flash": 90,
+          "knockback": 8,
+          "shake": 3,
+          "shakeMs": 200,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "ring-1",
+            "at": "frame",
+            "frame": 4,
+            "when": "always",
+            "attach": "ground",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1.5,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55,
+          "delivery": {
+            "kind": "melee",
+            "speed": 160,
+            "lifetimeMs": 1600,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        },
+        "hitboxes": [
+          {
+            "id": "attack",
+            "from": 4,
+            "to": 4,
+            "group": 1,
+            "box": {
+              "x": 8,
+              "y": -28,
+              "width": 40,
+              "height": 28
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "outside",
+      "name": "끝 밖",
+      "view": "side",
+      "targetAsset": "bat_cave",
+      "scene": {
+        "attacker": {
+          "x": 110,
+          "y": 146
+        },
+        "aim": {
+          "x": 155,
+          "y": 146
+        },
+        "targets": [
+          {
+            "x": 171,
+            "y": 146,
+            "id": "A",
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 0,
+            "invincibleMs": 0,
+            "facing": {
+              "x": -1,
+              "y": 0
+            }
+          }
+        ],
+        "obstacles": [],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 155,
+            "aimY": 146
+          },
+          {
+            "time": 1,
+            "dx": 0,
+            "dy": 0,
+            "fire": false,
+            "aimX": 155,
+            "aimY": 146
+          }
+        ],
+        "durationMs": 1721
+      },
+      "expect": {
+        "targets": {
+          "A": {
+            "damageTaken": 0,
+            "hitCount": 0,
+            "unchangedPosition": true
+          }
+        },
+        "events": [
+          {
+            "kind": "miss",
+            "count": 1
+          }
+        ]
+      },
+      "caseId": "outside",
+      "durations": [
+        90,
+        90,
+        160,
+        60,
+        220,
+        110,
+        90,
+        90
+      ],
+      "rules": {
+        "view": "side",
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "floorY": 146,
+        "idle": {
+          "durations": [
+            85,
+            70,
+            100,
+            55,
+            95,
+            85,
+            75,
+            65
+          ],
+          "loop": true
+        },
+        "reactions": {}
+      },
+      "skill": {
+        "version": 2,
+        "id": "skill-2",
+        "name": "거미 마왕 앞다리 내리찍기",
+        "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+        "character": "test",
+        "motion": "attack",
+        "activeStart": 4,
+        "activeEnd": 4,
+        "hitFrame": 4,
+        "hitbox": {
+          "x": 8,
+          "y": -28,
+          "width": 40,
+          "height": 28
+        },
+        "damage": 2,
+        "cooldownMs": 900,
+        "staging": {
+          "hitstop": 90,
+          "flash": 90,
+          "knockback": 8,
+          "shake": 3,
+          "shakeMs": 200,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "ring-1",
+            "at": "frame",
+            "frame": 4,
+            "when": "always",
+            "attach": "ground",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1.5,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55,
+          "delivery": {
+            "kind": "melee",
+            "speed": 160,
+            "lifetimeMs": 1600,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        },
+        "hitboxes": [
+          {
+            "id": "attack",
+            "from": 4,
+            "to": 4,
+            "group": 1,
+            "box": {
+              "x": 8,
+              "y": -28,
+              "width": 40,
+              "height": 28
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wall",
+      "name": "벽 앞",
+      "view": "side",
+      "targetAsset": "bat_cave",
+      "scene": {
+        "attacker": {
+          "x": 110,
+          "y": 146
+        },
+        "aim": {
+          "x": 155,
+          "y": 146
+        },
+        "targets": [
+          {
+            "x": 124,
+            "y": 146,
+            "id": "A",
+            "hp": 60,
+            "resistance": 0,
+            "defense": "normal",
+            "blockPercent": 0,
+            "invincibleMs": 0,
+            "facing": {
+              "x": -1,
+              "y": 0
+            }
+          }
+        ],
+        "obstacles": [
+          {
+            "x": 133,
+            "y": 0,
+            "width": 7,
+            "height": 208,
+            "kind": "terrain"
+          }
+        ],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 155,
+            "aimY": 146
+          },
+          {
+            "time": 1,
+            "dx": 0,
+            "dy": 0,
+            "fire": false,
+            "aimX": 155,
+            "aimY": 146
+          }
+        ],
+        "durationMs": 1721
+      },
+      "expect": {
+        "wall": {
+          "targetId": "A",
+          "edgeX": 133
+        },
+        "events": [
+          {
+            "kind": "hit",
+            "targetId": "A",
+            "group": 1,
+            "count": 1
+          }
+        ]
+      },
+      "caseId": "wall",
+      "durations": [
+        90,
+        90,
+        160,
+        60,
+        220,
+        110,
+        90,
+        90
+      ],
+      "rules": {
+        "view": "side",
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "floorY": 146,
+        "idle": {
+          "durations": [
+            85,
+            70,
+            100,
+            55,
+            95,
+            85,
+            75,
+            65
+          ],
+          "loop": true
+        },
+        "reactions": {}
+      },
+      "skill": {
+        "version": 2,
+        "id": "skill-2",
+        "name": "거미 마왕 앞다리 내리찍기",
+        "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+        "character": "test",
+        "motion": "attack",
+        "activeStart": 4,
+        "activeEnd": 4,
+        "hitFrame": 4,
+        "hitbox": {
+          "x": 8,
+          "y": -28,
+          "width": 40,
+          "height": 28
+        },
+        "damage": 2,
+        "cooldownMs": 900,
+        "staging": {
+          "hitstop": 90,
+          "flash": 90,
+          "knockback": 8,
+          "shake": 3,
+          "shakeMs": 200,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "ring-1",
+            "at": "frame",
+            "frame": 4,
+            "when": "always",
+            "attach": "ground",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1.5,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55,
+          "delivery": {
+            "kind": "melee",
+            "speed": 160,
+            "lifetimeMs": 1600,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        },
+        "hitboxes": [
+          {
+            "id": "attack",
+            "from": 4,
+            "to": 4,
+            "group": 1,
+            "box": {
+              "x": 8,
+              "y": -28,
+              "width": 40,
+              "height": 28
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "empty",
+      "name": "빈 바닥",
+      "view": "side",
+      "targetAsset": "bat_cave",
+      "scene": {
+        "attacker": {
+          "x": 110,
+          "y": 146
+        },
+        "aim": {
+          "x": 155,
+          "y": 146
+        },
+        "targets": [],
+        "obstacles": [],
+        "inputs": [
+          {
+            "time": 0,
+            "dx": 0,
+            "dy": 0,
+            "fire": true,
+            "aimX": 155,
+            "aimY": 146
+          },
+          {
+            "time": 1,
+            "dx": 0,
+            "dy": 0,
+            "fire": false,
+            "aimX": 155,
+            "aimY": 146
+          }
+        ],
+        "durationMs": 1721
+      },
+      "expect": {
+        "events": [
+          {
+            "kind": "hit",
+            "count": 0
+          },
+          {
+            "kind": "block",
+            "count": 0
+          },
+          {
+            "kind": "invincible",
+            "count": 0
+          },
+          {
+            "kind": "miss",
+            "count": 1
+          }
+        ]
+      },
+      "caseId": "empty",
+      "durations": [
+        90,
+        90,
+        160,
+        60,
+        220,
+        110,
+        90,
+        90
+      ],
+      "rules": {
+        "view": "side",
+        "hurtbox": {
+          "x": -12,
+          "y": -30,
+          "width": 24,
+          "height": 30
+        },
+        "floorY": 146,
+        "idle": {
+          "durations": [
+            85,
+            70,
+            100,
+            55,
+            95,
+            85,
+            75,
+            65
+          ],
+          "loop": true
+        },
+        "reactions": {}
+      },
+      "skill": {
+        "version": 2,
+        "id": "skill-2",
+        "name": "거미 마왕 앞다리 내리찍기",
+        "description": "거미 마왕이 앞다리 한 쌍을 높이 들었다가(2~3번) 앞 아래로 내리찍는 공격. 5번 프레임에 두 앞발이 바닥을 찍을 때 맞힌다.",
+        "character": "test",
+        "motion": "attack",
+        "activeStart": 4,
+        "activeEnd": 4,
+        "hitFrame": 4,
+        "hitbox": {
+          "x": 8,
+          "y": -28,
+          "width": 40,
+          "height": 28
+        },
+        "damage": 2,
+        "cooldownMs": 900,
+        "staging": {
+          "hitstop": 90,
+          "flash": 90,
+          "knockback": 8,
+          "shake": 3,
+          "shakeMs": 200,
+          "screenFlash": 0,
+          "soundOffset": 0,
+          "volume": 60
+        },
+        "effects": [
+          {
+            "effect": "ring-1",
+            "at": "frame",
+            "frame": 4,
+            "when": "always",
+            "attach": "ground",
+            "offsetX": 0,
+            "offsetY": 0,
+            "scale": 1.5,
+            "flip": false
+          }
+        ],
+        "combat": {
+          "dashDistance": 0,
+          "dashMs": 180,
+          "hitstopTarget": "both",
+          "stunMs": 320,
+          "recoveryMs": 180,
+          "knockMs": 220,
+          "knockEase": "out",
+          "knockDirection": "away",
+          "reaction": "light",
+          "flashColor": "#ffffff",
+          "flashStrength": 55,
+          "delivery": {
+            "kind": "melee",
+            "speed": 160,
+            "lifetimeMs": 1600,
+            "radius": 6,
+            "pierce": false,
+            "intervalMs": 240,
+            "maxHits": 1
+          }
+        },
+        "hitboxes": [
+          {
+            "id": "attack",
+            "from": 4,
+            "to": 4,
+            "group": 1,
+            "box": {
+              "x": 8,
+              "y": -28,
+              "width": 40,
+              "height": 28
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

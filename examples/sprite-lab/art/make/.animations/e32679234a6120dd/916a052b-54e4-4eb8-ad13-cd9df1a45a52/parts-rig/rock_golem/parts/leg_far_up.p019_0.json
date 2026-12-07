@@ -1,0 +1,52 @@
+{
+ "part": "leg_far_up",
+ "variant": "p019_0",
+ "ref": [
+  5,
+  5
+ ],
+ "anchors": {
+  "leg_far_lo": [
+   4,
+   18
+  ]
+ },
+ "open_region": [],
+ "budget": null,
+ "rows": [
+  "...11111.........",
+  "..1pppp11........",
+  ".1ppppppp1.......",
+  ".1pppppppp1......",
+  "1ppppppppp1......",
+  "1ppppppppp1......",
+  "1ppppppppp1......",
+  "1ppppppppp1......",
+  "1pppp888pp1......",
+  "1ppppp8pppp1.....",
+  "1pppp88pppp1.....",
+  ".11118pp22p1.....",
+  "....18888888.....",
+  "....1pppp881.....",
+  "...11pppppp1.....",
+  "..11nn8pppp11....",
+  ".11nnnl8ppp1.....",
+  ".1nnnll8881......",
+  "1nnnllll881......",
+  "1nnnlllllp.......",
+  "1nnllllppp.......",
+  "nnllllppp1.......",
+  ".llllppp1........",
+  "..222p1.........."
+ ],
+ "tile_size": [
+  17,
+  24
+ ],
+ "ramps": [
+  "r0",
+  "r2",
+  "r4",
+  "r5"
+ ]
+}
