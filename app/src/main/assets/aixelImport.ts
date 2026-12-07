@@ -5,15 +5,17 @@ import type {
   AixelFileCompare, AixelFileState, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair
 } from '../../shared/aixelImport'
-import { isAssetRole, isGameScale } from '../../shared/contracts/assets'
+import { isDirectionId } from '../../shared/animation'
+import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, readAixelBundle } from './aixelBundle'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand,
+  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
   readAixelLayout, renameReactionMotions, sameHand
 } from './aixelMerge'
+import { readDirections } from './layout'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
@@ -29,6 +31,7 @@ import {
 
 const settingsPath = '.workbench/settings.json'
 const basePng = '기준그림.png'
+const directionName = (direction: DirectionId) => '기준그림-' + direction
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -200,9 +203,9 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       }
       const count = frameCount(local)
       const after = next.motion.frameCount
-      // A rig export can give the single basis cut the ID of the rig document's cut.
-      const rigBasis = name === '기준그림' && bundle.rig.hasPartRig && count === 1 && after === 1
-      const oldCutIds = oldName && !rigBasis ? previous?.oldCutIds?.get(oldName) : undefined
+      // The single basis picture keeps its game references even if its document was recreated.
+      const singleBasis = name === '기준그림' && count === 1 && after === 1
+      const oldCutIds = oldName && !singleBasis ? previous?.oldCutIds?.get(oldName) : undefined
       const mapping = frameMapping(count, after, oldCutIds, next.cutIds)
       const before = oldName ? oldLayout?.[oldName] : undefined
       const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
@@ -259,8 +262,17 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       }
       choices.push({ kind: 'removed-motion', id: 'removed:' + id, motionId: id, gameName: name, uses })
     }
+    const oldDirections = readDirections(previous?.oldLayout?.directions)
+    for (const direction of oldDirections?.drawn ?? []) {
+      const gameName = directionName(direction)
+      const path = gameName + '.png'
+      if (direction === oldDirections?.base || oldMotions.has(gameName) || bundle.inputs.has(path) ||
+          !(oldBundle ?? baseFiles).has(path)) continue
+      file(path, path, null, 1, null)
+      choices.push({ kind: 'removed-direction', id: 'removed-direction:' + path, gameName, direction, path })
+    }
     for (const [name, motion] of Object.entries(current?.motions ?? {})) {
-      if (oldMotions.has(name)) continue
+      if (oldMotions.has(name) || motion.of === '기준그림') continue
       motions.push({ motionId: null, state: 'game-only', gameName: name, bundleName: null,
         gameFrames: frameCount(motion), bundleFrames: null, frameMap: null })
     }
@@ -362,6 +374,7 @@ function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | unde
     case 'file': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
     case 'hand': return answer.pick === 'take-bundle' ||
       (answer.pick === 'keep-game' && choice.kind === 'hand' && !choice.keepGameDisabledReason)
+    case 'removed-direction':
     case 'removed-motion': return answer.pick === 'keep' || answer.pick === 'delete'
     case 'lost-frames':
       if (answer.pick === 'keep-game' || answer.pick === 'drop') return true
@@ -388,7 +401,9 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   delete layout.directions
   if (bundle.palette) layout.palette = { ...bundle.palette, file: paletteFile }
   else if (paletteFile === null) delete layout.palette
-  if (bundle.directions) layout.directions = bundle.directions
+  const priorDirections = readDirections(current?.directions)
+  const directions = bundle.directions && structuredClone(bundle.directions)
+  const removedDirections = plan.choices.filter(choice => choice.kind === 'removed-direction')
 
   const writes = new Map<string, RegistrationWrite>()
   const files: RegistrationV2['files'] = {}
@@ -494,11 +509,62 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     if (useLocal && row.state !== 'unchanged') kept.push(bundleName + ' 동작의 게임 그림')
     else if (row.state !== 'unchanged') received.push(bundleName + ' 동작의 그림')
   }
+  const retainedDirections = new Set<DirectionId>()
+  function indexDirection(direction: DirectionId, bytes: Buffer | null) {
+    const name = directionName(direction)
+    if (!bytes) {
+      delete layout.motions[name]
+      return
+    }
+    const { width, height } = readImage(bytes, name + '.png')
+    const old = layout.motions[name]
+    const fields = { frameWidth: width, frameHeight: height, frameCount: 1, of: '기준그림', dir: direction }
+    layout.motions[name] = old?.of === '기준그림' && old.frameCount === 1
+      ? { ...old, ...fields }
+      : mergeProductionMotion(old, productionMotion(name, fields))
+  }
   for (const row of plan.files) {
     if (!bundle.inputs.has(row.path) || row.motion !== null) continue
     const useLocal = row.state === 'game-changed' || (row.state === 'unchanged' && row.game !== row.bundle) ||
       answers['file:' + row.path]?.pick === 'keep-game'
-    install(row.path, useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!)
+    const bytes = useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!
+    install(row.path, bytes)
+    const direction = bundle.directionPictures.get(row.path)
+    if (direction) indexDirection(direction, bytes)
+  }
+  for (const choice of removedDirections) {
+    if (answers[choice.id]?.pick === 'delete') {
+      delete layout.motions[choice.gameName]
+      add(choice.path, null)
+      received.push(choice.gameName + ' 방향 그림을 지웠습니다.')
+    } else {
+      const bytes = readAsset(choice.path)
+      indexDirection(choice.direction, bytes)
+      if (bytes) retainedDirections.add(choice.direction)
+      kept.push(choice.gameName + ' 방향 그림을 남겼습니다.')
+    }
+  }
+  // A direction kept on an earlier import is now game-owned and remains available in the same direction set.
+  for (const direction of priorDirections?.drawn ?? []) {
+    const name = directionName(direction)
+    if (direction !== priorDirections?.base && layout.motions[name]?.of === '기준그림' &&
+        !bundle.directionPictures.has(name + '.png') && readAsset(name + '.png')) retainedDirections.add(direction)
+  }
+  const activeDirections = directions ?? (retainedDirections.size > 0 && priorDirections
+    ? { ...priorDirections, drawn: [priorDirections.base], flip: { ...priorDirections.flip } } : undefined)
+  if (activeDirections) {
+    if (activeDirections.set === priorDirections?.set) {
+      for (const direction of retainedDirections) {
+        if (!activeDirections.drawn.includes(direction)) activeDirections.drawn.push(direction)
+        delete activeDirections.flip[direction]
+      }
+    }
+    activeDirections.drawn = activeDirections.drawn.filter(direction =>
+      direction === activeDirections.base || Object.hasOwn(layout.motions, directionName(direction)))
+    for (const [target, from] of Object.entries(activeDirections.flip)) {
+      if (isDirectionId(target) && !activeDirections.drawn.includes(from)) delete activeDirections.flip[target]
+    }
+    layout.directions = activeDirections
   }
   for (const [name, motion] of Object.entries(layout.motions)) {
     if (typeof motion.of !== 'string' || !renames.has(motion.of)) continue

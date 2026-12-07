@@ -7,7 +7,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import { agentLiveness, runReason, startFailed, type AgentRunView } from '../../shared/agents'
-import { ANIMATION_PRESETS, DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
+import { AIXEL_MOTION_BLOCK, ANIMATION_PRESETS, DIRECTION_LABELS, fixedDirectionReference, isDirectionId, motionDurations } from '../../shared/animation'
 import type { AnimationAttachmentFiles, AnimationAttachments, AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationPathAttachment,
   AnimationResult, AnimationRetryOptions, AnimationReviewFacts, AnimationReviewReference, AnimationSpec, AnimationView } from '../../shared/animation'
 import { isMarkupHash, type DesignMarkupComparison, type DesignMarkupView, type MarkupBase, type MarkupSource } from '../../shared/markup'
@@ -20,6 +20,7 @@ import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/la
 import { manualCommands } from '../agents/providers'
 import { asepriteBinary, exportAnimationSheet } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
+import { readAixelManagement } from '../aixel/library'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
 import { resolveInside, within } from '../infra/pathGuard'
@@ -432,6 +433,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
     return withRegistrationLock(game, maker, registered, () => {
       if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
       if (pendingRegistration(game, maker, registered)) throw new Error('중단된 에셋 등록을 먼저 복구하세요.')
+      if (readAixelManagement(game, destination)) throw new Error(AIXEL_MOTION_BLOCK)
       recoverAnimationPublication(destination, id => directory(game, asset, id))
       const layout = readAssetLayout(destination)
       if (layout.issue) throw new Error(layout.issue)
@@ -798,6 +800,7 @@ function animationLaunch(game: string, repo: string, dir: string): AgentLaunch {
 
 /** 실행 for one animation request; throws a Korean sentence for a missing, published or replaced request. */
 export function animationRunLaunch(game: string, asset: string, id: string, repo: string): AgentLaunch {
+  if (readAixelManagement(game, registeredDirectory(game, asset))) throw new Error(AIXEL_MOTION_BLOCK)
   const dir = directory(game, asset, id)
   const spec = specAt(dir)
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
