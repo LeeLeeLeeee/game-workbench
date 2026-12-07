@@ -99,8 +99,8 @@ export function readAixelRegistration(dir: string): { rig: ReturnType<typeof par
 
 /** The imported rig summary is authoritative. A migrated asset may still be waiting for its first import. */
 export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
-  const imported = readAixelRegistration(dir)
-  if (imported) return imported
+  const registration = readAixelRegistration(dir)
+  if (registration) return registration
   const registered = resolve(dir).normalize('NFC')
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)

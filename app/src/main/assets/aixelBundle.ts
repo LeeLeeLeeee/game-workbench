@@ -3,6 +3,7 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
+import { aixelUuid } from './aixelIdentity'
 import { readKindBundle } from './aixelKindBundle'
 import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
 import type { AixelAssetKind } from '../../shared/aixelImport'
@@ -12,10 +13,9 @@ import { parseProductionPalette, readAssetLayout } from './layout'
 import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
-import { aixelUuid } from './aixelIdentity'
-
 export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 
+/** The export.json versions this importer reads; the library list shows only these. */
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
   aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || isAixelTileKind(kind)))

@@ -1,10 +1,17 @@
-import type { CheckStatus } from './contracts/assets'
+import type { CharacterView, CheckStatus } from './contracts/assets'
 import type { BadgeTier, BadgeView, Verdict } from './contracts/shell'
 import { badge, unchecked } from './statusBadge'
 
 // ───────────────────────── Asset statuses (spec §3) ─────────────────────────
 
 export const AIXEL_ASEPRITE_BLOCK = 'aixel에서 관리하는 그림은 aixel에서 고칩니다.'
+
+export function partRigLabel({ body, hasPartRig }: Pick<CharacterView, 'body' | 'hasPartRig'>): string {
+  if (!hasPartRig) return '부위 리그 없음'
+  if (!body) return '부위 리그'
+  const bodyLabels = { biped: '두발', quadruped: '네발', custom: '맞춤' }
+  return `부위 리그 · ${bodyLabels[body]}`
+}
 
 const CHECK_BADGES: Record<CheckStatus, BadgeView> = {
   pass: { text: '통과', tier: 'done' },

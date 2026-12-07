@@ -4,7 +4,7 @@ import { basename, join, resolve, sep } from 'node:path'
 import { AIXEL_ASEPRITE_BLOCK } from '../../shared/assetsStatus'
 import { directionInfo } from '../../shared/maker/directions'
 import type { ActionResult, MakerView } from '../../shared/types'
-import { readAixelManagement } from '../aixel/library'
+import { readAixelManagement, readManagedLock } from '../aixel/library'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { createMakeStore } from '../maker/store'
 import { getMake } from '../maker/usecases'
@@ -42,6 +42,7 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   if (source === 'maker') {
     const view = getMake(createMakeStore(gamePath), name, new Date().toISOString())
     if (!view) throw new Error('없는 제작 에셋입니다.')
+    if (readManagedLock(gamePath, name)) throw new Error(AIXEL_ASEPRITE_BLOCK)
     const file = makerAsepriteFile(gamePath, view, motion)
     if (file) return file
     throw new Error('아직 열 수 있는 작업 파일이나 그림이 없습니다.')

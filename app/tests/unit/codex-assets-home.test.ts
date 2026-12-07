@@ -10,6 +10,11 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     const at = hooks.cursor++
     if (!(at in hooks.slots)) hooks.slots[at] = initial
     return [hooks.slots[at], (value: unknown) => { hooks.slots[at] = value }]
+  },
+  useRef: (initial: unknown) => {
+    const at = hooks.cursor++
+    if (!(at in hooks.slots)) hooks.slots[at] = { current: initial }
+    return hooks.slots[at]
   }
 }))
 vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', Badge: 'small', ScreenHeader: 'header', HelpSlot: 'aside', useScreenHelp: () => undefined }))
