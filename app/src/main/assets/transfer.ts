@@ -340,7 +340,8 @@ type RegisterOptions = {
 
 /**
  * A copy (새 이름으로 복사) made to move its source's role takes it when it is put in the game with that role: the source's
- * asset.json loses it, so the game has one 주인공. A failure here is told, never undoes the registration.
+ * asset.json, in the folder recorded at the copy, loses it, so the game has one 주인공. A failure here is told, never undoes
+ * the registration.
  */
 function moveCopiedRole(game: string, char: string, role: AssetRole): string | undefined {
   const copy = readCharacterCopy(game, char)
@@ -349,6 +350,8 @@ function moveCopiedRole(game: string, char: string, role: AssetRole): string | u
     const asset = registeredAsset(game, copy.from)
     if (!asset) return
     const dir = relative(game, asset.dir)
+    // Only the registered asset the copy was made from, not one of the same name found elsewhere since.
+    if (copy.fromDir !== dir) return `${copy.from}의 등록 폴더가 복사할 때와 달라 역할을 옮기지 않았습니다. 필요하면 에셋 화면에서 역할을 고치세요.`
     return withRegistrationLock(game, undefined, dir, () => {
       const pending = pendingRegistration(game, undefined, dir)
       if (pending) throw new Error(pending)

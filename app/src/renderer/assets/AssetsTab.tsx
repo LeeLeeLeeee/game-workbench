@@ -783,7 +783,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
-      {renaming && <RenameDialog name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {
+      {renaming && <RenameDialog asset={{ gameId, name: character.name, source: 'registered' }} name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {
         const result = await window.wb.assetRename(gameId, character.name, name)
         if (result.ok) {
           onCharacter(view => view?.name === character.name ? { ...view, displayName: name.trim() } : view)

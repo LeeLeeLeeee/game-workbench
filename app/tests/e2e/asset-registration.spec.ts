@@ -763,6 +763,7 @@ test('restores or copies a changed character basis from the registration screen'
   await page.locator('.review-screen .screen-head').getByRole('button', { name: '더 보기', exact: true }).click()
   await page.getByRole('menuitem', { name: '이름 변경', exact: true }).click()
   const rename = page.getByRole('dialog', { name: '에셋 이름 변경' })
+  await expect(rename).toContainText('게임에 넣은 에셋 화면과 제작 화면의 이름이 함께 바뀝니다.')
   await rename.getByRole('textbox', { name: '보이는 이름' }).fill('탐험가 원본')
   await rename.getByRole('button', { name: '저장', exact: true }).click()
   await expect(rename).toBeHidden()

@@ -48,13 +48,31 @@ export function checkedMakeDisplayName(name: string): string {
   return trimmed
 }
 
-/** The registered asset this make put in the game (v1 or v2 record), so both carry the same name. */
+/**
+ * The registered asset this make put in the game, so both carry the same name: a v2 record already proves its folder;
+ * a v1 record (registered.json) only when it names this asset and today's folder.
+ */
 function linkedRegistered(gamePath: string, char: string, maker: string): string | null {
   const asset = registeredAsset(gamePath, char)
   if (!asset) return null
   const dir = relative(gamePath, asset.dir)
   const state = readRegistration(gamePath, maker, char, dir).state
-  return state === 'v1' || state === 'v2' ? dir : null
+  if (state === 'v2') return dir
+  if (state !== 'v1') return null
+  const record = registrationJson(gamePath, maker + '/registered.json')
+  return isRecord(record) && record.asset === char && record.dir === dir ? dir : null
+}
+
+/** The make and its registered asset carry one name (이름 변경 says so), seen from either screen. */
+export function sharesDisplayName(gamePath: string, name: string, source: 'make' | 'registered'): boolean {
+  try {
+    if (!CHAR_NAME.test(name) || !existsSync(join(makeDir(gamePath), name))) return false
+    const maker = relative(gamePath, assetDirectory(gamePath, name))
+    const linked = linkedRegistered(gamePath, name, maker)
+    return linked !== null && (source === 'make' || linked === relative(gamePath, registeredAsset(gamePath, name)?.dir ?? ''))
+  } catch {
+    return false
+  }
 }
 
 function writeNameFile(dir: string, name: string) {
@@ -114,7 +132,7 @@ export function renameRegisteredAsset(gamePath: string, name: string, displayNam
 }
 
 /** `_copy.json`, written by 새 이름으로 복사 in the copy: where it came from and the 기준 그림 it carried. */
-export interface CharacterCopy { from: string; basis: string; role?: AssetRole }
+export interface CharacterCopy { from: string; basis: string; role?: AssetRole; fromDir?: string }
 
 export function readCharacterCopy(gamePath: string, char: string): CharacterCopy | null {
   try {
@@ -122,7 +140,8 @@ export function readCharacterCopy(gamePath: string, char: string): CharacterCopy
     if (lstatSync(file).isSymbolicLink()) return null
     const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
     if (!isRecord(raw) || raw.version !== 1 || typeof raw.from !== 'string' || !CHAR_NAME.test(raw.from) || typeof raw.basis !== 'string') return null
-    return { from: raw.from, basis: raw.basis, ...(isAssetRole(raw.role) ? { role: raw.role } : {}) }
+    return { from: raw.from, basis: raw.basis, ...(isAssetRole(raw.role) ? { role: raw.role } : {}),
+      ...(typeof raw.fromDir === 'string' ? { fromDir: raw.fromDir } : {}) }
   } catch {
     return null
   }

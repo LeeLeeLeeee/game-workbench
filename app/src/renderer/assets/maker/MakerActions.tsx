@@ -33,7 +33,7 @@ export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDelet
   const aseprite = view?.canOpenAseprite ? <AsepriteButton gameId={gameId} name={char} source="maker" /> : null
   const dialog = (
     <>
-      {mode === 'rename' && <RenameDialog name={displayName} dir={dir} onClose={() => setMode(null)}
+      {mode === 'rename' && <RenameDialog asset={{ gameId, name: char, source: 'make' }} name={displayName} dir={dir} onClose={() => setMode(null)}
         save={async (name) => {
           await beforeAction()
           const result = await window.wb.makerRename(gameId, char, name)
@@ -48,6 +48,8 @@ export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDelet
 }
 
 interface RenameDialogProps {
+  /** The asset and the screen it is renamed from, to say when the other screen's name changes with it. */
+  asset: { gameId: string; name: string; source: 'make' | 'registered' }
   name: string
   dir: string
   /** Saves the name; the dialog closes on ok and shows the problems otherwise. */
@@ -56,15 +58,21 @@ interface RenameDialogProps {
 }
 
 /** 에셋 이름 변경, on a make (에셋 관리) and on a registered asset (더 보기): one shown name for both. */
-export function RenameDialog({ name: current, dir, save, onClose }: RenameDialogProps) {
+export function RenameDialog({ asset, name: current, dir, save, onClose }: RenameDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const id = useId()
   const [name, setName] = useState(current)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [shared, setShared] = useState(false)
   useEffect(() => {
     dialogRef.current?.showModal()
   }, [])
+  useEffect(() => {
+    let alive = true
+    window.wb.assetSharesName(asset.gameId, asset.name, asset.source).then((next) => { if (alive) setShared(next) }, () => undefined)
+    return () => { alive = false }
+  }, [asset.gameId, asset.name, asset.source])
   const submit = async (): Promise<void> => {
     if (busy) return
     setBusy(true)
@@ -87,7 +95,7 @@ export function RenameDialog({ name: current, dir, save, onClose }: RenameDialog
     <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <h2 id={`${id}-title`} className="h-card">에셋 이름 변경</h2>
       <p id={`${id}-description`} className="caption">
-        화면에 보이는 이름만 바꿉니다. 게임에 넣은 에셋과 제작 화면이 같은 이름을 씁니다. 파일 이름(영문)은 그대로입니다.
+        화면에 보이는 이름만 바꿉니다. 파일 이름(영문)은 그대로입니다.{shared && ' 게임에 넣은 에셋 화면과 제작 화면의 이름이 함께 바뀝니다.'}
       </p>
       <label className="field">보이는 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
       <code className="caption">{dir}</code>

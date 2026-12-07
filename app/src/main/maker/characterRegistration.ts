@@ -235,7 +235,8 @@ export function restoreCharacterBasis(game: string, char: string, checkpoint?: C
 
 /**
  * 새 이름으로 복사: the revised character under a new name, with its shown name. `_copy.json` records the source and the
- * 기준 그림 it took (the source then leaves 할 일) and, with moveRole, the source's role to move at the copy's first registration.
+ * 기준 그림 it took (the source then leaves 할 일) and, with moveRole, the source's role and registered folder: the role moves at
+ * the copy's first registration only from that folder.
  */
 export function copyCharacterForRegistration(game: string, char: string, name: string, checkpoint?: CharacterEditCheckpoint,
   options: { moveRole?: boolean } = {}): MakerActionResult {
@@ -265,7 +266,7 @@ export function copyCharacterForRegistration(game: string, char: string, name: s
       const shown = readMakeDisplayName(game, char)
       if (shown) writeJsonAtomic(join(copied, '_display.json'), { name: shown })
       const role = options.moveRole ? readAssetInfo(registrationPath(game, info.dir).path).role : undefined
-      writeJsonAtomic(join(copied, '_copy.json'), { version: 1, from: char, basis: info.next, ...(role ? { role } : {}) })
+      writeJsonAtomic(join(copied, '_copy.json'), { version: 1, from: char, basis: info.next, ...(role ? { role, fromDir: info.dir } : {}) })
       if (registrationPath(game, maker).stat || registrationPath(game, dir).stat) throw new Error('새 이름의 경로가 이미 사용 중입니다.')
       renameSync(copied, destination.path)
       rmSync(registrationPath(game, work).path, { recursive: true })

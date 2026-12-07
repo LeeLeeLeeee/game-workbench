@@ -78,6 +78,8 @@ export interface AssetsApi {
   assetSetRole(gameId: string, name: string, role: AssetRole): Promise<ActionResult>
   /** Shown name of a registered asset (asset.json displayName), and of the make that put it there. */
   assetRename(gameId: string, name: string, displayName: string): Promise<MakerActionResult>
+  /** Whether a make and the registered asset it put in the game carry one name, seen from that screen. */
+  assetSharesName(gameId: string, name: string, source: 'make' | 'registered'): Promise<boolean>
   assetSetGameScale(gameId: string, name: string, scale: number): Promise<ActionResult>
   gameCodeHandoff(gameId: string, room?: string, draft?: import('../maker/map').MapOutput): Promise<string>
   getCharacter(gameId: string, character: string): Promise<CharacterView | null>
