@@ -19,6 +19,7 @@ import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { gameCodeHandoff } from './gameCodeHandoff'
 import { setRegisteredAssetMetadata } from './transfer'
+import { renameRegisteredAsset } from '../maker/management'
 import { getCharacter, listCharacters, registeredThumb, setFps } from './scan'
 import { readAssetEffects, saveAssetEffects } from './assetEffects'
 import { makeMaterial, materialView } from './effectMaterialView'
@@ -205,6 +206,7 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveItemCombat', (gameId, item, combat) => saveItemCombat(getGame(gameId).path, item, combat))
   handle('gameCodeHandoff', (gameId, room, draft) => gameCodeHandoff(getGame(gameId), room, draft))
   handle('assetSetRole', (gameId, name, role) => setRegisteredAssetMetadata(getGame(gameId).path, name, { role }))
+  handle('assetRename', (gameId, name, displayName) => renameRegisteredAsset(getGame(gameId).path, name, displayName))
   handle('assetSetGameScale', (gameId, name, gameScale) => setRegisteredAssetMetadata(getGame(gameId).path, name, { gameScale }))
   handle('getCharacter', (gameId, character) => getCharacter(getGame(gameId).path, character))
   handle('openAssetInAseprite', (gameId, name, source, motion) => openAssetInAseprite(getGame(gameId).path, name, source, motion))

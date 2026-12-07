@@ -18,6 +18,7 @@ import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '.
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
+import { characterCopiedTo } from './characterRegistration'
 import { failedPartEdit } from './partEdits'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
@@ -118,6 +119,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
+  // Its new 기준 그림 went to a copy (새 이름으로 복사): the game keeps this one's registered picture, nothing waits here.
+  if (kind === 'character' && characterCopiedTo(game, view)) return registeredEntry
   const agent = makerAgentLiveness(lastRun, view.job)
   const stage = currentStage(makerStages(view.job, now, agent))
   const completedAt = latestStepCompletion(view.job.steps)

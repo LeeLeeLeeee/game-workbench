@@ -15,7 +15,7 @@ import { toolEnv } from '../agents/executable'
 import { applyPartMoves, failedPartEdit, partMoveRefusal, preparePartReview, previewPartMoves, readPartReview, type ToolRun } from './partEdits'
 import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/files'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
-import type { MakerActionResult } from '../../shared/types'
+import type { MakerActionResult, MakerView } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { poseAsepriteUnexportedMessage, type DesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
 import { agentSettings, getGame } from '../config'
@@ -43,9 +43,10 @@ import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { withRegistrationLock } from '../assets/registrationTransaction'
 import { makerAsepriteFile } from '../assets/aseprite'
-import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { registeredAsset, registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
+import { readAssetInfo } from '../assets/layout'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
-import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
+import { deleteMake, makeDisplayName, readCharacterCopy, readMakeDisplayName, renameMake } from './management'
 import {
   confirmGate,
   changeSkeleton,
@@ -83,6 +84,15 @@ const directionExportProblem = 'Aseprite에서 고친 방향 그림이 아직 �
 function tileWorkHash(make: ReturnType<typeof store>, char: string, file: typeof tileWorkFiles[number]): string | null {
   const src = readImage(make, char, `05-tileset/${file}`)
   return src ? createHash('sha256').update(Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')).digest('hex') : null
+}
+
+/** MakerView.copiedFrom: the source of a 새 이름으로 복사 copy, named as the game shows it. */
+function copiedFrom(game: string, char: string): Pick<MakerView, 'copiedFrom'> {
+  const copy = readCharacterCopy(game, char)
+  if (!copy) return {}
+  const asset = registeredAsset(game, copy.from)
+  const title = (asset && readAssetInfo(asset.dir).displayName) ?? readMakeDisplayName(game, copy.from) ?? copy.from
+  return { copiedFrom: { name: copy.from, title, ...(copy.role ? { role: copy.role } : {}) } }
 }
 
 function assetIds(path: string, drafts: string[]): AssetIds {
@@ -136,7 +146,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
     return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapCompatibilityProblem, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
-      characterRegistration: characterRegistrationReview(game, view),
+      characterRegistration: characterRegistrationReview(game, view), ...copiedFrom(game, char),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
   handle('makerCreate', (gameId, char, start, options) => {
@@ -261,7 +271,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return result
   }
   handle('makerRestoreCharacterBasis', (gameId, char) => changeCharacter(gameId, char, game => restoreCharacterBasis(game, char)))
-  handle('makerCopyCharacter', (gameId, char, name) => changeCharacter(gameId, char, game => copyCharacterForRegistration(game, char, name)))
+  handle('makerCopyCharacter', (gameId, char, name, moveRole) =>
+    changeCharacter(gameId, char, game => copyCharacterForRegistration(game, char, name, undefined, { moveRole: moveRole === true })))
   handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
   handle('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })

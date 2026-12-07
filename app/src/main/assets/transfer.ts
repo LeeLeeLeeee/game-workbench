@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import type { ActionResult, AssetManifest, MakerRegistrationResult, MakerView, MaterialRegistrationPreview, MaterialRecoveryChoice, GameEntry } from '../../shared/types'
 import type { RegistrationChoiceImages } from '../../shared/contracts/maker'
 import { CHAR_NAME } from '../../shared/maker/spec'
-import { makeDisplayName } from '../maker/management'
+import { makeDisplayName, readCharacterCopy } from '../maker/management'
 import { requireMapOutputMaterials } from '../maker/mapAssetSources'
 import { mapRegistrationVersionProblem } from '../../shared/maker/map'
 import { readMapCompatibility } from '../maker/mapCompatibility'
@@ -14,7 +14,7 @@ import { createMakeStore, makeDir } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readAssetLayout } from './layout'
-import { isAssetRole, isGameScale, type AssetRegistrationMetadata } from '../../shared/contracts/assets'
+import { ASSET_ROLES, isAssetRole, isGameScale, type AssetRegistrationMetadata, type AssetRole } from '../../shared/contracts/assets'
 import { registeredAsset } from './scan'
 import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
@@ -331,13 +331,50 @@ export function setRegisteredAssetMetadata(game: string, name: string, metadata:
   }
 }
 
-/** Copy a finished result, leaving the maker's request, layers and history intact. */
-export function registerMake(gamePath: string, char: string, options?: {
+type RegisterOptions = {
   approval?: string
   metadata?: AssetRegistrationMetadata
   beforeWrite?: () => void
   checkpoint?: (point: RegistrationCheckpoint) => void
-}): MakerRegistrationResult {
+}
+
+/**
+ * A copy (새 이름으로 복사) made to move its source's role takes it when it is put in the game with that role: the source's
+ * asset.json loses it, so the game has one 주인공. A failure here is told, never undoes the registration.
+ */
+function moveCopiedRole(game: string, char: string, role: AssetRole): string | undefined {
+  const copy = readCharacterCopy(game, char)
+  if (!copy || copy.role !== role) return
+  try {
+    const asset = registeredAsset(game, copy.from)
+    if (!asset) return
+    const dir = relative(game, asset.dir)
+    return withRegistrationLock(game, undefined, dir, () => {
+      const pending = pendingRegistration(game, undefined, dir)
+      if (pending) throw new Error(pending)
+      const file = dir + '/asset.json'
+      const manifest = registrationJson(game, file)
+      if (!isRecord(manifest) || manifest.version !== 1 || manifest.role !== role) return undefined
+      const { role: _moved, ...rest } = manifest
+      writeJsonAtomic(registrationPath(game, file).path, rest, false)
+      const title = typeof manifest.displayName === 'string' && manifest.displayName.trim() ? manifest.displayName : copy.from
+      return `${title}의 역할(${ASSET_ROLES[role]})을 이 에셋으로 옮겼습니다. ${title}에는 이제 역할이 없습니다.`
+    })
+  } catch (error) {
+    return `${copy.from}의 역할을 비우지 못했습니다: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+/** Copy a finished result, leaving the maker's request, layers and history intact. */
+export function registerMake(gamePath: string, char: string, options?: RegisterOptions): MakerRegistrationResult {
+  const result = registerMakeOnce(gamePath, char, options)
+  const role = options?.metadata?.role
+  if (!result.ok || !isAssetRole(role)) return result
+  const moved = moveCopiedRole(gamePath, char, role)
+  return moved ? { ...result, notice: [result.notice, moved].filter(Boolean).join(' ') } : result
+}
+
+function registerMakeOnce(gamePath: string, char: string, options?: RegisterOptions): MakerRegistrationResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     let statusHash: string | undefined
