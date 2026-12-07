@@ -295,7 +295,9 @@ def suggested_styles(s, data):
         # A terrain made entirely of straight interior columns can be a background strip.
         background_columns = {cell for cell, count in full_columns.items()
                               if cell not in sides and interior[cell] == count * (len(grid) - 2)}
-        open_exclusions = (bottom - top) | background_columns
+        # Enclosed mist can reach the bottom through a gap without touching either side.
+        ground = (bottom - top) & sides
+        open_exclusions = ground | background_columns
         open_candidates = (tile["id"] for tile in data["terrains"] if tile["id"] not in open_exclusions)
         open_terrain = max(open_candidates, key=interior.__getitem__, default=None)
     else:
