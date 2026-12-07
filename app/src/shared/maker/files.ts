@@ -348,7 +348,11 @@ export interface StepRecord {
   diagnosis?: string | null
   terrainRecovery?: { id: string; message: string }
   placementRecovery?: { step: StepId; message: string; backup: string | null }
-  placementDraft?: { decision: string; cells: MapFix['terrain'] }
+  placementDraft?: {
+    decision: string
+    cells: MapFix['terrain']
+    props?: (MapFix['props'][number] & { source: { name: string; x: number; y: number } | null })[]
+  }
 }
 
 /** status.json — agent only. */
@@ -584,7 +588,10 @@ const isStepRecord = shape<StepRecord>({
   terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr })),
   placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr) })),
   placementDraft: optional((v: unknown): v is NonNullable<StepRecord['placementDraft']> =>
-    isRecord(v) && isStr(v.decision) && isMapFix({ terrain: v.cells, props: [] }))
+    isRecord(v) && isStr(v.decision) && isMapFix({ terrain: v.cells, props: v.props ?? [] }) &&
+    (v.props === undefined || arrayOf((p: unknown): p is NonNullable<NonNullable<StepRecord['placementDraft']>['props']>[number] =>
+      isRecord(p) && (p.source === null || (isRecord(p.source) && isStr(p.source.name) &&
+        isInt(p.source.x) && isInt(p.source.y))))(v.props)))
 })
 
 const isSteps = (v: unknown): v is Record<string, StepRecord> =>

@@ -56,7 +56,7 @@ python3 tools/make/aseprite_io.py check D
 - 캐릭터: 01-design → 02-pixel → 03-clean → 04-touch. **부위로 움직일 캐릭터**(`spec.json`의 `parts`가 true, 또는 이 필드가 없는 옛 요청)만 이어서 05-joints → 06-parts가 있습니다. 방향 세트를 켠 캐릭터는 기준 그림을 확정한 뒤 [07 방향 그림](steps/07-directions.md)을 진행합니다.
 - 아이템·프롭·재질·타일셋·벽 세트는 01–04 뒤에 각각 `05-item`, `05-prop`, `05-material`, `05-tileset`, `05-wall`을 실행합니다. 벽 세트는 `wall.py`로 `walls.png`, `walls-low.png`, `wall.json`, `walls.aseprite`를 저장합니다. `05-wall/review/room.png`에서 벽의 이음새와 가림을 확인합니다. [벽 세트 단계](steps/05-wall.md)
 - 들 캐릭터를 정한 무기 아이템은 05 마무리 확정 뒤 [06 무기 자세](steps/06-poses.md)를 진행합니다.
-- 일반 맵 제작은 `01-design → 02-pixel → 05-map` 순서입니다. 방 편집기에서 만든 맵은 `05-map`에서 시작하며 배치 입력은 `05-map/placement.json`입니다. 저장 결과는 `map.json`, `map-ground.png`, `map-preview.png`이며, 맵이 참조하는 방 그림은 게임 등록 때 `pictures/`에 설치됩니다. [맵 단계](steps/05-map.md)
+- 일반 맵 제작은 `01-design → 02-pixel → 05-map` 순서입니다. 칸 색상표는 검사 통과 뒤에도 사용자가 확정할 때까지 기다립니다. 배치 초안에서는 칠한 칸이나 옮긴 소품으로 다시 요청할 수 있습니다. 방 편집기에서 만든 맵은 `05-map`에서 시작하며 배치 입력은 `05-map/placement.json`입니다. 저장 결과는 `map.json`, `map-ground.png`, `map-preview.png`이며, 맵이 참조하는 방 그림은 게임 등록 때 `pictures/`에 설치됩니다. [맵 단계](steps/05-map.md)
 
 모든 단계: 먼저 `python3 tools/make/status.py start D <step>`, 결과 파일을 다 쓴 뒤 마지막에 `python3 tools/make/status.py finish D <step> <state> ...`(원자적 쓰기, 결과 파일이 없으면 거절). start/finish를 도구가 직접 하는 단계는 단계 지침에 적혀 있습니다. 단계 지침의 `start …`, `finish …`는 이 두 명령을 줄인 것이고, `--output`·`--candidate`·`--diagnosis` 경로는 `D` 기준입니다.
 

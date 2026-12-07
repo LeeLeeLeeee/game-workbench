@@ -1,14 +1,18 @@
 // 에셋 목록 of one game: the made assets by the rules of 할 일, the assets in the game, and their sounds. main/index.ts
 // hands this to the agent orchestrator, so todo.ts and agents/ read no asset folders themselves.
 import { resolve } from 'node:path'
-import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow } from '../../shared/overview'
+import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow, RoomOverview } from '../../shared/overview'
+import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/maker/roomChecks'
 import type { TodoView } from '../../shared/todo'
 import { readJsonOptional } from '../infra/jsonStore'
+import { resolveInside } from '../infra/pathGuard'
+import { createMakeStore } from '../maker/store'
 import { makeEntries } from '../maker/agentTarget'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
 import { animationTodoItems } from './animationTarget'
 import { hasSavedSkill } from './playAssets'
+import { readPresentation } from './metadata'
 import { registeredAssets } from './scan'
 import { listSounds } from './sounds'
 
@@ -18,6 +22,24 @@ import { listSounds } from './sounds'
  */
 export function assetOverview(gameId: string, game: string, runOf: RunOf, now = new Date().toISOString(), auto = false, queued: QueuedOf = () => null): AssetOverview {
   const found = registeredAssets(game)
+  const makeStore = createMakeStore(game)
+  const room = (name: string, registered: boolean): RoomOverview => {
+    let setup: RoomOverview['setup'] = null
+    let check: RoomOverview['check'] = null
+    try {
+      const spec = makeStore.readSpec(name)
+      if (spec?.kind === 'map') setup = { view: spec.map.view, size: spec.map.size }
+    } catch { /* This room can still be listed when its request cannot be read. */ }
+    if (registered && found.characterDir !== null) {
+      const saved = readPresentation(resolve(game, found.characterDir, name), 'map')
+      if (saved?.kind === 'map') setup = { view: saved.data.view, size: saved.data.size }
+    }
+    try {
+      const file = resolveInside(game, roomChecksPath(name), { label: 'Godot에서 확인한 판 기록' })
+      check = latestRoomCheck(parseRoomChecks(readJsonOptional(file)))
+    } catch { /* A damaged record leaves the room visible without a recorded check. */ }
+    return { setup, check }
+  }
   const inGame = new Set(found.assets.map((asset) => asset.name))
   const entries = makeEntries(gameId, game, runOf, now, auto, queued)
   // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
@@ -25,7 +47,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
     if (entry.place === 'registered' && (entry.kind !== 'map' || inGame.has(entry.char))) return []
     const base = { char: entry.char, title: entry.title, kind: entry.kind, stage: entry.stage, updatedAt: entry.updatedAt, inGame: inGame.has(entry.char),
-      ...(entry.registeredRoom ? { registeredRoom: true } : {}) }
+      ...(entry.registeredRoom ? { registeredRoom: true } : {}),
+      ...(entry.kind === 'map' ? { room: room(entry.char, false) } : {}) }
     if (entry.place === 'registered') return [{ ...base, state: 'review', task: '등록본이 게임에서 빠졌습니다', queued: null }]
     if (entry.item === null) return [{ ...base, state: 'draft', task: '요청을 아직 저장하지 않았습니다', queued: null }]
     if (entry.item.group === 'notice') return []
@@ -44,6 +67,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   const made = new Set(makes.map((row) => row.char))
   const registered = found.assets.filter((asset) => !made.has(asset.name)).map((asset): RegisteredOverviewRow => ({
     ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: madeHere.has(asset.name),
+    ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),
     ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
   }))
   const sounds = listSounds(game)

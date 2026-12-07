@@ -700,6 +700,32 @@ def test_unreadable_placement_retires_redo_and_leaves_a_way_forward(map_dir, bad
     assert backup.read_bytes() == bad_bytes
 
 
+def test_unreadable_placement_preserves_a_prop_only_fix(map_dir):
+    finished_prop(map_dir)
+    settings(map_dir, {**SETTINGS, "props": ["tree"]})
+    base(map_dir)
+    original = {"name": "tree", "x": 1, "y": 2}
+    assert map_tool.run(map_dir, [original]) == 0
+    working = map_dir / "05-map/placement.json"
+    working.write_text("{broken", encoding="utf-8")
+
+    move = {"index": 0, "x": 3, "y": 4}
+    edits = {"terrain": [], "props": [move]}
+    decide(map_dir, "fix", edits)
+    assert "다시 요청을 처리할 수 없습니다" in status.prepare(map_dir)["stop"]
+    draft = {"decision": "d1", "cells": [], "props": [{**move, "source": original}]}
+    assert status.read_status(map_dir)["steps"]["05-map"]["placementDraft"] == draft
+
+    decide(map_dir, "redo", discardPlacement=True)
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir, [original]) == 0
+    assert status.read_status(map_dir)["steps"]["05-map"]["placementDraft"] == draft
+    decide(map_dir, "fix", edits)
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert read(map_dir / "map.json")["props"] == [{"name": "tree", "x": 3, "y": 4}]
+
+
 @pytest.mark.parametrize("archive", [False, True])
 def test_room_placement_edits_read_unversioned_legacy_layout(map_dir, archive, monkeypatch, capsys):
     base(map_dir)

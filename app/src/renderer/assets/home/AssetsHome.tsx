@@ -157,7 +157,7 @@ function SoundCard({ row, onOpen }: { row: SoundEntry; onOpen: () => void }) {
 }
 
 /** A card picture read on its own (64 px), so the list itself reads no images. */
-function useThumb(gameId: string, source: 'make' | 'registered', name: string, version: string): SpriteSheet | null {
+export function useThumb(gameId: string, source: 'make' | 'registered', name: string, version: string): SpriteSheet | null {
   const [thumb, setThumb] = useState<SpriteSheet | null>(null)
   useEffect(() => {
     let alive = true

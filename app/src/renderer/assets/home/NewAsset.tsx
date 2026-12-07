@@ -134,7 +134,7 @@ const INITIALS = 'g kk n d tt r m b pp s ss _ j jj ch k t p h'.split(' ')
 const VOWELS = 'a ae ya yae eo e yeo ye o wa wae oe yo u wo we wi yu eu ui i'.split(' ')
 const FINALS = '_ k k k n n n t l k m l l l p l m p p t t ng t t k t p t'.split(' ')
 
-function assetId(title: string): string {
+export function assetId(title: string): string {
   if (!title.trim()) return ''
   const romanized = title.normalize('NFKC').toLowerCase().replace(/[가-힣]/g, (char) => {
     const offset = char.charCodeAt(0) - 0xac00
@@ -148,7 +148,7 @@ function assetId(title: string): string {
   return (/^[a-z]/.test(slug) && slug.length > 1 ? slug : `asset_${slug}`).slice(0, 32)
 }
 
-function suggestId(char: string, used: ReadonlySet<string>): string {
+export function suggestId(char: string, used: ReadonlySet<string>): string {
   for (let number = 2; ; number++) {
     const suffix = `_${number}`
     const suggestion = char.slice(0, 32 - suffix.length) + suffix

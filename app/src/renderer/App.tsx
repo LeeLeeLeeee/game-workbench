@@ -206,6 +206,8 @@ export function App() {
   const onlyOtherRunning = running === 0 && otherRunning > 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
+  const roomMenuActive = game && tab === 'assets' && (assetsRoute.route.view === 'rooms' ||
+    ('roomList' in assetsRoute.route && assetsRoute.route.roomList))
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
 
   return (
@@ -214,12 +216,17 @@ export function App() {
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
           {MENU.map((item) => (
-            <button key={item.id} type="button" className="tab" aria-current={game && tab === item.id ? 'page' : undefined} disabled={!game}
+            <button key={item.id} type="button" className="tab" aria-current={game && tab === item.id && (item.id !== 'assets' || !roomMenuActive) ? 'page' : undefined} disabled={!game}
               onClick={() => game && leaveNewAsset(() => go(game.id, item.id))}>
               {item.label}
               {item.id === 'todo' && reviewCount > 0 && <span className="tab-count" aria-label={`내가 확인할 것 ${reviewCount}건`}>{reviewCount}</span>}
             </button>
           ))}
+          <button type="button" className="tab" aria-current={roomMenuActive ? 'page' : undefined} disabled={!game}
+            onClick={() => game && leaveNewAsset(() => {
+              go(game.id, 'assets')
+              setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
+            })}>방</button>
         </nav>
         <div className="topbar-actions">
           {!game && (
