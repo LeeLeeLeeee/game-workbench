@@ -452,9 +452,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const terrainView = view.spec.kind === 'map' && step.id === '02-pixel' && ['needs_review', 'done'].includes(step.state)
     && (stage.id !== active.id || stage.state === 'review')
     ? view as MakerViewOf<'map'> : null
-  const gateStep = terrainView ? (step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
+  const terrainConfirmed = terrainView !== null && stage.state === 'done'
+  const gateStep = terrainView ? (!terrainConfirmed && step.canConfirm ? step : null) : active.step?.canConfirm ? active.step : null
   const redoWithoutProgress = noProgress && active.state !== 'failed' && canRedo && active.step?.id === redoStep.id
-  const runInHead = showRun && needsRun && !redoWithoutProgress && !finishing && run?.state !== 'running' && (!terrainView || !gateStep)
+  const runInHead = showRun && needsRun && !redoWithoutProgress && !finishing && run?.state !== 'running' && !terrainConfirmed && (!terrainView || !gateStep)
   const waitingInSide = waiting || checkingWaiting
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
@@ -673,6 +674,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const advancing = job.started && job.steps.some((s) => s.state === 'running' || s.state === 'pending')
   const unsentJoints = fix !== null && 'joints' in fix
   const hasUnsentEdits = unsentJoints || (fix !== null && fix !== suggestedTileFix && !('cells' in fix) && terrainView === null)
+  const placementEditCount = editingPlacement && isMapFix(fix) ? fix.terrain.length + fix.props.length : 0
+  const placementConfirmNote = gateStep?.id === '05-map' && stage.id === active.id && !view.stale && hasUnsentEdits && placementEditCount > 0
   const lightFix = job.kind === 'prop' && fix !== null && ('light' in fix || 'glow' in fix)
   const changedPropFields = lightFix ? [
     'anchor' in fix && '바닥 기준점', 'collision' in fix && '부딪히는 영역',
@@ -1045,7 +1048,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     />
   }
 
-  const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
+  const stageNotes = { jointsReopened: stage.id === 'joints' && jointsReopened, unsent: hasUnsentEdits && !placementConfirmNote ? { id: `${reasonId}-unsent`, message: unsentMessage } : null,
     picking: picking && job.kind !== 'wall' && job.kind !== 'material' ? candidateView : null, touch: touchReview }
   const editFinishedPropLight = job.kind === 'prop' && active.id === 'complete' && (stage.id === 'finish' || complete)
     && step.canRedo && !frozen && !view.stale
@@ -1085,7 +1088,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     && (active.state === 'before_run' || active.state === 'agent_turn') && !blocking?.blockedReason && !startFailed(blocking)
     ? lastOutcome : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
-  const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (step.state === 'done' ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
+  const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (terrainConfirmed ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
     : active.state === 'running' || (failedRecheckableDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
@@ -1107,7 +1110,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     details: summary || pixelWarnings ? <>{summary && <p className="caption">{summary}</p>}{pixelWarnings}</> : null }
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
-  const placementEditCount = editingPlacement && isMapFix(fix) ? fix.terrain.length + fix.props.length : 0
   const status = room && registered && (stage.id === 'complete' || step.id === '05-map' && step.state === 'done')
     ? { word: '배치 초안을 게임에 넣었습니다', wrap: true }
     : basisBlocked && active.id === 'complete'
@@ -1250,14 +1252,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
         {roomConceptDone && !view.stale && <Button variant="primary" disabled={frozen} onClick={() => select('pixel')}>칸 색상표 확인하기</Button>}
+        {terrainConfirmed && !view.stale && <Button variant="primary" onClick={() => select('finish')}>배치 초안 보기</Button>}
         {failedTerrain && <Button variant="primary" disabled aria-describedby={reasonId + '-terrain-failure'}>칸 색상표 확정</Button>}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
-          <div className={lastGate && (basis || gateStep.id === '06-parts' && partsNotice) ? 'mk-basis-confirm' : undefined}>
+          <div className={lastGate && (basis || gateStep.id === '06-parts' && partsNotice) ? 'mk-basis-confirm' : placementConfirmNote ? 'mk-room-placement-confirm' : undefined}>
             {lastGate && basis && <div>
               <p className="caption">{basis.reason}</p>
               {basisActions}
             </div>}
             {lastGate && gateStep.id === '06-parts' && partsNotice && <p id={`${reasonId}-parts`} className="caption">{partsNotice}</p>}
+            {placementConfirmNote && <p id={`${reasonId}-unsent`} className="caption">반영 안 한 수정이 있습니다. 이 배치로 다시 요청하거나 수정을 되돌리세요.</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
                 requiredReason && `${reasonId}-confirm`, lastGate && gateStep.id === '06-parts' && partsNotice && `${reasonId}-parts`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
@@ -1332,7 +1336,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </details>}
         {(materialReview || picking && !failedConcept) && candidatesTitle}
         {failedConcept && <figure className="mk-room-failure-picture">
-          {image(failedConcept.file, '칸 색상표의 원본 방 콘셉트', 640)}
+          {image(failedConcept.file, '칸 색상표의 원본 방 콘셉트', 640, false, undefined, false)}
           <figcaption>{redoStep.id === '01-design' ? '이 그림으로 칸 색상표를 만들 수 없습니다.' : '이 그림을 변환하는 중 작업이 멈췄습니다.'}</figcaption>
         </figure>}
         {materialReview && pickStep ? (
@@ -1399,7 +1403,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {placementEditCount > 0 && <p className="mk-room-edits" role="status">반영 안 한 수정 {placementEditCount}개</p>}
       {unmatchedProps > 0 && <p className="mk-room-failure-note">이전 요청의 소품 이동 {unmatchedProps}개를 남겼습니다. 새 배치에서 같은 소품을 찾을 수 없어 직접 다시 옮겨야 합니다.</p>}
       {room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 &&
-        <section className="review-section" aria-label="자동 검사">
+        <section className="review-section mk-room-checks" aria-label="자동 검사">
           <h3>자동 검사</h3>
           <CheckList step={step} kind={job.kind} />
         </section>}

@@ -159,13 +159,12 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
     <fieldset><legend>쓸 재료</legend>
       {choices && MAP_ASSET_FIELDS.every(({ key }) => choices[key].length === 0) && <p className="caption">이 시점과 한 칸 크기에 맞는 재료가 없습니다.</p>}
       {choices && MAP_ASSET_FIELDS.map(({ key, label }) => choices[key].length > 0 && <div key={key} className="room-list-materials">
-        <span className="caption">{key === 'props' ? '소품' : label}</span>
         {choices[key].map((asset) => {
           const added = used[key]?.includes(asset.name) ?? false
           return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => setUsed((current) => {
             const names = current[key] ?? []
             return { ...current, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] }
-          })}>{asset.displayName} <span>{added ? '씀' : '안 씀'}</span></button>
+          })}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
         })}
       </div>)}
     </fieldset>
