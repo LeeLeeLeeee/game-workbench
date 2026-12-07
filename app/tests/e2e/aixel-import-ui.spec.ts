@@ -183,7 +183,7 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
       { kind: 'lost-frames', id: 'lost:attack', motionId: 'm-attack', gameName: '공격', gameFrames: 8, bundleFrames: 6, lostFrames: [6, 7], gameEditedSheet: false,
         values: [{ id: 'hurtbox:attack:hit', where: 'skill-hitbox', file: 'skills/fire.json', label: '공격이 닿는 범위', from: 6, to: 6 }] },
       { kind: 'removed-motion', id: 'removed:roar', motionId: 'm-roar', gameName: '포효 동작', uses: [{ file: 'rooms/arena.json', label: '용암 결투장에서 보스가 나타날 때' }] },
-      { kind: 'hand', id: 'hand:attack', motionId: 'm-attack', gameName: '공격', gameChange: '오른손을 2px 내렸고' }
+      { kind: 'hand', id: 'hand:attack', motionId: 'm-attack', gameName: '공격', gameChange: '오른손을 2px 내렸고', keepGameDisabledReason: '게임의 손 위치는 8컷 것이라 6컷인 새 판에 맞지 않습니다' }
     ],
     gameKeeps: { displayName: '용암 주술사', role: 'boss', gameScale: 1, rooms: { rooms: 1, placements: 1 } },
     suggested: null
@@ -206,7 +206,9 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
 
   await page.getByRole('button', { name: '새 5번 컷으로 옮기기' }).click()
   await page.getByRole('button', { name: '게임에 남기기' }).click()
-  await page.getByRole('button', { name: '게임 것 지키기', exact: true }).last().click()
+  await expect(page.getByRole('button', { name: '게임 것 지키기', exact: true })).toBeDisabled()
+  await expect(page.getByText('게임 것을 지킬 수 없습니다: 게임의 손 위치는 8컷 것이라 6컷인 새 판에 맞지 않습니다')).toBeVisible()
+  await page.getByRole('button', { name: '새 판 값으로 바꾸기' }).click()
   await expect(page.getByText('누르면 고른 대로 설치합니다')).toBeVisible()
   await shot('4-1b-ready')
 
@@ -221,7 +223,7 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
   await shot('4-4-fail')
 
   const done: AixelImportResult = { status: 'updated', asset: plan.installed?.asset ?? '', dir: plan.installed?.dir ?? '', from: 2, to: 3,
-    received: ['기준 그림 · 새 판 그림', '공격 6컷 · 범위는 새 5번 컷으로 옮김'], kept: ['이름 「용암 주술사」, 역할 보스, 게임 배율 1배', '포효 동작 · v3에는 없음', '손 위치 · 게임에서 고친 값'] }
+    received: ['기준 그림 · 새 판 그림', '공격 6컷 · 범위는 새 5번 컷으로 옮김'], kept: ['이름 「용암 주술사」, 역할 보스, 게임 배율 1배', '포효 동작 · v3에는 없음', '손 위치 · 새 판 값'] }
   await app.evaluate(({ ipcMain }, result) => {
     ipcMain.removeHandler('wb:aixel-apply')
     ipcMain.handle('wb:aixel-apply', () => result)

@@ -111,3 +111,5 @@
 .ai-stage-tag { padding: 1px 6px; border-radius: 4px; background: var(--obsidian); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .ai-stage-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #58c478; }
 .ai-stage-line span { position: absolute; left: 12px; top: -10px; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }
+.ai-block { display: block; margin-top: 2px; }
+.ai-ask-btn:disabled { color: var(--ash) !important; border-style: dashed; }

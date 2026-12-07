@@ -84,7 +84,9 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
     if (openInRoom) setRoom(char)
   }, [char, openInRoom])
   const head = (title: string) => <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title} />
-  // Migrated to aixel (m3-lock-file.md): the make is read-only here and the reason is said in words.
+  // Migrated to aixel (m3-lock-file.md): the lock is known before anything else shows, so a leftover registration record
+  // (link-check) never offers to register again; the make is read-only here and the reason is said in words.
+  if (lock === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
   if (lock) {
     const registeredName = lock.registeredDir.split('/').at(-1) ?? lock.name
     return <div className="review-screen" role="region" aria-label="에셋 한 장">

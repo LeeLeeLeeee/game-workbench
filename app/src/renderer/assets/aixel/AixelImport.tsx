@@ -203,11 +203,16 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
       const text = choice.kind === 'removed-motion'
         ? `${v}에 없습니다${choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
         : `${choice.gameChange ? `게임에서 ${choice.gameChange}` : '게임에서 고쳤고'} ${v}도 손 위치를 바꿨습니다 · 무기를 쥐는 점입니다`
+      // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
+      const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'removed-motion' ? choice.gameName : `손 위치 · ${choice.gameName}`}</b><span>{text}</span>
+        <b>{choice.kind === 'removed-motion' ? choice.gameName : `손 위치 · ${choice.gameName}`}</b>
+        <span>{text}{offWhy && <span className="ai-warn ai-block">게임 것을 지킬 수 없습니다: {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
-          return <button key={opt.label} type="button" className="ai-ask-btn" aria-pressed={on} onClick={() => onAnswer(choice.id, opt.answer)}>{opt.label}{on ? ' · 고름' : ''}</button>
+          const off = offWhy !== null && opt.answer.kind === 'hand' && opt.answer.pick === 'keep-game'
+          return <button key={opt.label} type="button" className="ai-ask-btn" aria-pressed={on} disabled={off} aria-description={off ? offWhy ?? undefined : undefined}
+            onClick={() => onAnswer(choice.id, opt.answer)}>{opt.label}{on ? ' · 고름' : ''}</button>
         })}
       </div>
     })}
@@ -304,6 +309,7 @@ function SizeStage({ gameId, view, picture, name, scale, onRatio }: {
 
 function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undefined): boolean {
   if (!answer || answer.kind !== choice.kind) return false
+  if (choice.kind === 'hand' && choice.keepGameDisabledReason && answer.kind === 'hand' && answer.pick === 'keep-game') return false
   if (answer.kind === 'lost-frames' && answer.pick === 'move' && choice.kind === 'lost-frames') return choice.values.every((value) => answer.moves[value.id] !== undefined)
   return true
 }
@@ -349,7 +355,9 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       const next = await window.wb.aixelPlan(gameId, bundle)
       setPlan(next)
       // Answers for choices that are still there carry over a re-read (import-contract.md 계획 해시).
-      setAnswers(Object.fromEntries(Object.entries(keep).filter(([id]) => next.choices.some((choice) => choice.id === id))))
+      // A carried keep-game answer is dropped where keep-game is now off (hand that no longer fits).
+      setAnswers(Object.fromEntries(Object.entries(keep).filter(([id, answer]) => next.choices.some((choice) => choice.id === id &&
+        !(choice.kind === 'hand' && choice.keepGameDisabledReason && answer.kind === 'hand' && answer.pick === 'keep-game')))))
       setValues(next.suggested ?? (next.gameKeeps ? { displayName: next.gameKeeps.displayName, role: next.gameKeeps.role, gameScale: next.gameKeeps.gameScale } : null))
       setProblem(null)
     } catch (e) {

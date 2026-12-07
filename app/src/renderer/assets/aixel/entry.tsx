@@ -43,9 +43,9 @@ export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersio
   </button>
 }
 
-/** The migration lock of one make (`art/make/<name>/aixel-managed.json`), or null. */
-export function useAixelLock(gameId: string, char: string): AixelManagedLock | null {
-  const [lock, setLock] = useState<AixelManagedLock | null>(null)
+/** The migration lock of one make (`art/make/<name>/aixel-managed.json`), null without one, undefined while reading. */
+export function useAixelLock(gameId: string, char: string): AixelManagedLock | null | undefined {
+  const [lock, setLock] = useState<AixelManagedLock | null | undefined>(undefined)
   useOnChange(gameId, () => {
     window.wb.aixelManagedLock(gameId, char).then(setLock, () => setLock(null))
   })

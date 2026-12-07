@@ -82,7 +82,8 @@ export function readManagedLock(gamePath: string, name: string): AixelManagedLoc
     Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   return {
     version: 1, managedBy: 'aixel', libraryId: raw.libraryId, assetId: raw.assetId, name: raw.name, registeredDir: raw.registeredDir,
-    migratedAt: raw.migratedAt, exportVersion: raw.exportVersion, motions: strings(raw.motions), gameFiles: strings(raw.gameFiles)
+    migratedAt: raw.migratedAt, exportVersion: raw.exportVersion, motions: strings(raw.motions), gameFiles: strings(raw.gameFiles),
+    ...(isRecord(raw.bundleFiles) ? { bundleFiles: strings(raw.bundleFiles) } : {})
   }
 }
 
