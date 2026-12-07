@@ -9,15 +9,19 @@ import { isAssetRole, isGameScale } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, readAixelBundle } from './aixelBundle'
-import { aixelMaker, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
+import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
   checkLocalHand, editHurtboxes, fileHash, handFitsMotion, lostHurtboxes, mergeProductionMotion, readAixelLayout,
   renameReactionMotions, sameHand
 } from './aixelMerge'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
-import { OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationPath, safeRegistrationPath } from './registrationOutput'
-import { pendingRegistration, REGISTRATION_MARKER, registrationId, registrationRecordPath, type RegistrationV2 } from './registrationState'
+import {
+  OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath
+} from './registrationOutput'
+import {
+  pendingRegistration, REGISTRATION_MARKER, registrationId, registrationJournalPaths, registrationRecordPath, type RegistrationV2
+} from './registrationState'
 import {
   executeRegistration, recoverRegistration, registrationJsonBytes, withRegistrationLock,
   type RegistrationCheckpoint, type RegistrationWrite
@@ -303,6 +307,24 @@ function recover(game: string, id: string) {
   const maker = aixelMaker(id)
   const pending = pendingRegistration(game, maker)
   if (pending) recoverRegistration(game, maker, aixelAssetName(id), pending)
+}
+
+export function recoverAixelImports(game: string): { assetId: string; state: 'complete' | 'restored' }[] {
+  const recovered: { assetId: string; state: 'complete' | 'restored' }[] = []
+  for (const path of registrationJournalPaths(game)) {
+    try {
+      const journal = registrationJson(game, path)
+      if (!isRecord(journal) || journal.state === 'complete' || journal.state === 'restored' ||
+          typeof journal.maker !== 'string') continue
+      const assetId = aixelMakerAsset(journal.maker)
+      if (!assetId) continue
+      const { state } = recoverRegistration(game, journal.maker, aixelAssetName(assetId), path)
+      recovered.push({ assetId, state })
+    } catch (error) {
+      console.warn('중단된 aixel 가져오기를 복구하지 못했습니다.', join(game, path), errorText(error))
+    }
+  }
+  return recovered
 }
 
 export function planAixelImport(bundle: string, game: string): AixelImportPlan {
