@@ -7,7 +7,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as core from '../../src/main/assets/aixelImport'
+import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
+import { publishEffect } from './fixtures/aixel-effect'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -64,7 +66,7 @@ test.beforeEach(async () => {
   writeFileSync(join(knight, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '기사', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }))
   mkdirSync(library, { recursive: true })
   writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: LIBRARY_ID, name: '내 픽셀 작업실', createdAt: new Date().toISOString() }))
-  cutOff(publish(library, FINISHED, '불꽃 정령'), game, 'after-commit')
+  cutOff(publishEffect(library, LIBRARY_ID, FINISHED, '불꽃 정령', 1, 12, 2), game, 'after-commit')
   cutOff(publish(library, ROLLED, '돌 거인'), game, 'after-publish')
   const userData = join(root, 'userData')
   mkdirSync(userData)
@@ -98,6 +100,7 @@ test('imports cut off before the app started are recovered and named on the asse
   // The finished one is in the game now; the rolled-back one can be imported again.
   await expect(page.getByText('aixel v1 · 게임 v1')).toBeVisible()
   await expect(page.getByText('aixel v1 · 게임에 없음')).toBeVisible()
+  expect(existsSync(join(root, 'game', 'assets/effects', aixelEffectName(FINISHED), 'effect.json'))).toBe(true)
   await page.screenshot({ path: join(SHOTS, 'recovered-on-open.png') })
   // Reading again keeps the notice on screen; nothing is left to recover.
   await page.getByRole('button', { name: '다시 읽기' }).click()

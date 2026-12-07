@@ -3,18 +3,22 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
+import { readKindBundle } from './aixelKindBundle'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { parseProductionPalette, readAssetLayout } from './layout'
 import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
-export const aixelUuid = (value: unknown): value is string => typeof value === 'string' &&
-  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+import { aixelUuid } from './aixelIdentity'
+
+export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
+
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
+export const aixelBundleKind = (version: unknown, kind: unknown): kind is 'character' | 'item' | 'prop' | 'effect' =>
+  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect'))
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-export const aixelAssetName = (id: string) => `aixel_${BigInt(`0x${id.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
 export const aixelMotionName = (name: unknown): name is string =>
   safeRegistrationPath(name) && name === name.normalize('NFC') && !name.includes('/') &&
   !name.startsWith('.') && !/_(n|albedo)$/i.test(name)
@@ -57,11 +61,13 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
 
 export function readAixelBundle(folder: string) {
   const manifest = registrationJson(folder, 'export.json')
-  if (!isRecord(manifest) || !aixelBundleVersion(manifest.version) || manifest.kind !== 'character' ||
-      !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
-    throw new Error('export.json에서 v1이나 v2 캐릭터 묶음의 출처와 이름을 확인하세요.')
+  if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
+    throw new Error('export.json의 묶음 형식은 v1이나 v2여야 합니다.')
   }
-  const ids = motionIds(manifest.motions)
+  if (!aixelBundleKind(manifest.version, manifest.kind) ||
+      !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
+    throw new Error('export.json에서 지원하는 묶음의 종류, 출처와 이름을 확인하세요.')
+  }
   const rig = parseAixelRig(manifest.rig)
   if (!rig) throw new Error('export.json의 리그 요약을 확인하세요.')
   const profile = manifest.profile
@@ -76,7 +82,24 @@ export function readAixelBundle(folder: string) {
     if (!bytes || sha256(bytes) !== files[path]) throw new Error(`${path}의 SHA-256이 묶음과 다릅니다.`)
     return bytes
   }
+  const kind = manifest.kind
+  const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
+  const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
+  const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
+  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef }
   const layout = read('asset.json')
+  if (kind !== 'character') {
+    if (rig.body !== null || rig.weaponPart || rig.hasPartRig ||
+        !isRecord(manifest.motions) || Object.keys(manifest.motions).length) {
+      throw new Error('캐릭터 이외 묶음은 동작과 리그를 담을 수 없습니다.')
+    }
+    const data = readKindBundle(kind, layout, manifest.madeFor, read)
+    const hashes = Object.fromEntries(['asset.json', ...data.inputs.keys()].sort().map(path => [path, String(files[path])]))
+    if (Object.keys(files).length !== Object.keys(hashes).length) throw new Error('export.json에서 종류에 맞는 파일 목록을 확인하세요.')
+    const hash = sha256(JSON.stringify({ ...common, exportedAt: undefined, kind, hashes, madeFor: data.kind === 'item' ? data.madeFor : null }))
+    return { ...common, ...data, hash, hashes }
+  }
+  const ids = motionIds(manifest.motions)
   const raw = readAixelLayout(layout)
   if (raw.kind !== 'character' || Object.keys(raw.motions).length !== ids.size ||
       [...ids.keys()].some(name => !Object.hasOwn(raw.motions, name))) {
@@ -139,9 +162,7 @@ export function readAixelBundle(folder: string) {
     throw new Error('export.json에서 등록할 파일 목록과 중복 이름을 확인하세요.')
   }
 
-  const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
-  const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
   const cutIds = manifest.version === 2
     ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
@@ -149,8 +170,7 @@ export function readAixelBundle(folder: string) {
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...(cutIds ? { cutIds } : {}) }))
-  const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
+  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>

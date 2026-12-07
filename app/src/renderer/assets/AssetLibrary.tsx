@@ -120,7 +120,7 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
           </div> : <div className="al-items">
             {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={effectKind(entry)}
               badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : entry.usedBy.length ? { text: `스킬 ${entry.usedBy.length}개 사용`, tier: 'done' } : null}
-              subtitle={entry.problem ?? (entry.effect?.description || entry.id)} onSelect={() => onEffect(entry.id)}
+              subtitle={[entry.aixelManaged && 'aixel에서 관리', entry.problem ?? (entry.effect?.description || entry.id)].filter(Boolean).join(' · ')} onSelect={() => onEffect(entry.id)}
               thumb={entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} /> : <span className="al-placeholder">!</span>} />)}
           </div>}
         </>}
@@ -164,7 +164,7 @@ function effectKind({ effect }: EffectEntry): string {
 function EffectRow({ entry, onSelect }: { entry: EffectEntry; onSelect: () => void }) {
   const name = entry.effect?.name ?? entry.id
   const kind = effectKind(entry)
-  const subtitle = entry.problem ?? (entry.effect?.description || entry.id)
+  const subtitle = [entry.aixelManaged && 'aixel에서 관리', entry.problem ?? (entry.effect?.description || entry.id)].filter(Boolean).join(' · ')
   const state = entry.problem ? (entry.effect ? '확인 필요' : '읽기 오류') : entry.usedBy.length ? `스킬 ${entry.usedBy.length}개` : ''
   return <button type="button" className="al-row" title={`${name} · ${kind} · ${subtitle}`} onClick={onSelect}>
     <span className="al-row-thumb" aria-hidden="true">{entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} size={58} /> : '!'}</span>

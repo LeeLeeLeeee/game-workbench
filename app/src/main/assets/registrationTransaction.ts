@@ -1,3 +1,4 @@
+import { aixelMakerAsset } from './aixelIdentity'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import {
@@ -56,6 +57,7 @@ type Journal = {
   state: 'prepared' | 'complete' | 'restored'
   maker: string
   dir: string
+  kind?: RegistrationV2['kind']
   previousRevision: number
   previousHash: string | null
   nextHash: string
@@ -64,7 +66,7 @@ type Journal = {
   adoption?: RecordAdoption
 }
 type Probe = { parent: string | null; source?: FileVersion; move?: Capture }
-type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'previousRevision' | 'previousHash' | 'parents'> & {
+type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'kind' | 'previousRevision' | 'previousHash' | 'parents'> & {
   state: 'probing' | 'restored'
   registrationId: string
   transactionId: string
@@ -90,11 +92,11 @@ export type RegistrationTransaction = {
 const writeTarget = (dir: string, file: Pick<RegistrationWrite, 'path' | 'gamePath'>) =>
   file.gamePath === true ? file.path : dir + '/' + file.path
 
-const isAixelMaker = (maker: string) => /^\.workbench\/aixel-imports\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(maker)
+const isAixelMaker = (maker: string) => aixelMakerAsset(maker) !== undefined
 const aixelSkillFolder = /^assets\/skills\/[a-z][a-z0-9-]{0,47}$/
 
 function isAixelRegistration(record: RegistrationV2, maker: string) {
-  return isAixelMaker(maker) && record.kind === 'character' &&
+  return isAixelMaker(maker) && ['character', 'item', 'prop', 'effect'].includes(record.kind) &&
     isRecord(record) && isRecord(record.source) && record.source.type === 'asset-tool' &&
     maker === '.workbench/aixel-imports/' + record.source.assetId
 }
@@ -104,12 +106,13 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
       !Object.hasOwn(record.aixelTransactionFiles, file.path) || !validHash(file.after) ||
       record.aixelTransactionFiles[file.path] !== file.after) return false
   return file.path === maker + '/pictures/' + file.after + '.png' ||
-    (file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
+    (record.kind === 'character' && file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
 }
 
 function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
   return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
-    !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') &&
+    (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
+      record.kind === 'item' && file.path === basename(record.dir) + '.poses.png') &&
     validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
     record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
 }
@@ -714,7 +717,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const bytes = Buffer.alloc(0)
     const sourceHash = sha256(bytes)
     const probing: ProbingJournal = {
-      version: 1, state: 'probing', maker, dir, previousRevision: record.revision - 1, previousHash: tx.previousHash,
+      version: 1, state: 'probing', maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1, previousHash: tx.previousHash,
       registrationId: id, transactionId: transaction, root, createdId, name, parents, probes: []
     }
     for (const parent of probeParents) {
@@ -750,7 +753,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     checkParents(game, parents)
     const recordBytes = registrationJsonBytes(record)
     journal = {
-      version: 1, state: 'prepared', maker, dir, previousRevision: record.revision - 1,
+      version: 1, state: 'prepared', maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1,
       previousHash: tx.previousHash, nextHash: sha256(recordBytes), parents,
       files: tx.writes.map((file, index) => {
         const target = writeTarget(dir, file)
@@ -1059,7 +1062,8 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const recordPath = registrationRecordPath(maker)
   checkHash(game, work + '/staged/record', journal.nextHash)
   const next = parseV2(registrationJson(game, work + '/staged/record'), maker, asset)
-  if (next.dir !== dir || !(hasStaticRegistration(next.kind) || next.kind === 'character') || next.registrationId !== parts[2] ||
+  if (next.dir !== dir || !(next.kind === 'effect' || next.kind === 'character' || hasStaticRegistration(next.kind)) ||
+      (journal.kind !== undefined && journal.kind !== next.kind) || next.registrationId !== parts[2] ||
       next.transactionId !== parts[3] || next.revision !== journal.previousRevision + 1) throw new Error(`등록 세대를 확인하세요: ${path}`)
   const currentHash = registrationHash(game, recordPath)
   const adoption = journal.adoption

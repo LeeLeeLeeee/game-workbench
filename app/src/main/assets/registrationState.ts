@@ -6,6 +6,7 @@ import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { isMapPictureFile } from '../../shared/maker/map'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { aixelEffectName, aixelMakerAsset } from './aixelIdentity'
 import { isRecord } from '../workbench'
 import {
   CHARACTER_RIG, classifyLegacyFiles, emptyRegistrationDirectory, hasStaticRegistration, hasTilesetVariants, OUTPUT_CONTRACT_VERSION, otherMotionSheets, outputContract, posePaths, registrationBytes, registrationHash, TILESET_VARIANTS,
@@ -81,7 +82,7 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   version: 2
   outputContractVersion: typeof OUTPUT_CONTRACT_VERSION
   asset: string
-  kind: ReadyAssetKind
+  kind: ReadyAssetKind | 'effect'
   dir: string
   at: string
   updatedAt: string
@@ -114,9 +115,15 @@ export function readV2(game: string, maker: string, asset: string): Registration
   return parseV2(raw, maker, asset)
 }
 
+function aixelEffectRecord(raw: Record<string, unknown>, maker: string, asset: string) {
+  const id = aixelMakerAsset(maker)
+  return id !== undefined && asset === aixelEffectName(id) && raw.dir === 'assets/effects/' + asset &&
+    isRecord(raw.source) && raw.source.type === 'asset-tool' && raw.source.assetId === id
+}
+
 export function parseV2(raw: unknown, maker: string, asset: string): RegistrationV2 {
   if (!isRecord(raw) || raw.version !== 2 || raw.outputContractVersion !== OUTPUT_CONTRACT_VERSION ||
-      raw.asset !== asset || typeof raw.kind !== 'string' || !kinds.has(raw.kind) || !safeRegistrationPath(raw.dir) ||
+      raw.asset !== asset || typeof raw.kind !== 'string' || !(kinds.has(raw.kind) || raw.kind === 'effect' && aixelEffectRecord(raw, maker, asset)) || !safeRegistrationPath(raw.dir) ||
       !registrationId(raw.sourceId) || !registrationId(raw.registrationId) || !registrationId(raw.transactionId) ||
       !timestamp(raw.at) || !timestamp(raw.updatedAt) || typeof raw.revision !== 'number' ||
       !Number.isSafeInteger(raw.revision) || raw.revision < 1 || !isRecord(raw.files) ||
@@ -264,7 +271,7 @@ export function readRegistration(game: string, maker: string, asset: string, con
     }
     if (matchingMarker(recordedMarker, record)) return { state: 'v2', record }
     const folder = registrationPath(game, record.dir)
-    if ((record.kind === 'character' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
+    if ((record.kind === 'character' || record.kind === 'effect' || hasStaticRegistration(record.kind)) && emptyRegistrationDirectory(folder)) {
       const siblings = registrationSiblings(game, record)
       if (siblings.length) return link(`같은 등록 표식이 다른 경로에 있습니다: ${siblings.join(', ')}`, record)
       if (recordedMarker === undefined) return { state: 'removed', record }

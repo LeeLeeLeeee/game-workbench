@@ -176,6 +176,8 @@ export type AixelImportChoice =
       path: string
       motion: string | null
       pixels: AixelPixelCounts | null
+      related?: string[]
+      keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */
   | {
@@ -212,6 +214,9 @@ export type AixelImportChoice =
       /** Korean reason why this hand cannot be kept with the new motion layout. */
       keepGameDisabledReason?: string
     }
+  | { kind: 'item-made-for'; id: string; gameAsset: string; bundleAsset: string }
+  | { kind: 'item-poses'; id: string; path: string; keepGameDisabledReason?: string }
+  | { kind: 'effect-sheet'; id: string; layers: string[]; withBundleOnly: string[] | null; disabledReason?: string }
 
 export type AixelImportAnswer =
   | { kind: 'file'; pick: 'keep-game' | 'take-bundle' }
@@ -222,6 +227,9 @@ export type AixelImportAnswer =
   | { kind: 'removed-motion'; pick: 'keep' | 'delete' }
   | { kind: 'removed-direction'; pick: 'keep' | 'delete' }
   | { kind: 'hand'; pick: 'keep-game' | 'take-bundle' }
+  | { kind: 'item-made-for'; pick: 'keep-game' | 'take-bundle' }
+  | { kind: 'item-poses'; pick: 'keep' | 'delete' }
+  | { kind: 'effect-sheet'; pick: 'update' }
 
 /** Game-owned values written on a first install (4-2). Later edits go through the existing asset IPC. */
 export interface AixelGameValues {
@@ -260,7 +268,9 @@ export interface AixelImportPlan {
     base: AixelImageRef | null
     motions: { name: string; frames: number }[]
     colors: number
+    detail?: string
   }
+  notes?: string[]
   files: AixelFileCompare[]
   motions: AixelMotionPair[]
   choices: AixelImportChoice[]
@@ -277,7 +287,7 @@ export interface AixelImportApply {
   planHash: string
   /** One answer per choice id of the plan. */
   answers: Record<string, AixelImportAnswer>
-  /** Required on a first install, ignored otherwise. */
+  /** Required on a first character install. */
   gameValues?: AixelGameValues
 }
 

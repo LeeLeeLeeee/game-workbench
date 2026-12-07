@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import type {
-  AixelFileCompare, AixelFileState, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportApply,
+  AixelFileCompare, AixelGameValues, AixelImportAnswer, AixelImportApply,
   AixelImportChoice, AixelImportPlan, AixelImportResult, AixelMotionPair
 } from '../../shared/aixelImport'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
-import { aixelAssetName, readAixelBundle } from './aixelBundle'
+import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
+import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels } from './aixelFiles'
+import { buildKindPlan, persistKind } from './aixelKindImport'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
@@ -35,63 +37,8 @@ const directionName = (direction: DirectionId) => '기준그림-' + direction
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
-const picturePath = (maker: string, hash: string) => maker + '/pictures/' + hash + '.png'
 const failed = (why: string): AixelImportResult => ({ status: 'failed', why, unchanged: true })
 const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
-
-function existingPaths(root: string, prefix = ''): string[] {
-  return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
-    if (!safeRegistrationPath(entry.name) || entry.name.startsWith('.')) return []
-    const path = prefix + entry.name.normalize('NFC')
-    if (entry.isFile()) return [path]
-    return entry.isDirectory() ? existingPaths(join(root, entry.name), path + '/') : []
-  }).sort()
-}
-
-function comparison(base: string | null, game: string | null, bundle: string | null, oldBundle = base): AixelFileState {
-  if (bundle === null && (base !== null || oldBundle !== null)) return 'bundle-removed'
-  if (game === bundle) return 'unchanged'
-  if (bundle === oldBundle) return game === base ? 'unchanged' : 'game-changed'
-  if (game !== base) return 'both-changed'
-  return game === null && oldBundle === null ? 'bundle-added' : 'bundle-changed'
-}
-
-function picture(bytes: Buffer | null | undefined, path: string, count: number | null) {
-  if (!bytes) return null
-  try {
-    const png = readImage(bytes, path)
-    const frameCount = count && png.width % count === 0 ? count : 1
-    return { png, ref: { path, frameCount, frameWidth: png.width / frameCount, frameHeight: png.height } satisfies AixelImageRef }
-  } catch { return null }
-}
-
-function comparePixels(base: ReturnType<typeof picture>, game: ReturnType<typeof picture>, next: ReturnType<typeof picture>) {
-  if (!base) return null
-  const pictures = [base, game, next]
-  const width = Math.max(...pictures.map(p => p?.png.width ?? 0))
-  const height = Math.max(...pictures.map(p => p?.png.height ?? 0))
-  const counts = { game: 0, bundle: 0, overlap: 0 }
-  function cell(picture: (typeof pictures)[number], x: number, y: number) {
-    const png = picture?.png
-    return png && x < png.width && y < png.height ? png.data.readUInt32BE((y * png.width + x) * 4) : -1
-  }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const original = cell(base, x, y)
-      const local = original !== cell(game, x, y)
-      const incoming = original !== cell(next, x, y)
-      if (local) counts.game++
-      if (incoming) counts.bundle++
-      if (local && incoming) counts.overlap++
-    }
-  }
-  return counts
-}
-
-function samePixels(first: ReturnType<typeof picture>, second: ReturnType<typeof picture>) {
-  return first && second && first.png.width === second.png.width && first.png.height === second.png.height &&
-    first.png.data.equals(second.png.data)
-}
 
 function roomUsage(game: string, asset: string, read: (path: string) => Buffer | null) {
   const root = dirname(registeredDirectoryForWrite(game, 'room'))
@@ -113,7 +60,7 @@ function roomUsage(game: string, asset: string, read: (path: string) => Buffer |
   return result
 }
 
-function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readAixelBundle>) {
+function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelBundle, { kind: 'character' }>) {
   const { source } = bundle
   const asset = aixelAssetName(source.assetId)
   const maker = aixelMaker(source.assetId)
@@ -326,12 +273,23 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     checks, settingsHash, read, readAsset, basis, frameMoves, skills }
 }
 
-type ImportContext = ReturnType<typeof buildPlan>
+type ImportContext = ReturnType<typeof buildCharacterPlan>
+
+function buildPlan(folder: string, game: string, bundle: AixelBundle) {
+  return bundle.kind === 'character'
+    ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle) }
+    : { kind: 'other' as const, context: buildKindPlan(folder, game, bundle) }
+}
+
+function recoveryAsset(game: string, path: string, id: string) {
+  const journal = registrationJson(game, path)
+  return isRecord(journal) && journal.kind === 'effect' ? aixelEffectName(id) : aixelAssetName(id)
+}
 
 function recover(game: string, id: string) {
   const maker = aixelMaker(id)
   const pending = pendingRegistration(game, maker)
-  if (pending) recoverRegistration(game, maker, aixelAssetName(id), pending)
+  if (pending) recoverRegistration(game, maker, recoveryAsset(game, pending, id), pending)
 }
 
 export function recoverAixelImports(game: string): { assetId: string; state: 'complete' | 'restored' }[] {
@@ -343,7 +301,7 @@ export function recoverAixelImports(game: string): { assetId: string; state: 'co
           typeof journal.maker !== 'string') continue
       const assetId = aixelMakerAsset(journal.maker)
       if (!assetId) continue
-      const { state } = recoverRegistration(game, journal.maker, aixelAssetName(assetId), path)
+      const { state } = recoverRegistration(game, journal.maker, recoveryAsset(game, path, assetId), path)
       recovered.push({ assetId, state })
     } catch (error) {
       console.warn('중단된 aixel 가져오기를 복구하지 못했습니다.', join(game, path), errorText(error))
@@ -358,9 +316,9 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
     const folder = realpathSync(bundle)
     origin = readAixelBundle(folder)
     recover(game, origin.source.assetId)
-    return buildPlan(folder, realpathSync(game), origin).plan
+    return buildPlan(folder, realpathSync(game), origin).context.plan
   } catch (error) {
-    return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: 'character',
+    return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: origin?.kind ?? 'character',
       source: origin?.source ?? { type: 'asset-tool', libraryId: '', assetId: '', exportVersion: 0 },
       name: origin?.name ?? basename(bundle), exportedAt: origin?.exportedAt ?? null, installed: null,
       bundleSummary: { base: null, motions: [], colors: 0 }, choices: [], motions: [], files: [],
@@ -371,7 +329,12 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
 function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | undefined) {
   if (!answer || answer.kind !== choice.kind) return false
   switch (answer.kind) {
-    case 'file': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
+    case 'file': return answer.pick === 'take-bundle' ||
+      (answer.pick === 'keep-game' && choice.kind === 'file' && !choice.keepGameDisabledReason)
+    case 'item-made-for': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
+    case 'item-poses': return answer.pick === 'delete' ||
+      (answer.pick === 'keep' && choice.kind === 'item-poses' && !choice.keepGameDisabledReason)
+    case 'effect-sheet': return choice.kind === 'effect-sheet' && !choice.disabledReason && answer.pick === 'update'
     case 'hand': return answer.pick === 'take-bundle' ||
       (answer.pick === 'keep-game' && choice.kind === 'hand' && !choice.keepGameDisabledReason)
     case 'removed-direction':
@@ -629,8 +592,9 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
     recover(game, bundle.source.assetId)
     return withRegistrationLock(game, undefined, undefined, () => {
       if (pendingRegistration(game, aixelMaker(bundle.source.assetId))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
-      let context: ImportContext
-      try { context = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }
+      let built: ReturnType<typeof buildPlan>
+      try { built = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }
+      const { context } = built
       const { plan } = context
       if (plan.planHash !== request.planHash) return { status: 'stale', why: '계획을 본 뒤 게임 파일이나 묶음이 바뀌었습니다. 계획을 다시 읽으세요.' }
       if (plan.status === 'same') {
@@ -641,16 +605,19 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
       const answers: AixelImportApply['answers'] = {}
       const missing: string[] = []
       for (const choice of plan.choices) {
+        if (choice.kind === 'effect-sheet' && choice.withBundleOnly?.every(id => submitted[id]?.pick === 'keep-game')) continue
         if (validAnswer(choice, submitted[choice.id])) answers[choice.id] = submitted[choice.id]
+        else if (choice.kind === 'item-made-for' && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'item-made-for', pick: 'keep-game' }
         else missing.push(choice.id)
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
+      if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint)
       const values = plan.status === 'first-install' ? request.gameValues : null
       if (plan.status === 'first-install' && (!values || typeof values.displayName !== 'string' || !values.displayName.trim() ||
           (values.role !== null && !isAssetRole(values.role)) || !isGameScale(values.gameScale))) {
         return { status: 'needs-choices', missing: ['gameValues'], why: '표시 이름, 역할과 게임 크기를 확인하세요.' }
       }
-      return persist(game, context, answers, values ?? null, checkpoint)
+      return persist(game, built.context, answers, values ?? null, checkpoint)
     })
   } catch (error) {
     if (checkpoint) throw error
@@ -666,7 +633,7 @@ export function applyAixelImport(game: string, request: AixelImportApply): Aixel
 export function importAixelBundle(folder: string, game: string, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
-  if (plan.choices.length) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
+  if (plan.choices.some(choice => choice.kind !== 'item-made-for')) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
   const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)
   const { status, dir } = result

@@ -227,7 +227,7 @@ function readParams(style: ProceduralStyle, source: Record<string, unknown>, out
   return body
 }
 
-function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
+export function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
   const r = new Reader(source, 'sheet.')
   if (source.file !== 'sheet.png') r.problems.push('sheet.file: sheet.png여야 합니다')
   const display = readDisplay(source, r.problems, 'sheet.')

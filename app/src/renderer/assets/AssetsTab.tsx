@@ -779,7 +779,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const checks = motions.flatMap((motion) => visibleAssetChecks(motion, isCharacter))
   const status: ScreenStatus = registrationMigrated ? { word: '등록 기록을 옮겼습니다',
     rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
-    : isCharacter && character.aixelManaged ? { word: 'aixel에서 관리', rest: '동작은 aixel에서 만듭니다' }
+    : character.aixelManaged ? { word: 'aixel에서 관리', rest: isCharacter ? '동작은 aixel에서 만듭니다' : undefined }
     : isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
     : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })

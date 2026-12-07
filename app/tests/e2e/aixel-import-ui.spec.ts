@@ -6,8 +6,10 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
+import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AixelImportPlan, AixelImportResult } from '../../src/shared/aixelImport'
 import type { AppConfig } from '../../src/shared/types'
+import { publishEffect } from './fixtures/aixel-effect'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -171,6 +173,35 @@ test('an open asset gets the new version notice; the update names the values it 
   await expect(page.getByText('고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
   await shot('4-4-fail-real-or-imported')
+})
+
+test('installs an effect, then asks before resizing a layer sharing its sheet', async () => {
+  const id = '08a9595a-82d5-43ed-82bd-58b22429a443'
+  publishEffect(library, LIBRARY_ID, id, '푸른 파편', 1, 12, 2)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  const row = page.getByRole('button', { name: /푸른 파편/ })
+  await row.click()
+  await expect(page.getByText('이펙트 12×12 · 2장 · 반복', { exact: false })).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await shot('m6a-effect-first')
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  const path = join(game, 'assets/effects', aixelEffectName(id), 'effect.json')
+  const effect = JSON.parse(readFileSync(path, 'utf8'))
+  expect(effect.version).toBe(2)
+  effect.layers.push({ ...effect.layers[0], id: 'trail' })
+  writeFileSync(path, JSON.stringify(effect))
+  publishEffect(library, LIBRARY_ID, id, '푸른 파편', 2, 8, 3)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await expect(page.getByText('층 trail: 12×12 2장 → 새 시트 8×12 3장')).toBeVisible()
+  const apply = page.getByRole('button', { name: 'v2 가져오기' })
+  await expect(apply).toBeDisabled()
+  await shot('m6a-effect-shared-sheet')
+  await page.getByRole('checkbox', { name: '이 층들의 크기, 프레임 수와 시간을 새 시트에 맞춥니다' }).check()
+  await apply.click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  expect(JSON.parse(readFileSync(path, 'utf8')).layers[1].sheet).toMatchObject({ frameWidth: 8, frameHeight: 12, frameCount: 3, durations: [100, 120, 140] })
+  await page.getByRole('button', { name: /용암 주술사/ }).click()
 })
 
 test('4-1 choices: picture, lost frames with a moved range, removed motion and hand; 4-4 failure keeps the picks', async () => {

@@ -1,5 +1,5 @@
 import { readdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { aixelCutIds, aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
 import {
@@ -11,8 +11,8 @@ import {
 } from './registrationState'
 import { isRecord } from '../workbench'
 
-export const aixelMakerRoot = '.workbench/aixel-imports'
-export const aixelMaker = (id: string) => `${aixelMakerRoot}/${id}`
+import { aixelAssetName, aixelMaker } from './aixelIdentity'
+export { aixelMaker, aixelMakerAsset } from './aixelIdentity'
 
 type Check = { path: string; hash: string | null }
 
@@ -40,14 +40,14 @@ function cutIds(raw: unknown) {
   return result
 }
 
-export function readMigratedAixel(game: string, source: AixelBundle['source']) {
+export function readMigratedAixel(game: string, source: AixelBundle['source'], sameLibraryOnly = false) {
   const makerRoot = registrationPath(game, 'art/make')
   if (!makerRoot.stat?.isDirectory()) return undefined
   const found = readdirSync(makerRoot.path, { withFileTypes: true }).flatMap(entry => {
     if (!entry.isDirectory() || !safeRegistrationPath(entry.name)) return []
     const path = `art/make/${entry.name}/aixel-managed.json`
     const raw = registrationJson(game, path)
-    if (!isRecord(raw) || raw.assetId !== source.assetId) return []
+    if (!isRecord(raw) || raw.assetId !== source.assetId || sameLibraryOnly && raw.libraryId !== source.libraryId) return []
     const gameFiles = hashes(raw.gameFiles)
     const bundleFiles = hashes(raw.bundleFiles)
     if (raw.version !== 1 || raw.managedBy !== 'aixel' || raw.libraryId !== source.libraryId ||
@@ -77,7 +77,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source']) {
   return found[0]
 }
 
-export function readInstalledAixel(game: string, asset: string, bundle: AixelBundle) {
+export function readInstalledAixel(game: string, asset: string, bundle: Pick<AixelBundle, 'source' | 'hash' | 'kind'>) {
   const { source } = bundle
   const maker = aixelMaker(source.assetId)
   const recordPath = registrationRecordPath(maker)
@@ -88,6 +88,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
       raw.source.libraryId !== source.libraryId || raw.source.assetId !== source.assetId) {
     throw new Error(`같은 에셋 ID를 다른 출처에서 이미 등록했습니다. ${source.assetId}`)
   }
+  if (record.kind !== bundle.kind) throw new Error('이미 설치한 판과 묶음의 종류가 다릅니다.')
   const version = raw.source.exportVersion
   if (!aixelEdition(version)) throw new Error(`등록 기록의 판을 확인하세요. ${recordPath}`)
   if (version > source.exportVersion) throw new Error(`더 새 판(${version})이 이미 들어 있습니다.`)
@@ -95,7 +96,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   if (same && raw.bundleHash !== bundle.hash) throw new Error('같은 판에 다른 내용이 들어 있습니다.')
 
   const originalMarker = registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
-  const dirs = registrationSiblings(game, record)
+  const dirs = record.kind === 'effect' ? [] : registrationSiblings(game, record)
   if (matchingMarker(originalMarker, record)) dirs.unshift(record.dir)
   if (dirs.length !== 1) throw new Error(`기존 등록 표식의 위치를 확인하세요. ${record.dir}`)
   const dir = dirs[0]
@@ -122,7 +123,8 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
         }
       }
     }
-    if (['asset.json', REGISTRATION_MARKER, ...Object.keys(record.files)].some(file => !installed.has(file))) {
+    const primary = record.kind === 'effect' ? 'effect.json' : 'asset.json'
+    if ([primary, REGISTRATION_MARKER, ...Object.keys(record.files)].some(file => !installed.has(file))) {
       throw new Error(`지난 설치 일지를 찾지 못해 게임에서 고친 파일을 확인할 수 없습니다. ${path}`)
     }
     checks.push({ path, hash: registrationHash(game, path) })
@@ -130,14 +132,28 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
   const savedMotions = raw.aixelMotions ?? (isRecord(oldMarker) ? oldMarker.motions : undefined)
   // M0 put only the basis motion in the marker.
-  const motions = same ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
+  const motions = same || record.kind !== 'character' ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
   return { record, dir, marker, motions, version, same, installed, oldLayout, checks,
-    oldBundle: hashes(raw.aixelBundleFiles), oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
+    oldBundle: hashes(raw.aixelBundleFiles),
+    production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
     oldCutIds: cutIds(raw.aixelCutIds) }
 }
 
-export function aixelMakerAsset(maker: string) {
-  const id = maker.slice(aixelMakerRoot.length + 1)
-  return maker.startsWith(aixelMakerRoot + '/') && aixelUuid(id) ? id : undefined
+/** Resolve the game name by identity, including characters migrated from this game. */
+export function installedPoseCharacter(game: string, libraryId: string, assetId: string) {
+  const maker = aixelMaker(assetId)
+  const path = registrationRecordPath(maker)
+  const raw = registrationJson(game, path)
+  if (raw !== undefined) {
+    const source = isRecord(raw) && isRecord(raw.source) ? raw.source : undefined
+    if (!isRecord(raw) || raw.kind !== 'character' || source?.type !== 'asset-tool' ||
+        source.libraryId !== libraryId || source.assetId !== assetId) return { asset: null, paths: [path] }
+    const record = parseV2(raw, maker, aixelAssetName(assetId))
+    const dir = [record.dir, ...registrationSiblings(game, record)].filter(dir =>
+      matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record))
+    return { asset: dir.length === 1 ? basename(dir[0]) : null, paths: [path, ...dir.map(dir => dir + '/' + REGISTRATION_MARKER)] }
+  }
+  const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
+  return { asset: migrated ? basename(migrated.dir) : null, paths: migrated ? [path, migrated.check.path] : [path] }
 }

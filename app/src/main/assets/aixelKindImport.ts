@@ -1,0 +1,380 @@
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { basename, join, relative, sep } from 'node:path'
+import type { AixelFileCompare, AixelImportApply, AixelImportChoice, AixelImportPlan, AixelImportResult } from '../../shared/aixelImport'
+import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
+import { sha256 } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+import { aixelAssetName, aixelEffectName, type AixelBundle } from './aixelBundle'
+import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels } from './aixelFiles'
+import { aixelMaker, installedPoseCharacter, readInstalledAixel } from './aixelInstalled'
+import { itemFits, itemProduction, propFits, sheetFits } from './aixelKindBundle'
+import { fileHash, readAixelLayout } from './aixelMerge'
+import { registeredDirectoryForWrite } from './registeredDirectory'
+import { OUTPUT_CONTRACT_VERSION, registrationBytes, registrationPath } from './registrationOutput'
+import { REGISTRATION_MARKER, registrationRecordPath, validHash, type RegistrationV2 } from './registrationState'
+import { executeRegistration, registrationJsonBytes, type RegistrationCheckpoint, type RegistrationWrite } from './registrationTransaction'
+
+type KindBundle = Exclude<AixelBundle, { kind: 'character' }>
+const settingsPath = '.workbench/settings.json'
+const poseChoice = 'item-poses'
+const targetChoice = 'item-made-for'
+const effectChoice = 'effect-sheet'
+const artChoice = 'kind-art'
+const fileChoice = (path: string) => 'file:' + path
+
+function object(bytes: Buffer | null, path: string) {
+  const raw: unknown = bytes && JSON.parse(bytes.toString('utf8'))
+  if (!isRecord(raw)) throw new Error(path + '의 내용을 확인하세요.')
+  return raw
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (!isRecord(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+}
+
+const jsonHash = (value: unknown) => value === null ? null : sha256(JSON.stringify(canonical(value)))
+const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || row.state === 'bundle-changed' || row.state === 'both-changed'
+const sameFrames = (a: SheetSpec, b: SheetSpec) =>
+  a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
+const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}장`
+
+function effectLayers(raw: Record<string, unknown>, asset: string) {
+  if (raw.version === 1) throw new Error('옛 형식 이펙트라 바꿀 수 없습니다.')
+  const parsed = parseEffect(raw)
+  if (!parsed.ok) throw new Error('게임 effect.json을 확인하세요. ' + parsed.problems.join(' · '))
+  const effect = parsed.value
+  if (effect.version !== 2 || effect.id !== asset) throw new Error('게임 이펙트의 형식과 ID를 확인하세요.')
+  const sheets = effect.layers.filter(layer => layer.style === 'sheet')
+  const main = sheets.find(layer => layer.id === 'aixel') ?? (sheets.length === 1 ? sheets[0] : undefined)
+  if (!main) throw new Error('바꿀 시트 층을 찾을 수 없습니다. ID가 aixel인 시트 층을 두거나 시트 층을 하나만 남기세요.')
+  return { main, others: sheets.filter(layer => layer !== main) }
+}
+
+export function buildKindPlan(folder: string, game: string, bundle: KindBundle) {
+  const { source, kind } = bundle
+  if (!registrationPath(game, 'project.godot').stat?.isFile()) throw new Error('Godot 게임 폴더를 지정하세요.')
+  const asset = kind === 'effect' ? aixelEffectName(source.assetId) : aixelAssetName(source.assetId)
+  const maker = aixelMaker(source.assetId)
+  const previous = readInstalledAixel(game, asset, bundle)
+  const dir = previous?.dir ?? (kind === 'effect' ? 'assets/effects/' + asset
+    : relative(game, registeredDirectoryForWrite(game, asset)).split(sep).join('/'))
+  if (!previous && registrationPath(game, dir).stat) throw new Error('같은 ID의 등록 에셋이 이미 있습니다. ' + dir)
+  const gameAsset = basename(dir)
+  const reads = new Map<string, Buffer | null>()
+  function read(path: string) {
+    if (!reads.has(path)) reads.set(path, registrationBytes(game, path))
+    return reads.get(path) ?? null
+  }
+  const readAsset = (path: string) => read(dir + '/' + path)
+  const settingsHash = fileHash(read(settingsPath))
+  const imagePath = kind === 'effect' ? bundle.image : gameAsset + '.png'
+  const posesPath = gameAsset + '.poses.png'
+  const metadataPath = bundle.metadata
+  const current = previous && kind !== 'effect' ? readAixelLayout(readAsset('asset.json')) : undefined
+  if (current && current.kind !== kind) throw new Error('게임 asset.json과 묶음의 종류가 다릅니다.')
+  const raw = previous ? object(readAsset(metadataPath), metadataPath) : null
+  if (previous) readAsset(REGISTRATION_MARKER)
+  const locals = raw && kind === 'effect' && !previous?.same ? effectLayers(raw, gameAsset) : null
+  const files: AixelFileCompare[] = []
+  const choices: AixelImportChoice[] = []
+  const notes: string[] = []
+  let gameTarget: string | null = null
+  let bundleTarget: string | null = null
+  let localMeta = raw
+  let incomingMeta: Record<string, unknown> = kind === 'effect' ? { ...bundle.sheet } : bundle.json
+  let incomingPoses: Buffer | null = bundle.inputs.get('item.poses.png') ?? null
+  const incomingImage = bundle.inputs.get(bundle.image)!
+  if (kind === 'effect') localMeta = locals ? { ...locals.main.sheet } : null
+  if (kind === 'item') {
+    if (isRecord(raw?.poseSet) && typeof raw.poseSet.madeFor === 'string' && raw.poseSet.madeFor.trim()) gameTarget = raw.poseSet.madeFor
+    localMeta = raw && itemProduction(raw)
+    incomingMeta = itemProduction(bundle.json)
+    if (bundle.madeFor && !previous?.same) {
+      const target = installedPoseCharacter(game, source.libraryId, bundle.madeFor.assetId)
+      for (const path of target.paths) read(path)
+      bundleTarget = target.asset
+      if (!bundleTarget) {
+        if (!previous) throw new Error(`자세를 만든 캐릭터 ${bundle.madeFor.name}을(를) 먼저 가져와 주세요.`)
+        notes.push(gameTarget
+          ? `aixel에서 자세를 맞춘 ${bundle.madeFor.name}이(가) 게임에 없어 지금 게임 연결을 그대로 둡니다.`
+          : `aixel에서 자세를 맞춘 ${bundle.madeFor.name}이(가) 게임에 없어 새 자세 없이 아이콘을 가져옵니다.`)
+        if (!gameTarget) {
+          delete incomingMeta.poseSet
+          incomingPoses = null
+        }
+      } else if (gameTarget && gameTarget !== bundleTarget) {
+        choices.push({ kind: 'item-made-for', id: targetChoice, gameAsset: gameTarget, bundleAsset: bundleTarget })
+        notes.push(`게임에서 고른 들 캐릭터 ${gameTarget}을(를) 그대로 둡니다. aixel은 ${bundleTarget}에 맞춰 만들었습니다.`)
+      }
+    }
+  }
+
+  const installedMeta = previous?.production?.installed
+  const lastMeta = previous?.production?.bundle
+  const metadata: AixelFileCompare = {
+    path: metadataPath, base: validHash(installedMeta) ? installedMeta : null,
+    game: jsonHash(localMeta), bundle: jsonHash(incomingMeta), motion: null, images: null, pixels: null, state: 'unchanged'
+  }
+  const previousMeta = validHash(lastMeta) ? lastMeta : null
+  metadata.state = comparison(metadata.base, metadata.game, metadata.bundle, previousMeta)
+
+  function pngFile(path: string, name: string, bytes: Buffer | null, count: number, nextCount: number, oldCount: number) {
+    const local = readAsset(path)
+    const base = previous?.installed.get(path) ?? null
+    const old = previous?.oldBundle?.get(path) ?? null
+    const localHash = fileHash(local)
+    const nextHash = fileHash(bytes)
+    const before = base ? read(picturePath(maker, base)) : null
+    const basePicture = base && fileHash(before) === base ? picture(before, join(game, picturePath(maker, base)), oldCount) : null
+    const gamePicture = picture(local, join(game, dir, path), count)
+    const nextPicture = picture(bytes, join(folder, name), nextCount)
+    let state = comparison(base, localHash, nextHash, old)
+    if (samePixels(gamePicture, nextPicture)) state = 'unchanged'
+    if (state === 'both-changed' && samePixels(basePicture, gamePicture)) state = 'bundle-changed'
+    if (state === 'both-changed' && base === old && samePixels(basePicture, nextPicture)) state = 'game-changed'
+    const row: AixelFileCompare = { path, base, game: localHash, bundle: nextHash, state, motion: null,
+      images: { base: basePicture?.ref ?? null, game: gamePicture?.ref ?? null, bundle: nextPicture?.ref ?? null },
+      pixels: comparePixels(basePicture, gamePicture, nextPicture) }
+    return { row, local, gamePicture, nextPicture, old }
+  }
+
+  const oldCount = previous?.production?.frameCount
+  const image = pngFile(imagePath, bundle.image, incomingImage, locals?.main.sheet.frameCount ?? 1,
+    kind === 'effect' ? bundle.sheet.frameCount : 1, typeof oldCount === 'number' ? oldCount : 1)
+  const poses = kind === 'item' ? pngFile(posesPath, 'item.poses.png', incomingPoses, 4, 4, 4) : null
+  if (poses && poses.local && !poses.row.base && !poses.old && !poses.row.bundle) poses.row.state = 'game-owned'
+  const removedPoses = !!poses && !!poses.local && !incomingMeta.poseSet && poses.row.state === 'bundle-removed'
+  const gameOnlyPoses = poses?.row.state === 'game-owned' && !!localMeta?.poseSet
+  // The pose PNG and its grip points go together. A size change can also couple the icon to the metadata.
+  const localPoses = poses?.local ?? null
+  function fits(meta: Record<string, unknown> | null, pic: ReturnType<typeof picture>, poseBytes: Buffer | null) {
+    if (!meta || !pic) return false
+    const { width, height } = pic.png
+    if (kind === 'item') {
+      try { return itemFits(meta, width, height, poseBytes) }
+      catch { return false }
+    }
+    if (kind === 'prop') return propFits(meta, width, height)
+    return typeof meta.frameWidth === 'number' && typeof meta.frameHeight === 'number' && typeof meta.frameCount === 'number' &&
+      sheetFits({ frameWidth: meta.frameWidth, frameHeight: meta.frameHeight, frameCount: meta.frameCount }, width, height)
+  }
+
+  const rows = [image.row, metadata, ...(poses && !removedPoses ? [poses.row] : [])]
+  const defaults = { image: takesBundle(image.row), metadata: takesBundle(metadata), poses: !!poses && takesBundle(poses.row) }
+  const choose = (path: string, row: AixelFileCompare, related?: string[], keepGameDisabledReason?: string) => {
+    choices.push({ kind: 'file', id: path, path: row.path, motion: null, pixels: row.pixels, related, keepGameDisabledReason })
+  }
+  let grouped = false
+  let forcedBundle = false
+  if (!previous?.same) {
+    const localFits = fits(localMeta, image.gamePicture, localPoses)
+    const takesPoseMeta = jsonHash(localMeta?.poseSet ?? null) !== jsonHash(incomingMeta.poseSet ?? null)
+    const metaLinked = !!poses && !removedPoses && takesPoseMeta &&
+      (localMeta?.poseSet || incomingMeta.poseSet) && localPoses !== null && incomingPoses !== null
+    const mixedFits = fits(defaults.metadata ? incomingMeta : localMeta, defaults.image ? image.nextPicture : image.gamePicture,
+      defaults.poses ? incomingPoses : localPoses)
+    const conflictingChoice = rows.some(row => row.state === 'both-changed')
+    const crossFits = fits(incomingMeta, image.gamePicture, incomingPoses) && fits(localMeta, image.nextPicture, localPoses)
+    const effectGridChanged = kind === 'effect' && locals && !sameFrames(locals.main.sheet, bundle.sheet)
+    grouped = !!previous && (!mixedFits || !crossFits && conflictingChoice || !!metaLinked || !!effectGridChanged)
+    if (grouped) {
+      const gameChanged = image.row.game !== image.row.base || metadata.game !== metadata.base || poses?.row.game !== poses?.row.base
+      const bundleChanged = image.row.bundle !== image.old || metadata.bundle !== previousMeta || poses?.row.bundle !== poses?.old
+      if ((gameChanged && bundleChanged) || conflictingChoice || !localFits && !bundleChanged) {
+        choose(artChoice, image.row, rows.slice(1).map(row => row.path), localFits ? undefined : '지금 게임의 그림과 정보가 서로 맞지 않습니다.')
+      } else {
+        forcedBundle = bundleChanged || !localFits
+      }
+    } else {
+      for (const row of rows) if (row.state === 'both-changed') choose(fileChoice(row.path), row)
+    }
+    if (removedPoses || gameOnlyPoses) {
+      const keeping = { ...incomingMeta, poseSet: localMeta?.poseSet }
+      const canKeep = fits(keeping, image.nextPicture, localPoses) && fits(localMeta, image.gamePicture, localPoses)
+      if (removedPoses || !canKeep) choices.push({ kind: 'item-poses', id: poseChoice, path: posesPath,
+        keepGameDisabledReason: canKeep ? undefined : '지금 자세의 크기나 잡는 점이 가져올 아이콘과 맞지 않습니다.' })
+    }
+  }
+
+  const sheetAnswers = grouped ? [artChoice] : [fileChoice(imagePath), fileChoice(metadataPath)]
+  const conditional = sheetAnswers.filter(id => choices.some(choice => choice.id === id))
+  const autoSheet = grouped ? forcedBundle : [image.row, metadata].some(row =>
+    takesBundle(row) && !conditional.includes(fileChoice(row.path)))
+  const mayTakeSheet = autoSheet || conditional.length > 0
+  const aliasLayers = kind === 'effect' && locals && mayTakeSheet
+    ? locals.others.filter(layer => !sameFrames(layer.sheet, bundle.sheet)) : []
+  if (aliasLayers.length && kind === 'effect') {
+    const incompatible = aliasLayers.find(layer => layer.sheet.anchor.x > bundle.sheet.frameWidth || layer.sheet.anchor.y > bundle.sheet.frameHeight)
+    const disabledReason = incompatible
+      ? `층 ${incompatible.id}의 기준점이 새 시트를 벗어납니다. 이펙트 화면에서 기준점을 먼저 옮겨 주세요.` : undefined
+    if (autoSheet && disabledReason) throw new Error(disabledReason)
+    choices.push({ kind: 'effect-sheet', id: effectChoice,
+      layers: aliasLayers.map(layer => `층 ${layer.id}: ${frames(layer.sheet)} → 새 시트 ${frames(bundle.sheet)}`),
+      withBundleOnly: autoSheet ? null : conditional, disabledReason })
+  }
+
+  if (!previous?.same) {
+    files.push(image.row, metadata)
+    if (poses && (poses.row.game || poses.row.bundle || poses.row.base)) files.push(poses.row)
+    if (previous) {
+      const managed = new Set([REGISTRATION_MARKER, 'asset.json', ...files.map(file => file.path)])
+      for (const path of existingPaths(registrationPath(game, dir).path)) {
+        if (managed.has(path)) continue
+        files.push({ path, state: 'game-owned', base: null, game: fileHash(readAsset(path)), bundle: null, motion: null, images: null, pixels: null })
+      }
+    }
+  }
+  const displayName = typeof raw?.name === 'string' && kind === 'effect' ? raw.name
+    : typeof current?.displayName === 'string' ? current.displayName : bundle.name
+  const plan = {
+    status: previous?.same ? 'same' : previous ? 'update' : 'first-install',
+    why: null, source, name: bundle.name, kind, bundle: folder, exportedAt: bundle.exportedAt,
+    installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName, importedAt: previous.record.updatedAt, base: 'import' } : null,
+    bundleSummary: { base: image.nextPicture?.ref ?? null, motions: [], colors: bundle.palette.colors.length, detail: bundle.detail },
+    files, motions: [], choices, notes,
+    gameKeeps: null,
+    suggested: null
+  } satisfies Omit<AixelImportPlan, 'planHash'>
+  const checks = [...(previous?.checks ?? []), ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))]
+    .sort((a, b) => a.path.localeCompare(b.path))
+  const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
+  return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
+    read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
+    incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameOnlyPoses, aliasLayers, fits }
+}
+
+export function persistKind(game: string, context: ReturnType<typeof buildKindPlan>, answers: AixelImportApply['answers'],
+  checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+  const { plan, previous, bundle, asset, gameAsset, maker, dir, current, raw, locals, image, metadata, poses } = context
+  const kind = bundle.kind
+  const { source } = bundle
+  const pick = (id: string, defaultValue: boolean) => answers[id]?.pick === 'take-bundle' ||
+    answers[id] === undefined && defaultValue
+  const group = pick(artChoice, context.forcedBundle)
+  const take = (path: string, defaultValue: boolean) => context.grouped ? group : pick(fileChoice(path), defaultValue)
+  const takeImage = take(image.row.path, context.defaults.image)
+  const takeMeta = take(metadata.path, context.defaults.metadata)
+  const takePoses = poses && take(poses.row.path, context.defaults.poses)
+  const bytes = takeImage ? context.incomingImage : image.local
+  const imageInfo = takeImage ? image.nextPicture : image.gamePicture
+  const meta = { ...(takeMeta ? context.incomingMeta : context.localMeta) }
+  let poseBytes = takePoses ? context.incomingPoses : context.localPoses
+  const removed = answers[poseChoice]?.pick
+  if (removed === 'keep' || removed === undefined && context.gameOnlyPoses) {
+    meta.poseSet = context.localMeta?.poseSet
+    poseBytes = context.localPoses
+  } else if (removed === 'delete') {
+    delete meta.poseSet
+    poseBytes = null
+  }
+  if (!meta.poseSet) poseBytes = null
+  if (!bytes || !imageInfo || !context.fits(meta, imageInfo, poseBytes)) {
+    throw new Error('고른 그림의 크기와 정보가 서로 맞지 않습니다. 같은 쪽의 그림과 정보를 골라 주세요.')
+  }
+  const writes = new Map<string, RegistrationWrite>()
+  const files: RegistrationV2['files'] = {}
+  const received: string[] = []
+  const kept = [...(plan.notes ?? [])]
+  function add(path: string, data: Buffer | null, gamePath?: true) {
+    const before = fileHash(gamePath ? context.read(path) : context.readAsset(path))
+    if (data !== null || before !== null) writes.set(gamePath ? path : dir + '/' + path, { path, before, bytes: data, gamePath })
+  }
+  function install(path: string, data: Buffer, sourcePath: string) {
+    add(path, data)
+    const hash = sha256(data)
+    files[path] = { sha256: hash, role: 'output', writer: 'make', source: sourcePath, origin: 'installed', state: 'active' }
+    if (!path.endsWith('.png')) return
+    const basis = picturePath(maker, hash)
+    const existing = context.read(basis)
+    if (existing && fileHash(existing) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basis)
+    if (!existing) add(basis, data, true)
+  }
+  install(image.row.path, bytes, bundle.image)
+  if (takeImage && image.row.game !== image.row.bundle) received.push(image.row.path)
+  if (image.row.state === 'game-changed' || !takeImage && image.row.state === 'both-changed') kept.push(image.row.path)
+  if (kind === 'effect') {
+    const sheet = takeMeta ? bundle.sheet : locals?.main.sheet
+    if (!sheet) throw new Error('설치할 시트 정보가 없습니다.')
+    if (raw && locals && Array.isArray(raw.layers)) {
+      const updateAliases = (takeMeta || takeImage) && context.aliasLayers.length > 0
+      if (updateAliases && answers[effectChoice]?.pick !== 'update') throw new Error('시트를 같이 쓰는 층의 프레임 정보를 바꿔야 가져올 수 있습니다.')
+      const aliases = new Set(context.aliasLayers.map(layer => layer.id))
+      const layers = raw.layers.map((layer: unknown) => {
+        if (!isRecord(layer)) return layer
+        if (layer.id === locals.main.id) return takeMeta ? { ...layer, sheet } : layer
+        if (!updateAliases || typeof layer.id !== 'string' || !aliases.has(layer.id) || !isRecord(layer.sheet)) return layer
+        return { ...layer, sheet: { ...layer.sheet, frameWidth: sheet.frameWidth, frameHeight: sheet.frameHeight,
+          frameCount: sheet.frameCount, durations: sheet.durations } }
+      })
+      const next = { ...raw, layers }
+      const valid = parseEffect(next)
+      if (!valid.ok) throw new Error(valid.problems.join(' · '))
+      install(metadata.path, registrationJsonBytes(next), metadata.path)
+      kept.push('게임에서 정한 이펙트 이름, 설명과 층 설정')
+      if (updateAliases) received.push('시트를 같이 쓰는 층의 프레임 정보')
+    } else {
+      const name = [...bundle.name].slice(0, 40).join('')
+      install(metadata.path, registrationJsonBytes({ version: 2, id: asset, name, description: '', layers: [newEffectLayer('aixel', { style: 'sheet', sheet })] }), metadata.path)
+    }
+  } else {
+    const { width, height } = imageInfo.png
+    const layout = { ...current, version: 1, kind, displayName: context.displayName,
+      motions: { ...current?.motions, [gameAsset]: { ...current?.motions[gameAsset], frameWidth: width, frameHeight: height, frameCount: 1 } },
+      palette: { ...bundle.palette, file: isRecord(current?.palette) && typeof current.palette.file === 'string' ? current.palette.file : null } }
+    add('asset.json', registrationJsonBytes(layout))
+    let content = meta
+    if (kind === 'item') {
+      const target = answers[targetChoice]?.pick === 'take-bundle' ? context.bundleTarget : context.gameTarget ?? context.bundleTarget
+      content = { ...meta, ...(raw && Object.hasOwn(raw, 'combat') ? { combat: raw.combat } : {}) }
+      if (poses && isRecord(meta.poseSet) && poseBytes && target) {
+        content.poseSet = { ...meta.poseSet, sheet: poses.row.path, madeFor: target }
+        if (removed === 'keep' || poses.row.state === 'game-owned') {
+          kept.push('게임에 있는 자세')
+        } else {
+          install(poses.row.path, poseBytes, 'item.poses.png')
+          if (takePoses) received.push('아이템 자세')
+        }
+      } else if (isRecord(meta.poseSet)) {
+        throw new Error('아이템을 들 캐릭터를 먼저 가져와 주세요.')
+      } else if (poses && removed === 'delete') {
+        add(poses.row.path, null)
+        received.push('아이템 자세를 지웠습니다.')
+      }
+      if (previous && raw && Object.hasOwn(raw, 'combat')) kept.push('게임에서 정한 아이템 전투 값')
+      if (previous && context.gameTarget && target === context.gameTarget && poseBytes) kept.push('게임에서 고른 들 캐릭터 ' + context.gameTarget)
+      if (answers[targetChoice]?.pick === 'take-bundle' && target && poseBytes) received.push('들 캐릭터를 ' + target + '(으)로 바꿨습니다.')
+    }
+    install(metadata.path, registrationJsonBytes(content), metadata.path)
+  }
+  if (takeMeta && metadata.game !== metadata.bundle) received.push(metadata.path)
+  if (metadata.state === 'game-changed' || !takeMeta && metadata.state === 'both-changed') kept.push(metadata.path)
+  if (plan.files.some(file => file.state === 'game-owned')) kept.push('게임 전용 파일')
+
+  const at = new Date().toISOString()
+  const registrationId = previous?.record.registrationId ?? randomUUID()
+  const sourceId = previous?.record.sourceId ?? source.assetId
+  const oldBundle = { [image.row.path]: fileHash(context.incomingImage),
+    ...(poses && context.incomingPoses ? { [poses.row.path]: fileHash(context.incomingPoses) } : {}) }
+  const record = {
+    version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind, dir, registrationId, sourceId, source,
+    at: previous?.record.at ?? at, updatedAt: at, revision: (previous?.record.revision ?? 0) + 1,
+    transactionId: randomUUID(), bundleHash: bundle.hash, files, assetJsonFields: [],
+    aixelBundleFiles: oldBundle, aixelProduction: { installed: jsonHash(meta), bundle: metadata.bundle,
+      ...(kind === 'effect' ? { frameCount: meta.frameCount } : {}) },
+    aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath).map(write => [write.path, fileHash(write.bytes)])),
+    aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes === null).map(write => [write.path, write.before]))
+  } satisfies RegistrationV2 & Record<string, unknown>
+  const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null)
+    .map(write => [write.path, fileHash(write.bytes)]))
+  add(REGISTRATION_MARKER, registrationJsonBytes({ version: 1, sourceId, registrationId, source, kind,
+    profile: bundle.profile, rig: bundle.rig, files: markerFiles }))
+  const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
+  mkdirSync(registrationPath(game, maker).path, { recursive: true })
+  executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,
+    statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
+  return { status: previous ? 'updated' : 'installed', dir, asset: gameAsset, from: previous?.version ?? null,
+    to: source.exportVersion, received, kept: [...new Set(kept)] }
+}
