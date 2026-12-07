@@ -2,7 +2,7 @@
 // Explained in docs/design/ai-asset-tool/import-contract.md. Types only.
 
 import type { AixelRolledBack } from './aixelScreen'
-import type { AssetRole } from './contracts/assets'
+import type { AssetRole, DirectionId } from './contracts/assets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
 
@@ -199,6 +199,8 @@ export type AixelImportChoice =
       gameName: string
       uses: AixelMotionUse[]
     }
+  /** A separate direction picture installed before is gone from the bundle. */
+  | { kind: 'removed-direction'; id: string; gameName: string; direction: DirectionId; path: string }
   /** 4-1 ③ A game `hand` edit conflicts with the bundle's `hand` or frame layout. */
   | {
       kind: 'hand'
@@ -218,6 +220,7 @@ export type AixelImportAnswer =
   | { kind: 'lost-frames'; pick: 'move'; moves: Record<string, number> }
   | { kind: 'lost-frames'; pick: 'drop' }
   | { kind: 'removed-motion'; pick: 'keep' | 'delete' }
+  | { kind: 'removed-direction'; pick: 'keep' | 'delete' }
   | { kind: 'hand'; pick: 'keep-game' | 'take-bundle' }
 
 /** Game-owned values written on a first install (4-2). Later edits go through the existing asset IPC. */

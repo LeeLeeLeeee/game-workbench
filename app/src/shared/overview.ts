@@ -50,6 +50,7 @@ export interface RegisteredOverviewRow {
   kind: ReadyAssetKind
   /** 동작 3개 · 96×84 … */
   detail: string
+  rigLabel?: string
   /** New animations waiting on 할 일 for this asset. */
   reviews: number
   /** New animations an agent is making now (할 일's 작업 중, not 대기). */

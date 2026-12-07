@@ -58,7 +58,7 @@ function publish(version: number, picture: Buffer): void {
   writeFileSync(join(bundle(), 'export.json'), JSON.stringify({
     version: 1, libraryId: LIBRARY_ID, assetId: ASSET_ID, exportVersion: version, kind: 'character', name: '용암 주술사',
     motions: { 기준그림: { motionId: '45fdf3de-7797-4fc1-8f61-2b204cefb5ed' } },
-    files: { 'asset.json': sha(asset), '기준그림.png': sha(picture) }, profile: null, rig: { body: null, weaponPart: false, hasPartRig: false }
+    files: { 'asset.json': sha(asset), '기준그림.png': sha(picture) }, profile: null, rig: { body: 'biped', weaponPart: false, hasPartRig: true }
   }, null, 2))
 }
 
@@ -138,10 +138,22 @@ test('4-1d the same version again installs nothing', async () => {
 test('an open asset gets the new version notice; the update names the values it keeps', async () => {
   await page.getByRole('button', { name: '에셋 목록으로 돌아가기' }).click()
   const card = page.getByRole('button', { name: /용암 주술사.*aixel에서 관리/ })
-  await expect(card).toBeVisible()
+  await expect(card.getByText('부위 리그 · 두발')).toBeVisible()
   await card.click()
+  const detail = page.getByRole('region', { name: '게임에 넣은 에셋' })
+  await expect(detail.getByText('부위 리그 · 두발', { exact: false })).toBeVisible()
+  const aseprite = detail.getByRole('button', { name: 'Aseprite로 열기' })
+  await expect(aseprite).toBeDisabled()
+  await expect(aseprite).toHaveAccessibleDescription('aixel에서 관리하는 그림은 aixel에서 고칩니다.')
+  await expect(detail.getByText('aixel에서 관리하는 그림은 aixel에서 고칩니다.')).toBeVisible()
   await expect(page.getByText('aixel에서 관리', { exact: true })).toBeVisible()
   await expect(page.getByText('제작 기록 없음', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('aixel에서 관리 · 동작은 aixel에서 만듭니다', { exact: true })).toBeVisible()
+  const request = page.getByRole('button', { name: '애니메이션 만들기' })
+  await expect(request).toBeDisabled()
+  await expect(request).toHaveAccessibleDescription('aixel에서 관리 · 동작은 aixel에서 만듭니다')
+
+  await shot('4-1-aixel-managed-motion')
 
   const notice = page.getByRole('button', { name: 'aixel 새 판 v2 · 가져오기에서 보기' })
   await expect(notice).toHaveCount(0)

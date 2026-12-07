@@ -12,6 +12,7 @@ import {
   characterBadge,
   isAssetFps,
   noNormalNote,
+  partRigLabel,
 } from '../../shared/assetsStatus'
 import type {
   CharacterListView,
@@ -26,7 +27,7 @@ import type {
 } from '../../shared/types'
 import { isRecord, readJudgments, readSettings, updateJudgments } from '../workbench'
 import { parseSpec } from '../../shared/maker/files'
-import { readAixelRig } from './aixelMetadata'
+import { readAixelManagement } from '../aixel/library'
 import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
@@ -338,9 +339,11 @@ export function getCharacter(gamePath: string, character: string): CharacterView
   const paletteName = paletteFile === null ? null : basename(paletteFile)
   const sizes = [...new Set(motions.map(({ sheet }) => kind === 'character'
     ? `${sheet.frameWidth}×${sheet.frameHeight}` : `${sheet.sheetWidth}×${sheet.sheetHeight}`))]
+  const managed = readAixelManagement(gamePath, dir)
   const summary = [
     sizes.length === 1 ? sizes[0] : sizes.length > 1 ? `${kind === 'character' ? '동작' : '파일'}별 크기 ${sizes.join(' / ')}` : null,
     kind === 'character' ? characterMotionSummary(motions) : `이미지 ${motions.length}개`,
+    kind === 'character' && managed?.rig ? partRigLabel(managed.rig) : null,
     production ? `제작 팔레트 ${paletteName ?? `${production.palette.colors.length}색`}` : paletteLabel(ctx),
     kind === 'prop' ? propLightLabel(dir) : null
   ]
@@ -369,17 +372,18 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     swapWeapon: layout.swapWeapon,
     reactionWarnings: layout.reactionWarnings,
     badge: characterBadge(motions.map((m) => m.autoBadge)),
-    ...rigFeatures(dir)
+    ...(managed ? { aixelManaged: true, ...(managed.rig ?? EMPTY_RIG) } : rigFeatures(dir))
   }
 }
 
+const EMPTY_RIG = { body: null, weaponPart: false, hasPartRig: false }
+
 function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart' | 'hasPartRig'> {
   const rigFile = join(dir, '06-parts', 'rig.json')
-  const empty = { body: null, weaponPart: false, hasPartRig: false }
-  if (!existsSync(rigFile)) return readAixelRig(dir) ?? empty
+  if (!existsSync(rigFile)) return EMPTY_RIG
   try {
     const rig: unknown = JSON.parse(readFileSync(rigFile, 'utf8'))
-    if (!isRecord(rig)) return empty
+    if (!isRecord(rig)) return EMPTY_RIG
     const { body, slots } = rig
     return {
       body: body === 'biped' || body === 'quadruped' || body === 'custom' ? body : null,
@@ -387,7 +391,7 @@ function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart' | '
       hasPartRig: Array.isArray(slots) && slots.some(slot => isRecord(slot) && typeof slot.part === 'string')
     }
   } catch {
-    return empty
+    return EMPTY_RIG
   }
 }
 
@@ -431,10 +435,12 @@ export function registeredAssets(gamePath: string): { characterDir: string | nul
     const kind = info.kind ?? assetKind(gamePath, name)
     const pictures = pngNames(charRoot, name).filter((png) => !png.toLowerCase().endsWith('_n') && !png.toLowerCase().endsWith('_albedo'))
     const bases = kind === 'character' && pictures.some(png => png.startsWith('기준그림-')) ? readAssetLayout(dir).motions : {}
+    const directions = pictures.filter(png => bases[png]?.of === '기준그림').length
     const motions = pictures.filter(png => !REFERENCE_MOTIONS.includes(png) && bases[png]?.of !== '기준그림')
     const size = kind !== 'character' && pictures.length > 0 ? pngSize(join(dir, `${pictures[0]}.png`)) : null
     const detail = kind === 'character' ? (motions.length > 0 ? `동작 ${motions.length}개` : '기준 그림') : size ? `${size[0]}×${size[1]}` : '그림 없음'
-    return { name, title: info.displayName ?? name, kind, detail, hasPictures: pictures.length > 0 }
+    return { name, title: info.displayName ?? name, kind, detail: detail + (directions ? ` · 방향 그림 ${directions}개` : ''),
+      hasPictures: pictures.length > 0 }
   })
   return { characterDir: settings.characterDir, dirExists: charRoot !== null && existsSync(charRoot), assets }
 }

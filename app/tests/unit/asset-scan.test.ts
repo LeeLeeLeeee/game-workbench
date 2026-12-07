@@ -166,7 +166,7 @@ it('keeps direction references and variants in the character view and counts onl
     expect.objectContaining({ name: '기준그림-s', of: '기준그림', dir: 's' })
   ]) })
   expect(getCharacter(h.root, 'hero')?.summary).toContain('동작 2개 · 방향 그림 1개')
-  expect(registeredAssets(h.root).assets).toMatchObject([{ name: 'hero', detail: '동작 2개' }])
+  expect(registeredAssets(h.root).assets).toMatchObject([{ name: 'hero', detail: '동작 2개 · 방향 그림 1개' }])
 
   writeFileSync(file, JSON.stringify({ ...manifest, directions: { ...directions, flip: { w: 'ne' } } }))
   expect(getCharacter(h.root, 'hero')).not.toHaveProperty('directions')

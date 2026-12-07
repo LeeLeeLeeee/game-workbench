@@ -6,6 +6,7 @@ import type {
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleVersion } from '../assets/aixelBundle'
+import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
@@ -85,6 +86,26 @@ export function readManagedLock(gamePath: string, name: string): AixelManagedLoc
     migratedAt: raw.migratedAt, exportVersion: raw.exportVersion, motions: strings(raw.motions), gameFiles: strings(raw.gameFiles),
     ...(isRecord(raw.bundleFiles) ? { bundleFiles: strings(raw.bundleFiles) } : {})
   }
+}
+
+export function readAixelRegistration(dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+  const marker = readJson(join(dir, REGISTRATION_MARKER))
+  if (isRecord(marker) && marker.version === 1 && isRecord(marker.source) && marker.source.type === 'asset-tool') {
+    return { rig: parseAixelRig(marker.rig) }
+  }
+  return null
+}
+
+/** The imported rig summary is authoritative. A migrated asset may still be waiting for its first import. */
+export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+  const registration = readAixelRegistration(dir)
+  if (registration) return registration
+  const registered = resolve(dir).normalize('NFC')
+  for (const name of folders(join(gamePath, 'art/make'))) {
+    const lock = readManagedLock(gamePath, name)
+    if (lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined }
+  }
+  return null
 }
 
 export interface InstalledAixel {

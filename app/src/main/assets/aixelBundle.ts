@@ -1,3 +1,4 @@
+import type { DirectionId } from '../../shared/contracts/assets'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
@@ -85,6 +86,7 @@ export function readAixelBundle(folder: string) {
   }
   const palette = parseProductionPalette(raw.palette)
   if (raw.palette !== undefined && !palette) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
+  if (manifest.version === 1 && raw.directions !== undefined) throw new Error('방향 그림 목록은 v2 묶음에만 넣을 수 있습니다.')
   const { directions } = readAssetLayout(folder, layout)
   if (raw.directions !== undefined && !directions) throw new Error('asset.json의 방향 목록을 확인하세요.')
 
@@ -109,7 +111,8 @@ export function readAixelBundle(folder: string) {
     if (!motion.keyPoses) continue
     // A key-pose PNG belongs to the bundle even when its path is under references/.
     const file = motion.keyPoses.file.normalize('NFC')
-    if (!safeRegistrationPath(file) || contractPathProblem(file) || /_(n|albedo)\.png$/i.test(file)) {
+    if (!safeRegistrationPath(file) || contractPathProblem(file) || /_(n|albedo)\.png$/i.test(file) ||
+        file.split('/')[0].toLowerCase() === '06-parts') {
       throw new Error(`자세 그림의 경로를 확인하세요. ${file}`)
     }
     motion.keyPoses.file = file
@@ -117,6 +120,20 @@ export function readAixelBundle(folder: string) {
     const bytes = read(file)
     readImage(bytes, file)
     inputs.set(file, bytes)
+  }
+  const directionPictures = new Map<string, DirectionId>()
+  if (directions) {
+    if (directions.drawn[0] !== directions.base) throw new Error('asset.json의 방향 목록에서 기준 방향을 먼저 적으세요.')
+    const base = motions.get('기준그림')!.motion
+    for (const direction of directions.drawn) {
+      if (direction === directions.base) continue
+      const path = `기준그림-${direction}.png`
+      const png = read(path)
+      const { width, height } = readImage(png, path)
+      if (width !== base.frameWidth || height !== base.frameHeight) throw new Error(`기준 그림과 방향 그림의 크기가 다릅니다. ${path}`)
+      inputs.set(path, png)
+      directionPictures.set(path, direction)
+    }
   }
   const inputPaths = ['asset.json', ...[...inputs.keys()].sort()]
   if (Object.keys(files).length !== inputPaths.length ||
@@ -135,7 +152,7 @@ export function readAixelBundle(folder: string) {
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...(cutIds ? { cutIds } : {}) }))
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, cutIds }
+  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>

@@ -221,6 +221,7 @@ export interface MotionView {
 export interface CharacterView {
   role?: AssetRole
   hasRoomWork?: boolean
+  aixelManaged?: true
   kind?: ReadyAssetKind
   presentation?: AssetPresentation
   displayName?: string

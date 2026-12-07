@@ -1,9 +1,9 @@
 import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { isAssetFps } from '../../shared/assetsStatus'
+import { AIXEL_ASEPRITE_BLOCK, isAssetFps } from '../../shared/assetsStatus'
 import type { AgentTarget, AutoRun } from '../../shared/agents'
 import { queuePositionLabel } from '../../shared/agents'
-import { DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
+import { AIXEL_MOTION_BLOCK, DIRECTION_LABELS, animationMotionTitle, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice, type AnimationRequest, type AnimationView } from '../../shared/animation'
 import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
@@ -403,17 +403,18 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const narrow = useNarrow()
   const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
   const [frame, setFrame] = useState(initialLocation?.name === character.name ? initialLocation.frame : 0)
-  const [playing, setPlaying] = useState(!initialRequestMotion)
+  const [playing, setPlaying] = useState(!initialRequestMotion || character.aixelManaged === true)
   /** The request whose review is open (새 동작 확인); null shows the sheet. */
   const [jobId, setJobId] = useState<string | null>(null)
   /** 새 동작 요청 is open in the side panel. */
-  const [requesting, setRequesting] = useState(Boolean(initialRequestMotion))
+  const [requestOpen, setRequesting] = useState(Boolean(initialRequestMotion) && !character.aixelManaged)
+  const requesting = requestOpen && !character.aixelManaged
   /** Counts what is picked on the stage while the form is open (a frame, a step, a motion): picking the shown frame again
    *  still takes the 기준 back from a draft, and nothing else does (V1 re-review P2-1). */
   const [stagePick, setStagePick] = useState(0)
   const pickedOnStage = (): void => { if (requesting) setStagePick((n) => n + 1) }
   /** Where the focus goes once the request form opens or closes (V1 review P2-6). */
-  const focusAfter = useRef<'form' | 'opener' | null>(initialRequestMotion ? 'form' : null)
+  const focusAfter = useRef<'form' | 'opener' | null>(requesting ? 'form' : null)
   const makeButton = useRef<HTMLButtonElement>(null)
   const moreTrigger = useRef<HTMLButtonElement>(null)
   /** What creating a request said about the agent run, shown on its review. */
@@ -556,6 +557,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     onReload: animations.reload, onCreated: (id, autoRun) => { form.reset(); focusAfter.current = null; setRequesting(false); setJobId(id); setCreated({ id, autoRun }) } })
   const closeHelp = useHelp()?.close
   const openRequest = (): void => {
+    if (character.aixelManaged) return
     // An editor opened into the side panel closes the help, which would hide it (1차 rule, V1 review P2-5).
     closeHelp?.()
     form.refreshName()
@@ -666,7 +668,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     ...(isCharacter ? [{ label: '동작 요청 다시 읽기', onSelect: () => void animations.reload() }] : [])
   ]
   if (isCharacter && motion) more.push({ label: '검사 장면에서 시험', onSelect: () => onGym({ name: character.name, motion: motion.name, frame: shown }) })
-  if (isCharacter && toReview.length > 0 && !requesting) more.push({ label: '애니메이션 만들기', onSelect: openRequest, disabled: !motion })
+  if (isCharacter && !character.aixelManaged && toReview.length > 0 && !requesting) more.push({ label: '애니메이션 만들기', onSelect: openRequest, disabled: !motion })
   const back = { label: backLabel, onClick: onLibrary }
   const tabs = effectKinds.length > 0 || isMap
     ? <ViewTabs tab={viewTab} onTab={setViewTab} effects={effectKinds.length > 0} room={isMap} /> : null
@@ -698,7 +700,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       return false
     })
     if (unrequested.length) summary.push(`${unrequested.map(dir => DIRECTION_LABELS[dir]).join(', ')} 없음`)
-    const available = entry.sheet.frameCount <= 16 ? unrequested.filter(dir => directionReference(motions, directionLayout, dir)) : []
+    const available = !character.aixelManaged && entry.sheet.frameCount <= 16 ? unrequested.filter(dir => directionReference(motions, directionLayout, dir)) : []
     return { entry, summary: summary.join(' · '), available }
   })
   const batchGroups = motionRows.filter(row => row.available.length > 0).map(({ entry, available }) => {
@@ -713,7 +715,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const listColumn = <nav aria-label={isCharacter ? '동작' : '이미지 파일'} className="workspace-list as-list">
     <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
     {directionNotice && <p className="caption as-list-keys">{directionNotice}</p>}
-    {motionRows.some(row => row.summary !== null) && <DirectionBatch gameId={gameId} asset={character.name} groups={batchGroups} reload={animations.reload} />}
+    {!character.aixelManaged && motionRows.some(row => row.summary !== null) && <DirectionBatch gameId={gameId} asset={character.name} groups={batchGroups} reload={animations.reload} />}
     {motionRows.map(({ entry, summary, available }, index) => {
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
@@ -735,7 +737,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       </div>
     })}
     {pending.length > 0 && <>
-      <AnimationRunBatch key={character.name} gameId={gameId} asset={character.name} jobs={pending} reload={animations.reload} />
+      {!character.aixelManaged && <AnimationRunBatch key={character.name} gameId={gameId} asset={character.name} jobs={pending} reload={animations.reload} />}
       {pending.map((j) => <button key={j.spec.id} type="button" className="as-row" aria-current={jobId === j.spec.id ? 'true' : undefined}
         onClick={() => { setJobId(j.spec.id); setRequesting(false) }} title={`${j.spec.motion} · ${jobState(j)}${j.message ? ` · ${j.message}` : ''}`}>
         <span className="as-row-name">{j.spec.motion}</span>
@@ -777,6 +779,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const checks = motions.flatMap((motion) => visibleAssetChecks(motion, isCharacter))
   const status: ScreenStatus = registrationMigrated ? { word: '등록 기록을 옮겼습니다',
     rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
+    : isCharacter && character.aixelManaged ? { word: 'aixel에서 관리', rest: '동작은 aixel에서 만듭니다' }
     : isCharacter && toReview.length > 0 ? { word: '내 차례', rest: `다음: 새 동작 확인 · ${toReview.map((j) => j.spec.motion).join(', ')}` }
     : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '다음: 애니메이션 만들기' }
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
@@ -804,11 +807,12 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
         onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
       {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
-      <AsepriteButton key={`aseprite:${character.name}`} gameId={gameId} name={character.name} source="registered" motion={motion?.name} />
+      <AsepriteButton key={`aseprite:${character.name}`} gameId={gameId} name={character.name} source="registered" motion={motion?.name}
+        blockReason={character.aixelManaged ? AIXEL_ASEPRITE_BLOCK : undefined} />
     </>}
     primary={override ? override.primary : !isCharacter ? null : toReview.length > 0
       ? <Button variant="primary" onClick={() => setJobId(toReview[0].spec.id)}>새 동작 확인</Button>
-      : <Button ref={makeButton} variant="primary" disabled={!motion} onClick={openRequest}>애니메이션 만들기</Button>} />
+      : <Button ref={makeButton} variant="primary" disabled={!motion || character.aixelManaged} aria-description={character.aixelManaged ? AIXEL_MOTION_BLOCK : undefined} onClick={openRequest}>애니메이션 만들기</Button>} />
 
   if (effectsTab && effectTarget !== null) {
     // 효과 탭 (AssetFx-*.dc.html): the same 목록 칸 and 화면 머리; the stage shows the effects, the side panel their order and values.
