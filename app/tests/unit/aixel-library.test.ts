@@ -58,13 +58,13 @@ describe('readLibraryView', () => {
     expect(view.state).toBe('unreadable')
   })
 
-  it('lists v2 and v3 while skipping an unsupported manifest version', () => {
+  it('lists v1 and v2 and skips v3', () => {
     bundle(A, 4, null, 'lib-1', 2)
     bundle(B, 1, null, 'lib-1', 3)
-    bundle(C, 10, null, 'lib-1', 4)
+    bundle(C, 10)
     const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
     if (view.state !== 'ready') throw new Error(view.state)
-    expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, B])
+    expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, C])
   })
 
   it('lists this game\'s bundles as new, newer, same or blocked and counts the others', () => {

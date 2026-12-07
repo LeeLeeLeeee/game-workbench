@@ -94,12 +94,10 @@ function Compare({ gameId, file }: { gameId: string; file: AixelFileCompare }) {
   </div>
 }
 
-function Option({ title, body, on, onPick, disabledReason }: {
-  title: string; body: string; on: boolean; onPick: () => void; disabledReason?: string
-}) {
-  return <button type="button" className="ai-option" aria-pressed={on} onClick={onPick} disabled={Boolean(disabledReason)}>
+function Option({ title, body, on, onPick }: { title: string; body: string; on: boolean; onPick: () => void }) {
+  return <button type="button" className="ai-option" aria-pressed={on} onClick={onPick}>
     <span className="ai-option-title">{title}{on && <span className="ai-picked">고름</span>}</span>
-    <span className="ai-option-body">{disabledReason ?? body}</span>
+    <span className="ai-option-body">{body}</span>
   </button>
 }
 
@@ -113,24 +111,22 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   const base = useImage(gameId, file?.images?.base ?? null, true, file?.base ?? null)
   const game = useImage(gameId, file?.images?.game ?? null, true, file?.game ?? null)
   const bundle = useImage(gameId, file?.images?.bundle ?? null, true, file?.bundle ?? null)
-  const rig = Boolean(choice.rigPaths)
-  const bundleRig = plan.files.some(row => row.path === choice.id.slice('file:'.length) && row.bundle)
-  const label = rig ? '기준 그림과 부위 리그' : choice.motion ?? choice.path
+  const label = choice.motion ?? choice.path
   return <section className="ai-card" aria-label={`${n}. ${label}`}>
-    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">{rig ? '기준 그림, 부위와 레이어를 한 세트로 가져옵니다' : `게임에서도 고쳤고 aixel ${v}에서도 고친 파일입니다 · 한쪽만 쓸 수 있습니다`}</span>
+    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">게임에서도 고쳤고 aixel {v}에서도 고친 파일입니다 · 한쪽만 쓸 수 있습니다</span>
       <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : '새 판으로 바꾸기'}` : '아직 안 고름'}</span></header>
     <div className="ai-file">
       {file?.images ? <Compare gameId={gameId} file={file} /> : <p className="ai-sub">그림으로 견줄 수 없는 파일입니다: {choice.path}</p>}
       <div className="ai-threes">
-        <span className="ai-sub">{rig ? '기준 그림 비교' : '세 그림을 견준 결과'}{choice.pixels ? ` · 둘 다 고친 칸 ${choice.pixels.overlap}칸` : ''}</span>
-        <div className="ai-three"><Frame sheet={base} box={56} /><span><b>지난번 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
-        <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b>{!rig && <><br />{choice.pixels ? `게임에서 ${choice.pixels.game}칸 고침` : '게임에서 고침'}</>}</span></div>
-        <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel {v}</b>{!rig && <><br />{choice.pixels ? `v${plan.installed?.exportVersion ?? '?'}에서 ${choice.pixels.bundle}칸 고침` : '새 판에서 고침'}</>}</span></div>
+        <span className="ai-sub">세 그림을 견준 결과{choice.pixels ? ` · 둘 다 고친 칸 ${choice.pixels.overlap}칸` : ''}</span>
+        <div className="ai-three"><Frame sheet={base} box={56} /><span><b>처음 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
+        <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b><br />{choice.pixels ? `게임에서 ${choice.pixels.game}칸 고침` : '게임에서 고침'}</span></div>
+        <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel {v}</b><br />{choice.pixels ? `v${plan.installed?.exportVersion ?? '?'}에서 ${choice.pixels.bundle}칸 고침` : '새 판에서 고침'}</span></div>
       </div>
       <div className="ai-options">
-        <span className="ai-sub">{rig ? '어느 쪽 리그를 쓸지 고르세요' : '어느 쪽 그림을 쓸지 고르세요'}</span>
-        <Option title="게임 것 지키기" body={rig ? '게임의 기준 그림과 부위 리그를 유지합니다.' : `지금 게임 그림을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`} disabledReason={choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
-        <Option title="새 판으로 바꾸기" body={rig ? (bundleRig ? `aixel ${v}의 기준 그림과 부위 리그를 설치합니다.` : `aixel ${v}의 기준 그림을 설치하고 부위 리그는 지웁니다.`) : `aixel ${v} 그림으로 바꿉니다.${choice.pixels ? ` 게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.` : ' 게임에서 고친 것은 덮입니다.'}`} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
+        <span className="ai-sub">어느 쪽 그림을 쓸지 고르세요</span>
+        <Option title="게임 것 지키기" body={`지금 게임 그림을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
+        <Option title="새 판으로 바꾸기" body={`aixel ${v} 그림으로 바꿉니다.${choice.pixels ? ` 게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.` : ' 게임에서 고친 것은 덮입니다.'}`} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
       </div>
     </div>
   </section>

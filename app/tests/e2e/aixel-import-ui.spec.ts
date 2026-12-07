@@ -13,11 +13,9 @@ const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
 const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-import-shots')
 const ASSET_ID = '5f782fa9-b900-4934-af3c-01e3977223a6'
-const RIG_ASSET_ID = '18c50ea2-61be-47c8-b544-774a2b53c309'
 const LIBRARY_ID = 'library-fixture'
 /** The registered folder the import makes (aixelImport.ts: UUID bits in base 32). */
-const registered = (id: string) => `aixel_${BigInt(`0x${id.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
-const ASSET = registered(ASSET_ID)
+const ASSET = `aixel_${BigInt(`0x${ASSET_ID.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
@@ -52,29 +50,15 @@ function frames(source: Buffer, width: number, keep: number[]): Buffer {
   return PNG.sync.write(out)
 }
 
-function publish(version: number, picture: Buffer, parts?: string[]): void {
-  const assetId = parts ? RIG_ASSET_ID : ASSET_ID
-  const folder = join(library, 'exports', assetId)
+function publish(version: number, picture: Buffer): void {
+  mkdirSync(bundle(), { recursive: true })
   const asset = Buffer.from(JSON.stringify({ version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 72, frameHeight: 64, frameCount: 1 } } }, null, 2))
-  const files: Record<string, Buffer> = { 'asset.json': asset, '기준그림.png': picture }
-  if (parts) {
-    files['06-parts/rig.json'] = Buffer.from(JSON.stringify({ version: 1, base: '../기준그림.png', canvas: [72, 64], body: 'biped',
-      slots: parts.map(part => ({ name: part, bone: part, part })) }))
-    files['06-parts/recompose.png'] = picture
-    for (const part of parts) {
-      files[`06-parts/parts/${part}.json`] = Buffer.from(JSON.stringify({ at: [0, 0], rows: ['A'] }))
-      files[`06-parts/layers/${part}.png`] = picture
-    }
-  }
-  for (const [file, bytes] of Object.entries(files)) {
-    mkdirSync(join(folder, file, '..'), { recursive: true })
-    writeFileSync(join(folder, file), bytes)
-  }
-  writeFileSync(join(folder, 'export.json'), JSON.stringify({
-    version: parts ? 3 : 1, libraryId: LIBRARY_ID, assetId, exportVersion: version, kind: 'character', name: parts ? '부위 기사' : '용암 주술사',
-    motions: { 기준그림: { motionId: '45fdf3de-7797-4fc1-8f61-2b204cefb5ed', ...(parts && { cutIds: ['rest'] }) } },
-    files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])), profile: null,
-    rig: { body: parts ? 'biped' : null, weaponPart: false, hasPartRig: Boolean(parts) }
+  writeFileSync(join(bundle(), 'asset.json'), asset)
+  writeFileSync(join(bundle(), '기준그림.png'), picture)
+  writeFileSync(join(bundle(), 'export.json'), JSON.stringify({
+    version: 1, libraryId: LIBRARY_ID, assetId: ASSET_ID, exportVersion: version, kind: 'character', name: '용암 주술사',
+    motions: { 기준그림: { motionId: '45fdf3de-7797-4fc1-8f61-2b204cefb5ed' } },
+    files: { 'asset.json': sha(asset), '기준그림.png': sha(picture) }, profile: null, rig: { body: null, weaponPart: false, hasPartRig: false }
   }, null, 2))
 }
 
@@ -166,33 +150,6 @@ test('a higher version is listed as 새 판, noticed on the asset list, and fast
   // the core's reason); the merge core keeps those fields as the game's and imports.
   await expect(page.getByText(/^가져왔습니다|^설치하지 못했습니다/)).toBeVisible()
   await shot('4-4-fail-real-or-imported')
-})
-
-test('v3 replaces an incomplete game rig as a set and explains why it cannot be kept', async () => {
-  const picture = readFileSync(join(SOURCE, '기준그림.png'))
-  const arm = '06-parts/layers/arm.png'
-  publish(1, picture, ['arm', 'body'])
-  await page.getByRole('button', { name: '다시 읽기' }).click()
-  await page.getByRole('button', { name: /부위 기사/ }).click()
-  await page.getByRole('button', { name: '가져오기', exact: true }).click()
-  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
-
-  const installed = join(game, 'assets/characters', registered(RIG_ASSET_ID))
-  rmSync(join(installed, arm))
-  publish(2, edited(picture, 9, [40, 150, 70]), ['arm', 'body', 'leg'])
-  await page.getByRole('button', { name: '다시 읽기' }).click()
-  const group = page.getByRole('region', { name: /기준 그림과 부위 리그/ })
-  await expect(group.getByRole('button', { name: /^게임 것 지키기/ })).toBeDisabled()
-  await expect(group.getByText(`PNG를 찾을 수 없습니다: ${arm}`)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'v2 가져오기' })).toBeDisabled()
-  await shot('m5-rig-choice')
-  await group.getByRole('button', { name: /^새 판으로 바꾸기/ }).click()
-  await page.getByRole('button', { name: 'v2 가져오기' }).click()
-  await expect(page.getByText('새 기준 그림과 부위 리그를 함께 받았습니다.')).toBeVisible()
-  expect(existsSync(join(installed, arm))).toBe(true)
-  expect(existsSync(join(installed, '06-parts/parts/leg.json'))).toBe(true)
-  await shot('m5-rig-installed')
-  await page.getByRole('button', { name: /용암 주술사/ }).click()
 })
 
 test('4-1 choices: picture, lost frames with a moved range, removed motion and hand; 4-4 failure keeps the picks', async () => {

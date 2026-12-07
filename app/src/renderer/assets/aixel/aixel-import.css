@@ -66,7 +66,6 @@
 .ai-options { display: flex; flex-direction: column; gap: 8px; }
 .ai-option { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--iron); border-radius: 8px; background: var(--obsidian); text-align: left; }
 .ai-option[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
-.ai-option:disabled { border-style: dashed; cursor: not-allowed; }
 .ai-option-title { font-weight: 700; font-size: 13px; }
 .ai-option-body { font-size: 12px; line-height: 17px; color: var(--pearl); }
 .ai-picked { margin-left: 8px; font-size: 12px; }

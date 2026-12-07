@@ -9,10 +9,7 @@ function basis(plan: AixelImportPlan, choice: AixelImportChoice): string {
     const file = plan.files.find((f) => f.path === path)
     return file ? [file.path, file.base, file.game, file.bundle] : [path, null]
   }
-  if (choice.kind === 'file') {
-    const paths = choice.rigPaths ? [...choice.rigPaths, 'asset.json'] : [choice.path]
-    return JSON.stringify([choice, paths.map(row)])
-  }
+  if (choice.kind === 'file') return JSON.stringify([choice, row(choice.path)])
   const pair = plan.motions.find((m) => m.motionId === choice.motionId) ?? null
   const sheets = plan.files.filter((f) => f.motion !== null && (f.motion === choice.gameName || f.motion === pair?.gameName)).map((f) => row(f.path))
   // hand lives in asset.json; a new hand edit in the game changes that file.
@@ -20,10 +17,10 @@ function basis(plan: AixelImportPlan, choice: AixelImportChoice): string {
   return JSON.stringify([choice, pair, sheets, extra])
 }
 
-/** Whether `answer` is allowed for `choice` (keep-game requires a valid hand or rig). */
+/** Whether `answer` is allowed for `choice` (keep-game is off on a hand that no longer fits). */
 export function answerAllowed(choice: AixelImportChoice, answer: AixelImportAnswer): boolean {
   if (answer.kind !== choice.kind) return false
-  return !((choice.kind === 'hand' || choice.kind === 'file') && choice.keepGameDisabledReason && 'pick' in answer && answer.pick === 'keep-game')
+  return !(choice.kind === 'hand' && choice.keepGameDisabledReason && answer.kind === 'hand' && answer.pick === 'keep-game')
 }
 
 /**

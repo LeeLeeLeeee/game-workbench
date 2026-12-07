@@ -175,9 +175,6 @@ export type AixelImportChoice =
       path: string
       motion: string | null
       pixels: AixelPixelCounts | null
-      /** Files selected with this one when a rig must be replaced together. */
-      rigPaths?: string[]
-      keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */
   | {

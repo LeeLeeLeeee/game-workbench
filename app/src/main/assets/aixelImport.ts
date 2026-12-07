@@ -14,11 +14,10 @@ import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand,
   readAixelLayout, renameReactionMotions, sameHand
 } from './aixelMerge'
-import { AIXEL_BASE_PNG as basePng, aixelRigPaths, aixelRigRole, readAixelRigSet } from './aixelRig'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
-  CHARACTER_RIG, OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath
+  OUTPUT_CONTRACT_VERSION, readImage, registrationBytes, registrationJson, registrationPath, safeRegistrationPath
 } from './registrationOutput'
 import {
   pendingRegistration, REGISTRATION_MARKER, registrationId, registrationJournalPaths, registrationRecordPath, type RegistrationV2
@@ -29,7 +28,7 @@ import {
 } from './registrationTransaction'
 
 const settingsPath = '.workbench/settings.json'
-const rigChoiceId = 'file:' + CHARACTER_RIG
+const basePng = '기준그림.png'
 const frameCount = (motion: Record<string, unknown> | undefined) =>
   typeof motion?.frameCount === 'number' && Number.isSafeInteger(motion.frameCount) && motion.frameCount > 0 ? motion.frameCount : null
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -133,37 +132,6 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
   if (prior) readAsset(REGISTRATION_MARKER)
   const baseFiles = previous?.installed ?? migrated?.gameFiles ?? new Map<string, string>()
   const oldBundle = previous?.oldBundle ?? migrated?.bundleFiles
-  const rigPaths = new Set<string>(bundle.rigPaths)
-  if (oldBundle?.has(CHARACTER_RIG)) {
-    for (const path of oldBundle.keys()) if (aixelRigRole(path)) rigPaths.add(path)
-  }
-  if (previous?.record.files[CHARACTER_RIG]?.role === 'rig') {
-    for (const path of Object.keys(previous.record.files)) if (aixelRigRole(path)) rigPaths.add(path)
-  }
-  let localRigIssue: string | undefined
-  let localRigPaths: string[] = []
-  if (rigPaths.size && !previous?.same) {
-    rigPaths.add(basePng)
-    const localRig = readAsset(CHARACTER_RIG)
-    try {
-      if (localRig) {
-        for (const path of aixelRigPaths(localRig)) rigPaths.add(path)
-        localRigPaths = readAixelRigSet(readAsset)
-      }
-      const base = picture(readAsset(basePng), basePng, 1)
-      const layout = current?.motions.기준그림
-      if (current && (!base || layout?.frameCount !== 1 || layout.frameWidth !== base.png.width || layout.frameHeight !== base.png.height)) {
-        throw new Error('게임 기준 그림의 크기와 asset.json의 컷 정보를 확인하세요.')
-      }
-      if (localRigPaths.length && [...rigPaths].some(path => path !== basePng && !localRigPaths.includes(path) &&
-          readAsset(path) && (baseFiles.has(path) || bundle.rigPaths.includes(path)))) {
-        throw new Error('게임 리그가 현재 설치된 부위 목록과 맞지 않습니다.')
-      }
-      if (!localRig && [...rigPaths].some(path => path !== basePng && readAsset(path) && baseFiles.has(path))) {
-        throw new Error('게임에 리그의 일부 파일만 남아 있습니다.')
-      }
-    } catch (error) { localRigIssue = errorText(error) }
-  }
   const oldMotions = prior?.motions ?? new Map<string, string>()
   const oldNames = new Map([...oldMotions].map(([name, id]) => [id, name]))
   const oldLayout = isRecord(previous?.oldLayout?.motions) ? previous.oldLayout.motions : undefined
@@ -186,8 +154,6 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     gameScale: isGameScale(current?.gameScale) ? current.gameScale : 1
   }
   const rooms = prior ? roomUsage(game, gameAsset, read) : { rooms: 0, placements: 0 }
-  const rigChanges = { differs: false, game: false, bundle: false }
-  let keepRig = false
 
   function file(path: string, oldPath: string, name: string | null, count: number | null, nextCount: number | null,
     oldCount = count, managed = true) {
@@ -200,7 +166,6 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     const incomingHash = fileHash(incoming ?? null)
     const exportedBefore = oldBundle ? oldBundle.get(oldPath) ?? null : original
     let state = managed ? comparison(original, localHash, incomingHash, exportedBefore) : 'game-owned'
-    let different = localHash !== incomingHash
     let images: AixelFileCompare['images'] = null
     let pixels: AixelFileCompare['pixels'] = null
     if (path.toLowerCase().endsWith('.png')) {
@@ -214,20 +179,11 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       if (original && basePicture && !savedPicture && (original === localHash ? local : incoming)) {
         basis.set(original, (original === localHash ? local : incoming)!)
       }
-      if (samePixels(gamePicture, nextPicture)) {
-        different = false
-        if (managed) state = 'unchanged'
-      }
+      if (managed && samePixels(gamePicture, nextPicture)) state = 'unchanged'
       if (state === 'both-changed' && samePixels(basePicture, gamePicture)) state = 'bundle-changed'
       if (state === 'both-changed' && samePixels(basePicture, nextPicture)) state = 'game-changed'
       images = { base: basePicture?.ref ?? null, game: gamePicture?.ref ?? null, bundle: nextPicture?.ref ?? null }
       pixels = comparePixels(basePicture, gamePicture, nextPicture)
-    }
-    if (different && rigPaths.has(path)) {
-      rigChanges.differs = true
-      rigChanges.game ||= localHash !== original && (pixels?.game ?? 1) > 0
-      rigChanges.bundle ||= incomingHash !== exportedBefore &&
-        (exportedBefore !== original || (pixels?.bundle ?? 1) > 0)
     }
     const row = { path, state, base: original, game: localHash, bundle: incomingHash, motion: name, images, pixels }
     files.push(row)
@@ -244,10 +200,10 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       }
       const count = frameCount(local)
       const after = next.motion.frameCount
-      // The sole rest picture can come from a new stage (04 → 06) without losing the game's reference to it.
-      const restPicture = rigPaths.has(next.path) && count === 1 && after === 1
-      const oldCuts = oldName && !restPicture ? previous?.oldCutIds?.get(oldName) : undefined
-      const mapping = frameMapping(count, after, oldCuts, next.cutIds)
+      // A rig export can give the single basis cut the ID of the rig document's cut.
+      const rigBasis = name === '기준그림' && bundle.rig.hasPartRig && count === 1 && after === 1
+      const oldCutIds = oldName && !rigBasis ? previous?.oldCutIds?.get(oldName) : undefined
+      const mapping = frameMapping(count, after, oldCutIds, next.cutIds)
       const before = oldName ? oldLayout?.[oldName] : undefined
       const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
       motions.push({
@@ -311,9 +267,6 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     for (const path of bundle.inputs.keys()) {
       if (!matched.has(path)) file(path, path, null, null, null)
     }
-    for (const path of rigPaths) {
-      if (!matched.has(path)) file(path, path, null, null, null)
-    }
     if (prior) {
       for (const path of existingPaths(registrationPath(game, dir).path)) {
         if (!matched.has(path) && path !== 'asset.json') file(path, path, null, null, null, null, false)
@@ -323,16 +276,9 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       bundle.hashes['asset.json'], oldBundle?.get('asset.json')), base: baseFiles.get('asset.json') ?? null,
       game: fileHash(readAsset('asset.json')), bundle: bundle.hashes['asset.json'], motion: null, images: null, pixels: null })
     for (const row of files) {
-      if (row.path !== 'asset.json' && !rigPaths.has(row.path) && row.state === 'both-changed' &&
+      if (row.path !== 'asset.json' && row.state === 'both-changed' &&
           !choices.some(choice => choice.kind === 'lost-frames' && choice.gameName === row.motion)) {
         choices.push({ kind: 'file', id: 'file:' + row.path, path: row.path, motion: row.motion, pixels: row.pixels })
-      }
-    }
-    if (rigChanges.differs) {
-      keepRig = !rigChanges.bundle && Boolean(prior) && (rigChanges.game || !migrated)
-      if ((rigChanges.game && rigChanges.bundle) || (keepRig && localRigIssue)) {
-        choices.push({ kind: 'file', id: rigChoiceId, path: basePng, motion: null, pixels: null,
-          rigPaths: [...rigPaths].sort(), ...(localRigIssue ? { keepGameDisabledReason: localRigIssue } : {}) })
       }
     }
   }
@@ -365,7 +311,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
     profileHash, checks, plan }))
   return { plan: { ...plan, planHash }, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, frameMoves, skills, rigPaths, keepRig }
+    checks, settingsHash, read, readAsset, basis, frameMoves, skills }
 }
 
 type ImportContext = ReturnType<typeof buildPlan>
@@ -413,8 +359,7 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
 function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | undefined) {
   if (!answer || answer.kind !== choice.kind) return false
   switch (answer.kind) {
-    case 'file': return answer.pick === 'take-bundle' ||
-      (answer.pick === 'keep-game' && choice.kind === 'file' && !choice.keepGameDisabledReason)
+    case 'file': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
     case 'hand': return answer.pick === 'take-bundle' ||
       (answer.pick === 'keep-game' && choice.kind === 'hand' && !choice.keepGameDisabledReason)
     case 'removed-motion': return answer.pick === 'keep' || answer.pick === 'delete'
@@ -432,7 +377,6 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
   const { plan, current, previousHand, previous, migrated, dir, gameAsset, asset, maker, bundle, read, readAsset } = context
   const { source } = bundle
-  const keepRig = answers[rigChoiceId] ? answers[rigChoiceId].pick === 'keep-game' : context.keepRig
   const motions: Record<string, Record<string, unknown>> = Object.assign(Object.create(null), current?.motions)
   const layout: ReturnType<typeof readAixelLayout> = { version: 1, kind: 'character', ...current, motions }
   if (values) {
@@ -468,7 +412,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     if (!bytes) return
     const hash = sha256(bytes)
     Object.defineProperty(files, path, { enumerable: true, value: {
-      sha256: hash, role: (context.rigPaths.has(path) ? aixelRigRole(path) : undefined) ?? 'output', writer: 'make', source: path, origin: 'installed', state: 'active'
+      sha256: hash, role: 'output', writer: 'make', source: path, origin: 'installed', state: 'active'
     } })
     if (path.toLowerCase().endsWith('.png')) {
       const basisPath = picturePath(maker, hash)
@@ -508,9 +452,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const localShape = row.images?.game
     const fits = (localShape?.frameWidth ?? 0) * (localShape?.frameCount ?? 0) === motion.frameWidth * motion.frameCount &&
       localShape?.frameHeight === motion.frameHeight
-    const rigBase = context.rigPaths.has(path)
-    const useLocal = rigBase ? keepRig : keepMotion || (!takeCut && (row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle))
-    const keepLayout = rigBase ? keepRig : keepMotion || (useLocal && !fits)
+    const useLocal = keepMotion || (!takeCut && (row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle))
+    const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
     const before = gameName ? previousHand(gameName) : undefined
     const moves = context.frameMoves.get(motionId)
@@ -551,18 +494,10 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     else if (row.state !== 'unchanged') received.push(bundleName + ' 동작의 그림')
   }
   for (const row of plan.files) {
-    if (row.motion === null && context.rigPaths.has(row.path)) {
-      install(row.path, keepRig ? readAsset(row.path) : bundle.inputs.get(row.path) ?? null)
-      continue
-    }
     if (!bundle.inputs.has(row.path) || row.motion !== null) continue
     const useLocal = row.state === 'game-changed' || (row.state === 'unchanged' && row.game !== row.bundle) ||
       answers['file:' + row.path]?.pick === 'keep-game'
     install(row.path, useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!)
-  }
-  if (context.rigPaths.size) {
-    if (keepRig) kept.push('게임의 기준 그림과 부위 리그를 남겼습니다.')
-    else received.push(bundle.rigPaths.length ? '새 기준 그림과 부위 리그를 함께 받았습니다.' : '내보내기에서 지운 부위 리그를 지웠습니다.')
   }
   for (const [name, motion] of Object.entries(layout.motions)) {
     if (typeof motion.of !== 'string' || !renames.has(motion.of)) continue
@@ -601,8 +536,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   } satisfies RegistrationV2 & Record<string, unknown>
   const markerBytes = registrationJsonBytes({
     ...(isRecord(marker) ? marker : {}), version: 1, sourceId, registrationId: id, source,
-    rig: keepRig && !files[CHARACTER_RIG] ? { body: null, weaponPart: false, hasPartRig: false } : bundle.rig,
-    motions: motionRefs, profile: bundle.profile,
+    rig: bundle.rig, motions: motionRefs, profile: bundle.profile,
     files: { 'asset.json': fileHash(layoutBytes), ...Object.fromEntries(Object.entries(files).map(([path, file]) => [path, file.sha256])) }
   })
   add(REGISTRATION_MARKER, markerBytes)
