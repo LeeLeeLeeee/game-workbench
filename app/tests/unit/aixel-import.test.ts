@@ -84,6 +84,20 @@ it('installs into the configured directory and reads the exported rig and produc
   expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'enemy', gameScale: 1 })
 })
 
+it('prefers the current game rig to the rig summary in the registration marker', () => {
+  const summary = { body: 'biped', weaponPart: false, hasPartRig: false }
+  writeManifest({ rig: summary })
+  importAixelBundle(bundle, game)
+  expect(getCharacter(game, shortName)).toMatchObject(summary)
+
+  const parts = join(game, destination, '06-parts')
+  mkdirSync(parts)
+  writeFileSync(join(parts, 'rig.json'), JSON.stringify({
+    body: 'custom', slots: [{ name: 'right-hand', part: 'long-sword' }]
+  }))
+  expect(getCharacter(game, shortName)).toMatchObject({ body: 'custom', weaponPart: true, hasPartRig: true })
+})
+
 it('returns the same registration after a game-side rename and hand edit', () => {
   importAixelBundle(bundle, game)
   const renamed = 'assets/characters/edited-slime'
@@ -373,8 +387,7 @@ it.each([false, true])('uses bundle hashes for a re-encoded migrated PNG (game e
   expect(readFileSync(attack)).toEqual(gamePicture)
 })
 
-it('updates referenced key-pose PNGs and leaves game references, Aseprite and part files intact', () => {
-  const pose = 'references/attack.png'
+it.each(['references/attack.png', 'references/공격.PNG'])('updates %s and keeps game files', pose => {
   const keyPoses = { file: pose, columns: 1, frames: [1] }
   mkdirSync(join(bundle, 'references'))
   function writePoseEdition(edition: number) {
@@ -382,7 +395,9 @@ it('updates referenced key-pose PNGs and leaves game references, Aseprite and pa
     const image = PNG.sync.read(picture)
     image.data[0] += edition
     const posePicture = PNG.sync.write(image)
-    const bytes = JSON.stringify({ ...layout, motions: { ...layout.motions, attack: { ...motion, keyPoses } } })
+    const bytes = JSON.stringify({ ...layout, motions: {
+      ...layout.motions, attack: { ...motion, keyPoses: { ...keyPoses, file: pose.normalize('NFD') } }
+    } })
     writeFileSync(join(bundle, pose), posePicture)
     writeFileSync(join(bundle, 'asset.json'), bytes)
     writeManifest({ exportVersion: edition, motions: { ...fixture.motions, attack: { motionId: attackId } },
@@ -401,12 +416,15 @@ it('updates referenced key-pose PNGs and leaves game references, Aseprite and pa
 
   const next = writePoseEdition(2)
   const plan = planAixelImport(bundle, game)
-  expect(plan.files).toContainEqual(expect.objectContaining({ path: pose, state: 'bundle-changed' }))
+  expect(plan.files).toContainEqual(expect.objectContaining({ path: pose, state: 'bundle-changed',
+    images: { base: expect.any(Object), game: expect.any(Object), bundle: expect.any(Object) } }))
   for (const path of Object.keys(kept)) {
     expect(plan.files).toContainEqual(expect.objectContaining({ path, state: 'game-owned' }))
   }
   expect(apply(plan)).toMatchObject({ status: 'updated', dir })
   expect(readFileSync(join(target, pose))).toEqual(next.posePicture)
+  const snapshot = `.workbench/aixel-imports/${fixture.assetId}/pictures/${sha256(next.posePicture)}.png`
+  expect(readFileSync(join(game, snapshot))).toEqual(next.posePicture)
   expect(JSON.parse(readFileSync(join(target, 'asset.json'), 'utf8')).motions.attack.keyPoses).toEqual(keyPoses)
   for (const [path, bytes] of Object.entries(kept)) expect(readFileSync(join(target, path))).toEqual(bytes)
 })

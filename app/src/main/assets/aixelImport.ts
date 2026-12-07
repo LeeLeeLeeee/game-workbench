@@ -162,7 +162,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     let state = managed ? comparison(original, localHash, incomingHash, exportedBefore) : 'game-owned'
     let images: AixelFileCompare['images'] = null
     let pixels: AixelFileCompare['pixels'] = null
-    if (path.endsWith('.png')) {
+    if (path.toLowerCase().endsWith('.png')) {
       const gamePicture = picture(local, join(game, dir, oldPath), count)
       const nextPicture = picture(incoming, join(folder, path), nextCount)
       const stored = original && managed ? read(picturePath(maker, original)) : null
@@ -373,7 +373,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     Object.defineProperty(files, path, { enumerable: true, value: {
       sha256: hash, role: 'output', writer: 'make', source: path, origin: 'installed', state: 'active'
     } })
-    if (path.endsWith('.png')) {
+    if (path.toLowerCase().endsWith('.png')) {
       const basisPath = picturePath(maker, hash)
       const exists = read(basisPath)
       if (exists && fileHash(exists) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basisPath)
