@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
-import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
+import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { assetOverview } from '../../src/main/assets/overview'
 import { readEffect } from '../../src/main/assets/playAssets'
@@ -90,22 +90,33 @@ it('installs a prop in the sprite directory and offers a choice for a prop file 
 
   publish('prop', 3, { 'prop.json': data({ ...prop, anchor: [33, 16] }), 'prop.png': picture })
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('충돌 영역') })
+  publish('prop', 3, { 'prop.json': data({ ...prop, collision: { ...prop.collision, width: 0 } }), 'prop.png': picture })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('충돌 영역') })
   publish('prop', 3, { 'prop.json': data(prop), 'prop.png': picture, 'extra.png': picture })
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked' })
 })
 
+const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [
+  pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [1, 1], tip: [2, 2] }
+])) }
+const holder = { madeFor: { assetId: character.assetId, name: '자세의 캐릭터' } }
+
+function installHolder() {
+  const holderBundle = join(root, 'holder')
+  cpSync(fileURLToPath(new URL('../fixtures/aixel-bundle', import.meta.url)), holderBundle, { recursive: true })
+  const dir = join(game, importAixelBundle(holderBundle, game).dir)
+  const path = join(dir, 'asset.json')
+  writeFileSync(path, data({ ...read(path), displayName: '자세의 기사' }))
+  return dir
+}
+
 it('resolves item poses by same-library character ID and keeps game combat and the chosen holder on update', () => {
-  const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [
-    pose, { cell, angle: WEAPON_POSE_ANGLES[pose], grip: [1, 1], tip: [2, 2] }
-  ])) }
   const item = { size: 16, grip: [2, 4], poseSet }
-  const holder = { madeFor: { assetId: character.assetId, name: '자세의 캐릭터' } }
   const outputs = { 'item.json': data(item), 'item.png': image(16, 16), 'item.poses.png': image(64, 16) }
   publish('item', 1, outputs, holder)
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('자세의 캐릭터') })
-  const holderBundle = join(root, 'holder')
-  cpSync(fileURLToPath(new URL('../fixtures/aixel-bundle', import.meta.url)), holderBundle, { recursive: true })
-  const holderName = basename(importAixelBundle(holderBundle, game).dir)
+  const holderDir = installHolder()
+  const holderName = basename(holderDir)
   const installed = importAixelBundle(bundle, game)
   const dir = join(game, installed.dir)
   const name = basename(dir)
@@ -114,9 +125,22 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   expect(readFileSync(join(dir, name + '.poses.png'))).toEqual(outputs['item.poses.png'])
   const combat = { damage: { add: 7, multiply: 2 }, skills: ['dash'] }
   writeFileSync(itemPath, data({ ...read(itemPath), combat, poseSet: { ...read(itemPath).poseSet, madeFor: 'game-holder' } }))
+  const gameHolder = join(holderDir, '..', 'game-holder')
+  mkdirSync(gameHolder)
+  const gameHolderLayout = join(gameHolder, 'asset.json')
+  writeFileSync(gameHolderLayout, data({ version: 1, displayName: '다른 기사' }))
   publish('item', 2, { ...outputs, 'item.json': data({ ...item, grip: [3, 4] }) }, holder)
-  expect(planAixelImport(bundle, game).choices).toMatchObject([{ kind: 'item-made-for', gameAsset: 'game-holder', bundleAsset: holderName }])
-  expect(apply()).toMatchObject({ status: 'updated', to: 2 })
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toMatchObject([{ kind: 'item-made-for', gameAsset: 'game-holder', bundleAsset: holderName,
+    gameName: '다른 기사', bundleName: '자세의 기사' }])
+  expect(plan.notes).toEqual([expect.stringContaining('「다른 기사」')])
+  writeFileSync(gameHolderLayout, data({ version: 1, displayName: '자세의 기사' }))
+  expect(applyAixelImport(game, { bundle, planHash: plan.planHash, answers: {} })).toMatchObject({ status: 'stale' })
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{
+    gameName: '자세의 기사 (game-holder)', bundleName: `자세의 기사 (${holderName})`
+  }])
+  writeFileSync(gameHolderLayout, data({ version: 1, displayName: '다른 기사' }))
+  expect(apply()).toMatchObject({ status: 'updated', to: 2, kept: expect.arrayContaining(['게임에서 고른 들 캐릭터 「다른 기사」']) })
   expect(read(itemPath)).toMatchObject({ combat, grip: [3, 4], poseSet: { madeFor: 'game-holder' } })
 
   publish('item', 3, outputs, { madeFor: { assetId: randomUUID(), name: '게임에 없는 캐릭터' } })
@@ -131,7 +155,69 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   expect(planAixelImport(bundle, game).choices).toEqual([])
   expect(apply()).toMatchObject({ status: 'updated', to: 5 })
   expect(read(itemPath)).toMatchObject({ combat, grip: [0, 0], poseSet: { madeFor: 'game-holder' } })
+
+  publish('item', 6, outputs, holder)
+  expect(apply({ 'item-made-for': { kind: 'item-made-for', pick: 'take-bundle' } })).toMatchObject({
+    status: 'updated', received: expect.arrayContaining(['들 캐릭터 변경 → 「자세의 기사」'])
+  })
+  publish('item', 7, { 'item.json': data({ size: 16, grip: null }), 'item.png': outputs['item.png'] })
+  expect(apply({ 'item-poses': { kind: 'item-poses', pick: 'delete' } })).toMatchObject({ status: 'updated', to: 7 })
+  expect(existsSync(join(dir, name + '.poses.png'))).toBe(false)
+  expect(read(itemPath)).not.toHaveProperty('poseSet')
 }, 15000)
+
+it('restores skipped item poses from the same edition while preserving game changes', () => {
+  publish('item', 1, { 'item.json': data({ size: 16, grip: null }), 'item.png': image(16, 16) })
+  const installed = importAixelBundle(bundle, game)
+  const dir = join(game, installed.dir)
+  const name = basename(dir)
+  const iconPath = join(dir, name + '.png')
+  const itemPath = join(dir, 'item.json')
+  const posePath = join(dir, name + '.poses.png')
+  const item = { size: 16, grip: [2, 4], poseSet }
+  const poses = image(64, 16)
+  const outputs = { 'item.json': data(item), 'item.png': image(16, 16, 45), 'item.poses.png': poses }
+  publish('item', 2, outputs, holder)
+  expect(apply()).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(existsSync(posePath)).toBe(false)
+  expect(read(itemPath)).not.toHaveProperty('poseSet')
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same', notes: [expect.stringContaining('해당 캐릭터를 가져오면')] })
+  publish('item', 2, { ...outputs, 'item.png': image(16, 16, 46) }, holder)
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('같은 판에 다른 내용') })
+  publish('item', 2, outputs, holder)
+
+  const combat = { damage: { add: 7, multiply: 2 } }
+  const gameIcon = image(16, 16, 60)
+  const gamePalette = { ...palette, colors: ['#000000', '#ffffff'] }
+  const layoutPath = join(dir, 'asset.json')
+  writeFileSync(iconPath, gameIcon)
+  writeFileSync(itemPath, data({ size: 16, grip: [3, 6], combat }))
+  writeFileSync(layoutPath, data({ ...read(layoutPath), palette: gamePalette }))
+  const holderName = basename(installHolder())
+
+  writeFileSync(iconPath, image(20, 20))
+  writeFileSync(itemPath, data({ size: 20, grip: [3, 6], combat }))
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update', choices: [{ kind: 'file', id: 'kind-art' }] })
+  expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['kind-art'] })
+  writeFileSync(iconPath, gameIcon)
+  writeFileSync(itemPath, data({ size: 16, grip: [3, 6], combat }))
+
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update', choices: [], files: expect.arrayContaining([
+    expect.objectContaining({ path: name + '.png', state: 'game-changed' }),
+    expect.objectContaining({ path: name + '.poses.png', state: 'bundle-added' })
+  ]) })
+  expect(apply()).toMatchObject({ status: 'updated', from: 2, to: 2, received: expect.arrayContaining(['아이템 자세']) })
+  expect(read(itemPath)).toMatchObject({ size: 16, grip: [3, 6], combat, poseSet: { madeFor: holderName } })
+  expect(read(layoutPath).palette).toEqual(gamePalette)
+  expect(readFileSync(iconPath)).toEqual(gameIcon)
+  expect(readFileSync(posePath)).toEqual(poses)
+  expect(planAixelImport(bundle, game).status).toBe('same')
+
+  publish('item', 3, outputs, holder)
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update', choices: [] })
+  expect(apply()).toMatchObject({ status: 'updated', from: 2, to: 3 })
+  expect(read(itemPath).grip).toEqual([3, 6])
+})
 
 const sheet = (frameWidth: number, frameCount: number) => ({ file: 'sheet.png', frameWidth, frameHeight: 12, frameCount,
   durations: Array.from({ length: frameCount }, (_, index) => index * 20 + 100), loop: true, anchor: { x: 0, y: 0 } })
@@ -159,7 +245,8 @@ it('requires consent to resize other effect layers and preserves their game sett
   const effectPath = join(game, dir, 'effect.json')
   const effect = read(effectPath)
   const trail = { ...effect.layers[0], id: 'trail', sheet: { ...sheet(12, 2), loop: false } }
-  const original = { ...effect, name: '게임에서 부르는 이름', description: '전투용', layers: [effect.layers[0], trail] }
+  const alreadyDifferent = { ...trail, id: 'flash', sheet: sheet(6, 4) }
+  const original = { ...effect, name: '게임에서 부르는 이름', description: '전투용', layers: [effect.layers[0], trail, alreadyDifferent] }
   writeFileSync(effectPath, data(original))
   publishEffect(2, 8, 3)
   const plan = planAixelImport(bundle, game)
@@ -168,7 +255,7 @@ it('requires consent to resize other effect layers and preserves their game sett
   expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['effect-sheet'] })
   expect(read(effectPath)).toEqual(original)
   expect(apply({ 'effect-sheet': { kind: 'effect-sheet', pick: 'update' } })).toMatchObject({ status: 'updated', to: 2 })
-  const next = { ...original, layers: [{ ...original.layers[0], sheet: sheet(8, 3) }, { ...trail, sheet: { ...sheet(8, 3), loop: false } }] }
+  const next = { ...original, layers: [{ ...original.layers[0], sheet: sheet(8, 3) }, { ...trail, sheet: { ...sheet(8, 3), loop: false } }, alreadyDifferent] }
   expect(read(effectPath)).toEqual(next)
   expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })).toMatchObject({
     state: 'ready', entries: [{ kind: 'effect', installed: { dir, exportVersion: 2 }, thumbnail: { frameCount: 3 } }]
@@ -204,4 +291,86 @@ it.each(['keep-game', 'take-bundle'] as const)('uses one effect grid for the she
   expect(readFileSync(sheetPath)).toEqual(image(24, 12, pick === 'keep-game' ? 1 : 2))
   expect(read(effectPath).layers.map((layer: { sheet: unknown }) => layer.sheet))
     .toEqual(pick === 'keep-game' ? [main.sheet, trail.sheet] : [sheet(8, 3), sheet(8, 3)])
+})
+
+it.each(['prop', 'item', 'effect'] as const)('accepts an eligible %s without a production palette', kind => {
+  const withoutPalette = data({ version: 1, kind })
+  const outputs: Record<string, Buffer> = kind === 'prop' ? {
+    'prop.json': data({ footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 0, width: 16, height: 16 } }),
+    'prop.png': image(16, 16)
+  } : kind === 'item' ? {
+    'item.json': data({ size: 16, grip: null }),
+    'item.png': image(16, 16)
+  } : {
+    'effect.json': data({ sheet: sheet(12, 1) }),
+    'sheet.png': image(12, 12)
+  }
+  publish(kind, 1, { ...outputs, 'asset.json': data({ version: 1, kind, palette: null }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('제작 팔레트') })
+  publish(kind, 1, { ...outputs, 'asset.json': withoutPalette })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install', bundleSummary: {
+    colors: 0, detail: expect.stringContaining('자유 색')
+  } })
+  const result = importAixelBundle(bundle, game)
+  if (kind === 'effect') return
+  const layoutPath = join(game, result.dir, 'asset.json')
+  expect(read(layoutPath)).not.toHaveProperty('palette')
+
+  publish(kind, 2, outputs)
+  expect(apply()).toMatchObject({ status: 'updated', to: 2 })
+  expect(read(layoutPath).palette).toEqual(palette)
+  publish(kind, 3, { ...outputs, 'asset.json': withoutPalette })
+  expect(apply()).toMatchObject({ status: 'updated', to: 3 })
+  expect(read(layoutPath)).not.toHaveProperty('palette')
+
+  const gamePalette = { ...palette, file: 'palette.gpl' }
+  writeFileSync(layoutPath, data({ ...read(layoutPath), palette: gamePalette }))
+  publish(kind, 4, { ...outputs, 'asset.json': withoutPalette })
+  expect(apply()).toMatchObject({ status: 'updated', to: 4 })
+  expect(read(layoutPath).palette).toEqual(gamePalette)
+})
+
+it('requires a palette for a held item and an effect with multiple frames', () => {
+  publish('item', 1, { 'item.json': data({ size: 16, grip: [2, 4] }), 'item.png': image(16, 16),
+    'asset.json': data({ version: 1, kind: 'item' }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('제작 팔레트가 필요합니다') })
+  publish('effect', 1, { 'effect.json': data({ sheet: sheet(12, 2) }), 'sheet.png': image(24, 12),
+    'asset.json': data({ version: 1, kind: 'effect' }) })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('제작 팔레트가 필요합니다') })
+})
+
+it('installs and updates the bundle display without changing the other effect layers', () => {
+  const publishDisplay = (version: number, display: string) => publish('effect', version, {
+    'asset.json': data({ version: 1, kind: 'effect' }),
+    'effect.json': data({ sheet: { ...sheet(12, 1), display } }), 'sheet.png': image(12, 12)
+  })
+  publishDisplay(1, 'smooth')
+  const { dir } = importAixelBundle(bundle, game)
+  const path = join(game, dir, 'effect.json')
+  const effect = read(path)
+  expect(effect.layers[0].sheet.display).toBe('smooth')
+  const trail = { ...effect.layers[0], id: 'trail' }
+  writeFileSync(path, data({ ...effect, layers: [effect.layers[0], trail] }))
+
+  publishDisplay(2, 'invalid')
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('display') })
+  publishDisplay(2, 'pixel')
+  expect(planAixelImport(bundle, game).choices).toEqual([])
+  expect(apply()).toMatchObject({ status: 'updated', to: 2 })
+  expect(read(path).layers[0].sheet).toEqual(sheet(12, 1))
+  expect(read(path).layers[1]).toEqual(trail)
+})
+
+it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)('recovers an interrupted item at %s', (checkpoint, state) => {
+  publish('item', 1, { 'item.json': data({ size: 16, grip: null }), 'item.png': image(16, 16) })
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === checkpoint) throw new Error('interrupted')
+  })).toThrow('interrupted')
+  expect(recoverAixelImports(game)).toEqual([{ assetId, state }])
+  const name = aixelAssetName(assetId)
+  const dir = join(game, 'assets/characters', name)
+  for (const file of ['asset.json', 'item.json', name + '.png']) {
+    expect(existsSync(join(dir, file))).toBe(state === 'complete')
+  }
+  expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
 })

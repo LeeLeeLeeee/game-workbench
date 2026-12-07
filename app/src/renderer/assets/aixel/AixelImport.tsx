@@ -155,8 +155,8 @@ function KindChoiceCard({ choice, answers, onAnswer, n }: {
     <header><span className="ai-num">{n}</span><b>{title}</b></header>
     <div className="ai-options">
       {choice.kind === 'item-made-for' && <>
-        <Option title="게임에서 고른 캐릭터 유지" body={choice.gameAsset} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'keep-game' })} />
-        <Option title="aixel에서 자세를 맞춘 캐릭터로 바꾸기" body={choice.bundleAsset} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'take-bundle' })} />
+        <Option title="게임에서 고른 캐릭터 유지" body={choice.gameName} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'keep-game' })} />
+        <Option title="aixel에서 자세를 맞춘 캐릭터로 바꾸기" body={choice.bundleName} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'take-bundle' })} />
       </>}
       {choice.kind === 'item-poses' && <>
         <Option title="게임에 있는 자세 남기기" body={choice.keepGameDisabledReason ?? '지금 자세 그림과 잡는 점을 보관합니다.'} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep'} onPick={() => onAnswer({ kind: 'item-poses', pick: 'keep' })} />
@@ -653,7 +653,8 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
             : plan.status === 'first-install' ? `aixel ${v}${dated(plan.exportedAt, '내보냄')} · 게임에는 아직 없습니다`
               : plan.status === 'same' ? `게임과 aixel 모두 ${v} · 같은 판입니다`
                 : plan.status === 'blocked' ? plan.why
-                  : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${plan.choices.length ? ` · 가져오기 전에 고를 것이 ${plan.choices.length}개 있습니다` : ' · 고를 곳 없이 새 판을 가져올 수 있습니다'}`}</p>
+                  : plan.installed?.exportVersion === plan.source.exportVersion ? `aixel ${v} · 빠졌던 자세를 가져올 수 있습니다${left ? ` · 남은 선택 ${left}개` : ''}`
+                    : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
 
           {imported?.status === 'updated' && <section className="ai-summary">
             <div><b>aixel {v}에서 받은 것</b>{imported.received.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>

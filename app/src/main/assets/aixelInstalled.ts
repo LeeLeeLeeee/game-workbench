@@ -77,7 +77,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
   return found[0]
 }
 
-export function readInstalledAixel(game: string, asset: string, bundle: Pick<AixelBundle, 'source' | 'hash' | 'kind'>) {
+export function readInstalledAixel(game: string, asset: string, bundle: AixelBundle) {
   const { source } = bundle
   const maker = aixelMaker(source.assetId)
   const recordPath = registrationRecordPath(maker)
@@ -102,13 +102,19 @@ export function readInstalledAixel(game: string, asset: string, bundle: Pick<Aix
   const dir = dirs[0]
   const checks: Check[] = [{ path: recordPath, hash: registrationHash(game, recordPath) }]
 
+  const oldBundle = hashes(raw.aixelBundleFiles)
+  const posesPath = basename(record.dir) + '.poses.png'
+  // An import that skipped the poses never recorded their bundle hash or installed PNG.
+  const posesSkipped = same && bundle.kind === 'item' && bundle.madeFor !== null &&
+    oldBundle !== undefined && !oldBundle.has(posesPath) && !Object.hasOwn(record.files, posesPath)
+  const compareInstalled = !same || posesSkipped
   const work = registrationWorkPath(record.registrationId, record.transactionId)
   const path = work + '/journal'
-  const journal = same ? undefined : registrationJson(game, path)
+  const journal = compareInstalled ? registrationJson(game, path) : undefined
   const installed = new Map<string, string>()
   let oldMarker: unknown
   let legacyLayout: unknown
-  if (!same) {
+  if (compareInstalled) {
     const entries = isRecord(journal) && journal.state === 'complete' && journal.maker === maker &&
       journal.nextHash === checks[0].hash && Array.isArray(journal.files) ? journal.files : []
     for (const [index, entry] of entries.entries()) {
@@ -134,8 +140,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: Pick<Aix
   // M0 put only the basis motion in the marker.
   const motions = same || record.kind !== 'character' ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
-  return { record, dir, marker, motions, version, same, installed, oldLayout, checks,
-    oldBundle: hashes(raw.aixelBundleFiles),
+  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle,
     production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
     oldCutIds: cutIds(raw.aixelCutIds) }
 }
@@ -148,12 +153,12 @@ export function installedPoseCharacter(game: string, libraryId: string, assetId:
   if (raw !== undefined) {
     const source = isRecord(raw) && isRecord(raw.source) ? raw.source : undefined
     if (!isRecord(raw) || raw.kind !== 'character' || source?.type !== 'asset-tool' ||
-        source.libraryId !== libraryId || source.assetId !== assetId) return { asset: null, paths: [path] }
+        source.libraryId !== libraryId || source.assetId !== assetId) return { dir: null, paths: [path] }
     const record = parseV2(raw, maker, aixelAssetName(assetId))
     const dir = [record.dir, ...registrationSiblings(game, record)].filter(dir =>
       matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record))
-    return { asset: dir.length === 1 ? basename(dir[0]) : null, paths: [path, ...dir.map(dir => dir + '/' + REGISTRATION_MARKER)] }
+    return { dir: dir.length === 1 ? dir[0] : null, paths: [path, ...dir.map(dir => dir + '/' + REGISTRATION_MARKER)] }
   }
   const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
-  return { asset: migrated ? basename(migrated.dir) : null, paths: migrated ? [path, migrated.check.path] : [path] }
+  return { dir: migrated?.dir ?? null, paths: migrated ? [path, migrated.check.path] : [path] }
 }

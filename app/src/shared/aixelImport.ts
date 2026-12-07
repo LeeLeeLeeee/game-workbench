@@ -214,7 +214,7 @@ export type AixelImportChoice =
       /** Korean reason why this hand cannot be kept with the new motion layout. */
       keepGameDisabledReason?: string
     }
-  | { kind: 'item-made-for'; id: string; gameAsset: string; bundleAsset: string }
+  | { kind: 'item-made-for'; id: string; gameAsset: string; bundleAsset: string; gameName: string; bundleName: string }
   | { kind: 'item-poses'; id: string; path: string; keepGameDisabledReason?: string }
   | { kind: 'effect-sheet'; id: string; layers: string[]; withBundleOnly: string[] | null; disabledReason?: string }
 

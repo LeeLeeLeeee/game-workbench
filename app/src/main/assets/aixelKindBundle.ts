@@ -29,7 +29,7 @@ export function propFits(raw: Record<string, unknown>, width: number, height: nu
   const { footprint, tileSize, anchor, collision, light, exitFrame } = raw
   const inBounds = (point: unknown) => propPoint(point) && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height
   return propPoint(footprint) && footprint.every(n => n >= 1 && n <= 8) && validTileSize(tileSize) && inBounds(anchor) &&
-    isCollisionBox(collision) && collision.width >= 0 && collision.height >= 0 &&
+    isCollisionBox(collision) && collision.width >= 1 && collision.height >= 1 &&
     inBounds([collision.x, collision.y]) && inBounds([collision.x + collision.width, collision.y + collision.height]) &&
     (light === undefined || isPropLight(light) && inBounds(light.at)) &&
     (exitFrame === undefined || exitFrame === true && footprint.every(n => n === 1))
@@ -41,12 +41,12 @@ export function sheetFits(sheet: Pick<ReturnType<typeof readSheet>, 'frameWidth'
 
 export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer, madeFor: unknown, read: (path: string) => Buffer) {
   const raw: unknown = JSON.parse(layout.toString('utf8'))
-  if (!isRecord(raw) || raw.version !== 1 || raw.kind !== kind || !fields(raw, ['version', 'kind', 'palette']) ||
-      !isRecord(raw.palette) || raw.palette.file !== null || !fields(raw.palette, ['file', 'colors'])) {
+  if (!isRecord(raw) || raw.version !== 1 || raw.kind !== kind || !fields(raw, ['version', 'kind', 'palette'])) {
     throw new Error('asset.json의 종류와 제작 팔레트를 확인하세요.')
   }
   const palette = parseProductionPalette(raw.palette)
-  if (!palette) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
+  if (raw.palette !== undefined && (!palette || !isRecord(raw.palette) || raw.palette.file !== null ||
+      !fields(raw.palette, ['file', 'colors']))) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
   const image = kind === 'effect' ? 'sheet.png' : kind + '.png'
   const metadata = kind + '.json'
   const png = read(image)
@@ -73,6 +73,7 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     if (!fields(json, ['size', 'grip', 'poseSet']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
       throw new Error('item.json의 크기, 잡는 점과 자세가 PNG에 맞지 않습니다.')
     }
+    if (!palette && (json.grip !== null || poses !== undefined)) throw new Error('손에 드는 아이템 묶음에는 제작 팔레트가 필요합니다.')
     const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (target ? ' · 자세 4' : '')
     return { ...base, kind, json, madeFor: target, detail }
   }
@@ -86,12 +87,13 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   }
   const problems: string[] = []
   if (!fields(json, ['sheet']) || !isRecord(json.sheet) ||
-      !fields(json.sheet, ['file', 'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'anchor'])) {
+      !fields(json.sheet, ['file', 'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'anchor', 'display'])) {
     throw new Error('effect.json에는 시트 정보만 넣으세요.')
   }
   const sheet = readSheet(json.sheet, problems)
   if (problems.length) throw new Error(problems.join(' · '))
   if (!sheetFits(sheet, width, height)) throw new Error('effect.json의 프레임 크기와 수가 sheet.png와 다릅니다.')
+  if (!palette && sheet.frameCount !== 1) throw new Error('여러 장으로 된 이펙트 묶음에는 제작 팔레트가 필요합니다.')
   const detail = '이펙트 ' + sheet.frameWidth + '×' + sheet.frameHeight + ' · ' + sheet.frameCount + '장' + (sheet.loop ? ' · 반복' : '')
   return { ...base, kind, sheet, detail }
 }
