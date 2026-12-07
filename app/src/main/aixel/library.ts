@@ -5,6 +5,7 @@ import type {
 } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
+import { aixelBundleVersion } from '../assets/aixelBundle'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
@@ -56,7 +57,7 @@ export function readBundles(library: string): LibraryBundle[] {
   for (const name of folders(root)) {
     const folder = join(root, name)
     const raw = readJson(join(folder, 'export.json'))
-    if (!isRecord(raw) || raw.version !== 1 || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
+    if (!isRecord(raw) || !aixelBundleVersion(raw.version) || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
         !edition(raw.exportVersion) || !text(raw.name) || !KINDS.some((kind) => kind === raw.kind) || !isRecord(raw.files)) continue
     const profile = raw.profile
     const files: Record<string, string> = {}

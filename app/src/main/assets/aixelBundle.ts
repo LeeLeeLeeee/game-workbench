@@ -15,6 +15,9 @@ export const aixelMotionName = (name: unknown): name is string =>
   safeRegistrationPath(name) && name === name.normalize('NFC') && !name.includes('/') &&
   !name.startsWith('.') && !/_(n|albedo)$/i.test(name)
 
+/** The export.json versions this importer reads; the library list shows only these. */
+export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
+
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
 export function motionIds(raw: unknown, lock = false) {
@@ -41,7 +44,7 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
 
 export function readAixelBundle(folder: string) {
   const manifest = registrationJson(folder, 'export.json')
-  if (!isRecord(manifest) || (manifest.version !== 1 && manifest.version !== 2) || manifest.kind !== 'character' ||
+  if (!isRecord(manifest) || !aixelBundleVersion(manifest.version) || manifest.kind !== 'character' ||
       !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
     throw new Error('export.json에서 v1이나 v2 캐릭터 묶음의 출처와 이름을 확인하세요.')
   }
