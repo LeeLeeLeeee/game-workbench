@@ -95,9 +95,26 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
 - `effect.json`의 `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
 
+## v2 재질, 타일셋, 벽 세트
+
+`asset.json`과 `export.json.rig`는 아이템, 소품, 이펙트와 같습니다(`asset.json`은 `version: 1`, `kind`, 제작 팔레트). 동작(`tiles`, `lower`, `walls`, `walls-low`의 프레임 크기)은 Workbench가 설치할 때 씁니다. 파일 이름은 Workbench가 이 세 종류를 설치하는 고정 이름 그대로라 가져올 때 바꾸지 않습니다. `.aseprite`, 검토 그림, 02 견본, 05 실행 기록은 넣지 않습니다.
+
+| 종류 | 파일 | 확정본 |
+|---|---|---|
+| 재질 | `tiles.png`, `material.json` | 05 마무리 |
+| 타일셋 | `tiles.png`, `lower.png`, `tileset.json`. 변형이 있으면 `variants.png` 추가 | 05 마무리 |
+| 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | 05 마무리 |
+
+- 재질 `tiles.png`는 변형을 순서대로 가로 한 줄에 놓습니다(한 칸×변형 수, 한 칸). `material.json`은 `version: 1`, `tileSize`, `repeat`(`horizontal`, `vertical`, `both`), `variants`(실제로 만든 변형 수), `seams`(변형마다 반복하는 가장자리별 `edge`, `difference`, `inside`, `threshold`, `score`, `ok`, `severity`, `detail`)를 담습니다. 견본에서 자른 변형이면 변형 쌍을 두 순서로 이어 붙인 `mixedSeams`(`axis`, `from`, `to`, `score`, `severity`)를 더합니다. `readMaterialOutput`으로 읽습니다.
+- 타일셋 `tiles.png`는 마스크 오름차순 타일을 한 줄 8장씩 놓은 시트입니다. 마지막 줄의 남는 칸은 투명합니다. `lower.png`는 47장이면 아래 바탕 타일, 16장이면 0번 타일과 같은 그림입니다. `tileset.json`은 `tools/make/tileset.py`가 쓰는 모양입니다: `version: 1`, `layout`(16 또는 47), `tileSize`, `view`, `tileWidth`, `tileHeight`(쿼터뷰는 `tileSize / 2`), `columns: 8`, `tiles`(`index`, `bitmask`, `atlas`, `source`), `pairs`, `mismatches`, `lower`(47장은 `"lower.png"`, 16장은 `null`), `godot`, 선택 항목 `harmonized: { changedPixels }`. `materials`는 `tileset.json`에 넣지 않고 `export.json`에 둡니다. `readTilesetOutput`으로 읽습니다.
+- 타일셋 `variants.png`는 위 재질 변형 다음에 아래 재질 변형을 타일 크기로 가로 한 줄에 놓습니다(재질마다 4장까지). `tileset.json.variants`에 `file: "variants.png"`, `upper`, `lower`(장수), `weights`(재질마다 기본 타일 비율이 맨 앞인 정수 배열)를 적습니다. `validateTilesetVariants`의 크기를 지킵니다. 변형이 없으면 파일과 필드를 모두 넣지 않습니다.
+- 타일셋 `export.json.materials`는 위아래 재질을 적습니다: `{ upper, lower }`의 각 값은 `{ source: "asset", assetId, name }`(같은 aixel 라이브러리의 재질 에셋 ID와 제작 이름) 또는 `{ source: "words", description }`입니다. 방 편집은 재질 에셋에서 온 지형을 `aixel:<libraryId>/<assetId>`로 알아보고, 같은 라이브러리의 같은 재질은 설치 폴더 이름과 상관없이 같은 지형으로 합칩니다. 등록 기록에도 이 값을 남깁니다.
+- 벽 세트 `walls.png`는 높은 조각, `walls-low.png`는 낮은 조각을 조각 순서대로 가로 한 줄에 놓습니다. 너비는 `columns × tileSize`, 높이는 각각 `tileHeight + high.height`, `tileHeight + low.height`입니다. `wall.json`은 `kinds/wall.py`의 `manifest` 모양입니다: `version: 1`, `view: "quarter"`, `tileSize`, `tileWidth`, `tileHeight`(`tileSize / 2`), `columns`(6 또는 10), `high: { file: "walls.png", height: 벽 높이×tileSize }`, `low: { file: "walls-low.png", height: tileSize / 2 }`, `pieces`(`wallRules.json` 순서의 `index`, `role`, `mask`, `atlas: [index, 0]`), `fallback`. `wallOutputSizes`로 읽습니다.
+- 검사 값(이음새 점수, 이웃 차이와 쌍 수)은 aixel이 확정 판의 그림으로 다시 계산한 값입니다. 같은 그림이면 같은 값입니다.
+
 ## 캐릭터와 이후 종류의 파일
 
-재질, 타일셋, 벽 세트의 행은 이후 묶음이 참고할 현재 게임 파일입니다.
+재질, 타일셋, 벽 세트의 묶음은 위 절을 따릅니다. 아래 행은 같은 파일을 설치하는 현재 게임 쪽 계약입니다.
 
 | 종류 | 묶음에 넣을 파일 | Workbench 계약 |
 |---|---|---|
