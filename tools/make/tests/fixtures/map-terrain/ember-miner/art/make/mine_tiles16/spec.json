@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "char": "mine_tiles16",
+  "createdAt": "2026-11-26T16:07:27.830Z",
+  "tileset": {
+    "tileSize": 32,
+    "view": "side",
+    "layout": 16,
+    "upper": {
+      "source": "asset",
+      "name": "mine_rock"
+    },
+    "lower": {
+      "source": "words",
+      "description": "아주 어두운 갱도 배경: 검정(#0b0a0c) 위주, 희미한 불씨 주황 점 몇 개"
+    }
+  },
+  "criteria": {
+    "grid": {
+      "cols": 416,
+      "rows": 416
+    },
+    "palette": {
+      "file": "palettes/game.gpl",
+      "colors": [
+        "#0b0a0c",
+        "#1f1b1f",
+        "#35302f",
+        "#4f4743",
+        "#6e645c",
+        "#968a7c",
+        "#2a1e17",
+        "#4a3324",
+        "#6e4b30",
+        "#9b6c45",
+        "#7a1f12",
+        "#c23b1c",
+        "#f0712a",
+        "#ffb46a",
+        "#ffe9a8",
+        "#1d3557",
+        "#3a7bd5",
+        "#8fd3ff",
+        "#3e5c6b",
+        "#7aa6a8",
+        "#5c6f2e",
+        "#b8b0a4",
+        "#e8e2d8",
+        "#ffffff"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": "classic-rpg",
+    "description": "회색 광산 바위(mine_rock) 덩어리가 아주 어두운 갱도 배경과 이어지는 경계. 옆보기 발판으로 쓰며 바위 윗면은 평평하다. 바위는 mine_rock처럼 회색 돌과 1칸 가는 금, 갈색 없음. 섬 경계는 참조 프레임의 칸 경계를 정확히 따른다.",
+    "equipment": [],
+    "mustKeep": [],
+    "artStyleOverrides": {}
+  },
+  "styleRef": null
+}

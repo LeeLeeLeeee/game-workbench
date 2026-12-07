@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "kind": "wall",
+  "displayName": "cellar_bricks",
+  "palette": {
+    "file": null,
+    "colors": [
+      "#1a1c2c",
+      "#222034",
+      "#29366f",
+      "#333c57",
+      "#5d275d",
+      "#b13e53",
+      "#d04648",
+      "#1b1b2a",
+      "#4e5470",
+      "#8b93af",
+      "#c7cfdd",
+      "#94b0c2",
+      "#e8b04b",
+      "#5a3a29",
+      "#6abe30",
+      "#99e550",
+      "#45283c",
+      "#76428a",
+      "#ef7d57",
+      "#ffcd75",
+      "#3b5dc9",
+      "#41a6f6",
+      "#73eff7",
+      "#f4f4f4"
+    ]
+  },
+  "motions": {
+    "walls": {
+      "frameWidth": 192,
+      "frameHeight": 80,
+      "frameCount": 1
+    },
+    "walls-low": {
+      "frameWidth": 192,
+      "frameHeight": 32,
+      "frameCount": 1
+    }
+  }
+}

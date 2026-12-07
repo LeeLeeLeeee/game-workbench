@@ -1,6 +1,5 @@
 """Classification against the original A5 designs and their finished tilesets."""
 import json
-import os
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -17,34 +16,25 @@ from map import resources
 from map_geometry import classify
 from map_terrain import PIXEL, TERRAIN
 
+FIXTURES = Path(__file__).with_name("fixtures") / "map-terrain"
+
 
 def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def game_path(game):
-    games = Path(os.environ.get("WB_TERRAIN_GAMES", Path.home() / "agent-lab/games"))
-    return games / game
-
-
-def copy_inputs(originals, target, *names):
-    if not all((originals / name).is_dir() for name in names):
-        pytest.skip(f"A5 inputs missing under {originals}")
-    for name in names:
-        shutil.copytree(originals / name, target / name)
-
-
-@pytest.mark.parametrize("game,room,tileset,box", [
-    ("glass-cellar", "cellar_room", "cellar_tiles", [34, 350, 1300, 720]),
-    ("lantern-yard", "yard", "yard_tiles_16", None),
+@pytest.mark.parametrize("game,room,tileset,design,box", [
+    ("glass-cellar", "cellar_room", "cellar_tiles", "design-v2.png", [34, 350, 1300, 720]),
+    ("lantern-yard", "yard", "yard_tiles_16", "design-v2.png", None),
+    ("ember-miner", "mine_room", "mine_tiles16", "design-v1.png", None),
 ])
-def test_pixel_classifies_original_design_against_pure_materials(tmp_path, game, room, tileset, box):
-    copy_inputs(game_path(game) / "art/make", tmp_path, room, tileset)
-    draft = tmp_path / room
+def test_pixel_classifies_original_design(tmp_path, game, room, tileset, design, box):
+    shutil.copytree(FIXTURES / game, tmp_path / game)
+    draft = tmp_path / game / "art/make" / room
     expected_saved = read(draft / TERRAIN)["terrain"]
     shutil.rmtree(draft / "02-pixel")
-    (draft / "status.json").unlink()
-    (draft / "decisions.json").unlink()
+    (draft / "status.json").unlink(missing_ok=True)
+    (draft / "decisions.json").unlink(missing_ok=True)
     spec = read(draft / "spec.json")
     spec["map"]["tilesets"] = [tileset]
     spec["map"]["props"] = []
@@ -55,7 +45,7 @@ def test_pixel_classifies_original_design_against_pure_materials(tmp_path, game,
     status.write_json_atomic(manifest_path, manifest)
     _, _, _, state, _ = status.load(draft)
     status.save(draft, state)
-    status.finish(draft, "01-design", "done", [{"file": "01-design/design-v2.png", "label": "디자인"}])
+    status.finish(draft, "01-design", "done", [{"file": f"01-design/{design}", "label": "디자인"}])
 
     assert pixel.run(draft, box=box) == 0
     terrains, (kit,), _, _ = resources(draft, spec["map"])
@@ -63,6 +53,10 @@ def test_pixel_classifies_original_design_against_pure_materials(tmp_path, game,
     if game == "lantern-yard":
         assert grid == expected_saved
         assert Counter(cell for row in grid for cell in row) == {"asset:basalt_floor": 264, "asset:brick_wall": 72}
+    elif game == "ember-miner":
+        # Snapshot from the first confirmed layout (05-map/_attempt-1/map.json).
+        assert grid == expected_saved
+        assert sum(row.count("asset:mine_rock") for row in grid) == 36
     else:
         cols, rows = spec["map"]["size"]
         expected = [[kit["lower"] if x in (0, cols - 1) or y in (0, rows - 1) else kit["upper"]
@@ -74,24 +68,28 @@ def test_pixel_classifies_original_design_against_pure_materials(tmp_path, game,
             return sum(a != b for row, target in zip(actual, expected) for a, b in zip(row, target))
 
         assert wrong(old) == 44
-        assert wrong(grid) <= 22
+        assert wrong(grid) <= 18
 
 
 def test_late_tileset_keeps_cellar_layout_paint_and_survives_retry(tmp_path):
-    source = game_path("glass-cellar")
-    copy_inputs(source / "art/make", tmp_path / "art/make", "cellar_room", "cellar_tiles")
-    copy_inputs(source / "assets/characters", tmp_path / "assets/characters", "cellar_bricks")
-    draft = tmp_path / "art/make/cellar_room"
+    shutil.copytree(FIXTURES / "glass-cellar", tmp_path / "glass-cellar")
+    draft = tmp_path / "glass-cellar/art/make/cellar_room"
     placement = draft / "05-map/placement.json"
     old_edits = read(placement)["terrainEdits"]
     assert len(old_edits) == 120
 
     review = map_terrain.review(draft)
     comparison = map_terrain.preview_classification(draft, review["revision"], [], "cellar_tiles")
-    applied = map_terrain.confirm(draft, review["revision"], [], reclassification={
-        "tileset": "cellar_tiles", "token": comparison["token"],
+    before = {file: (draft / file).read_bytes() for file in (TERRAIN, "decisions.json", "status.json")}
+    with pytest.raises(status.Stop, match="다시 비교"):
+        map_terrain.preview_classification(draft, review["revision"], [], "cellar_tiles", applied_token="stale")
+    applied = map_terrain.preview_classification(draft, review["revision"], [], "cellar_tiles",
+                                                 applied_token=comparison["token"], settings=review["settings"])
+    assert all((draft / file).read_bytes() == content for file, content in before.items())
+    confirmed = map_terrain.confirm(draft, review["revision"], [], settings=applied["settings"], reclassification={
+        "tileset": "cellar_tiles", "token": applied["token"], "cells": [],
     })
-    assert applied["next"] == "05-map"
+    assert confirmed["next"] == "05-map"
     assert map_tool.run(draft) == 0
     layout = read(placement)
     assert layout["terrainEdits"] == old_edits

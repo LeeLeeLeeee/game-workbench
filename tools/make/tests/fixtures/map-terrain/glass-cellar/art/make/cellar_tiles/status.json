@@ -1,0 +1,320 @@
+{
+  "version": 1,
+  "char": "cellar_tiles",
+  "manifestSha256": "6c47412787f7a16019ac987779dcb416624c98afd4803238a08c4ff30e3bdb93",
+  "updatedAt": "2026-12-07T02:37:29.092Z",
+  "steps": {
+    "01-design": {
+      "state": "done",
+      "attempt": 3,
+      "startedAt": "2026-12-06T22:59:34.587Z",
+      "endedAt": "2026-12-06T23:05:15.857Z",
+      "handled": [
+        "d1",
+        "d2",
+        "d3"
+      ],
+      "outputs": [
+        {
+          "file": "01-design/design-v2.png",
+          "label": "고른 디자인"
+        }
+      ],
+      "candidates": [
+        "01-design/design-v2.png"
+      ],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "608×224",
+          "candidate": "01-design/design-v2.png"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개",
+          "candidate": "01-design/design-v2.png"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 마름모 밖은 투명",
+          "candidate": "01-design/design-v2.png"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "견본 608×224px",
+          "candidate": "01-design/design-v2.png"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 3.3963815789473686×3.3973214285714284px, 맞음 0.8555",
+          "candidate": "01-design/design-v2.png"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "claude-a(대신 확정 담당)가 손으로 맞춘 후보: 생성 그림의 알파 252를 0/255로 정리하고, 섬을 참조 너비로 늘리고, 오른쪽 견본과 가장자리를 참조 마름모에 맞춤. 원본은 captures/backup-cellar_tiles-01/에 보관.",
+          "candidate": "01-design/design-v2.png"
+        }
+      ],
+      "message": null
+    },
+    "02-pixel": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-06T23:05:49.377Z",
+      "endedAt": "2026-12-06T23:05:49.689Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "02-pixel/pixel.png",
+          "label": "픽셀 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "size",
+          "ok": true,
+          "detail": "608×224"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 마름모 밖은 투명"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "견본 608×224px"
+        },
+        {
+          "id": "grid",
+          "ok": true,
+          "detail": "격자 3.3963815789473686×3.3973214285714284px, 맞음 0.8555"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "01-design/design-v2.png": "5667aabae72e9bfc463d0a8735b2a6b11baf3ffdb65e48cf638f5e0d6a9f552a"
+      }
+    },
+    "03-clean": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-06T23:05:49.694Z",
+      "endedAt": "2026-12-06T23:05:50.362Z",
+      "handled": [],
+      "outputs": [
+        {
+          "file": "03-clean/clean.png",
+          "label": "정리한 그림"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개 남음 (지운 점 0)"
+        },
+        {
+          "id": "specks",
+          "ok": true,
+          "detail": "재질의 작은 무늬를 그대로 유지"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선이 가장 어두운 색 규칙이 아니라 검사하지 않음"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "02-pixel/pixel.png": "7bc628f69b6e0899f11b1611610bb4eaf0135ed9a6c88cd8a35e7cdd0d968054"
+      }
+    },
+    "04-touch": {
+      "state": "done",
+      "attempt": 1,
+      "startedAt": "2026-12-06T23:05:56.252Z",
+      "endedAt": "2026-12-06T23:06:53.520Z",
+      "handled": [
+        "d4"
+      ],
+      "outputs": [
+        {
+          "file": "04-touch/base.png",
+          "label": "픽셀 그림"
+        },
+        {
+          "file": "04-touch/patches.json",
+          "label": "고친 칸 목록"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "outline2px",
+          "ok": true,
+          "detail": "2px 외곽선 0곳"
+        },
+        {
+          "id": "orphans",
+          "ok": true,
+          "detail": "외톨이 점 0개"
+        },
+        {
+          "id": "outlineGaps",
+          "ok": true,
+          "detail": "외곽선 빠진 곳 0칸"
+        },
+        {
+          "id": "patches",
+          "ok": true,
+          "detail": "고친 칸 2개"
+        },
+        {
+          "id": "hints",
+          "ok": true,
+          "detail": "살펴볼 곳 1421곳 (04-touch/hints.json)"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "base.aseprite에서 base.png를 내보냄, 03 + 패치와 차이 0px"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "견본 608×224px"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 마름모 밖은 투명"
+        },
+        {
+          "id": "review",
+          "ok": true,
+          "detail": "오른쪽 바닥 견본의 왼쪽 테두리에서 잘린 청록 점 두 칸을 정리했습니다.\n판석과 벽돌 사이의 돌턱이 잘 읽히는지 확인하세요.\n확대해서 벽돌 줄눈의 거칠기와 바닥 견본의 청록 반점을 확인하세요.\n608×224px, 제작 팔레트와 마름모 투명도 통과. Aseprite 내보내기는 정리본에 패치를 적용한 그림과 일치합니다."
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "03-clean/clean.png": "7bc628f69b6e0899f11b1611610bb4eaf0135ed9a6c88cd8a35e7cdd0d968054"
+      }
+    },
+    "05-tileset": {
+      "state": "done",
+      "attempt": 3,
+      "startedAt": "2026-12-07T02:37:08.860Z",
+      "endedAt": "2026-12-07T02:37:09.645Z",
+      "handled": [
+        "d5",
+        "d6",
+        "d7"
+      ],
+      "outputs": [
+        {
+          "file": "tiles.png",
+          "label": "타일 모음"
+        },
+        {
+          "file": "lower.png",
+          "label": "아래 재질"
+        },
+        {
+          "file": "tileset.json",
+          "label": "타일 연결 정보"
+        },
+        {
+          "file": "05-tileset/review/island.png",
+          "label": "이어 붙인 섬"
+        },
+        {
+          "file": "05-tileset/review/harmonized.png",
+          "label": "맞춘 경계 표시"
+        },
+        {
+          "file": "tiles.aseprite",
+          "label": "타일 편집 파일"
+        },
+        {
+          "file": "variants.png",
+          "label": "바닥 타일 변형"
+        }
+      ],
+      "candidates": [],
+      "checks": [
+        {
+          "id": "confirmedPicture",
+          "ok": true,
+          "detail": "확정한 견본의 크기·색·빈 칸 검사"
+        },
+        {
+          "id": "fits",
+          "ok": true,
+          "detail": "타일 모음과 아래 재질의 크기"
+        },
+        {
+          "id": "alpha",
+          "ok": true,
+          "detail": "면은 불투명, 타일 밖은 투명"
+        },
+        {
+          "id": "palette",
+          "ok": true,
+          "detail": "팔레트 밖 색 0개"
+        },
+        {
+          "id": "masks",
+          "ok": true,
+          "detail": "타일의 모서리·변 재질이 연결값과 맞음"
+        },
+        {
+          "id": "neighbours",
+          "ok": true,
+          "detail": "이웃 392쌍 중 경계가 다른 0쌍"
+        },
+        {
+          "id": "aseprite",
+          "ok": true,
+          "detail": "편집 파일과 타일 그림이 같음"
+        }
+      ],
+      "message": null,
+      "inputs": {
+        "04-touch/base.png": "7a4339ebfd2c31e9bfae6fe4ee969298375c016be7584c8941bc3daddc9d1bb2"
+      },
+      "workPngSha256": {
+        "tiles.png": "32251d3c6d67a39955fa4ae159bb90df362a5e5d6f6be7651e2fc40a7ff4f2d0",
+        "lower.png": "78f89a9d75744653b05b896529a4c97b86f523df7ce7ed6d3bf26c41408b5a17"
+      }
+    }
+  }
+}

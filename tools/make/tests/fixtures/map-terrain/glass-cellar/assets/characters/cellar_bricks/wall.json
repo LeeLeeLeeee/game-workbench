@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "tileSize": 32,
+  "view": "quarter",
+  "tileWidth": 32,
+  "tileHeight": 16,
+  "columns": 6,
+  "high": {
+    "file": "walls.png",
+    "height": 64
+  },
+  "low": {
+    "file": "walls-low.png",
+    "height": 16
+  },
+  "pieces": [
+    {
+      "index": 0,
+      "role": "straight-x",
+      "mask": 68,
+      "atlas": [
+        0,
+        0
+      ]
+    },
+    {
+      "index": 1,
+      "role": "straight-y",
+      "mask": 17,
+      "atlas": [
+        1,
+        0
+      ]
+    },
+    {
+      "index": 2,
+      "role": "back-corner",
+      "mask": 20,
+      "atlas": [
+        2,
+        0
+      ]
+    },
+    {
+      "index": 3,
+      "role": "front-corner",
+      "mask": 65,
+      "atlas": [
+        3,
+        0
+      ]
+    },
+    {
+      "index": 4,
+      "role": "end-x",
+      "mask": 64,
+      "atlas": [
+        4,
+        0
+      ]
+    },
+    {
+      "index": 5,
+      "role": "end-y",
+      "mask": 1,
+      "atlas": [
+        5,
+        0
+      ]
+    }
+  ],
+  "fallback": 3
+}

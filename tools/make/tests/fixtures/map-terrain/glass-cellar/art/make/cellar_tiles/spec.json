@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "kind": "tileset",
+  "char": "cellar_tiles",
+  "createdAt": "2026-12-06T22:56:05.294Z",
+  "tileset": {
+    "tileSize": 32,
+    "view": "quarter",
+    "layout": 47,
+    "upper": {
+      "source": "asset",
+      "name": "cellar_floor"
+    },
+    "lower": {
+      "source": "asset",
+      "name": "cellar_wall"
+    },
+    "variantPatch": true
+  },
+  "criteria": {
+    "grid": {
+      "cols": 608,
+      "rows": 224
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#1a1c2c",
+        "#222034",
+        "#29366f",
+        "#333c57",
+        "#5d275d",
+        "#b13e53",
+        "#d04648",
+        "#1b1b2a",
+        "#4e5470",
+        "#8b93af",
+        "#c7cfdd",
+        "#94b0c2",
+        "#e8b04b",
+        "#5a3a29",
+        "#6abe30",
+        "#99e550",
+        "#45283c",
+        "#76428a",
+        "#ef7d57",
+        "#ffcd75",
+        "#3b5dc9",
+        "#41a6f6",
+        "#73eff7",
+        "#f4f4f4"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": null,
+    "description": "청회색 판석 바닥(방 안)이 적갈색 벽돌 면(방 바깥·벽 윗면)과 만나는 경계. 경계에는 판석 가장자리 돌턱.",
+    "equipment": [],
+    "mustKeep": []
+  },
+  "styleRef": null
+}

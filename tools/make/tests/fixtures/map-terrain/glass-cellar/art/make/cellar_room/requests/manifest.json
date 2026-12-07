@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "char": "cellar_room",
+  "createdAt": "2026-12-07T02:38:10.808Z",
+  "specSha256": "cb70887eb70993496f7c7e52bea89252ca5c677f124b61451e47df52c7f11a09",
+  "view": "quarter",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": true,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "05-map",
+      "file": "requests/05-map.md",
+      "gate": true,
+      "outDir": "05-map"
+    }
+  ],
+  "roomDoodleEditable": true
+}

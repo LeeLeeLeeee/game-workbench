@@ -88,7 +88,7 @@ function fixture(root: string) {
   return { room, userData }
 }
 
-test('compares late tileset classification, cancels without saving, and keeps saved and draft paint on apply', async () => {
+test('compares tileset classification and keeps existing and new paint through apply and confirmation', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-terrain-comparison-'))
   let app: Awaited<ReturnType<typeof electron.launch>> | undefined
   try {
@@ -116,26 +116,46 @@ test('compares late tileset classification, cancels without saving, and keeps sa
     const dialog = page.getByRole('dialog', { name: '두 재질로 다시 나눈 결과' })
     const current = dialog.getByRole('img', { name: '현재 칸 색상표', exact: true })
     const proposal = dialog.getByRole('img', { name: '다시 나눈 칸 색상표', exact: true })
-    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다.')).toBeVisible()
+    await expect(dialog.getByRole('img', { name: '고른 맵 디자인' })).toHaveJSProperty('naturalWidth', 128)
+    await expect(dialog.getByText('현재와 다른 칸 62개', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다. 같은 지형으로 칠한 칸도 지킵니다.')).toBeVisible()
+    for (const name of ['바닥', '색 2', '풀', '흙']) {
+      await expect(dialog.getByText(name, { exact: true })).toBeVisible()
+    }
     await expect(current.locator('[data-cell="2,0"]')).toHaveAttribute('data-terrain', GREEN)
     await expect(proposal.locator('[data-cell="2,0"]')).toHaveAttribute('data-terrain', 'words:흙')
     await expect(proposal.locator('[data-cell="0,0"]')).toHaveAttribute('data-terrain', GREEN)
     await expect(proposal.locator('[data-cell="1,0"]')).toHaveAttribute('data-terrain', PURPLE)
+    const green = await current.locator('[data-cell="0,0"]').getAttribute('fill')
+    expect(await proposal.locator('[data-cell="0,0"]').getAttribute('fill')).toBe(green)
+    expect(await proposal.locator('[data-cell="4,0"]').getAttribute('fill')).not.toBe(green)
     await dialog.getByRole('button', { name: '취소' }).click()
     await expect(dialog).toHaveCount(0)
     expect(readFileSync(terrainPath, 'utf8')).toBe(before)
     expect(readFileSync(decisionPath, 'utf8')).toBe(decisions)
 
     await compare.click()
-    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다.')).toBeVisible()
-    await dialog.getByRole('button', { name: '적용하고 확정' }).click()
-    await expect.poll(() => JSON.parse(readFileSync(join(room, 'status.json'), 'utf8')).steps['02-pixel'].state).toBe('done')
+    await dialog.getByRole('button', { name: '적용', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(review.getByText('다시 나눈 칸을 적용했습니다.', { exact: false })).toBeVisible()
+    const pixelState = () => JSON.parse(readFileSync(join(room, 'status.json'), 'utf8')).steps['02-pixel'].state
+    expect(pixelState()).toBe('needs_review')
+    expect(readFileSync(terrainPath, 'utf8')).toBe(before)
+    expect(readFileSync(decisionPath, 'utf8')).toBe(decisions)
+
+    await review.getByLabel('칠할 지형', { exact: true }).selectOption('words:풀')
+    const cell = review.getByRole('button', { name: '지형 칸', exact: true })
+    await cell.press('ArrowRight')
+    await cell.press('ArrowRight')
+    await cell.press('Enter')
+    await page.getByRole('button', { name: /^(확정|확정하고 이어서 실행)$/ }).click()
+    await expect.poll(pixelState).toBe('done')
     expect(JSON.parse(readFileSync(terrainPath, 'utf8'))).toMatchObject({
       classifiedTileset: KIT,
       terrainReviewSettings: { links: [{ name: KIT, upper: 'words:풀', lower: 'words:흙' }] }
     })
     expect(JSON.parse(readFileSync(terrainPath, 'utf8')).terrain[0]).toEqual([
-      GREEN, PURPLE, 'words:흙', 'words:흙', 'words:풀', 'words:풀', 'words:풀', 'words:풀'
+      GREEN, PURPLE, 'words:풀', 'words:흙', 'words:풀', 'words:풀', 'words:풀', 'words:풀'
     ])
   } finally {
     await app?.close()

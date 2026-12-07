@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "char": "yard",
+  "createdAt": "2026-12-06T22:34:50.364Z",
+  "specSha256": "8afc5ffe51a6c2718bc988f268ebb1f81cd9e051198128ec56a38e7a005878bd",
+  "view": "top-down",
+  "steps": [
+    {
+      "id": "01-design",
+      "file": "requests/01-design.md",
+      "gate": false,
+      "outDir": "01-design"
+    },
+    {
+      "id": "02-pixel",
+      "file": "requests/02-pixel.md",
+      "gate": true,
+      "outDir": "02-pixel"
+    },
+    {
+      "id": "05-map",
+      "file": "requests/05-map.md",
+      "gate": true,
+      "outDir": "05-map"
+    }
+  ],
+  "roomDoodleEditable": true
+}

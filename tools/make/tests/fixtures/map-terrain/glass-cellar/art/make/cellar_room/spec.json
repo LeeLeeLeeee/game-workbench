@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "kind": "map",
+  "char": "cellar_room",
+  "createdAt": "2026-12-07T02:38:10.786Z",
+  "map": {
+    "size": [
+      12,
+      10
+    ],
+    "tileSize": 32,
+    "view": "quarter",
+    "tilesets": [],
+    "props": [],
+    "description": "벽돌 벽으로 둘러싸인 작은 지하실 방 하나. 가운데는 청회색 판석 바닥이고 가장자리는 벽 아래 벽돌 면. 출구 없음, 주인공이 걸어 다니는 시험용 방."
+  },
+  "criteria": {
+    "grid": {
+      "cols": 12,
+      "rows": 10
+    },
+    "palette": {
+      "file": null,
+      "colors": [
+        "#1a1c2c",
+        "#222034",
+        "#29366f",
+        "#333c57",
+        "#5d275d",
+        "#b13e53",
+        "#d04648",
+        "#1b1b2a",
+        "#4e5470",
+        "#8b93af",
+        "#c7cfdd",
+        "#94b0c2",
+        "#e8b04b",
+        "#5a3a29",
+        "#6abe30",
+        "#99e550",
+        "#45283c",
+        "#76428a",
+        "#ef7d57",
+        "#ffcd75",
+        "#3b5dc9",
+        "#41a6f6",
+        "#73eff7",
+        "#f4f4f4"
+      ]
+    },
+    "light": "top-left",
+    "outline": "none",
+    "artStyle": null,
+    "description": "벽돌 벽으로 둘러싸인 작은 지하실 방 하나. 가운데는 청회색 판석 바닥이고 가장자리는 벽 아래 벽돌 면. 출구 없음, 주인공이 걸어 다니는 시험용 방.",
+    "equipment": [],
+    "mustKeep": []
+  },
+  "styleRef": null
+}

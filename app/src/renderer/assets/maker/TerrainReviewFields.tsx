@@ -53,12 +53,14 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
       </select></label>}
       {unavailableMaterial && <Button type="button" disabled={disabled} onClick={() => saveStyle(label, pass, '')}>{material} 연결 해제</Button>}
     </div>
-    {kits.length > 0 && terrains.length > 1 && <div className="mk-map-tools">
-      <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => setKit(event.currentTarget.value)}>
-        <option value="">고르기</option>
-        {kits.map(({ name, displayName }) => <option key={name} value={name}>{displayName}{draft.links.some((entry) => entry.name === name) ? ' · 연결됨' : ''}</option>)}
-      </select></label>
-      {onReclassify && <Button disabled={disabled || !tile} onClick={() => onReclassify(kit)}>타일셋 두 재질로 다시 나누기</Button>}
+    {kits.length > 0 && terrains.length > 1 && <>
+      <div className="mk-map-tools">
+        <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => setKit(event.currentTarget.value)}>
+          <option value="">고르기</option>
+          {kits.map(({ name, displayName }) => <option key={name} value={name}>{displayName}{draft.links.some((entry) => entry.name === name) ? ' · 연결됨' : ''}</option>)}
+        </select></label>
+        {onReclassify && <Button disabled={disabled || !tile} onClick={() => onReclassify(kit)}>타일셋 두 재질로 다시 나누기</Button>}
+      </div>
       {tile && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
         event.preventDefault()
         const fields = new FormData(event.currentTarget)
@@ -73,6 +75,6 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         <Button type="submit" disabled={disabled}>{link ? '연결 저장' : '연결'}</Button>
         {link && <Button type="button" disabled={disabled} onClick={() => onChange({ ...draft, links: draft.links.filter(({ name }) => name !== kit) })}>연결 해제</Button>}
       </form>}
-    </div>}
+    </>}
   </>
 }
