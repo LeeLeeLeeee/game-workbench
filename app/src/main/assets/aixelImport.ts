@@ -17,6 +17,7 @@ import {
 
 const baseMotion = '기준그림'
 const basePng = `${baseMotion}.png`
+const settingsPath = '.workbench/settings.json'
 const uuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
@@ -88,17 +89,57 @@ export function importAixelBundle(folder: string, gameFolder: string, checkpoint
       if (!isRecord(from) || from.type !== source.type || from.libraryId !== source.libraryId || from.assetId !== source.assetId) {
         throw new Error(`같은 에셋 ID를 다른 출처에서 이미 등록했습니다: ${source.assetId}`)
       }
-      if (from.exportVersion !== source.exportVersion) throw new Error(`이미 다른 판(${from.exportVersion})을 설치했습니다.`)
-      if (previous.bundleHash !== bundleHash) throw new Error('같은 판에 다른 내용이 들어 있습니다.')
+      if (!edition(from.exportVersion)) throw new Error(`등록 기록의 판을 확인하세요: ${registrationRecordPath(maker)}`)
+      if (from.exportVersion > source.exportVersion) throw new Error(`더 새 판(${from.exportVersion})이 이미 들어 있습니다.`)
+      if (from.exportVersion === source.exportVersion && previous.bundleHash !== bundleHash) {
+        throw new Error('같은 판에 다른 내용이 들어 있습니다.')
+      }
       const marker = registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
       const dirs = registrationSiblings(game, record)
       if (matchingMarker(marker, record)) dirs.unshift(record.dir)
       if (dirs.length !== 1) throw new Error(`기존 등록 표식의 위치를 확인하세요: ${record.dir}`)
-      return { status: 'already-installed' as const, dir: dirs[0] }
+      const dir = dirs[0]
+      if (from.exportVersion === source.exportVersion) return { status: 'already-installed' as const, dir }
+
+      // Fast-forward only: every installed file must still be what the last import wrote.
+      const installed = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
+      const installedFiles = isRecord(installed) ? installed.files : undefined
+      const installedSource = isRecord(installed) ? installed.source : undefined
+      const layoutHash = isRecord(installedFiles) ? installedFiles['asset.json'] : undefined
+      const pngBefore = record.files[basePng]?.sha256
+      const markerHash = registrationHash(game, `${dir}/${REGISTRATION_MARKER}`)
+      const layoutBefore = registrationHash(game, `${dir}/asset.json`)
+      const pngNow = registrationHash(game, `${dir}/${basePng}`)
+      const markerKept = isRecord(installedSource) && isRecord(installedFiles) &&
+        JSON.stringify(installedSource) === JSON.stringify(from) && Object.keys(installedFiles).length === 2 &&
+        validHash(layoutHash) && installedFiles[basePng] === pngBefore
+      const changed = [
+        ...(layoutBefore === null || layoutBefore !== layoutHash ? ['asset.json'] : []),
+        ...(pngNow === null || pngNow !== pngBefore ? [basePng] : []),
+        ...(markerKept ? [] : [REGISTRATION_MARKER])
+      ]
+      if (changed.length) {
+        throw new Error(`게임에서 고친 파일이 있어 덮지 않습니다: ${changed.map(file => `${dir}/${file}`).join(', ')}. ` +
+          '합치기는 aixel 가져오기 화면(M3)에서 합니다.')
+      }
+      const settingsHash = registrationHash(game, settingsPath)
+      const updated = {
+        ...record, dir, source, bundleHash, updatedAt: new Date().toISOString(), revision: record.revision + 1,
+        transactionId: randomUUID(), files: { [basePng]: { ...record.files[basePng], sha256: pngHash } }
+      } satisfies RegistrationV2 & { source: typeof source; bundleHash: string }
+      const nextMarker = registrationJsonBytes({ version: 1, sourceId: record.sourceId, registrationId: record.registrationId,
+        source, rig, motions, profile, files: { 'asset.json': sha256(assetJson), [basePng]: pngHash } })
+      executeRegistration(game, { maker, record: updated, previousHash: registrationHash(game, registrationRecordPath(maker)),
+        destination: 'existing', settingsHash, statusHash: null, makerLayoutHash: null,
+        checks: [{ path: settingsPath, hash: settingsHash }], writes: [
+          { path: 'asset.json', before: layoutBefore, bytes: assetJson },
+          { path: basePng, before: pngNow, bytes: png },
+          { path: REGISTRATION_MARKER, before: markerHash, bytes: nextMarker }
+        ] }, checkpoint)
+      return { status: 'updated' as const, dir, from: from.exportVersion, to: source.exportVersion }
     }
     if (previous !== undefined) throw new Error(`등록 기록을 확인하세요: ${registrationRecordPath(maker)}`)
 
-    const settingsPath = '.workbench/settings.json'
     const settingsHash = registrationHash(game, settingsPath)
     const dir = relative(game, registeredDirectoryForWrite(game, asset)).split(sep).join('/')
     if (registrationPath(game, dir).stat) throw new Error(`같은 ID의 등록 에셋이 이미 있습니다: ${dir}`)

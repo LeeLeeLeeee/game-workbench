@@ -2,8 +2,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
+import { registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { writeSettings } from '../../src/main/workbench'
@@ -33,6 +35,20 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 function writeManifest(changes: Partial<Record<keyof typeof fixture, unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
+
+/** The second edition: one cell of the basis picture repainted. */
+function writeEdition2() {
+  const image = PNG.sync.read(readFileSync(join(fixtureDir, png)))
+  image.data[0] = 255 - image.data[0]
+  image.data[3] = 255
+  const bytes = PNG.sync.write(image)
+  writeFileSync(join(bundle, png), bytes)
+  writeManifest({ exportVersion: 2, files: { ...fixture.files, [png]: sha256(bytes) } })
+  return bytes
+}
+
+const record = (): Record<string, unknown> =>
+  JSON.parse(readFileSync(join(game, registrationRecordPath(`.workbench/aixel-imports/${fixture.assetId}`)), 'utf8'))
 
 it('registers the basis PNG with provenance, installed hashes and its list entry', () => {
   expect(shortName).toMatch(ASSET_NAME)
@@ -81,12 +97,46 @@ it('returns the same registration after a game-side rename and hand edit', () =>
   expect(readdirSync(join(game, 'assets/characters'))).toEqual(['edited-slime'])
 })
 
-it('rejects a changed edition or changed content under the same edition', () => {
+it('rejects changed content under the same edition', () => {
   importAixelBundle(bundle, game)
-  writeManifest({ exportVersion: 2 })
-  expect(() => importAixelBundle(bundle, game)).toThrow('이미 다른 판')
   writeManifest({ name: '같은 판의 새 이름' })
   expect(() => importAixelBundle(bundle, game)).toThrow('같은 판에 다른 내용')
+})
+
+it('fast-forwards an untouched install to a newer edition, keeping a game-side rename', () => {
+  importAixelBundle(bundle, game)
+  const renamed = 'assets/characters/edited-slime'
+  renameSync(join(game, destination), join(game, renamed))
+  const bytes = writeEdition2()
+  expect(importAixelBundle(bundle, game)).toEqual({ status: 'updated', dir: renamed, from: 1, to: 2 })
+  const dir = join(game, renamed)
+  expect(readFileSync(join(dir, png)).equals(bytes)).toBe(true)
+  const marker: unknown = JSON.parse(readFileSync(join(dir, '.workbench-registration'), 'utf8'))
+  expect(marker).toMatchObject({ source: { exportVersion: 2 }, files: { [png]: sha256(bytes) } })
+  expect(record()).toMatchObject({ dir: renamed, revision: 2, source: { exportVersion: 2 },
+    files: { [png]: { sha256: sha256(bytes) } } })
+  expect(importAixelBundle(bundle, game)).toEqual({ status: 'already-installed', dir: renamed })
+  expect(registeredAssets(game).assets).toMatchObject([{ name: 'edited-slime', hasPictures: true }])
+})
+
+it('stops a newer edition when the game edited an installed file', () => {
+  importAixelBundle(bundle, game)
+  const file = join(game, destination, 'asset.json')
+  const contents = JSON.stringify({ ...layout, role: 'boss' })
+  writeFileSync(file, contents)
+  writeEdition2()
+  expect(() => importAixelBundle(bundle, game)).toThrow(`게임에서 고친 파일이 있어 덮지 않습니다: ${destination}/asset.json.`)
+  expect(readFileSync(file, 'utf8')).toBe(contents)
+  expect(readFileSync(join(game, destination, png)).equals(readFileSync(join(fixtureDir, png)))).toBe(true)
+  expect(record()).toMatchObject({ revision: 1, source: { exportVersion: 1 } })
+})
+
+it('stops an older edition after a newer one', () => {
+  writeEdition2()
+  importAixelBundle(bundle, game)
+  writeManifest()
+  writeFileSync(join(bundle, png), readFileSync(join(fixtureDir, png)))
+  expect(() => importAixelBundle(bundle, game)).toThrow('더 새 판(2)이 이미 들어 있습니다.')
 })
 
 it('rejects a replaced file or incorrect frame layout before installing', () => {
@@ -115,4 +165,18 @@ it.each([
   })).toThrow('interrupted')
   expect(importAixelBundle(bundle, game)).toEqual({ status, dir: destination })
   expect(registeredAssets(game).assets).toMatchObject([{ name: shortName, hasPictures: true }])
+})
+
+it.each([
+  ['after-publish', 'updated'],
+  ['after-commit', 'already-installed']
+] as const)('recovers an interrupted fast-forward at %s and ends on the newer edition', (phase, status) => {
+  importAixelBundle(bundle, game)
+  const bytes = writeEdition2()
+  expect(() => importAixelBundle(bundle, game, point => {
+    if (point === phase) throw new Error('interrupted')
+  })).toThrow('interrupted')
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status, dir: destination })
+  expect(readFileSync(join(game, destination, png)).equals(bytes)).toBe(true)
+  expect(record()).toMatchObject({ revision: 2, source: { exportVersion: 2 } })
 })
