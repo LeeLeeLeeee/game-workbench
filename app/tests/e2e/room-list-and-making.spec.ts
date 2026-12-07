@@ -115,10 +115,16 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await terrainNext.click()
     const placement = page.getByRole('region', { name: '맵 배치 초안', exact: true })
     await expect(placement.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+    await expect(placement.getByRole('img', { name: /^옮긴 소품 / })).toHaveCount(0)
     await capture('2-3-draft')
     await placement.getByRole('button', { name: '칸과 소품을 고쳐서 다시', exact: true }).click()
-    await placement.getByRole('button', { name: /^프롭 1 / }).press('ArrowRight')
+    const placementChecks = page.getByRole('region', { name: '자동 검사' })
+    const checksTop = (await placementChecks.boundingBox())?.y
+    expect(checksTop).toBeDefined()
+    const firstProp = placement.getByRole('button', { name: /^프롭 1 / })
+    await firstProp.press('ArrowRight')
     await expect(page.getByText('반영 안 한 수정 1개', { exact: true })).toBeVisible()
+    expect((await placementChecks.boundingBox())?.y).toBe(checksTop)
     await expect(page.getByRole('button', { name: '이 배치로 다시 요청', exact: true })).toBeEnabled()
     const placementConfirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
     const editReason = '반영 안 한 수정이 있습니다. 이 배치로 다시 요청하거나 수정을 되돌리세요.'
@@ -126,6 +132,10 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await expect(placementConfirm).toHaveAccessibleDescription(editReason)
     await expect(page.locator('.screen-head').getByText(editReason, { exact: true })).toBeVisible()
     await capture('2-3a-fix')
+    await placement.getByRole('button', { name: '견주기', exact: true }).click()
+    await expect(firstProp).toHaveCount(0)
+    await expect(placement.getByRole('img', { name: /^옮긴 소품 / })).toHaveCount(1)
+    await capture('2-3a-fix-compare')
 
     await roomTab.click()
     const unconfirmed = structuredClone(progress)

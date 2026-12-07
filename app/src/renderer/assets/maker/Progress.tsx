@@ -1400,8 +1400,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {failedTerrain && <p id={reasonId + '-terrain-failure'} className="mk-room-failure-note">
         {redoStep.id === '01-design' ? '방 콘셉트를 다시 요청한 뒤 확인하세요.' : '칸 색상표를 다시 요청한 뒤 확인하세요.'}
       </p>}
-      {placementEditCount > 0 && <p className="mk-room-edits" role="status">반영 안 한 수정 {placementEditCount}개</p>}
-      {unmatchedProps > 0 && <p className="mk-room-failure-note">이전 요청의 소품 이동 {unmatchedProps}개를 남겼습니다. 새 배치에서 같은 소품을 찾을 수 없어 직접 다시 옮겨야 합니다.</p>}
       {room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 &&
         <section className="review-section mk-room-checks" aria-label="자동 검사">
           <h3>자동 검사</h3>
@@ -1570,6 +1568,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           onRedoFrom={(id) => { setDetailsStage(null); setRedoTarget(id); setReason(''); focusReason() }} />}
       </details>
       {frame?.sideEnd}
+      {placementEditCount > 0 && <p className="mk-room-edits" role="status">반영 안 한 수정 {placementEditCount}개</p>}
+      {unmatchedProps > 0 && <p className="mk-room-failure-note">이전 요청의 소품 이동 {unmatchedProps}개를 남겼습니다. 새 배치에서 같은 소품을 찾을 수 없어 직접 다시 옮겨야 합니다.</p>}
     </div>}
     foot={redoPanel && (roomConceptDone || room && (complete || editingPlacement && step.state === 'done')
       ? <details key={stage.id} className="mk-room-redo"><summary>다시 요청</summary>{redoPanel}</details> : redoPanel)}

@@ -293,7 +293,10 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   return <section aria-label={reviewingTerrain ? "칸 색상표 확인" : "맵 배치 초안"} className="mk-map-output">
     {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}
     <div className="mk-room-map-modes" aria-label="그림 확인 방법" role="group">
-      <Button variant="segment" pressed={!canPaint} onClick={() => setEditing(false)}>견주기</Button>
+      <Button variant="segment" pressed={!canPaint} onClick={() => {
+        setEditing(false)
+        if (selectedMode === 'concept' && draft?.props.length) setMode('preview')
+      }}>견주기</Button>
       {editable && <Button variant="segment" pressed={canPaint} onClick={() => setEditing(true)}>
         {reviewingTerrain ? '칸 고치기' : '칸과 소품을 고쳐서 다시'}
       </Button>}
@@ -345,7 +348,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       }} />}
     {sideRows && !footing && <p role="status" className="caption mk-notice">발 디딜 곳이 없습니다. 땅 지형의 통행을 막힘이나 발판으로 바꾸세요.</p>}
     {mixed && <p className="caption">같은 색이 땅과 하늘에 있습니다. 두 곳의 통행이 다르면 다른 색을 칠하세요.</p>}
-    {reviewingTerrain && canPaint && undoNote && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
+    {reviewingTerrain && canPaint && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
     {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) > DISPLAY_EDGE &&
       <p className="caption">방 배경 한 변은 {DISPLAY_EDGE}px 이하여야 합니다.</p>}
     {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) <= DISPLAY_EDGE && <label className="caption">
@@ -384,9 +387,14 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
               <image href={concept} width={designBox[4]} height={designBox[5]} />
             </svg> : <image href={concept} width={width} height={height} preserveAspectRatio="none" />}
           </g>}
-          {canPaint && !reviewingTerrain && positions.map((p, index) => {
+          {!reviewingTerrain && positions.map((p, index) => {
+            const moved = p.x !== data.props[index].x || p.y !== data.props[index].y
+            if (!canPaint && !moved) return null
             const [x, y] = mapCellPosition(settings, p.x, p.y)
-            return <circle key={index} cx={x + tw / 2 + data.preview.origin[0]} cy={y + th / 2 + data.preview.origin[1]} r={6 / scale} fill="#ff3b70" fillOpacity={0.7} stroke="#fff" strokeWidth={1 / scale}
+            const marker = { cx: x + tw / 2 + data.preview.origin[0], cy: y + th / 2 + data.preview.origin[1], r: 6 / scale, stroke: '#fff', strokeWidth: 1 / scale }
+            if (!canPaint) return <circle key={index} {...marker} fill="var(--room-accent)" pointerEvents="none"
+              role="img" aria-label={`옮긴 소품 ${p.name} · ${p.x}, ${p.y}`} />
+            return <circle key={index} {...marker} fill="#ff3b70" fillOpacity={0.7}
               role="button" aria-label={`프롭 ${index + 1} ${p.name}`} aria-description={`현재 ${p.x}, ${p.y}. 끌거나 방향키로 옮깁니다.`} tabIndex={0} style={{ cursor: 'move' }}
               onPointerDown={(e) => { if (!canPaint) return; e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
               onPointerMove={(e) => { if (!canPaint || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (cell) moveProp(index, cell) }}

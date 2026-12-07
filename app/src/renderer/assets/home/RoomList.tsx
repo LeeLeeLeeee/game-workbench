@@ -47,9 +47,12 @@ function roomsOf(overview: AssetOverview): RoomRow[] {
   }))
   const registered = overview.registered.filter((row) => row.kind === 'map').map((row): RoomRow => {
     const tryout = row.room?.check?.tried
+    const [state, note]: [Filter, string] = tryout?.result === 'problem' ? ['문제', 'Godot에서 문제가 있었습니다']
+      : row.reviews > 0 ? ['내 차례', `확인할 것 ${row.reviews}개`]
+      : row.working > 0 ? ['작업 중', `진행 중인 작업 ${row.working}개`]
+      : ['할 일 없음', '게임에 넣었습니다']
     return {
-      name: row.name, title: row.title, stage: '방 편집기', state: tryout?.result === 'problem' ? '문제' : '할 일 없음',
-      note: tryout?.result === 'problem' ? 'Godot에서 문제가 있었습니다' : '게임에 넣었습니다',
+      name: row.name, title: row.title, stage: '방 편집기', state, note,
       room: row.room, registered: true, version: row.detail,
     }
   })
