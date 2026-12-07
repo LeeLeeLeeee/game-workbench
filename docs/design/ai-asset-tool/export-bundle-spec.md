@@ -1,6 +1,6 @@
-# aixel 내보내기 묶음 v1
+# aixel 내보내기 묶음 v1–v3
 
-aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. M0 가져오기에는 캐릭터 기준 그림 한 장을 사용합니다.
+aixel은 확정한 에셋 전체를 라이브러리의 `exports/<assetId>/`에 한 묶음으로 공개합니다. 임시 폴더에 파일을 전부 쓰고 해시를 확인한 뒤 공개합니다. v1은 캐릭터 기준 그림을, v2는 그림과 동작의 컷을, v3는 여기에 부위 리그를 담습니다.
 
 ## 묶음 폴더
 
@@ -15,13 +15,13 @@ exports/<assetId>/
 
 | `export.json` 필드 | 값 |
 |---|---|
-| `version` | 묶음 형식 판. 이 규격은 `1`. |
+| `version` | 묶음 형식 판. `1`, `2`, `3` 중 하나. |
 | `libraryId` | 라이브러리의 고정 ID. 비어 있지 않은 문자열. |
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
 | `kind` | 에셋 종류. M0은 `"character"`. |
 | `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
-| `motions` | 동작 파일의 이름을 키로 쓰는 객체. 각 값은 `{ "motionId": "<UUID>" }`. 동작 이름을 바꿔도 ID는 유지합니다. M0은 `"기준그림"` 한 항목. |
+| `motions` | 동작 파일의 이름을 키로 쓰는 객체. 각 값은 `{ "motionId": "<UUID>" }`. 동작 이름을 바꿔도 ID는 유지합니다. v2와 v3는 시트의 프레임 순서대로 고정 컷 ID를 담은 `cutIds` 배열을 더합니다. 기준 그림은 컷이 하나입니다. |
 | `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
 | `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
@@ -56,7 +56,30 @@ exports/<assetId>/
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
 | 이펙트 | `sheet.png`, `effect.json`의 `sheet`(크기, 프레임 수, 프레임 시간, 반복, 기준점) | `app/src/main/assets/playAssets.ts:97`, `app/src/shared/playAssets.ts:235` |
 
-Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel의 편집 원본, `rig.json`과 부위 레이어는 라이브러리에 둡니다. 목록의 리그 정보에는 `export.json.rig`를 씁니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
+Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel의 편집 원본과 리그 동작의 자세·모양은 라이브러리에 둡니다. 목록의 리그 정보에는 `export.json.rig`를 씁니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
+
+## v3 부위 리그
+
+v3는 v2의 기준 그림과 동작 시트 규칙을 그대로 쓰고, 06 부위 확정 판에서 아래 파일을 더합니다.
+
+```text
+기준그림.png
+06-parts/
+  rig.json
+  parts/<부위>.json
+  layers/<부위>.png
+  recompose.png
+```
+
+- `rig.json`은 기존 06 부위 형식(`version: 1`)입니다. `base`는 `../기준그림.png`입니다. 부위마다 `parts/<부위>.json`의 `at`은 기준 자세에서 잘라 낸 그림의 왼쪽 위 좌표이고, `rows`의 기호는 `rig.json.symbols`에서 색을 찾습니다.
+- `layers/<부위>.png`는 전체 캔버스 크기입니다. 해당 부위의 기준 모양만 기준 자세의 자리에 그립니다. 부위 이름은 `rig.json` 슬롯의 부위 이름을 씁니다.
+- `recompose.png`와 `기준그림.png`의 크기와 RGBA 픽셀은 같아야 합니다. Workbench는 두 그림의 픽셀과 각 부위 PNG의 캔버스 크기를 확인합니다. 비교와 등록에서는 기준 그림과 리그 자료를 한 세트로 다룹니다.
+- `export.json.rig`의 `body`는 확정 판의 뼈대 종류입니다. 무기 부위가 있으면 `weaponPart`를, 부위 리그가 있으면 `hasPartRig`를 참으로 기록합니다. 모든 리그 파일은 `export.json.files`에 해시를 기록합니다.
+- 리그 동작은 다른 동작처럼 `<동작>.png` 가로 시트와 프레임별 시간·컷 ID로 전달합니다. 돌린 모양, 자세 계획, Aseprite 편집 파일은 aixel 라이브러리에 둡니다.
+
+## v2와 v3 방향 그림
+
+`asset.json.directions`는 `{ "set": "top-down", "base": "e", "drawn": ["e", "n"], "flip": { "w": "e" } }`처럼 기록합니다. `set`은 `top-down`(`e s n w`) 또는 `quarter`(`se ne sw nw`)입니다. `drawn` 첫 항목은 기준 방향이며 그림 파일은 `기준그림.png`입니다. 그다음 항목마다 `기준그림-<방향>.png` 한 장을 넣습니다. `flip`의 키는 게임에서 뒤집어 그릴 방향이고, 값은 `drawn`에 있는 원본 방향입니다. 뒤집는 방향에는 PNG 파일을 만들지 않습니다.
 
 ## Workbench에서 가져오기
 
