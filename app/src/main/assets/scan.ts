@@ -374,11 +374,12 @@ export function getCharacter(gamePath: string, character: string): CharacterView
 }
 
 function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart' | 'hasPartRig'> {
-  const imported = readAixelRig(dir)
-  if (imported) return imported
+  const rigFile = join(dir, '06-parts', 'rig.json')
+  const empty = { body: null, weaponPart: false, hasPartRig: false }
+  if (!existsSync(rigFile)) return readAixelRig(dir) ?? empty
   try {
-    const rig: unknown = JSON.parse(readFileSync(join(dir, '06-parts', 'rig.json'), 'utf8'))
-    if (!isRecord(rig)) return { body: null, weaponPart: false, hasPartRig: false }
+    const rig: unknown = JSON.parse(readFileSync(rigFile, 'utf8'))
+    if (!isRecord(rig)) return empty
     const { body, slots } = rig
     return {
       body: body === 'biped' || body === 'quadruped' || body === 'custom' ? body : null,
@@ -386,7 +387,7 @@ function rigFeatures(dir: string): Pick<CharacterView, 'body' | 'weaponPart' | '
       hasPartRig: Array.isArray(slots) && slots.some(slot => isRecord(slot) && typeof slot.part === 'string')
     }
   } catch {
-    return { body: null, weaponPart: false, hasPartRig: false }
+    return empty
   }
 }
 

@@ -1,0 +1,91 @@
+import { isDeepStrictEqual } from 'node:util'
+import { sha256 } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+import { isMotionHand } from '../../shared/weapon'
+import { parseMotionLayout } from './layout'
+
+export const fileHash = (bytes: Buffer | null) => bytes === null ? null : sha256(bytes)
+
+export const motionProductionFields = [
+  'frameWidth', 'frameHeight', 'frameCount', 'durations', 'loop', 'hand', 'frameIntents', 'keyPoses', 'of', 'dir'
+]
+
+type AixelLayout = Record<string, unknown> & { motions: Record<string, Record<string, unknown>> }
+
+export function readAixelLayout(bytes: Buffer | null): AixelLayout {
+  const raw: unknown = bytes === null ? undefined : JSON.parse(bytes.toString('utf8'))
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.motions) ||
+      Object.values(raw.motions).some(motion => !isRecord(motion))) {
+    throw new Error('asset.json에서 캐릭터 동작을 읽을 수 없습니다.')
+  }
+  return { ...raw, motions: raw.motions as Record<string, Record<string, unknown>> }
+}
+
+export function productionMotion(name: string, raw: Record<string, unknown>) {
+  const { hurtboxes: _hurtboxes, hurtboxProblem: _hurtboxProblem, ...motion } = parseMotionLayout(name, raw)
+  for (const field of motionProductionFields) {
+    if (Object.hasOwn(raw, field) && !Object.hasOwn(motion, field)) {
+      throw new Error(`asset.json의 ${name} 동작에서 ${field} 값을 확인하세요.`)
+    }
+  }
+  return motion
+}
+
+export function mergeProductionMotion(
+  current: Record<string, unknown> | undefined,
+  next: ReturnType<typeof productionMotion>
+): Record<string, unknown> {
+  const merged = { ...current }
+  for (const field of motionProductionFields) delete merged[field]
+  return { ...merged, ...next }
+}
+
+export function lostHurtboxes(current: Record<string, unknown> | undefined, count: number) {
+  const hurtboxes: unknown[] = Array.isArray(current?.hurtboxes) ? current.hurtboxes : []
+  return hurtboxes.flatMap((value, index) => {
+    if (!isRecord(value) || typeof value.from !== 'number' || typeof value.to !== 'number' || value.to < count) return []
+    return [{ index, label: typeof value.id === 'string' ? value.id : String(index + 1), from: value.from, to: value.to }]
+  })
+}
+
+export function editHurtboxes(
+  raw: unknown, changes: ReadonlyMap<number, { action: 'drop' } | { action: 'remap'; frame: number }>
+) {
+  if (!Array.isArray(raw)) return raw
+  return raw.flatMap((value: unknown, index) => {
+    const change = changes.get(index)
+    if (change?.action === 'drop') return []
+    if (change?.action === 'remap' && isRecord(value)) {
+      return [{ ...value, from: change.frame, to: change.frame }]
+    }
+    return [value]
+  })
+}
+
+export function sameHand(first: unknown, second: unknown) {
+  return isDeepStrictEqual(first ?? null, second ?? null)
+}
+
+export function handFitsMotion(motion: Record<string, unknown>, hand: unknown) {
+  return hand == null || (typeof motion.frameCount === 'number' && typeof motion.frameWidth === 'number' &&
+    typeof motion.frameHeight === 'number' && isMotionHand(hand, motion.frameCount, motion.frameWidth, motion.frameHeight))
+}
+
+export function checkLocalHand(motion: Record<string, unknown>, hand: unknown, name: string) {
+  if (hand === null || hand === undefined) {
+    delete motion.hand
+    return
+  }
+  if (!handFitsMotion(motion, hand)) {
+    throw new Error(`${name} 동작의 게임 쪽 손 위치는 새 프레임 수나 크기에 맞지 않습니다. 새 손 위치를 고르거나 기존 동작을 유지하세요.`)
+  }
+  motion.hand = hand
+}
+
+// The reaction table stores motion names as values rather than motion IDs.
+export function renameReactionMotions(raw: unknown, renames: ReadonlyMap<string, string>): unknown {
+  if (typeof raw === 'string') return renames.get(raw) ?? raw
+  if (Array.isArray(raw)) return raw.map(value => renameReactionMotions(value, renames))
+  if (!isRecord(raw)) return raw
+  return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, renameReactionMotions(value, renames)]))
+}

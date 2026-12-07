@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { EVENTS, IPC, type EventChannel, type EventPayloads, type InvokeArgs, type InvokeMethod, type InvokeResult } from '../shared/ipc'
-import type { ConfigApi, AssetsApi, MakerApi, GymApi, AgentsApi, EventsApi, WorkbenchApi } from '../shared/contracts/api'
+import type { ConfigApi, AssetsApi, MakerApi, GymApi, AgentsApi, EventsApi, WorkbenchApi, AixelApi } from '../shared/contracts/api'
 
 function invoke<M extends InvokeMethod>(method: M) {
   return (...args: InvokeArgs<M>): Promise<InvokeResult<M>> => ipcRenderer.invoke(IPC[method], ...args)
@@ -277,9 +277,23 @@ const events: EventsApi = {
   onAgentRun: subscribe(EVENTS.agentRun)
 }
 
+const aixel: AixelApi = {
+  aixelSettings: invoke('aixelSettings'),
+  aixelPickLibrary: invoke('aixelPickLibrary'),
+  aixelSetProfileAuto: invoke('aixelSetProfileAuto'),
+  aixelLibrary: invoke('aixelLibrary'),
+  aixelImage: invoke('aixelImage'),
+  aixelPlan: invoke('aixelPlan'),
+  aixelApply: invoke('aixelApply'),
+  aixelNotices: invoke('aixelNotices'),
+  aixelWriteProfile: invoke('aixelWriteProfile'),
+  aixelManagedLock: invoke('aixelManagedLock'),
+  aixelInstalledSummary: invoke('aixelInstalledSummary')
+}
+
 const api: WorkbenchApi = {
-  config, assets, maker, gym, agents, events,
-  ...config, ...assets, ...maker, ...gym, ...agents, ...events
+  config, assets, maker, gym, agents, events, aixel,
+  ...config, ...assets, ...maker, ...gym, ...agents, ...events, ...aixel
 }
 
 contextBridge.exposeInMainWorld('wb', api)

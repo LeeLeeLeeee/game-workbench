@@ -176,6 +176,15 @@ function saveConfig(next: AppConfig): void {
   config = next
 }
 
+/** aixel library settings of one game (설정 › aixel). */
+export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrary' | 'aixelProfileAuto'>): GameEntry {
+  const current = loadConfig()
+  const game = getGame(gameId)
+  const next = { ...game, ...patch }
+  saveConfig({ ...current, games: current.games.map((entry) => entry === game ? next : entry) })
+  return next
+}
+
 export function getGame(gameId: string): GameEntry {
   const game = loadConfig().games.find((g) => g.id === gameId)
   if (!game) throw new Error(`Unknown game: ${gameId}`)

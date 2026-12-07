@@ -1,0 +1,287 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type {
+  AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
+} from '../../shared/aixelImport'
+import type { GameEntry } from '../../shared/types'
+import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
+import { aixelBundleExportedAt } from '../assets/aixelBundle'
+import { readAssetInfo } from '../assets/layout'
+import { REGISTRATION_MARKER } from '../assets/registrationOutput'
+import { isRecord, readSettings } from '../workbench'
+
+const KINDS: readonly AixelAssetKind[] = ['character', 'item', 'prop', 'material', 'tileset', 'wall', 'effect']
+const uuid = (value: unknown): value is string => typeof value === 'string' &&
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+const edition = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+const folders = (dir: string): string[] => {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name)
+  } catch {
+    return []
+  }
+}
+
+/** `library.json` of an aixel library, or why it cannot be used. */
+export function readLibraryInfo(library: string): { libraryId: string; name: string } | { why: string } {
+  const raw = readJson(join(library, 'library.json'))
+  if (raw === undefined) return { why: `이 폴더에 aixel 라이브러리(library.json)가 없습니다: ${library}` }
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || !text(raw.libraryId) || !text(raw.name)) {
+    return { why: 'library.json의 형식을 읽을 수 없습니다. aixel에서 라이브러리를 다시 여세요.' }
+  }
+  return { libraryId: raw.libraryId, name: raw.name }
+}
+
+export interface LibraryBundle {
+  source: AixelSource
+  name: string
+  kind: AixelAssetKind
+  folder: string
+  exportedAt: string | null
+  profile: { gameId: string; version: number } | null
+  files: Record<string, string>
+}
+
+/** Published bundles under `exports/`; hidden temp folders and unreadable ones are skipped. */
+export function readBundles(library: string): LibraryBundle[] {
+  const root = join(library, 'exports')
+  const bundles: LibraryBundle[] = []
+  for (const name of folders(root)) {
+    const folder = join(root, name)
+    const raw = readJson(join(folder, 'export.json'))
+    if (!isRecord(raw) || raw.version !== 1 || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
+        !edition(raw.exportVersion) || !text(raw.name) || !KINDS.some((kind) => kind === raw.kind) || !isRecord(raw.files)) continue
+    const profile = raw.profile
+    const files: Record<string, string> = {}
+    for (const [path, hash] of Object.entries(raw.files)) if (typeof hash === 'string') files[path] = hash
+    const exportedAt = aixelBundleExportedAt(folder, raw.exportedAt)
+    bundles.push({
+      source: { type: 'asset-tool', libraryId: raw.libraryId, assetId: raw.assetId, exportVersion: raw.exportVersion },
+      name: raw.name.trim(), kind: raw.kind as AixelAssetKind, folder, exportedAt, files,
+      profile: isRecord(profile) && text(profile.gameId) && edition(profile.version) ? { gameId: profile.gameId, version: profile.version } : null
+    })
+  }
+  return bundles
+}
+
+/** `art/make/<name>/aixel-managed.json`, or null when absent or not the v1 shape. */
+export function readManagedLock(gamePath: string, name: string): AixelManagedLock | null {
+  const raw = readJson(join(gamePath, 'art/make', name, 'aixel-managed.json'))
+  if (!isRecord(raw) || raw.version !== 1 || raw.managedBy !== 'aixel' || !text(raw.libraryId) || !uuid(raw.assetId) ||
+      !text(raw.name) || !text(raw.registeredDir) || !text(raw.migratedAt) || !edition(raw.exportVersion) ||
+      !isRecord(raw.motions) || !isRecord(raw.gameFiles)) return null
+  const strings = (value: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+  return {
+    version: 1, managedBy: 'aixel', libraryId: raw.libraryId, assetId: raw.assetId, name: raw.name, registeredDir: raw.registeredDir,
+    migratedAt: raw.migratedAt, exportVersion: raw.exportVersion, motions: strings(raw.motions), gameFiles: strings(raw.gameFiles),
+    ...(isRecord(raw.bundleFiles) ? { bundleFiles: strings(raw.bundleFiles) } : {})
+  }
+}
+
+export interface InstalledAixel {
+  source: AixelSource
+  asset: string
+  dir: string
+  importedAt: string
+  displayName: string
+  base: AixelBase
+  /** Its original game character remains a height reference after later imports. */
+  migrated?: true
+}
+
+/** aixel assets in the game: finished imports first, then migrated assets (lock files). */
+export function installedAixel(gamePath: string): InstalledAixel[] {
+  const found = new Map<string, InstalledAixel>()
+  const imports = join(gamePath, '.workbench/aixel-imports')
+  for (const assetId of folders(imports)) {
+    const record = readJson(join(imports, assetId, 'registered-v2.json'))
+    if (!isRecord(record) || !text(record.dir) || !text(record.asset) || !isRecord(record.source)) continue
+    const { source } = record
+    if (source.type !== 'asset-tool' || !text(source.libraryId) || source.assetId !== assetId || !edition(source.exportVersion)) continue
+    const dir = resolve(gamePath, record.dir)
+    if (!existsSync(join(dir, REGISTRATION_MARKER))) continue
+    found.set(assetId, {
+      source: { type: 'asset-tool', libraryId: source.libraryId, assetId, exportVersion: source.exportVersion },
+      asset: record.asset, dir: record.dir, base: 'import',
+      importedAt: text(record.updatedAt) ? record.updatedAt : text(record.at) ? record.at : '',
+      displayName: readAssetInfo(dir).displayName ?? record.asset
+    })
+  }
+  for (const name of folders(join(gamePath, 'art/make'))) {
+    const lock = readManagedLock(gamePath, name)
+    if (!lock) continue
+    const dir = resolve(gamePath, lock.registeredDir)
+    const existing = found.get(lock.assetId)
+    if (existing) {
+      if (existing.source.libraryId === lock.libraryId && resolve(gamePath, existing.dir).normalize('NFC') === dir.normalize('NFC')) {
+        existing.migrated = true
+      }
+      continue
+    }
+    if (!existsSync(dir)) continue
+    found.set(lock.assetId, {
+      source: { type: 'asset-tool', libraryId: lock.libraryId, assetId: lock.assetId, exportVersion: lock.exportVersion },
+      asset: lock.registeredDir.split('/').at(-1) ?? lock.name, dir: lock.registeredDir, base: 'migrate',
+      importedAt: lock.migratedAt, displayName: readAssetInfo(dir).displayName ?? lock.name
+    })
+  }
+  return [...found.values()]
+}
+
+/** The first registered character that is not from aixel, with its base picture, for the size stage. */
+function referenceCharacter(gamePath: string, installed: InstalledAixel[], profile: unknown): AixelReference | null {
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return null
+  const root = resolve(gamePath, settings.characterDir)
+  const aixelDirs = new Set(installed.map((entry) => resolve(gamePath, entry.dir)))
+  const referenceHeight = isRecord(profile) && typeof profile.referenceHeight === 'number' ? profile.referenceHeight : null
+  for (const name of folders(root).sort()) {
+    const dir = join(root, name)
+    if (aixelDirs.has(dir) || !existsSync(join(dir, '기준그림.png'))) continue
+    const info = readAssetInfo(dir)
+    if ((info.kind ?? 'character') !== 'character') continue
+    return { name: info.displayName ?? name, image: { path: join(dir, '기준그림.png'), frameWidth: 0, frameHeight: 0, frameCount: 1 }, gameScale: info.gameScale ?? 1, referenceHeight }
+  }
+  return null
+}
+
+/** Registered characters with no aixel source (left column foot). */
+function gameOnly(gamePath: string, installed: InstalledAixel[]): string[] {
+  const settings = readSettings(gamePath)
+  if (settings.characterDir === null) return []
+  const root = resolve(gamePath, settings.characterDir)
+  const aixelDirs = new Set(installed.map((entry) => resolve(gamePath, entry.dir)))
+  return folders(root).filter((name) => !aixelDirs.has(join(root, name))).map((name) => readAssetInfo(join(root, name)).displayName ?? name)
+}
+
+function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefined): Pick<AixelLibraryEntry, 'status' | 'blockedWhy'> {
+  if (!installed) return { status: 'new', blockedWhy: null }
+  if (installed.source.libraryId !== bundle.source.libraryId) {
+    return { status: 'blocked', blockedWhy: '같은 에셋 ID를 다른 라이브러리에서 이미 들였습니다.' }
+  }
+  const from = installed.source.exportVersion
+  const to = bundle.source.exportVersion
+  if (to > from) return { status: 'newer', blockedWhy: null }
+  if (to === from) return { status: 'same', blockedWhy: null }
+  return { status: 'older', blockedWhy: `게임에 더 새 판(v${from})이 들어 있습니다.` }
+}
+
+/** The bundle's base picture (`기준그림.png`, first frame), for the list card. */
+function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] {
+  if (!bundle.files['기준그림.png']) return null
+  const layout = readJson(join(bundle.folder, 'asset.json'))
+  const motion = isRecord(layout) && isRecord(layout.motions) ? layout.motions['기준그림'] : undefined
+  const size = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
+  return { path: join(bundle.folder, '기준그림.png'), frameWidth: isRecord(motion) ? size(motion.frameWidth) : 0,
+    frameHeight: isRecord(motion) ? size(motion.frameHeight) : 0, frameCount: 1 }
+}
+
+export interface LibraryReadOptions {
+  /** This game's profile ID in the library. */
+  gameId: string
+  readAt?: Date
+  recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
+  rolledBack?: AixelRolledBack[]
+}
+
+export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryScreen {
+  const library = game.aixelLibrary ?? null
+  if (!library) return { state: 'no-library' }
+  const info = readLibraryInfo(library)
+  if ('why' in info) return { state: 'unreadable', library, why: info.why }
+  const installed = installedAixel(game.path)
+  const byId = new Map(installed.map((entry) => [entry.source.assetId, entry]))
+  const bundles = readBundles(library)
+  const mine = bundles.filter((bundle) => bundle.profile === null || bundle.profile.gameId === options.gameId)
+  const entries = mine.map((bundle): AixelLibraryEntry => {
+    const found = byId.get(bundle.source.assetId)
+    return {
+      source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
+      thumbnail: bundleThumbnail(bundle), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
+      installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base } : null
+    }
+  })
+  const order: Record<AixelLibraryEntry['status'], number> = { newer: 0, new: 1, same: 2, older: 3, blocked: 4 }
+  entries.sort((a, b) => order[a.status] - order[b.status] || (b.exportedAt ?? '').localeCompare(a.exportedAt ?? ''))
+  const profile = readJson(join(library, 'profiles', `${options.gameId}.json`))
+  const names = gameOnly(game.path, installed)
+  return {
+    state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
+    profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
+    entries, otherProfiles: bundles.length - mine.length, gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
+    rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
+  }
+}
+
+const CAMERA_LABEL: Record<string, string> = { side: '옆 시점', 'top-down': '위 시점', quarter: '쿼터뷰', top: '위 시점' }
+
+/** 「쿼터뷰 · 16px」 for the header line. */
+export function profileSummary(profile: Record<string, unknown>): string {
+  const view = typeof profile.camera === 'string' ? profile.camera : typeof profile.view === 'string' ? profile.view : null
+  const tile = isRecord(profile.tileSize) && typeof profile.tileSize.width === 'number' ? `${profile.tileSize.width}px` : null
+  return [view ? CAMERA_LABEL[view] ?? view : null, tile].filter((part): part is string => part !== null).join(' · ')
+}
+
+/** Installed aixel assets whose library has a higher export. */
+export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, recovered: RecoveredImport[] = []): AixelNotices {
+  const library = game.aixelLibrary ?? null
+  if (!library || 'why' in readLibraryInfo(library)) {
+    return { library: null, newVersions: [], ...(recovered.length ? describeRecovery(game, recovered) : {}) }
+  }
+  const bundles = readBundles(library)
+  const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
+  let fresh = 0
+  const newVersions = bundles.flatMap((bundle) => {
+    if (bundle.profile !== null && bundle.profile.gameId !== game.id) return []
+    const current = installed.get(bundle.source.assetId)
+    const { status } = entryStatus(bundle, current)
+    if (status === 'new') fresh++
+    if (status !== 'newer' || !current) return []
+    return [{
+      asset: current.asset, dir: current.dir, displayName: current.displayName, assetId: current.source.assetId,
+      installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt
+    }]
+  })
+  return { library, fresh, newVersions, ...(recovered.length ? describeRecovery(game, recovered, installed, bundles) : {}) }
+}
+
+/** Base picture and motions of a bundle or registered folder, from its `asset.json`. */
+export function folderSummary(folder: string): AixelFolderSummary {
+  const raw = readJson(join(folder, 'asset.json'))
+  const motions = isRecord(raw) && isRecord(raw.motions) ? Object.entries(raw.motions).flatMap(([name, motion]) =>
+    isRecord(motion) && typeof motion.frameCount === 'number' ? [{ name, frames: motion.frameCount, motion }] : []) : []
+  const base = motions.find((m) => m.name === '기준그림')?.motion
+  const palette = isRecord(raw) && isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0
+  const picture = join(folder, '기준그림.png')
+  return {
+    base: existsSync(picture) ? { path: picture, frameWidth: typeof base?.frameWidth === 'number' ? base.frameWidth : 0,
+      frameHeight: typeof base?.frameHeight === 'number' ? base.frameHeight : 0, frameCount: 1 } : null,
+    motions: motions.map(({ name, frames }) => ({ name, frames })), colors: palette
+  }
+}
+
+export type RecoveredImport = { assetId: string; state: 'complete' | 'restored' }
+
+/** Recovery results in the screen's words: finished imports with their new version, rolled-back ones with what stayed. */
+export function describeRecovery(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, found: RecoveredImport[],
+  installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry])),
+  bundles = game.aixelLibrary ? readBundles(game.aixelLibrary) : []): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
+  const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.find((bundle) => bundle.source.assetId === assetId)?.name ?? assetId
+  return {
+    recovered: found.filter((entry) => entry.state === 'complete').map((entry) => ({
+      assetId: entry.assetId, displayName: name(entry.assetId), exportVersion: installed.get(entry.assetId)?.source.exportVersion ?? 0
+    })),
+    rolledBack: found.filter((entry) => entry.state === 'restored').map((entry) => ({
+      assetId: entry.assetId, displayName: name(entry.assetId), exportVersion: installed.get(entry.assetId)?.source.exportVersion ?? null
+    }))
+  }
+}

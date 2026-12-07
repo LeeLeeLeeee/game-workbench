@@ -19,6 +19,7 @@ import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBrid
 import { runReview } from './agents/review'
 import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
+import { registerAixelIpc } from './aixel/ipc'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
@@ -131,6 +132,7 @@ app.whenReady().then(() => {
   registerMakerIpc(agents, ctx)
   registerRoomIpc(ctx)
   registerAgentIpc(agents)
+  registerAixelIpc(ctx)
   startWorkbenchMcp(ctx)
   const win = createWindow()
   const warning = configLoadWarning()

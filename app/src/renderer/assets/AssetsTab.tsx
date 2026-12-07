@@ -8,6 +8,7 @@ import type { MakerAttachment } from '../../shared/contracts/maker'
 import type { DirectionId } from '../../shared/contracts/assets'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
+import { AixelNewVersionLink, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useHelp, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { controlTarget, decisionKeyIgnored } from '../ui/decisionKeys'
@@ -150,6 +151,8 @@ interface AssetsTabProps {
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string, registered?: boolean) => void
   onNew: (seed: NewAssetSeed) => void
+  /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
+  onAixelImport?: (assetId: string | null) => void
 }
 
 function pickCharacter(list: CharacterListView, wanted: string | null): string | null {
@@ -241,7 +244,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, onRequestOpened, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRequestMotion, onRequestOpened, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onNew, onAixelImport }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -318,7 +321,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, initialRe
     initialRequestMotion={requestMotion}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
-    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onNew={onNew} />
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onNew={onNew} onAixelImport={onAixelImport} />
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
@@ -383,7 +386,7 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew }: {
+function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: gameNormalMaps, initialLocation, initialRequestMotion, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onNew, onAixelImport }: {
   registrationMigrated?: boolean
   initialRequestMotion?: string
   gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
@@ -393,7 +396,9 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   onReload: () => void
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean) => void
   onNew: (seed: NewAssetSeed) => void
+  onAixelImport?: (assetId: string | null) => void
 }) {
+  const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
   const { overview } = useAssetOverview(gameId)
   const narrow = useNarrow()
   const [motionName, setMotionName] = useState<string | null>(initialLocation?.name === character.name ? initialLocation.motion : null)
@@ -647,7 +652,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const canRemake = isMap ? mapPicture && registered?.mapDesign : registered?.made
   const remakeButton = onMake && canRemake
     ? <Button onClick={() => onMake(character.name)}>{isMap ? '디자인부터 다시 만들기' : '고쳐서 다시 만들기'}</Button> : null
-  const newAssetAction = (!isMap || mapPicture) && registered?.made === false && <>
+  const newAssetAction = registered?.aixelManaged ? <span className="caption">aixel에서 관리</span>
+    : (!isMap || mapPicture) && registered?.made === false && <>
     <span className="caption">제작 기록 없음</span>
     <Button onClick={() => onNew({ kind, name: character.name, title })}>새 에셋에서 만들기</Button>
   </>
@@ -781,6 +787,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       `${['대기', '걷기', '공격'][index]} ${motions.some(motion => motion.name === name || motion.of === name) ? '있음' : '없음'}`)
     : []
   const head = (override?: { status: ScreenStatus; primary: ReactNode }): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
+    notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
     status={override?.status ?? ((mapGuide ?? usage) ? { ...status, wrap: true, rest: <>{status.rest} · <span>{mapGuide ?? usage}</span></> } : status)} more={more} moreTriggerRef={moreTrigger}
     actions={<>
       {renaming && <RenameDialog asset={{ gameId, name: character.name, source: 'registered' }} name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {

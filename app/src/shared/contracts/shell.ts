@@ -53,6 +53,10 @@ export interface GameEntry extends GameGenreSettings {
   suggestFirstPalette?: boolean
   /** Per-game Godot override; null → AppConfig.godotPath. */
   godotPath: string | null
+  /** aixel library folder this game imports from and writes its profile to (M3). */
+  aixelLibrary?: string | null
+  /** Rewrite the game profile when settings change or a character is registered; missing → on. */
+  aixelProfileAuto?: boolean
 }
 
 /** Where the user was: game → tab → item (plan §2). */

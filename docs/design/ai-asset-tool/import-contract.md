@@ -1,0 +1,91 @@
+# aixel 가져오기 약속 (M3)
+
+가져오기 화면(M3-import-ui)과 합치기 코어(M3-merge)가 함께 쓰는 타입입니다. 타입은 `app/src/shared/aixelImport.ts`에 있습니다. 기획 5-4절과 묶음 규격 `export-bundle-spec.md`를 따릅니다. 이 문서는 타입만으로는 알 수 없는 규칙을 적습니다.
+
+## 누가 무엇을 만드는가
+
+| 타입 | 만드는 쪽 | 쓰는 쪽 |
+|---|---|---|
+| `AixelImportPlan`, `AixelImportResult` | M3-merge의 `planAixelImport(bundle, game)`, `applyAixelImport(game, request)` (`app/src/main/assets/aixelImport.ts`) | 가져오기 화면, 명령 줄 `aixel-import.js` |
+| `AixelLibraryView`, `AixelNotices` | M3-import-ui (라이브러리 `exports/`를 훑고, 설치한 에셋마다 등록 기록과 견줌) | 가져오기 화면 왼쪽 목록, 에셋 목록, 등록 화면 |
+| `AixelGameProfile`, `AixelProfileWrite` | M3-import-ui (라이브러리 `profiles/<gameId>.json`을 씀) | aixel(읽기만) |
+| `AixelManagedLock` | aixel `migrate` (`art/make/<제작 이름>/aixel-managed.json`) | 제작 화면 잠금, M3-merge의 이어받기 |
+
+## 비교의 기준(지난 설치)
+
+셋을 비교합니다. 지난 설치, 지금 게임 파일, 새 묶음입니다. 지난 설치는 두 곳에서 옵니다(`AixelBase`).
+
+- `import`: 지난 aixel 가져오기의 완료 일지 `files[].after`. M3-merge는 설치할 때 설치한 파일의 기준 사본을 `.workbench/aixel-imports/<assetId>/` 아래에 남기고, 그 사본으로 그림의 칸 수를 셉니다. 사본이 없는 옛 설치는 `pixels`와 `images.base`가 `null`이고, 화면은 칸 수 없이 「둘 다 고침」만 보입니다.
+- `migrate`: 게임 파일은 잠금 파일의 `gameFiles`와, 새 묶음 파일은 이전 때 내보낸 `bundleFiles`와 비교합니다. 옛 잠금 파일에 `bundleFiles`가 없으면 양쪽에 `gameFiles`를 씁니다. 기준 그림 바이트가 없으면 `pixels`와 `images.base`는 `null`입니다.
+
+## 파일마다 비교 (`AixelFileCompare.state`)
+
+| 상태 | 조건 | 설치 때 |
+|---|---|---|
+| `unchanged` | 게임 = 기준, 묶음 = 기준 | 그대로 |
+| `game-changed` | 게임만 바뀜 | 게임 것 지킴 |
+| `bundle-changed` | 묶음만 바뀜 | 새 판으로 씀 |
+| `both-changed` | 둘 다 바뀌었고 서로 다름 | 고를 것(`file`) |
+| `bundle-added` | 묶음에만 있음 | 새로 씀 |
+| `bundle-removed` | 기준에 있었는데 묶음에 없음 | 그 동작의 `removed-motion` 답을 따름 |
+| `game-owned` | 짝 그림, 묶음의 `keyPoses.file`로 쓰이지 않는 `references/` 파일, 게임이 더한 파일 | 손대지 않음 |
+
+둘 다 바뀌었지만 결과 바이트가 같으면 `unchanged`로 봅니다. `asset.json`은 파일로 고르지 않습니다. 제작 필드는 새 판으로, game-workbench 필드는 게임 것으로 합치고(5-3절 표), 동작 단위 결정만 고를 것으로 냅니다.
+
+## 동작 짝 (`AixelMotionPair`)
+
+동작은 `motionId`로 맞춥니다. 게임 쪽 `motionId`는 등록 표식 `.workbench-registration`의 `motions`나 잠금 파일의 `motions`에서 읽습니다. `motionId`가 없는 게임 동작은 게임에서 만든 것(`game-only`)이고 그대로 둡니다.
+
+- `renamed`: 같은 ID, 다른 이름. 이름만 바꾸고, 그 동작 이름을 쓰는 스킬과 반응도 새 이름으로 고칩니다.
+- `removed`: 지난번에 설치했는데 새 판에 없음. 고를 것(`removed-motion`)을 냅니다. `uses`에 그 동작을 쓰는 스킬과 반응을 담아, 지우면 무엇이 끊기는지 화면이 보여 줍니다.
+- `frameMap`: 게임의 몇 번째 컷이 새 판의 몇 번째 컷인지(0부터). 사라진 컷은 `null`. 코어가 알 수 없으면 배열 대신 `null`을 넣고, 화면은 두 줄을 화살표 없이 보입니다. 묶음 v1에는 컷 ID가 없으므로 같은 순번을 같은 컷으로 봅니다(8컷 → 6컷이면 `[0, 1, 2, 3, 4, 5, null, null]`). 컷 ID는 M4에서 넣습니다.
+
+## 고를 것 (`AixelImportChoice`)
+
+설치 전에 사용자가 모두 답해야 합니다. 답이 하나라도 없으면 `applyAixelImport`는 아무것도 쓰지 않고 `needs-choices`를 돌려줍니다.
+
+| 종류 | 언제 냄 | 답 |
+|---|---|---|
+| `file` | 파일이 `both-changed`. 단, 그 동작에 `lost-frames`가 있으면 내지 않음 | `keep-game` / `take-bundle` |
+| `lost-frames` | 새 판의 동작 컷이 줄었고, 게임 값(`AixelFrameValue`)이 사라질 컷을 가리킴. 게임에서 그 시트를 고치지 않았어도 냄 | `keep-game`(옛 시트와 값을 모두 지킴) / `move`(값마다 새 컷 번호) / `drop`(새 판으로 바꾸고 그 값을 지움) |
+| `removed-motion` | 동작이 `removed` | `keep` / `delete` |
+| `hand` | 게임에서 `hand`를 고쳤고 새 판의 `hand`와 다르며, 새 판에서도 `hand`를 고쳤거나 게임의 손 위치가 새 컷 수 또는 크기에 맞지 않음 | `keep-game` / `take-bundle`. `keepGameDisabledReason`이 있으면 이유를 표시하고 `take-bundle`만 허용 |
+
+`hand` 답은 새 판의 동작을 적용할 때 쓰입니다. `file`이나 `lost-frames`에서 기존 동작 전체를 유지하면 그 동작의 손 위치도 유지합니다.
+
+`AixelFrameValue`가 가리키는 게임 값은 `asset.json` 동작의 `hurtboxes`(`from`, `to`), 스킬 파일의 `activeStart`·`activeEnd`·`hitFrame`과 `hitboxes[].from`·`to`, 소리와 이펙트의 `frame`입니다. 컷 번호는 모두 0부터 세고, 끝 컷을 포함합니다.
+
+`move`의 `moves`에는 그 고를 것에 든 값마다 새 컷 번호가 있어야 합니다. 새 판의 컷 수를 넘는 번호는 `needs-choices`로 거절합니다. 옮긴 범위의 자리와 크기는 가져온 뒤 게임에서 다듬습니다(시안 4-1b).
+
+## 계획 해시
+
+`planHash`는 묶음 해시, 계획을 만들 때 읽은 게임 파일 모두(등록 폴더 파일, 등록 기록, 잠금 파일, 동작을 가리키는 스킬 파일, 설정)의 해시, 고를 것 목록으로 만듭니다. `applyAixelImport`는 계획을 다시 만들어 해시를 견주고, 다르면 아무것도 쓰지 않고 `stale`을 돌려줍니다. 화면은 그때 계획을 다시 읽고, 같은 `id`의 고를 것이 남아 있으면 아직 유효한 답을 이어 씁니다.
+
+## 설치와 결과
+
+설치는 지금 등록 트랜잭션과 복구를 그대로 씁니다. 설치 중 앱이 꺼지면 다음에 라이브러리 목록을 읽을 때 복구하고, 끝낸 것을 `AixelLibraryView.recovered`에 담습니다.
+
+| `status` | 뜻 | 화면 |
+|---|---|---|
+| `installed` | 첫 설치. `gameValues`의 이름, 역할, 게임 배율을 함께 씀 | 4-2c |
+| `updated` | 더 높은 판을 합쳐 씀. `received`, `kept`는 4-1c의 두 칸에 그대로 보일 한국어 줄 | 4-1c |
+| `already-installed` | 같은 판, 같은 내용 | 4-1d |
+| `stale` | 계획을 본 뒤 게임이나 묶음이 바뀜 | 계획 다시 읽기 |
+| `needs-choices` | 답이 빠졌거나 맞지 않음 | 남은 고를 것 표시 |
+| `failed` | 설치 거절이나 되돌림. 게임은 지난 판 그대로이고 답은 유효 | 4-4, 「다시 시도」 |
+
+`status: 'blocked'` 계획(낮은 판, 같은 판의 다른 내용, 다른 라이브러리의 같은 ID, 읽을 수 없는 묶음)은 `why`를 그대로 보이고 가져오기 버튼을 끕니다.
+
+명령 줄 `aixel-import.js`도 같은 두 함수를 씁니다. 고를 것이 없으면 바로 설치하고, 있으면 고를 것 목록을 JSON으로 보이고 아무것도 쓰지 않고 멈춥니다.
+
+## 새 판 알림
+
+`AixelNotices`는 설정의 라이브러리 폴더에서 `exports/*/export.json`을 읽고, 설치한 aixel 에셋(등록 표식의 `source`나 잠금 파일)보다 높은 `exportVersion`이 있는 것만 담습니다. 에셋 목록과 등록 화면은 「aixel 새 판 v3 · 가져오기에서 보기」처럼 글로 보입니다. 라이브러리가 없거나 읽을 수 없으면 `library: null`, 알림은 없습니다.
+
+## 게임 프로필
+
+`AixelGameProfile`은 묶음 규격의 「게임 프로필」 절과 같습니다. 내용이 바뀌었을 때만 `version`을 올려 쓰고, 같으면 `unchanged`를 돌려줍니다. 게임 설정이 바뀌거나 캐릭터가 새로 등록되면 다시 쓰고(설정에서 자동을 끌 수 있음), 버튼으로도 씁니다.
+
+## 이전 잠금
+
+`AixelManagedLock`은 M3-aixel이 정한 `aixel-managed.json`입니다(`managedBy: 'aixel'`). 이 파일이 있으면 제작 화면은 그 에셋을 「aixel에서 관리」로 잠그고 까닭을 글로 보입니다. 가져오기는 이 에셋의 첫 aixel 판을 이어받기(`base: 'migrate'`)로 다룹니다.
