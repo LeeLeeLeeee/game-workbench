@@ -216,7 +216,7 @@ test('retries a settings edit rejected during an interrupted registration', asyn
 
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByText('자세히', { exact: true }).click()
+  await dialog.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const folder = dialog.getByLabel('에셋 폴더', { exact: false })
   const view = dialog.getByLabel('전투 시점', { exact: true })
   const originalView = await view.inputValue()

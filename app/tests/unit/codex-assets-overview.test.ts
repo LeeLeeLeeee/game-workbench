@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, saveGameMake } from '../../src/main/maker/usecases'
-import { assetOverview } from '../../src/main/assets/overview'
+import { assetOverview, productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
@@ -30,7 +30,7 @@ vi.mock('node:fs', async (load) => {
 })
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
-const { todoList } = createTodo(defaultTargets())
+const { todoList } = createTodo(defaultTargets(), productionProgress)
 
 const NOW = '2026-11-15T00:00:00Z', OLD = '2026-11-14T23:59:00Z'
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')

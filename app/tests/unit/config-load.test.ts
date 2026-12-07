@@ -76,7 +76,8 @@ async function register() {
   const config = await import('../../src/main/config')
   const { createContext } = await import('../../src/main/context')
   const gamesChanged = vi.fn()
-  config.registerConfigIpc(createContext(() => null), { reviewCount: () => 0, activeTargets: () => [], waiting: () => null }, gamesChanged)
+  config.registerConfigIpc(createContext(() => null), { reviewCount: () => 0, activeTargets: () => [], waiting: () => null }, gamesChanged,
+    async () => { throw new Error('No game is added in this test.') })
   const invoke = <M extends InvokeMethod>(method: M, ...args: InvokeArgs<M>) => {
     const listener = vi.mocked(ipcMain.handle).mock.calls.find(([channel]) => channel === IPC[method])?.[1]
     if (!listener) throw new Error(`Missing IPC handler: ${method}`)
@@ -135,7 +136,7 @@ it('backs up duplicate game IDs, then keeps both folders independently selectabl
   expect(games).toMatchObject([first, { ...second, id: expect.any(String) }])
   expect(games[1].id).not.toBe(first.id)
   expect(getGame(games[1].id).path).toBe(second.path)
-  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games, last })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games: JSON.parse(JSON.stringify(games)), last })
   invoke('removeGame', games[1].id)
   expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ games: [first], last })
 })

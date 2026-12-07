@@ -1732,6 +1732,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const compatibilityNotice = compatibilityWarning && !compatibilityWarning.endsWith('.')
     ? `${compatibilityWarning}.`
     : compatibilityWarning
+  /** Beside the code handoff: the height problem, or why workbench-map.json could not be read. */
+  const compatibilityLine = heightRegistrationProblem ? compatibilityNotice : compatibility.problem
   useScreenHelp(ROOM_HELP)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
@@ -1827,7 +1829,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
         <div className="mk-manage-footer">
           {compatibilityNotice && <div id={publishCompatibilityId}>
-            {heightRegistrationProblem && <p className="caption">{compatibilityNotice}</p>}
+            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
             <GameCodeHandoff gameId={gameId} room={name} draft={map} />
           </div>}
           <Button autoFocus onClick={() => publishDialog.current?.close()}>취소</Button>
@@ -2357,7 +2359,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             ? `게임에 넣은 뒤 ${needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전` : gameState}</p>
           <p>{map.exits.length ? `출구 ${map.exits.length}개` : '출구 없음'}</p>
           {compatibilityNotice && <div id={compatibilityId}>
-            {heightRegistrationProblem && <p className="caption">{compatibilityNotice}</p>}
+            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
             <GameCodeHandoff gameId={gameId} room={name} draft={map} />
           </div>}
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}

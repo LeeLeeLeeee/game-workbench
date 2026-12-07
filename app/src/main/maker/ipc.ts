@@ -17,7 +17,7 @@ import { isFixEdits, type Decision, type PartMove } from '../../shared/maker/fil
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { poseAsepriteUnexportedMessage, type MaterialDesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
+import { poseAsepriteUnexportedMessage, type DesignRecheckResult, type PartMoveBasis, type PartMoveMode, type PartMoveResult } from '../../shared/contracts/maker'
 import { agentSettings, getGame } from '../config'
 import { strongerRetryModel } from '../../shared/agents'
 import { readSettings } from '../workbench'
@@ -37,7 +37,7 @@ import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { assetIdTaken, isReadyAssetKind, kindOf, type AssetIds } from '../../shared/maker/kinds'
-import { canRecheckMaterialDesign } from '../../shared/maker/stages'
+import { canRecheckDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
@@ -117,10 +117,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     } : {}
     let compatibilityWarning: string | undefined
     let mapRegistrationProblem: string | undefined
+    let mapCompatibilityProblem: string | undefined
     if (map && final?.id === '05-map' && (final.canConfirm || final.state === 'done')) {
       const check = mapFinishCheck(game, char)
       mapRegistrationProblem = check.reason
       compatibilityWarning = check.warning
+      mapCompatibilityProblem = readMapCompatibility(game).problem
       if (!compatibilityWarning && mapRegistrationProblem !== missingMapHeightRegistrationMessage) {
         try {
           const output = make.readJson(char, 'map.json')
@@ -133,7 +135,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const partEdit = partsStep?.state === 'failed' ? { partEdit: failedPartEdit(join(game, view.dir), char, partsStep) } : {}
     const propRooms = view.spec.kind === 'prop' && view.spec.prop.view === 'quarter'
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
-    return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
+    return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapCompatibilityProblem, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view),
       displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
   })
@@ -290,20 +292,20 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerRecheckMaterialDesign', async (gameId, char, attempt): Promise<MaterialDesignRecheckResult> => {
-    const refuse = (message: string): MaterialDesignRecheckResult => ({ ok: false, problems: [{ field: '01-design', message }] })
-    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('재질 후보를 찾을 수 없습니다.')
+  handle('makerRecheckDesign', async (gameId, char, attempt): Promise<DesignRecheckResult> => {
+    const refuse = (message: string): DesignRecheckResult => ({ ok: false, problems: [{ field: '01-design', message }] })
+    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('후보를 찾을 수 없습니다.')
     const saving = pixelBusy(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
     const design = view?.job.steps.find(step => step.id === '01-design')
     if (!view || view.stale || view.fileProblem || view.job.broken || design?.attempt !== attempt
-        || !canRecheckMaterialDesign(design, view.job.kind, view.materialDesignFiles) || makerAgentBusy(gameId, char)) {
+        || !canRecheckDesign(design, view.job.kind, view.designFiles) || makerAgentBusy(gameId, char)) {
       return refuse('지금 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.')
     }
     const path = join(makeDir(getGame(gameId).path), char)
     const repo = dirname(app.getAppPath())
-    pixelSaves.set(path, '현재 재질 후보를 다시 검사하는 중입니다.')
+    pixelSaves.set(path, '현재 후보를 다시 검사하는 중입니다.')
     try {
       const env = await toolEnv()
       const notice = await new Promise<string>((resolve, reject) =>

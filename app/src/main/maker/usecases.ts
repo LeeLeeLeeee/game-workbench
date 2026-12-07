@@ -991,7 +991,7 @@ function visualPickReason(preview: CandidatePreview | null, checks: readonly Ste
 }
 
 /** The review uses the current step folder. Earlier attempts live in their own subdirectories. */
-function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob, agyCandidates: boolean): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks' | 'rejectedPickReasons' | 'designSheet' | 'agyDesignSheet' | 'designSources' | 'materialDesignFiles'> {
+function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick<MakeMediaPort, 'readImage'>, char: string, job: Job.MakeJob, agyCandidates: boolean): Pick<MakerView, 'previews' | 'rejected' | 'rejectedChecks' | 'rejectedPickReasons' | 'designSheet' | 'agyDesignSheet' | 'designSources' | 'designFiles'> {
   const design = job.steps.find((s) => s.id === '01-design')
   const candidates = design?.candidates ?? []
   const previews = Object.fromEntries(candidates.map(file => [file, candidatePreview(store, char, file)]))
@@ -1016,7 +1016,7 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
 
   const checks = designChecks(store, char)
   const files = store.listFiles(char, '01-design')
-  const materialDesignFiles = job.kind === 'material'
+  const designFiles = job.kind === 'material' || job.kind === 'tileset'
     ? files.filter(file => /^01-design\/design-v[1-9]\d*\.png$/.test(file)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     : undefined
   const canPick = Job.designReadyForRejectedPick(job)
@@ -1025,7 +1025,7 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
     if (job.kind === 'character' && !designCandidateFile(file, files)) continue
     const failures = checks.filter(c => c.candidate === file)
     const preview = candidatePreview(store, char, file)
-    if (materialDesignFiles?.includes(file)) previews[file] = preview
+    if (job.kind === 'material' && designFiles?.includes(file)) previews[file] = preview
     if (preview?.ok !== false && failures.length === 0 && !(job.kind === 'character' && file.endsWith('.main.png'))) continue
     rejected.push(file)
     recordSource(file)
@@ -1040,7 +1040,7 @@ function designTries(store: Pick<MakeAssetRepo, 'readJson' | 'listFiles'> & Pick
   const designSheet = designSources ? sheets.find(file => sheetSource(file) === 'codex') : sheets[0]
   const agyDesignSheet = designSources ? sheets.find(file => sheetSource(file) === 'agy') : undefined
   return { previews, rejected, rejectedChecks, rejectedPickReasons, designSheet, agyDesignSheet, designSources,
-    materialDesignFiles }
+    designFiles }
 }
 
 function stepDiagnoses(store: Pick<MakeAssetRepo, 'readText'>, char: string, job: Job.MakeJob): Partial<Record<StepId, MakerDiagnosis>> {

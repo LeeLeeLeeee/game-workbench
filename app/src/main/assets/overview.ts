@@ -1,9 +1,14 @@
 // 에셋 목록 of one game: the made assets by the rules of 할 일, the assets in the game, and their sounds. main/index.ts
 // hands this to the agent orchestrator, so todo.ts and agents/ read no asset folders themselves.
+import { resolve } from 'node:path'
 import type { AssetOverview, MakeOverviewRow, RegisteredOverviewRow } from '../../shared/overview'
+import type { TodoView } from '../../shared/todo'
+import { readJsonOptional } from '../infra/jsonStore'
 import { makeEntries } from '../maker/agentTarget'
 import type { QueuedOf, RunOf } from '../todoItems'
+import { isRecord } from '../workbench'
 import { animationTodoItems } from './animationTarget'
+import { hasSavedSkill } from './playAssets'
 import { registeredAssets } from './scan'
 import { listSounds } from './sounds'
 
@@ -46,3 +51,24 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
 }
 
 export type AssetOverviewOf = typeof assetOverview
+
+/** 할 일's 제작 진행: whether the game has a player, a tileset, a room and a skill that can be seen or played. */
+export function productionProgress(game: string): TodoView['production'] {
+  try {
+    const { characterDir, assets } = registeredAssets(game)
+    const withPictures = assets.filter((asset) => asset.hasPictures)
+    const player = characterDir !== null && withPictures.some(({ kind, name }) => {
+      if (kind !== 'character') return false
+      try {
+        const manifest = readJsonOptional(resolve(game, characterDir, name, 'asset.json'))
+        return !isRecord(manifest) || manifest.role === undefined || manifest.role === 'player'
+      } catch {
+        return false
+      }
+    })
+    return { player, tileset: withPictures.some(({ kind }) => kind === 'tileset'),
+      room: withPictures.some(({ kind }) => kind === 'map'), skill: hasSavedSkill(game) }
+  } catch {
+    return undefined
+  }
+}

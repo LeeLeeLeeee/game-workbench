@@ -22,6 +22,7 @@ import type { Criteria, SpecOptions } from '../../src/shared/maker/files'
 import type { CameraView, ReadyAssetKind } from '../../src/shared/maker/kinds'
 import type { ChangedEvent, MakerActionResult, MakerView } from '../../src/shared/types'
 import { createDraftHarness, elements, textOf, type Element, type Instance, type Slot } from './draft-form-harness'
+import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
 
 // Deterministic component lifecycle, including keyed remounts and effect cleanups.
 // Actual component handlers and filesystem use cases run; this is not a DOM/focus test.
@@ -43,7 +44,7 @@ vi.mock('react', async (original) => {
     useMemo: memo,
     useCallback: (fn: unknown, deps: readonly unknown[]) => memo(() => fn, deps),
     useRef: (initial: unknown) => memo(() => ({ current: initial }), []),
-    useContext: () => null,
+    useContext: (context: { _currentValue: unknown }) => context._currentValue, // no provider here: React gives the default
     useState: (initial: unknown) => {
       const state = slot(), instance = hooks.active!
       if (!('value' in state)) state.value = typeof initial === 'function' ? initial() : initial
@@ -74,6 +75,7 @@ const store = () => createMakeStore(game)
 const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '', agy: '' } })
 let onChanged: ((event: ChangedEvent) => void) | null = null
 const api = {
+  getAgentSettings: async (): Promise<AgentSettingsView> => ({ settings: DEFAULT_AGENT_SETTINGS, found: { claude: { path: null, problem: null }, codex: { path: null, problem: null }, agy: { path: null, problem: null } } }),
   onChanged: (fn: (event: ChangedEvent) => void) => {
     onChanged = fn
     return () => { onChanged = null }
@@ -94,7 +96,7 @@ const harness = createDraftHarness(() => createElement(NewAsset, { gameId: 'g', 
 const { render, unmount, button, click, change, labeled, drain } = harness
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
   render(); await drain(); click(screenOf(kind).label)
-  change(labeled('이름'), 'asset_test'); change(labeled('설명'), '처음 설명')
+  change(labeled('파일 ID'), 'asset_test'); change(labeled('설명'), '처음 설명')
   if (kind === 'tileset') { change(labeled('위 재질(땅) 설명'), '초록 풀'); change(labeled('아래 재질(빈 곳) 설명'), '갈색 흙') }
   click('자세히 정하기')
   if (!saved) return
@@ -297,9 +299,13 @@ describe('final draft adversarial saves with actual persistence', () => {
       expect((view().spec as unknown as Record<string, unknown>)[kind]).toMatchObject({ view: 'quarter', tileSize: 32 })
     }
   })
-  it.each(['', ' ', '한글', 'two words', 'a-b', '../escape', 'UPPER', 'a'.repeat(33)])('single filename rejects %j before creating', async (name) => {
-    await mount('item', false); change(labeled('이름'), name)
+  it.each(['', ' ', '한글', 'two words', '../escape', 'UPPER', 'a'.repeat(33)])('single filename rejects %j before creating', async (name) => {
+    await mount('item', false); change(labeled('파일 ID'), name)
     expect(button('만들기 시작').props.disabled).toBe(true)
     expect(api.makerCreate).not.toHaveBeenCalled()
+  })
+  it('turns a hyphen in the file ID into an underscore', async () => {
+    await mount('item', false); change(labeled('파일 ID'), 'a-b')
+    expect(labeled('파일 ID').props.value).toBe('a_b')
   })
 })

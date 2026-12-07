@@ -10,12 +10,13 @@ import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
 import type { Skeleton } from '../../src/shared/maker/skeleton3d'
 import type { Criteria, ManifestFile, SpecOptions } from '../../src/shared/maker/files'
 import type { MakerActionResult, MakerView, StyleRefOption } from '../../src/shared/types'
+import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
 
 // Invoke the real component's handlers with deterministic React state/effects; persistence is real.
 // This does not claim DOM, browser focus or screen-reader coverage.
 const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], deps: new Map<number, readonly unknown[]>() }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
-  useId: () => 'test', useMemo: (fn: () => unknown) => fn(), useContext: () => null,
+  useId: () => 'test', useMemo: (fn: () => unknown) => fn(), useContext: (context: { _currentValue: unknown }) => context._currentValue, // no provider here: React gives the default
   useCallback: (fn: unknown) => fn,
   useRef: (initial: unknown) => { const at = hooks.cursor++; if (!(at in hooks.slots)) hooks.slots[at] = { current: initial }; return hooks.slots[at] },
   useState: (initial: unknown) => {
@@ -46,6 +47,7 @@ const view = (char: string): MakerView | null => {
   return made === null ? null : { ...made, runCommands: { claude: '', codex: '', agy: '' } }
 }
 const api = {
+  getAgentSettings: async (): Promise<AgentSettingsView> => ({ settings: DEFAULT_AGENT_SETTINGS, found: { claude: { path: null, problem: null }, codex: { path: null, problem: null }, agy: { path: null, problem: null } } }),
   onChanged: vi.fn(() => () => undefined),
   makerDefaults: vi.fn(async () => ({ view: 'side', tileSize: 16, artStyle: null, palette: { file: null, colors: ['#000000', '#ffffff'] }, outline: 'darkest', from: { kind: 'game' } })),
   makerPresets: async () => [], makerMaterials: async () => [], makerMapAssets: async () => ({ tilesets: [], props: [] }),
@@ -87,16 +89,21 @@ function button(label: string): Element {
   return found
 }
 function click(label: string): void { (button(label).props.onClick as () => void)(); render() }
-function input(label: string, value: string): void {
-  const found = elements(tree).find((e) => e.props['aria-label'] === label)
+function fieldOf(label: string): Element {
+  const nodes = elements(tree)
+  const target = nodes.find((e) => e.type === 'label' && e.props.htmlFor && textOf(e) === label)
+  const found = nodes.find((e) => e.props['aria-label'] === label || (target !== undefined && e.props.id === target.props.htmlFor))
   if (!found) throw new Error(`missing input: ${label}`)
-  ;(found.props.onChange as (event: { target: { value: string } }) => void)({ target: { value } }); render()
+  return found
+}
+function input(label: string, value: string): void {
+  ;(fieldOf(label).props.onChange as (event: { target: { value: string } }) => void)({ target: { value } }); render()
 }
 const flush = async () => { for (let n = 0; n < 2_000; n++) await Promise.resolve(); render() }
 async function mount(batch = false, lines = ''): Promise<void> {
   render(); await flush(); click('아이템')
   if (batch) { click('여러 개 한꺼번에 만들기'); input('한 줄에 하나씩', lines); return }
-  input('이름', 'potion'); input('설명', '빨간 물약')
+  input('파일 ID', 'potion'); input('설명', '빨간 물약')
 }
 async function start(label = '만들기 시작'): Promise<void> {
   expect(button(label).props.disabled).toBe(false)
@@ -122,13 +129,20 @@ it.each([
 })
 
 describe('batch line parser boundaries', () => {
-  it.each(['', ' ', 'Potion: 빨강', '물약: 빨강', `${'a'.repeat(33)}: 빨강`, 'aa:', 'aa:   ', 'aa'])('rejects %j', (line) => {
+  it.each(['', ' ', 'aa:', 'aa:   ', 'aa'])('rejects %j', (line) => {
     expect(parseLine(line)).toHaveProperty('problem')
+  })
+  it('reads a name that is not a file ID as the visible name and makes the file ID from it', () => {
+    expect(parseLine('Potion: 빨강')).toEqual({ char: 'potion', title: 'Potion', description: '빨강' })
+    expect(parseLine('물약: 빨강')).toEqual({ char: 'mulyak', title: '물약', description: '빨강' })
+    expect(parseLine(`${'a'.repeat(33)}: 빨강`)).toEqual({ char: 'a'.repeat(32), title: 'a'.repeat(33), description: '빨강' })
   })
   it('keeps parentheses and colons inside descriptions, trims fields and accepts a fullwidth colon', () => {
     expect(parseLine('  potion ( 물약 ) ： 빨강 (투명): 작은 병  ')).toEqual({ char: 'potion', title: '물약', description: '빨강 (투명): 작은 병' })
   })
-  it('records that fullwidth parentheses are rejected', () => { expect(parseLine('potion （물약）： 빨강')).toHaveProperty('problem') })
+  it('records that fullwidth parentheses stay in the visible name', () => {
+    expect(parseLine('potion （물약）： 빨강')).toEqual({ char: 'potion_mulyak', title: 'potion （물약）', description: '빨강' })
+  })
   it('handles a very long line without truncating or silently splitting it', () => {
     const description = '긴 설명: (물약) '.repeat(10_000)
     expect(parseLine(`potion: ${description}`)).toEqual({ char: 'potion', title: '', description: description.trim() })
@@ -231,13 +245,13 @@ describe('single-button creation and batch failure recovery with real files', ()
     click('만들기 시작')
     for (let n = 0; n < 10; n++) await Promise.resolve()
     render()
-    expect(elements(tree).find((e) => e.props['aria-label'] === '이름')!.props.disabled).toBe(true)
+    expect(fieldOf('파일 ID').props.disabled).toBe(true)
   })
-  it('does not discard a duplicate line whose request was refused', async () => {
+  it('stops a duplicate line before starting and suggests another file ID', async () => {
     await mount(true, 'potion: 첫 설명\npotion: 다른 설명')
-    await start('2개 만들기 시작')
-    const field = elements(tree).find((e) => e.props['aria-label'] === '한 줄에 하나씩')!
-    expect(field.props.value).toContain('다른 설명')
+    expect(button('2개 만들기 시작').props.disabled).toBe(true)
+    expect(textOf(tree)).toContain('이미 쓰는 ID입니다. 이 줄의 이름을 ‘potion_2’으로 바꿔 보세요.')
+    expect(api.makerCreate).not.toHaveBeenCalled()
   })
   it('isolates an existing maker ID and still creates the other entry', async () => {
     createAsset(store(), 'existing', { kind: 'item', item: { size: 32, held: false } }, NOW)
@@ -267,7 +281,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
   const manifest = (char: string): string[] => (JSON.parse(readFileSync(join(game, `art/make/${char}/requests/manifest.json`), 'utf8')) as ManifestFile).steps.map((s) => s.id)
   async function character(): Promise<void> {
     render(); await flush(); click('캐릭터')
-    input('이름', 'hero'); input('설명', '초록 망토 기사')
+    input('파일 ID', 'hero'); input('설명', '초록 망토 기사')
   }
   it('a new character is off: two stages, the pixel picture puts it in the game, and its request stops at 04', async () => {
     await character()
@@ -275,7 +289,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(steps()).toEqual(['디자인 세 안을 한 장에 그립니다. 하나를 고릅니다.', '픽셀 그림으로 옮깁니다. 확정하면 게임에 들어갑니다.'])
     expect(textOf(tree)).toContain('내가 할 일 2번')
     await start()
-    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null, weapon: 'none', directions: null })
+    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'side', styleRef: null, weapon: 'none', directions: null, legCount: null })
     expect(manifest('hero')).toEqual(['01-design', '02-pixel', '03-clean', '04-touch'])
   })
   it('sends the chosen 보는 방향, keeps a moving character to 옆모습, and warns when the description names another view', async () => {
@@ -291,7 +305,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(help.items).toContain('부위로 움직일 캐릭터는 옆모습 뼈대로 움직이므로 옆모습으로 그립니다.')
     ;(moving().props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } }); render()
     await start()
-    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'three-quarter', styleRef: null, weapon: 'none', directions: null })
+    expect(api.makerCreate.mock.calls[0][3]).toEqual({ parts: false, view: 'three-quarter', styleRef: null, weapon: 'none', directions: null, legCount: null })
   })
   it('on, it adds 관절 and 부위 (four stages) and requests them', async () => {
     await character()
@@ -318,7 +332,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     expect(kind().props.editReason).toBe('이름을 적으면 뼈대 편집이 열립니다.')
     expect(detail().props.onPrepare).toBeNull()
     expect(detail().props.prepareReason).toBe('이름을 적으면 켜집니다.')
-    input('이름', 'hero')
+    input('파일 ID', 'hero')
     // No description yet: a draft can still be saved; starting still waits for one.
     expect(kind().props.editReason).toBeNull()
     expect(typeof detail().props.onPrepare).toBe('function')
@@ -333,7 +347,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     render(); await flush(); click('캐릭터')
     // 몸의 뼈대's 거미 card (KindSettings, given this callback)
     ;(elements(tree).find((e) => typeof e.props.onEditSkeleton !== 'undefined')!.props.update as (k: string, v: unknown) => void)('template', { kind: 'template', id: 'spider' }); render()
-    input('이름', 'hero'); input('설명', '거미 마왕')
+    input('파일 ID', 'hero'); input('설명', '거미 마왕')
     const detail = (): Element => elements(tree).find((e) => typeof e.props.onPrepare !== 'undefined')!
     ;(detail().props.onPrepare as () => void)(); await flush()
     // A foot pushed under the ground in the editor (spec.json as 자세히 정하기 saves it), read back by its onSaved.
@@ -364,7 +378,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
   it('a refused start says so where the button is, never silently', async () => {
     api.makerSend.mockResolvedValueOnce(failure('요청을 저장할 수 없습니다.'))
     render(); await flush(); click('캐릭터')
-    input('이름', 'hero'); input('설명', '초록 망토 기사')
+    input('파일 ID', 'hero'); input('설명', '초록 망토 기사')
     click('만들기 시작'); await flush()
     expect(textOf(tree)).toContain('시작하지 못했습니다: 요청을 저장할 수 없습니다.')
   })
@@ -379,7 +393,7 @@ describe('부위로 움직일 캐릭터 and 그림체 참고 (2026-11-17)', () =
     ;(elements(tree).find((e) => typeof e.props.onPrepare !== 'undefined')!.props.onSaved as () => Promise<void>)(); await flush()
     expect(moving().props.checked).toBe(true)
     await start()
-    expect(api.makerSaveOptions).toHaveBeenCalledWith('g', 'hero', { parts: true, view: 'side', styleRef: null, weapon: undefined, directions: null })
+    expect(api.makerSaveOptions).toHaveBeenCalledWith('g', 'hero', { parts: true, view: 'side', styleRef: null, weapon: undefined, directions: null, legCount: null })
     expect(manifest('hero')).toHaveLength(6)
   })
 })

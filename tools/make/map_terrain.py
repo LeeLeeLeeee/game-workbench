@@ -288,7 +288,19 @@ def suggested_styles(s, data):
     side = s["view"] == "side"
     top, bottom = set(grid[0]), set(grid[-1])
     labels = {}
-    if not side:
+    if side:
+        interior = Counter(cell for row in grid[1:-1] for cell in row[1:-1])
+        sides = {cell for row in grid for cell in (row[0], row[-1])}
+        full_columns = Counter(column[0] for column in zip(*grid) if column.count(column[0]) == len(grid))
+        # A terrain made entirely of straight interior columns can be a background strip.
+        background_columns = {cell for cell, count in full_columns.items()
+                              if cell not in sides and interior[cell] == count * (len(grid) - 2)}
+        # Enclosed mist can reach the bottom through a gap without touching either side.
+        ground = (bottom - top) & sides
+        open_exclusions = ground | background_columns
+        open_candidates = (tile["id"] for tile in data["terrains"] if tile["id"] not in open_exclusions)
+        open_terrain = max(open_candidates, key=interior.__getitem__, default=None)
+    else:
         totals = Counter(cell for row in grid for cell in row)
         floor = max(data["terrains"], key=lambda tile: totals[tile["id"]])["id"]
         edges = Counter(cell for y, row in enumerate(grid) for x, cell in enumerate(row)
@@ -323,7 +335,7 @@ def suggested_styles(s, data):
             if suggested_counts[label] > 1:
                 label = f"{label} {suggested_counts[label]}"
         if side:
-            blocking = terrain_id in bottom and terrain_id not in top
+            blocking = terrain_id in bottom and terrain_id != open_terrain and terrain_id not in background_columns
         else:
             blocking = any(word in label for word in ("벽", "물", "wall", "water"))
         styles.append({"id": terrain_id, "label": label, "pass": terrain.get("pass", "block" if blocking else "walk")})

@@ -8,6 +8,7 @@ import { createAnimation } from '../../src/main/assets/animation'
 import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
+import { productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { newSpec } from '../../src/shared/maker/spec'
@@ -17,7 +18,7 @@ import { readSettings } from '../../src/main/workbench'
 import { emptyAseprite } from '../fixtures/aseprite'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
-const { todoList } = createTodo(defaultTargets())
+const { todoList } = createTodo(defaultTargets(), productionProgress)
 
 let game = ''
 const char = 'test_hero'

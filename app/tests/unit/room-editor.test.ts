@@ -838,11 +838,13 @@ it('publishes the shadow palette to an older installed room with unchanged place
   record.files['map.json'].sha256 = sha256File(path)
   writeJsonAtomic(recordFile, record)
 
+  // The installed room has no shadow palette yet, so it differs from the game until it is published again.
   const room = openRoom(game, name)
-  expect(room).toMatchObject({ inGame: true, changedMaterials: [], placement: { shadowPalette } })
+  expect(room).toMatchObject({ inGame: false, changedMaterials: [], placement: { shadowPalette } })
   expect(registrationPreview(game, name)?.state).toBe('current')
   expect(publishRoom(game, name, room.revision)).toMatchObject({ ok: true })
   expect(JSON.parse(readFileSync(path, 'utf8')).shadowPalette).toEqual(shadowPalette)
+  expect(openRoom(game, name).inGame).toBe(true)
 })
 
 it('keeps a valid hand-picked wall piece in the working and published room', () => {

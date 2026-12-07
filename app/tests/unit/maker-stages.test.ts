@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, remainingFlawCount, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, remainingFlawCount, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
 import { STEPS } from '../../src/shared/maker/steps'
 import { agentLiveness, makerAgentLiveness, type AgentRunView } from '../../src/shared/agents'
 
@@ -80,6 +80,17 @@ describe('user stages over the make protocol', () => {
     expect(stageTask(active(unsaved))).toBe('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요')
     expect(stages(job(null)).map((s) => s.state)).toEqual(['before_run', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(active(job(null)))).toBe('실행을 눌러 다음 단계를 시작하세요')
+  })
+
+  it('names picking an excluded candidate beside the recheck of a failed design', () => {
+    const s = status('01-pick')
+    s.steps['01-design'].state = 'failed'
+    const stage = active(job(s))
+    expect(stage).toMatchObject({ state: 'failed', step: { id: '01-design' } })
+    expect(failedStageUserTask(stage, { canRecheckFailedDesign: true }))
+      .toBe('지금 후보를 다시 검사하거나, 이유를 보고 다시 요청하세요')
+    expect(failedStageUserTask(stage, { canRecheckFailedDesign: true, canPickRejected: true }))
+      .toBe('지금 후보를 다시 검사하거나, 제외된 후보를 이대로 쓰거나, 이유를 보고 다시 요청하세요')
   })
 
   it('shows the design candidates and keeps later stages waiting', () => {

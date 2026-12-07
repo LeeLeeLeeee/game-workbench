@@ -17,6 +17,7 @@ import type { CameraView, ReadyAssetKind } from '../../src/shared/maker/kinds'
 import type { MakerActionResult, MakerView, NewAssetDefaults } from '../../src/shared/types'
 import type { ChangedEvent } from '../../src/shared/contracts/shell'
 import { createDraftHarness, elements, textOf, type Element, type Instance, type Slot } from './draft-form-harness'
+import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
 
 // Deterministic component lifecycle, including keyed remounts and effect cleanups.
 // Actual component handlers and filesystem use cases run; this is not a DOM/focus test.
@@ -38,7 +39,7 @@ vi.mock('react', async (original) => {
     useMemo: memo,
     useCallback: (fn: unknown, deps: readonly unknown[]) => memo(() => fn, deps),
     useRef: (initial: unknown) => memo(() => ({ current: initial }), []),
-    useContext: () => null,
+    useContext: (context: { _currentValue: unknown }) => context._currentValue, // no provider here: React gives the default
     useState: (initial: unknown) => {
       const state = slot(), instance = hooks.active!
       if (!('value' in state)) state.value = typeof initial === 'function' ? initial() : initial
@@ -68,6 +69,7 @@ const store = () => createMakeStore(game)
 const view = (): MakerView => ({ ...getMake(store(), 'asset_test', NOW)!, runCommands: { claude: '', codex: '', agy: '' } })
 const changeListeners = new Set<(event: ChangedEvent) => void>()
 const api = {
+  getAgentSettings: async (): Promise<AgentSettingsView> => ({ settings: DEFAULT_AGENT_SETTINGS, found: { claude: { path: null, problem: null }, codex: { path: null, problem: null }, agy: { path: null, problem: null } } }),
   onChanged: (listener: (event: ChangedEvent) => void) => {
     changeListeners.add(listener)
     return () => { changeListeners.delete(listener) }
@@ -89,7 +91,7 @@ const harness = createDraftHarness(() => createElement(NewAsset, { gameId: 'g', 
 const { render, unmount, button, click, change, labeled, drain } = harness
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
   render(); await drain(); click(screenOf(kind).label)
-  change(labeled('이름'), 'asset_test'); change(labeled('설명'), '처음 설명')
+  change(labeled('파일 ID'), 'asset_test'); change(labeled('설명'), '처음 설명')
   if (kind === 'tileset') { change(labeled('위 재질 설명'), '초록 풀'); change(labeled('아래 재질 설명'), '갈색 흙') }
   click('자세히 정하기')
   if (!saved) return
@@ -247,7 +249,7 @@ it('refreshes the game palette on a fresh open form and preserves a manually pic
   render()
   await drain()
   click('캐릭터')
-  change(labeled('이름'), 'asset_test')
+  change(labeled('파일 ID'), 'asset_test')
   change(labeled('설명'), '첫 캐릭터')
   expect(button('만들기 시작').props.disabled).toBe(true)
   const settingsChanged = () => changeListeners.forEach((fn) => fn({ gameId: 'g', scope: 'settings' }))

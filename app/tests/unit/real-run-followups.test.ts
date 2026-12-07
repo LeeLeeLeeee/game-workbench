@@ -84,13 +84,14 @@ beforeAll(async () => {
   m = {
     // The orchestrator as main/index.ts makes it: repository above app/, run records under userData.
     ipc: (await import('../../src/main/agents/orchestrator')).createAgentOrchestrator({ ctx: { emit: () => undefined }, repoDir: join(__dirname, '..', '..', '..'), userDataDir: h.dir,
-      targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: (await import('../../src/main/assets/overview')).assetOverview }),
+      targets: (await import('../../src/main/targets')).defaultTargets(), assetOverview: (await import('../../src/main/assets/overview')).assetOverview,
+      productionProgress: (await import('../../src/main/assets/overview')).productionProgress }),
     config: await import('../../src/main/config'),
     usecases: await import('../../src/main/maker/usecases'), store: await import('../../src/main/maker/store'), overview: await import('../../src/main/assets/overview')
   }
   const { registerAgentIpc } = await import('../../src/main/agents/ipc')
   registerAgentIpc(m.ipc)
-  m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc, () => undefined)
+  m.config.registerConfigIpc({ emit: () => undefined, getWindow: () => null }, m.ipc, () => undefined, async () => { throw new Error('No game is added in this test.') })
 })
 afterAll(() => { rmSync(h.dir, { recursive: true, force: true }); rmSync(game, { recursive: true, force: true }) })
 

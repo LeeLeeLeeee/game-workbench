@@ -1275,7 +1275,8 @@
 .mk-parts-fixed .mk-figure > figcaption {
   order: 1;
   flex: none;
-  block-size: 2lh;
+  /* The editable part picture's caption height: the picture stays put when a view falls back to a saved picture. */
+  block-size: 3.1em;
   overflow: auto;
 }
 

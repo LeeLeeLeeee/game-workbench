@@ -66,7 +66,7 @@ beforeEach(() => {
   h.exec.mockImplementation((_exe, _args, _opts, callback) => callback(null, '{"stop":"모두 끝났습니다"}', ''))
   exitListeners = process.listeners('exit')
   const ctx: MainContext = { emit: () => undefined, getWindow: () => null }
-  const agents = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: defaultTargets(), assetOverview: () => { throw new Error('not used') } })
+  const agents = createAgentOrchestrator({ ctx, repoDir: '/repo', userDataDir: '/user', targets: defaultTargets(), assetOverview: () => { throw new Error('not used') }, productionProgress: () => undefined })
   continueAgent = agents.continueAfterDecision
   registerAgentIpc(agents)
 })

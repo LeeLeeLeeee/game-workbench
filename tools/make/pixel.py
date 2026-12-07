@@ -72,6 +72,8 @@ SMALL_PIECE = 6       # a same-colour piece this small (eye, rivet, tusk) is det
 GUARD_C = 0.045       # OKLab chroma below which a source colour is grey
 GUARD_K, GUARD_MARGIN = 4.0, 0.02
 GAP_DE = 0.1          # OKLab distance from the outline colour beyond which an edge pixel leaves the outer line open
+MISFIT_CELLS = 2  # a one-cell edge difference is the diagonal's raster staircase, not a misplaced picture
+MISFIT_ACTION = "다시 요청 글로는 잘 고쳐지지 않으니, 후보 그림 파일을 참조 틀에 맞게 손본 뒤 「현재 후보 다시 검사」를 누르세요."
 
 
 def load_rgba(path):
@@ -804,8 +806,9 @@ def fill_tileset_edge(pixels, frame, mask, painted):
     return holes
 
 
-def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment):
-    """Check the quarter-view face, and normalize nonstandard frames with edge-only differences."""
+def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment, logical_alpha):
+    """Check the quarter-view face, and normalize nonstandard frames with edge-only differences. logical_alpha is the
+    sample read on the reference grid, for telling a misplaced picture from a hole."""
     from tileset_geometry import sample_canvas, sample_mask
 
     w, h = sample_canvas(settings)
@@ -848,17 +851,23 @@ def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment)
             # A raster staircase can use more cells while staying within the one-cell band.
             # Check each diagonal separately so a cut on one side cannot use another's allowance.
             excessive = np.zeros_like(mask)
-            for edge in edges:
+            sides = []
+            for edge, side in zip(edges, ("왼쪽 위", "오른쪽 위", "왼쪽 아래", "오른쪽 아래")):
                 if missing[edge].sum() > one_cell_budget and np.any(missing[edge] & one_cell_inner[edge]):
                     excessive[edge] = missing[edge]
+                    sides.append(side)
             if excessive.any():
-                detail = "원본 견본의 가장자리가 한 칸 넘게 비었습니다. 참조의 면을 불투명하게 채워 디자인을 다시 요청하세요."
+                detail = (f"원본 견본의 {', '.join(sides)} 가장자리가 한 칸 넘게 비었습니다(빈 칸 {int(excessive.sum())}개). "
+                          "참조의 면을 불투명하게 채워 디자인을 다시 요청하세요.")
                 return None, tileset_alpha_failure(excessive, settings, detail)
             if np.any(inner & ~painted):
                 continue
         defects = tileset_source_holes(frame.getchannel("A"), mask_image, inner_image)
         if defects is not None:
-            detail = "원본 견본의 면 안에 빈 곳이 있습니다. 참조의 면을 불투명하게 채워 디자인을 다시 요청하세요."
+            # The holes are counted at the source's resolution: a few pixels in a cell vanish on the logical grid.
+            detail = quarter_misfit_detail(logical_alpha, settings) or (
+                f"원본 견본의 면 안에 빈 곳이 있습니다(빈 곳이 있는 칸 {int(defects.sum())}개). "
+                "참조의 면을 불투명하게 채워 디자인을 다시 요청하세요.")
             return None, tileset_alpha_failure(defects, settings, detail)
         if not needs_alignment:
             return None, None
@@ -869,6 +878,75 @@ def inspect_tileset_diamond(source, settings, recovered_bounds, needs_alignment)
         return (normalized, {"bounds": list(bounds), "filledCells": int(holes.sum()),
                              "clippedCells": int((painted & ~mask).sum())}), None
     return None, None
+
+
+def quarter_misfit(alpha, settings):
+    """Where the painted island and variant patch sit against the reference, in logical cells, as words; None when both
+    match. Medians over rows and columns, so a hole inside a face does not read as a shift (1차 쿼터뷰: a narrower
+    island drawn left of the frame failed as empty cells and was taken for an alpha problem)."""
+    from tileset_geometry import canvas, sample_mask
+    mask, painted = sample_mask(settings), alpha > 0
+    split = canvas(settings)[0]
+
+    def span(line):
+        return np.argmax(line), len(line) - 1 - np.argmax(line[::-1])
+
+    def long_lines(m, p):
+        # Lines near the tips are a few cells long; one cell there would swing a ratio.
+        widths = m.sum(1)
+        return [i for i in range(m.shape[0]) if widths[i] * 2 >= widths.max() and p[i].any()]
+
+    def shift(m, p):
+        """Median offset of the line centres: the move along the lines, whatever the shape did across them."""
+        offsets = [(sum(span(p[i])) - sum(span(m[i]))) / 2 for i in long_lines(m, p)]
+        return round(np.median(offsets)) if offsets else None
+
+    def size(m, p, across):
+        """Painted span against the reference span, scaled to the whole shape. The move across the lines is undone
+        first: a diamond moved down has its widest row lower, so rows at one height differ without any size change."""
+        back = np.zeros_like(p)
+        if across > 0:
+            back[:-across] = p[across:]
+        elif across < 0:
+            back[-across:] = p[:across]
+        else:
+            back = p
+        ratios = [(span(back[i])[1] - span(back[i])[0] + 1) / (span(m[i])[1] - span(m[i])[0] + 1) - 1
+                  for i in long_lines(m, back)]
+        extent = np.flatnonzero(m.any(0))
+        return round(np.median(ratios) * (extent[-1] - extent[0] + 1)) if ratios else 0
+
+    notes = []
+    for name, cols in (("섬", slice(0, split)), ("오른쪽 견본", slice(split, None))):
+        m, p = mask[:, cols], painted[:, cols]
+        across, down = shift(m, p), shift(m.T, p.T)
+        if across is None or down is None:
+            continue
+        wide, tall = size(m, p, down), size(m.T, p.T, across)
+        words = [f"{way[move > 0]} {abs(move)}칸 밀림"
+                 for move, way in ((across, ("왼쪽으로", "오른쪽으로")), (down, ("위로", "아래로"))) if abs(move) >= MISFIT_CELLS]
+        words += [f"{axis} {abs(diff)}칸 {'넓음' if diff > 0 else '좁음'}"
+                  for diff, axis in ((wide, "가로"), (tall, "세로")) if abs(diff) >= MISFIT_CELLS]
+        if words:
+            notes.append(f"{name}이 참조보다 " + ", ".join(words))
+    return " · ".join(notes) or None
+
+
+def quarter_counts(alpha, settings):
+    from tileset_geometry import sample_mask
+    mask = sample_mask(settings)
+    return f"면 안 빈 칸 {int((mask & (alpha == 0)).sum())}개, 마름모 밖 색 {int((~mask & (alpha > 0)).sum())}개"
+
+
+def quarter_misfit_detail(alpha, settings):
+    """The quarter-view face failure as a misplaced picture with what to do instead, or None when it is not one."""
+    from tileset_geometry import sample_mask
+    # A picture off the frame both leaves face cells empty and paints outside; a trimmed edge or a hole only empties.
+    misfit = quarter_misfit(alpha, settings) if (~sample_mask(settings) & (alpha > 0)).any() else None
+    if misfit is None:
+        return None
+    return (f"섬이나 견본이 참조 틀과 어긋났습니다: {misfit} ({quarter_counts(alpha, settings)}). 투명도 문제가 아닙니다. "
+            + MISFIT_ACTION)
 
 
 def tileset_alpha_failure(missing, settings, detail):
@@ -917,7 +995,7 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
     if tileset and spec["tileset"]["view"] == "quarter" and grid["ok"]:
         from tileset_geometry import alpha_check
         needs_alignment = not alpha_check(logical, spec["tileset"])["ok"]
-        postprocess, alpha_failure = inspect_tileset_diamond(source, spec["tileset"], grid["sourceBounds"], needs_alignment)
+        postprocess, alpha_failure = inspect_tileset_diamond(source, spec["tileset"], grid["sourceBounds"], needs_alignment, logical[..., 3])
         if postprocess:
             logical, grid = tileset_grid(np.asarray(postprocess[0]), spec["tileset"])
     result = {"grid": grid, "logical": logical, "failure": None}
@@ -982,7 +1060,9 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
         tile_alpha = alpha["ok"]
         alpha_detail = alpha["detail"]
         if not alpha["ok"]:
-            alpha_detail = "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. 참조의 면만 불투명하게 채워 주세요." if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요."
+            alpha_detail = (quarter_misfit_detail(placed[..., 3], spec["tileset"]) or "견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다. "
+                            f"참조의 면만 불투명하게 채워 주세요. ({quarter_counts(placed[..., 3], spec['tileset'])})"
+                            if spec["tileset"]["view"] == "quarter" else "견본 면에 빈 칸이 있습니다. 참조 프레임 전체를 불투명하게 채워 주세요.")
         elif postprocess:
             adjustments = postprocess[1]
             alpha_detail += f" (가장자리 {adjustments['filledCells']}칸 채움, {adjustments['clippedCells']}칸 잘라냄)"
@@ -1012,7 +1092,7 @@ def convert(spec, skeleton, source, offset=None, *, weapon_length=None, pose_ang
     if not ok:
         first = next(c["detail"] for c in checks if not c["ok"]) if tileset else "검사를 통과하지 못했습니다."
         message = (shape_check["detail"] + " 캔버스 안의 비교 후보를 저장했습니다. 크기 기준과 비율을 확인하세요."
-                   if character and not shape_check["ok"] else first + " 디자인을 다시 요청하세요.")
+                   if character and not shape_check["ok"] else first + ("" if first.endswith(MISFIT_ACTION) else " 디자인을 다시 요청하세요."))
         bad_ids = {c["id"] for c in checks if not c["ok"]}
         # A material or tileset sample has its size from the design's grid: its fits failing is the design's.
         cause = ("design" if bad_ids & {"grid", "alpha"} or (material or tileset) and "fits" in bad_ids else
@@ -1286,27 +1366,56 @@ def preview_report(d, path, manifest, spec, skeleton, box=None):
     return report
 
 
-def recheck_material_design(d, attempt):
+def checked_preview(d, path, manifest, spec, skeleton):
+    """preview_report, or a failed report when the picture cannot be read: one broken file must not stop the others."""
+    try:
+        return preview_report(d, path, manifest, spec, skeleton)
+    except (OSError, ValueError) as error:
+        detail = f"그림 파일을 읽을 수 없습니다: {error}"
+        return {"ok": False, "fits": False, "problems": [detail],
+                "checks": [{"id": "preview", "ok": False, "detail": detail, "candidate": path.as_posix()}]}
+
+
+def recheck_design(d, attempt):
+    """A failed material or tileset design's current candidates against today's checks, without drawing again."""
     with lock_dir(d):
         manifest, spec, skeleton, progress, decisions = status.load(d)
         step = "01-design"
         record = progress["steps"][step]
         handled = {ident for rec in progress["steps"].values() for ident in rec["handled"]}
-        if (spec.get("kind") != "material" or record["state"] != "failed" or record["attempt"] != attempt
+        kind = spec.get("kind")
+        if (kind not in ("material", "tileset") or record["state"] != "failed" or record["attempt"] != attempt
                 or any(dec["id"] not in handled for dec in decisions)):
-            raise status.Stop("현재 재질 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.")
+            raise status.Stop("현재 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.")
         paths = sorted((path.relative_to(d) for path in (d / step).glob("design-v*.png")
                         if re.fullmatch(r"design-v[1-9][0-9]*\.png", path.name) and not path.is_symlink() and path.is_file()),
                        key=lambda path: int(path.stem.removeprefix("design-v")))
         if not paths:
             raise status.Stop("이번 시도에 다시 검사할 후보 그림이 없습니다.")
-        reports = [preview_report(d, path, manifest, spec, skeleton) for path in paths]
-        status.write_json_atomic(d / step / "checks.json", [check for report in reports for check in report["checks"]])
-        passed = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
+        # The agent's judgement by eye is not rerun here: its exclusions stay and keep those candidates off the list.
+        checks_file = d / step / "checks.json"
+        names = {path.as_posix() for path in paths}
+        old = json.loads(checks_file.read_text(encoding="utf-8")) if checks_file.exists() else []
+        judged = [check for check in old if isinstance(check, dict) and check.get("id") == "visualExclusion"
+                  and check.get("candidate") in names]
+        excluded = {check["candidate"] for check in judged}
+        reports = [checked_preview(d, path, manifest, spec, skeleton) for path in paths]
+        checks = [check for report in reports for check in report["checks"]] + judged
+        status.write_json_atomic(checks_file, checks)
+        automatic = [path.as_posix() for path, report in zip(paths, reports) if report["ok"] and report["fits"]]
+        passed = [path for path in automatic if path not in excluded]
         if passed:
-            status.finish(d, step, "needs_review", candidates=passed)
+            # The agent's tileset finish carries checks.json too (steps/01-design.md).
+            status.finish(d, step, "needs_review", candidates=passed, checks=checks if kind == "tileset" else ())
             return f"후보 {len(passed)}장 통과. 계속할 후보를 고르세요."
-        best = max((report.get("bestAttempt", report) for report in reports), key=lambda match: match["fitScore"])
+        if automatic:
+            return f"자동 검사를 통과한 후보 {len(automatic)}장은 그림 판단으로 제외돼 있습니다. 후보의 「이대로 쓰기」로 직접 고를 수 있습니다."
+        if kind == "tileset":
+            return f"통과한 후보가 없습니다. {next(problem for report in reports for problem in report['problems'])}"
+        read = [report.get("bestAttempt", report) for report in reports if "fitScore" in report.get("bestAttempt", report)]
+        if not read:
+            return f"통과한 후보가 없습니다. {reports[0]['problems'][0]}"
+        best = max(read, key=lambda match: match["fitScore"])
         width, height = best.get("drawnSize", best["logicalSize"])
         return f"통과한 후보가 없습니다. 가장 잘 맞은 격자 {width}×{height}칸 · 칸 안 색 일치 {best['fitScore']:.2%}."
 
@@ -1317,7 +1426,7 @@ if __name__ == "__main__":
     ap.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"), help="재질의 논리 격자에서 잘라낼 타일의 왼쪽 위 위치")
     ap.add_argument("--box", nargs=4, type=int, metavar=("X", "Y", "W", "H"), help="맵 컨셉에서 마름모를 감싸는 상자 (원본 픽셀)")
     ap.add_argument("--preview", metavar="CANDIDATE", help="디자인 후보 하나로 02를 미리 해 보고 <후보>.preview.json을 씁니다 (상태·02-pixel 그대로)")
-    ap.add_argument("--recheck-design", type=int, metavar="ATTEMPT", help="실패한 재질의 현재 후보를 다시 검사합니다.")
+    ap.add_argument("--recheck-design", type=int, metavar="ATTEMPT", help="실패한 재질·타일셋 디자인의 현재 후보를 다시 검사합니다.")
     ap.add_argument("--touch-outline", type=int, metavar="ATTEMPT", help="앱에서 고른 벽 윤곽 손질을 진행합니다.")
     args = ap.parse_args()
     if args.touch_outline is not None:
@@ -1330,7 +1439,7 @@ if __name__ == "__main__":
         sys.exit(preview(args.char_dir, args.preview, args.box))
     if args.recheck_design is not None:
         try:
-            print(recheck_material_design(args.char_dir, args.recheck_design))
+            print(recheck_design(args.char_dir, args.recheck_design))
         except (OSError, ValueError, status.Stop) as error:
             sys.exit(str(error))
         sys.exit(0)

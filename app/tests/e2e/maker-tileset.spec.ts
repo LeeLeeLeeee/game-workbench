@@ -100,6 +100,17 @@ Image.fromarray(atlas).save(working)
       expect(status()).toMatchObject({ state: 'needs_review', checks: expect.arrayContaining([expect.objectContaining({ id: 'masks', ok: false })]) })
       await expect(confirm).toHaveCount(0)
       expect(existsSync(join(game, 'assets/characters/brush_tiles/tiles.png'))).toBe(false)
+      const sheet = result.getByRole('button', { name: '타일 모음', exact: true })
+      const tile = result.getByRole('button', { name: '타일 1, 가로 0 세로 0', exact: true })
+      const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+      const redoMarked = redo.getByRole('button', { name: '표시한 타일 다시 요청', exact: true })
+      await expect(sheet).toHaveAttribute('aria-pressed', 'true')
+      await expect(tile).toHaveAttribute('aria-pressed', 'true')
+      await expect(result.locator('rect[role="button"][aria-pressed="true"]')).toHaveCount(1)
+      await expect(result.getByText('수정 표시를 확인한 뒤 「표시한 타일 다시 요청」을 누르세요.')).toBeVisible()
+      await expect(redoMarked).toBeEnabled()
+      await expect(redo.getByRole('button', { name: '이유만 적고 다시 요청', exact: true }))
+        .toHaveAccessibleDescription(/재질 검사 실패가 그대로 남습니다/)
       const brush = result.getByRole('button', { name: '브러시 테스트' })
       await brush.click()
       const board = result.getByLabel('8×8 브러시 판', { exact: true })
@@ -136,13 +147,14 @@ Image.fromarray(atlas).save(working)
       const failedCell = board.locator('svg > g').nth(3 * 8 + 3)
       await expect(failedCell).toHaveAttribute('data-failed', 'true')
       await expect(failedCell.locator('circle')).toBeVisible()
-      const sheet = result.getByRole('button', { name: '타일 모음', exact: true })
       await sheet.click()
-      const tile = result.getByRole('button', { name: '타일 1, 가로 0 세로 0', exact: true })
       await tile.focus()
       await tile.press('Space')
-      await expect(tile).toHaveAttribute('aria-pressed', 'true')
+      await expect(tile).toHaveAttribute('aria-pressed', 'false')
+      await expect(redoMarked).toBeDisabled()
       await tile.press('Enter')
+      await expect(tile).toHaveAttribute('aria-pressed', 'true')
+      await result.getByRole('button', { name: '표시 지우기' }).click()
       await expect(tile).toHaveAttribute('aria-pressed', 'false')
       const choose = result.getByRole('button', { name: '이웃 보기·보정' })
       await choose.click()
@@ -227,7 +239,7 @@ Image.fromarray(atlas).save(working)
       await expect.poll(() => JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')).steps['05-tileset'], {
         timeout: 45_000
       }).toMatchObject({ state: 'needs_review', checks: expect.arrayContaining([{ id: 'masks', ok: false, detail: expect.any(String), issues: expect.any(Array) }]) })
-      await expect(result.getByText(/재질 검사 실패 · 확정하려면/)).toBeVisible()
+      await expect(result.getByText('수정 표시를 확인한 뒤 「표시한 타일 다시 요청」을 누르세요.')).toBeVisible()
 
       if (await brush.getAttribute('aria-pressed') === 'false') await brush.click()
       const one = result.getByRole('button', { name: '1배', exact: true })
@@ -268,3 +280,97 @@ Image.fromarray(atlas).save(working)
     }
   })
 }
+
+test('실패한 타일셋 디자인도 고친 후보를 「현재 후보 다시 검사」로 확인 대기에 올린다', async () => {
+  test.setTimeout(120_000)
+  const root = mkdtempSync(join(tmpdir(), 'wb-tileset-recheck-'))
+  const game = join(root, 'game')
+  const userData = join(root, 'userData')
+  const dir = join(game, 'art/make/cellar_tiles')
+  mkdirSync(userData)
+  mkdirSync(join(game, 'art/make'), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Recheck test"\n')
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16 }))
+  const config: AppConfig = {
+    games: [{ id: 'recheck-test', path: game, name: 'Recheck test', godotPath: null }],
+    godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'recheck-test', tab: 'assets', item: null }
+  }
+  writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
+  cpSync(join(APP, 'tests/unit/fixtures/maker/oak_tree'), dir, { recursive: true })
+  const design = join(dir, '01-design/design-v1.png')
+  const app = await (async () => {
+    execFileSync('python3', ['-c', `
+import sys
+from pathlib import Path
+from PIL import Image
+d, make = map(Path, sys.argv[1:3])
+sys.path[:0] = [str(make), str(make / "tests")]
+import status
+from tileset_samples import paint, settings
+
+s = settings(layout=47, view="quarter", size=16)
+spec = status.read_json(d / "spec.json")
+del spec["prop"]
+spec.update(kind="tileset", char=d.name, tileset=s)
+spec["criteria"].update(grid={"cols": 16, "rows": 8}, outline="none",
+                        palette={"file": None, "colors": ["#101010", "#a03030"]})
+status.write_json_atomic(d / "spec.json", spec)
+manifest_path = d / "requests/manifest.json"
+manifest = status.read_json(manifest_path)
+manifest.update(char=d.name, view="quarter", specSha256=status.sha256(d / "spec.json"))
+manifest["steps"][-1] = {"id": "05-tileset", "file": "requests/05-tileset.md", "gate": True, "outDir": "05-tileset"}
+(d / "requests/05-prop.md").rename(d / "requests/05-tileset.md")
+status.write_json_atomic(manifest_path, manifest)
+status.write_json_atomic(d / "decisions.json", {"version": 1, "char": d.name, "decisions": []})
+status.prepare(d)
+picture = paint(s, (16, 16, 16, 255), (160, 48, 48, 255))
+Image.fromarray(picture).resize((picture.shape[1] * 4, picture.shape[0] * 4), Image.NEAREST).save(d / "good.png")
+y, x = picture.shape[0] // 2, picture.shape[1] // 2
+picture[y - 3:y + 3, x - 3:x + 3, 3] = 0
+(d / "01-design").mkdir()
+Image.fromarray(picture).resize((picture.shape[1] * 4, picture.shape[0] * 4), Image.NEAREST).save(d / "01-design/design-v1.png")
+status.finish(d, "01-design", "failed", message="견본 면에 빈 칸이 있습니다.")
+`, dir, MAKE], { timeout: 30_000 })
+    const env: Record<string, string> = { WB_USER_DATA: userData }
+    for (const [key, value] of Object.entries(process.env)) {
+      if (key !== 'ELECTRON_RENDERER_URL' && key !== 'WB_USER_DATA' && value !== undefined) env[key] = value
+    }
+    return electron.launch({ args: ['.'], cwd: APP, env })
+  })().catch((error: unknown) => {
+    rmSync(root, { recursive: true, force: true })
+    throw error
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="make:cellar_tiles"]').click()
+    await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^\d+ 디자인/ }).click()
+    const recheck = page.getByRole('button', { name: '현재 후보 다시 검사', exact: true })
+    await expect(recheck).toBeEnabled()
+    await expect(page.getByText(/검사 기준이 바뀌었으면 「현재 후보 다시 검사」로/)).toBeVisible()
+    const state = () => (JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as { steps: Record<string, { state: string }> }).steps['01-design'].state
+
+    await recheck.click()
+    await expect(page.getByText(/통과한 후보가 없습니다\. .*면 안 빈 칸 \d+개/)).toBeVisible({ timeout: 45_000 })
+    expect(state()).toBe('failed')
+
+    // The user fixes the candidate file by hand, as the misfit message asks, then checks it again.
+    writeFileSync(design, readFileSync(join(dir, 'good.png')))
+    // An exclusion by eye outlives the recheck and keeps 「이대로 쓰기」 named beside it (2026-12-07 review).
+    const checksFile = join(dir, '01-design/checks.json')
+    writeFileSync(checksFile, JSON.stringify([{ id: 'visualExclusion', ok: false, candidate: '01-design/design-v1.png', detail: '참조와 재질 경계가 다릅니다.' }]))
+    await recheck.click()
+    await expect(page.getByText(/그림 판단으로 제외돼 있습니다\. 후보의 「이대로 쓰기」로 직접 고를 수 있습니다\./)).toBeVisible({ timeout: 45_000 })
+    expect(state()).toBe('failed')
+    await expect(page.getByText(/후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다\./)).toBeVisible()
+    await expect(page.getByRole('button', { name: '이대로 쓰기', exact: true })).toBeVisible()
+
+    writeFileSync(checksFile, '[]')
+    await recheck.click()
+    await expect.poll(state, { timeout: 45_000 }).toBe('needs_review')
+    await expect(recheck).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /로 진행 \(1\)$/ })).toBeEnabled()
+  } finally {
+    await app.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
