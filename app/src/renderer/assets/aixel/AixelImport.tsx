@@ -206,8 +206,10 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   </section>
 }
 
+type AskChoice = Extract<AixelImportChoice, { kind: 'removed-motion' | 'removed-direction' | 'hand' }>
+
 function AskRows({ plan, choices, answers, onAnswer, n }: {
-  plan: AixelImportPlan; choices: Extract<AixelImportChoice, { kind: 'removed-motion' | 'hand' }>[]
+  plan: AixelImportPlan; choices: AskChoice[]
   answers: Record<string, AixelImportAnswer>; onAnswer: (id: string, a: AixelImportAnswer) => void; n: number
 }) {
   const v = `v${plan.source.exportVersion}`
@@ -215,25 +217,26 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
   const picked = choices.map((choice) => {
     const a = answers[choice.id]
     if (!a) return null
-    if (a.kind === 'removed-motion') return `${choice.gameName} ${a.pick === 'keep' ? '남김' : '지움'}`
+    if (a.kind === 'removed-motion' || a.kind === 'removed-direction') return `${choice.gameName} ${a.pick === 'keep' ? '남김' : '지움'}`
     if (a.kind === 'hand') return `손 위치 ${a.pick === 'keep-game' ? '게임 것' : '새 판 값'}`
     return null
   }).filter(Boolean).join(', ')
-  return <section className="ai-card" aria-label={`${n}. 빠진 동작과 손 위치`}>
-    <header><span className="ai-num">{n}</span><b>빠진 동작과 손 위치</b><span className="ai-sub">설치하기 전에 정합니다</span>
+  const title = choices.some(choice => choice.kind === 'removed-direction') ? '빠진 방향 그림과 동작, 손 위치' : '빠진 동작과 손 위치'
+  return <section className="ai-card" aria-label={`${n}. ${title}`}>
+    <header><span className="ai-num">{n}</span><b>{title}</b><span className="ai-sub">설치하기 전에 정합니다</span>
       <span className={left ? 'ai-state ai-warn' : 'ai-state'}>{left ? `고를 것 ${left}개 남음` : `고름 · ${picked}`}</span></header>
     {choices.map((choice) => {
       const a = answers[choice.id]
-      const opts: { label: string; answer: AixelImportAnswer }[] = choice.kind === 'removed-motion'
-        ? [{ label: '게임에 남기기', answer: { kind: 'removed-motion', pick: 'keep' } }, { label: '지우기', answer: { kind: 'removed-motion', pick: 'delete' } }]
-        : [{ label: '게임 것 지키기', answer: { kind: 'hand', pick: 'keep-game' } }, { label: '새 판 값으로 바꾸기', answer: { kind: 'hand', pick: 'take-bundle' } }]
-      const text = choice.kind === 'removed-motion'
-        ? `${v}에 없습니다${choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
-        : `${choice.gameChange ? `게임에서 ${choice.gameChange}` : '게임에서 고쳤고'} ${v}도 손 위치를 바꿨습니다 · 무기를 쥐는 점입니다`
+      const opts: { label: string; answer: AixelImportAnswer }[] = choice.kind === 'hand'
+        ? [{ label: '게임 것 지키기', answer: { kind: 'hand', pick: 'keep-game' } }, { label: '새 판 값으로 바꾸기', answer: { kind: 'hand', pick: 'take-bundle' } }]
+        : [{ label: '게임에 남기기', answer: { kind: choice.kind, pick: 'keep' } }, { label: '지우기', answer: { kind: choice.kind, pick: 'delete' } }]
+      const text = choice.kind === 'hand'
+        ? `${choice.gameChange ? `게임에서 ${choice.gameChange}` : '게임에서 고쳤고'} ${v}도 손 위치를 바꿨습니다 · 무기를 쥐는 점입니다`
+        : `${v}에 없습니다${choice.kind === 'removed-motion' && choice.uses.length ? ` · 게임에서는 ${choice.uses.map((use) => use.label).join(', ')}에 씁니다` : ''}`
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'removed-motion' ? choice.gameName : `손 위치 · ${choice.gameName}`}</b>
+        <b>{choice.kind === 'hand' ? `손 위치 · ${choice.gameName}` : choice.gameName}</b>
         <span>{text}{offWhy && <span className="ai-warn ai-block">게임 것을 지킬 수 없습니다: {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
@@ -555,7 +558,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
   const done = plan ? plan.choices.filter((choice) => choiceDone(choice, answers[choice.id])).length : 0
   const left = plan ? plan.choices.length - done : 0
-  const asks = plan?.choices.filter((c): c is Extract<AixelImportChoice, { kind: 'removed-motion' | 'hand' }> => c.kind === 'removed-motion' || c.kind === 'hand') ?? []
+  const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'hand') ?? []
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const v = plan ? `v${plan.source.exportVersion}` : ''

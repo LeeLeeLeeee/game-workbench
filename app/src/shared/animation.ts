@@ -6,6 +6,8 @@ import type { CharacterDirections, DirectionId, MotionView, SpriteSheet, WeaponI
 import type { BodyKind } from './maker/skeleton3d'
 import type { MotionHand } from './weapon'
 
+export const AIXEL_MOTION_BLOCK = 'aixel에서 관리 · 동작은 aixel에서 만듭니다'
+
 /**
  * How a character moves (2026-11-18): a motion's styles are written per movement, so a bat's 걷기 is flying and a
  * slime's is hopping. A registered asset's part rig gives two of them (biped → legs2, quadruped → legs4); for the

@@ -90,7 +90,7 @@ function hurtboxes(value: unknown, count: number, path: string): Pick<SheetLayou
   return { hurtboxes: result }
 }
 
-function readDirections(value: unknown): CharacterDirections | undefined {
+export function readDirections(value: unknown): CharacterDirections | undefined {
   if (!isRecord(value) || (value.set !== 'top-down' && value.set !== 'quarter') ||
       !Array.isArray(value.drawn) || !isRecord(value.flip)) return undefined
   const base = value.base

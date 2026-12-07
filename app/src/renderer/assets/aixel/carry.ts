@@ -9,7 +9,7 @@ function basis(plan: AixelImportPlan, choice: AixelImportChoice): string {
     const file = plan.files.find((f) => f.path === path)
     return file ? [file.path, file.base, file.game, file.bundle] : [path, null]
   }
-  if (choice.kind === 'file') return JSON.stringify([choice, row(choice.path)])
+  if (choice.kind === 'file' || choice.kind === 'removed-direction') return JSON.stringify([choice, row(choice.path)])
   const pair = plan.motions.find((m) => m.motionId === choice.motionId) ?? null
   const sheets = plan.files.filter((f) => f.motion !== null && (f.motion === choice.gameName || f.motion === pair?.gameName)).map((f) => row(f.path))
   // hand lives in asset.json; a new hand edit in the game changes that file.

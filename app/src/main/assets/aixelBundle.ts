@@ -1,3 +1,4 @@
+import type { DirectionId } from '../../shared/contracts/assets'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
@@ -10,7 +11,7 @@ import { validHash } from './registrationState'
 
 export const aixelUuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
-export const isAixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
+export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelAssetName = (id: string) => `aixel_${BigInt(`0x${id.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
@@ -56,7 +57,7 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
 
 export function readAixelBundle(folder: string) {
   const manifest = registrationJson(folder, 'export.json')
-  if (!isRecord(manifest) || !isAixelBundleVersion(manifest.version) || manifest.kind !== 'character' ||
+  if (!isRecord(manifest) || !aixelBundleVersion(manifest.version) || manifest.kind !== 'character' ||
       !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
     throw new Error('export.json에서 v1이나 v2 캐릭터 묶음의 출처와 이름을 확인하세요.')
   }
@@ -83,6 +84,7 @@ export function readAixelBundle(folder: string) {
   }
   const palette = parseProductionPalette(raw.palette)
   if (raw.palette !== undefined && !palette) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
+  if (manifest.version === 1 && raw.directions !== undefined) throw new Error('방향 그림 목록은 v2 묶음에만 넣을 수 있습니다.')
   const { directions } = readAssetLayout(folder, layout)
   if (raw.directions !== undefined && !directions) throw new Error('asset.json의 방향 목록을 확인하세요.')
 
@@ -117,7 +119,8 @@ export function readAixelBundle(folder: string) {
     readImage(bytes, file)
     inputs.set(file, bytes)
   }
-  if (manifest.version === 2 && directions) {
+  const directionPictures = new Map<string, DirectionId>()
+  if (directions) {
     if (directions.drawn[0] !== directions.base) throw new Error('asset.json의 방향 목록에서 기준 방향을 먼저 적으세요.')
     const base = motions.get('기준그림')!.motion
     for (const direction of directions.drawn) {
@@ -127,6 +130,7 @@ export function readAixelBundle(folder: string) {
       const { width, height } = readImage(png, path)
       if (width !== base.frameWidth || height !== base.frameHeight) throw new Error(`기준 그림과 방향 그림의 크기가 다릅니다. ${path}`)
       inputs.set(path, png)
+      directionPictures.set(path, direction)
     }
   }
   const inputPaths = ['asset.json', ...[...inputs.keys()].sort()]
@@ -146,7 +150,7 @@ export function readAixelBundle(folder: string) {
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...(cutIds ? { cutIds } : {}) }))
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, cutIds }
+  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>
