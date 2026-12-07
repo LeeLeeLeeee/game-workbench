@@ -29,16 +29,16 @@ type CutAnswer = Extract<AixelImportAnswer, { kind: 'lost-frames'; pick: 'move' 
  * The skill values on a motion's frames. A value whose cuts are still in the new sheet follows them (`moved`);
  * a value on a cut that is gone is listed for the person to move or drop. `count` is the new frame count.
  */
-export function lostSkillFrames(skill: Skill, at: FrameAt, count: number) {
+export function lostSkillFrames(skill: Skill, { at, byId }: { at: FrameAt; byId: boolean }, count: number) {
   type Range = { from: number; to: number }
   const values: AixelFrameValue[] = []
   const edits: Array<(raw: Record<string, unknown>, lookup: (id: string) => number | null) => void> = []
   const shifts: Array<(raw: Record<string, unknown>) => void> = []
   const { raw } = skill
   function add(key: string, where: AixelFrameValue['where'], label: string, from: unknown, to: unknown,
-    edit: (value: Record<string, unknown>, range: Range | null) => void) {
+    edit: (value: Record<string, unknown>, range: Range | null) => void, range?: Range | null) {
     if (typeof from !== 'number' || typeof to !== 'number') return
-    const moved = moveRange(at, from, to)
+    const moved = range === undefined ? moveRange(at, from, to) : range
     if (moved) {
       if (moved.from !== from || moved.to !== to) shifts.push(value => edit(value, moved))
       return
@@ -50,11 +50,16 @@ export function lostSkillFrames(skill: Skill, at: FrameAt, count: number) {
       edit(value, frame === null ? null : { from: frame, to: frame })
     })
   }
+  // With cut IDs the active start and end move as one range, so reordered cuts cannot widen it silently.
+  const active = byId && typeof raw.activeStart === 'number' && typeof raw.activeEnd === 'number'
+    ? moveRange(at, raw.activeStart, raw.activeEnd) : undefined
   for (const [key, label] of [
     ['activeStart', '발동 시작'], ['activeEnd', '발동 끝'], ['hitFrame', '맞는 컷']
   ] as const) {
+    const end = key === 'activeStart' ? active?.from : key === 'activeEnd' ? active?.to : undefined
     add(key, 'skill-active', label + ' (지우기를 고르면 마지막 유효 컷)', raw[key], raw[key],
-      (value, range) => { value[key] = range?.from ?? count - 1 })
+      (value, range) => { value[key] = range?.from ?? count - 1 },
+      key === 'hitFrame' || active === undefined ? undefined : end === undefined ? null : { from: end, to: end })
   }
   for (const [key, where, label] of [
     ['hitboxes', 'skill-hitbox', '타격 영역'], ['sounds', 'skill-sound', '소리'], ['effects', 'skill-effect', '효과'],

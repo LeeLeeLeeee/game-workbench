@@ -151,7 +151,7 @@ export interface AixelMotionPair {
 export interface AixelFrameValue {
   /** Stable within one plan, e.g. `hurtbox:attack:body` or `skill:fire_punch:hitbox:attack`. */
   id: string
-  where: 'hurtbox' | 'skill-active' | 'skill-hitbox' | 'skill-sound' | 'skill-effect' | 'reaction'
+  where: 'hurtbox' | 'skill-active' | 'skill-hitbox' | 'skill-sound' | 'skill-effect' | 'reaction' | 'hand'
   /** Game-relative file that holds it. */
   file: string
   /** Korean label, e.g. 공격이 닿는 범위 · 불꽃 주먹. */

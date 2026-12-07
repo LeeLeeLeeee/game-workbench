@@ -55,12 +55,25 @@ export function frameMapping(count: number | null, after: number, oldIds?: reado
   return { byId: true, at: ((frame: number) => index.get(oldIds[frame]) ?? null) satisfies FrameAt }
 }
 
-/** The new range of a frame range, or null when an end's cut is gone or the cuts swapped order. */
+/**
+ * The new range of a frame range, or null when it cannot move without asking: an end's cut is gone, or the cuts it
+ * covers no longer sit together. A removed cut inside the range only shortens it.
+ */
 export function moveRange(at: FrameAt, from: number, to: number) {
   const start = at(from)
   const end = at(to)
-  if (start === null || end === null || (start > end && from <= to)) return null
-  return { from: start, to: end }
+  if (start === null || end === null) return null
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from >= to || to - from > 4096) {
+    return start > end && from <= to ? null : { from: start, to: end }
+  }
+  const frames: number[] = []
+  for (let frame = from; frame <= to; frame++) {
+    const moved = at(frame)
+    if (moved !== null) frames.push(moved)
+  }
+  const first = Math.min(...frames)
+  const last = Math.max(...frames)
+  return last - first + 1 === frames.length ? { from: first, to: last } : null
 }
 
 export function lostHurtboxes(current: Record<string, unknown> | undefined, at: FrameAt) {
@@ -88,12 +101,26 @@ export function editHurtboxes(
   })
 }
 
-/** The game's hand positions moved with their cuts; a new cut has no position. */
-export function moveHand(hand: unknown, at: FrameAt, count: number): unknown {
+/** Game hand positions on cuts that are gone from the new sheet. */
+export function lostHandFrames(hand: unknown, at: FrameAt) {
+  if (!isRecord(hand) || !Array.isArray(hand.frames)) return []
+  return hand.frames.flatMap((frame: unknown, index) => frame !== null && at(index) === null ? [index] : [])
+}
+
+/**
+ * The game's hand positions moved with their cuts; a new cut has no position.
+ * `lost` places a position whose cut is gone (the person's pick), or drops it with null.
+ */
+export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: (frame: number) => number | null): unknown {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return hand
   const frames: unknown[] = Array.from({ length: count }, () => null)
   hand.frames.forEach((frame: unknown, index) => {
     const to = at(index)
+    if (to !== null) frames[to] = frame
+  })
+  // The person picked the new cut for a lost position, so it wins over a position already there.
+  hand.frames.forEach((frame: unknown, index) => {
+    const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
     if (to !== null) frames[to] = frame
   })
   return { ...hand, frames }

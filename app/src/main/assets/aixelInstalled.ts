@@ -29,7 +29,7 @@ function hashes(raw: unknown) {
   return result
 }
 
-/** The cut IDs of the bundle last installed, by motion name. Installs of v1 bundles have none. */
+/** The cut IDs of the sheets last installed, by motion name. Sheets from v1 bundles have none. */
 function cutIds(raw: unknown) {
   if (!isRecord(raw)) return undefined
   const result = new Map<string, string[]>()
@@ -134,7 +134,7 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
   return { record, dir, marker, motions, version, same, installed, oldLayout, checks,
     oldBundle: hashes(raw.aixelBundleFiles), oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
-    oldCutIds: cutIds(raw.aixelBundleCutIds) }
+    oldCutIds: cutIds(raw.aixelCutIds) }
 }
 
 export function aixelMakerAsset(maker: string) {

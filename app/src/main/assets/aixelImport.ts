@@ -11,7 +11,7 @@ import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, readAixelBundle } from './aixelBundle'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHurtboxes, mergeProductionMotion, moveHand,
+  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand,
   readAixelLayout, renameReactionMotions, sameHand
 } from './aixelMerge'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
@@ -34,6 +34,7 @@ const frameCount = (motion: Record<string, unknown> | undefined) =>
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 const picturePath = (maker: string, hash: string) => maker + '/pictures/' + hash + '.png'
 const failed = (why: string): AixelImportResult => ({ status: 'failed', why, unchanged: true })
+const handFrameId = (motionId: string, frame: number) => 'hand-frame:' + motionId + ':' + frame
 
 function existingPaths(root: string, prefix = ''): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap(entry => {
@@ -210,23 +211,28 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
         frameMap: count === null ? null : Array.from({ length: count }, (_, index) => mapping.at(index))
       })
       if (!oldName) continue
-      const hurtboxes = lostHurtboxes(local, mapping.at)
-      const references = skills.filter(skill => skill.motion === oldName)
-        .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping.at, after) }))
-      frameMoves.set(next.id, { mapping, skills: references })
-      const values = [
-        ...hurtboxes.map(({ index, label, from, to }) => ({ id: 'hurtbox:' + next.id + ':' + index, where: 'hurtbox' as const,
-          label: '피격 영역 · ' + label, file: dir + '/asset.json', from, to })),
-        ...references.flatMap(reference => reference.frames.values)
-      ]
-      const lostFrames = count === null ? [] : Array.from({ length: count }, (_, index) => index).filter(index => mapping.at(index) === null)
-      if (count !== null && lostFrames.length && values.length) {
-        choices.push({ kind: 'lost-frames', id: 'frames:' + next.id, motionId: next.id, gameName: oldName, gameFrames: count,
-          bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0 })
-      }
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
+      const hurtboxes = lostHurtboxes(local, mapping.at)
+      const references = skills.filter(skill => skill.motion === oldName)
+        .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping, after) }))
+      frameMoves.set(next.id, { mapping, skills: references })
+      // A hand position the game set on a cut that is gone is asked about like the other values.
+      const hands = mapping.byId && localHandChanged ? lostHandFrames(local?.hand, mapping.at) : []
+      const values = [
+        ...hurtboxes.map(({ index, label, from, to }) => ({ id: 'hurtbox:' + next.id + ':' + index, where: 'hurtbox' as const,
+          label: '피격 영역 · ' + label, file: dir + '/asset.json', from, to })),
+        ...hands.map(frame => ({ id: handFrameId(next.id, frame), where: 'hand' as const, label: '손 위치',
+          file: dir + '/asset.json', from: frame, to: frame })),
+        ...references.flatMap(reference => reference.frames.values)
+      ]
+      const lostFrames = count === null ? [] : Array.from({ length: count }, (_, index) => index).filter(index => mapping.at(index) === null)
+      // By cut ID a range can come apart with no cut removed, so it is asked about too.
+      if (count !== null && (lostFrames.length || mapping.byId) && values.length) {
+        choices.push({ kind: 'lost-frames', id: 'frames:' + next.id, motionId: next.id, gameName: oldName, gameFrames: count,
+          bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0 })
+      }
       // A hand kept from the game follows its cuts like the other frame values.
       const movedHand = mapping.byId ? moveHand(local?.hand, mapping.at, after) : local?.hand
       const canKeepHand = handFitsMotion(next.motion, movedHand)
@@ -383,6 +389,12 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
   const writes = new Map<string, RegistrationWrite>()
   const files: RegistrationV2['files'] = {}
   const motionRefs: Record<string, { motionId: string }> = Object.create(null)
+  // The cut IDs of the sheets the game now has: a kept game sheet keeps the IDs it was installed with.
+  const cutIds: Record<string, string[]> = Object.create(null)
+  const keepCuts = (from: string, to: string) => {
+    const ids = previous?.oldCutIds?.get(from)
+    if (ids && frameCount(current?.motions[from]) === ids.length) cutIds[to] = ids
+  }
   const renames = new Map<string, string>()
   const received: string[] = []
   const kept: string[] = []
@@ -419,11 +431,12 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
         received.push(gameName + ' 동작을 지웠습니다.')
       } else {
         kept.push(gameName + ' 동작을 남겼습니다.')
+        keepCuts(gameName, gameName)
       }
       continue
     }
     if (!bundleName) continue
-    const { path, motion } = bundle.motions.get(bundleName)!
+    const { path, motion, cutIds: sheetCuts } = bundle.motions.get(bundleName)!
     const cut = answers['frames:' + motionId]
     const sheet = answers['file:' + path]
     const hand = answers['hand:' + motionId]
@@ -446,7 +459,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const preserveHand = hand?.pick === 'keep-game' ||
       (!hand && before && !sameHand(old?.hand, before.value) && sameHand(before.value, motion.hand))
     if (!keepLayout && preserveHand) {
-      checkLocalHand(updated, follow ? moveHand(old?.hand, follow.at, motion.frameCount) : old?.hand, bundleName)
+      const picked = (frame: number) => takeCut && cut.pick === 'move' ? cut.moves[handFrameId(motionId, frame)] ?? null : null
+      checkLocalHand(updated, follow ? moveHand(old?.hand, follow.at, motion.frameCount, picked) : old?.hand, bundleName)
     }
     if (moves && (takeCut || follow)) {
       const at = moves.mapping.at
@@ -470,6 +484,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     if (useLocal && !localBytes && Object.keys(updated).length === 0) delete layout.motions[bundleName]
     else layout.motions[bundleName] = updated
     motionRefs[bundleName] = { motionId }
+    if (!useLocal && sheetCuts) cutIds[bundleName] = sheetCuts
+    else if (useLocal && gameName) keepCuts(gameName, bundleName)
     install(path, useLocal ? localBytes : incomingBytes)
     if (useLocal && row.state !== 'unchanged') kept.push(bundleName + ' 동작의 게임 그림')
     else if (row.state !== 'unchanged') received.push(bundleName + ' 동작의 그림')
@@ -511,6 +527,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: bundle.hashes, assetJsonFields: [],
     aixelBundleHands: Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])),
     ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
+    ...(Object.keys(cutIds).length ? { aixelCutIds: cutIds } : {}),
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(file => file.gamePath).map(file => [file.path, fileHash(file.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(file => !file.gamePath && file.bytes === null).map(file => [file.path, file.before]))
   } satisfies RegistrationV2 & Record<string, unknown>
