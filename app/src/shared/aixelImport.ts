@@ -1,0 +1,360 @@
+// Contract between the aixel import screen (M3-import-ui) and the merge core (M3-merge).
+// Explained in docs/design/ai-asset-tool/import-contract.md. Types only.
+
+import type { AssetRole } from './contracts/assets'
+
+// ───────────────────────── Shared pieces ─────────────────────────
+
+/** `export.json` origin of a bundle; also what `.workbench-registration.source` records. */
+export interface AixelSource {
+  type: 'asset-tool'
+  libraryId: string
+  /** Lower-case UUID; never changes for the asset. */
+  assetId: string
+  /** 1, 2, 3 … per asset. */
+  exportVersion: number
+}
+
+export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect'
+
+/** A picture the main process can serve. `path` is absolute; the screen loads it through the existing image IPC. */
+export interface AixelImageRef {
+  path: string
+  /** Frame size when the PNG is a horizontal strip; whole PNG otherwise. */
+  frameWidth: number
+  frameHeight: number
+  frameCount: number
+}
+
+/** Pixel counts of a three-way picture compare. All counts are cells (opaque or not) that differ. */
+export interface AixelPixelCounts {
+  /** Last install → game now. */
+  game: number
+  /** Last install → new bundle. */
+  bundle: number
+  /** Cells both sides changed. */
+  overlap: number
+}
+
+/** Where the comparison base (last install) came from. */
+export type AixelBase =
+  /** Completed journal of the last aixel import (`files[].after`), bytes kept for pictures. */
+  | 'import'
+  /** `art/make/<name>/aixel-managed.json.gameFiles` written by `aixel migrate`. */
+  | 'migrate'
+
+// ───────────────────────── Library list (left column, 4-*) ─────────────────────────
+
+/** What one library entry means for this game. UI: new → 새로, newer → 새 판, same → 같은 판. */
+export type AixelEntryStatus = 'new' | 'newer' | 'same' | 'older' | 'blocked'
+
+export interface AixelLibraryEntry {
+  source: AixelSource
+  name: string
+  kind: AixelAssetKind
+  /** Absolute bundle folder `exports/<assetId>/`. */
+  bundle: string
+  exportedAt: string | null
+  thumbnail: AixelImageRef | null
+  status: AixelEntryStatus
+  /** Korean sentence when status is older or blocked, e.g. 다른 라이브러리에서 들인 같은 ID. */
+  blockedWhy: string | null
+  /** Present when the game already has this asset. */
+  installed: {
+    asset: string
+    /** Game-relative registered folder. */
+    dir: string
+    exportVersion: number
+    importedAt: string
+    displayName: string
+    base: AixelBase
+  } | null
+  /** Rooms using the installed asset; 0 when not installed. */
+  rooms: { rooms: number; placements: number }
+  /** `export.json.profile`; null = made without a profile. */
+  profile: { gameId: string; version: number } | null
+}
+
+export type AixelLibraryView =
+  /** 4-3: no library in settings. */
+  | { state: 'no-library' }
+  /** Folder set but `library.json` or `exports/` unreadable. `why` is shown as is. */
+  | { state: 'unreadable'; library: string; why: string }
+  | {
+      state: 'ready'
+      library: string
+      libraryName: string
+      libraryId: string
+      readAt: string
+      /** This game's profile as last written; null if never written. */
+      profile: { gameId: string; version: number; summary: string } | null
+      /** Entries made with this game's profile or with no profile, newest export first. */
+      entries: AixelLibraryEntry[]
+      /** Bundles made with another game's profile; not listed. */
+      otherProfiles: number
+      /** Registered assets with no aixel source (left column foot). */
+      gameOnly: { count: number; names: string[] }
+      /** Imports finished by recovery when this view was read (설치 중 끊긴 것을 이어서 끝냄). */
+      recovered: { assetId: string; displayName: string; exportVersion: number }[]
+    }
+
+// ───────────────────────── Import plan ─────────────────────────
+
+/**
+ * Per file of the registered folder. Three hashes, null = absent.
+ * unchanged: game = base and bundle = base.  game-changed: only the game moved (kept).
+ * bundle-changed: only the bundle moved (taken).  both-changed: both moved to different bytes (a choice).
+ * bundle-added: new in the bundle, absent in base and game.  bundle-removed: in base, gone from the bundle.
+ * game-owned: never written by an import (짝 그림, references/, files the game added); never touched.
+ */
+export type AixelFileState =
+  | 'unchanged' | 'game-changed' | 'bundle-changed' | 'both-changed'
+  | 'bundle-added' | 'bundle-removed' | 'game-owned'
+
+export interface AixelFileCompare {
+  /** Relative to the registered folder, `/` separated, NFC. */
+  path: string
+  state: AixelFileState
+  base: string | null
+  game: string | null
+  bundle: string | null
+  /** Motion this PNG belongs to (game name), or null for asset.json, markers and others. */
+  motion: string | null
+  /** PNG only, when base bytes exist. */
+  pixels: AixelPixelCounts | null
+  images: { base: AixelImageRef | null; game: AixelImageRef | null; bundle: AixelImageRef | null } | null
+}
+
+/**
+ * Bundle motion ↔ game motion, matched by motionId (the game side's motionId comes from the
+ * registration marker or the lock file). Game motions without a motionId are game-only.
+ * same: same name and sheet.  changed: same name, new sheet or timing.  renamed: same id, new name (only the name moves).
+ * new: only in the bundle.  removed: installed before, gone from the bundle (a choice).  game-only: made in the game; kept.
+ */
+export type AixelMotionState = 'same' | 'changed' | 'renamed' | 'new' | 'removed' | 'game-only'
+
+export interface AixelMotionPair {
+  motionId: string | null
+  state: AixelMotionState
+  gameName: string | null
+  bundleName: string | null
+  gameFrames: number | null
+  bundleFrames: number | null
+  /**
+   * Old (game) frame index → new (bundle) frame index or null when the frame is gone. 0-based.
+   * null when the core cannot tell; the screen then shows both strips without arrows.
+   */
+  frameMap: (number | null)[] | null
+}
+
+/** A game-owned value that points at frames of a motion. Frames are 0-based, inclusive. */
+export interface AixelFrameValue {
+  /** Stable within one plan, e.g. `hurtbox:attack:body` or `skill:fire_punch:hitbox:attack`. */
+  id: string
+  where: 'hurtbox' | 'skill-active' | 'skill-hitbox' | 'skill-sound' | 'skill-effect' | 'reaction'
+  /** Game-relative file that holds it. */
+  file: string
+  /** Korean label, e.g. 공격이 닿는 범위 · 불꽃 주먹. */
+  label: string
+  from: number
+  to: number
+}
+
+/** A game value that refers to a motion by name (skills, reactions). Used to warn before deleting or renaming. */
+export interface AixelMotionUse {
+  file: string
+  label: string
+}
+
+/** Things the user must decide before install. `id` is stable for the same plan hash. */
+export type AixelImportChoice =
+  /** 4-1 ① a file both sides changed. Not raised for a motion sheet that already has a lost-frames choice. */
+  | {
+      kind: 'file'
+      id: string
+      path: string
+      motion: string | null
+      pixels: AixelPixelCounts | null
+    }
+  /** 4-1 ② the new sheet loses frames that game values point at. */
+  | {
+      kind: 'lost-frames'
+      id: string
+      motionId: string
+      gameName: string
+      gameFrames: number
+      bundleFrames: number
+      /** Game frames with no counterpart in the bundle (0-based). */
+      lostFrames: number[]
+      values: AixelFrameValue[]
+      /** The game also edited this sheet; keep-game then keeps those edits. */
+      gameEditedSheet: boolean
+    }
+  /** 4-1 ③ a motion installed before is gone from the bundle. */
+  | {
+      kind: 'removed-motion'
+      id: string
+      motionId: string
+      gameName: string
+      uses: AixelMotionUse[]
+    }
+  /** 4-1 ③ `hand` was changed in the game and the bundle also brings a different one. */
+  | {
+      kind: 'hand'
+      id: string
+      motionId: string
+      gameName: string
+      /** Korean summary of the game edit, e.g. 오른손을 2px 내림. Null when not describable. */
+      gameChange: string | null
+    }
+
+export type AixelImportAnswer =
+  | { kind: 'file'; pick: 'keep-game' | 'take-bundle' }
+  /** move: every value id of the choice → new 0-based frame. drop: take the bundle, delete those values. */
+  | { kind: 'lost-frames'; pick: 'keep-game' }
+  | { kind: 'lost-frames'; pick: 'move'; moves: Record<string, number> }
+  | { kind: 'lost-frames'; pick: 'drop' }
+  | { kind: 'removed-motion'; pick: 'keep' | 'delete' }
+  | { kind: 'hand'; pick: 'keep-game' | 'take-bundle' }
+
+/** Game-owned values written on a first install (4-2). Later edits go through the existing asset IPC. */
+export interface AixelGameValues {
+  displayName: string
+  role: AssetRole | null
+  gameScale: number
+}
+
+export type AixelPlanStatus =
+  /** Not in the game yet (4-2). */
+  | 'first-install'
+  /** Same version and content (4-1d). Nothing to install. */
+  | 'same'
+  /** Higher version over an import or a migration (4-1). */
+  | 'update'
+  /** Cannot import; `why` says why (older version, same version with other content, other library, unreadable bundle). */
+  | 'blocked'
+
+export interface AixelImportPlan {
+  /**
+   * Hash over the bundle hash, every game file the plan read (registered folder, registration record,
+   * lock file, skill files, settings) and the choice list. applyAixelImport rebuilds the plan and refuses on a mismatch.
+   */
+  planHash: string
+  status: AixelPlanStatus
+  /** Korean sentence; set when status is blocked. */
+  why: string | null
+  source: AixelSource
+  name: string
+  kind: AixelAssetKind
+  bundle: string
+  exportedAt: string | null
+  installed: AixelLibraryEntry['installed']
+  /** What the bundle brings (4-2 line under the picture). */
+  bundleSummary: {
+    base: AixelImageRef | null
+    motions: { name: string; frames: number }[]
+    colors: number
+  }
+  files: AixelFileCompare[]
+  motions: AixelMotionPair[]
+  choices: AixelImportChoice[]
+  /** Values the game keeps whatever is picked (4-1 foot). Null on a first install. */
+  gameKeeps: (AixelGameValues & { rooms: { rooms: number; placements: number } }) | null
+  /** First install only: suggested values (name from the bundle, role 'enemy', scale from the profile's reference height). */
+  suggested: AixelGameValues | null
+}
+
+// ───────────────────────── Apply ─────────────────────────
+
+export interface AixelImportApply {
+  bundle: string
+  planHash: string
+  /** One answer per choice id of the plan. */
+  answers: Record<string, AixelImportAnswer>
+  /** Required on a first install, ignored otherwise. */
+  gameValues?: AixelGameValues
+}
+
+export type AixelImportResult =
+  | {
+      status: 'installed' | 'updated' | 'already-installed'
+      asset: string
+      /** Game-relative registered folder. */
+      dir: string
+      from: number | null
+      to: number
+      /** 4-1c two columns, Korean lines. */
+      received: string[]
+      kept: string[]
+    }
+  /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
+  | { status: 'stale'; why: string }
+  /** Answers missing or not matching a choice. Nothing written. */
+  | { status: 'needs-choices'; missing: string[]; why: string }
+  /** Install refused or rolled back; the game keeps the old version (4-4). Answers stay valid for a retry. */
+  | { status: 'failed'; why: string; unchanged: true }
+
+/** Core functions M3-merge exports from `app/src/main/assets/aixelImport.ts`. The CLI uses the same two. */
+export type PlanAixelImport = (bundle: string, game: string) => AixelImportPlan
+export type ApplyAixelImport = (game: string, request: AixelImportApply) => AixelImportResult
+
+// ───────────────────────── New-version notice ─────────────────────────
+
+/** An installed asset whose library has a higher exportVersion. Asset list and registration screen show it as text. */
+export interface AixelNewVersion {
+  asset: string
+  dir: string
+  displayName: string
+  assetId: string
+  installedVersion: number
+  latestVersion: number
+  exportedAt: string | null
+}
+
+export interface AixelNotices {
+  /** null when no library is set or it cannot be read; then there are no notices. */
+  library: string | null
+  newVersions: AixelNewVersion[]
+}
+
+// ───────────────────────── Game profile (5-5) ─────────────────────────
+
+/** `<library>/profiles/<gameId>.json`, as in export-bundle-spec.md 「게임 프로필」. */
+export interface AixelGameProfile {
+  schemaVersion: 1
+  gameId: string
+  version: number
+  view: 'side' | 'top'
+  tileSize: { width: number; height: number } | null
+  palette: string[] | null
+  style: string | null
+  referenceHeight: number | null
+  /** PNG paths relative to the profile file's folder. */
+  characters: { name: string; file: string }[]
+  items: { name: string; file: string; grip: { x: number; y: number } }[]
+}
+
+export type AixelProfileWrite =
+  | { status: 'written'; path: string; version: number }
+  /** Same content as the file already there; version not raised. */
+  | { status: 'unchanged'; path: string; version: number }
+  | { status: 'no-library' }
+  | { status: 'failed'; why: string }
+
+// ───────────────────────── Migration lock (M3-aixel) ─────────────────────────
+
+/** `art/make/<name>/aixel-managed.json`, written by `aixel migrate` only; read-only here. */
+export interface AixelManagedLock {
+  version: 1
+  managedBy: 'aixel'
+  libraryId: string
+  assetId: string
+  name: string
+  registeredDir: string
+  migratedAt: string
+  exportVersion: number
+  /** Game motion name → motionId. */
+  motions: Record<string, string>
+  /** Registered folder file → SHA-256 at migration; the import base when `base` is 'migrate'. */
+  gameFiles: Record<string, string>
+}
