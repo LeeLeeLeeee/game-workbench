@@ -36,6 +36,8 @@ import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropName
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
+import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
+import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
 import { getGameMake, getMake } from './usecases'
 
@@ -430,7 +432,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     scene: latestRoomScene(game, name), sceneCurrent: false, viewport: roomViewport(game), unlinked, tilesetReviews: resources.tilesetReviews,
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
-    drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name)
+    drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
+    versions: roomVersions(game, name, settings)
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)
@@ -1498,13 +1501,6 @@ function roomViewport(game: string): Point {
   return [dimension('width', 480), dimension('height', 270)]
 }
 
-function sceneVersions(game: string, name: string) {
-  const folder = resolveInside(game, join('generated/rooms', name))
-  const versions = existsSync(folder) ? readdirSync(folder)
-    .filter((entry) => /^[1-9]\d*$/.test(entry)).map(Number).filter(Number.isSafeInteger).sort((a, b) => b - a) : []
-  return { folder, versions }
-}
-
 const sceneFingerprintFile = '.workbench-generated'
 
 function sceneFingerprint(folder: string): string {
@@ -1575,23 +1571,101 @@ function pruneRoomScenes(game: string, name: string, folder: string, versions: n
   }
 }
 
+function roomSceneAt(game: string, name: string, version: number): RoomScene | null {
+  const path = join('generated/rooms', name, String(version), 'room.tscn')
+  if (!existsSync(resolveInside(game, path))) return null
+  let revision = ''
+  let content: string | undefined
+  try {
+    const map = readJsonOptional(resolveInside(game, join(dirname(path), 'map.json')))
+    if (isRecord(map)) {
+      if (typeof map.sourceRevision === 'string') revision = map.sourceRevision
+      if (typeof map.sourceContent === 'string') content = map.sourceContent
+    }
+  } catch { /* A hand-edited scene can still be opened. */ }
+  return { path, version, revision, content }
+}
+
+/**
+ * A scene folder is reused only as the app wrote it, with the preview scripts this app ships. A scene edited
+ * in Godot, or one made before an app update changed room_preview.gd or map.gd, would show another room.
+ */
+function sceneStillMade(game: string, scene: RoomScene, scripts: string): boolean {
+  const folder = resolveInside(game, dirname(scene.path))
+  try {
+    if (readFileSync(join(folder, sceneFingerprintFile), 'utf8') !== sceneFingerprint(folder)) return false
+    return ['map.gd', 'room_preview.gd'].every((file) => readFileSync(join(folder, file)).equals(readFileSync(join(scripts, file))))
+  } catch { return false }
+}
+
 function latestRoomScene(game: string, name: string): RoomScene | null {
-  const { versions } = sceneVersions(game, name)
-  for (const version of versions) {
-    const path = join('generated/rooms', name, String(version), 'room.tscn')
-    if (!existsSync(resolveInside(game, path))) continue
-    let revision = ''
-    let content: string | undefined
-    try {
-      const map = readJsonOptional(resolveInside(game, join(dirname(path), 'map.json')))
-      if (isRecord(map)) {
-        if (typeof map.sourceRevision === 'string') revision = map.sourceRevision
-        if (typeof map.sourceContent === 'string') content = map.sourceContent
-      }
-    } catch { /* A hand-edited scene can still be opened. */ }
-    return { path, version, revision, content }
+  for (const version of sceneVersions(game, name).versions) {
+    const scene = roomSceneAt(game, name, version)
+    if (scene) return scene
   }
   return null
+}
+
+/** The saved versions of a room. A stored room that no longer reads is shown without its picture. */
+function roomVersions(game: string, name: string, settings: MapSettings): RoomVersions {
+  return roomVersionsView(game, name, (value) => {
+    try { return checkPlacement(value, settings, legacyExitCells) } catch { return undefined }
+  })
+}
+
+function workingPlacement(game: string, name: string, files: RoomFiles) {
+  const data = readRoomData(files)
+  requireSupportedRoom(data)
+  const settings = roomSettings(game, name, data.work)
+  return { settings, placement: checkPlacement(data.work, settings, legacyExitCells) }
+}
+
+/** 「판으로 저장」: keep the working room as the next numbered version. */
+export function saveRoomVersion(game: string, name: string, revision: string): RoomVersionSave {
+  try {
+    const files = roomFiles(game, name)
+    return inRoom(game, files, () => {
+      if (revision !== files.revision()) throw new Error(conflict)
+      const { settings, placement } = workingPlacement(game, name, files)
+      const { versions, latest } = roomVersions(game, name, settings)
+      if (latest && sameRoomVersion(latest, placement)) throw new Error(`${versions[0].version}판과 같습니다. 저장할 것이 없습니다.`)
+      addRoomVersion(game, name, placement)
+      return { ok: true, versions: roomVersions(game, name, settings) }
+    })
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+export function readRoomVersionPlacement(game: string, name: string, version: number): RoomPlacement | null {
+  const files = roomFiles(game, name)
+  const { settings } = workingPlacement(game, name, files)
+  try { return checkPlacement(readRoomVersion(game, name, version), settings, legacyExitCells) } catch { return null }
+}
+
+export function noteRoomCheck(game: string, name: string, version: number, mark: RoomCheckMark): RoomVersions {
+  const files = roomFiles(game, name)
+  return inRoom(game, files, () => {
+    markRoomCheck(game, name, version, mark)
+    return roomVersions(game, name, workingPlacement(game, name, files).settings)
+  })
+}
+
+/**
+ * Why the working room cannot go into the game as this version, or nothing. A room changed elsewhere since the
+ * window read it is left to publishRoom, which names the conflict and offers to read the newest room.
+ */
+export function roomVersionPublishProblem(game: string, name: string, version: number, revision: string): string | undefined {
+  const files = roomFiles(game, name)
+  if (revision !== files.revision()) return undefined
+  const { settings, placement } = workingPlacement(game, name, files)
+  let saved: RoomPlacement
+  try { saved = checkPlacement(readRoomVersion(game, name, version), settings, legacyExitCells) }
+  catch { return `저장한 방 ${version}판을 읽을 수 없습니다. 판으로 다시 저장한 뒤 넣으세요.` }
+  if (!sameRoomVersion(saved, placement)) return `저장한 방 ${version}판 뒤로 방을 고쳤습니다. 판으로 다시 저장한 뒤 넣으세요.`
+}
+
+export function recordRoomInGame(game: string, name: string, version: number): void {
+  const files = roomFiles(game, name)
+  inRoom(game, files, () => markRoomInGame(game, name, version))
 }
 
 function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
@@ -1653,6 +1727,39 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
+      return { ok: true, scene: writeRoomScene(game, name, files, room, revision, scripts, () => nextRoomVersion(game, name)) }
+    })
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+/**
+ * 「Godot에서 해 보기」: the scene of a saved version. The working room becomes the next version first
+ * unless it is the newest version already and that version's scene still shows it.
+ */
+export function tryRoomVersion(game: string, name: string, revision: string, scripts: string): RoomVersionTry {
+  try {
+    const files = roomFiles(game, name)
+    return inRoom(game, files, () => {
+      const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
+      const { placement } = workingPlacement(game, name, files)
+      const { versions, latest } = roomVersions(game, name, room.settings)
+      const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined
+      const existing = newest === undefined ? null : roomSceneAt(game, name, newest)
+      let version = newest
+      const scene = writeRoomScene(game, name, files, room, revision, scripts, (content) => {
+        if (existing && existing.content === content && sceneStillMade(game, existing, scripts)) return existing
+        // A scene made from other materials or another add-on keeps its number: this room gets a new one.
+        if (newest === undefined || existing) version = addRoomVersion(game, name, placement).version
+        return version ?? nextRoomVersion(game, name)
+      })
+      return { ok: true, scene, version: scene.version, versions: roomVersions(game, name, room.settings) }
+    })
+  } catch (error) { return { ok: false, message: errorMessage(error) } }
+}
+
+/** `pick` gets the scene's content key and answers with the folder number to write, or a scene to reuse as it is. */
+function writeRoomScene(game: string, name: string, files: RoomFiles, room: RoomSnapshot, revision: string, scripts: string,
+  pick: (content: string) => number | RoomScene): RoomScene {
       if (duplicateExitCells(room.placement.exits).length) throw new Error(duplicateExitMessage)
       const { passCheck, terrainEdits, terrainMigratedFrom, terrainMigrationCount, unusedTilesets, nextOrder, propPassageMigrated, resizeChanges, doodleApplied, terrainReviewSettings, designBackground, ...map } = room.placement
       const usedWalls = usedWallNames(map.walls)
@@ -1685,7 +1792,9 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
       const outsideCopies = map.view === 'quarter' && outsideSupport && !room.outsideFloor
       const content = roomSceneContent(room, roomLoaderApi(loaderText), original, outsideSupport && room.outsideFloor)
       const { folder, versions } = sceneVersions(game, name)
-      const version = (versions[0] ?? 0) + 1
+      const picked = pick(content)
+      if (typeof picked !== 'number') return picked
+      const version = picked
       const path = join('generated/rooms', name, String(version), 'room.tscn')
       const output = resolveInside(game, dirname(path))
       mkdirSync(folder, { recursive: true })
@@ -1708,8 +1817,6 @@ ${outsideCopies ? 'outside_floor_copies = true\n' : ''}`)
         if (revision !== files.revision() || existsSync(output)) throw new Error(conflict)
         renameSync(temp, output)
       } finally { rmSync(temp, { recursive: true, force: true }) }
-      pruneRoomScenes(game, name, folder, versions)
-      return { ok: true, scene: { path, version, revision, content } }
-    })
-  } catch (error) { return { ok: false, message: errorMessage(error) } }
+      pruneRoomScenes(game, name, folder, versions.filter((entry) => entry !== version))
+      return { path, version, revision, content }
 }

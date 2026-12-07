@@ -484,15 +484,26 @@ func spot(tag: String) -> Vector2:
 	return points[0] if not points.is_empty() else Vector2.ZERO
 
 func spots(tag: String) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for mark in _marks(tag):
+		points.append(_point(mark.at))
+	return points
+
+## Which way the character at each spots(tag) point looks, in the same order: -1 is left (draw the picture mirrored,
+## for example with flip_h), 1 is right (the picture as drawn). A room saved before the editor had 「보는 쪽」 answers 1.
+func facings(tag: String) -> Array[int]:
+	var sides: Array[int] = []
+	for mark in _marks(tag):
+		sides.append(-1 if mark.get("facing", "right") == "left" else 1)
+	return sides
+
+func _marks(tag: String) -> Array[Dictionary]:
 	var matches: Array[Dictionary] = []
 	for mark: Dictionary in _spawns:
 		if mark.get("tag") == tag:
 			matches.append(mark)
 	matches.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.order < b.order)
-	var points: Array[Vector2] = []
-	for mark in matches:
-		points.append(_point(mark.at))
-	return points
+	return matches
 
 ## add_actor(actor) and add_actor(actor, order) keep the node where the game puts it. In a room with heights, pass the
 ## picture too: add_actor(root, order, picture). root stays on the ground point the game moves; the loader moves only the

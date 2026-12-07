@@ -101,6 +101,8 @@ export interface RoomSnapshot {
   wallSetProblems: string[]
   originalPreviewMatchesPlacement: boolean
   originalGround: RegisteredRoomGround | null
+  /** 「저장한 방」: the numbered versions and what was recorded for each. */
+  versions?: import('./roomVersions').RoomVersions
 }
 
 export interface RoomDraft { base: RoomPlacement; placement: RoomPlacement }
@@ -238,6 +240,20 @@ export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'siz
   return result
 }
 
+const mirrored = new WeakMap<RoomImage, RoomImage>()
+/** The picture flipped left to right, as Godot's flip_h draws it. One copy is kept per source picture. */
+export function mirroredRoomImage(image: RoomImage): RoomImage {
+  const known = mirrored.get(image)
+  if (known) return known
+  const flipped = roomImage(image.width, image.height)
+  for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+    const from = (y * image.width + x) * 4
+    flipped.data.set(image.data.subarray(from, from + 4), (y * image.width + image.width - 1 - x) * 4)
+  }
+  mirrored.set(image, flipped)
+  return flipped
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   openExits = false, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
@@ -253,7 +269,11 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
   })]
   map.actors.forEach((entry, index) => {
     const actor = Object.hasOwn(actors, entry.asset) ? actors[entry.asset] : undefined
-    if (actor) placed.push(sprite(actor, entry.at, roomActorFoot(map, entry.asset, actor.anchor), entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)))
+    if (!actor) return
+    const foot = roomActorFoot(map, entry.asset, actor.anchor)
+    const left = entry.facing === 'left'
+    placed.push(sprite(left ? { image: mirroredRoomImage(actor.image) } : actor, entry.at,
+      left ? [actor.image.width - foot[0], foot[1]] : foot, entry.scale, entry.order, 0, 'actor', index, height?.at(entry.at)))
   })
   map.items?.forEach(({ asset, at, order }, index) => {
     const item = Object.hasOwn(items, asset) ? items[asset] : undefined

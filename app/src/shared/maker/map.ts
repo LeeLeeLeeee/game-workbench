@@ -26,6 +26,7 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
   }
 }
 export type MapPass = 'walk' | 'block' | 'platform'
+export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
   styles: { id: string; label: string; pass: MapPass; material?: string }[]
@@ -87,7 +88,8 @@ export interface MapV2 extends MapLayout {
   walls: (string | null)[][]
   wallPieces: number[][]
   exits: { id: string; cell: Point; frame?: string; openFrame?: string }[]
-  actors: { asset: string; at: Point; scale: number; tag: string; order: number }[]
+  /** `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right). */
+  actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing }[]
   items?: { asset: string; at: Point; order: number }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
@@ -277,7 +279,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
-  if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order)) ||
+  if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
+    (a.facing === undefined || a.facing === 'left' || a.facing === 'right')) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
     !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order)))) return false

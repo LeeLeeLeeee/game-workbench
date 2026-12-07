@@ -1,0 +1,144 @@
+/* 방 편집기 배치 (docs/design/map-screens 3-1~3-3). 초록은 주 버튼, 고른 것, 견주는 선에만 씁니다. 문제는 노랑 칩과 글자. */
+.room-screen { --room-accent: #58c478; --room-warn: #f2c94c; }
+.room-screen .view-bar { gap: 8px; }
+.room-bar-label { color: var(--fog); font-size: 12px; flex: none; }
+.room-bar-gap { flex: 1; min-width: 8px; }
+.room-seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--iron); border-radius: 6px; }
+.room-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--fog); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.room-seg button[aria-pressed="true"] { background: var(--graphite); color: var(--white); }
+.room-seg button:disabled { color: var(--ash); cursor: default; }
+/* 켬/끔 글자가 바뀌어도 버튼 너비가 그대로입니다. */
+.room-screen .room-toggle { flex: none; min-width: 88px; justify-content: center; border-radius: 6px; }
+.room-screen .view-bar > .room-reason { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-reason { margin: 0; color: var(--fog); font-size: 12px; overflow-wrap: anywhere; }
+.room-chip { display: inline-block; flex: none; padding: 1px 7px; border-radius: 4px; background: var(--graphite); color: var(--white); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.room-chip[data-warn] { background: var(--room-warn); color: #1c1600; }
+
+.room-more { position: relative; }
+.room-more-shade { position: fixed; inset: 0; z-index: 20; }
+.room-more-panel {
+  position: absolute; z-index: 21; top: calc(100% + 6px); right: 0; width: 280px; max-height: 70vh; overflow: auto;
+  display: grid; gap: 6px; padding: 12px; border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal); text-align: left;
+}
+.room-more-panel button { justify-content: flex-start; }
+.room-more-panel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+
+.room-screen .room-workspace { grid-template-columns: 244px minmax(0, 1fr) 320px; }
+.room-palette { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
+.room-palette h2 { font-size: 14px; }
+.room-palette-tabs { align-self: stretch; }
+.room-palette-tabs button { flex: 1; padding: 0 4px; }
+.room-palette-list { display: grid; align-content: start; gap: 4px; min-height: 0; overflow: auto; }
+.room-palette-card {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px;
+  border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.room-palette-card:hover:not(:disabled) { background: var(--charcoal); }
+.room-screen .room-palette-card[aria-pressed="true"] { border-color: var(--room-accent); background: var(--charcoal); }
+.room-palette-text { display: grid; gap: 1px; min-width: 0; color: var(--fog); font-size: 11px; }
+.room-palette-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-palette-text strong { color: var(--white); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-thumb { display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 4px; background: var(--midnight); }
+.room-thumb canvas { display: block; image-rendering: pixelated; }
+
+.room-screen .room-stage-shell { overflow: hidden; }
+.room-screen .room-stage { background: var(--midnight); }
+.room-stage-note {
+  position: absolute; z-index: 4; margin: 0; padding: 3px 8px; max-width: calc(100% - 24px); border-radius: 4px;
+  background: rgb(0 0 0 / 0.86); color: var(--white); font-size: 12px; font-weight: 600; pointer-events: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.room-stage-note-left { top: 12px; left: 12px; }
+.room-stage-note-right { top: 12px; right: 12px; }
+.room-name-tag, .room-size-label, .room-size-reference span {
+  padding: 1px 6px; border-radius: 3px; background: rgb(0 0 0 / 0.86); color: var(--white); font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.room-name-tag { position: absolute; transform: translate(-50%, calc(-100% - 4px)); }
+.room-size-mark { position: absolute; width: 6px; border: 1px solid var(--white); border-left: 0; box-sizing: border-box; }
+.room-size-label { position: absolute; left: 10px; top: -8px; background: var(--white); color: #000; }
+.room-size-reference { position: absolute; right: 0; height: 0; border-top: 1px dashed var(--white); }
+.room-size-reference span { position: absolute; right: 100%; top: -9px; margin-right: 4px; }
+.room-problem-tag { position: absolute; transform: translateY(-100%); }
+.room-screen .stage-mark[data-selected] { border-color: var(--room-accent); }
+
+.room-compare { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; overflow: auto; background: var(--midnight); }
+.room-compare-box { position: relative; flex: none; margin: 24px; }
+.room-compare-layer { position: absolute; inset: 0; }
+.room-compare-layer canvas { position: absolute; image-rendering: pixelated; }
+.room-compare-before { top: 0; left: 0; }
+.room-compare-after { top: 0; right: 0; }
+.room-compare .mk-split-divider::before { background: var(--room-accent); }
+.room-compare .mk-split-divider > span { border-color: var(--room-accent); color: var(--room-accent); }
+
+/* Godot 줄: 세 칸의 너비와 줄 높이가 상태와 상관없이 같습니다. */
+.room-godot {
+  flex: none; display: grid; grid-template-columns: 132px minmax(0, 1fr) 232px; gap: 16px; align-items: start;
+  height: 136px; box-sizing: border-box; padding: 12px 16px; border-top: 1px solid var(--graphite); overflow: hidden;
+}
+.room-godot h2 { margin: 0 0 6px; font-size: 13px; }
+.room-godot-status { display: grid; grid-template-rows: 22px 28px 28px 20px; gap: 4px; min-width: 0; }
+.room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-godot-line { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; font-size: 12px; overflow: hidden; white-space: nowrap; }
+.room-godot-line > span:not(.room-chip) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.room-godot-line input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }
+.room-godot-line button, .room-godot-actions button { flex: none; height: 26px; border-radius: 6px; }
+.room-godot-actions { display: grid; gap: 6px; align-content: start; }
+.room-godot-actions button { height: 30px; justify-content: center; }
+.room-screen .room-godot-actions .btn-primary, .room-screen .room-publish-dialog .btn-primary { background: var(--room-accent); border-color: var(--room-accent); color: #04140a; }
+
+.room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; }
+.room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
+.room-card h2 small { margin-left: 6px; color: var(--fog); font-size: 12px; font-weight: 400; }
+/* 급한 알림은 위, 알아 둘 것은 맨 아래. 가운데 세 칸은 높이가 정해져 있고 창이 낮으면 오른쪽 줄을 굴립니다. */
+.room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
+.room-info { flex: 0 0 auto; }
+/* 「고른 것」: 무엇을 골라도 칸 크기가 같고, 넘치는 내용은 칸 안에서 굴립니다. */
+.room-picked { flex: 0 0 320px; overflow: auto; }
+.room-placed { flex: 1 0 132px; }
+.room-saved { flex: 0 0 160px; }
+.room-picked-body { display: grid; gap: 6px; }
+.room-picked-head { display: flex; gap: 10px; align-items: center; min-height: 56px; }
+.room-picked-head > div { display: grid; gap: 2px; min-width: 0; color: var(--fog); }
+.room-picked-name { color: var(--white); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-picked-rows { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px 8px; align-items: center; margin: 0; }
+.room-picked-rows dt { color: var(--fog); }
+.room-picked-rows dd { margin: 0; min-width: 0; }
+.room-picked-rows .room-seg button { padding: 0 7px; }
+.room-picked-where { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.room-nudge { display: inline-flex; gap: 4px; }
+.room-nudge button { width: 26px; height: 26px; border: 1px solid var(--iron); border-radius: 4px; background: none; color: var(--white); cursor: pointer; }
+.room-nudge button:disabled { color: var(--ash); cursor: default; }
+.room-role { display: grid; gap: 4px; }
+.room-role select, .room-role input { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--graphite); border-radius: 4px; background: var(--obsidian); color: var(--white); font: inherit; }
+.room-picked-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.room-picked-actions button, .room-saved button, .room-more-panel button { border-radius: 6px; }
+.room-picked-actions button { justify-content: center; }
+.room-picked-fine summary { cursor: pointer; color: var(--fog); }
+.room-screen .room-props { flex: 1; min-height: 0; gap: 0; overflow-y: scroll; }
+.room-screen .room-props button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: baseline; min-height: 26px; padding: 3px 8px;
+  border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.room-screen .room-props button[aria-pressed="true"] { background: var(--graphite); }
+.room-placed-role { color: var(--fog); overflow: hidden; text-overflow: ellipsis; }
+.room-saved-work { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.room-saved-work > div { display: grid; min-width: 0; color: var(--fog); }
+/* One line each, so a long state or reason never pushes the compare row out of the fixed card. */
+.room-saved-work > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-saved-work strong { color: var(--white); }
+.room-saved-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto; display: grid; align-content: start; gap: 6px; }
+.room-saved-list li { display: grid; gap: 1px; color: var(--fog); }
+.room-saved-list li > div { display: flex; align-items: baseline; gap: 6px; }
+.room-saved-list strong { color: var(--white); }
+.room-saved-check { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-saved-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.room-saved-row button { flex: none; justify-content: center; }
+.room-saved-row .room-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.room-publish-dialog .room-publish-warning { color: var(--room-warn); }
+.room-publish-caution { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px; border-radius: 6px; background: var(--graphite); }
+.room-publish-rows { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 13px; }
+.room-publish-rows dt { color: var(--fog); }
+.room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
+.room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
+.room-read-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

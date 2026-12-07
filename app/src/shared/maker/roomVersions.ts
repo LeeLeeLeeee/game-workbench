@@ -1,0 +1,110 @@
+// 「저장한 방 N판」: 방 편집기가 판마다 남기는 방 모습.
+// 파일은 방 작업 폴더의 room-versions/index.json과 room-versions/<판>.json이며,
+// room-checks.json처럼 방 작업 내용(revision)에 들어가지 않습니다.
+import { isRecord } from '../validators'
+import type { RoomPlayCheck } from './roomChecks'
+import type { RoomPlacement, RoomScene } from './room'
+
+export interface RoomVersionRecord {
+  /** 판 번호(1부터). 한 번 쓴 번호는 다시 쓰지 않습니다. */
+  version: number
+  /** ISO 시각 */
+  savedAt: string
+}
+
+export interface RoomVersionsFile {
+  schemaVersion: 1
+  versions: RoomVersionRecord[]
+  /** 게임에 들어 있는 판. 판 번호를 매기기 전에 넣은 방이면 없습니다. */
+  inGame?: number
+}
+
+export interface RoomVersionEntry extends RoomVersionRecord {
+  check?: RoomPlayCheck
+}
+
+/** 편집기가 보는 판 목록. `versions`는 새 판이 앞입니다. */
+export interface RoomVersions {
+  versions: RoomVersionEntry[]
+  inGame?: number
+  /** 가장 새 판의 방 모습. 작업 파일과 견줍니다. */
+  latest?: RoomPlacement
+  /** 다음에 저장하면 붙을 판 번호 */
+  next: number
+}
+
+export type RoomVersionSave = { ok: true; versions: RoomVersions } | { ok: false; message: string }
+export type RoomVersionTry = { ok: true; scene: RoomScene; version: number; versions: RoomVersions } | { ok: false; message: string }
+export type RoomCheckMark = { opened: true } | { tried: 'ok' } | { tried: 'problem'; note: string }
+
+export const roomVersionsFolder = (room: string): string => `art/make/${room}/room-versions`
+export const emptyRoomVersions: RoomVersionsFile = { schemaVersion: 1, versions: [] }
+/** 판의 방 모습은 새 판부터 이만큼만 남깁니다. 게임에 든 판은 늘 남깁니다. */
+export const ROOM_VERSION_SNAPSHOTS = 20
+export const ROOM_TRY_NOTE_MAX = 200
+
+const versionNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+
+/** 읽을 수 없는 파일이나 항목은 버립니다. */
+export function parseRoomVersions(raw: unknown): RoomVersionsFile {
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || !Array.isArray(raw.versions)) return emptyRoomVersions
+  const byVersion = new Map<number, RoomVersionRecord>()
+  for (const item of raw.versions as unknown[]) {
+    if (!isRecord(item) || !versionNumber(item.version) || typeof item.savedAt !== 'string') continue
+    byVersion.set(item.version, { version: item.version, savedAt: item.savedAt })
+  }
+  const versions = [...byVersion.values()].sort((a, b) => a.version - b.version)
+  return versionNumber(raw.inGame) && byVersion.has(raw.inGame)
+    ? { schemaVersion: 1, versions, inGame: raw.inGame } : { schemaVersion: 1, versions }
+}
+
+/** 판을 견줄 때 보지 않는 값: 저장할 때마다 다시 계산하거나 게임에 넣으면서 지우는 기록. */
+function comparable(map: RoomPlacement): unknown {
+  const { wallPieceOverrides, nextOrder, resizeChanges, propPassageMigrated, terrainMigratedFrom, terrainMigrationCount,
+    passCheck, ...rest } = map
+  return rest
+}
+
+/** Key order differs between the editor's room and the one read back from a file. */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted)
+  if (!isRecord(value)) return value
+  return Object.fromEntries(Object.keys(value).sort().flatMap((key) => value[key] === undefined ? [] : [[key, sorted(value[key])]]))
+}
+
+export function sameRoomVersion(a: RoomPlacement, b: RoomPlacement): boolean {
+  return JSON.stringify(sorted(comparable(a))) === JSON.stringify(sorted(comparable(b)))
+}
+
+function gridChanges(a: readonly (readonly unknown[])[] | readonly string[], b: readonly (readonly unknown[])[] | readonly string[]): number {
+  let count = 0
+  const rows = Math.max(a.length, b.length)
+  for (let y = 0; y < rows; y++) {
+    const left = a[y] ?? [], right = b[y] ?? []
+    const columns = Math.max(left.length, right.length)
+    for (let x = 0; x < columns; x++) if (left[x] !== right[x]) count++
+  }
+  return count
+}
+
+function listChanges(a: readonly unknown[], b: readonly unknown[]): number {
+  let count = Math.abs(a.length - b.length)
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (JSON.stringify(sorted(a[i])) !== JSON.stringify(sorted(b[i]))) count++
+  return count
+}
+
+/** 판 뒤로 고친 곳의 수: 놓은 것 하나, 칸 하나, 방 설정 하나를 한 건으로 셉니다. */
+export function roomChangeCount(before: RoomPlacement, after: RoomPlacement): number {
+  if (sameRoomVersion(before, after)) return 0
+  const lists = listChanges(before.actors, after.actors) + listChanges(before.props, after.props) +
+    listChanges(before.items ?? [], after.items ?? []) + listChanges(before.exits, after.exits) +
+    listChanges(before.pictures ?? [], after.pictures ?? []) + listChanges(before.passEdits, after.passEdits) +
+    listChanges(before.terrains, after.terrains) + listChanges(before.tilesets, after.tilesets)
+  const cells = gridChanges(before.terrain, after.terrain) + gridChanges(before.walls, after.walls) +
+    (before.version === 3 || after.version === 3
+      ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]), (after.version === 3 ? after.heights : []).map((row) => [...row]))
+      + listChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0)
+  // Size, brightness, seed and the like: anything the lists and grids above did not explain.
+  return Math.max(1, lists + cells)
+}
