@@ -38,6 +38,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source']) {
     const raw = registrationJson(game, path)
     if (!isRecord(raw) || raw.assetId !== source.assetId) return []
     const gameFiles = hashes(raw.gameFiles)
+    const bundleFiles = hashes(raw.bundleFiles)
     if (raw.version !== 1 || raw.managedBy !== 'aixel' || raw.libraryId !== source.libraryId ||
         raw.name !== entry.name || typeof raw.migratedAt !== 'string' || !Number.isFinite(Date.parse(raw.migratedAt)) ||
         !safeRegistrationPath(raw.registeredDir) || contractPathProblem(raw.registeredDir) ||
@@ -48,13 +49,18 @@ export function readMigratedAixel(game: string, source: AixelBundle['source']) {
     if ([...motions.keys()].some(name => !gameFiles.has(`${name}.png`))) {
       throw new Error(`이전 기록에 동작 PNG의 SHA-256이 없습니다. ${path}`)
     }
+    if (raw.bundleFiles !== undefined && (!bundleFiles?.has('asset.json') ||
+        [...motions.keys()].some(name => !bundleFiles.has(`${name}.png`)))) {
+      throw new Error(`이전 기록의 묶음 파일 목록과 SHA-256을 확인하세요. ${path}`)
+    }
     const dir = raw.registeredDir
     requireSeparateRegistrationRoot(game, dirname(registrationPath(game, dir).path))
     if (!registrationPath(game, dir).stat?.isDirectory()) throw new Error(`이전한 캐릭터 폴더를 찾을 수 없습니다. ${dir}`)
     const marker = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
     if (isRecord(marker) && Object.hasOwn(marker, 'source')) throw new Error(`이전한 캐릭터에 가져오기 출처가 이미 있습니다. ${dir}`)
     if (source.exportVersion < raw.exportVersion) throw new Error(`더 새 판(${raw.exportVersion})으로 이전했습니다.`)
-    return [{ dir, marker, motions, gameFiles, migratedAt: raw.migratedAt, version: raw.exportVersion, check: { path, hash: registrationHash(game, path) } }]
+    return [{ dir, marker, motions, gameFiles, bundleFiles, migratedAt: raw.migratedAt, version: raw.exportVersion,
+      check: { path, hash: registrationHash(game, path) } }]
   })
   if (found.length > 1) throw new Error('같은 에셋 ID를 가진 이전 기록이 여러 개 있습니다.')
   return found[0]

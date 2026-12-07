@@ -11,7 +11,7 @@ import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, readAixelBundle } from './aixelBundle'
 import { aixelMaker, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, lostHurtboxes, mergeProductionMotion, readAixelLayout,
+  checkLocalHand, editHurtboxes, fileHash, handFitsMotion, lostHurtboxes, mergeProductionMotion, readAixelLayout,
   renameReactionMotions, sameHand
 } from './aixelMerge'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
@@ -126,6 +126,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
   const current = prior ? readAixelLayout(readAsset('asset.json')) : undefined
   if (prior) readAsset(REGISTRATION_MARKER)
   const baseFiles = previous?.installed ?? migrated?.gameFiles ?? new Map<string, string>()
+  const oldBundle = previous?.oldBundle ?? migrated?.bundleFiles
   const oldMotions = prior?.motions ?? new Map<string, string>()
   const oldNames = new Map([...oldMotions].map(([name, id]) => [id, name]))
   const oldLayout = isRecord(previous?.oldLayout?.motions) ? previous.oldLayout.motions : undefined
@@ -157,7 +158,8 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
     const incoming = bundle.inputs.get(path)
     const localHash = fileHash(local)
     const incomingHash = fileHash(incoming ?? null)
-    let state = managed ? comparison(original, localHash, incomingHash, previous?.oldBundle?.get(oldPath) ?? original) : 'game-owned'
+    const exportedBefore = oldBundle ? oldBundle.get(oldPath) ?? null : original
+    let state = managed ? comparison(original, localHash, incomingHash, exportedBefore) : 'game-owned'
     let images: AixelFileCompare['images'] = null
     let pixels: AixelFileCompare['pixels'] = null
     if (path.endsWith('.png')) {
@@ -219,9 +221,12 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
-      if (localHandChanged && !sameHand(local?.hand, next.motion.hand) &&
-          (!oldHand || !sameHand(oldHand.value, next.motion.hand))) {
-        choices.push({ kind: 'hand', id: 'hand:' + next.id, motionId: next.id, gameName: oldName, gameChange: '게임에서 손 위치를 바꿨습니다.' })
+      const canKeepHand = handFitsMotion(next.motion, local?.hand)
+      const bundleHandChanged = !oldHand || !sameHand(oldHand.value, next.motion.hand)
+      if (localHandChanged && !sameHand(local?.hand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
+        choices.push({ kind: 'hand', id: 'hand:' + next.id, motionId: next.id, gameName: oldName,
+          gameChange: '게임에서 손 위치를 바꿨습니다.',
+          ...(!canKeepHand ? { keepGameDisabledReason: '게임의 손 위치가 새 판의 컷 수나 그림 크기에 맞지 않습니다.' } : {}) })
       }
     }
     for (const [name, id] of oldMotions) {
@@ -251,7 +256,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       }
     }
     files.unshift({ path: 'asset.json', state: comparison(baseFiles.get('asset.json') ?? null, fileHash(readAsset('asset.json')),
-      bundle.hashes['asset.json'], previous?.oldBundle?.get('asset.json')), base: baseFiles.get('asset.json') ?? null,
+      bundle.hashes['asset.json'], oldBundle?.get('asset.json')), base: baseFiles.get('asset.json') ?? null,
       game: fileHash(readAsset('asset.json')), bundle: bundle.hashes['asset.json'], motion: null, images: null, pixels: null })
     for (const row of files) {
       if (row.path !== 'asset.json' && row.state === 'both-changed' &&
@@ -319,8 +324,9 @@ export function planAixelImport(bundle: string, game: string): AixelImportPlan {
 function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | undefined) {
   if (!answer || answer.kind !== choice.kind) return false
   switch (answer.kind) {
-    case 'file':
-    case 'hand': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
+    case 'file': return answer.pick === 'keep-game' || answer.pick === 'take-bundle'
+    case 'hand': return answer.pick === 'take-bundle' ||
+      (answer.pick === 'keep-game' && choice.kind === 'hand' && !choice.keepGameDisabledReason)
     case 'removed-motion': return answer.pick === 'keep' || answer.pick === 'delete'
     case 'lost-frames':
       if (answer.pick === 'keep-game' || answer.pick === 'drop') return true
@@ -405,12 +411,12 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const fits = (localShape?.frameWidth ?? 0) * (localShape?.frameCount ?? 0) === motion.frameWidth * motion.frameCount &&
       localShape?.frameHeight === motion.frameHeight
     const useLocal = keepMotion || (!takeCut && (row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle))
-    const updated = keepMotion || (useLocal && !fits) ? { ...old } : mergeProductionMotion(old, motion)
+    const keepLayout = keepMotion || (useLocal && !fits)
+    const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
     const before = gameName ? previousHand(gameName) : undefined
     const preserveHand = hand?.pick === 'keep-game' ||
       (!hand && before && !sameHand(old?.hand, before.value) && sameHand(before.value, motion.hand))
-    if (preserveHand) checkLocalHand(updated, old?.hand, bundleName)
-    if (hand?.pick === 'take-bundle') checkLocalHand(updated, motion.hand, bundleName)
+    if (!keepLayout && preserveHand) checkLocalHand(updated, old?.hand, bundleName)
     if (takeCut) {
       const changes = new Map(lostHurtboxes(old, motion.frameCount).map(({ index }) => [index, cut.pick === 'drop'
         ? { action: 'drop' as const } : { action: 'remap' as const, frame: cut.moves['hurtbox:' + motionId + ':' + index] }]))

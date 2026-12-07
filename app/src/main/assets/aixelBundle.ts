@@ -81,6 +81,7 @@ export function readAixelBundle(folder: string) {
   for (const { motion } of motions.values()) {
     if (motion.of && !motions.has(motion.of)) throw new Error(`방향 동작의 원본이 묶음에 없습니다. ${motion.of}`)
     if (!motion.keyPoses) continue
+    // A key-pose PNG belongs to the bundle even when its path is under references/.
     const { file } = motion.keyPoses
     if (!safeRegistrationPath(file) || contractPathProblem(file) || !file.endsWith('.png') || /_(n|albedo)\.png$/i.test(file)) {
       throw new Error(`자세 그림의 경로를 확인하세요. ${file}`)

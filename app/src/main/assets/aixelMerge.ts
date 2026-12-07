@@ -66,13 +66,17 @@ export function sameHand(first: unknown, second: unknown) {
   return isDeepStrictEqual(first ?? null, second ?? null)
 }
 
+export function handFitsMotion(motion: Record<string, unknown>, hand: unknown) {
+  return hand == null || (typeof motion.frameCount === 'number' && typeof motion.frameWidth === 'number' &&
+    typeof motion.frameHeight === 'number' && isMotionHand(hand, motion.frameCount, motion.frameWidth, motion.frameHeight))
+}
+
 export function checkLocalHand(motion: Record<string, unknown>, hand: unknown, name: string) {
   if (hand === null || hand === undefined) {
     delete motion.hand
     return
   }
-  if (typeof motion.frameCount !== 'number' || typeof motion.frameWidth !== 'number' || typeof motion.frameHeight !== 'number' ||
-      !isMotionHand(hand, motion.frameCount, motion.frameWidth, motion.frameHeight)) {
+  if (!handFitsMotion(motion, hand)) {
     throw new Error(`${name} 동작의 게임 쪽 손 위치는 새 프레임 수나 크기에 맞지 않습니다. 새 손 위치를 고르거나 기존 동작을 유지하세요.`)
   }
   motion.hand = hand
