@@ -696,7 +696,32 @@ def test_design_preview_keeps_standard_diamonds_and_reports_a_real_hole(tileset_
     alpha = next(c for c in report["checks"] if c["id"] == "alpha")
     assert alpha["candidate"] == "01-design/broken.png" and not alpha["ok"] and "빈 칸" in alpha["detail"]
     assert alpha["issues"] and all(type(issue["tile"]) is int for issue in alpha["issues"])
+    assert "어긋났" not in alpha["detail"] and "면 안 빈 칸" in alpha["detail"]
     assert read(out / "checks.json") == good_report["checks"] + report["checks"]
+
+
+def test_design_preview_names_a_narrow_island_instead_of_empty_cells(tileset_dir):
+    """1차 쿼터뷰: an island drawn narrower than the frame failed as empty cells and was taken for an alpha problem."""
+    s = {**SETTINGS, "tileSize": 32, "layout": 47, "view": "quarter", "variantPatch": True}
+    save_spec(tileset_dir, s)
+    status.prepare(tileset_dir)
+    out = tileset_dir / "01-design"
+    out.mkdir()
+    picture = flat_sample(s)
+    width, height = canvas(s)
+    narrow = Image.fromarray(picture[:, :width]).resize((width - 4, height), Image.Resampling.NEAREST)
+    picture[:, :width] = 0
+    picture[:, :width - 4] = np.asarray(narrow)
+    picture[..., 3] = np.where(picture[..., 3] > 0, 252, 0)
+    Image.fromarray(picture).resize((picture.shape[1] * 4, picture.shape[0] * 4), Image.Resampling.NEAREST).save(out / "design-v1.png")
+
+    assert pixel.preview(tileset_dir, "01-design/design-v1.png") == 0
+    report = read(out / "design-v1.preview.json")
+    alpha = next(c for c in report["checks"] if c["id"] == "alpha")
+    assert not report["ok"] and not alpha["ok"]
+    assert "섬이 참조보다 왼쪽으로 2칸 밀림, 가로 4칸 좁음" in alpha["detail"]
+    assert "오른쪽 견본" not in alpha["detail"] and "투명도 문제가 아닙니다" in alpha["detail"]
+    assert alpha["detail"].endswith(pixel.MISFIT_ACTION) and report["problems"] == [alpha["detail"]]
 
 
 @pytest.fixture
