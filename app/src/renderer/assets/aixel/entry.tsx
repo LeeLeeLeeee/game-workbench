@@ -1,5 +1,5 @@
 import './aixel-import.css'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AixelManagedLock, AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
 import { Button } from '../../ui'
 
@@ -21,36 +21,38 @@ function useOnChange(gameId: string, read: () => void, poll = false, enabled = t
 }
 
 /** 「aixel에서 가져오기 · 새 판 1 · 새로 1」 (Main.src.html, Make.src.html). Counts only when a library is set. */
-export function AixelImportButton({ gameId, onOpen }: { gameId: string; onOpen: () => void }) {
-  const [label, setLabel] = useState('aixel에서 가져오기')
-  useOnChange(gameId, () => {
-    window.wb.aixelLibrary(gameId).then((view) => {
-      if (view.state !== 'ready') { setLabel('aixel에서 가져오기'); return }
-      const newer = view.entries.filter((entry) => entry.status === 'newer').length
-      const fresh = view.entries.filter((entry) => entry.status === 'new').length
-      setLabel(['aixel에서 가져오기', newer ? `새 판 ${newer}` : '', fresh ? `새로 ${fresh}` : ''].filter(Boolean).join(' · '))
-    }, () => setLabel('aixel에서 가져오기'))
-  }, true)
+export function AixelImportButton({ notices, onOpen }: { notices: AixelNotices | null; onOpen: () => void }) {
+  const newer = notices?.newVersions.length
+  const fresh = notices?.fresh
+  const label = ['aixel에서 가져오기', newer ? `새 판 ${newer}` : '', fresh ? `새로 ${fresh}` : ''].filter(Boolean).join(' · ')
   return <Button onClick={onOpen}>{label}</Button>
 }
 
-export function useAixelNotices(gameId: string, enabled = true): AixelNotices | null {
+export function useAixelNotices(gameId: string, enabled = true) {
   const [found, setFound] = useState<{ gameId: string; notices: AixelNotices | null } | null>(null)
-  useOnChange(gameId, () => {
-    window.wb.aixelNotices(gameId).then((notices) => setFound({ gameId, notices }), () => setFound({ gameId, notices: null }))
-  }, true, enabled)
-  return enabled && found?.gameId === gameId ? found.notices : null
+  const latestRead = useRef(0)
+  const read = async (dismissRecovery = false): Promise<void> => {
+    const id = ++latestRead.current
+    const notices = await window.wb.aixelNotices(gameId, dismissRecovery).catch(() => null)
+    if (id === latestRead.current) setFound({ gameId, notices })
+  }
+  useOnChange(gameId, () => void read(), true, enabled)
+  return { notices: enabled && found?.gameId === gameId ? found.notices : null, dismissRecovery: () => void read(true) }
 }
 
-export function AixelRecoveryNotice({ recovered = [], rolledBack = [] }: {
+export function AixelRecoveryNotice({ recovered = [], rolledBack = [], onDismiss }: {
   recovered?: AixelNotices['recovered']
   rolledBack?: AixelNotices['rolledBack']
+  onDismiss?: () => void
 }) {
   if (recovered.length === 0 && rolledBack.length === 0) return null
-  return <div className="ai-recovered" role="status">
-    {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 v{r.exportVersion} 가져오기를 마저 끝냈습니다</b></span>)}
-    {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>설치 중 끊긴 「{r.displayName}」 가져오기를 되돌렸습니다</b>
-      <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 v${r.exportVersion} 그대로입니다`}</span></span>)}
+  return <div className="ai-recovered">
+    <div className="ai-recovered-items" role="status">
+      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 v{r.exportVersion} 가져오기를 마저 끝냈습니다</b></span>)}
+      {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>설치 중 끊긴 「{r.displayName}」 가져오기를 되돌렸습니다</b>
+        <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 v${r.exportVersion} 그대로입니다`}</span></span>)}
+    </div>
+    {onDismiss && <Button onClick={onDismiss}>복구 소식 닫기</Button>}
   </div>
 }
 

@@ -114,13 +114,13 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
   }
 
   // After the list's own hooks: tests that seed hook slots by order keep their places.
-  const aixel = useAixelNotices(gameId)
+  const { notices: aixel, dismissRecovery } = useAixelNotices(gameId)
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton gameId={gameId} onOpen={() => onAixelImport(null)} />}</>}
+      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} />}</>}
       primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">
@@ -135,7 +135,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
     {error && <p role="alert" className="caption">{error}</p>}
     {notice && <p role="alert" className="caption">{notice}</p>}
     {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={onOpenSettings}>에셋 폴더 설정</Button></div>}
-    <AixelRecoveryNotice recovered={aixel?.recovered} rolledBack={aixel?.rolledBack} />
+    <AixelRecoveryNotice recovered={aixel?.recovered} rolledBack={aixel?.rolledBack} onDismiss={dismissRecovery} />
     <div className="ah-scroll">
       {SECTIONS.map((section) => {
         const rows = visibleMakes.filter((row) => MAKE_OVERVIEW_STATES.find((s) => s.id === row.state)?.section === section)

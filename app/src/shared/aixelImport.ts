@@ -318,6 +318,7 @@ export interface AixelNotices {
   /** null when no library is set or it cannot be read; then there are no notices. */
   library: string | null
   newVersions: AixelNewVersion[]
+  fresh?: number
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
   rolledBack?: AixelRolledBack[]
 }
