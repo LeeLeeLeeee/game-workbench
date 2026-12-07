@@ -142,6 +142,12 @@ test('an open asset gets the new version notice; the update names the values it 
   await card.click()
   await expect(page.getByText('aixel에서 관리', { exact: true })).toBeVisible()
   await expect(page.getByText('제작 기록 없음', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('aixel에서 관리 · 동작은 aixel에서 만듭니다', { exact: true })).toBeVisible()
+  const request = page.getByRole('button', { name: '애니메이션 만들기' })
+  await expect(request).toBeDisabled()
+  await expect(request).toHaveAccessibleDescription('aixel에서 관리 · 동작은 aixel에서 만듭니다')
+
+  await shot('4-1-aixel-managed-motion')
 
   const notice = page.getByRole('button', { name: 'aixel 새 판 v2 · 가져오기에서 보기' })
   await expect(notice).toHaveCount(0)
