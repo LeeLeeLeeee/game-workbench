@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { describeRecovery, folderSummary, installedAixel, readLibraryView, readManagedLock, readNotices } from '../../src/main/aixel/library'
 import { writeProfile } from '../../src/main/aixel/profile'
+import { assetOverview } from '../../src/main/assets/overview'
+import { makeTarget } from '../../src/main/maker/agentTarget'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -73,6 +75,9 @@ describe('readLibraryView', () => {
     expect(view.entries[0].installed).toMatchObject({ exportVersion: 2, displayName: '게임 2', base: 'import' })
     expect(view.otherProfiles).toBe(1)
     expect(view.gameOnly).toEqual({ count: 1, names: ['knight'] })
+    expect(readNotices({ id: 'g', path: game, aixelLibrary: library })).toMatchObject({
+      fresh: 1, newVersions: [{ assetId: B, installedVersion: 2, latestVersion: 3 }]
+    })
   })
 })
 
@@ -96,27 +101,84 @@ describe('readNotices', () => {
     bundle(B, 1)
     installed(A, 2)
     installed(B, 1)
-    expect(readNotices({ path: game, aixelLibrary: library }).newVersions).toMatchObject([{ assetId: A, installedVersion: 2, latestVersion: 4, displayName: '게임 1' }])
-    expect(readNotices({ path: game })).toEqual({ library: null, newVersions: [] })
+    const path = join(library, 'exports', A, 'export.json')
+    const args = { id: 'g', path: game, aixelLibrary: library }
+    expect(readNotices(args).newVersions).toMatchObject([
+      { assetId: A, installedVersion: 2, latestVersion: 4, displayName: '게임 1', exportedAt: statSync(path).mtime.toISOString() }
+    ])
+    const exportedAt = '2026-11-01T00:00:00.000Z'
+    json(path, { ...JSON.parse(readFileSync(path, 'utf8')), exportedAt })
+    expect(readNotices(args).newVersions).toMatchObject([{ assetId: A, exportedAt }])
+    expect(readNotices({ id: 'g', path: game })).toEqual({ library: null, newVersions: [] })
   })
 })
 
 describe('migration lock', () => {
   it('reads aixel-managed.json and counts the migrated asset as installed from migrate', () => {
-    mkdirSync(join(game, 'assets/characters/rock_golem'), { recursive: true })
+    json(join(game, 'assets/characters/rock_golem/asset.json'), {
+      version: 1, kind: 'character', displayName: '바위 골렘', motions: {}
+    })
     const lock = {
       version: 1, managedBy: 'aixel', libraryId: 'lib-1', assetId: A, name: 'rock_golem', registeredDir: 'assets/characters/rock_golem',
       migratedAt: '2026-12-08T03:12:45.120Z', exportVersion: 1, motions: { 기준그림: B }, gameFiles: { 'asset.json': 'h' }
     }
-    json(join(game, 'art/make/rock_golem/aixel-managed.json'), lock)
-    expect(readManagedLock(game, 'rock_golem')).toEqual(lock)
+    const todo = () => makeTarget.collectTodoItems('g', game, {
+      runOf: () => null, auto: false, now: lock.migratedAt, queued: () => null, repo: game
+    })
+    json(join(game, 'art/make/old_golem/status.json'), {})
+    expect(todo()).toMatchObject([{ target: { kind: 'make', char: 'old_golem' } }])
+    json(join(game, 'art/make/old_golem/aixel-managed.json'), lock)
+    expect(readManagedLock(game, 'old_golem')).toEqual(lock)
     expect(installedAixel(game)).toMatchObject([{ base: 'migrate', asset: 'rock_golem', source: { assetId: A, exportVersion: 1 } }])
     json(join(game, 'art/make/other/aixel-managed.json'), { ...lock, managedBy: 'someone' })
     expect(readManagedLock(game, 'other')).toBeNull()
+    const overview = assetOverview('g', game, () => null)
+    expect(overview.registered).toContainEqual(expect.objectContaining({ name: 'rock_golem', aixelManaged: true, made: false }))
+    expect(overview.makes.some(({ char }) => char === 'old_golem')).toBe(false)
+    expect(todo()).toEqual([])
   })
 })
 
 describe('writeProfile', () => {
+  it('uses the median visible character height until the game sets its own height', () => {
+    for (const [folder, height, kind] of [
+      ['small', 24, 'character'], ['mid', 46, 'character'], ['tall', 50, 'character'],
+      ['giant', 90, 'character'], ['empty', 0, 'character'], ['item', 4, 'item']
+    ] as const) {
+      const dir = join(game, 'assets/characters', folder)
+      json(join(dir, 'asset.json'), { version: 1, kind, motions: {}, gameScale: folder === 'small' ? 2 : 1 })
+      const image = new PNG({ width: 8, height: 96 })
+      for (let y = 3; y < 3 + height; y++) image.data[(y * image.width + 2) * 4 + 3] = 255
+      writeFileSync(join(dir, '기준그림.png'), PNG.sync.write(image))
+    }
+    const profile = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8'))
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(profile()).toMatchObject({ referenceHeight: 49, tileSize: { width: 16, height: 16 } })
+    installed(A, 1)
+    const aixelPicture = join(game, 'assets/characters/aixel_1111/기준그림.png')
+    writeFileSync(aixelPicture, readFileSync(join(game, 'assets/characters/giant/기준그림.png')))
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
+    expect(profile()).toMatchObject({ referenceHeight: 49 })
+
+    const dir = 'assets/characters/small'
+    const at = '2026-12-08T03:12:45.120Z'
+    json(join(game, 'art/make/old_small/aixel-managed.json'), {
+      version: 1, managedBy: 'aixel', libraryId: 'lib-1', assetId: B, name: 'old_small', registeredDir: dir,
+      exportVersion: 1, migratedAt: at, motions: {}, gameFiles: {}
+    })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 2 })
+    json(join(game, dir, '.workbench-registration'), {})
+    json(join(game, '.workbench/aixel-imports', B, 'registered-v2.json'), {
+      version: 2, asset: 'small', dir, at, updatedAt: at,
+      source: { type: 'asset-tool', libraryId: 'lib-1', assetId: B, exportVersion: 2 }
+    })
+    expect(installedAixel(game)).toContainEqual(expect.objectContaining({ dir, base: 'import', migrated: true }))
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 2 })
+    json(join(game, 'art/make/_game.json'), { version: 1, view: 'side', tileSize: 16, characterHeightRatio: 2 })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 3 })
+    expect(profile()).toMatchObject({ referenceHeight: 32 })
+  })
+
   it('writes the profile with reference pictures in a folder per version and raises the version only when something changed', () => {
     const knight = join(game, 'assets/characters/knight')
     mkdirSync(knight, { recursive: true })

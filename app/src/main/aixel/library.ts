@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
-import { aixelBundleVersion } from '../assets/aixelBundle'
+import { aixelBundleExportedAt, aixelBundleVersion } from '../assets/aixelBundle'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
@@ -62,8 +62,7 @@ export function readBundles(library: string): LibraryBundle[] {
     const profile = raw.profile
     const files: Record<string, string> = {}
     for (const [path, hash] of Object.entries(raw.files)) if (typeof hash === 'string') files[path] = hash
-    let exportedAt: string | null = null
-    try { exportedAt = statSync(join(folder, 'export.json')).mtime.toISOString() } catch { /* keep null */ }
+    const exportedAt = aixelBundleExportedAt(folder, raw.exportedAt)
     bundles.push({
       source: { type: 'asset-tool', libraryId: raw.libraryId, assetId: raw.assetId, exportVersion: raw.exportVersion },
       name: raw.name.trim(), kind: raw.kind as AixelAssetKind, folder, exportedAt, files,
@@ -95,6 +94,8 @@ export interface InstalledAixel {
   importedAt: string
   displayName: string
   base: AixelBase
+  /** Its original game character remains a height reference after later imports. */
+  migrated?: true
 }
 
 /** aixel assets in the game: finished imports first, then migrated assets (lock files). */
@@ -117,8 +118,15 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
   }
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)
-    if (!lock || found.has(lock.assetId)) continue
+    if (!lock) continue
     const dir = resolve(gamePath, lock.registeredDir)
+    const existing = found.get(lock.assetId)
+    if (existing) {
+      if (existing.source.libraryId === lock.libraryId && resolve(gamePath, existing.dir).normalize('NFC') === dir.normalize('NFC')) {
+        existing.migrated = true
+      }
+      continue
+    }
     if (!existsSync(dir)) continue
     found.set(lock.assetId, {
       source: { type: 'asset-tool', libraryId: lock.libraryId, assetId: lock.assetId, exportVersion: lock.exportVersion },
@@ -224,19 +232,26 @@ export function profileSummary(profile: Record<string, unknown>): string {
 }
 
 /** Installed aixel assets whose library has a higher export. */
-export function readNotices(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }): AixelNotices {
+export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'>, recovered: RecoveredImport[] = []): AixelNotices {
   const library = game.aixelLibrary ?? null
-  if (!library || 'why' in readLibraryInfo(library)) return { library: null, newVersions: [] }
-  const bundles = new Map(readBundles(library).map((bundle) => [bundle.source.assetId, bundle]))
-  const newVersions = installedAixel(game.path).flatMap((installed) => {
-    const bundle = bundles.get(installed.source.assetId)
-    if (!bundle || bundle.source.libraryId !== installed.source.libraryId || bundle.source.exportVersion <= installed.source.exportVersion) return []
+  if (!library || 'why' in readLibraryInfo(library)) {
+    return { library: null, newVersions: [], ...(recovered.length ? describeRecovery(game, recovered) : {}) }
+  }
+  const bundles = readBundles(library)
+  const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
+  let fresh = 0
+  const newVersions = bundles.flatMap((bundle) => {
+    if (bundle.profile !== null && bundle.profile.gameId !== game.id) return []
+    const current = installed.get(bundle.source.assetId)
+    const { status } = entryStatus(bundle, current)
+    if (status === 'new') fresh++
+    if (status !== 'newer' || !current) return []
     return [{
-      asset: installed.asset, dir: installed.dir, displayName: installed.displayName, assetId: installed.source.assetId,
-      installedVersion: installed.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt
+      asset: current.asset, dir: current.dir, displayName: current.displayName, assetId: current.source.assetId,
+      installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt
     }]
   })
-  return { library, newVersions }
+  return { library, fresh, newVersions, ...(recovered.length ? describeRecovery(game, recovered, installed, bundles) : {}) }
 }
 
 /** Base picture and motions of a bundle or registered folder, from its `asset.json`. */
@@ -257,11 +272,10 @@ export function folderSummary(folder: string): AixelFolderSummary {
 export type RecoveredImport = { assetId: string; state: 'complete' | 'restored' }
 
 /** Recovery results in the screen's words: finished imports with their new version, rolled-back ones with what stayed. */
-export function describeRecovery(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, found: RecoveredImport[]):
-  Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
-  const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
-  const bundles = game.aixelLibrary ? new Map(readBundles(game.aixelLibrary).map((bundle) => [bundle.source.assetId, bundle])) : new Map<string, LibraryBundle>()
-  const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.get(assetId)?.name ?? assetId
+export function describeRecovery(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, found: RecoveredImport[],
+  installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry])),
+  bundles = game.aixelLibrary ? readBundles(game.aixelLibrary) : []): Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
+  const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.find((bundle) => bundle.source.assetId === assetId)?.name ?? assetId
   return {
     recovered: found.filter((entry) => entry.state === 'complete').map((entry) => ({
       assetId: entry.assetId, displayName: name(entry.assetId), exportVersion: installed.get(entry.assetId)?.source.exportVersion ?? 0

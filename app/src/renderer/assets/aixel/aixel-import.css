@@ -82,7 +82,8 @@
 .ai-move-label { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
 .ai-move .ai-cuts { justify-content: flex-start; padding: 8px; flex-wrap: wrap; }
 .ai-roles button:disabled { opacity: 0.45; cursor: not-allowed; }
-.ai-recovered { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: var(--midnight); font-size: 12px; }
+.ai-recovered { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: var(--midnight); font-size: 12px; }
+.ai-recovered-items { display: flex; flex-direction: column; gap: 2px; }
 .ai-cut-tag { position: absolute; top: -20px; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }
 .ai-narrow .ai-option { padding: 7px 12px; }
 .ai-foot { margin: 0; font-size: 12px; color: var(--fog); }
@@ -110,6 +111,7 @@
 /* 「aixel 새 판 v3 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
+.ap-aixel-version { min-height: 1lh; }
 .ai-stage { position: relative; flex: none; border-radius: 10px; overflow: hidden; background: var(--midnight); }
 .ai-stage-floor { position: absolute; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(90deg, #1d2633 0 16px, #18202b 16px 32px); }
 .ai-stage-corner { position: absolute; top: 12px; padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
