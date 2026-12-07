@@ -358,6 +358,101 @@ it('lists lost skill and hurtbox frames and keeps a game-only motion and compani
   expect(readFileSync(join(dir, 'flinch.png'))).toEqual(picture)
 })
 
+/** A bundle whose attack sheet paints each cut by its ID; with no IDs it is a v1 bundle. */
+function writeCutEdition(edition: number, cuts: string[]) {
+  const frames = cuts.length
+  const motion = { frameWidth: 2, frameHeight: 2, frameCount: frames, durations: Array.from({ length: frames }, () => 75) }
+  const image = new PNG({ width: frames * 2, height: 2 })
+  for (let pixel = 0; pixel < frames * 4; pixel++) {
+    image.data.set([cuts[Math.floor((pixel % (frames * 2)) / 2)].charCodeAt(0), 0, 0, 255], pixel * 4)
+  }
+  const picture = PNG.sync.write(image)
+  const bytes = JSON.stringify({ ...layout, motions: { ...layout.motions, attack: motion } })
+  writeFileSync(join(bundle, 'attack.png'), picture)
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  writeManifest({ version: 2, exportVersion: edition,
+    motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] }, attack: { motionId: attackId, cutIds: cuts } },
+    files: { ...fixture.files, 'attack.png': sha256(picture), 'asset.json': sha256(bytes) } })
+}
+
+function editGameAttack(hurtboxes: unknown[]) {
+  const file = join(game, destination, 'asset.json')
+  const current = JSON.parse(readFileSync(file, 'utf8')) as { motions: Record<string, Record<string, unknown>> }
+  current.motions.attack.hurtboxes = hurtboxes
+  writeFileSync(file, JSON.stringify(current))
+}
+
+const gameAttack = () => (JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')) as
+  { motions: Record<string, Record<string, unknown>> }).motions.attack
+
+it('moves game values with their cuts when a v2 bundle reorders the cuts', () => {
+  writeCutEdition(1, ['a', 'b', 'c', 'd'])
+  importAixelBundle(bundle, game)
+  expect(record()).toMatchObject({ aixelBundleCutIds: { attack: ['a', 'b', 'c', 'd'], 기준그림: ['base'] } })
+  editGameAttack([{ id: 'torso', from: 3, to: 3 }])
+  const skill = skillFile()
+  writeFileSync(skill, JSON.stringify({ version: 1, name: '공격', character: shortName, motion: 'attack',
+    activeStart: 1, activeEnd: 2, hitFrame: 2, hitboxes: [{ from: 1, to: 2, group: 1 }], sounds: [{ at: 'frame', frame: 3 }] }))
+  writeCutEdition(2, ['d', 'a', 'b', 'c'])
+
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [1, 2, 3, 0] }))
+  expect(plan.choices).toEqual([])
+  expect(apply(plan)).toMatchObject({ status: 'updated', received: expect.arrayContaining(['attack 동작에 붙인 게임 값을 같은 그림 컷 자리로 옮겼습니다.']) })
+  expect(gameAttack().hurtboxes).toEqual([{ id: 'torso', from: 0, to: 0 }])
+  expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({
+    activeStart: 2, activeEnd: 3, hitFrame: 3, hitboxes: [{ from: 2, to: 3, group: 1 }], sounds: [{ frame: 0 }]
+  })
+  expect(record()).toMatchObject({ aixelBundleCutIds: { attack: ['d', 'a', 'b', 'c'] } })
+})
+
+it('asks only about the values on a removed middle cut and moves the later ones to their cuts', () => {
+  writeCutEdition(1, ['a', 'b', 'c', 'd'])
+  importAixelBundle(bundle, game)
+  editGameAttack([{ id: 'torso', from: 3, to: 3 }])
+  const skill = skillFile()
+  writeFileSync(skill, JSON.stringify({ version: 1, name: '공격', character: shortName, motion: 'attack',
+    activeStart: 1, activeEnd: 3, hitFrame: 1, effects: [{ at: 'frame', frame: 2 }] }))
+  writeCutEdition(2, ['a', 'b', 'd'])
+
+  const plan = planAixelImport(bundle, game)
+  expect(plan.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [0, 1, null, 2] }))
+  expect(plan.choices).toMatchObject([{ kind: 'lost-frames', lostFrames: [2], gameFrames: 4, bundleFrames: 3 }])
+  const choice = plan.choices[0]
+  if (choice?.kind !== 'lost-frames') throw new Error('expected lost frames')
+  // The hurtbox on cut d is not lost: it moves to d's new place. Only the effect on the removed cut c is asked about.
+  expect(choice.values.map(value => [value.where, value.from])).toEqual([['skill-effect', 2]])
+  expect(apply(plan, { [choice.id]: { kind: 'lost-frames', pick: 'move', moves: { [choice.values[0].id]: 1 } } }))
+    .toMatchObject({ status: 'updated' })
+  expect(gameAttack()).toMatchObject({ frameCount: 3, hurtboxes: [{ id: 'torso', from: 2, to: 2 }] })
+  expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ activeStart: 1, activeEnd: 2, hitFrame: 1, effects: [{ frame: 1 }] })
+})
+
+it('matches frames by position after a v1 install and by cut ID once a v2 bundle is installed', () => {
+  writeMotionEdition(1, 'attack', 4)
+  importAixelBundle(bundle, game)
+  expect(record()).not.toHaveProperty('aixelBundleCutIds')
+  editGameAttack([{ id: 'torso', from: 2, to: 2 }])
+  writeCutEdition(2, ['b', 'c', 'd'])
+  const manifest = JSON.parse(readFileSync(join(bundle, 'export.json'), 'utf8')) as { motions: { attack: Record<string, unknown> } }
+  delete manifest.motions.attack.cutIds
+  writeFileSync(join(bundle, 'export.json'), JSON.stringify(manifest))
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('attack 동작 cutIds') })
+
+  writeCutEdition(2, ['b', 'c', 'd'])
+  const first = planAixelImport(bundle, game)
+  expect(first.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [0, 1, 2, null] }))
+  expect(first.choices).toEqual([])
+  expect(apply(first)).toMatchObject({ status: 'updated' })
+  expect(gameAttack().hurtboxes).toEqual([{ id: 'torso', from: 2, to: 2 }])
+
+  writeCutEdition(3, ['d', 'b', 'c'])
+  const second = planAixelImport(bundle, game)
+  expect(second.motions).toContainEqual(expect.objectContaining({ gameName: 'attack', frameMap: [1, 2, 0] }))
+  expect(apply(second)).toMatchObject({ status: 'updated' })
+  expect(gameAttack().hurtboxes).toEqual([{ id: 'torso', from: 0, to: 0 }])
+})
+
 function writeMigration(picture: Buffer, bytes: string,
   hashes: { gameFiles?: Record<string, string>; bundleFiles?: Record<string, string> } = {}) {
   const dir = 'assets/characters/old-slime'

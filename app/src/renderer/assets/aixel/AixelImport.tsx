@@ -157,7 +157,7 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer, n }: {
     : `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : pick === 'move' ? '새 판으로 바꾸고 범위 옮기기' : '새 판으로 바꾸고 범위 지우기'}`
   return <section className="ai-card" aria-label={`${n}. ${choice.gameName}`}>
     <header><span className="ai-num">{n}</span><b>{choice.gameName} 동작</b>
-      <span className="ai-sub">aixel {v}에서 {choice.gameFrames}컷이 {choice.bundleFrames}컷으로 줄었습니다 · 빠지는 컷에 붙인 게임 값: {valueLines}</span>
+      <span className="ai-sub">aixel {v}에서 {choice.bundleFrames < choice.gameFrames ? `${choice.gameFrames}컷이 ${choice.bundleFrames}컷으로 줄었습니다` : `${lostNames} 컷이 빠졌습니다`} · 빠지는 컷에 붙인 게임 값: {valueLines}</span>
       <span className={pick && (pick !== 'move' || unmoved === 0) ? 'ai-state' : 'ai-state ai-warn'}>{state}</span></header>
     <div className="ai-cuts-row">
       <div className="ai-cuts-col">
@@ -166,7 +166,7 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer, n }: {
           {map.map((to, frame) => <div key={frame} className="ai-cut">
             <Frame sheet={old} index={frame} box={64} dim={to === null} />
             <span className="ai-cut-num">{frame + 1}번</span>
-            <span className={lost.has(frame) || to === null ? 'ai-cut-new ai-warn' : 'ai-cut-new'}>{to === null ? `${v}에 없음` : ''}</span>
+            <span className={lost.has(frame) || to === null ? 'ai-cut-new ai-warn' : 'ai-cut-new'}>{to === null ? `${v}에 없음` : to !== frame ? `새 ${to + 1}번` : ''}</span>
           </div>)}
         </div>
         {pick === 'move' && choice.values.map((value) => {

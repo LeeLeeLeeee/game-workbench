@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
+import { aixelCutIds, aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
 import { requireSeparateRegistrationRoot } from './registeredDirectory'
 import {
   contractPathProblem, registrationHash, registrationJson, registrationPath, safeRegistrationPath
@@ -25,6 +25,17 @@ function hashes(raw: unknown) {
     if (!safeRegistrationPath(path) || contractPathProblem(path) || !validHash(hash) || spellings.has(spelling)) return undefined
     result.set(path, hash)
     spellings.add(spelling)
+  }
+  return result
+}
+
+/** The cut IDs of the bundle last installed, by motion name. Installs of v1 bundles have none. */
+function cutIds(raw: unknown) {
+  if (!isRecord(raw)) return undefined
+  const result = new Map<string, string[]>()
+  for (const [name, ids] of Object.entries(raw)) {
+    const valid = Array.isArray(ids) ? aixelCutIds(ids, ids.length) : undefined
+    if (valid) result.set(name, valid)
   }
   return result
 }
@@ -122,7 +133,8 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const motions = same ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
   return { record, dir, marker, motions, version, same, installed, oldLayout, checks,
-    oldBundle: hashes(raw.aixelBundleFiles), oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined }
+    oldBundle: hashes(raw.aixelBundleFiles), oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
+    oldCutIds: cutIds(raw.aixelBundleCutIds) }
 }
 
 export function aixelMakerAsset(maker: string) {

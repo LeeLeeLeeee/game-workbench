@@ -40,16 +40,40 @@ export function mergeProductionMotion(
   return { ...merged, ...next }
 }
 
-export function lostHurtboxes(current: Record<string, unknown> | undefined, count: number) {
+/** Where a game frame lands in the new sheet, or null when its cut is gone. */
+export type FrameAt = (frame: number) => number | null
+
+/**
+ * Matches the game's frames to the new sheet. When the last install and the new bundle both name their cuts (bundle v2)
+ * and the game still has the cuts it got, a frame follows its cut ID; otherwise frames keep their position.
+ */
+export function frameMapping(count: number | null, after: number, oldIds?: readonly string[], newIds?: readonly string[] | null) {
+  if (!oldIds || !newIds || count !== oldIds.length) {
+    return { byId: false, at: ((frame: number) => frame < after ? frame : null) satisfies FrameAt }
+  }
+  const index = new Map(newIds.map((id, frame) => [id, frame]))
+  return { byId: true, at: ((frame: number) => index.get(oldIds[frame]) ?? null) satisfies FrameAt }
+}
+
+/** The new range of a frame range, or null when an end's cut is gone or the cuts swapped order. */
+export function moveRange(at: FrameAt, from: number, to: number) {
+  const start = at(from)
+  const end = at(to)
+  if (start === null || end === null || (start > end && from <= to)) return null
+  return { from: start, to: end }
+}
+
+export function lostHurtboxes(current: Record<string, unknown> | undefined, at: FrameAt) {
   const hurtboxes: unknown[] = Array.isArray(current?.hurtboxes) ? current.hurtboxes : []
   return hurtboxes.flatMap((value, index) => {
-    if (!isRecord(value) || typeof value.from !== 'number' || typeof value.to !== 'number' || value.to < count) return []
+    if (!isRecord(value) || typeof value.from !== 'number' || typeof value.to !== 'number' || moveRange(at, value.from, value.to)) return []
     return [{ index, label: typeof value.id === 'string' ? value.id : String(index + 1), from: value.from, to: value.to }]
   })
 }
 
+/** Applies the picks for lost hurtboxes; with `at`, every other hurtbox follows its cuts. */
 export function editHurtboxes(
-  raw: unknown, changes: ReadonlyMap<number, { action: 'drop' } | { action: 'remap'; frame: number }>
+  raw: unknown, changes: ReadonlyMap<number, { action: 'drop' } | { action: 'remap'; frame: number }>, at?: FrameAt
 ) {
   if (!Array.isArray(raw)) return raw
   return raw.flatMap((value: unknown, index) => {
@@ -58,8 +82,21 @@ export function editHurtboxes(
     if (change?.action === 'remap' && isRecord(value)) {
       return [{ ...value, from: change.frame, to: change.frame }]
     }
-    return [value]
+    if (!at || !isRecord(value) || typeof value.from !== 'number' || typeof value.to !== 'number') return [value]
+    const moved = moveRange(at, value.from, value.to)
+    return [moved ? { ...value, ...moved } : value]
   })
+}
+
+/** The game's hand positions moved with their cuts; a new cut has no position. */
+export function moveHand(hand: unknown, at: FrameAt, count: number): unknown {
+  if (!isRecord(hand) || !Array.isArray(hand.frames)) return hand
+  const frames: unknown[] = Array.from({ length: count }, () => null)
+  hand.frames.forEach((frame: unknown, index) => {
+    const to = at(index)
+    if (to !== null) frames[to] = frame
+  })
+  return { ...hand, frames }
 }
 
 export function sameHand(first: unknown, second: unknown) {

@@ -11,8 +11,8 @@ import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, readAixelBundle } from './aixelBundle'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
 import {
-  checkLocalHand, editHurtboxes, fileHash, handFitsMotion, lostHurtboxes, mergeProductionMotion, readAixelLayout,
-  renameReactionMotions, sameHand
+  checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHurtboxes, mergeProductionMotion, moveHand,
+  readAixelLayout, renameReactionMotions, sameHand
 } from './aixelMerge'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
@@ -145,7 +145,8 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
   const basis = new Map<string, Buffer>()
   const matched = new Set<string>()
   const skills = prior && !previous?.same ? readAixelSkills(game, gameAsset, read) : []
-  const repairs = new Map<string, ReturnType<typeof lostSkillFrames>[]>()
+  // Per motion ID: where the game's frames land and what that does to the skills on the motion.
+  const frameMoves = new Map<string, { mapping: ReturnType<typeof frameMapping>; skills: { path: string; frames: ReturnType<typeof lostSkillFrames> }[] }>()
   const keptValues = {
     displayName: typeof current?.displayName === 'string' ? current.displayName : gameAsset,
     role: isAssetRole(current?.role) ? current.role : null,
@@ -198,6 +199,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
       }
       const count = frameCount(local)
       const after = next.motion.frameCount
+      const mapping = frameMapping(count, after, oldName ? previous?.oldCutIds?.get(oldName) : undefined, next.cutIds)
       const before = oldName ? oldLayout?.[oldName] : undefined
       const row = file(next.path, oldPath, oldName ?? name, count, after, frameCount(isRecord(before) ? before : undefined) ?? count)
       motions.push({
@@ -205,29 +207,31 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
         state: oldName === undefined ? 'new' : oldName !== name ? 'renamed' :
           row.state === 'unchanged' && JSON.stringify(local?.durations) === JSON.stringify(next.motion.durations) &&
             local?.loop === next.motion.loop ? 'same' : 'changed',
-        frameMap: count === null ? null : Array.from({ length: count }, (_, index) => index < after ? index : null)
+        frameMap: count === null ? null : Array.from({ length: count }, (_, index) => mapping.at(index))
       })
       if (!oldName) continue
-      const hurtboxes = lostHurtboxes(local, after)
-      const references = skills.filter(skill => skill.motion === oldName).map(skill => lostSkillFrames(skill, after))
+      const hurtboxes = lostHurtboxes(local, mapping.at)
+      const references = skills.filter(skill => skill.motion === oldName)
+        .map(skill => ({ path: skill.path, frames: lostSkillFrames(skill, mapping.at, after) }))
+      frameMoves.set(next.id, { mapping, skills: references })
       const values = [
         ...hurtboxes.map(({ index, label, from, to }) => ({ id: 'hurtbox:' + next.id + ':' + index, where: 'hurtbox' as const,
           label: '피격 영역 · ' + label, file: dir + '/asset.json', from, to })),
-        ...references.flatMap(reference => reference.values)
+        ...references.flatMap(reference => reference.frames.values)
       ]
-      if (count !== null && after < count && values.length) {
-        const id = 'frames:' + next.id
-        repairs.set(id, references)
-        choices.push({ kind: 'lost-frames', id, motionId: next.id, gameName: oldName, gameFrames: count, bundleFrames: after,
-          lostFrames: Array.from({ length: count - after }, (_, index) => after + index), values,
-          gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0 })
+      const lostFrames = count === null ? [] : Array.from({ length: count }, (_, index) => index).filter(index => mapping.at(index) === null)
+      if (count !== null && lostFrames.length && values.length) {
+        choices.push({ kind: 'lost-frames', id: 'frames:' + next.id, motionId: next.id, gameName: oldName, gameFrames: count,
+          bundleFrames: after, lostFrames, values, gameEditedSheet: row.game !== row.base && (row.pixels?.game ?? 1) > 0 })
       }
       const layoutChanged = baseFiles.get('asset.json') !== fileHash(readAsset('asset.json'))
       const oldHand = previousHand(oldName)
       const localHandChanged = oldHand ? !sameHand(local?.hand, oldHand.value) : layoutChanged
-      const canKeepHand = handFitsMotion(next.motion, local?.hand)
+      // A hand kept from the game follows its cuts like the other frame values.
+      const movedHand = mapping.byId ? moveHand(local?.hand, mapping.at, after) : local?.hand
+      const canKeepHand = handFitsMotion(next.motion, movedHand)
       const bundleHandChanged = !oldHand || !sameHand(oldHand.value, next.motion.hand)
-      if (localHandChanged && !sameHand(local?.hand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
+      if (localHandChanged && !sameHand(movedHand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
         choices.push({ kind: 'hand', id: 'hand:' + next.id, motionId: next.id, gameName: oldName,
           gameChange: '게임에서 손 위치를 바꿨습니다.',
           ...(!canKeepHand ? { keepGameDisabledReason: '게임의 손 위치가 새 판의 컷 수나 그림 크기에 맞지 않습니다.' } : {}) })
@@ -298,7 +302,7 @@ function buildPlan(folder: string, game: string, bundle: ReturnType<typeof readA
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')),
     profileHash, checks, plan }))
   return { plan: { ...plan, planHash }, previous, migrated, current, previousHand, dir, maker, asset, gameAsset, bundle,
-    checks, settingsHash, read, readAsset, basis, repairs, skills }
+    checks, settingsHash, read, readAsset, basis, frameMoves, skills }
 }
 
 type ImportContext = ReturnType<typeof buildPlan>
@@ -436,17 +440,26 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
     const before = gameName ? previousHand(gameName) : undefined
+    const moves = context.frameMoves.get(motionId)
+    // Game values follow their cuts only into the new sheet; a kept game sheet keeps its frames.
+    const follow = !useLocal && moves?.mapping.byId ? moves.mapping : undefined
     const preserveHand = hand?.pick === 'keep-game' ||
       (!hand && before && !sameHand(old?.hand, before.value) && sameHand(before.value, motion.hand))
-    if (!keepLayout && preserveHand) checkLocalHand(updated, old?.hand, bundleName)
-    if (takeCut) {
-      const changes = new Map(lostHurtboxes(old, motion.frameCount).map(({ index }) => [index, cut.pick === 'drop'
-        ? { action: 'drop' as const } : { action: 'remap' as const, frame: cut.moves['hurtbox:' + motionId + ':' + index] }]))
-      if (changes.size) updated.hurtboxes = editHurtboxes(old?.hurtboxes, changes)
-      const affected = context.skills.filter(skill => skill.motion === gameName)
-      context.repairs.get('frames:' + motionId)?.forEach((repair, index) => {
-        if (repair.values.length) repair.apply(skillEdits.get(affected[index].path)!, cut)
-      })
+    if (!keepLayout && preserveHand) {
+      checkLocalHand(updated, follow ? moveHand(old?.hand, follow.at, motion.frameCount) : old?.hand, bundleName)
+    }
+    if (moves && (takeCut || follow)) {
+      const at = moves.mapping.at
+      const changes = new Map(takeCut ? lostHurtboxes(old, at).map(({ index }) => [index, cut.pick === 'drop'
+        ? { action: 'drop' as const } : { action: 'remap' as const, frame: cut.moves['hurtbox:' + motionId + ':' + index] }]) : [])
+      if ((changes.size || follow) && Array.isArray(old?.hurtboxes)) updated.hurtboxes = editHurtboxes(old.hurtboxes, changes, follow?.at)
+      for (const { path, frames } of moves.skills) {
+        const answer = takeCut && frames.values.length ? cut : undefined
+        if (answer || (follow && frames.moved)) frames.apply(skillEdits.get(path)!, answer)
+      }
+      if (follow && (JSON.stringify(updated.hurtboxes) !== JSON.stringify(old?.hurtboxes) || moves.skills.some(({ frames }) => frames.moved))) {
+        received.push(bundleName + ' 동작에 붙인 게임 값을 같은 그림 컷 자리로 옮겼습니다.')
+      }
     }
     if (gameName && gameName !== bundleName) {
       renames.set(gameName, bundleName)
@@ -497,6 +510,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     transactionId: randomUUID(), sourceId, registrationId: id, source, bundleHash: bundle.hash,
     files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: bundle.hashes, assetJsonFields: [],
     aixelBundleHands: Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])),
+    ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(file => file.gamePath).map(file => [file.path, fileHash(file.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(file => !file.gamePath && file.bytes === null).map(file => [file.path, file.before]))
   } satisfies RegistrationV2 & Record<string, unknown>

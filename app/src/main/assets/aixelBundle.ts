@@ -33,11 +33,17 @@ export function motionIds(raw: unknown, lock = false) {
   }))
 }
 
+/** Bundle v2 names every cut of a motion sheet in PNG order. Unique within the motion. */
+export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
+  if (!Array.isArray(raw) || raw.length !== count || !raw.every(nonempty) || new Set(raw).size !== raw.length) return undefined
+  return raw
+}
+
 export function readAixelBundle(folder: string) {
   const manifest = registrationJson(folder, 'export.json')
-  if (!isRecord(manifest) || manifest.version !== 1 || manifest.kind !== 'character' ||
+  if (!isRecord(manifest) || (manifest.version !== 1 && manifest.version !== 2) || manifest.kind !== 'character' ||
       !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
-    throw new Error('export.json에서 v1 캐릭터 묶음의 출처와 이름을 확인하세요.')
+    throw new Error('export.json에서 v1이나 v2 캐릭터 묶음의 출처와 이름을 확인하세요.')
   }
   const ids = motionIds(manifest.motions)
   const rig = parseAixelRig(manifest.rig)
@@ -76,7 +82,10 @@ export function readAixelBundle(folder: string) {
       throw new Error(`asset.json의 ${name} 프레임 수와 크기가 PNG와 일치해야 합니다.`)
     }
     inputs.set(path, png)
-    return [name, { id, path, motion }]
+    const entry = isRecord(manifest.motions) ? manifest.motions[name] : undefined
+    const cutIds = manifest.version === 2 ? aixelCutIds(isRecord(entry) ? entry.cutIds : undefined, motion.frameCount) : null
+    if (cutIds === undefined) throw new Error(`export.json의 ${name} 동작 cutIds를 확인하세요. 컷 수만큼 서로 다른 ID가 PNG 순서로 있어야 합니다.`)
+    return [name, { id, path, motion, cutIds }]
   }))
   for (const { motion } of motions.values()) {
     if (motion.of && !motions.has(motion.of)) throw new Error(`방향 동작의 원본이 묶음에 없습니다. ${motion.of}`)
@@ -102,10 +111,14 @@ export function readAixelBundle(folder: string) {
   const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
   const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
-  // Keep the M0 digest so games can recognize a bundle that they already installed.
-  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes }))
+  const cutIds = manifest.version === 2
+    ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
+    : null
+  // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
+  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
+    ...(cutIds ? { cutIds } : {}) }))
   const exportedAt = typeof manifest.exportedAt === 'string' ? manifest.exportedAt : null
-  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions }
+  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions, cutIds }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>
