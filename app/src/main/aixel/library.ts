@@ -4,7 +4,7 @@ import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
-import type { AixelLibraryScreen, AixelReference } from '../../shared/aixelScreen'
+import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
@@ -181,6 +181,7 @@ export interface LibraryReadOptions {
   gameId: string
   readAt?: Date
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
+  rolledBack?: AixelRolledBack[]
 }
 
 export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryScreen {
@@ -208,7 +209,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
     state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
     entries, otherProfiles: bundles.length - mine.length, gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
-    reference: referenceCharacter(game.path, installed, profile)
+    rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
   }
 }
 
@@ -235,4 +236,37 @@ export function readNotices(game: Pick<GameEntry, 'path'> & { aixelLibrary?: str
     }]
   })
   return { library, newVersions }
+}
+
+/** Base picture and motions of a bundle or registered folder, from its `asset.json`. */
+export function folderSummary(folder: string): AixelFolderSummary {
+  const raw = readJson(join(folder, 'asset.json'))
+  const motions = isRecord(raw) && isRecord(raw.motions) ? Object.entries(raw.motions).flatMap(([name, motion]) =>
+    isRecord(motion) && typeof motion.frameCount === 'number' ? [{ name, frames: motion.frameCount, motion }] : []) : []
+  const base = motions.find((m) => m.name === '기준그림')?.motion
+  const palette = isRecord(raw) && isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0
+  const picture = join(folder, '기준그림.png')
+  return {
+    base: existsSync(picture) ? { path: picture, frameWidth: typeof base?.frameWidth === 'number' ? base.frameWidth : 0,
+      frameHeight: typeof base?.frameHeight === 'number' ? base.frameHeight : 0, frameCount: 1 } : null,
+    motions: motions.map(({ name, frames }) => ({ name, frames })), colors: palette
+  }
+}
+
+export type RecoveredImport = { assetId: string; state: 'complete' | 'restored' }
+
+/** Recovery results in the screen's words: finished imports with their new version, rolled-back ones with what stayed. */
+export function describeRecovery(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, found: RecoveredImport[]):
+  Pick<LibraryReadOptions, 'recovered' | 'rolledBack'> {
+  const installed = new Map(installedAixel(game.path).map((entry) => [entry.source.assetId, entry]))
+  const bundles = game.aixelLibrary ? new Map(readBundles(game.aixelLibrary).map((bundle) => [bundle.source.assetId, bundle])) : new Map<string, LibraryBundle>()
+  const name = (assetId: string): string => installed.get(assetId)?.displayName ?? bundles.get(assetId)?.name ?? assetId
+  return {
+    recovered: found.filter((entry) => entry.state === 'complete').map((entry) => ({
+      assetId: entry.assetId, displayName: name(entry.assetId), exportVersion: installed.get(entry.assetId)?.source.exportVersion ?? 0
+    })),
+    rolledBack: found.filter((entry) => entry.state === 'restored').map((entry) => ({
+      assetId: entry.assetId, displayName: name(entry.assetId), exportVersion: installed.get(entry.assetId)?.source.exportVersion ?? null
+    }))
+  }
 }

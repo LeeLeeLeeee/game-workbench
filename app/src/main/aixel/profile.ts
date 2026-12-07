@@ -17,7 +17,8 @@ export type WrittenProfile = AixelGameProfile & { camera: CameraView }
 const MAX_REFERENCES = 8
 const safeName = (name: string): string => name.replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 60) || 'asset'
 
-interface Reference { name: string; source: string; grip?: { x: number; y: number } }
+/** `folder` is the registered folder name: two assets with the same display name still get their own picture. */
+interface Reference { name: string; folder: string; source: string; grip?: { x: number; y: number } }
 
 function references(gamePath: string): { characters: Reference[]; items: Reference[] } {
   const settings = readSettings(gamePath)
@@ -36,19 +37,22 @@ function references(gamePath: string): { characters: Reference[]; items: Referen
     const info = readAssetInfo(dir)
     const label = info.displayName ?? name
     if ((info.kind ?? 'character') === 'character' && characters.length < MAX_REFERENCES && existsSync(join(dir, '기준그림.png'))) {
-      characters.push({ name: label, source: join(dir, '기준그림.png') })
+      characters.push({ name: label, folder: name, source: join(dir, '기준그림.png') })
     }
     if (info.kind !== 'item' || items.length >= MAX_REFERENCES || !existsSync(join(dir, `${name}.png`))) continue
     let grip: unknown
     try { grip = (JSON.parse(readFileSync(join(dir, 'item.json'), 'utf8')) as Record<string, unknown>).grip } catch { grip = undefined }
     const point = Array.isArray(grip) && grip.length === 2 && grip.every(Number.isInteger) ? { x: grip[0] as number, y: grip[1] as number }
       : isRecord(grip) && Number.isInteger(grip.x) && Number.isInteger(grip.y) ? { x: grip.x as number, y: grip.y as number } : null
-    if (point) items.push({ name: label, source: join(dir, `${name}.png`), grip: point })
+    if (point) items.push({ name: label, folder: name, source: join(dir, `${name}.png`), grip: point })
   }
   return { characters, items }
 }
 
-/** What the game says now; `version` is filled by writeProfile. */
+/**
+ * What the game says now; `version` is filled by writeProfile. Picture paths are relative to the version folder
+ * (`characters/<registered folder>.png`); writeProfile puts them under `<gameId>/v<version>/`.
+ */
 export function buildProfile(gamePath: string, gameId: string): { profile: Omit<WrittenProfile, 'version'>; files: Map<string, string> } {
   const settings = readSettings(gamePath)
   const make = getGameMake(createMakeStore(gamePath))
@@ -57,7 +61,7 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Omit<
   const refs = references(gamePath)
   const files = new Map<string, string>()
   const place = (kind: 'characters' | 'items', ref: Reference): string => {
-    const file = `${gameId}/${kind}/${safeName(ref.name)}.png`
+    const file = `${kind}/${safeName(ref.folder)}.png`
     files.set(file, ref.source)
     return file
   }
@@ -80,9 +84,13 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Omit<
 const fingerprint = (profile: Omit<WrittenProfile, 'version'>, hashes: Record<string, string>): string =>
   sha256(JSON.stringify({ profile, hashes }))
 
+/** Version folders of earlier profiles are kept this many back, so a reader holding an older JSON still finds its pictures. */
+const KEEP_VERSIONS = 2
+
 /**
  * Writes `<library>/profiles/<gameId>.json` and its reference PNGs. The version goes up only when the content or a
- * picture changed. Pictures go in first (a new folder renamed over the old one), then the JSON is replaced in one step.
+ * picture changed. Each version's pictures go into their own folder `<gameId>/v<version>/` first; the JSON that points
+ * at them replaces the old one in one step afterwards, so the JSON on disk always names pictures that exist.
  */
 export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined): AixelProfileWrite {
   if (!library) return { status: 'no-library' }
@@ -99,22 +107,35 @@ export function writeProfile(gamePath: string, gameId: string, library: string |
     const print = fingerprint(profile, hashes)
     if (isRecord(previous) && previous.fingerprint === print && previousVersion > 0) return { status: 'unchanged', path, version: previousVersion }
 
-    const folder = join(profiles, gameId)
-    const fresh = join(profiles, `.${gameId}.${process.pid}.${Date.now()}.tmp`)
+    const version = previousVersion + 1
+    const folder = join(profiles, gameId, `v${version}`)
+    const fresh = join(profiles, gameId, `.v${version}.${process.pid}.${Date.now()}.tmp`)
     mkdirSync(fresh, { recursive: true })
     for (const [file, source] of files) {
-      const target = join(fresh, file.slice(gameId.length + 1))
+      const target = join(fresh, file)
       mkdirSync(join(target, '..'), { recursive: true })
       copyFileSync(source, target)
     }
-    const old = existsSync(folder) ? `${folder}.${process.pid}.${Date.now()}.old` : null
-    if (old) renameSync(folder, old)
+    // A v<version> folder no JSON points at yet (a write stopped before its JSON) is replaced.
+    rmSync(folder, { recursive: true, force: true })
     renameSync(fresh, folder)
-    if (old) rmSync(old, { recursive: true, force: true })
-    const version = previousVersion + 1
-    writeJsonAtomic(path, { ...profile, version, fingerprint: print, writtenAt: new Date().toISOString() })
+    const place = (file: string): string => `${gameId}/v${version}/${file}`
+    writeJsonAtomic(path, {
+      ...profile, version, fingerprint: print, writtenAt: new Date().toISOString(),
+      characters: profile.characters.map((entry) => ({ ...entry, file: place(entry.file) })),
+      items: profile.items.map((entry) => ({ ...entry, file: place(entry.file) }))
+    })
+    pruneVersions(join(profiles, gameId), version)
     return { status: 'written', path, version }
   } catch (error) {
     return { status: 'failed', why: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** Removes version folders older than KEEP_VERSIONS back. */
+function pruneVersions(root: string, version: number): void {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const match = /^v(\d+)$/.exec(entry.name)
+    if (entry.isDirectory() && match && Number(match[1]) <= version - KEEP_VERSIONS) rmSync(join(root, entry.name), { recursive: true, force: true })
   }
 }

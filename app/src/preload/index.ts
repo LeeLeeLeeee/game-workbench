@@ -287,7 +287,8 @@ const aixel: AixelApi = {
   aixelApply: invoke('aixelApply'),
   aixelNotices: invoke('aixelNotices'),
   aixelWriteProfile: invoke('aixelWriteProfile'),
-  aixelManagedLock: invoke('aixelManagedLock')
+  aixelManagedLock: invoke('aixelManagedLock'),
+  aixelInstalledSummary: invoke('aixelInstalledSummary')
 }
 
 const api: WorkbenchApi = {
