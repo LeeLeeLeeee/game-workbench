@@ -71,7 +71,7 @@ node app/out/main/aixel-import.js "<묶음 폴더>" "<게임 폴더>"
 
 등록 폴더의 `.workbench-registration`은 `source: { type: "asset-tool", libraryId, assetId, exportVersion }`, 설치 파일의 해시, `motions`, `rig`, `profile`을 기록합니다. 게임 안의 `.workbench/aixel-imports/<assetId>/registered-v2.json`은 설치 경로와 출처를 보관합니다.
 
-명령 결과는 `status`와 게임 기준 상대 경로 `dir`을 담은 JSON입니다. 첫 설치는 `installed`를 돌려줍니다. 출처와 판, 묶음 내용이 같으면 `already-installed`를 돌려주고 등록 파일은 그대로 둡니다. 이미 등록한 에셋에 다른 판이나 같은 판의 다른 내용을 넣으면 오류를 반환합니다.
+명령 결과는 `status`와 게임 기준 상대 경로 `dir`을 담은 JSON입니다. 첫 설치는 `installed`를 돌려줍니다. 출처와 판, 묶음 내용이 같으면 `already-installed`를 돌려주고 등록 파일은 그대로 둡니다. 더 높은 판을 넣으면 앞으로 감습니다. 게임의 `asset.json`, `기준그림.png`, 등록 표식이 지난 설치 때 그대로면 새 판으로 바꿔 쓰고 `updated`(`from`, `to`에 판 번호)를 돌려줍니다. 이때 명령은 바꾼 판을 표준 오류에 한 줄 글로도 알립니다. 게임에서 고친 파일이 있으면 그 파일을 말하고 멈춥니다. 손수정과 합치기는 aixel 가져오기 화면(M3)에서 합니다. 더 낮은 판이나 같은 판의 다른 내용을 넣으면 오류를 반환합니다.
 
 ## 게임 프로필
 

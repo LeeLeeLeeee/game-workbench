@@ -6,7 +6,9 @@ if (!bundle || !game || extra.length) {
   process.exitCode = 1
 } else {
   try {
-    console.log(JSON.stringify(importAixelBundle(bundle, game)))
+    const result = importAixelBundle(bundle, game)
+    console.log(JSON.stringify(result))
+    if (result.status === 'updated') console.error(`새 판으로 바꿔 넣었습니다(판 ${result.from} → ${result.to}): ${result.dir}`)
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
