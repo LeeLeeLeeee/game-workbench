@@ -20,7 +20,7 @@ export type RegistrationCheckpoint = 'after-probe-link' | 'before-prepared' | 'a
   'after-directory' | 'after-publish' | 'before-commit' | 'after-commit'
 type FileIdentity = { dev: number; ino: number }
 type ExpectedFile = { path: string; hash: string | null }
-export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer | null }
+export type RegistrationWrite = { path: string; before: string | null; bytes: Buffer | null; gamePath?: true }
 type Capture = FileIdentity & { folder: string }
 type FileVersion = FileIdentity & { hash: string }
 type RecoveryDecision = MaterialRecoveryChoice & {
@@ -40,6 +40,7 @@ export class RegistrationConflict extends Error {
 }
 type JournalFile = {
   path: string
+  gamePath?: true
   before: string | null
   after: string | null
   original: FileIdentity | null
@@ -85,6 +86,33 @@ export type RegistrationTransaction = {
   basisMotionSheets?: string[]
   destination: 'empty' | 'absent' | 'existing'
 }
+const writeTarget = (dir: string, file: Pick<RegistrationWrite, 'path' | 'gamePath'>) =>
+  file.gamePath === true ? file.path : dir + '/' + file.path
+
+const isAixelMaker = (maker: string) => /^\.workbench\/aixel-imports\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(maker)
+const aixelSkillFolder = /^assets\/skills\/[a-z][a-z0-9-]{0,47}$/
+
+function isAixelRegistration(record: RegistrationV2, maker: string) {
+  return isAixelMaker(maker) && record.kind === 'character' &&
+    isRecord(record) && isRecord(record.source) && record.source.type === 'asset-tool' &&
+    maker === '.workbench/aixel-imports/' + record.source.assetId
+}
+
+function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalFile) {
+  if (!isAixelRegistration(record, maker) || !isRecord(record) || !isRecord(record.aixelTransactionFiles) ||
+      !Object.hasOwn(record.aixelTransactionFiles, file.path) || !validHash(file.after) ||
+      record.aixelTransactionFiles[file.path] !== file.after) return false
+  return file.path === maker + '/pictures/' + file.after + '.png' ||
+    (file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
+}
+
+function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
+  return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
+    !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') &&
+    validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
+    record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
+}
+
 export const registrationJsonBytes = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n')
 
 function syncFile(path: string) {
@@ -639,7 +667,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const device = workFolder.stat!.dev
     const root = identity(lstatSync(realpathSync(game)))
     if (root.dev !== device) throw crossDevice(work)
-    const folders = [...tx.writes.map(file => dirname(`${dir}/${file.path}`)), maker]
+    const folders = [...tx.writes.map(file => dirname(writeTarget(dir, file))), maker]
     for (const path of [work, work + '/staged', work + '/originals', ...folders]) {
       // Record existing ancestors too, including those above newly created destination directories.
       for (let parent = path; parent !== '.'; parent = dirname(parent)) {
@@ -654,7 +682,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     if (!sameFile(makerStat, parents[maker])) throw new Error(`제작 폴더가 바뀌었습니다: ${maker}`)
     checkParents(game, parents)
     for (const file of tx.writes) {
-      const target = `${dir}/${file.path}`
+      const target = writeTarget(dir, file)
       const stat = registrationPath(game, target).stat
       if (stat && stat.dev !== device) throw crossDevice(target)
     }
@@ -706,7 +734,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
       version: 1, state: 'prepared', maker, dir, previousRevision: record.revision - 1,
       previousHash: tx.previousHash, nextHash: sha256(recordBytes), parents,
       files: tx.writes.map((file, index) => {
-        const target = dir + '/' + file.path
+        const target = writeTarget(dir, file)
         checkHash(game, target, file.before)
         const stat = registrationPath(game, target).stat
         if ((stat?.dev ?? device) !== device) throw crossDevice(target)
@@ -717,7 +745,9 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
           after = sha256(file.bytes)
           checkHash(game, staged, after)
         }
-        return { path: file.path, before: file.before, after, original: stat ? identity(stat) : null }
+        const output = { path: file.path, gamePath: file.gamePath, before: file.before, after, original: stat ? identity(stat) : null }
+        if (file.gamePath && !aixelExternalFile(record, maker, output)) throw new Error(`가져오기 파일 경로를 확인하세요. ${target}`)
+        return output
       })
     }
     const stagedRecord = registrationPath(game, work + '/staged/record').path
@@ -749,7 +779,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   for (const [index, file] of journal.files.entries()) {
     if (file.before === null) continue
     checkParents(game, parents)
-    const target = dir + '/' + file.path
+    const target = writeTarget(dir, file)
     checkHash(game, target, file.before)
     const current = registrationPath(game, target)
     if (!sameFile(current.stat, file.original)) throw new Error(`등록 원본이 교체되었습니다: ${target}`)
@@ -789,7 +819,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   }
   if (tx.destination !== 'existing') createTargetFolder(dir)
   for (const [index, file] of journal.files.entries()) {
-    const target = `${dir}/${file.path}`
+    const target = writeTarget(dir, file)
     if (file.after === null) {
       if (index === 0) verify()
       continue // The original already moved to the journal's backup.
@@ -811,7 +841,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   checkParents(game, publishParents)
   for (const [index, file] of journal.files.entries()) {
     const staged = registrationPath(game, slot(work, 'staged', index))
-    const target = `${dir}/${file.path}`
+    const target = writeTarget(dir, file)
     checkHash(game, target, file.after)
     if (file.after !== null && !sameFile(staged.stat, registrationPath(game, target).stat)) {
       throw new Error(`게시한 파일이 교체되었습니다: ${target}`)
@@ -976,7 +1006,8 @@ function recoverProbing(game: string, maker: string, asset: string, path: string
       journal.probes.some(probe => !isRecord(probe) || (!journal.source && !isProbeSource(probe.source)) || (probe.parent !== null &&
         (!safeRegistrationPath(probe.parent) || !Object.hasOwn(journal.parents, probe.parent) ||
           !(probe.parent === maker || journal.dir === probe.parent || journal.dir.startsWith(probe.parent + '/') ||
-            probe.parent.startsWith(journal.dir + '/'))))) ||
+            probe.parent.startsWith(journal.dir + '/') ||
+            (isAixelMaker(maker) && (probe.parent === maker + '/pictures' || aixelSkillFolder.test(probe.parent))))))) ||
       new Set(journal.probes.map(probe => probe.parent)).size !== journal.probes.length) {
     throw new Error(`검사 일지의 폴더를 확인하세요: ${path}`)
   }
@@ -1016,7 +1047,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   const committed = generationHash === journal.nextHash
   if (!committed && generationHash !== journal.previousHash) throw new Error(`등록 기록과 일지의 세대가 다릅니다: ${path}`)
   const removesPicture = journal.files.some(file => isRecord(file) && file.after === null)
-  const previousFiles = !committed && removesPicture ? parseV2(registrationJson(game, recordPath), maker, asset).files : undefined
+  const previousFiles = !committed && removesPicture && journal.previousRevision > 0 ? parseV2(registrationJson(game, recordPath), maker, asset).files : undefined
   // Reinstallation and v1 migration publish a new marker. An update to a live v2 folder must keep its marker.
   const publishesMarker = journal.files.some(file => isRecord(file) && file.path === REGISTRATION_MARKER && file.before === null)
   const marker = dir + '/' + REGISTRATION_MARKER
@@ -1062,22 +1093,24 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   let appliedChoice = false
   const locations = journal.files.map((file, index) => {
     if (!isRecord(file) || !safeRegistrationPath(file.path) || !isHashOrNull(file.before) || !isHashOrNull(file.after) ||
+        (file.gamePath !== undefined && file.gamePath !== true) ||
         (file.before === null ? file.original !== null : !isIdentity(file.original))) throw new Error(`등록 일지의 파일 위치를 확인하세요: ${path}`)
-    const spelling = file.path.normalize('NFC').toLowerCase()
+    const spelling = writeTarget(dir, file).normalize('NFC').toLowerCase()
     const removed = file.after === null
     const owner = previousFiles && Object.hasOwn(previousFiles, file.path) ? previousFiles[file.path] : undefined
-    const validOutput = removed
-      ? next.kind === 'map' && journal.previousRevision > 0 && journal.previousHash !== null && file.before !== null &&
+    const validOutput = file.gamePath === true ? aixelExternalFile(next, maker, file)
+      : removed
+      ? aixelRemovedSheet(next, maker, file) || (next.kind === 'map' && journal.previousRevision > 0 && journal.previousHash !== null && file.before !== null &&
         isMapPictureFile(file.path) && !Object.hasOwn(next.files, file.path) &&
         (committed || (owner?.writer === 'make' && owner.role === 'output' && owner.state === 'active' &&
-          (owner.sha256 === file.before || currentHash === adoption?.after)))
+          (owner.sha256 === file.before || currentHash === adoption?.after))))
       : ['asset.json', REGISTRATION_MARKER].includes(file.path) ||
         (Object.hasOwn(next.files, file.path) && next.files[file.path].sha256 === file.after)
     if (seen.has(spelling) || !validOutput) {
       throw new Error(`등록 일지의 파일 위치를 확인하세요: ${file.path}`)
     }
     seen.add(spelling)
-    const target = dir + '/' + file.path
+    const target = writeTarget(dir, file)
     const backup = slot(work, 'originals', index)
     const staged = slot(work, 'staged', index)
     const retained = `${work}/originals/rollback-${index}`
@@ -1125,7 +1158,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         movedCreatedFolder = true
       }
     }
-    if (detached || inDetachedChild(target) || movedCreatedFolder) {
+    if ((!file.gamePath && detached) || inDetachedChild(target) || movedCreatedFolder) {
       const stagedNow = registrationPath(game, staged).stat
       // A published inode can survive an entire destination rename. Count private links only.
       const archived = file.decision?.use === 'archive' && validHash(file.decision.token)
@@ -1209,9 +1242,9 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     return { target, backup, staged, retained, previous, original, ours, file, editorSave, originalSave, archive: undefined }
   })
   if (choice && !appliedChoice) throw new Error('선택한 파일이 바뀌었습니다. 복구 경로를 다시 확인하세요.')
-  if (!committed && !detached) {
+  if (!committed) {
     for (const { target, backup, staged, retained, previous, original, ours, file, originalSave, archive } of locations) {
-      if (archive || inDetachedChild(target)) continue
+      if (archive || (detached && !file.gamePath) || inDetachedChild(target)) continue
       checkParents(game, parents)
       const current = registrationPath(game, target)
       if (originalSave) {
@@ -1246,7 +1279,9 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     const directories = new Set<string>()
     for (let parent = dir; parent !== '.' && !Object.hasOwn(journal.parents, parent); parent = dirname(parent)) directories.add(parent)
     for (const { target } of locations) {
-      for (let parent = dirname(target); parent.startsWith(dir + '/'); parent = dirname(parent)) directories.add(parent)
+      for (let parent = dirname(target); parent !== '.' && !Object.hasOwn(journal.parents, parent); parent = dirname(parent)) {
+        directories.add(parent)
+      }
     }
     for (const expected of [...directories].sort((a, b) => b.length - a.length)) {
       if (inDetachedChild(expected)) continue

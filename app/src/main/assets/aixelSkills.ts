@@ -1,0 +1,116 @@
+import { readdirSync } from 'node:fs'
+import type { AixelFrameValue, AixelImportAnswer } from '../../shared/aixelImport'
+import { PLAY_ID } from '../../shared/playAssets'
+import { isRecord } from '../workbench'
+import { registrationPath } from './registrationOutput'
+
+type Read = (path: string) => Buffer | null
+
+export function readAixelSkills(game: string, asset: string, read: Read) {
+  const root = registrationPath(game, 'assets/skills')
+  if (!root.stat?.isDirectory()) return []
+  return readdirSync(root.path, { withFileTypes: true }).filter(entry => entry.isDirectory() && PLAY_ID.test(entry.name))
+    .map(entry => entry.name).sort().flatMap(id => {
+      const path = 'assets/skills/' + id + '/skill.json'
+      const bytes = read(path)
+      if (!bytes) return []
+      let raw: unknown
+      try { raw = JSON.parse(bytes.toString('utf8')) } catch { return [] }
+      if (!isRecord(raw) || raw.character !== asset || typeof raw.motion !== 'string') return []
+      return [{ path, id, raw, motion: raw.motion, name: typeof raw.name === 'string' ? raw.name : id }]
+    })
+}
+
+type Skill = ReturnType<typeof readAixelSkills>[number]
+type CutAnswer = Extract<AixelImportAnswer, { kind: 'lost-frames'; pick: 'move' | 'drop' }>
+
+export function lostSkillFrames(skill: Skill, count: number) {
+  const values: AixelFrameValue[] = []
+  const edits: Array<(raw: Record<string, unknown>, lookup: (id: string) => number | null) => void> = []
+  const { raw } = skill
+  function add(key: string, where: AixelFrameValue['where'], label: string, from: unknown, to: unknown,
+    edit: (value: Record<string, unknown>, frame: number | null) => void) {
+    if (typeof from !== 'number' || typeof to !== 'number' || to < count) return
+    const id = 'skill:' + skill.id + ':' + key
+    values.push({ id, where, file: skill.path, label: label + ' · ' + skill.name, from, to })
+    edits.push((value, lookup) => edit(value, lookup(id)))
+  }
+  for (const [key, label] of [
+    ['activeStart', '발동 시작'], ['activeEnd', '발동 끝'], ['hitFrame', '맞는 컷']
+  ] as const) {
+    add(key, 'skill-active', label + ' (지우기를 고르면 마지막 유효 컷)', raw[key], raw[key],
+      (value, frame) => { value[key] = frame ?? count - 1 })
+  }
+  for (const [key, where, label] of [
+    ['hitboxes', 'skill-hitbox', '타격 영역'], ['sounds', 'skill-sound', '소리'], ['effects', 'skill-effect', '효과'],
+    ['motionEvents', 'skill-effect', '동작 이벤트']
+  ] as const) {
+    const entries = raw[key]
+    if (!Array.isArray(entries)) continue
+    const delivery = isRecord(raw.combat) && isRecord(raw.combat.delivery) ? raw.combat.delivery.kind : null
+    const requiredBox = key === 'hitboxes' && (delivery === 'melee' || delivery === 'dash') &&
+      entries.every(entry => isRecord(entry) && typeof entry.to === 'number' && entry.to >= count)
+    entries.forEach((entry: unknown, index: number) => {
+      if (!isRecord(entry) || (key !== 'hitboxes' && key !== 'motionEvents' && entry.at !== 'frame')) return
+      const box = key === 'hitboxes'
+      const required = requiredBox && index === 0
+      add(key + ':' + index, where, label + ' ' + (index + 1) + (required ? ' (필수 영역은 마지막 유효 컷)' : ''),
+        box ? entry.from : entry.frame, box ? entry.to : entry.frame, (value, frame) => {
+          const list = value[key] as unknown[]
+          const target = frame ?? (required ? count - 1 : null)
+          list[index] = target === null ? null : box ? { ...entry, from: target, to: target } : { ...entry, frame: target }
+        })
+    })
+  }
+  const changedAnchors = new Set<string>()
+  if (isRecord(raw.anchors)) {
+    for (const [name, keys] of Object.entries(raw.anchors)) {
+      if (!Array.isArray(keys)) continue
+      keys.forEach((entry: unknown, index: number) => {
+        if (!isRecord(entry)) return
+        add('anchors:' + name + ':' + index, 'skill-effect', '기준점 ' + name, entry.frame, entry.frame, (value, frame) => {
+          if (!isRecord(value.anchors) || !Array.isArray(value.anchors[name])) return
+          value.anchors[name][index] = frame === null ? null : { ...entry, frame }
+          changedAnchors.add(name)
+        })
+      })
+    }
+  }
+  return {
+    values,
+    apply(raw: Record<string, unknown>, answer: CutAnswer) {
+      for (const edit of edits) edit(raw, id => answer.pick === 'move' ? answer.moves[id] : null)
+      for (const key of ['hitboxes', 'sounds', 'effects', 'motionEvents']) {
+        const list = raw[key]
+        if (Array.isArray(list)) raw[key] = list.filter(value => value !== null)
+      }
+      // Skill validation requires the strike and every attack box to sit in the active range.
+      const boxes = Array.isArray(raw.hitboxes) ? raw.hitboxes.filter(isRecord) : []
+      if (answer.pick === 'drop' && Array.isArray(raw.hits) && Array.isArray(skill.raw.hitboxes)) {
+        const groups = new Set(boxes.map(box => box.group))
+        const removed = new Set(skill.raw.hitboxes.filter(isRecord).map(box => box.group).filter(group => !groups.has(group)))
+        raw.hits = raw.hits.filter((hit: unknown) => !isRecord(hit) || !removed.has(hit.group))
+      }
+      if (answer.pick === 'drop' && Array.isArray(raw.feedbacks) && Array.isArray(skill.raw.motionEvents)) {
+        const events = new Set(Array.isArray(raw.motionEvents) ? raw.motionEvents.filter(isRecord).map(event => event.id) : [])
+        const removed = new Set(skill.raw.motionEvents.filter(isRecord).map(event => event.id).filter(id => !events.has(id)))
+        raw.feedbacks = raw.feedbacks.filter((item: unknown) =>
+          !isRecord(item) || !isRecord(item.trigger) || item.trigger.kind !== 'motion' || !removed.has(item.trigger.id))
+      }
+      if (isRecord(raw.anchors)) {
+        for (const name of changedAnchors) {
+          const keys = raw.anchors[name]
+          if (!Array.isArray(keys)) continue
+          const byFrame = new Map(keys.filter(isRecord).map(key => [Number(key.frame), key]))
+          raw.anchors[name] = [...byFrame.entries()].sort(([a], [b]) => a - b).map(([, key]) => key)
+        }
+      }
+      const starts = [raw.activeStart, raw.activeEnd, raw.hitFrame, ...boxes.map(box => box.from)].filter(value => typeof value === 'number')
+      const ends = [raw.activeStart, raw.activeEnd, raw.hitFrame, ...boxes.map(box => box.to)].filter(value => typeof value === 'number')
+      if (starts.length && ends.length) {
+        raw.activeStart = Math.min(...starts)
+        raw.activeEnd = Math.max(...ends)
+      }
+    }
+  }
+}

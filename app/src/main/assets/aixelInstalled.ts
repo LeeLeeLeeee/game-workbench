@@ -1,0 +1,125 @@
+import { readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { aixelEdition, aixelUuid, motionIds, type AixelBundle } from './aixelBundle'
+import { requireSeparateRegistrationRoot } from './registeredDirectory'
+import {
+  contractPathProblem, registrationHash, registrationJson, registrationPath, safeRegistrationPath
+} from './registrationOutput'
+import {
+  matchingMarker, parseV2, REGISTRATION_MARKER, registrationRecordPath, registrationSiblings,
+  registrationWorkPath, validHash
+} from './registrationState'
+import { isRecord } from '../workbench'
+
+export const aixelMakerRoot = '.workbench/aixel-imports'
+export const aixelMaker = (id: string) => `${aixelMakerRoot}/${id}`
+
+type Check = { path: string; hash: string | null }
+
+function hashes(raw: unknown) {
+  if (!isRecord(raw)) return undefined
+  const result = new Map<string, string>()
+  const spellings = new Set<string>()
+  for (const [path, hash] of Object.entries(raw)) {
+    const spelling = path.normalize('NFC').toLowerCase()
+    if (!safeRegistrationPath(path) || contractPathProblem(path) || !validHash(hash) || spellings.has(spelling)) return undefined
+    result.set(path, hash)
+    spellings.add(spelling)
+  }
+  return result
+}
+
+export function readMigratedAixel(game: string, source: AixelBundle['source']) {
+  const makerRoot = registrationPath(game, 'art/make')
+  if (!makerRoot.stat?.isDirectory()) return undefined
+  const found = readdirSync(makerRoot.path, { withFileTypes: true }).flatMap(entry => {
+    if (!entry.isDirectory() || !safeRegistrationPath(entry.name)) return []
+    const path = `art/make/${entry.name}/aixel-managed.json`
+    const raw = registrationJson(game, path)
+    if (!isRecord(raw) || raw.assetId !== source.assetId) return []
+    const gameFiles = hashes(raw.gameFiles)
+    if (raw.version !== 1 || raw.managedBy !== 'aixel' || raw.libraryId !== source.libraryId ||
+        raw.name !== entry.name || typeof raw.migratedAt !== 'string' || !Number.isFinite(Date.parse(raw.migratedAt)) ||
+        !safeRegistrationPath(raw.registeredDir) || contractPathProblem(raw.registeredDir) ||
+        !aixelEdition(raw.exportVersion) || !gameFiles?.has('asset.json')) {
+      throw new Error(`이전 기록의 출처, 등록 위치 또는 파일 목록을 확인하세요. ${path}`)
+    }
+    const motions = motionIds(raw.motions, true)
+    if ([...motions.keys()].some(name => !gameFiles.has(`${name}.png`))) {
+      throw new Error(`이전 기록에 동작 PNG의 SHA-256이 없습니다. ${path}`)
+    }
+    const dir = raw.registeredDir
+    requireSeparateRegistrationRoot(game, dirname(registrationPath(game, dir).path))
+    if (!registrationPath(game, dir).stat?.isDirectory()) throw new Error(`이전한 캐릭터 폴더를 찾을 수 없습니다. ${dir}`)
+    const marker = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
+    if (isRecord(marker) && Object.hasOwn(marker, 'source')) throw new Error(`이전한 캐릭터에 가져오기 출처가 이미 있습니다. ${dir}`)
+    if (source.exportVersion < raw.exportVersion) throw new Error(`더 새 판(${raw.exportVersion})으로 이전했습니다.`)
+    return [{ dir, marker, motions, gameFiles, migratedAt: raw.migratedAt, version: raw.exportVersion, check: { path, hash: registrationHash(game, path) } }]
+  })
+  if (found.length > 1) throw new Error('같은 에셋 ID를 가진 이전 기록이 여러 개 있습니다.')
+  return found[0]
+}
+
+export function readInstalledAixel(game: string, asset: string, bundle: AixelBundle) {
+  const { source } = bundle
+  const maker = aixelMaker(source.assetId)
+  const recordPath = registrationRecordPath(maker)
+  const raw = registrationJson(game, recordPath)
+  if (raw === undefined) return undefined
+  const record = parseV2(raw, maker, asset)
+  if (!isRecord(raw) || !isRecord(raw.source) || raw.source.type !== source.type ||
+      raw.source.libraryId !== source.libraryId || raw.source.assetId !== source.assetId) {
+    throw new Error(`같은 에셋 ID를 다른 출처에서 이미 등록했습니다. ${source.assetId}`)
+  }
+  const version = raw.source.exportVersion
+  if (!aixelEdition(version)) throw new Error(`등록 기록의 판을 확인하세요. ${recordPath}`)
+  if (version > source.exportVersion) throw new Error(`더 새 판(${version})이 이미 들어 있습니다.`)
+  const same = version === source.exportVersion
+  if (same && raw.bundleHash !== bundle.hash) throw new Error('같은 판에 다른 내용이 들어 있습니다.')
+
+  const originalMarker = registrationJson(game, `${record.dir}/${REGISTRATION_MARKER}`)
+  const dirs = registrationSiblings(game, record)
+  if (matchingMarker(originalMarker, record)) dirs.unshift(record.dir)
+  if (dirs.length !== 1) throw new Error(`기존 등록 표식의 위치를 확인하세요. ${record.dir}`)
+  const dir = dirs[0]
+  const checks: Check[] = [{ path: recordPath, hash: registrationHash(game, recordPath) }]
+
+  const work = registrationWorkPath(record.registrationId, record.transactionId)
+  const path = work + '/journal'
+  const journal = same ? undefined : registrationJson(game, path)
+  const installed = new Map<string, string>()
+  let oldMarker: unknown
+  let legacyLayout: unknown
+  if (!same) {
+    const entries = isRecord(journal) && journal.state === 'complete' && journal.maker === maker &&
+      journal.nextHash === checks[0].hash && Array.isArray(journal.files) ? journal.files : []
+    for (const [index, entry] of entries.entries()) {
+      if (!isRecord(entry) || entry.gamePath || !safeRegistrationPath(entry.path) || !validHash(entry.after)) continue
+      installed.set(entry.path, entry.after)
+      // Staged output can be hard-linked to the live file. Use it only when its bytes still match the journal.
+      if (entry.path === REGISTRATION_MARKER || (entry.path === 'asset.json' && !isRecord(raw.aixelLayout))) {
+        const slot = `${work}/staged/${index}`
+        if (registrationHash(game, slot) === entry.after) {
+          if (entry.path === REGISTRATION_MARKER) oldMarker = registrationJson(game, slot)
+          else legacyLayout = registrationJson(game, slot)
+        }
+      }
+    }
+    if (['asset.json', REGISTRATION_MARKER, ...Object.keys(record.files)].some(file => !installed.has(file))) {
+      throw new Error(`지난 설치 일지를 찾지 못해 게임에서 고친 파일을 확인할 수 없습니다. ${path}`)
+    }
+    checks.push({ path, hash: registrationHash(game, path) })
+  }
+  const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
+  const savedMotions = raw.aixelMotions ?? (isRecord(oldMarker) ? oldMarker.motions : undefined)
+  // M0 put only the basis motion in the marker.
+  const motions = same ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
+  const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
+  return { record, dir, marker, motions, version, same, installed, oldLayout, checks,
+    oldBundle: hashes(raw.aixelBundleFiles), oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined }
+}
+
+export function aixelMakerAsset(maker: string) {
+  const id = maker.slice(aixelMakerRoot.length + 1)
+  return maker.startsWith(aixelMakerRoot + '/') && aixelUuid(id) ? id : undefined
+}

@@ -1,0 +1,109 @@
+import { sha256 } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+import { parseAixelRig } from './aixelMetadata'
+import { productionMotion, readAixelLayout } from './aixelMerge'
+import { parseProductionPalette, readAssetLayout } from './layout'
+import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
+import { validHash } from './registrationState'
+
+export const aixelUuid = (value: unknown): value is string => typeof value === 'string' &&
+  /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
+export const aixelEdition = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+export const aixelAssetName = (id: string) => `aixel_${BigInt(`0x${id.replaceAll('-', '')}`).toString(32).padStart(26, '0')}`
+export const aixelMotionName = (name: unknown): name is string =>
+  safeRegistrationPath(name) && name === name.normalize('NFC') && !name.includes('/') &&
+  !name.startsWith('.') && !/_(n|albedo)$/i.test(name)
+
+const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
+
+export function motionIds(raw: unknown, lock = false) {
+  if (!isRecord(raw) || !Object.hasOwn(raw, '기준그림')) throw new Error('기준 그림의 motionId가 필요합니다.')
+  const ids = new Set<string>()
+  const spellings = new Set<string>()
+  return new Map(Object.entries(raw).map(([name, motion]) => {
+    const id = lock ? motion : isRecord(motion) ? motion.motionId : undefined
+    const spelling = name.toLowerCase()
+    if (!aixelMotionName(name) || !aixelUuid(id) || ids.has(id) || spellings.has(spelling)) {
+      throw new Error(`동작 이름과 motionId를 확인하세요. ${name}`)
+    }
+    ids.add(id)
+    spellings.add(spelling)
+    return [name, id]
+  }))
+}
+
+export function readAixelBundle(folder: string) {
+  const manifest = registrationJson(folder, 'export.json')
+  if (!isRecord(manifest) || manifest.version !== 1 || manifest.kind !== 'character' ||
+      !nonempty(manifest.libraryId) || !aixelUuid(manifest.assetId) || !aixelEdition(manifest.exportVersion) || !nonempty(manifest.name)) {
+    throw new Error('export.json에서 v1 캐릭터 묶음의 출처와 이름을 확인하세요.')
+  }
+  const ids = motionIds(manifest.motions)
+  const rig = parseAixelRig(manifest.rig)
+  if (!rig) throw new Error('export.json의 리그 요약을 확인하세요.')
+  const profile = manifest.profile
+  if (profile !== null && (!isRecord(profile) || !nonempty(profile.gameId) || !aixelEdition(profile.version))) {
+    throw new Error('export.json의 게임 프로필 ID와 판을 확인하세요.')
+  }
+  if (!isRecord(manifest.files) || !validHash(manifest.files['asset.json'])) throw new Error('export.json에 asset.json의 SHA-256이 필요합니다.')
+  const files = manifest.files
+  function read(path: string) {
+    if (!Object.hasOwn(files, path) || !validHash(files[path])) throw new Error(`export.json에서 파일의 SHA-256을 확인하세요. ${path}`)
+    const bytes = registrationBytes(folder, path)
+    if (!bytes || sha256(bytes) !== files[path]) throw new Error(`${path}의 SHA-256이 묶음과 다릅니다.`)
+    return bytes
+  }
+  const layout = read('asset.json')
+  const raw = readAixelLayout(layout)
+  if (raw.kind !== 'character' || Object.keys(raw.motions).length !== ids.size ||
+      [...ids.keys()].some(name => !Object.hasOwn(raw.motions, name))) {
+    throw new Error('asset.json과 export.json의 캐릭터 동작 목록이 달라요.')
+  }
+  const palette = parseProductionPalette(raw.palette)
+  if (raw.palette !== undefined && !palette) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
+  const { directions } = readAssetLayout(folder, layout)
+  if (raw.directions !== undefined && !directions) throw new Error('asset.json의 방향 목록을 확인하세요.')
+
+  const inputs = new Map<string, Buffer>()
+  const motions = new Map([...ids].map(([name, id]) => {
+    const path = `${name}.png`
+    const motion = productionMotion(name, raw.motions[name])
+    const png = read(path)
+    const { width, height } = readImage(png, path)
+    if (motion.frameWidth * motion.frameCount !== width || motion.frameHeight !== height ||
+        (name === '기준그림' && motion.frameCount !== 1)) {
+      throw new Error(`asset.json의 ${name} 프레임 수와 크기가 PNG와 일치해야 합니다.`)
+    }
+    inputs.set(path, png)
+    return [name, { id, path, motion }]
+  }))
+  for (const { motion } of motions.values()) {
+    if (motion.of && !motions.has(motion.of)) throw new Error(`방향 동작의 원본이 묶음에 없습니다. ${motion.of}`)
+    if (!motion.keyPoses) continue
+    const { file } = motion.keyPoses
+    if (!safeRegistrationPath(file) || contractPathProblem(file) || !file.endsWith('.png') || /_(n|albedo)\.png$/i.test(file)) {
+      throw new Error(`자세 그림의 경로를 확인하세요. ${file}`)
+    }
+    if (inputs.has(file)) continue
+    const bytes = read(file)
+    readImage(bytes, file)
+    inputs.set(file, bytes)
+  }
+  const inputPaths = ['asset.json', ...[...inputs.keys()].sort()]
+  if (Object.keys(files).length !== inputPaths.length ||
+      new Set(inputPaths.map(path => path.normalize('NFC').toLowerCase())).size !== inputPaths.length) {
+    throw new Error('export.json에서 등록할 파일 목록과 중복 이름을 확인하세요.')
+  }
+
+  const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
+  const motionRefs = Object.fromEntries([...ids].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, motionId]) => [name, { motionId }]))
+  const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
+  const hashes = Object.fromEntries(inputPaths.map(path => [path, String(files[path])]))
+  // Keep the M0 digest so games can recognize a bundle that they already installed.
+  const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes }))
+  const exportedAt = typeof manifest.exportedAt === 'string' ? manifest.exportedAt : null
+  return { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, hash, hashes, inputs, motions, palette, directions }
+}
+
+export type AixelBundle = ReturnType<typeof readAixelBundle>
