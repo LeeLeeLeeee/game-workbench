@@ -1,6 +1,8 @@
 import type { QueuePosition } from './agents'
 // 에셋 목록 (Assets.dc.html, 2026-11-14): every made asset by where it is, read with the same rules as 할 일, and the
 // assets already in the game. No pictures here: cards load their thumbnail one by one (assetThumb).
+import type { MapSettings } from './maker/map'
+import type { RoomPlayCheck } from './maker/roomChecks'
 import type { ReadyAssetKind } from './maker/kinds'
 
 /**
@@ -18,6 +20,11 @@ export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: stri
   { id: 'draft', label: '작성 중', section: '작성 중' }
 ]
 
+export interface RoomOverview {
+  setup: Pick<MapSettings, 'view' | 'size'> | null
+  check: RoomPlayCheck | null
+}
+
 export interface MakeOverviewRow {
   char: string
   title: string
@@ -34,6 +41,7 @@ export interface MakeOverviewRow {
   /** A registered asset of the same name exists: shown on this one card, not as a second one. */
   inGame: boolean
   registeredRoom?: boolean
+  room?: RoomOverview
 }
 
 export interface RegisteredOverviewRow {
@@ -50,6 +58,7 @@ export interface RegisteredOverviewRow {
   made: boolean
   /** The map maker has a design stage that can be opened from the picture tab. */
   mapDesign?: true
+  room?: RoomOverview
 }
 
 export interface AssetOverview {

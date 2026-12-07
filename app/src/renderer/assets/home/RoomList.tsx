@@ -1,0 +1,213 @@
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import type { MakerActionResult, NewAssetDefaults } from '../../../shared/contracts/maker'
+import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
+import { isRoomSize, mapAssetChoices, mapSizeProblem, MAP_ASSET_FIELDS, type MapAssets, type MapSettings } from '../../../shared/maker/map'
+import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
+import type { AssetOverview, MakeOverviewState, RoomOverview } from '../../../shared/overview'
+import { errorText } from '../../input'
+import { Button, ScreenHeader, Spinner } from '../../ui'
+import { useAssetOverview, useThumb } from './AssetsHome'
+import { assetId, suggestId } from './NewAsset'
+import './rooms.css'
+
+const filters = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
+type Filter = typeof filters[number]
+const stateFilter: Record<MakeOverviewState, Filter> = {
+  draft: '내 차례', review: '내 차례', idle: '내 차례', running: '작업 중', queued: '작업 중', stopped: '문제',
+}
+const stageName = (stage: string | null): string => {
+  if (stage === '디자인') return '방 콘셉트'
+  if (stage === '픽셀 그림' || stage === '지형 칸') return '칸 색상표'
+  return stage ?? '방 콘셉트'
+}
+const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
+const labelForCheck = (check?: RoomPlayCheck | null): string => {
+  if (!check) return '아직 없음'
+  if (check.tried?.result === 'ok') return `${check.version}판 · 직접 해 봄, 문제 없음`
+  if (check.tried?.result === 'problem') return `${check.version}판 · 문제 있음${check.tried.note ? ` · ${check.tried.note}` : ''}`
+  return `${check.version}판 · 장면만 열었음`
+}
+
+interface RoomRow {
+  name: string
+  title: string
+  stage: string
+  state: Filter
+  note: string
+  room?: RoomOverview
+  registered: boolean
+  draft?: boolean
+  version: string
+}
+
+function roomsOf(overview: AssetOverview): RoomRow[] {
+  const makes = overview.makes.filter((row) => row.kind === 'map').map((row): RoomRow => ({
+    name: row.char, title: row.title, stage: stageName(row.stage), state: stateFilter[row.state],
+    note: row.task, room: row.room, draft: row.state === 'draft', registered: false, version: row.updatedAt,
+  }))
+  const registered = overview.registered.filter((row) => row.kind === 'map').map((row): RoomRow => {
+    const tryout = row.room?.check?.tried
+    const [state, note]: [Filter, string] = tryout?.result === 'problem' ? ['문제', 'Godot에서 문제가 있었습니다']
+      : row.reviews > 0 ? ['내 차례', `확인할 것 ${row.reviews}개`]
+      : row.working > 0 ? ['작업 중', `진행 중인 작업 ${row.working}개`]
+      : ['할 일 없음', '게임에 넣었습니다']
+    return {
+      name: row.name, title: row.title, stage: '방 편집기', state, note,
+      room: row.room, registered: true, version: row.detail,
+    }
+  })
+  return [...makes, ...registered]
+}
+
+function RoomEntry({ gameId, row, onOpen }: { gameId: string; row: RoomRow; onOpen: () => void }) {
+  const thumb = useThumb(gameId, row.registered ? 'registered' : 'make', row.name, row.version)
+  const setup = row.room?.setup
+  return <li>
+    <button type="button" className="room-list-row" onClick={onOpen}>
+      <span className="room-list-identity">
+        <span className="room-list-thumb">{thumb && <img src={thumb.image} alt="" />}</span>
+        <span><strong>{row.title}</strong><span className="caption">{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}</span></span>
+      </span>
+      <span>{row.stage}</span>
+      <span><span className="room-list-chip" data-state={row.state}>{row.state}</span><span className="caption">{row.note}</span></span>
+      <span className="caption">{labelForCheck(row.room?.check)}</span>
+    </button>
+  </li>
+}
+
+function requireOk(result: MakerActionResult): void {
+  if (!result.ok) throw new Error(result.problems.map(({ message }) => message).join(' '))
+}
+
+function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
+  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (draft?: string) => void
+}) {
+  const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
+  const [title, setTitle] = useState('')
+  const [width, setWidth] = useState('32')
+  const [height, setHeight] = useState('24')
+  const [description, setDescription] = useState('')
+  const [used, setUsed] = useState<Pick<MapSettings, 'tilesets' | 'wallSets' | 'props'>>({ tilesets: [], wallSets: [], props: [] })
+  const [created, setCreated] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const blockedId = useId()
+  useEffect(() => {
+    let alive = true
+    let read = 0
+    const load = (): void => {
+      const request = ++read
+      void Promise.all([window.wb.makerDefaults(gameId), window.wb.makerMapAssets(gameId)]).then(([defaults, assets]) => {
+        if (alive && request === read) setData({ defaults, assets })
+      }, (reason: unknown) => {
+        if (alive && request === read) { setData(null); setError(errorText(reason)) }
+      })
+    }
+    load()
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId === gameId && (event.scope === 'settings' || event.scope === 'assets')) load()
+    })
+    return () => { alive = false; off() }
+  }, [gameId])
+  const defaults = data?.defaults
+  const setup: MapSettings | null = defaults ? {
+    view: defaults.view, tileSize: defaults.tileSize, size: [Number(width), Number(height)], description: description.trim(),
+    tilesets: [], props: [],
+  } : null
+  const choices = data && setup ? mapAssetChoices(data.assets, setup) : null
+  const blocked = !setup || !defaults ? '게임 설정을 읽는 중입니다.'
+    : !title.trim() ? '방 이름을 적으세요.'
+    : !isRoomSize(setup.size) ? '가로와 세로를 각각 8–128칸으로 정하세요.'
+    : !setup.description ? '어떤 방인지 적으세요.'
+    : mapSizeProblem(setup) ?? (!defaults.palette || defaults.palette.colors.length < 2
+      ? '자세히 정하기에서 팔레트를 고르세요.' : null)
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (busy || blocked || !setup || !choices || !defaults?.palette) return
+    setBusy(true)
+    setError(null)
+    try {
+      const initial = assetId(title)
+      const ids = await window.wb.makerDefaults(gameId)
+      const taken = new Set([...(ids.assetIds?.drafts ?? []), ...(ids.assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
+      const name = created ?? (taken.has(initial.toLowerCase()) ? suggestId(initial, taken) : initial)
+      const selected = (key: typeof MAP_ASSET_FIELDS[number]['key']): string[] => choices[key]
+        .filter((asset) => used[key]?.includes(asset.name)).map((asset) => asset.name)
+      const map = { ...setup, tilesets: selected('tilesets'), wallSets: selected('wallSets'), props: selected('props') }
+      if (created) requireOk(await window.wb.makerSaveSetup(gameId, name, { kind: 'map', map }))
+      else {
+        requireOk(await window.wb.makerCreate(gameId, name, { kind: 'map', map }))
+        setCreated(name)
+      }
+      requireOk(await window.wb.makerRename(gameId, name, title.trim()))
+      const { file, colors } = defaults.palette
+      requireOk(await window.wb.makerSaveCriteria(gameId, name, { description: map.description, palette: { file, colors }, artStyle: defaults.artStyle }))
+      const sent = await window.wb.makerSend(gameId, name)
+      requireOk(sent)
+      onOpen(name, sent.ok && sent.autoRun?.state === 'failed' ? `요청은 저장했지만 실행하지 못했습니다. ${sent.autoRun.message}` : undefined)
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form className="room-list-panel" onSubmit={(event) => void submit(event)}>
+    <h2>새 방 만들기</h2>
+    <label>방 이름<input className="input" value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} /></label>
+    <fieldset><legend>크기{setup && ` · ${viewName(setup.view)}`}</legend><div className="room-list-size">
+      <label>가로<input className="input" type="number" min={8} max={128} value={width} onChange={(event) => setWidth(event.target.value)} /></label>
+      <label>세로<input className="input" type="number" min={8} max={128} value={height} onChange={(event) => setHeight(event.target.value)} /></label>
+    </div></fieldset>
+    <label>어떤 방인가요?<textarea className="input" rows={3} maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+    <fieldset><legend>쓸 재료</legend>
+      {choices && MAP_ASSET_FIELDS.every(({ key }) => choices[key].length === 0) && <p className="caption">이 시점과 한 칸 크기에 맞는 재료가 없습니다.</p>}
+      {choices && MAP_ASSET_FIELDS.map(({ key, label }) => choices[key].length > 0 && <div key={key} className="room-list-materials">
+        {choices[key].map((asset) => {
+          const added = used[key]?.includes(asset.name) ?? false
+          return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => setUsed((current) => {
+            const names = current[key] ?? []
+            return { ...current, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] }
+          })}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
+        })}
+      </div>)}
+    </fieldset>
+    {error && <p role="alert" className="room-list-problem">{error}</p>}
+    {blocked && <p id={blockedId} className="caption">{blocked}</p>}
+    <Button type="submit" variant="primary" disabled={busy || blocked !== null} aria-describedby={blocked ? blockedId : undefined}>{busy ? '요청 저장 중…' : '방 콘셉트 요청하기'}</Button>
+    <Button variant="text" disabled={busy} onClick={() => onAdvanced(created)}>자세히 정하기</Button>
+  </form>
+}
+
+export function RoomList({ gameId, onOpen, onAdvanced }: {
+  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (draft?: string) => void
+}) {
+  const { overview, error } = useAssetOverview(gameId)
+  const [filter, setFilter] = useState<Filter | null>(null)
+  const rooms = overview ? roomsOf(overview) : []
+  const visible = filter ? rooms.filter((room) => room.state === filter) : rooms
+  const imported = overview ? [...overview.registered, ...overview.makes.filter((row) => row.inGame)] : []
+  return <div className="room-list">
+    <ScreenHeader title="방 목록" />
+    <div className="room-list-body">
+      <section aria-label="이 게임의 방" className="room-list-rooms">
+        <div className="ah-filters" role="group" aria-label="상태로 걸러 보기">
+          <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>전체 {rooms.length}</button>
+          {filters.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} {rooms.filter((room) => room.state === state).length}</button>)}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {!overview && !error && <p role="status"><Spinner /> 불러오는 중…</p>}
+        {overview && <><div className="room-list-columns" aria-hidden="true"><span>방</span><span>지금 단계</span><span>상태</span><span>Godot에서 확인한 판</span></div>
+          <ul className="room-list-entries">{visible.map((row) => <RoomEntry key={row.name} gameId={gameId} row={row} onOpen={() => onOpen(row)} />)}</ul>
+          {visible.length === 0 && <p className="caption">{filter ? '이 상태의 방이 없습니다.' : '이 게임의 방이 아직 없습니다.'}</p>}</>}
+      </section>
+      <aside className="room-list-aside">
+        <RoomQuickCreate gameId={gameId} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} />
+        {overview && <section className="room-list-panel">
+          <h2>이 게임에 가져온 것</h2>
+          <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>
+            <div key={kind}><dt>{label}</dt><dd>{imported.filter((asset) => asset.kind === kind).length}개</dd></div>)}</dl>
+        </section>}
+      </aside>
+    </div>
+  </div>
+}

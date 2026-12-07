@@ -1,0 +1,200 @@
+import { _electron as electron, expect, test } from '@playwright/test'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath } from '../fixtures/rooms'
+import type { StatusFile } from '../../src/shared/maker/files'
+import type { AppConfig } from '../../src/shared/types'
+import { MANUAL_AGENTS } from './agents-off'
+
+const APP_DIR = join(__dirname, '..', '..')
+const EXAMPLE = join(APP_DIR, '../examples/sprite-lab')
+const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value))
+
+test('lists rooms, reviews their three making steps and accepts prop-only edits', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-room-list-'))
+  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  try {
+    const game = join(root, 'game')
+    copyRoomExample(APP_DIR, game)
+    copyLegacyRoomMake(APP_DIR, game)
+    cpSync(join(EXAMPLE, 'palettes'), join(game, 'palettes'), { recursive: true })
+    const make = join(game, 'art/make')
+    for (const name of ['draft_cave_rock', 'draft_cave_tiles']) {
+      cpSync(join(EXAMPLE, 'art/make', name), join(make, name), { recursive: true })
+    }
+    const tilesManifest = join(registeredRoomPath(game, 'draft_cave_tiles'), 'asset.json')
+    writeJson(tilesManifest, { ...JSON.parse(readFileSync(tilesManifest, 'utf8')), displayName: '동굴 타일' })
+    writeJson(join(make, 'draft_cave_rock/_display.json'), { name: '동굴 바위' })
+    writeJson(join(make, '_game.json'), { version: 1, view: 'quarter', tileSize: 16 })
+    const room = join(make, legacyRoom)
+    const saved = join(game, 'assets/characters/saved_cellar')
+    cpSync(registeredRoomPath(game, legacyRoom), saved, { recursive: true })
+    const savedFile = join(saved, 'asset.json')
+    writeJson(savedFile, { ...JSON.parse(readFileSync(savedFile, 'utf8')), displayName: '돌계단 지하실' })
+    mkdirSync(join(make, 'saved_cellar'))
+    writeJson(join(make, 'saved_cellar/room-checks.json'), { schemaVersion: 1, checks: [
+      { version: 1, sceneOpenedAt: '2026-12-07T00:00:00Z' },
+      { version: 2, tried: { result: 'problem', note: '출구가 막혀요', at: '2026-12-07T01:00:00Z' } },
+    ] })
+    rmSync(registeredRoomPath(game, legacyRoom), { recursive: true })
+    rmSync(join(room, 'registered.json'))
+    const statusFile = join(room, 'status.json')
+    const initial = JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile
+    const decisionsFile = join(room, 'decisions.json')
+    const originalDecisions = JSON.parse(readFileSync(decisionsFile, 'utf8'))
+    writeJson(decisionsFile, { ...originalDecisions, decisions: originalDecisions.decisions.filter((d: { id: string }) => d.id !== 'd3') })
+    const progress = structuredClone(initial)
+    progress.steps['05-map'].state = 'needs_review'
+    progress.steps['05-map'].handled = []
+    writeJson(statusFile, progress)
+    const { terrains, terrain } = JSON.parse(readFileSync(join(room, 'map.json'), 'utf8'))
+    writeJson(join(room, '02-pixel/terrain.json'), { version: 1, terrains, terrain })
+
+    const userData = join(root, 'userData')
+    mkdirSync(userData)
+    const config: AppConfig = {
+      games: [{ id: 'example', path: game, name: 'Sprite Lab', godotPath: null }],
+      godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'example', tab: 'assets', item: null }
+    }
+    writeJson(join(userData, 'config.json'), config)
+    const testApp = join(root, 'app')
+    cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+    cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
+    symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
+    symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
+    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
+    app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
+    const page = await app.firstWindow()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 960))
+    const capture = async (name: string): Promise<void> => {
+      const dir = process.env.WB_W2_SHOTS
+      if (dir) await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' })
+    }
+
+    const roomTab = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true })
+    await roomTab.click()
+    const list = page.getByRole('region', { name: '이 게임의 방' })
+    const issue = list.locator('.room-list-row', { hasText: '돌계단 지하실' })
+    await expect(issue).toContainText('2판 · 문제 있음 · 출구가 막혀요')
+    await list.getByRole('button', { name: '문제 1', exact: true }).click()
+    await expect(list.locator('.room-list-row')).toHaveCount(1)
+    await list.getByRole('button', { name: '전체 2', exact: true }).click()
+    const start = page.getByRole('button', { name: '방 콘셉트 요청하기' })
+    const material = page.getByRole('button', { name: '소품 · 동굴 바위 · 안 씀', exact: true })
+    const tiles = page.getByRole('button', { name: '타일셋 · 동굴 타일 · 안 씀', exact: true })
+    await expect(start).toBeDisabled()
+    await expect(start).toHaveAccessibleDescription('방 이름을 적으세요.')
+    await expect(material).toHaveAttribute('aria-pressed', 'false')
+    await expect(tiles).toHaveAttribute('aria-pressed', 'false')
+    await capture('1-list')
+
+    const draft = list.locator('.room-list-row', { hasNotText: '돌계단 지하실' })
+    await draft.click()
+    const stages = page.getByRole('list', { name: '제작 단계' })
+    await stages.getByRole('button', { name: /^1 방 콘셉트/ }).click()
+    const openTerrain = page.getByRole('button', { name: '칸 색상표 확인하기', exact: true })
+    await expect(openTerrain).toBeVisible()
+    await capture('2-1-concept-confirmed')
+    await openTerrain.click()
+    const terrainReview = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+    await expect(terrainReview.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+    const terrainNext = page.getByRole('button', { name: '배치 초안 보기', exact: true })
+    const terrainConfirm = page.getByRole('button', { name: /^칸 색상표 확정/ })
+    await expect(terrainNext).toHaveClass(/btn-primary/)
+    await expect(terrainConfirm).toHaveCount(0)
+    const checkRow = page.getByRole('region', { name: '자동 검사' }).getByRole('listitem').first()
+    const checkBadge = checkRow.getByText('통과', { exact: true })
+    await expect(checkBadge).toBeVisible()
+    const badge = await checkBadge.boundingBox()
+    const label = await checkRow.locator('.check-label').boundingBox()
+    expect(badge?.width).toBeLessThan(70)
+    expect(badge && label ? label.x - badge.x - badge.width : null).toBeLessThan(20)
+    await capture('2-2c-confirmed')
+
+    await terrainNext.click()
+    const placement = page.getByRole('region', { name: '맵 배치 초안', exact: true })
+    await expect(placement.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+    await expect(placement.getByRole('img', { name: /^옮긴 소품 / })).toHaveCount(0)
+    await capture('2-3-draft')
+    await placement.getByRole('button', { name: '칸과 소품을 고쳐서 다시', exact: true }).click()
+    const placementChecks = page.getByRole('region', { name: '자동 검사' })
+    const checksTop = (await placementChecks.boundingBox())?.y
+    expect(checksTop).toBeDefined()
+    const firstProp = placement.getByRole('button', { name: /^프롭 1 / })
+    await firstProp.press('ArrowRight')
+    await expect(page.getByText('반영 안 한 수정 1개', { exact: true })).toBeVisible()
+    expect((await placementChecks.boundingBox())?.y).toBe(checksTop)
+    await expect(page.getByRole('button', { name: '이 배치로 다시 요청', exact: true })).toBeEnabled()
+    const placementConfirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
+    const editReason = '반영 안 한 수정이 있습니다. 이 배치로 다시 요청하거나 수정을 되돌리세요.'
+    await expect(placementConfirm).toBeDisabled()
+    await expect(placementConfirm).toHaveAccessibleDescription(editReason)
+    await expect(page.locator('.screen-head').getByText(editReason, { exact: true })).toBeVisible()
+    await capture('2-3a-fix')
+    await placement.getByRole('button', { name: '견주기', exact: true }).click()
+    await expect(firstProp).toHaveCount(0)
+    await expect(placement.getByRole('img', { name: /^옮긴 소품 / })).toHaveCount(1)
+    await capture('2-3a-fix-compare')
+
+    await roomTab.click()
+    const unconfirmed = structuredClone(progress)
+    unconfirmed.steps['02-pixel'].state = 'needs_review'
+    unconfirmed.steps['05-map'].state = 'pending'
+    writeJson(statusFile, unconfirmed)
+    await expect(draft).toContainText('칸 색상표')
+    await draft.click()
+    await expect(terrainReview.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+    await expect(terrainConfirm).toBeEnabled()
+    await expect(terrainNext).toHaveCount(0)
+    await capture('2-2-colour')
+
+    await roomTab.click()
+    const failed = structuredClone(progress)
+    const cause = '방 윤곽이 격자 위에서 잘렸습니다.'
+    failed.steps['02-pixel'] = { ...failed.steps['02-pixel'], state: 'failed', message: cause,
+      checks: [{ id: 'fits', ok: false, detail: cause }], outputs: [] }
+    failed.steps['05-map'].state = 'pending'
+    writeJson(statusFile, failed)
+    await expect(draft).toContainText('문제')
+    await draft.click()
+    const retry = page.getByRole('button', { name: '방 콘셉트 다시 요청', exact: true })
+    await expect(retry).toHaveCount(1)
+    await expect(retry).toBeVisible()
+    await expect(terrainConfirm).toBeDisabled()
+    await expect(terrainConfirm).toHaveAccessibleDescription(/방 콘셉트를 다시 요청/)
+    const failedPicture = page.getByRole('img', { name: '칸 색상표의 원본 방 콘셉트', exact: true })
+    await expect(failedPicture).toBeVisible()
+    await expect.poll(async () => (await failedPicture.boundingBox())?.height ?? 0).toBeGreaterThan(200)
+    await capture('2-2b-fail')
+
+    await roomTab.click()
+    const candidate = structuredClone(failed)
+    candidate.steps['01-design'] = { ...candidate.steps['01-design'], state: 'needs_review', handled: [],
+      candidates: ['01-design/design-v1.png', '01-design/design-v3.png'],
+      outputs: [{ file: '01-design/design-v1.png', label: '후보 1' }, { file: '01-design/design-v3.png', label: '후보 2' }] }
+    candidate.steps['02-pixel'].state = 'pending'
+    writeJson(decisionsFile, { ...originalDecisions, decisions: originalDecisions.decisions.filter((d: { id: string }) => d.id === 'd1') })
+    writeJson(statusFile, candidate)
+    await expect(draft).toContainText('방 콘셉트')
+    await draft.click()
+    await expect(page.getByRole('img', { name: /^후보 [12]$/ })).toHaveCount(2)
+    await expect(page.getByRole('img', { name: '후보 1', exact: true })).toBeVisible()
+    await capture('2-1-concept')
+
+    await roomTab.click()
+    await page.getByLabel('방 이름', { exact: true }).fill('개울 방')
+    await page.getByLabel('어떤 방인가요?', { exact: true }).fill('개울 주변이 트인 방')
+    await expect(start).toBeEnabled()
+    await material.click()
+    await expect(material).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '소품 · 동굴 바위 · 씀', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(tiles).toHaveAttribute('aria-pressed', 'false')
+    await start.click()
+    await expect(page.getByText('개울 방', { exact: true }).first()).toBeVisible()
+    await expect.poll(() => readFileSync(join(make, 'gaeul_bang/spec.json'), 'utf8')).toContain('draft_cave_rock')
+  } finally {
+    await app?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

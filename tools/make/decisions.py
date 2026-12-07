@@ -133,26 +133,30 @@ def item_point(p, size):
     return isinstance(p, list) and len(p) == 2 and all(type(v) is int and 0 <= v < size for v in p)
 
 
-def validate_map_fix(d, spec, edits, rec):
-    from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix
-    from map_terrain import PlacementReadError
-
-    if spec.get("kind") != "map" or not valid_map_settings(spec.get("map")):
-        raise Stop("맵의 지형·프롭 수정 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
-    root = d
-    draft = root / "map.json"
+def read_map_fix_layout(d, rec):
+    draft = d / "map.json"
     if not draft.exists():
-        archive = root / "05-map" / f"_attempt-{rec['attempt']}"
+        archive = d / "05-map" / f"_attempt-{rec['attempt']}"
         candidates = [archive / MAP_ARCHIVE_OUTPUTS / "map.json"] if (archive / MAP_ARCHIVE_RECORD).exists() else [archive / "outputs/map.json", archive / "map.json"]
         draft = next((p for p in candidates if p.exists()), draft)
     try:
         layout = json.loads(draft.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         layout = None
+    return draft, layout
+
+
+def validate_map_fix(d, spec, edits, rec):
+    from map_geometry import valid_settings as valid_map_settings, valid_layout as valid_map_layout, valid_fix as valid_map_fix
+    from map_terrain import PlacementReadError
+
+    if spec.get("kind") != "map" or not valid_map_settings(spec.get("map")):
+        raise Stop("맵의 지형·프롭 수정 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
+    draft, layout = read_map_fix_layout(d, rec)
     terrains = layout.get("terrains") if isinstance(layout, dict) else None
     ids = {t["id"] for t in terrains if isinstance(t, dict) and isinstance(t.get("id"), str)} if isinstance(terrains, list) else set()
     if not valid_map_layout(spec["map"], layout, ids):
-        raise PlacementReadError(draft, f"{draft.relative_to(root)}에서 배치 초안을 읽을 수 없습니다.")
+        raise PlacementReadError(draft, f"{draft.relative_to(d)}에서 배치 초안을 읽을 수 없습니다.")
     if valid_map_fix(spec["map"], edits, layout):
         return edits
     raise Stop("맵의 지형·프롭 수정 위치를 읽을 수 없습니다. 앱에서 다시 요청하세요.")
@@ -374,10 +378,36 @@ def carry_map_paint(d, spec, path, inputs, edits, *, without_colour=False):
     return update_painted(d, path, lambda: placement(d, spec, inputs, without_colour=without_colour), build)
 
 
+def placement_draft_props(settings, layout, moves):
+    from map_geometry import asset_name
+
+    if not isinstance(moves, list) or len(moves) > 1024:
+        return []
+    originals = layout.get("props") if isinstance(layout, dict) else None
+    width, height = settings["size"]
+
+    def point(p):
+        return (isinstance(p, dict) and type(p.get("x")) is int and 0 <= p["x"] < width
+                and type(p.get("y")) is int and 0 <= p["y"] < height)
+
+    result = []
+    seen = set()
+    for move in moves:
+        if not point(move) or type(index := move.get("index")) is not int or not 0 <= index < 1024 or index in seen:
+            return []
+        seen.add(index)
+        original = originals[index] if isinstance(originals, list) and index < len(originals) else None
+        source = ({key: original[key] for key in ("name", "x", "y")}
+                  if point(original) and asset_name(original.get("name")) else None)
+        result.append({"index": index, "x": move["x"], "y": move["y"], "source": source})
+    return result
+
+
 def redo_map_placement(d, spec, path, old, dec, validation_error):
     from map_terrain import PIXEL, TERRAIN, PlacementReadError, backup_placement_file, cells_valid
 
     recovery = old.get("placementRecovery")
+    edits = dec.get("edits") if dec["kind"] == "fix" and dec["step"] == "05-map" else None
     discard = dec.get("discardPlacement") is True and recovery is not None and recovery["step"] == dec["step"]
     without_colour = dec["step"] == "02-pixel" and not (d / PIXEL).exists() and not (d / TERRAIN).exists()
     try:
@@ -386,7 +416,6 @@ def redo_map_placement(d, spec, path, old, dec, validation_error):
         note = archive(d, "05-map", old, spec, without_colour=without_colour, discard_placement=discard)
         if discard:
             return note, None
-        edits = dec["edits"] if dec["kind"] == "fix" and dec["step"] == "05-map" else None
         carry = carry_map_paint(d, spec, path, old.get("inputs", {}), edits, without_colour=without_colour)
         return " · ".join(dict.fromkeys(filter(None, (note, carry)))), None
     except PlacementReadError as e:
@@ -396,11 +425,15 @@ def redo_map_placement(d, spec, path, old, dec, validation_error):
             backup = backup_placement_file(d, old["attempt"], e.path, e.path.read_bytes(), "unreadable")
         except OSError:
             message += " 원본을 보관 위치에 복사할 수 없었습니다."
-        if dec["kind"] == "fix" and isinstance(edits := dec.get("edits"), dict):
+        if isinstance(edits, dict):
             cells = edits.get("terrain")
             ids = {c["terrain"] for c in cells if isinstance(c, dict) and isinstance(c.get("terrain"), str)} if isinstance(cells, list) else set()
-            if cells and cells_valid(spec["map"], cells, ids):
+            cells = cells if cells and cells_valid(spec["map"], cells, ids) else []
+            props = placement_draft_props(spec["map"], read_map_fix_layout(d, old)[1], edits.get("props"))
+            if cells or props:
                 old["placementDraft"] = {"decision": dec["id"], "cells": cells}
+                if props:
+                    old["placementDraft"]["props"] = props
         return None, {"step": dec["step"], "message": message, "backup": backup}
 
 

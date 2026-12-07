@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { createAsset, getMake, saveCriteria, sendToAgent } from '../../src/main/maker/usecases'
+import { createAsset, getMake, saveCriteria, saveGameMake, sendToAgent } from '../../src/main/maker/usecases'
 import { assetOverview, productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
 import { writeSettings } from '../../src/main/workbench'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
+import { roomChecksFileName } from '../../src/shared/maker/roomChecks'
 import { KIND_STEPS, type StepId } from '../../src/shared/maker/steps'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
@@ -52,6 +53,22 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('에셋 목록 (assetOverview) with real files', () => {
+  it('reads the room setup and highest version checked in Godot', () => {
+    const setup = { view: 'quarter' as const, size: [16, 12] as [number, number], tileSize: 16,
+      description: '동굴 방', tilesets: [], props: [] }
+    expect(saveGameMake(store(), 'quarter', 16).ok).toBe(true)
+    expect(createAsset(store(), 'cave', { kind: 'map', map: setup }, T0).ok).toBe(true)
+    const checks = join(folder('cave'), roomChecksFileName)
+    expect(row('cave')?.room).toEqual({ setup: { view: 'quarter', size: [16, 12] }, check: null })
+    writeFileSync(checks, JSON.stringify({ schemaVersion: 1, checks: [
+      { version: 4 }, { version: 2, tried: { result: 'problem', note: '출구가 막혔어요', at: T0 } },
+      { version: 1, sceneOpenedAt: at(1) }, { version: -3, sceneOpenedAt: T0 },
+    ] }))
+    expect(row('cave')?.room?.check).toEqual({ version: 2, tried: { result: 'problem', note: '출구가 막혔어요', at: T0 } })
+    writeFileSync(checks, '{broken')
+    expect(row('cave')?.room?.check).toBeNull()
+  })
+
   it('tells a 기준 changed after the request apart from a damaged record', () => {
     sentItem('changed')
     sentItem('damaged')

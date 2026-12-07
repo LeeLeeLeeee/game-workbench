@@ -18,7 +18,7 @@ export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind 
       {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart (U2 review P3-1). */}
       {step.checks.map((c) => (
         <li key={`${c.candidate ?? ''}/${c.id}`}>
-          <Badge text={c.severity === 'warning' ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
+          <Badge text={c.severity === 'warning' || (kind === 'map' && step.id === '01-design' && !c.ok) ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
           <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}{c.candidate && ` · ${c.candidate.split('/').at(-1)?.replace(/\.png$/i, '')}`}</span>
           <span className="check-detail">{checkDetail(c)}</span>
         </li>

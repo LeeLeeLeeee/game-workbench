@@ -37,6 +37,7 @@ interface RedoProps {
   hasFix: boolean
   /** Replaces the step's fix button text, e.g. when a prop fix also moves its light. */
   fixLabel?: string
+  label?: string
   /** 다시 drops 손질 (04-touch is at or after the step asked again). */
   dropsTouch: boolean
   onMarkTouch?: () => void
@@ -53,7 +54,7 @@ interface RedoProps {
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions }: RedoProps) {
+export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, label, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions }: RedoProps) {
   const { onFix, onRedo } = actions
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
@@ -65,10 +66,10 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
   const jointFix = withFix && steps.shown.id === '05-joints'
   const maskFailure = withFix && steps.redo.id === '05-tileset'
     && steps.shown.checks.some(({ id, ok }) => id === 'masks' && !ok)
-  const redoLabel = retryTouch ? TOUCH_RETRY_LABEL
+  const redoLabel = label ?? (retryTouch ? TOUCH_RETRY_LABEL
     : steps.redo.id === '04-touch' ? '글로 다시 요청 · 손질 처음부터'
     : steps.redo.id === '05-joints' ? '글로만 다시 요청'
-    : withFix ? '이유만 적고 다시 요청' : '다시 요청'
+    : withFix ? '이유만 적고 다시 요청' : '다시 요청')
   const placeholder = STEP_EXAMPLES[steps.redo.id] ?? (weapon ? '예. 칼날을 조금 더 길게' : KIND_EXAMPLES[kind])
   const note = retryTouch ? '현재 손질 파일을 이어서 검사합니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
@@ -90,7 +91,7 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
         {steps.shown.id !== '04-touch' && <p className="caption">{TOUCH_MARK_HELP}</p>}
       </>}
       {beforeReason}
-      <label htmlFor={id} className="side-panel-title">{withFix ? '고칠 점 (선택)' : '고칠 점'}</label>
+      <label htmlFor={id} className="side-panel-title">{withFix || (kind === 'map' && hasReason) ? '고칠 점 (선택)' : '고칠 점'}</label>
       <textarea id={id} ref={reason.input} className="input" rows={3} placeholder={placeholder} value={reason.value} onChange={(e) => reason.set(e.target.value)} />
       {afterReason}
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}

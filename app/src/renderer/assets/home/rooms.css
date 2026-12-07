@@ -1,0 +1,59 @@
+.room-list, .mk-room-review {
+  --room-accent: var(--todo-review);
+  --room-selected: #1d382b;
+  --room-warning: var(--todo-queued);
+}
+.room-list .btn-primary:not(:disabled), .mk-room-review .btn-primary:not(:disabled) { background: var(--room-accent); color: var(--obsidian); }
+.mk-room-review .view-tab[aria-current='step'] { color: var(--room-accent); border-color: var(--room-accent); }
+.mk-room-review .btn-segment[aria-pressed='true'] { color: var(--room-accent); background: var(--room-selected); }
+.mk-room-review .mk-split-divider::before, .mk-room-review .mk-split-divider > span { background: var(--room-accent); color: var(--obsidian); }
+.mk-room-review .mk-checks .badge-attention { color: var(--room-warning); }
+.mk-room-checks .mk-checks li { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; }
+.mk-room-review[aria-label='에셋 한 장'] .workspace > .side-panel { width: clamp(300px, 33%, 470px); }
+.mk-room-failure-note, .mk-room-failure-picture figcaption { color: var(--room-warning); }
+.mk-room-failure-picture { margin: 0; border: 1px solid var(--room-warning); border-radius: var(--radius-card); }
+.review-result .mk-picture .mk-room-failure-picture .mk-img-stage { flex: none; height: clamp(220px, 44vh, 440px); }
+.mk-room-failure-picture figcaption { padding: var(--space-2); }
+.mk-room-placement-confirm { display: grid; gap: 3px; justify-items: end; }
+.mk-room-placement-confirm > .caption { max-width: 240px; margin: 0; line-height: 1.25; text-align: right; }
+.mk-room-edits, .mk-room-redo > summary { color: var(--room-accent); }
+.mk-room-redo > summary { cursor: pointer; }
+.room-list { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.room-list-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(274px, 30%); flex: 1; min-height: 0; overflow: auto; }
+.room-list-rooms, .room-list-aside { min-width: 0; padding: var(--space-5) var(--space-6); }
+.room-list-rooms .ah-filters button[aria-pressed='true'], .room-list-choice[aria-pressed='true'] { background: var(--room-selected); color: var(--room-accent); }
+.room-list-aside { border-left: 1px solid var(--graphite); display: flex; flex-direction: column; gap: var(--space-4); }
+.room-list-columns, .room-list-row { display: grid; grid-template-columns: minmax(135px, 1.35fr) minmax(74px, .7fr) minmax(118px, 1.12fr) minmax(95px, 1fr); gap: var(--space-3); align-items: center; }
+.room-list-columns { padding: var(--space-4) var(--space-3) var(--space-2); color: var(--fog); font-size: var(--text-sm); }
+.room-list-entries { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.room-list-row { width: 100%; min-height: 82px; text-align: left; font: inherit; color: var(--pearl); border: 1px solid var(--graphite); border-radius: var(--radius-card); background: var(--charcoal); padding: var(--space-2) var(--space-3); cursor: pointer; }
+.room-list-row:hover { border-color: var(--room-accent); }
+.room-list-row .caption { display: block; overflow-wrap: anywhere; }
+.room-list-row strong { display: block; color: var(--white); overflow-wrap: anywhere; }
+.room-list-identity { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.room-list-thumb { width: clamp(60px, 7vw, 104px); height: 64px; background: var(--graphite); border-radius: 4px; flex: none; }
+.room-list-thumb img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.room-list-chip, .room-list-choice { display: inline-block; padding: 3px var(--space-2); border-radius: var(--radius-pill); background: var(--graphite); color: var(--pearl); font-size: var(--text-sm); }
+.room-list-chip[data-state='내 차례'] { color: var(--room-accent); background: var(--room-selected); }
+.room-list-chip[data-state='문제'], .room-list-problem { color: var(--room-warning); }
+.room-list-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--graphite); border-radius: var(--radius-card); }
+.room-list-panel h2, .room-list-panel p, .room-list-panel dl { margin: 0; }
+.room-list-panel h2 { font-size: var(--text-lg); }
+.room-list-panel label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.room-list-panel input, .room-list-panel textarea { width: 100%; box-sizing: border-box; }
+.room-list-panel textarea { resize: vertical; }
+.room-list-panel fieldset { margin: 0; border: 0; min-width: 0; padding: 0; }
+.room-list-panel legend { padding: 0; margin-bottom: var(--space-1); }
+.room-list-size { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.room-list-materials { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1); margin-bottom: var(--space-1); }
+.room-list-choice { cursor: pointer; border: 1px solid var(--graphite); font-family: inherit; text-align: left; }
+.room-list-choice span { opacity: .8; }
+.room-list-panel dl > div { display: flex; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-1); }
+@media (max-width: 950px) {
+  .room-list-body { grid-template-columns: minmax(0, 1fr); }
+  .room-list-aside { border-left: 0; border-top: 1px solid var(--graphite); }
+}
+@media (max-width: 560px) {
+  .room-list-columns { display: none; }
+  .room-list-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

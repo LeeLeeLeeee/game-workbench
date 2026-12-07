@@ -103,7 +103,21 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerMapAssets', (gameId) => {
     const game = getGame(gameId).path
     const make = createMakeStore(game)
-    return { ...listMapAssets(make), materials: listRegisteredRoomMaterials(game, make) }
+    const assets = listMapAssets(make)
+    const named = <T extends { name: string; displayName: string }>(choices: T[], kind: 'tileset' | 'wall' | 'prop'): T[] =>
+      choices.map((choice) => {
+        if (choice.displayName !== choice.name) return choice
+        const asset = registeredAsset(game, choice.name)
+        if (asset?.kind !== kind) return choice
+        const displayName = readAssetInfo(asset.dir).displayName
+        return displayName ? { ...choice, displayName } : choice
+      })
+    return {
+      tilesets: named(assets.tilesets, 'tileset'),
+      wallSets: named(assets.wallSets ?? [], 'wall'),
+      props: named(assets.props, 'prop'),
+      materials: listRegisteredRoomMaterials(game, make),
+    }
   })
   handle('makerMaterials', (gameId) => listFinishedMaterials(store(gameId)))
   handle('makerGet', (gameId, char) => {

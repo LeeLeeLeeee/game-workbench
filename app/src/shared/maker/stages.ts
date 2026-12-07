@@ -25,7 +25,7 @@ export const ITEM_USER_STAGES = [
 export const PROP_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-prop'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const MATERIAL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-material'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const TILESET_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-tileset'] as const }, USER_STAGES[USER_STAGES.length - 1]]
-export const MAP_USER_STAGES = [USER_STAGES[0], { id: 'pixel' as const, label: '칸 색상표', objectParticle: '를' as const, steps: ['02-pixel'] as const }, { id: 'finish' as const, label: '배치 초안', objectParticle: '을' as const, steps: ['05-map'] as const }, USER_STAGES[USER_STAGES.length - 1]]
+export const MAP_USER_STAGES = [{ ...USER_STAGES[0], label: '방 콘셉트', objectParticle: '를' as const }, { id: 'pixel' as const, label: '칸 색상표', objectParticle: '를' as const, steps: ['02-pixel'] as const }, { id: 'finish' as const, label: '배치 초안', objectParticle: '을' as const, steps: ['05-map'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const WALL_USER_STAGES = [...ITEM_USER_STAGES.slice(0, 2), { id: 'finish' as const, label: '마무리', objectParticle: '를' as const, steps: ['05-wall'] as const }, USER_STAGES[USER_STAGES.length - 1]]
 export const KIND_USER_STAGES: Readonly<Record<ReadyAssetKind, typeof USER_STAGES>> = { character: USER_STAGES, item: ITEM_USER_STAGES, prop: PROP_USER_STAGES, material: MATERIAL_USER_STAGES, tileset: TILESET_USER_STAGES, wall: WALL_USER_STAGES, map: MAP_USER_STAGES }
 

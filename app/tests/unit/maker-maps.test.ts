@@ -191,7 +191,7 @@ describe('map requests and stages', () => {
     const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
     const status = reviewed()
     const job = () => mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map')
-    expect(makerStages(job(), NOW).map((s) => s.label)).toEqual(['디자인', '칸 색상표', '배치 초안', '완성'])
+    expect(makerStages(job(), NOW).map((s) => s.label)).toEqual(['방 콘셉트', '칸 색상표', '배치 초안', '완성'])
     expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('배치 초안을 확인하고 확정하거나 다시 요청하세요')
     expect(confirmGate(job(), '05-map', NOW).ok).toBe(true)
     status.steps['05-map'].checks = [{ id: 'layout', ok: false, detail: '범위 밖' }]

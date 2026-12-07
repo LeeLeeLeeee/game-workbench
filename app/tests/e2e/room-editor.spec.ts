@@ -690,7 +690,7 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   const task = page.getByRole('region', { name: '내가 확인할 것', exact: true }).getByRole('button', { name: /서고 둘째 방/ })
   await expect(task).toContainText('아직 게임에 넣지 않음 · 방 편집에서 게임에 넣으세요')
   await task.click()
-  await page.getByRole('button', { name: '방 편집 열기', exact: true }).click()
+  await page.getByRole('button', { name: '방 편집기에서 열기', exact: true }).click()
   await expect(room().getByText('걸을 수 있는 칸을 확인하세요.')).toBeVisible()
   await roomButton('지형').click()
   await choose('타일셋').selectOption(roomTiles)

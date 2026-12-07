@@ -103,6 +103,11 @@ test('compares tileset classification and keeps existing and new paint through a
     const page = await app.firstWindow()
     await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="make:${ROOM}"]`).click()
     const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
+    const split = review.getByRole('slider', { name: '비교 분할선' })
+    await expect(split).toHaveAttribute('aria-valuenow', '50')
+    await split.press('ArrowRight')
+    await expect(split).toHaveAttribute('aria-valuenow', '52')
+    await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
     await review.getByLabel('칠할 지형', { exact: true }).selectOption(GREEN)
     await review.getByRole('button', { name: '지형 칸', exact: true }).press('Enter')
     await review.getByLabel('등록 타일셋').selectOption(KIT)
@@ -148,7 +153,7 @@ test('compares tileset classification and keeps existing and new paint through a
     await cell.press('ArrowRight')
     await cell.press('ArrowRight')
     await cell.press('Enter')
-    await page.getByRole('button', { name: /^(확정|확정하고 이어서 실행)$/ }).click()
+    await page.getByRole('button', { name: /^칸 색상표 확정/ }).click()
     await expect.poll(pixelState).toBe('done')
     expect(JSON.parse(readFileSync(terrainPath, 'utf8'))).toMatchObject({
       classifiedTileset: KIT,
