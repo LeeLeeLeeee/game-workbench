@@ -123,6 +123,7 @@ export interface InstalledAixel {
   base: AixelBase
   /** Its original game character remains a height reference after later imports. */
   migrated?: true
+  pendingHandEdit?: true
 }
 
 /** aixel assets in the game: finished imports first, then migrated assets (lock files). */
@@ -142,9 +143,10 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
     found.set(assetId, {
       source: { type: 'asset-tool', libraryId: source.libraryId, assetId, exportVersion: source.exportVersion },
       asset: record.asset, kind, dir: record.dir, base: 'import',
-      ...(record.aixelMigration === true ? { migrated: true as const } : {}),
+      ...(record.aixelMigration === true ? { migrated: true as const,
+        ...(Array.isArray(record.aixelMigrationHandEdits) && record.aixelMigrationHandEdits.length > 0 ? { pendingHandEdit: true as const } : {}) } : {}),
       importedAt: text(record.updatedAt) ? record.updatedAt : text(record.at) ? record.at : '',
-      displayName: kind === 'effect' ? effect?.ok ? effect.value.name : record.asset : readAssetInfo(dir).displayName ?? record.asset
+      displayName: kind === 'effect' ? effect?.ok ? effect.value.name : basename(dir) : readAssetInfo(dir).displayName ?? basename(dir)
     })
   }
   for (const name of folders(join(gamePath, 'art/make'))) {
@@ -257,7 +259,8 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail: bundleThumbnail(bundle), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
-      installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base } : null
+      installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
+        ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }
   })
   const order: Record<AixelLibraryEntry['status'], number> = { newer: 0, new: 1, same: 2, older: 3, blocked: 4 }

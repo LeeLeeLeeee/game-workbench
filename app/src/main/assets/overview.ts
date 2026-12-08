@@ -6,10 +6,12 @@ import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/m
 import type { TodoView } from '../../shared/todo'
 import { partRigLabel } from '../../shared/assetsStatus'
 import { installedAixel, readAixelRegistration } from '../aixel/library'
+import { readDraftOwnership } from '../aixel/migrationFiles'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
 import { makeEntries } from '../maker/agentTarget'
+import { readMakeDisplayName } from '../maker/management'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
 import { animationTodoItems } from './animationTarget'
@@ -43,7 +45,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     return { setup, check }
   }
   const inGame = new Set(found.assets.map((asset) => asset.name))
-  const installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
+  const installed = installedAixel(game)
+  const installedDirs = new Set(installed.map(({ dir }) => resolve(game, dir).normalize('NFC')))
   const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
     installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
   const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs)
@@ -81,6 +84,15 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       ...(asset.kind === 'map' && madeHere.get(asset.name)?.mapDesign ? { mapDesign: true } : {}),
     }
   })
+  const installedIds = new Set(installed.map(({ source }) => `${source.libraryId}/${source.assetId}`))
+  for (const char of makeStore.listChars()) {
+    const lock = readDraftOwnership(game, `art/make/${char}`)
+    if (!lock || installedIds.has(`${lock.libraryId}/${lock.assetId}`)) continue
+    let kind: MakeOverviewRow['kind'] = null
+    try { kind = makeStore.readSpec(char)?.kind ?? null } catch { /* The ownership marker still names the draft. */ }
+    makes.push({ char, title: readMakeDisplayName(game, char) ?? lock.name, kind, stage: null, state: 'moved', task: 'aixel 라이브러리에서 이어서 작업하세요',
+      updatedAt: lock.migratedAt, inGame: false, queued: null })
+  }
   const sounds = listSounds(game)
   return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
 }

@@ -13,7 +13,7 @@ import './rooms.css'
 const filters = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
 type Filter = typeof filters[number]
 const stateFilter: Record<MakeOverviewState, Filter> = {
-  draft: '내 차례', review: '내 차례', idle: '내 차례', running: '작업 중', queued: '작업 중', stopped: '문제',
+  draft: '내 차례', review: '내 차례', idle: '내 차례', running: '작업 중', queued: '작업 중', stopped: '문제', moved: '할 일 없음',
 }
 const stageName = (stage: string | null): string => {
   if (stage === '디자인') return '방 콘셉트'

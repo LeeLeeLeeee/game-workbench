@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { createAnimation } from '../../src/main/assets/animation'
 import { openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
 import { AIXEL_ASEPRITE_BLOCK } from '../../src/shared/assetsStatus'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
+import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
@@ -433,6 +435,76 @@ function writeCutEdition(edition: number, cuts: string[]) {
     motions: { 기준그림: { ...fixture.motions.기준그림, cutIds: ['base'] }, attack: { motionId: attackId, cutIds: cuts } },
     files: { ...fixture.files, 'attack.png': sha256(picture), 'asset.json': sha256(bytes) } })
 }
+
+it.each([
+  { repainted: false, handEdit: false },
+  { repainted: true, handEdit: false },
+  { repainted: false, handEdit: true }
+])('installs the basis and any pending hand edits on the first update after adoption (%j)', ({ repainted, handEdit }) => {
+  const registeredDir = 'assets/characters/knight'
+  const target = join(game, registeredDir)
+  mkdirSync(target, { recursive: true })
+  writeCutEdition(1, ['a', 'b'])
+  const basis = readFileSync(join(bundle, png))
+  const attack = readFileSync(join(bundle, 'attack.png'))
+  const assetJson = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+  delete assetJson.motions.기준그림
+  writeFileSync(join(target, 'asset.json'), JSON.stringify(assetJson))
+  const gameSheet = PNG.sync.read(attack)
+  gameSheet.data.set([255, 0, 0, 255], 0)
+  const gameAttack = handEdit ? PNG.sync.write(gameSheet) : attack
+  writeFileSync(join(target, 'attack.png'), gameAttack)
+  const at = '2026-12-08T00:00:00.000Z'
+  const preparedDir = `assets/${fixture.assetId}/migration/bundle`
+  const library = join(root, 'library')
+  cpSync(bundle, join(library, preparedDir), { recursive: true })
+  const entry: MigrationEntry = {
+    entryId: 'knight', assetId: fixture.assetId, status: { state: 'pending' },
+    source: {
+      originalPath: registeredDir, name: 'knight', kind: 'character', files: {}, absentPaths: [`${registeredDir}/${png}`],
+      references: [], basis: { inputs: [], evidence: [], checks: [] },
+      destination: { mode: 'registered', registeredDir, makerDir: null }
+    },
+    prepared: { preparedAt: at, heads: [], ...(handEdit ? { lastEdit: 'art/attack.aseprite' } : {}), bundle: {
+      dir: preparedDir, exportVersion: 1, files: Object.fromEntries(readdirSync(bundle).map(file => [file, sha256(readFileSync(join(bundle, file)))]))
+    } },
+    comparison: null, registration: null, ownership: null, published: null
+  }
+  const migration: MigrationPlan = {
+    version: 1, planId: 'plan', createdAt: at, source: { mode: 'game', root: game, gameId: 'copy' },
+    library: { root: library, libraryId: fixture.libraryId }, entries: [entry], retained: []
+  }
+  adoptMigration(migration, entry, 'adoption')
+  expect(existsSync(join(target, png))).toBe(false)
+  expect(record()).not.toHaveProperty('aixelMotions.기준그림')
+  expect(readFileSync(join(target, 'attack.png'))).toEqual(gameAttack)
+  if (handEdit) {
+    expect(record()).toMatchObject({ aixelMigrationHandEdits: ['attack.png'] })
+    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel v1에는 고른 손질본이 들어 있습니다')])
+  }
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
+
+  writeCutEdition(2, ['a', 'b'])
+  let expected: Buffer = basis
+  if (repainted) {
+    const image = PNG.sync.read(basis)
+    image.data.set([255, 0, 0, 255], 0)
+    expected = PNG.sync.write(image)
+    writeFileSync(join(bundle, png), expected)
+    const manifestPath = join(bundle, 'export.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.files[png] = sha256(expected)
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+  }
+  const update = planAixelImport(bundle, game)
+  expect(update).toMatchObject({ status: 'update', choices: [] })
+  expect(apply(update)).toMatchObject({ status: 'updated' })
+  expect(readFileSync(join(target, png))).toEqual(expected)
+  expect(readFileSync(join(target, 'attack.png'))).toEqual(attack)
+  expect(record()).toMatchObject({ source: { exportVersion: 2 }, aixelMotions: fixture.motions })
+  expect(record()).not.toHaveProperty('aixelMigrationHandEdits')
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
+})
 
 function editGameAttack(fields: Record<string, unknown>) {
   const file = join(game, destination, 'asset.json')

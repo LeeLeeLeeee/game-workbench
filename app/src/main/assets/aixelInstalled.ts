@@ -56,7 +56,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
         !aixelEdition(raw.exportVersion) || !gameFiles?.has('asset.json')) {
       throw new Error(`이전 기록의 출처, 등록 위치 또는 파일 목록을 확인하세요. ${path}`)
     }
-    const motions = motionIds(raw.motions, true)
+    const motions = motionIds(raw.motions, { lock: true })
     if ([...motions.keys()].some(name => !gameFiles.has(`${name}.png`))) {
       throw new Error(`이전 기록에 동작 PNG의 SHA-256이 없습니다. ${path}`)
     }
@@ -103,6 +103,10 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const checks: Check[] = [{ path: recordPath, hash: registrationHash(game, recordPath) }]
 
   const oldBundle = hashes(raw.aixelBundleFiles)
+  const handEditFiles = raw.aixelMigration === true && Array.isArray(raw.aixelMigrationHandEdits)
+    ? raw.aixelMigrationHandEdits.filter((path): path is string => typeof path === 'string' && Object.hasOwn(record.files, path)) : []
+  // Adoption kept the game PNGs, so the first update compares these motions against the installed pictures.
+  for (const path of handEditFiles) oldBundle?.set(path, record.files[path].sha256)
   if (raw.aixelMigration === true && oldBundle) {
     for (const [path, file] of Object.entries(record.files)) {
       const hash = oldBundle.get(file.source)
@@ -143,10 +147,15 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   }
   const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
   const savedMotions = raw.aixelMotions ?? (isRecord(oldMarker) ? oldMarker.motions : undefined)
+  // Adoption leaves the game's files intact. A basis synthesized for the comparison bundle enters the game on its first update.
+  const synthesizedBasis = raw.aixelMigration === true && !Object.hasOwn(record.files, '기준그림.png') &&
+    oldBundle?.has('기준그림.png') && isRecord(savedMotions) && !Object.hasOwn(savedMotions, '기준그림')
+  if (synthesizedBasis) oldBundle?.delete('기준그림.png')
   // M0 put only the basis motion in the marker.
-  const motions = same || record.kind !== 'character' ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
+  const motions = same || record.kind !== 'character' ? new Map<string, string>() :
+    motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined), { requireBasis: !synthesizedBasis })
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
-  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle,
+  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle, handEditFiles,
     production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
     oldCutIds: cutIds(raw.aixelCutIds), oldMaterials: raw.aixelMaterials, oldBundleMaterials: raw.aixelBundleMaterials }
 }

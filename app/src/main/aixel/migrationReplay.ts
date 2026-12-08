@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { constants, existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -9,7 +9,7 @@ import { registeredDirectory } from '../assets/registeredDirectory'
 import { effectLayers } from '../../shared/playAssets'
 import { registrationPath } from '../assets/registrationOutput'
 import { getCharacter } from '../assets/scan'
-import { viewRoom } from '../maker/roomEditor'
+import { inspectRoomLayout } from '../maker/roomEditor'
 import { roomPropNames } from '../maker/roomMaterialRevisions'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import type { RoomSnapshot } from '../../shared/maker/room'
@@ -18,6 +18,7 @@ import { isRecord } from '../workbench'
 import type { MigrationReplay } from './migration'
 
 const exec = promisify(execFile)
+const replayStarted = 'WORKBENCH_MIGRATION_REPLAY_STARTED'
 
 const replayScript = `extends SceneTree
 
@@ -25,22 +26,24 @@ func _initialize():
     call_deferred("run")
 
 func run():
+    printerr("${replayStarted}")
     var request = JSON.parse_string(FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0]))
     for file in request.pictures:
-        if Image.load_from_file("res://" + file) == null:
+        if Image.load_from_file(file) == null:
+            printerr("ERROR: 그림을 열 수 없습니다. ", file.get_file())
             quit(1)
             return
     if request.scene:
+        # Check the scene resource without running actors that need the game world.
         var scene = load("res://" + request.scene)
-        if not scene is PackedScene:
+        if not scene is PackedScene or not scene.can_instantiate():
+            printerr("ERROR: 장면을 열 수 없습니다. ", request.scene)
             quit(1)
             return
-        root.add_child(scene.instantiate())
-        await process_frame
-        await process_frame
     for row in request.motions:
-        var image = Image.load_from_file("res://" + row.file)
+        var image = Image.load_from_file(row.file)
         if image == null or image.get_width() != row.width * row.durations.size() or image.get_height() != row.height:
+            printerr("ERROR: 동작 시트의 크기를 확인하세요. ", row.file.get_file())
             quit(1)
             return
         var texture = ImageTexture.create_from_image(image)
@@ -64,6 +67,7 @@ func run():
                 break
             await process_frame
         if visited.size() != row.durations.size():
+            printerr("ERROR: 동작의 모든 컷을 재생할 수 없습니다. ", row.file.get_file())
             quit(1)
             return
         sprite.queue_free()
@@ -138,6 +142,24 @@ function verifyRoomAsset(room: RoomSnapshot, plan: MigrationPlan, entry: Migrati
   if (missing) throw new Error(`방의 배치에서 ${name} 에셋을 읽을 수 없습니다.`)
 }
 
+function replayProblem(stderr: string) {
+  const start = stderr.indexOf(replayStarted)
+  const lines = (start < 0 ? stderr : stderr.slice(start + replayStarted.length)).split(/\r?\n/).map(line => line.trim())
+  const index = lines.findIndex(line => /^(SCRIPT ERROR|ERROR):/.test(line))
+  if (index < 0) return null
+  const end = lines.findIndex((line, position) => position > index && /^(SCRIPT ERROR|ERROR):/.test(line))
+  const location = lines.slice(index + 1, end < 0 ? undefined : end).find(line => /^(at:|\[0\])/.test(line))
+  return [lines[index], location].filter(Boolean).join(' ')
+}
+
+async function godotReplay(godot: string, args: string[], timeout: number): Promise<string> {
+  try { return (await exec(godot, args, { timeout })).stderr } catch (error) {
+    const stderr = isRecord(error) && typeof error.stderr === 'string' ? error.stderr : ''
+    const message = replayProblem(stderr)
+    throw new Error(message ?? 'Godot에서 에셋 검사를 마치지 못했습니다.')
+  }
+}
+
 export function migrationReplay(godot: string | null): MigrationReplay {
   return async (plan, entry, checks) => {
     const game = plan.source.root
@@ -149,7 +171,9 @@ export function migrationReplay(godot: string | null): MigrationReplay {
       const script = join(temp, 'check.gd')
       const request = join(temp, 'check.json')
       await writeFile(script, replayScript)
+      await writeFile(join(temp, 'project.godot'), 'config_version=5\n')
       const results = []
+      const sceneProject = join(temp, 'scene-project')
       let imported = false
       for (const { check, site } of checks) {
         const row = { check, ...site }
@@ -163,11 +187,7 @@ export function migrationReplay(godot: string | null): MigrationReplay {
           if (check === 'room-replay' && !scene) {
             const folder = /\.json$/i.test(site.originalPath) ? dirname(site.originalPath) : site.originalPath
             const roomName = basename(basename(folder) === '05-map' ? dirname(folder) : folder)
-            const opened = viewRoom(game, roomName)
-            const room = 'layoutChoice' in opened ? viewRoom(game, roomName, undefined, undefined, undefined, {
-              revision: opened.layoutChoice.revision, source: basename(site.originalPath) === 'map.json' ? 'installed' : 'made'
-            }) : opened
-            if (!('placement' in room)) throw new Error('방의 배치 자료를 열 수 없습니다.')
+            const room = inspectRoomLayout(game, roomName, basename(site.originalPath) === 'map.json' ? 'installed' : 'work')
             verifyRoomAsset(room, plan, entry, basename(installed))
           }
           const effects = new Set<string>()
@@ -203,18 +223,29 @@ export function migrationReplay(godot: string | null): MigrationReplay {
           if (scene) {
             registrationPath(game, scene)
             if (!imported) {
-              const { stderr } = await exec(godot, ['--headless', '--path', game, '--editor', '--import'], { timeout: 60_000 })
-              if (/\b(?:SCRIPT ERROR|ERROR):/.test(stderr)) throw new Error(stderr.trim())
+              // Godot writes imports and may run project autoloads. Keep those writes off the migration copy.
+              await cp(game, sceneProject, {
+                recursive: true, mode: constants.COPYFILE_FICLONE,
+                filter: path => path === game || (!['.git', '.godot', 'node_modules'].includes(basename(path)) && !lstatSync(path).isSymbolicLink())
+              })
+              await godotReplay(godot, ['--headless', '--path', sceneProject, '--editor', '--import'], 60_000)
               imported = true
             }
           }
-          for (const path of [...pictures, ...motions.map(item => item.file)]) registrationPath(game, path)
-          await writeFile(request, JSON.stringify({ pictures: [...pictures], motions, scene }))
-          const { stderr } = await exec(godot, ['--headless', '--fixed-fps', '1000', '--path', game, '--script', script, '--', request], { timeout: 20_000 })
-          if (/\b(?:SCRIPT ERROR|ERROR):/.test(stderr)) throw new Error(stderr.trim())
+          const absolute = (path: string) => registrationPath(game, path).path
+          await writeFile(request, JSON.stringify({
+            pictures: [...pictures].map(absolute), motions: motions.map(row => ({ ...row, file: absolute(row.file) })), scene
+          }))
+          const stderr = await godotReplay(godot, [
+            '--headless', '--fixed-fps', '1000', '--path', scene ? sceneProject : temp, '--script', script, '--', request
+          ], 20_000)
+          // Startup can report errors from unrelated project autoloads before the replay runs.
+          const start = stderr.indexOf(replayStarted)
+          const reason = replayProblem(stderr)
+          if (reason || start < 0) throw new Error(reason ?? 'Godot에서 에셋 검사를 시작하지 못했습니다.')
           results.push({ ...row, result: 'same' as const })
         } catch (error) {
-          results.push({ ...row, result: 'unavailable' as const, message: error instanceof Error ? error.message : String(error) })
+          results.push({ ...row, result: 'unavailable' as const, message: (error instanceof Error ? error.message : String(error)).split(/\r?\n/, 1)[0] })
         }
       }
       return results

@@ -9,7 +9,7 @@ import type { ReadyAssetKind } from './maker/kinds'
  * 작성 중 is a request not saved yet. The other states follow 할 일, with queued runs shown as 대기
  * and stopped runs shown as 문제 있음.
  */
-export type MakeOverviewState = 'review' | 'running' | 'queued' | 'idle' | 'stopped' | 'draft'
+export type MakeOverviewState = 'review' | 'running' | 'queued' | 'idle' | 'stopped' | 'draft' | 'moved'
 
 export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: string; section: string }[] = [
   { id: 'review', label: '내 차례', section: '내 차례' },
@@ -17,7 +17,8 @@ export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: stri
   { id: 'queued', label: '대기', section: '작업 중' },
   { id: 'idle', label: '실행 기다림', section: '실행 기다림' },
   { id: 'stopped', label: '문제 있음', section: '문제 있음' },
-  { id: 'draft', label: '작성 중', section: '작성 중' }
+  { id: 'draft', label: '작성 중', section: '작성 중' },
+  { id: 'moved', label: 'aixel로 옮김', section: 'aixel로 옮김' }
 ]
 
 export interface RoomOverview {

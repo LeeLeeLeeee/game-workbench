@@ -12,6 +12,7 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels } from './aixelFiles'
+import { migrationHandEditNote } from '../../shared/migration'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
 import { aixelMaker, aixelMakerAsset, readInstalledAixel, readMigratedAixel } from './aixelInstalled'
@@ -265,6 +266,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       motions: [...bundle.motions].map(([name, value]) => ({ name, frames: value.motion.frameCount })),
       colors: bundle.palette?.colors.length ?? 0 },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
+    ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
     suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: isGameScale(referenceHeight) ? referenceHeight / height : 1 }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
@@ -563,6 +565,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     transactionId: randomUUID(), sourceId, registrationId: id, source, bundleHash: bundle.hash,
     files, aixelMotions: motionRefs, aixelLayout: layout, aixelBundleFiles: bundle.hashes, assetJsonFields: [],
     aixelBundleHands: Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])),
+    ...(previous?.record.aixelMigration || migrated ? { aixelMigration: true as const } : {}),
     ...(bundle.cutIds ? { aixelBundleCutIds: bundle.cutIds } : {}),
     ...(Object.keys(cutIds).length ? { aixelCutIds: cutIds } : {}),
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(file => file.gamePath).map(file => [file.path, fileHash(file.bytes)])),

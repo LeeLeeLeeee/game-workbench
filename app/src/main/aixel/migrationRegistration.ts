@@ -1,11 +1,11 @@
 import { mkdirSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import type { MigrationBundle, MigrationEntry, MigrationFileHashes, MigrationPlan } from '../../shared/migration'
+import { isMigrationAseprite, type MigrationBundle, type MigrationEntry, type MigrationFileHashes, type MigrationPlan } from '../../shared/migration'
 import { readAixelBundle } from '../assets/aixelBundle'
 import { itemProduction } from '../assets/aixelKindBundle'
 import { effectLayers, jsonHash } from '../assets/aixelKindImport'
-import { picturePath } from '../assets/aixelFiles'
+import { picture, picturePath, samePixels } from '../assets/aixelFiles'
 import { aixelAssetName, aixelEffectName, aixelMaker } from '../assets/aixelIdentity'
 import { requireSeparateRegistrationRoot } from '../assets/registeredDirectory'
 import { OUTPUT_CONTRACT_VERSION, REGISTRATION_MARKER, registrationBytes, registrationHash, registrationJson, registrationPath } from '../assets/registrationOutput'
@@ -143,9 +143,18 @@ export function adoptMigration(plan: MigrationPlan, entry: MigrationEntry, trans
         production = { installed: jsonHash(local), bundle: jsonHash(bundle.json) }
       }
     }
+    const handEditFiles: string[] = []
+    const handEditMotions = bundle.kind === 'character' && isMigrationAseprite(entry.prepared?.lastEdit)
+      ? new Set([...bundle.motions.values()].map(({ path }) => path)) : new Set<string>()
     for (const [path, incoming] of bundle.inputs) {
-      adopt(imagePaths.get(path) ?? path, path, path !== '기준그림.png' || bundle.kind !== 'character')
-      if (path.toLowerCase().endsWith('.png')) savePicture(incoming)
+      const gamePath = imagePaths.get(path) ?? path
+      const exists = adopt(gamePath, path, path !== '기준그림.png' || bundle.kind !== 'character')
+      if (!path.toLowerCase().endsWith('.png')) continue
+      savePicture(incoming)
+      if (!exists || !handEditMotions.has(path)) continue
+      const original = picture(registrationBytes(root, dir + '/' + gamePath), gamePath, null)
+      const next = picture(incoming, path, null)
+      if (original && next && !samePixels(original, next)) handEditFiles.push(gamePath)
     }
     if (bundle.kind === 'character') {
       for (const [name, motion] of bundle.motions) {
@@ -161,6 +170,7 @@ export function adoptMigration(plan: MigrationPlan, entry: MigrationEntry, trans
       transactionId: transaction, sourceId: entry.assetId!, registrationId: entry.entryId, source: bundle.source,
       aixelMigration: true, bundleHash: bundle.hash, files, assetJsonFields: [], aixelMotions: motionRefs, aixelLayout: layout,
       aixelCutIds: cuts, aixelBundleFiles: reserved.files,
+      ...(handEditFiles.length ? { aixelMigrationHandEdits: handEditFiles } : {}),
       ...(bundle.kind === 'character' ? { aixelBundleCutIds: bundle.cutIds,
         aixelBundleHands: Object.fromEntries([...bundle.motions].map(([name, { motion }]) => [name, motion.hand ?? null])) } : {}),
       ...(materials ? { aixelMaterials: materials, aixelBundleMaterials: materials } : {}),
