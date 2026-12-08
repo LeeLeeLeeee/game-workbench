@@ -4,10 +4,6 @@ import json
 import sys
 from pathlib import Path
 
-# The old command still serves legacy character requests during the transition.
-if __name__ == "__main__" and Path(sys.argv[0]).parent.name == "make":
-    sys.path.append(str(Path(__file__).resolve().parents[1] / "make"))
-
 import design_markup
 import human_check
 
