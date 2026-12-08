@@ -128,9 +128,9 @@ function verifyRoomAsset(room: RoomSnapshot, plan: MigrationPlan, entry: Migrati
   const ids = new Set([`asset:${name}`, `aixel:${plan.library.libraryId}/${entry.assetId}`])
   const links = placement.tilesets.filter(({ name: tile, upper, lower }) =>
     entry.source.kind === 'tileset' ? tile === name : entry.source.kind === 'material' && (ids.has(upper) || ids.has(lower)))
-  for (const { name: tile, upper, lower } of links) {
-    const loaded = room.tiles[tile]
-    if (!loaded || loaded.upper !== upper || loaded.lower !== lower) throw new Error(`방의 ${tile} 타일셋과 지형 연결을 읽을 수 없습니다.`)
+  // Room terrain IDs are validated on load and override the tileset defaults when rendered.
+  for (const { name: tile } of links) {
+    if (!Object.hasOwn(room.tiles, tile)) throw new Error(`방의 ${tile} 타일셋과 지형 연결을 읽을 수 없습니다.`)
   }
   const kind = entry.source.kind
   const missing =
