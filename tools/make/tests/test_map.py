@@ -436,6 +436,9 @@ def test_selected_registered_prop_without_maker_folder_is_placed(map_dir):
     base(map_dir)
     assert map_tool.run(map_dir, [{"name": "basalt_rock", "x": 1, "y": 2}]) == 0
     assert read(map_dir / "map.json")["props"] == [{"name": "basalt_rock", "x": 1, "y": 2}]
+    # Its picture is an input, so the app can tell a later change of it (아래 재질 빼기).
+    inputs = status.read_status(map_dir)["steps"]["05-map"]["inputs"]
+    assert any(file.endswith("/basalt_rock/basalt_rock.png") for file in inputs)
 
 
 def test_reason_only_redo_keeps_painted_cells_and_moved_props(map_dir):

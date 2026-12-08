@@ -194,6 +194,9 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
         if not (d.parent / name).is_dir():
             # A registered prop without a maker folder (an aixel prop): the same reading as placed registered props.
             props.update(registered_props(d, s, [{"name": name}], {}))
+            # Record its files as inputs, as maker props are: the app tells a later picture change by this hash.
+            root = registered_root(d)
+            inputs.extend(os.path.relpath(registered_file(root, name, file), d) for file in ("prop.json", f"{name}.png"))
             continue
         spec = available(name, "prop")
         prop = spec.get("prop")

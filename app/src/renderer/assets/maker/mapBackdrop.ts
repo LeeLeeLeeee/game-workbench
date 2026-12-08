@@ -170,11 +170,14 @@ export async function dataUrlSha256(url: string): Promise<string> {
 /**
  * The props whose picture is not the one the map step finished from (its `inputs` in status.json): the preview has the
  * old picture in it, and laying the new one on would show both (T7 re-review P2-5). No record counts as changed.
+ * A registered (aixel) prop is recorded at its registered folder, `…/<name>/<name>.png`.
  */
 export function changedProps(status: unknown, current: ReadonlyMap<string, string>): string[] {
   const step = isRecord(status) && isRecord(status.steps) ? status.steps['05-map'] : null
   const inputs = isRecord(step) && isRecord(step.inputs) ? step.inputs : {}
-  return [...current].filter(([name, sha]) => inputs[`../${name}/${name}.png`] !== sha).map(([name]) => name)
+  const recorded = (name: string): unknown => inputs[`../${name}/${name}.png`]
+    ?? Object.entries(inputs).find(([file]) => file.endsWith(`/${name}/${name}.png`))?.[1]
+  return [...current].filter(([name, sha]) => recorded(name) !== sha).map(([name]) => name)
 }
 
 /** Why 아래 재질 빼기 is off for this map, or null when it can show what the game shows. */
