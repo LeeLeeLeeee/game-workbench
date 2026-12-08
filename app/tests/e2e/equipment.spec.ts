@@ -39,6 +39,16 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
       version: 1, source: 'rig', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }, null]
     } } }
   })
+  const imported = join(registry, 'imported')
+  mkdirSync(imported)
+  writeFileSync(join(imported, 'attack.png'), PNG.sync.write(attack))
+  put(join(imported, 'asset.json'), {
+    version: 1, kind: 'character',
+    motions: { attack: { frameWidth: 8, frameHeight: 8, frameCount: 2 } }
+  })
+  put(join(imported, '.workbench-registration'), {
+    version: 1, source: { type: 'asset-tool', libraryId: 'fixture', assetId: 'imported', exportVersion: 1 }
+  })
   for (const [name, size, color] of [['pick', 16, pick], ['sword', 32, sword]] as const) {
     const dir = join(registry, name)
     mkdirSync(dir)
@@ -190,6 +200,29 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect.poll(() => reviewPixel(3, 3)).toEqual(body)
     await expect.poll(() => reviewPixel(4, 3)).toEqual([0, 0, 0, 0])
     expect(await review.boundingBox()).toEqual(reviewBox)
+
+    await page.evaluate(async () => {
+      const { wb } = globalThis as unknown as { wb: WorkbenchApi }
+      await wb.setLast({ gameId: 'equipment', tab: 'assets', item: 'imported' })
+    })
+    await page.reload()
+    await side.getByRole('button', { name: '장비', exact: true }).click({ timeout: 5000 })
+    await player.getByRole('button', { name: /^프레임 1,/ }).click()
+    await weapon.selectOption({ label: '광부 곡괭이' })
+    await expect(side).toContainText('손 정보 0/2')
+    await expect(side.getByText(/손 위치를 찍으면/)).toBeVisible()
+    await expect.poll(() => pixel(2, 3)).toEqual(body)
+    const unmarked = await boxes()
+
+    await side.getByRole('button', { name: '손 위치 찍기' }).click()
+    await canvas.click({ position: { x: 34.5 * scale, y: 35.5 * scale } })
+    await side.getByRole('button', { name: '저장', exact: true }).click()
+    await expect(side).toContainText('1번 프레임 · 들기, 몸 앞')
+    await expect.poll(() => pixel(2, 3)).toEqual(pick)
+    expect(await boxes()).toEqual(unmarked)
+    expect(JSON.parse(readFileSync(join(imported, 'asset.json'), 'utf8')).motions.attack.hand).toEqual({
+      version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }, null]
+    })
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })
