@@ -38,6 +38,37 @@ describe('aixel migration', () => {
       rmSync(root, { recursive: true, force: true })
     }
   })
+  it('prepares the character an item is held by, and materials, before the entries that link to them', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-order-'))
+    try {
+      const library = { root: join(root, 'library'), libraryId: 'migration-test' }
+      const game = join(root, 'copy')
+      mkdirSync(game, { recursive: true })
+      mkdirSync(library.root)
+      writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: '2026-12-08T00:00:00.000Z' }))
+      const source = (name: string, kind: MigrationEntrySource['kind'], links: string[] = []): MigrationEntrySource => ({
+        originalPath: `assets/characters/${name}`, name, kind, files: {}, absentPaths: [],
+        references: links.map(value => ({ file: `assets/characters/${name}/item.json`, kind: 'asset' as const, value })),
+        destination: { mode: 'registered', registeredDir: `assets/characters/${name}`, makerDir: `art/make/${name}` },
+        basis: { inputs: [], evidence: [], checks: [] }
+      })
+      const sources = [source('sword', 'item', ['hero']), source('tiles', 'tileset', ['stone']), source('bricks', 'wall'), source('hero', 'character'), source('stone', 'material')]
+      const prepared: string[] = []
+      const cli: MigrationCli = async <T>(command: Parameters<MigrationCli>[0], _library: string, request: object): Promise<MigrationCommandResult<T>> => {
+        if (command === 'survey') return { ok: true, value: { retained: [], entries: sources.map(item => ({ source: item, status: { state: 'pending' } })) } as T }
+        if (command === 'prepare') prepared.push((request as MigrationPrepareRequest).source.name)
+        if (command === 'release') return { ok: true, value: null as T }
+        return { ok: false, deferred: { state: 'deferred', step: 'prepare', reason: 'missing-source', message: '시험', fix: '시험' } }
+      }
+      const migration = createMigration({ cli, replay: async () => [] })
+      const plan = await migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })
+      expect(plan.entries.map(entry => [entry.source.kind, entry.status.state])).toEqual([['item', 'pending'], ['tileset', 'pending'], ['wall', 'pending'], ['character', 'pending'], ['material', 'pending']])
+      await migration.run(game, plan.planId, 'execute')
+      expect(prepared).toEqual(['hero', 'stone', 'sword', 'tiles', 'bricks'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
   it('replaces the survey checks when a hand edit is chosen and leaves a draft ownership record', async () => {
     const root = mkdtempSync(join(tmpdir(), 'wb-migration-unit-'))
     try {

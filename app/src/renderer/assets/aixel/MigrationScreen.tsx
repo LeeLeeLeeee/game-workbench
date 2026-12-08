@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { ASSET_KINDS } from '../../../shared/maker/kinds'
 import type { MigrationBatchCommand, MigrationEntry, MigrationPreparedHead, MigrationRecheck, MigrationScreenData, MigrationStep } from '../../../shared/migration'
 import { errorText } from '../../input'
 import { Button, ScreenHeader } from '../../ui'
 import './migration.css'
 
 const folderName = (root: string) => root.split(/[\\/]/).at(-1) ?? root
+const kindLabel = (kind: string) => ASSET_KINDS.find(item => item.id === kind)?.label ?? (kind === 'effect' ? '이펙트' : kind)
 const steps: Record<MigrationStep, string> = { prepare: '준비', compare: '비교', adopt: '등록·재생 확인', ownership: '관리 기록' }
 const states: Record<MigrationEntry['status']['state'], string> = {
   pending: '대기', running: '진행 중', complete: '완료', deferred: '보류', failed: '실패', managed: '이미 관리 중'
@@ -16,6 +18,7 @@ function EntryRow({ entry, locked, recheck, abandon }: {
   const [lastEdit, setLastEdit] = useState('')
   const [headSet, setHeadSet] = useState(false)
   const { status } = entry
+  const links = [...new Set(entry.source.references.filter(ref => ref.kind === 'asset').map(ref => ref.value))]
   const deferred = status.state === 'deferred' && !entry.abandonedAt ? status : null
   const candidates = deferred?.candidates ?? []
   const heads = candidates.flatMap((candidate): MigrationPreparedHead[] => {
@@ -29,7 +32,8 @@ function EntryRow({ entry, locked, recheck, abandon }: {
   const reason = locked ? '계획이 진행 중입니다.' : needsSource && !candidates.includes(lastEdit) ? '손질본을 고르세요.'
     : needsHeads && (!headSet || candidates.length !== heads.length) ? '다시 비교할 판을 확인하세요.' : null
   return <li className="mg-entry">
-    <div><strong>{entry.source.name}</strong><div className="mg-path">{entry.source.originalPath}</div></div>
+    <div><strong>{entry.source.name}</strong> · {kindLabel(entry.source.kind)}<div className="mg-path">{entry.source.originalPath}</div>
+      {links.length > 0 && <div className="mg-path">먼저 옮길 에셋: {links.join(', ')}</div>}</div>
     <div>
       <b>{entry.abandonedAt ? '그만둠' : states[status.state]}</b>
       {'step' in status && <> · {steps[status.step]}</>}

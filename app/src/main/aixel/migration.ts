@@ -52,7 +52,11 @@ export const migrationCli = (program = process.env.AIXEL_CLI || 'aixel'): Migrat
 
 const now = () => new Date().toISOString()
 const why = (error: unknown) => error instanceof Error ? error.message : String(error)
-const materialOrder = (entry: MigrationEntry) => entry.source.kind === 'material' ? 0 : 1
+/** Materials and the entries another entry links to (an item's holder, a tileset's material) run first: aixel waits for them. */
+const linkOrder = (entries: MigrationEntry[]) => {
+  const linked = new Set(entries.flatMap(entry => entry.source.references.filter(ref => ref.kind === 'asset').map(ref => ref.value)))
+  return (entry: MigrationEntry) => entry.source.kind === 'material' || linked.has(entry.source.name) ? 0 : 1
+}
 const canPickSource = (status: MigrationDeferred) => status.reason === 'ambiguous-source' || status.reason === 'comparison-differs'
 const replayChecks = new Set(['game-replay', 'room-replay', 'skill-replay'])
 const sameSite = (check: MigrationPlannedCheck, row: MigrationCheckResult) => check.check === row.check &&
@@ -339,7 +343,8 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
         await finishRelease(plan, entry)
         return plan
       }
-      const ordered = [...entries].sort((a, b) => materialOrder(a) - materialOrder(b))
+      const order = linkOrder(entries)
+      const ordered = [...entries].sort((a, b) => order(a) - order(b))
       if (action === 'recheck') {
         const survey = await surveyCopy(plan, plans.filter(item => item !== plan))
         for (const entry of ordered) {
