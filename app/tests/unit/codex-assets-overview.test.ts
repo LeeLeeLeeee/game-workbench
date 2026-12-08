@@ -20,11 +20,11 @@ import { KIND_STEPS, STEP_STATES, type StepId } from '../../src/shared/maker/ste
 import { emptyAseprite } from '../fixtures/aseprite'
 import { newManifest } from './fixtures/maker/v3'
 
-const directoryReads = vi.hoisted(() => ({ path: '', count: 0 }))
+const directoryReads = vi.hoisted(() => ({ paths: new Set<string>(), count: 0 }))
 vi.mock('node:fs', async (load) => {
   const fs = await load<typeof import('node:fs')>()
   return { ...fs, readdirSync: (path: string, options?: { withFileTypes: true }) => {
-    if (path === directoryReads.path) directoryReads.count++
+    if (directoryReads.paths.has(path)) directoryReads.count++
     return options ? fs.readdirSync(path, options) : fs.readdirSync(path)
   } }
 })
@@ -121,7 +121,8 @@ describe('real-file asset overview classification and identity', () => {
     fixture('finished', 'item', '05-item', 'done')
     fixture('ready', 'item', '05-item', 'done')
     expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
-    directoryReads.path = realpathSync(join(game, 'art/make'))
+    const maker = join(game, 'art/make')
+    directoryReads.paths = new Set([maker, realpathSync(maker)])
     directoryReads.count = 0
     try {
       expect(overview().makes.map(({ char }) => char)).toEqual(['ready'])
@@ -132,7 +133,7 @@ describe('real-file asset overview classification and identity', () => {
       expect(overview().makes.map(({ char }) => char).sort()).toEqual(['new_item', 'ready'])
       expect(directoryReads.count).toBe(3)
     } finally {
-      directoryReads.path = ''
+      directoryReads.paths.clear()
     }
   })
   it('deduplicates a registered asset while preserving its completed maker folder', () => {
