@@ -21,6 +21,7 @@ import { manualCommands } from '../agents/providers'
 import { asepriteBinary, exportAnimationSheet } from '../maker/asepriteBridge'
 import { readAssetLayout } from './layout'
 import { readAixelManagement } from '../aixel/library'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { getCharacter } from './scan'
 import { assetFile, registeredDirectory } from './transfer'
 import { resolveInside, within } from '../infra/pathGuard'
@@ -433,6 +434,7 @@ export function createAnimation(game: string, asset: string, input: AnimationCre
     return withRegistrationLock(game, maker, registered, () => {
       if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다.')
       if (pendingRegistration(game, maker, registered)) throw new Error('중단된 에셋 등록을 먼저 복구하세요.')
+      if (migrationReservation(game, { dir: registered, maker })) throw new Error(migrationBusyText)
       if (readAixelManagement(game, destination)) throw new Error(AIXEL_MOTION_BLOCK)
       recoverAnimationPublication(destination, id => directory(game, asset, id))
       const layout = readAssetLayout(destination)
@@ -800,7 +802,9 @@ function animationLaunch(game: string, repo: string, dir: string): AgentLaunch {
 
 /** 실행 for one animation request; throws a Korean sentence for a missing, published or replaced request. */
 export function animationRunLaunch(game: string, asset: string, id: string, repo: string): AgentLaunch {
-  if (readAixelManagement(game, registeredDirectory(game, asset))) throw new Error(AIXEL_MOTION_BLOCK)
+  const destination = registeredDirectory(game, asset)
+  if (migrationReservation(game, { dir: relative(game, destination) })) throw new Error(migrationBusyText)
+  if (readAixelManagement(game, destination)) throw new Error(AIXEL_MOTION_BLOCK)
   const dir = directory(game, asset, id)
   const spec = specAt(dir)
   if (spec.asset !== asset || spec.id !== id) throw new Error('요청 소유자가 다릅니다.')
@@ -1621,6 +1625,8 @@ export function publishAnimation(game: string, asset: string, id: string, repo: 
     const configured = relative(game, destination)
     return withRegistrationLock(game, maker, configured, () => {
       if (safe(game, registeredDirectory(game, asset)) !== destination) throw new Error('등록 폴더 설정이 바뀌었습니다. 새 폴더를 확인한 뒤 다시 시도하세요.')
+      if (migrationReservation(game, { dir: configured, maker })) throw new Error(migrationBusyText)
+      if (readAixelManagement(game, destination)) throw new Error(AIXEL_MOTION_BLOCK)
       const pending = pendingRegistration(game, maker, configured)
       if (pending) throw new Error(`중단된 에셋 등록을 먼저 복원하세요: ${pending}`)
       recoverAnimationPublication(destination, previous => directory(game, asset, previous))

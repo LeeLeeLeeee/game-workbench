@@ -1,6 +1,7 @@
 import './aixel-import.css'
 import { useEffect, useRef, useState } from 'react'
-import type { AixelManagedLock, AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
+import type { AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
+import type { MigrationMakerLock } from '../../../shared/migration'
 import { Button } from '../../ui'
 
 /** An external export may arrive without a Workbench change event. */
@@ -65,11 +66,11 @@ export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersio
 }
 
 /** The migration lock of one make (`art/make/<name>/aixel-managed.json`), null without one, undefined while reading. */
-export function useAixelLock(gameId: string, char: string): AixelManagedLock | null | undefined {
-  const [lock, setLock] = useState<AixelManagedLock | null | undefined>(undefined)
+export function useAixelLock(gameId: string, char: string): MigrationMakerLock | null | undefined {
+  const [lock, setLock] = useState<MigrationMakerLock | null | undefined>(undefined)
   useOnChange(gameId, () => {
     window.wb.aixelManagedLock(gameId, char).then(setLock, () => setLock(null))
-  })
+  }, true)
   return lock
 }
 
@@ -79,5 +80,5 @@ const lockTime = (iso: string): string => {
 }
 
 /** Why the make screen is locked (m3-lock-file.md 제작 화면에 보일 까닭). */
-export const aixelLockReason = (lock: AixelManagedLock): string =>
-  `aixel에서 관리합니다(${lockTime(lock.migratedAt)} 이전). 고치려면 aixel 라이브러리에서 여세요.`
+export const aixelLockReason = (lock: MigrationMakerLock): string =>
+  'migratedAt' in lock ? `aixel에서 관리합니다(${lockTime(lock.migratedAt)} 이전). 고치려면 aixel 라이브러리에서 여세요.` : '일괄 이전 진행 중 · 이전 화면에서 이어서 진행하세요.'

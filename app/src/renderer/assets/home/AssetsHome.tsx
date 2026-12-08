@@ -7,6 +7,7 @@ import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
 import { Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { AixelImportButton, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
+import { MigrationScreen } from '../aixel/MigrationScreen'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
@@ -115,12 +116,14 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
 
   // After the list's own hooks: tests that seed hook slots by order keep their places.
   const { notices: aixel, dismissRecovery } = useAixelNotices(gameId)
+  const [migration, setMigration] = useState(false)
+  if (migration) return <MigrationScreen key={gameId} gameId={gameId} onBack={() => setMigration(false)} />
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} />}</>}
+      actions={<><Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} />}</>}
       primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">

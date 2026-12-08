@@ -1,3 +1,4 @@
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -289,6 +290,7 @@ function recoveryAsset(game: string, path: string, id: string) {
 }
 
 function recover(game: string, id: string) {
+  if (migrationReservation(game, { assetId: id })) throw new Error(migrationBusyText)
   const maker = aixelMaker(id)
   const pending = pendingRegistration(game, maker)
   if (pending) recoverRegistration(game, maker, recoveryAsset(game, pending, id), pending)
@@ -299,7 +301,7 @@ export function recoverAixelImports(game: string): { assetId: string; state: 'co
   for (const path of registrationJournalPaths(game)) {
     try {
       const journal = registrationJson(game, path)
-      if (!isRecord(journal) || journal.state === 'complete' || journal.state === 'restored' ||
+      if (!isRecord(journal) || journal.migration || journal.state === 'complete' || journal.state === 'restored' ||
           typeof journal.maker !== 'string') continue
       const assetId = aixelMakerAsset(journal.maker)
       if (!assetId) continue
@@ -593,6 +595,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
   try {
     recover(game, bundle.source.assetId)
     return withRegistrationLock(game, undefined, undefined, () => {
+      if (migrationReservation(game, { assetId: bundle.source.assetId })) throw new Error(migrationBusyText)
       if (pendingRegistration(game, aixelMaker(bundle.source.assetId))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
       let built: ReturnType<typeof buildPlan>
       try { built = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }

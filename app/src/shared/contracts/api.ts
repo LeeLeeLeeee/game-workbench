@@ -428,7 +428,11 @@ export interface AixelApi {
   aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
   aixelNotices(gameId: string, dismissRecovery?: boolean): Promise<import('../aixelImport').AixelNotices>
   aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
-  aixelManagedLock(gameId: string, char: string): Promise<import('../aixelImport').AixelManagedLock | null>
+  aixelManagedLock(gameId: string, char: string): Promise<import('../migration').MigrationMakerLock | null>
+  migrationList(gameId: string): Promise<import('../migration').MigrationScreenData>
+  migrationPickCopy(gameId: string, rehearsal: boolean): Promise<string | null>
+  migrationPickLibrary(gameId: string, root: string): Promise<void>
+  migrationBatch(gameId: string, command: import('../migration').MigrationBatchCommand): Promise<import('../migration').MigrationBatchResult>
   /** Base picture and motions of an installed asset's registered folder (game-relative `dir`). */
   aixelInstalledSummary(gameId: string, dir: string): Promise<import('../aixelScreen').AixelFolderSummary | null>
 }

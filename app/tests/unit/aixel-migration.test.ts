@@ -1,0 +1,97 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { readManagedLock } from '../../src/main/aixel/library'
+import { createMigration, migrationView, type MigrationCli } from '../../src/main/aixel/migration'
+import { migrationReplaySites } from '../../src/main/aixel/migrationReplay'
+import { migrationReservation } from '../../src/main/aixel/migrationFiles'
+import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, MigrationEntrySource, MigrationPlan, MigrationPrepareRequest, MigrationReleaseRequest } from '../../src/shared/migration'
+
+describe('aixel migration', () => {
+  it('finds terrain references in both the room in production and the registered room', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-replay-'))
+    try {
+      const made = 'art/make/marsh/05-map'
+      const installed = 'assets/characters/bridge'
+      mkdirSync(join(root, made), { recursive: true })
+      mkdirSync(join(root, installed), { recursive: true })
+      const plan: MigrationPlan = {
+        version: 1, planId: 'plan', createdAt: '2026-12-08T00:00:00.000Z', source: { mode: 'game', root, gameId: 'copy' },
+        library: { root: join(root, 'library'), libraryId: 'library' }, entries: [], retained: []
+      }
+      const entry: MigrationEntry = {
+        entryId: 'entry', source: {
+          originalPath: 'assets/characters/stone', kind: 'material', name: '돌', references: [], files: {}, absentPaths: [],
+          basis: { checks: [], evidence: [], inputs: [] },
+          destination: { mode: 'registered', registeredDir: 'assets/characters/stone', makerDir: null }
+        }, assetId: 'stone-id', status: { state: 'pending' }, prepared: null, comparison: null,
+        registration: null, ownership: null, published: null
+      }
+      writeFileSync(join(root, made, 'placement.json'), JSON.stringify({ terrains: [{ id: 'mud', material: 'stone' }] }))
+      writeFileSync(join(root, installed, 'map.json'), JSON.stringify({ terrains: [{ id: 'aixel:library/stone-id' }] }))
+      expect(migrationReplaySites(plan, entry)).toEqual(expect.arrayContaining([
+        { check: 'room-replay', site: { originalPath: installed + '/map.json' } },
+        { check: 'room-replay', site: { originalPath: made + '/placement.json' } }
+      ]))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+  it('replaces the survey checks when a hand edit is chosen and leaves a draft ownership record', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-unit-'))
+    try {
+      const maker = 'art/make/sword'
+      const library = { root: join(root, 'library'), libraryId: 'migration-test' }
+      const date = '2026-12-08T00:00:00.000Z'
+      const game = join(root, 'copy')
+      mkdirSync(join(game, maker), { recursive: true })
+      mkdirSync(library.root)
+      writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: date }))
+      const first = `${maker}/first.aseprite`
+      const last = `${maker}/last.aseprite`
+      const source: MigrationEntrySource = {
+        originalPath: maker, name: '검', kind: 'item', files: {}, absentPaths: [], references: [],
+        destination: { mode: 'draft', makerDir: maker }, basis: {
+          inputs: [], evidence: [], checks: [{ check: 'pixels', site: { originalPath: first } }]
+        }
+      }
+      const replacement = { ...source.basis, checks: [{ check: 'pixels' as const, site: { originalPath: last } }] }
+      const prepared = { preparedAt: date, heads: [], bundle: null, lastEdit: last, basis: replacement }
+      const calls: string[] = []
+      const cli: MigrationCli = async <T>(command: Parameters<MigrationCli>[0], _library: string, request: object): Promise<MigrationCommandResult<T>> => {
+        calls.push(command)
+        const ok = (value: unknown) => ({ ok: true as const, value: value as T })
+        switch (command) {
+          case 'survey': return ok({ retained: [], entries: [{ source, status: {
+            state: 'deferred', step: 'prepare', reason: 'comparison-differs', candidates: [first, last],
+            message: '손질본이 둘입니다.', fix: '하나를 고르세요.'
+          } }] })
+          case 'prepare':
+            expect((request as MigrationPrepareRequest).recheck?.lastEdit).toBe(last)
+            expect(migrationReservation(game, { maker })).toBe(true)
+            return ok(prepared)
+          case 'compare':
+            expect((request as MigrationCompareRequest).source.basis).toEqual(replacement)
+            return ok({ checkedAt: date, prepared: { heads: [], bundleFiles: null },
+              results: [{ check: 'pixels', originalPath: last, result: 'same' }] })
+          case 'release':
+            expect((request as MigrationReleaseRequest).outcome).toBe('complete')
+            return ok(null)
+          case 'publish': throw new Error('Drafts have no bundle.')
+        }
+      }
+      const migration = createMigration({ cli, replay: async () => { throw new Error('Drafts have no game playback.') } })
+      const plan = await migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })
+      expect(migrationView(plan, false).counts).toMatchObject({ total: 1, deferred: 1 })
+      const [{ entryId }] = plan.entries
+      const result = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      expect(migrationView(result, false).counts).toMatchObject({ total: 1, deferred: 0, complete: 1 })
+      expect(readManagedLock(game, 'sword')).toMatchObject({ state: 'draft', assetId: result.entries[0].assetId, entryId, planId: plan.planId })
+      expect(migrationReservation(game, { maker })).toBe(false)
+      expect(calls).toEqual(['survey', 'survey', 'prepare', 'compare', 'release'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

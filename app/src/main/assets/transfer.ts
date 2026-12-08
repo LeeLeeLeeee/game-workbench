@@ -1,3 +1,4 @@
+import { assertMakerWritable, migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -222,7 +223,7 @@ export function recoverAssetRegistrations(games: readonly Pick<GameEntry, 'path'
       for (const path of registrationJournalPaths(game)) {
         try {
           const raw = registrationJson(game, path)
-          if (!isRecord(raw) || raw.state === 'complete' || raw.state === 'restored' || !safeRegistrationPath(raw.maker)) continue
+          if (!isRecord(raw) || raw.migration || raw.state === 'complete' || raw.state === 'restored' || !safeRegistrationPath(raw.maker)) continue
           const char = raw.maker.split('/').at(-1)!
           if (!CHAR_NAME.test(char) || relative(game, join(makeDir(game), char)) !== raw.maker) continue
           runAssetRecovery(game, raw.maker, char, path)
@@ -290,6 +291,7 @@ export function restoreAssetRegistration(gamePath: string, char: string, choice?
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
     const maker = relative(gamePath, join(makeDir(gamePath), char))
+    assertMakerWritable(gamePath, maker)
     const journal = pendingRegistration(gamePath, maker)
     if (!journal) throw new Error('복원할 등록 일지를 찾을 수 없습니다.')
     const result = runAssetRecovery(gamePath, maker, char, journal, choice)
@@ -311,6 +313,7 @@ export function setRegisteredAssetMetadata(game: string, name: string, metadata:
     if (gameScale !== undefined && asset.kind !== 'character') throw new Error('캐릭터의 게임 배율만 바꿀 수 있습니다.')
     const dir = relative(game, asset.dir)
     return withRegistrationLock(game, undefined, dir, () => {
+      if (migrationReservation(game, { dir })) throw new Error(migrationBusyText)
       const pending = pendingRegistration(game, undefined, dir)
       if (pending) throw new Error(pending)
       const file = dir + '/asset.json'
@@ -353,6 +356,7 @@ function moveCopiedRole(game: string, char: string, role: AssetRole): string | u
     // Only the registered asset the copy was made from, not one of the same name found elsewhere since.
     if (copy.fromDir !== dir) return `${copy.from}의 등록 폴더가 복사할 때와 달라 역할을 옮기지 않았습니다. 필요하면 에셋 화면에서 역할을 고치세요.`
     return withRegistrationLock(game, undefined, dir, () => {
+      if (migrationReservation(game, { dir })) throw new Error(migrationBusyText)
       const pending = pendingRegistration(game, undefined, dir)
       if (pending) throw new Error(pending)
       const file = dir + '/asset.json'
@@ -380,12 +384,15 @@ export function registerMake(gamePath: string, char: string, options?: RegisterO
 function registerMakeOnce(gamePath: string, char: string, options?: RegisterOptions): MakerRegistrationResult {
   try {
     if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
+    const maker = `art/make/${char}`
+    assertMakerWritable(gamePath, maker)
     let statusHash: string | undefined
     const store = createMakeStore(gamePath, (name, bytes) => {
       if (name === char && statusHash === undefined) statusHash = sha256(bytes)
     })
     const destination = registeredDirectoryForWrite(gamePath, char)
     const dir = relative(gamePath, destination)
+    if (migrationReservation(gamePath, { dir })) throw new Error(migrationBusyText)
     const spec = store.readSpec(char)
     const metadata: AssetRegistrationMetadata = {}
     if (spec?.kind && ['character', 'prop', 'item'].includes(spec.kind) && isAssetRole(options?.metadata?.role)) metadata.role = options.metadata.role

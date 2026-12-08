@@ -256,6 +256,10 @@ export const IPC = {
   aixelNotices: 'wb:aixel-notices',
   aixelWriteProfile: 'wb:aixel-write-profile',
   aixelManagedLock: 'wb:aixel-managed-lock',
+  migrationList: 'wb:migration-list',
+  migrationPickCopy: 'wb:migration-pick-copy',
+  migrationPickLibrary: 'wb:migration-pick-library',
+  migrationBatch: 'wb:migration-batch',
   aixelInstalledSummary: 'wb:aixel-installed-summary'
 } as const satisfies Record<InvokeMethod, string>
 

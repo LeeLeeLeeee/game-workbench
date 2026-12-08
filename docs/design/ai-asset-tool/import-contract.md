@@ -9,7 +9,7 @@
 | `AixelImportPlan`, `AixelImportResult` | M3-merge의 `planAixelImport(bundle, game)`, `applyAixelImport(game, request)` (`app/src/main/assets/aixelImport.ts`) | 가져오기 화면, 명령 줄 `aixel-import.js` |
 | `AixelLibraryView`, `AixelNotices` | M3-import-ui (라이브러리 `exports/`를 훑고, 설치한 에셋마다 등록 기록과 견줌) | 가져오기 화면 왼쪽 목록, 에셋 목록, 등록 화면 |
 | `AixelGameProfile`, `AixelProfileWrite` | M3-import-ui (라이브러리 `profiles/<gameId>.json`을 씀) | aixel(읽기만) |
-| `AixelManagedLock` | aixel `migrate` (`art/make/<제작 이름>/aixel-managed.json`) | 제작 화면 잠금, M3-merge의 이어받기 |
+| `AixelManagedLock` | 개별 이전은 aixel `migrate`, 일괄 이전은 game-workbench (`art/make/<제작 이름>/aixel-managed.json`) | 제작 화면 잠금, M3-merge의 이어받기 |
 
 ## 비교의 기준(지난 설치)
 
@@ -88,4 +88,8 @@
 
 ## 이전 잠금
 
-`AixelManagedLock`은 M3-aixel이 정한 `aixel-managed.json`입니다(`managedBy: 'aixel'`). 이 파일이 있으면 제작 화면은 그 에셋을 「aixel에서 관리」로 잠그고 까닭을 글로 보입니다. 가져오기는 이 에셋의 첫 aixel 판을 이어받기(`base: 'migrate'`)로 다룹니다.
+개별 이전의 `aixel migrate`는 `aixel-managed.json` v1을 씁니다. 등록에 aixel `source`가 아직 없으면 첫 가져오기는 표식의 `gameFiles`로 기존 폴더를 이어받습니다(`base: 'migrate'`).
+
+일괄 이전에서는 game-workbench가 기존 폴더를 채택하고 재생을 확인한 뒤 같은 v1 표식을 씁니다. `gameFiles`는 채택한 등록 기준 해시이며 `bundleFiles`는 발행한 묶음의 해시입니다. 이미 `source`와 등록 기록이 있으므로 다음 가져오기는 그 기록을 기준으로 비교합니다.
+
+미등록 제작 폴더는 일괄 이전 때 별도의 `aixel-draft.json`을 씁니다. 제작 화면과 자동 실행은 두 표식 모두 「aixel에서 관리」로 읽습니다. 가져오기는 초안 표식을 이어받기 대상으로 읽지 않으므로, 나중에 aixel에서 내보낸 첫 판은 새로 등록합니다.

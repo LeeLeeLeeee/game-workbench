@@ -1,5 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { readDraftOwnership } from './migrationFiles'
+import { safeRegistrationPath } from '../assets/registrationOutput'
+import type { MigrationDraftOwnership } from '../../shared/migration'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
@@ -75,11 +78,12 @@ export function readBundles(library: string): LibraryBundle[] {
 }
 
 /** `art/make/<name>/aixel-managed.json`, or null when absent or not the v1 shape. */
-export function readManagedLock(gamePath: string, name: string): AixelManagedLock | null {
+export function readManagedLock(gamePath: string, name: string): AixelManagedLock | MigrationDraftOwnership | null {
+  if (!safeRegistrationPath(name) || name.includes('/')) return null
   const raw = readJson(join(gamePath, 'art/make', name, 'aixel-managed.json'))
   if (!isRecord(raw) || raw.version !== 1 || raw.managedBy !== 'aixel' || !text(raw.libraryId) || !uuid(raw.assetId) ||
       !text(raw.name) || !text(raw.registeredDir) || !text(raw.migratedAt) || !edition(raw.exportVersion) ||
-      !isRecord(raw.motions) || !isRecord(raw.gameFiles)) return null
+      !isRecord(raw.motions) || !isRecord(raw.gameFiles)) return readDraftOwnership(gamePath, `art/make/${name}`)
   const strings = (value: Record<string, unknown>): Record<string, string> =>
     Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   return {
@@ -104,7 +108,7 @@ export function readAixelManagement(gamePath: string, dir: string): { rig: Retur
   const registered = resolve(dir).normalize('NFC')
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)
-    if (lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined }
+    if (lock && 'registeredDir' in lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined }
   }
   return null
 }
@@ -138,13 +142,14 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
     found.set(assetId, {
       source: { type: 'asset-tool', libraryId: source.libraryId, assetId, exportVersion: source.exportVersion },
       asset: record.asset, kind, dir: record.dir, base: 'import',
+      ...(record.aixelMigration === true ? { migrated: true as const } : {}),
       importedAt: text(record.updatedAt) ? record.updatedAt : text(record.at) ? record.at : '',
       displayName: kind === 'effect' ? effect?.ok ? effect.value.name : record.asset : readAssetInfo(dir).displayName ?? record.asset
     })
   }
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)
-    if (!lock) continue
+    if (!lock || !('registeredDir' in lock)) continue
     const dir = resolve(gamePath, lock.registeredDir)
     const existing = found.get(lock.assetId)
     if (existing) {

@@ -1,10 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import { AIXEL_ASEPRITE_BLOCK } from '../../shared/assetsStatus'
 import { directionInfo } from '../../shared/maker/directions'
 import type { ActionResult, MakerView } from '../../shared/types'
-import { readAixelManagement, readManagedLock } from '../aixel/library'
+import { readAixelManagement } from '../aixel/library'
+import { makerMigrationReason, migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { asepriteBinary } from '../maker/asepriteBridge'
 import { createMakeStore } from '../maker/store'
 import { getMake } from '../maker/usecases'
@@ -42,13 +43,15 @@ export function asepriteAssetFile(gamePath: string, name: string, source: 'maker
   if (source === 'maker') {
     const view = getMake(createMakeStore(gamePath), name, new Date().toISOString())
     if (!view) throw new Error('없는 제작 에셋입니다.')
-    if (readManagedLock(gamePath, name)) throw new Error(AIXEL_ASEPRITE_BLOCK)
+    const reason = makerMigrationReason(gamePath, view.dir)
+    if (reason) throw new Error(reason === migrationBusyText ? reason : AIXEL_ASEPRITE_BLOCK)
     const file = makerAsepriteFile(gamePath, view, motion)
     if (file) return file
     throw new Error('아직 열 수 있는 작업 파일이나 그림이 없습니다.')
   }
   if (source !== 'registered') throw new Error('에셋 종류가 올바르지 않습니다.')
   const dir = registeredDirectory(gamePath, name)
+  if (migrationReservation(gamePath, { dir: relative(gamePath, dir) })) throw new Error(migrationBusyText)
   if (readAixelManagement(gamePath, dir)) throw new Error(AIXEL_ASEPRITE_BLOCK)
   const names = readdirSync(dir)
   if (names.includes('wall.json') && assetFile(gamePath, join(dir, 'asset.json')) && readAssetInfo(dir).kind === 'wall') {

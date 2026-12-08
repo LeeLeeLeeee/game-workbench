@@ -35,13 +35,13 @@ function canonical(value: unknown): unknown {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
 }
 
-const jsonHash = (value: unknown) => value === null ? null : sha256(JSON.stringify(canonical(value)))
+export const jsonHash = (value: unknown) => value === null ? null : sha256(JSON.stringify(canonical(value)))
 const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || row.state === 'bundle-changed' || row.state === 'both-changed'
 const sameFrames = (a: SheetSpec, b: SheetSpec) =>
   a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
 const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}장`
 
-function effectLayers(raw: Record<string, unknown>, asset: string) {
+export function effectLayers(raw: Record<string, unknown>, asset: string) {
   if (raw.version === 1) throw new Error('옛 형식 이펙트라 바꿀 수 없습니다.')
   const parsed = parseEffect(raw)
   if (!parsed.ok) throw new Error('게임 effect.json을 확인하세요. ' + parsed.problems.join(' · '))
@@ -81,7 +81,6 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     return fallback
   }
   const settingsHash = fileHash(read(settingsPath))
-  const imagePath = kind === 'effect' ? bundle.image : gameAsset + '.png'
   const posesPath = gameAsset + '.poses.png'
   const metadataPath = bundle.metadata
   const current = previous && kind !== 'effect' ? readAixelLayout(readAsset('asset.json')) : undefined
@@ -89,6 +88,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const raw = previous ? object(readAsset(metadataPath), metadataPath) : null
   if (previous) readAsset(REGISTRATION_MARKER)
   const locals = raw && kind === 'effect' && !previous?.same ? effectLayers(raw, gameAsset) : null
+  const imagePath = kind === 'effect' ? locals?.main.sheet.file ?? bundle.image : gameAsset + '.png'
   const files: AixelFileCompare[] = []
   const choices: AixelImportChoice[] = []
   const notes: string[] = []
@@ -419,6 +419,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind, dir, registrationId, sourceId, source,
     at: previous?.record.at ?? at, updatedAt: at, revision: (previous?.record.revision ?? 0) + 1,
     transactionId: randomUUID(), bundleHash: bundle.hash, files, assetJsonFields: [],
+    ...(previous?.record.aixelMigration ? { aixelMigration: previous.record.aixelMigration } : {}),
     aixelBundleFiles: oldBundle, aixelProduction: { installed: jsonHash(meta), bundle: context.bundleMetaHash,
       ...(kind === 'effect' ? { frameCount: meta.frameCount } : {}) },
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath).map(write => [write.path, fileHash(write.bytes)])),

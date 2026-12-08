@@ -114,12 +114,17 @@ export function roomResources(game: string, settings: MapSettings,
       const bytes = [metadata, atlasBytes]
       if (lowerBytes) bytes.push(lowerBytes)
       const ids = registered ? readRegisteredTileMaterials(registrationJson(game, join(registered, REGISTRATION_MARKER))) : null
-      const materials = ids ? {
+      const aixelPair = ids ? {
         upper: aixelMaterialId(ids.libraryId, ids.materials.upper), lower: aixelMaterialId(ids.libraryId, ids.materials.lower)
-      } : raw.materials ?? (spec?.kind === 'tileset' && state === 'done'
+      } : null
+      const legacy = raw.materials ?? (spec?.kind === 'tileset' && (state === 'done' || ids)
         ? { upper: materialId(spec.tileset.upper), lower: materialId(spec.tileset.lower) } : null)
-      const pair = isRecord(materials) && typeof materials.upper === 'string' && typeof materials.lower === 'string'
-        ? { upper: materials.upper, lower: materials.lower } : null
+      const legacyPair = isRecord(legacy) && typeof legacy.upper === 'string' && typeof legacy.lower === 'string'
+        ? { upper: legacy.upper, lower: legacy.lower } : null
+      const savedPair = map.tilesets.find(pair => pair.name === name)
+      const pairs = [aixelPair, legacyPair]
+      const pair = pairs.find(pair => pair && pair.upper === savedPair?.upper && pair.lower === savedPair.lower) ??
+        pairs.find(pair => pair && terrainIds.has(pair.upper) && terrainIds.has(pair.lower)) ?? aixelPair ?? legacyPair
       const decoded: (typeof tiles)[string] = {
         displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
         layout: meta.layout, upper: pair?.upper ?? '', lower: pair?.lower ?? '', lowerImage: pixels(lowerImage),

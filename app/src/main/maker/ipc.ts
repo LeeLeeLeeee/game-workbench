@@ -1,3 +1,5 @@
+import { assertMakerWritable } from '../aixel/migrationFiles'
+import type { InvokeArgs, InvokeMethod, InvokeResult } from '../../shared/ipc'
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -100,6 +102,15 @@ function assetIds(path: string, drafts: string[]): AssetIds {
 }
 
 export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): void {
+  function handleMakeWrite<M extends InvokeMethod>(method: M, fn: (...args: InvokeArgs<M>) => InvokeResult<M> | Promise<InvokeResult<M>>) {
+    handle(method, (...args) => {
+      const [gameId, char] = args as unknown[]
+      if (typeof gameId === 'string' && typeof char === 'string' && char && !/[\\/]/.test(char) && char !== '.' && char !== '..') {
+        assertMakerWritable(getGame(gameId).path, `art/make/${char}`)
+      }
+      return fn(...args)
+    })
+  }
   handle('makerMapAssets', (gameId) => {
     const game = getGame(gameId).path
     const make = createMakeStore(game)
@@ -176,7 +187,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return createAsset(make, char, start, now(), front ? { ...options, parts: false, view: 'front' } : options)
   })
   handle('makerSearchRegistration', (gameId, char, action) => searchRegistration(getGame(gameId).path, char, action))
-  handle('makerLinkRegistration', (gameId, char, approval) => {
+  handleMakeWrite('makerLinkRegistration', (gameId, char, approval) => {
     const result = linkRegistration(getGame(gameId).path, char, approval)
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -202,20 +213,20 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return { ok: false, problems: [{ field: 'char', message: error instanceof Error ? error.message : String(error) }] }
     }
   })
-  handle('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
-  handle('makerDelete', (gameId, char): MakerActionResult | Promise<MakerActionResult> => {
+  handleMakeWrite('makerRename', (gameId, char, name) => renameMake(getGame(gameId).path, char, name))
+  handleMakeWrite('makerDelete', (gameId, char): MakerActionResult | Promise<MakerActionResult> => {
     const refusal = deleteRefusal(agents, { kind: 'make', gameId, char })
     if (refusal !== null) return { ok: false, problems: [{ field: 'agent', message: refusal }] }
     return deleteMake(getGame(gameId).path, char, (path) => shell.trashItem(path))
   })
-  handle('makerRegister', (gameId, char, approval, metadata) => {
+  handleMakeWrite('makerRegister', (gameId, char, approval, metadata) => {
     const result = registerMake(getGame(gameId).path, char, { approval, metadata })
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
   handle('makerRegistrationImages', (gameId, char, path, approval) =>
     registrationChoiceImages(getGame(gameId).path, char, path, approval))
-  handle('makerRestoreRegistration', (gameId, char, choice) => {
+  handleMakeWrite('makerRestoreRegistration', (gameId, char, choice) => {
     const result = restoreAssetRegistration(getGame(gameId).path, char, choice)
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -225,25 +236,25 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null
   }
   handle('makerReadRoomDoodle', (gameId, char, source) => readRoomDoodle(store(gameId), char, source))
-  handle('makerSaveRoomDoodle', (gameId, char, draft) => {
+  handleMakeWrite('makerSaveRoomDoodle', (gameId, char, draft) => {
     if (makerAgentBusy(gameId, char)) {
       return { ok: false as const, problems: [roomDoodleProblem('에이전트 작업이 끝나거나 대기를 취소한 뒤 낙서를 저장하세요.')] }
     }
     const make = store(gameId)
     return saveRoomDoodle(make, char, draft, () => listMapAssets(make))
   })
-  handle('makerSaveSetup', (gameId, char, setup) => saveSetup(store(gameId), char, setup))
-  handle('makerSaveSkeleton', (gameId, char, skeleton) => saveSkeleton(store(gameId), char, skeleton))
+  handleMakeWrite('makerSaveSetup', (gameId, char, setup) => saveSetup(store(gameId), char, setup))
+  handleMakeWrite('makerSaveSkeleton', (gameId, char, skeleton) => saveSkeleton(store(gameId), char, skeleton))
   // 뼈대 고치기: refused while an agent works on the asset or waits to; the saved redo is the agent's turn like any other.
-  handle('makerChangeSkeleton', (gameId, char, skeleton, reason): MakerActionResult | Promise<MakerActionResult> => {
+  handleMakeWrite('makerChangeSkeleton', (gameId, char, skeleton, reason): MakerActionResult | Promise<MakerActionResult> => {
     const target = { kind: 'make' as const, gameId, char }
     if (agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트가 이 에셋을 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.' }] }
     }
     return thenAgent(gameId, char, changeSkeleton(store(gameId), char, skeleton, reason, now()))
   })
-  handle('makerSaveCriteria', (gameId, char, patch) => saveCriteria(store(gameId), char, patch))
-  handle('makerSaveOptions', (gameId, char, options) => saveOptions(store(gameId), char, options))
+  handleMakeWrite('makerSaveCriteria', (gameId, char, patch) => saveCriteria(store(gameId), char, patch))
+  handleMakeWrite('makerSaveOptions', (gameId, char, options) => saveOptions(store(gameId), char, options))
   handle('makerStyleRefs', (gameId) => listStyleRefs(store(gameId)))
   handle('makerPreviewRequests', (gameId, char) => previewRequests(store(gameId), char))
   // A saved request or decision is the agent's turn: 확정하면 자동으로 이어서 실행 (agents/orchestrator continueAfterDecision).
@@ -285,11 +296,11 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   }
-  handle('makerRestoreCharacterBasis', (gameId, char) => changeCharacter(gameId, char, game => restoreCharacterBasis(game, char)))
+  handleMakeWrite('makerRestoreCharacterBasis', (gameId, char) => changeCharacter(gameId, char, game => restoreCharacterBasis(game, char)))
   handle('makerCopyCharacter', (gameId, char, name, moveRole) =>
     changeCharacter(gameId, char, game => copyCharacterForRegistration(game, char, name, undefined, { moveRole: moveRole === true })))
-  handle('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
-  handle('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
+  handleMakeWrite('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  handleMakeWrite('makerTouchWallOutline', async (gameId, char, attempt): Promise<MakerActionResult> => {
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })
     if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('벽 세트를 찾을 수 없습니다.')
     const saving = pixelBusy(gameId, char)
@@ -318,7 +329,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerRecheckDesign', async (gameId, char, attempt): Promise<DesignRecheckResult> => {
+  handleMakeWrite('makerRecheckDesign', async (gameId, char, attempt): Promise<DesignRecheckResult> => {
     const refuse = (message: string): DesignRecheckResult => ({ ok: false, problems: [{ field: '01-design', message }] })
     if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('후보를 찾을 수 없습니다.')
     const saving = pixelBusy(gameId, char)
@@ -347,7 +358,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerMapTerrain', async (gameId, char, draft) => {
+  handleMakeWrite('makerMapTerrain', async (gameId, char, draft) => {
     const result = await terrainCommand(gameId, char, draft ? 'reclassify' : 'review', draft)
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
@@ -357,7 +368,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   }
-  handle('makerConfirm', async (gameId, char, step, reason, terrainReview, metadata) => {
+  handleMakeWrite('makerConfirm', async (gameId, char, step, reason, terrainReview, metadata) => {
     const saving = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
     if (saving !== null) return saving
     const view = getMake(store(gameId), char, now())
@@ -423,8 +434,8 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const waiting = getMake(store(gameId), char, now())?.job.steps.some((s) => s.waiting !== null) ?? false
     return { ...result, register, ...(waiting ? { autoRun: await agents.continueAfterDecision({ kind: 'make', gameId, char }, true) } : {}) }
   })
-  handle('makerFinish', async (gameId, char, metadata): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char, metadata) })
-  handle('makerRedo', async (gameId, char, step, reason, discardPlacement, retry): Promise<MakerActionResult> => {
+  handleMakeWrite('makerFinish', async (gameId, char, metadata): Promise<MakerActionResult> => pixelBusy(gameId, char) ?? { ok: true, register: await finish(gameId, char, metadata) })
+  handleMakeWrite('makerRedo', async (gameId, char, step, reason, discardPlacement, retry): Promise<MakerActionResult> => {
     const blocked = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
     if (blocked) return blocked
     const make = store(gameId)
@@ -452,7 +463,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if ('queued' in started) return { ...result, autoRun: { state: 'queued', ahead: (agents.queuedOf(target)?.total ?? 1) - 1 } }
     return { ...result, autoRun: { state: 'started' } }
   })
-  handle('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
+  handleMakeWrite('makerSaveTilesetWeights', async (gameId, char, edit): Promise<MakerActionResult> => {
     const field = '05-tileset'
     const refuse = (message: string): MakerActionResult => ({ ok: false, problems: [{ field, message }] })
     if (!ASSET_NAME.test(char) || !isRecord(edit) || !Number.isSafeInteger(edit.attempt)) return refuse('타일셋을 다시 열어 비율을 확인하세요.')
@@ -503,7 +514,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (!ASSET_NAME.test(char) || store(gameId).readSpec(char)?.kind !== 'tileset' || tile !== undefined && !Number.isSafeInteger(tile)) throw new Error('타일셋을 다시 열어 주세요.')
     return JSON.parse(await tileCommand(gameId, char, '--inspect', tile)) as TilesetInspection
   })
-  handle('makerApplyTileTransform', async (gameId, char, attempt, edits): Promise<MakerActionResult> => {
+  handleMakeWrite('makerApplyTileTransform', async (gameId, char, attempt, edits): Promise<MakerActionResult> => {
     if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return tileRefusal('타일셋을 다시 열어 주세요.')
     const saving = pixelBusy(gameId, char)
     if (saving) return saving
@@ -536,7 +547,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   })
-  handle('makerFix', (gameId, char, step, edits, reason) => {
+  handleMakeWrite('makerFix', (gameId, char, step, edits, reason) => {
     if (isRecord(edits) && 'transforms' in edits) return tileRefusal('보정 적용·재검사에서 회전·반전을 적용하세요.')
     if (step === '06-parts' && isRecord(edits) && 'moves' in edits && Array.isArray(edits.moves)
       && edits.moves.some((move: unknown) => isRecord(move) && 'clearHidden' in move)) {
@@ -617,12 +628,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       if (saved) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     }
   }
-  handle('makerPreparePartReview', (gameId, char, basis) => editParts(gameId, char, basis))
-  handle('makerApplyPartMoves', (gameId, char, moves, basis, mode) =>
+  handleMakeWrite('makerPreparePartReview', (gameId, char, basis) => editParts(gameId, char, basis))
+  handleMakeWrite('makerApplyPartMoves', (gameId, char, moves, basis, mode) =>
     isFixEdits('06-parts', { moves }) && moves.every((move) => !('clearHidden' in move))
     && (mode === undefined || mode === 'preview' || mode === 'selected' || mode === 'together')
       ? editParts(gameId, char, basis, moves, mode) : partMoveRefusal('옮길 칸과 부위 시도를 다시 확인하세요.'))
-  handle('makerPick', (gameId, char, step, choice, fromRejected) => {
+  handleMakeWrite('makerPick', (gameId, char, step, choice, fromRejected) => {
     if (fromRejected && makerAgentBusy(gameId, char)) {
       return { ok: false, problems: [{ field: 'agent', message: '에이전트 작업이 끝나거나 대기를 취소한 뒤 후보를 고르세요.' }] }
     }
@@ -716,32 +727,32 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const picked = result.canceled ? undefined : result.filePaths[0]
     return picked === undefined ? null : importPaletteFile(game, picked, forGame)
   })
-  handle('makerOpenDesignMarkup', (gameId, char, file) => openMakerMarkup(getGame(gameId).path, char, file, now()))
-  handle('makerSaveDesignMarkup', (gameId, char, file, base, marks) =>
+  handleMakeWrite('makerOpenDesignMarkup', (gameId, char, file) => openMakerMarkup(getGame(gameId).path, char, file, now()))
+  handleMakeWrite('makerSaveDesignMarkup', (gameId, char, file, base, marks) =>
     saveMakerMarkup(getGame(gameId).path, char, file, base, marks, now()))
-  handle('makerRedoDesignMarkup', (gameId, char, file, ref) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ??
+  handleMakeWrite('makerRedoDesignMarkup', (gameId, char, file, ref) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ??
     thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, file, ref, now())))
-  handle('makerCompareDesignMarkup', (gameId, char, file) => compareMakerMarkup(getGame(gameId).path, char, file, now()))
-  handle('makerOpenTouchMarkup', (gameId, char) => openMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
-  handle('makerSaveTouchMarkup', (gameId, char, base, marks) => {
+  handleMakeWrite('makerCompareDesignMarkup', (gameId, char, file) => compareMakerMarkup(getGame(gameId).path, char, file, now()))
+  handleMakeWrite('makerOpenTouchMarkup', (gameId, char) => openMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
+  handleMakeWrite('makerSaveTouchMarkup', (gameId, char, base, marks) => {
     const busy = pixelBusy(gameId, char)
     return busy?.ok === false ? busy : saveMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, base, marks, now(), '04-touch')
   })
-  handle('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
+  handleMakeWrite('makerRedoTouchMarkup', (gameId, char, ref) => pixelBusy(gameId, char) ??
     thenAgent(gameId, char, redoMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, ref, now(), '04-touch')))
-  handle('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
+  handleMakeWrite('makerCompareTouchMarkup', (gameId, char) => compareMakerMarkup(getGame(gameId).path, char, TOUCH_SOURCE, now(), '04-touch'))
   const reflectEditor = createEditorReflector({
     pixelSaves, pixelBusy, makerAgentBusy, now,
     onChanged: (gameId) => ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
   })
-  handle('makerReflectTouchAseprite', (gameId, char, attempt) => reflectEditor(gameId, char, '04-touch', attempt))
+  handleMakeWrite('makerReflectTouchAseprite', (gameId, char, attempt) => reflectEditor(gameId, char, '04-touch', attempt))
   handle('makerAttachment', (gameId, char) => {
     const game = getGame(gameId).path
     const busy = pixelBusy(gameId, char)
     const attachment = registeredAttachment(game, char, now(), makerAgentBusy(gameId, char))
     return attachment && busy?.ok === false ? { ...attachment, reason: busy.problems[0].message } : attachment
   })
-  handle('makerAttach', (gameId, char, madeFor) => {
+  handleMakeWrite('makerAttach', (gameId, char, madeFor) => {
     const busy = pixelBusy(gameId, char)
     if (busy !== null) return busy
     const game = getGame(gameId).path
@@ -755,7 +766,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (result.ok) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return thenAgent(gameId, char, result)
   })
-  handle('makerReflectAseprite', (gameId, char, step, attempt) => step === '07-directions' || step === '06-poses'
+  handleMakeWrite('makerReflectAseprite', (gameId, char, step, attempt) => step === '07-directions' || step === '06-poses'
     ? reflectEditor(gameId, char, step, attempt)
     : { ok: false, problems: [{ field: 'step', message: '이 단계에서는 Aseprite 저장을 반영할 수 없습니다.' }] })
 }

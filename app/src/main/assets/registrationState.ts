@@ -95,6 +95,8 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   retainedFileHashes?: Record<string, RetainedFileHashes>
   retainedMakerHashes?: Record<string, string>
   retainedGameHashes?: Record<string, string>
+  aixelMotions?: Record<string, { motionId: string }>
+  aixelMigration?: true
   preservedBackups?: { path: string; transactionId: string; index: number }[]
 }
 
@@ -117,7 +119,7 @@ export function readV2(game: string, maker: string, asset: string): Registration
 
 function aixelEffectRecord(raw: Record<string, unknown>, maker: string, asset: string) {
   const id = aixelMakerAsset(maker)
-  return id !== undefined && asset === aixelEffectName(id) && raw.dir === 'assets/effects/' + asset &&
+  return id !== undefined && asset === aixelEffectName(id) && (raw.dir === 'assets/effects/' + asset || raw.aixelMigration === true && typeof raw.dir === 'string' && /^assets\/effects\/[a-z0-9-]+$/.test(raw.dir)) &&
     isRecord(raw.source) && raw.source.type === 'asset-tool' && raw.source.assetId === id
 }
 
@@ -225,7 +227,7 @@ export function pendingRegistration(game: string, maker?: string, configured?: s
     if (raw === undefined) continue // Preparation cannot touch game files before its journal is durable.
     if (!isRecord(raw) || !safeRegistrationPath(raw.maker) || !safeRegistrationPath(raw.dir)) return path
     if (raw.state === 'complete' || raw.state === 'restored') continue
-    if ((!maker && !configured) || raw.maker === maker || raw.dir === configured || raw.dir === recorded) return path
+    if ((!maker && !configured) || raw.maker === maker || (maker && isRecord(raw.migration) && raw.migration.makerDir === maker) || raw.dir === configured || raw.dir === recorded) return path
   }
   return undefined
 }

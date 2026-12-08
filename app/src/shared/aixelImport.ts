@@ -360,9 +360,12 @@ export type AixelProfileWrite =
   | { status: 'no-library' }
   | { status: 'failed'; why: string }
 
-// ───────────────────────── Migration lock (M3-aixel) ─────────────────────────
+// ───────────────────────── Migration lock (registered source) ─────────────────────────
 
-/** `art/make/<name>/aixel-managed.json`, written by `aixel migrate` only; read-only here. */
+/** `art/make/<name>/aixel-managed.json`: standalone `aixel migrate` writes it before first import.
+ * Batch migration in game-workbench writes it after adopting the existing game registration.
+ * Draft-only batch migrations use MigrationDraftOwnership in the separate `aixel-draft.json`.
+ */
 export interface AixelManagedLock {
   version: 1
   managedBy: 'aixel'
@@ -376,6 +379,6 @@ export interface AixelManagedLock {
   motions: Record<string, string>
   /** Registered folder file → SHA-256 at migration; the import base when `base` is 'migrate'. */
   gameFiles: Record<string, string>
-  /** Exported bundle file → SHA-256 at migration, if recorded by the exporter. */
+  /** Exported bundle file → SHA-256 at migration, if recorded by migration. */
   bundleFiles?: Record<string, string>
 }

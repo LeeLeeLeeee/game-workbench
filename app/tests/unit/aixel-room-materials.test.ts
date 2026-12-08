@@ -96,3 +96,16 @@ it('loads an installed standalone material and detects changed file hashes for b
     { kind: 'tileset', name: 'river' }, { kind: 'wall', name: 'stone_wall' }
   ])
 })
+
+it('keeps an adopted tileset connected to the terrain IDs saved in an existing room', () => {
+  const files = tilesetFiles({ view: 'quarter' })
+  const metadata = JSON.parse(files['tileset.json'].toString('utf8'))
+  install('native_tiles', 'tileset', '게임의 타일', {
+    ...files, 'tileset.json': tileJson({ ...metadata, materials: { upper: 'asset:stone', lower: 'words:물' } })
+  }, { materials: TILE_MATERIALS })
+  const oldPair = { name: 'native_tiles', upper: 'asset:stone', lower: 'words:물' }
+  const room = roomResources(game, settings, { ...map, tilesets: [oldPair] }, [])
+  expect(room.inferred).toContainEqual(oldPair)
+  expect(listMapAssets(createMakeStore(game)).tilesets.find(tile => tile.name === 'native_tiles'))
+    .toMatchObject({ terrains: [expect.objectContaining({ id: stoneId }), expect.objectContaining({ id: 'words:물' })] })
+})

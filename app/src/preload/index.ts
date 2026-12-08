@@ -288,6 +288,10 @@ const aixel: AixelApi = {
   aixelNotices: invoke('aixelNotices'),
   aixelWriteProfile: invoke('aixelWriteProfile'),
   aixelManagedLock: invoke('aixelManagedLock'),
+  migrationList: invoke('migrationList'),
+  migrationPickCopy: invoke('migrationPickCopy'),
+  migrationPickLibrary: invoke('migrationPickLibrary'),
+  migrationBatch: invoke('migrationBatch'),
   aixelInstalledSummary: invoke('aixelInstalledSummary')
 }
 

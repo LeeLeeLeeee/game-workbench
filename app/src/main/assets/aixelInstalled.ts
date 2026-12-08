@@ -103,6 +103,12 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const checks: Check[] = [{ path: recordPath, hash: registrationHash(game, recordPath) }]
 
   const oldBundle = hashes(raw.aixelBundleFiles)
+  if (raw.aixelMigration === true && oldBundle) {
+    for (const [path, file] of Object.entries(record.files)) {
+      const hash = oldBundle.get(file.source)
+      if (!oldBundle.has(path) && hash) oldBundle.set(path, hash)
+    }
+  }
   const posesPath = basename(record.dir) + '.poses.png'
   // An import that skipped the poses never recorded their bundle hash or installed PNG.
   const posesSkipped = same && bundle.kind === 'item' && bundle.madeFor !== null &&

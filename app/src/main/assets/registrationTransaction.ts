@@ -52,7 +52,9 @@ type JournalFile = {
   externalRollback?: FileIdentity
   decision?: RecoveryDecision
 }
+export type RegistrationMigration = { planId: string; entryId: string; makerDir: string | null }
 type Journal = {
+  migration?: RegistrationMigration
   version: 1
   state: 'prepared' | 'complete' | 'restored'
   maker: string
@@ -66,7 +68,7 @@ type Journal = {
   adoption?: RecordAdoption
 }
 type Probe = { parent: string | null; source?: FileVersion; move?: Capture }
-type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'kind' | 'previousRevision' | 'previousHash' | 'parents'> & {
+type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'kind' | 'previousRevision' | 'previousHash' | 'parents' | 'migration'> & {
   state: 'probing' | 'restored'
   registrationId: string
   transactionId: string
@@ -78,6 +80,7 @@ type ProbingJournal = Pick<Journal, 'version' | 'maker' | 'dir' | 'kind' | 'prev
   keepWork?: boolean
 }
 export type RegistrationTransaction = {
+  migration?: RegistrationMigration
   maker: string
   record: RegistrationV2
   previousHash: string | null
@@ -91,6 +94,8 @@ export type RegistrationTransaction = {
 }
 const writeTarget = (dir: string, file: Pick<RegistrationWrite, 'path' | 'gamePath'>) =>
   file.gamePath === true ? file.path : dir + '/' + file.path
+
+const staysInPlace = (journal: Journal, file: JournalFile) => Boolean(journal.migration && file.before !== null && file.before === file.after)
 
 const isAixelMaker = (maker: string) => aixelMakerAsset(maker) !== undefined
 const aixelSkillFolder = /^assets\/skills\/[a-z][a-z0-9-]{0,47}$/
@@ -329,7 +334,7 @@ function checkParents(game: string, parents: Journal['parents']) {
   }
 }
 
-function writeJournal(game: string, path: string, journal: Journal | ProbingJournal) {
+function writeJournal(game: string, path: string, journal: unknown) {
   const target = registrationPath(game, path).path
   const temporary = registrationPath(game, path + '.' + randomUUID()).path
   writeNew(temporary, registrationJsonBytes(journal))
@@ -718,7 +723,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const bytes = Buffer.alloc(0)
     const sourceHash = sha256(bytes)
     const probing: ProbingJournal = {
-      version: 1, state: 'probing', maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1, previousHash: tx.previousHash,
+      version: 1, state: 'probing', migration: tx.migration, maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1, previousHash: tx.previousHash,
       registrationId: id, transactionId: transaction, root, createdId, name, parents, probes: []
     }
     for (const parent of probeParents) {
@@ -754,7 +759,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     checkParents(game, parents)
     const recordBytes = registrationJsonBytes(record)
     journal = {
-      version: 1, state: 'prepared', maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1,
+      version: 1, state: 'prepared', migration: tx.migration, maker, dir, ...(isAixelRegistration(record, maker) ? { kind: record.kind } : {}), previousRevision: record.revision - 1,
       previousHash: tx.previousHash, nextHash: sha256(recordBytes), parents,
       files: tx.writes.map((file, index) => {
         const target = writeTarget(dir, file)
@@ -768,7 +773,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
           writeNew(registrationPath(game, staged).path, file.bytes)
           after = sha256(file.bytes)
           checkHash(game, staged, after)
-          if (isAixelRegistration(record, maker)) {
+          if (isAixelRegistration(record, maker) && !(tx.migration && after === file.before)) {
             const publish = registrationPath(game, `${work}/staged/publish-${index}`).path
             writeNew(publish, file.bytes)
             publication = identity(lstatSync(publish))
@@ -806,7 +811,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   verify()
   checkpoint?.('before-originals')
   for (const [index, file] of journal.files.entries()) {
-    if (file.before === null) continue
+    if (file.before === null || staysInPlace(journal, file)) continue
     checkParents(game, parents)
     const target = writeTarget(dir, file)
     checkHash(game, target, file.before)
@@ -849,6 +854,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (tx.destination !== 'existing') createTargetFolder(dir)
   for (const [index, file] of journal.files.entries()) {
     const target = writeTarget(dir, file)
+    if (staysInPlace(journal, file)) continue
     if (file.after === null) {
       if (index === 0) verify()
       continue // The original already moved to the journal's backup.
@@ -872,6 +878,10 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
     const staged = registrationPath(game, publicationSlot(work, index, file))
     const target = writeTarget(dir, file)
     checkHash(game, target, file.after)
+    if (staysInPlace(journal, file)) {
+      if (!sameFile(file.original, registrationPath(game, target).stat)) throw new Error(`채택할 파일이 교체되었습니다: ${target}`)
+      continue
+    }
     if (file.after !== null && !sameFile(staged.stat, registrationPath(game, target).stat)) {
       throw new Error(`게시한 파일이 교체되었습니다: ${target}`)
     }
@@ -879,7 +889,7 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   }
   publishRecord(game, work, tx, journal.nextHash)
   checkpoint?.('after-commit')
-  applyDefaultRegistrationSettings(game, dir)
+  if (!tx.migration) applyDefaultRegistrationSettings(game, dir)
   releasePublications(game, work, journal)
   writeJournal(game, journalPath, { ...journal, state: 'complete' })
 }
@@ -1144,6 +1154,12 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     }
     seen.add(spelling)
     const target = writeTarget(dir, file)
+    if (staysInPlace(journal, file)) {
+      if (registrationHash(game, target) !== file.before || !sameFile(registrationPath(game, target).stat, file.original)) {
+        throw new RegistrationConflict({ current: target, target, token: sha256(target) })
+      }
+      return undefined
+    }
     const backup = slot(work, 'originals', index)
     const staged = publicationSlot(work, index, file)
     const retained = `${work}/originals/rollback-${index}`
@@ -1276,7 +1292,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     // An editor that opened the original before it moved can still write to its retained inode.
     if (original && !originalSave && !previous.stat) checkHash(game, target, file.before)
     return { target, backup, staged, retained, previous, original, ours, file, editorSave, originalSave, archive: undefined }
-  })
+  }).filter(location => location !== undefined)
   if (choice && !appliedChoice) throw new Error('선택한 파일이 바뀌었습니다. 복구 경로를 다시 확인하세요.')
   if (!committed) {
     for (const { target, backup, staged, retained, previous, original, ours, file, originalSave, archive } of locations) {
@@ -1340,7 +1356,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
     unlinkSync(temporary.path)
     syncFile(dirname(temporary.path))
   }
-  if (committed) applyDefaultRegistrationSettings(game, dir)
+  if (committed && !journal.migration) applyDefaultRegistrationSettings(game, dir)
   // Resume a staged record only after checking all publications, including files without a saved choice.
   if (adoption) applyRecordAdoption(game, path, journal, adoption)
   const recordHash = adoption?.after ?? currentHash
@@ -1369,4 +1385,73 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
   finish()
   return { state, keptEditedFile: keptEditedFile(), editorSaves: locations.flatMap(({ originalSave, editorSave, archive }) =>
     [originalSave, editorSave, archive].filter((save): save is string => save !== undefined)) }
+}
+
+/** An adoption changed the record, marker and possibly new basis files. Its reverse journals those paths separately. */
+export function reverseMigrationRegistration(game: string, owner: RegistrationMigration, maker: string, asset: string,
+  transaction: string, reversal: string, checkpoint?: () => void) {
+  if (![owner.entryId, transaction, reversal].every(registrationId) || transaction === reversal) throw new Error('되돌릴 거래 ID를 확인하세요.')
+  const work = registrationWorkPath(owner.entryId, transaction)
+  const revert = registrationWorkPath(owner.entryId, reversal)
+  const path = revert + '/journal'
+  const raw = registrationJson(game, work + '/journal')
+  if (!isRecord(raw) || raw.state !== 'complete' || raw.maker !== maker || !safeRegistrationPath(raw.dir) ||
+      JSON.stringify(raw.migration) !== JSON.stringify(owner) || raw.previousHash !== null ||
+      !validHash(raw.nextHash) || !Array.isArray(raw.files) || !isRecord(raw.parents)) throw new Error('되돌릴 이전 거래를 확인하세요.')
+  const journal = raw as unknown as Journal
+  const { dir } = journal
+  requireSeparateRegistrationRoot(game, dirname(resolve(game, dir)))
+  withRegistrationLock(game, maker, dir, () => {
+    const record = parseV2(registrationJson(game, work + '/staged/record'), maker, asset)
+    if (record.dir !== dir || record.transactionId !== transaction || record.registrationId !== owner.entryId) throw new Error('되돌릴 등록 기록을 확인하세요.')
+    checkParents(game, journal.parents)
+    checkHash(game, work + '/staged/record', journal.nextHash)
+    const files = journal.files.flatMap((file, index) => {
+      if (!safeRegistrationPath(file.path) || !validHash(file.after) || !isHashOrNull(file.before)) throw new Error('이전 일지의 파일을 확인하세요.')
+      if (staysInPlace(journal, file)) return []
+      if (file.gamePath ? (file.before !== null || !aixelExternalFile(record, maker, file)) : file.path !== REGISTRATION_MARKER) {
+        throw new Error('되돌릴 이전 일지의 파일을 확인하세요.')
+      }
+      return [{ target: writeTarget(dir, file), before: file.before, after: file.after, backup: slot(work, 'originals', index) }]
+    })
+    files.push({ target: registrationRecordPath(maker), before: null, after: journal.nextHash, backup: '' })
+    const pending = { version: 1, state: 'reverting', maker, dir, migration: owner, transaction, files }
+    const previous = registrationJson(game, path)
+    if (JSON.stringify(previous) === JSON.stringify({ ...pending, state: 'complete' })) return
+    if (previous !== undefined && JSON.stringify(previous) !== JSON.stringify(pending)) throw new Error('되돌리는 거래 일지를 확인하세요.')
+    ensureDirectory(game, revert + '/removed')
+    const conflict = (target: string) => new RegistrationConflict({ current: target, target, token: sha256(target) })
+    const verify = (item: typeof files[number], index: number) => {
+      const current = registrationHash(game, item.target)
+      const saved = registrationHash(game, revert + '/removed/' + index)
+      if (!(current === item.after && (saved === null || saved === item.after) ||
+          saved === item.after && (current === null || current === item.before))) throw conflict(item.target)
+      if (item.before !== null) checkHash(game, item.backup, item.before)
+      return { current, saved }
+    }
+    files.forEach(verify)
+    if (previous === undefined) {
+      writeJournal(game, path, pending)
+    }
+    for (const [index, item] of files.entries()) {
+      checkParents(game, journal.parents)
+      const { current, saved } = verify(item, index)
+      const target = registrationPath(game, item.target).path
+      const removed = registrationPath(game, revert + '/removed/' + index).path
+      if (current === item.after) {
+        if (saved === null) linkSync(target, removed)
+        if (!sameFile(lstatSync(removed), lstatSync(target)) || sha256(readFileSync(removed)) !== item.after) throw conflict(item.target)
+        syncFile(dirname(removed))
+        unlinkSync(target)
+        syncFile(dirname(target))
+        checkpoint?.()
+      }
+      if (item.before !== null && !registrationPath(game, item.target).stat) {
+        linkSync(registrationPath(game, item.backup).path, target)
+        syncFile(dirname(target))
+      }
+      checkHash(game, item.target, item.before)
+    }
+    writeJournal(game, path, { ...pending, state: 'complete' })
+  })
 }

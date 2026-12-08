@@ -10,6 +10,7 @@ import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutc
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
+import { assertMakerWritable, makerMigrationReason, migrationBusyText } from '../aixel/migrationFiles'
 import { installedAixel, readManagedLock } from '../aixel/library'
 import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
@@ -71,8 +72,9 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
 
 function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf, installedDirs: ReadonlySet<string>, characterDir: string | null): MakeEntry | null {
   if (characterDir !== null && installedDirs.has(resolve(game, characterDir, char).normalize('NFC'))) return null
-  const lock = installedDirs.size ? readManagedLock(game, char) : null
-  if (lock && installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC'))) return null
+  if (makerMigrationReason(game, `art/make/${char}`) === migrationBusyText) return null
+  const lock = readManagedLock(game, char)
+  if (lock && (!('registeredDir' in lock) || installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC')))) return null
   const target: AgentTarget = { kind: 'make', gameId, char }
   const lastRun = runOf(target)
   let title = char
@@ -263,6 +265,7 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
   kind: 'make',
   buildLaunch: (target, gamePath, repoDir) => {
     if (!CHAR_NAME.test(target.char)) throw new Error('에셋 이름이 올바르지 않습니다.')
+    assertMakerWritable(gamePath, `art/make/${target.char}`)
     const charDir = join(makeDir(gamePath), target.char)
     if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
     const launch = makeLaunch(repoDir, charDir, gamePath)

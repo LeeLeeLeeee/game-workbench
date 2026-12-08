@@ -9,6 +9,9 @@ import { handle, type MainContext } from '../context'
 import { pngThumbnail } from '../infra/pngThumb'
 import { applyImport, planImport, recoverImports } from './importApi'
 import { describeRecovery, folderSummary, readLibraryInfo, readLibraryView, readManagedLock, readNotices, type RecoveredImport } from './library'
+import { registerMigrationIpc } from './migrationIpc'
+import { migrationReservation } from './migrationFiles'
+import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
@@ -54,6 +57,7 @@ function recoverInto(gameId: string, gamePath: string): RecoveredImport[] {
 }
 
 export function registerAixelIpc(ctx: MainContext): void {
+  registerMigrationIpc(ctx)
   // Startup: the app's registration scan leaves aixel journals to recoverAixelImports, so the screen can say what happened.
   for (const game of loadConfig().games) recoverInto(game.id, game.path)
 
@@ -112,7 +116,11 @@ export function registerAixelIpc(ctx: MainContext): void {
     const game = getGame(gameId)
     return writeProfile(game.path, game.id, game.aixelLibrary)
   })
-  handle('aixelManagedLock', (gameId, char) => readManagedLock(getGame(gameId).path, char))
+  handle('aixelManagedLock', (gameId, char) => {
+    const root = getGame(gameId).path
+    if (!safeRegistrationPath(char) || char.includes('/')) return null
+    return migrationReservation(root, { maker: `art/make/${char}` }) ? { state: 'migrating' as const } : readManagedLock(root, char)
+  })
   handle('aixelInstalledSummary', (gameId, dir) => {
     const game = getGame(gameId)
     const folder = resolve(game.path, dir)
