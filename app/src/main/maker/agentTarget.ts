@@ -210,7 +210,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf,
   installedDirs?: ReadonlySet<string>): MakeEntry[] {
   return withRegistrationDirectoryListing(game, entries => {
-    const managed = installedDirs ?? new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
+    const managed = installedDirs ?? new Set(installedAixel(game, entries).map(({ dir }) => resolve(game, dir).normalize('NFC')))
     const store = createMakeStore(game, undefined, entries)
     return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed) ?? [])
   })

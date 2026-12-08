@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'
 import { safeRegistrationPath } from '../assets/registrationOutput'
@@ -27,9 +27,9 @@ const readJson = (file: string): unknown => {
     return undefined
   }
 }
-const folders = (dir: string): string[] => {
+const folders = (dir: string, entries = (path: string) => readdirSync(path, { withFileTypes: true })): string[] => {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name)
+    return entries(dir).filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name)
   } catch {
     return []
   }
@@ -127,7 +127,7 @@ export interface InstalledAixel {
 }
 
 /** aixel assets in the game: finished imports first, then migrated assets (lock files). */
-export function installedAixel(gamePath: string): InstalledAixel[] {
+export function installedAixel(gamePath: string, makerEntries?: (path: string) => Dirent[]): InstalledAixel[] {
   const found = new Map<string, InstalledAixel>()
   const imports = join(gamePath, '.workbench/aixel-imports')
   for (const assetId of folders(imports)) {
@@ -149,7 +149,7 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
       displayName: kind === 'effect' ? effect?.ok ? effect.value.name : basename(dir) : readAssetInfo(dir).displayName ?? basename(dir)
     })
   }
-  for (const name of folders(join(gamePath, 'art/make'))) {
+  for (const name of folders(join(gamePath, 'art/make'), makerEntries)) {
     const lock = readManagedLock(gamePath, name)
     if (!lock || !('registeredDir' in lock)) continue
     const dir = resolve(gamePath, lock.registeredDir)
