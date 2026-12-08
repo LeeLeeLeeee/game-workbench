@@ -1,32 +1,4 @@
-"""status.json for make agents (docs/character-maker-architecture.md §4-2, §5-2). The agent writes only status.json and the
-step folders; spec.json, skeleton.json, skeleton-ref.png, requests/, decisions.json and _presets/ belong to the app.
-
-  python3 tools/make/status.py prepare <char_dir>
-      read manifest -> spec, skeleton -> status -> decisions, apply the decisions not handled yet and print
-      {"next", "attempt", "reasons", "stop", "handled", optional "fixes", "guide"} (JSON). "stop" set = do nothing and tell the
-      user. With a next step, "guide" is its instructions, tools/make/steps/<step>.md (03 is in 02's), also printed on stderr
-      as "지침: …".
-  python3 tools/make/status.py start <char_dir> <step>
-  python3 tools/make/status.py heartbeat <char_dir>
-      refresh updatedAt during long work, without applying decisions or changing step records.
-  python3 tools/make/status.py finish <char_dir> <step> done|needs_review|failed
-      [--output FILE LABEL]... [--candidate FILE]... [--checks FILE.json] [--check ID ok|fail DETAIL]... [--message TEXT]
-      [--cause design|size|tool] [--diagnosis FILE.md]      (failed only: why, and the agent's diagnosis to show)
-      Finishing an already failed step as failed again annotates it: outputs, checks, message and cause not given stay.
-
-Every write is a temp file + os.replace. Paths in status.json are relative to the character folder.
-finish records the sha256 of the step's input files (STEP_INPUTS; 02 reads the design picked in 01) in the record's
-"inputs"; prepare stops when the input of a done or waiting step changed since, and marks that step's "inputs" check.
-A failed step's cause picks what to request again: design -> the design, size or tool -> the same step with the same
-picked design (02 again). Without a cause the step's failureTarget stays.
-The manifest supplies the step order: characters end at 04 or go on to 05-joints and 06-parts (spec "parts"); a
-manifest naming the retired 05-split is refused. A joint redo/fix also resets parts, carrying fit.json/edits.json;
-earlier and old redos reset all later steps, and so does a new pick after later steps ran. prepare applies fixes.
-A redo of the first step with "skeletonChange" (뼈대 고치기) makes the requests the app saved again after the start the
-job's while it is not handled (skeleton_changed()); like any first-step redo it starts again from the design.
-04-touch/base.aseprite counts as an input of 05 and 06 too: if its hash differs from 04-touch/touch.json after
-confirmation, new characters must request the pixel stage again instead of changing the locked base in 05/06.
-"""
+"""Read and update the three stages of a room production request."""
 import argparse
 import json
 import sys
@@ -39,10 +11,6 @@ if __name__ == "__main__" and Path(sys.argv[0]).parent.name == "make":
 import design_markup
 import human_check
 
-from agy_design_run import STEP as AGY_DESIGN_STEP, require_collected
-from material_geometry import valid_settings as valid_material_settings
-from prop_geometry import valid_settings as valid_prop_settings
-from tileset_geometry import valid_settings as valid_tileset_settings
 from step_state import (
     CAMERA_KINDS, CAUSES, DIRECTION_STEP, END_STATES, KIND_STEPS, PICK_LABEL,
     PICTURE_CHECKS, RETIRED_MESSAGE, RETIRED_STEPS, RULES, STEP_INPUTS,
@@ -68,66 +36,22 @@ def load(d):
     spec = read_json(d / "spec.json")
     if not spec_matches(d, spec, manifest):
         raise Stop("저장한 뒤 기준이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
-    kind = spec.get("kind", "character")
-    if kind == "prop" and not valid_prop_settings(spec.get("prop")):
-        raise Stop("프롭 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
-    if kind == "material" and not valid_material_settings(spec.get("material")):
-        raise Stop("재질 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
-    if kind == "tileset" and not valid_tileset_settings(spec.get("tileset")):
-        if spec.get("tileset", {}).get("view") == "quarter" and isinstance(spec.get("tileset", {}).get("tileSize"), int) and spec["tileset"]["tileSize"] % 2:
-            raise Stop("쿼터뷰 타일셋은 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 새로 만드세요.")
-        raise Stop("타일셋 크기를 읽을 수 없습니다. 앱에서 크기를 다시 정하세요.")
-    # gen.sh uses the reference commands with a bare Python. Load image dependencies only for wall or map work.
-    if kind == "wall":
-        from wall_geometry import valid_settings as valid_wall_settings
+    if spec.get("kind") != "map":
+        raise Stop("방 제작 요청만 실행할 수 있습니다.")
+    from map_geometry import valid_settings as valid_map_settings
 
-        if not valid_wall_settings(spec.get("wall")):
-            raise Stop("벽 높이·조각 구성과 쿼터뷰의 짝수 한 칸 크기를 확인하세요.")
-    if kind == "map":
-        from map_geometry import valid_settings as valid_map_settings
-
-        if not valid_map_settings(spec.get("map")):
-            raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
-    if kind == "item":
-        item = spec.get("item", {})
-        made_for = item.get("madeFor")
-        if "madeFor" in item and (item.get("held") is not True or not isinstance(made_for, str)
-                                  or not 0 < len(made_for) <= 128 or made_for in (".", "..")
-                                  or any(c in made_for for c in ("/", "\\", "\0"))):
-            raise Stop("무기를 들 캐릭터를 앱에서 다시 정하세요.")
-        if bool(made_for) != ("06-poses" in step_ids):
-            raise Stop("무기 자세가 포함된 요청을 앱에서 다시 저장하세요.")
-    if tuple(step_ids) not in KIND_STEPS.get(kind, ()):
+    if not valid_map_settings(spec.get("map")):
+        raise Stop("맵은 가로·세로 8–128칸이며 쿼터뷰 한 칸 크기는 짝수여야 합니다. 앱에서 구성을 다시 정하세요.")
+    if tuple(step_ids) not in KIND_STEPS["map"]:
         raise Stop("저장한 요청의 단계 목록을 읽을 수 없습니다.")
-    has_directions = DIRECTION_STEP in step_ids
-    if has_directions or kind == "character" and "directions" in spec:
-        if (not has_directions or not direction_ids(spec)
-                or ("06-parts" in step_ids) != (spec.get("parts") is not False)
-                or (manifest.get("view") == "quarter") != (spec["directions"]["set"] == "quarter")
-                or spec["directions"]["set"] == "quarter" and "06-parts" in step_ids):
-            raise Stop("방향 세트와 단계 목록이 맞지 않습니다. 앱에서 요청을 다시 저장하세요.")
-    if kind in CAMERA_KINDS and not (d / "status.json").exists():
-        game_file = d.parent / "_game.json"
-        game = read_json(game_file) if game_file.exists() else {"view": "side"}
-        view = game["view"]
-        if has_directions and spec["directions"]["set"] != view:
-            raise Stop("게임 시점에 맞는 방향 세트로 요청을 다시 저장하세요.")
-        if kind in ("prop", "material", "tileset", "wall", "map"):
-            view = spec[kind].get("view", view)
-        if kind == "character" and view != "quarter":
-            view = "side"
-        if manifest.get("view", "side") != view:
-            raise Stop("시점이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
-        if kind == "character" and view == "quarter" and manifest.get("tileSize") != game.get("tileSize", 16):
-            raise Stop("한 칸 크기가 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
-    skeleton = read_json(d / "skeleton.json") if kind == "character" else None
+    if not (d / "status.json").exists() and manifest.get("view", "side") != spec["map"]["view"]:
+        raise Stop("시점이 바뀌었습니다. 앱에서 요청을 다시 저장합니다.")
     manifest_sha = sha256(d / "requests" / "manifest.json")
     decisions = read_json(d / "decisions.json")["decisions"] if (d / "decisions.json").exists() else []
     if (d / "status.json").exists():
         status = read_json(d / "status.json")
         if status["manifestSha256"] != manifest_sha:
-            if not (skeleton_changed(status, decisions, manifest) or
-                    (kind == "map" and room_doodle_changed(status, decisions, manifest, manifest_sha))):
+            if not room_doodle_changed(status, decisions, manifest, manifest_sha):
                 raise Stop("진행 기록(status.json)이 지금과 다른 요청으로 만들어졌습니다. 처음부터 다시 할지 사용자에게 묻습니다.")
             status["manifestSha256"] = manifest_sha
         if set(status["steps"]) != set(step_ids):
@@ -136,18 +60,7 @@ def load(d):
     else:
         status = {"version": 1, "char": manifest["char"], "manifestSha256": manifest_sha, "updatedAt": "",
                   "steps": {s: blank_record() for s in step_ids}}
-    return manifest, spec, skeleton, status, decisions
-
-
-def skeleton_changed(status, decisions, manifest):
-    """뼈대 고치기 (2026-11-22): after the start the app saved spec.json, skeleton.json and the requests again with a new
-    skeleton, and a redo of the first step that names the new spec.json's hash (skeletonChange.specSha256). Such a
-    decision, not handled yet, makes the new requests the job's: the redo starts again from the design."""
-    handled = {i for rec in status["steps"].values() for i in rec.get("handled", [])}
-    first = manifest["steps"][0]["id"]
-    return any(x.get("kind") == "redo" and x.get("step") == first and x["id"] not in handled
-               and isinstance(x.get("skeletonChange"), dict)
-               and x["skeletonChange"].get("specSha256") == manifest["specSha256"] for x in decisions)
+    return manifest, spec, None, status, decisions
 
 
 def room_doodle_changed(status, decisions, manifest, digest):
@@ -323,9 +236,8 @@ def prepare_loaded(d, now, loaded, live_confirmation=None):
     return result
 
 
-def guide(step, tool="make"):
-    """The step's instructions (package D's tools/make/steps/); 03 runs inside 02, so its file is 02's."""
-    return f"tools/{tool}/steps/{'02-pixel' if step == '03-clean' else step}.md"
+def guide(step):
+    return f"tools/map/steps/{step}.md"
 
 
 def read_status(d):
@@ -334,7 +246,9 @@ def read_status(d):
 
 def heartbeat(d, now=None):
     """Keep a long review alive; never reset steps or consume app decisions."""
-    save(d, read_status(d), now)
+    _, _, _, st, _ = load(d)
+    if (Path(d) / "status.json").exists():
+        save(d, st, now)
 
 
 def require_step(progress, step):
@@ -394,8 +308,6 @@ def finish(d, step, state, outputs=(), candidates=(), checks=(), message=None, n
     status = read_status(d)
     now = now or now_iso()
     rec = status["steps"][step]
-    if step == AGY_DESIGN_STEP:
-        require_collected(d, rec)
     if step == "02-pixel" and state == "done" and "05-map" in status["steps"]:
         if rec.get("terrainConfirmedAttempt") == rec["attempt"] or (
                 rec["state"] == "done" and not (Path(d) / "02-pixel/terrain.json").exists()):
@@ -431,7 +343,6 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prepare").add_argument("char_dir", type=Path)
-    sub.add_parser("sketch-ref").add_argument("char_dir", type=Path)
     sub.add_parser("room-doodle-ref").add_argument("char_dir", type=Path)
     m = sub.add_parser("markup-ref")
     m.add_argument("char_dir", type=Path)
@@ -456,7 +367,7 @@ def main(argv=None):
         out = prepare(a.char_dir)
         # stdout stays one JSON object (the app reads it); the step's instructions are also a line on stderr for people.
         if out["next"]:
-            out["guide"] = guide(out["next"], "map" if Path(sys.argv[0]).parent.name == "map" else "make")
+            out["guide"] = guide(out["next"])
         print(json.dumps(out, ensure_ascii=False, indent=1))
         if out["next"]:
             print(f"지침: {out['guide']}", file=sys.stderr)
@@ -487,18 +398,6 @@ def main(argv=None):
             return 1
         if path is not None:
             print(path)
-        return 0
-    if a.cmd == "sketch-ref":
-        try:
-            def optional_json(name):
-                path = a.char_dir / name
-                return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-            path = verified_sketch(a.char_dir, optional_json("requests/manifest.json"), optional_json("spec.json"))
-        except (Stop, OSError, ValueError) as e:
-            print(str(e), file=sys.stderr)
-            return 1
-        if path is not None:
-            print(path.resolve())
         return 0
     if a.cmd == "start":
         start(a.char_dir, a.step)

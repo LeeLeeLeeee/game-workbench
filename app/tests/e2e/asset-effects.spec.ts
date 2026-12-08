@@ -192,7 +192,7 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await back()
 })
 
-test('F1 review: own-name targets, an asset with no picture left, and no Enter on the effects tab', async () => {
+test('F1 review: own-name targets and an asset with no picture left', async () => {
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
   const status = screen.locator('.screen-head-status')
   const side = screen.getByRole('complementary', { name: '옆 패널' })
@@ -208,16 +208,6 @@ test('F1 review: own-name targets, an asset with no picture left, and no Enter o
   await side.getByRole('button', { name: '떨기', exact: true }).click()
   await expect.poll(() => Object.keys(keysFile())).toEqual(['__proto__', 'toString', 'constructor'])
 
-  // Enter belongs to the tab on screen: a request written on 그림 is not made from 효과.
-  await screen.getByRole('tab', { name: '그림' }).click()
-  await screen.getByRole('button', { name: '애니메이션 만들기' }).click()
-  await screen.getByRole('radiogroup', { name: '동작 방식' }).getByRole('radio').first().click()
-  await expect(screen.getByRole('button', { name: '제작 요청 만들기' })).toBeEnabled()
-  await screen.getByRole('tab', { name: '효과' }).click()
-  await screen.locator('.as-stage').first().click()
-  await page.keyboard.press('Enter')
-  await page.waitForTimeout(500)
-  await expect(list.getByText('새 동작')).toHaveCount(0)
   await back()
 
   // No picture left: the effects tab still opens on what the file keeps, and × clears it.

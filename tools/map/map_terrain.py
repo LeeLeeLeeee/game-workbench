@@ -401,7 +401,7 @@ def reclassified(d, spec, state, data, cells, name):
     design = state["steps"]["01-design"]["outputs"]
     if not design:
         raise status.Stop("고른 디자인이 없습니다.")
-    source, source_hash = load_design(d / design[0]["file"], "map")
+    source, source_hash = load_design(d / design[0]["file"])
     box = None
     if s["view"] == "quarter":
         box = data.get("designBox", [])[:4]

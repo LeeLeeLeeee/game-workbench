@@ -29,11 +29,12 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
   // 2026-11-15: recordFailure keeps an automatic start that failed as a failed run (keepAutoFailure); this fake keeps nothing.
   return { start: h.start, get: h.get, stop: h.stop, running: () => [], log: () => null, stopAll: async () => undefined, killAll: () => undefined, recordFailure: () => null }
 } }))
+vi.mock('../../src/main/aixel/migrationFiles', async original => ({ ...await original<typeof import('../../src/main/aixel/migrationFiles')>(), assertMakerWritable: () => undefined }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => ({ kind: 'map' }) }) }))
 vi.mock('../../src/main/maker/usecases', () => ({ getMake: h.getMake }))
-vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
+vi.mock('../../src/main/productionFiles', () => ({ makeDir: (game: string) => `${game}/art/make`, readSpec: () => null }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: h.register }))
 vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: () => ({ items: [] }) }) }))
 import { registerAgentIpc } from '../../src/main/agents/ipc'
@@ -61,7 +62,7 @@ beforeEach(() => {
   })
   h.stop.mockImplementation(async () => { if (h.current?.state === 'running') end('stopped') })
   h.find.mockResolvedValue({ path: '/fake/never-executed-codex', problem: null }); h.env.mockResolvedValue({})
-  h.getMake.mockReturnValue({ job: { steps: [{ waiting: { id: 'd1', kind: 'confirm' } }] } })
+  h.getMake.mockReturnValue({ spec: { kind: 'map' }, job: { steps: [{ waiting: { id: 'd1', kind: 'confirm' } }] } })
   h.register.mockReturnValue({ ok: true })
   h.exec.mockImplementation((_exe, _args, _opts, callback) => callback(null, '{"stop":"모두 끝났습니다"}', ''))
   exitListeners = process.listeners('exit')
@@ -91,7 +92,7 @@ describe('independent automatic continuation with no CLI processes', () => {
     h.current = view('running'); await continueAgent(target); end('stopped'); await settle(); expect(h.start).not.toHaveBeenCalled()
   })
   it('does not restart if the decision has already been consumed', async () => {
-    h.current = view('running'); await continueAgent(target); h.getMake.mockReturnValue({ job: { steps: [{ waiting: null }] } })
+    h.current = view('running'); await continueAgent(target); h.getMake.mockReturnValue({ spec: { kind: 'map' }, job: { steps: [{ waiting: null }] } })
     end('succeeded'); await settle(); expect(h.start).not.toHaveBeenCalled()
   })
   it('rechecks automatic continuation after asynchronous executable discovery', async () => {
@@ -120,7 +121,7 @@ describe('independent automatic continuation with no CLI processes', () => {
 describe('independent direct prepare orchestration', () => {
   it('uses execFile argv with a single literal path including shell metacharacters', async () => {
     expect(await finishMake('g', 'item')).toEqual({ ok: true })
-    expect(h.exec).toHaveBeenCalledWith('python3', ['/repo/tools/make/status.py', 'prepare', `${h.game}/art/make/item`], expect.objectContaining({ cwd: '/repo', timeout: 60_000 }), expect.any(Function))
+    expect(h.exec).toHaveBeenCalledWith('python3', ['/repo/tools/map/status.py', 'prepare', `${h.game}/art/make/item`], expect.objectContaining({ cwd: '/repo', timeout: 60_000 }), expect.any(Function))
     expect(h.exec.mock.calls[0][2]).not.toHaveProperty('shell')
   })
   it('does not register stale completed output when prepare exits with an error', async () => {

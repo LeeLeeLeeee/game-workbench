@@ -10,7 +10,7 @@ const APP_DIR = join(__dirname, '..', '..')
 const ASSET_ID = 'darakbang_sangja'
 const ASSET_NAME = '다락방 상자'
 
-test('게임 설정 applies genre presets and 새 에셋 creates a same-kind remake from its display name', async () => {
+test('게임 설정 applies and persists genre presets while keeping registered art', async () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-genre-asset-'))
   const game = join(root, 'game')
   const userData = join(root, 'userData')
@@ -77,30 +77,7 @@ test('게임 설정 applies genre presets and 새 에셋 creates a same-kind rem
     await closeSettings.click()
 
     const list = page.getByRole('main', { name: '에셋 목록' })
-    await list.getByRole('button', { name: '새 에셋', exact: true }).first().click()
-    const form = page.getByRole('main', { name: '새 에셋' })
-    const kind = form.getByRole('group', { name: '에셋 종류' })
-    const name = form.getByRole('textbox', { name: '보이는 이름', exact: true })
-    const fileId = form.getByRole('textbox', { name: '파일 ID', exact: true })
-    const start = form.getByRole('button', { name: '만들기 시작', exact: true })
-
-    await kind.getByRole('button', { name: '프롭', exact: true }).click()
-    await fileId.fill('root-cellar')
-    await expect(fileId).toHaveValue('root_cellar')
-    await fileId.clear()
-    await name.fill(ASSET_NAME)
-    await expect(fileId).toHaveValue(ASSET_ID)
-    await form.getByRole('textbox', { name: '설명', exact: true }).fill('다락방에 놓인 작은 나무 상자')
-    await expect(fileId).toHaveAccessibleDescription(/이미 쓰는 파일 ID입니다/)
-    await expect(start).toBeDisabled()
-
-    await kind.getByRole('button', { name: '아이템', exact: true }).click()
-    await expect(fileId).toHaveValue(ASSET_ID)
-    await expect(fileId).toHaveAttribute('aria-invalid', 'false')
-    await start.click()
-    await expect(page.getByRole('region', { name: '에셋 한 장' }).getByRole('heading', { name: ASSET_NAME, exact: true })).toBeVisible()
-    const draft = join(game, 'art', 'make', ASSET_ID, 'spec.json')
-    expect(JSON.parse(readFileSync(draft, 'utf8'))).toMatchObject({ char: ASSET_ID, kind: 'item' })
+    await expect(list.getByText(ASSET_NAME, { exact: true })).toBeVisible()
     expect(readFileSync(originalPath)).toEqual(original)
   } finally {
     if (app) await app.close()

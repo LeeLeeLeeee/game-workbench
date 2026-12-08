@@ -45,7 +45,6 @@ vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
   useAgentSettings: () => null
 }))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { DecisionDestination } from '../../src/renderer/ui/AgentDestination'
 import { RunPanel } from '../../src/renderer/assets/maker/RunPanel'
 import { Progress } from '../../src/renderer/assets/maker/Progress'

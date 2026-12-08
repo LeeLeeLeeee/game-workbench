@@ -53,7 +53,7 @@ const { registerMake } = transfer
 let root: string, game: string
 const addonScripts = resolve('../godot/addons/workbench_play')
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
-  resolve('../tools/make/map_terrain.py'), 'placement-edits', dir
+  resolve('../tools/map/map_terrain.py'), 'placement-edits', dir
 ], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' }))
 
 beforeEach(() => {
@@ -2019,7 +2019,7 @@ it('rejects a Python-rendered raised room after a placed light changes', () => {
   const settingsPath = join(game, '.workbench/settings.json')
   writeJsonAtomic(settingsPath, { ...JSON.parse(readFileSync(settingsPath, 'utf8')), version: 1 })
   rmSync(join(maker, 'status.json'))
-  const render = spawnSync('python3', [resolve('../tools/make/map.py'), maker], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' })
+  const render = spawnSync('python3', [resolve('../tools/map/map.py'), maker], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' })
   const statusFile = join(maker, 'status.json')
   const status = existsSync(statusFile) ? JSON.parse(readFileSync(statusFile, 'utf8')) as StatusFile : null
   expect(render.status, [status?.steps['05-map']?.message, render.stdout, render.stderr].filter(Boolean).join('\n')).toBe(0)

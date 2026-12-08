@@ -1,1 +1,0 @@
-../map/pixel_components.py

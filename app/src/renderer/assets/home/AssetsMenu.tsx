@@ -1,9 +1,8 @@
-import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import { AssetsTab, type AssetLocation } from '../AssetsTab'
 import { RoomList } from './RoomList'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
-import { NewAsset, type NewAssetLeaveGuard, type NewAssetSeed } from './NewAsset'
+import { NewAsset, type NewAssetLeaveGuard } from './NewAsset'
 import type { RoomAssetRequest } from '../maker/RoomEditor'
 import { SoundPage } from '../sound/SoundPage'
 import { AixelImport } from '../aixel/AixelImport'
@@ -13,7 +12,7 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' | 'rooms' }
-  | { view: 'new'; draft: string | null; seed?: NewAssetSeed; alternative?: { name: string; kind: ReadyAssetKind }; fromRoom?: RoomAssetContext; roomList?: true }
+  | { view: 'new'; draft: string | null; alternative?: string; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
   | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
@@ -34,8 +33,6 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   const rooms = (): void => onRoute({ view: 'rooms' })
   const roomList = 'roomList' in route ? route.roomList : undefined
   const fromRoom = 'fromRoom' in route ? route.fromRoom : undefined
-  const doorFrame = fromRoom?.tool === 'exit' ? fromRoom : undefined
-  const initialKind = fromRoom?.tool === 'wall' ? 'wall' : doorFrame ? 'prop' : roomList ? 'map' : undefined
   const backLabel = fromRoom ? '방 편집으로 돌아가기' : roomList ? '방 목록' : undefined
   const back = fromRoom ? () => onRoute(fromRoom.registered
     ? { view: 'registered', name: fromRoom.room, location: null, initialRoomTool: fromRoom.tool, roomList }
@@ -58,14 +55,14 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} godotImportRequired={route.godotImportRequired} onBack={home} />
   if (route.view === 'new') {
     const alternative = route.alternative
-    return <NewAsset gameId={gameId} draft={route.draft} seed={route.seed} alternative={alternative} initialKind={initialKind} mapOnly={roomList && !fromRoom}
-      leaveGuard={leaveGuard} doorFrame={alternative ? undefined : doorFrame} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
-      onBack={alternative ? () => onRoute({ view: 'make', char: alternative.name, fromRoom, roomList }) : back}
+    return <NewAsset gameId={gameId} draft={route.draft} alternative={alternative}
+      leaveGuard={leaveGuard} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
+      onBack={alternative ? () => onRoute({ view: 'make', char: alternative, fromRoom, roomList }) : back}
       onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom, roomList })} />
   }
   if (route.view === 'make') return <AssetPage key={route.char} gameId={gameId} char={route.char} notice={route.notice ?? null} onBack={back} backLabel={backLabel} onDeleted={back} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onOpenMaterial={openMaterial} onOpenSettings={onOpenSettings}
     onAixelImport={(focus, title) => aixelImport(focus, '제작 화면에서 열었습니다', `「${title}」 제작 화면으로 돌아가기`)}
-    onNewAssetName={(kind) => onRoute({ view: 'new', draft: null, alternative: { name: route.char, kind }, fromRoom, roomList })}
+    onNewAssetName={() => onRoute({ view: 'new', draft: null, alternative: route.char, fromRoom, roomList })}
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom, roomList })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom, roomList })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={back} backLabel={backLabel} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onMake={(char, registered) => registered ? openMaterial(char, true) : onRoute({ view: 'make', char, fromRoom, roomList })}

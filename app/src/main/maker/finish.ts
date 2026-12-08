@@ -31,7 +31,7 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
   const { reason: problem } = mapFinishCheck(game, char)
   if (problem) return { ok: false, message: problem }
   const prepared = await new Promise<{ failed: Error | null; stdout: string; stderr: string }>((resolve) => {
-    execFile('python3', [join(repo, 'tools', readSpec(game, char)?.kind === 'map' ? 'map' : 'make', 'status.py'), 'prepare', join(makeDir(game), char)], { cwd: repo, env, timeout: 60_000 },
+    execFile('python3', [join(repo, 'tools', 'map', 'status.py'), 'prepare', join(makeDir(game), char)], { cwd: repo, env, timeout: 60_000 },
       (error, stdout, stderr) => resolve({ failed: error, stdout: String(stdout), stderr: String(stderr) }))
   })
   // A prepare that did not finish has not recorded the confirm: what is on disk may be an older result.

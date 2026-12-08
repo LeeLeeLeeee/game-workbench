@@ -4,17 +4,18 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
-import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { importAixelBundle } from '../../src/main/assets/aixelImport'
+import { publishTileBundle, tileImage, tileJson } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
-import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
+import { chooseTilesetVariant } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
 import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
@@ -2797,39 +2798,37 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(roomButton('바닥 무늬 다시 섞기')).toHaveCount(0)
   const before = await floorImage('floor-before.png')
 
-  const tileset = 'archive_tiles'
-  const maker = join(game, 'art/make', tileset)
-  const installed = registeredRoomPath(game, tileset)
-  const variantHint = () => room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })
-  await expect(variantHint()).toBeVisible()
+  const original = registeredRoomPath(game, 'archive_tiles')
+  await expect(room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })).toBeVisible()
   await roomButton('서고 타일 열기').click()
   await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
   await expect(page.getByText('그림이나 동작을 고치려면 먼저 aixel로 이전하세요.', { exact: true })).toBeVisible()
 
-  copyV1RegistrationGame('ink-archive', game, tileset, [`art/make/${tileset}`])
-  const legacy = registrationPreview(game, tileset)
-  expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
-  expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
-  // Generate the fixture through the legacy backend. Room users now make variants in aixel.
-  const redo = await page.evaluate((id) =>
-    window.wb.makerRedo('room', id, '05-tileset', '바닥 변형을 만들어 주세요.'), tileset)
-  expect(redo.ok).toBe(true)
-
-  const run = promisify(execFile)
-  const { stdout } = await run('python3', [join(appDir, '../tools/make/status.py'), 'prepare', maker])
-  expect(JSON.parse(stdout)).toMatchObject({ next: '05-tileset' })
-  await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
-  const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
-  if (!variants) throw new Error('The Ink Archive sample did not produce variants')
-  expect(variants.weights).toEqual({ upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] })
-  const confirm = await page.evaluate((id) => window.wb.makerConfirm('room', id, '05-tileset'), tileset)
-  expect(confirm).toMatchObject({ ok: true, register: { ok: true } })
-  const installedVariants = join(installed, variants.file)
-  await expect.poll(() => existsSync(installedVariants)).toBe(true)
-  expect(readFileSync(installedVariants)).toEqual(readFileSync(join(maker, variants.file)))
-  expect(readFileSync(join(installed, 'tileset.json'))).toEqual(readFileSync(join(maker, 'tileset.json')))
+  const weights = { upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] }
+  const metadata = JSON.parse(readFileSync(join(original, 'tileset.json'), 'utf8'))
+  const variants = { file: 'variants.png', upper: 4, lower: 4, weights }
+  const bytes = tileImage(metadata.tileWidth * 8, metadata.tileHeight)
+  const bundle = publishTileBundle(testInfo.outputPath('library'), 'tileset', 1, {
+    'tiles.png': readFileSync(join(original, 'tiles.png')),
+    'lower.png': metadata.lower ? readFileSync(join(original, metadata.lower)) : tileImage(metadata.tileWidth, metadata.tileHeight),
+    'tileset.json': tileJson({ ...metadata, variants }),
+    'variants.png': bytes
+  }, { materials: { upper: { source: 'words', description: '서고 바닥' }, lower: { source: 'words', description: '흙' } } })
+  const imported = importAixelBundle(bundle, game)
+  expect(imported.status).toBe('installed')
+  expect(readFileSync(join(game, imported.dir, variants.file))).toEqual(bytes)
   await restart()
   await openTerrain(name, 'make')
+  await choose('타일셋').selectOption('archive_tiles')
+  await roomButton('쓰지 않음').click()
+  const tileset = basename(imported.dir)
+  await choose('타일셋').selectOption(tileset)
+  await choose('위 지형').selectOption(upper)
+  await choose('아래 지형').selectOption(lower)
+  await roomButton('연결').click()
+  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: tileset, upper, lower }])
+
+  const run = promisify(execFile)
   const seed = readPlacement(game, name).seed
   const seeded = await floorImage('floor-seed-start.png')
   await roomButton('바닥 무늬 다시 섞기').click()

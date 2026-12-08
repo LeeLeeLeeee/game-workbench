@@ -51,7 +51,7 @@ function pythonGround(settings: MapSettings) {
     'image, _, _ = render_ground(s, m["terrain"], m["terrains"], [], materials=materials)',
     'image.save(sys.stdout.buffer, format="PNG")'
   ].join('\n'), join(game, 'art/make/room')], {
-    input: JSON.stringify([settings, map]), env: { ...process.env, PYTHONPATH: resolve('../tools/make') },
+    input: JSON.stringify([settings, map]), env: { ...process.env, PYTHONPATH: resolve('../tools/map') },
     timeout: 30_000, killSignal: 'SIGKILL', stdio: ['pipe', 'pipe', 'pipe']
   })
 }

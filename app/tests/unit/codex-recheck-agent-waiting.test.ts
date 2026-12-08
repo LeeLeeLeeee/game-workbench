@@ -24,11 +24,11 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
   return { start: h.start, get: (key: string) => h.runs.get(key) ?? null, stop: () => Promise.resolve({ ok: true }),
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined }
 } }))
+vi.mock('../../src/main/aixel/migrationFiles', async original => ({ ...await original<typeof import('../../src/main/aixel/migrationFiles')>(), assertMakerWritable: () => undefined }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => ({ kind: 'map' }) }) }))
 // A saved request no agent has started yet: the agent's turn.
-vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false, job: { sent: true, started: false, steps: [] } }) }))
-vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: vi.fn() }))
+vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ spec: { kind: 'map' }, stale: false, job: { sent: true, started: false, steps: [] } }) }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: vi.fn() }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
 vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: () => ({ items: [] }) }) }))

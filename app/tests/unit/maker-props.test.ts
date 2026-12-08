@@ -73,7 +73,7 @@ describe('prop geometry and specs', () => {
   it('uses integer canvas edges, a bottom-centre anchor and the footprint collision box in both languages', () => {
     const expected = { footprint: [1, 1], tileSize: 16, anchor: [8, 48], collision: { x: 0, y: 32, width: 16, height: 16 } }
     expect(defaultPropPlacement(SETTINGS)).toEqual(expected)
-    const python = spawnSync('python3', ['-c', `import json,prop_geometry; print(json.dumps(prop_geometry.default_placement(json.loads(${JSON.stringify(JSON.stringify(SETTINGS))}))))`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', `import json,prop_geometry; print(json.dumps(prop_geometry.default_placement(json.loads(${JSON.stringify(JSON.stringify(SETTINGS))}))))`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toEqual(expected)
     for (const anchor of [[0, 0], [16, 48], [8, 48]]) expect(propFixProblem(SETTINGS, { anchor: anchor as [number, number] })).toBeNull()
@@ -117,7 +117,7 @@ describe('prop geometry and specs', () => {
     expect(defaultPropPlacement(settings).collision).toEqual({ x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) })
     const python = spawnSync('python3', ['-c', 'import json,sys,prop_geometry as p; s=json.load(sys.stdin); print(json.dumps([p.canvas(s),p.diamond(s),p.default_placement(s)]))'], {
       timeout: 30_000, killSignal: 'SIGKILL',
-      cwd: join(__dirname, '../../../tools/make'), input: JSON.stringify(settings), encoding: 'utf8'
+      cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8'
     })
     expect(python.status, python.stderr).toBe(0)
     expect(JSON.parse(python.stdout)).toEqual([propCanvas(settings), diamond, defaultPropPlacement(settings)])
@@ -362,7 +362,7 @@ import json, sys
 from prop_geometry import finished_settings, valid_fix
 restored = finished_settings(sys.argv[1], json.loads(sys.argv[2]))
 print(json.dumps([restored, valid_fix(restored, json.loads(sys.argv[3]))]))
-`, root, JSON.stringify(request), JSON.stringify(edits)], { cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+`, root, JSON.stringify(request), JSON.stringify(edits)], { cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
       expect(python.status, python.stderr).toBe(0)
       expect(JSON.parse(python.stdout)).toEqual([restored, propFixProblem(restored, edits) === null])
       expect(restored.light).toEqual(light)
@@ -389,7 +389,7 @@ import json, sys
 from prop_geometry import prop_light, valid_fix
 prop, decisions = json.load(sys.stdin)
 print(json.dumps([prop_light(d['edits']['glow'], [1, 2]) for d in decisions['decisions'] if valid_fix(prop, d['edits'])]))
-`], { input: JSON.stringify([SETTINGS, decisions]), cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+`], { input: JSON.stringify([SETTINGS, decisions]), cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
   expect(python.status, python.stderr).toBe(0)
   expect(JSON.parse(python.stdout)).toEqual([
     { color: '#ffffff', radius: 64, at: [1, 2] },
@@ -419,7 +419,7 @@ print(json.dumps([
      valid_light_settings({'color': 'white', 'range': r}, allow_custom_range=True)]
     for r in json.load(sys.stdin)
 ]))
-`], { input, cwd: join(__dirname, '../../../tools/make'), encoding: 'utf8' })
+`], { input, cwd: join(__dirname, '../../../tools/map'), encoding: 'utf8' })
   expect(python.status, python.stderr).toBe(0)
   expect(JSON.parse(python.stdout)).toEqual(cases.map(([, valid]) => [valid, valid]))
   for (const [i, [raw, valid]] of cases.entries()) {

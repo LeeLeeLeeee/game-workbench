@@ -8,7 +8,7 @@ import { newEffectLayer, newSkill, parseEffect, parseSkill, skillDefinition, TEM
 import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from '../../src/shared/rules/playRules'
 import { PLAY_ID } from '../../src/shared/validators'
 
-function python(tool: 'gym' | 'make', script: string, input?: string): unknown {
+function python(tool: 'gym' | 'map', script: string, input?: string): unknown {
   const cwd = join(__dirname, '../../../tools', tool)
   return JSON.parse(execFileSync('python3', ['-B', '-c', script], { timeout: 10_000, killSignal: 'SIGKILL', cwd, encoding: 'utf8', input }))
 }
@@ -75,7 +75,7 @@ print(json.dumps([accepts(skill) for skill in json.load(sys.stdin)]))
   })
 
   it('agrees on kind orders, fixes, confirmation checks and picture redo rules', () => {
-    const maker = python('make', `
+    const maker = python('map', `
 import json
 import status
 

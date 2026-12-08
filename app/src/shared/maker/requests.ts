@@ -835,7 +835,7 @@ function mapRequests(spec: MapSpec, steps: readonly StepDef[], camera: CameraVie
       '결과: `map.json` {size, tileSize, terrain: [[재질 ID]], props: [{name,x,y}]}와 `map-preview.png`. 실제 타일과 프롭으로 그린 미리보기이며, 없으면 색 블록입니다. 그림과 Godot용 배치 초안만 제공합니다. Godot에서 실제 배치·충돌·동작 설정은 사용자가 합니다. needs_review로 멈추고 앱의 확정을 기다립니다.']
   }
   return { char: spec.char, steps: steps.map((step) => ({ step: step.id, title: step.label, file: step.file, outDir: step.outDir, gate: step.gate !== null,
-    markdown: [`# ${step.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${step.outDir}/\`.`, `확인: ${step.gate ?? (step.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, PRODUCTION_RULES, '', ...(tasks[step.id] ?? []), ''].join('\n') })) }
+    markdown: [`# ${step.label} · ${spec.char}`, '', `에셋 폴더: \`art/make/${spec.char}/\`. 결과 폴더: \`${step.outDir}/\`.`, `확인: ${step.gate ?? (step.pick ? '디자인 후보 선택' : '검사를 통과하면 다음 단계')}`, '규칙: `docs/asset-production-guide.md`와 `tools/map/RUNBOOK.md`를 먼저 읽고, 그림 판단은 `docs/asset-rules.md`를 따릅니다.', '', ...(tasks[step.id] ?? []), ''].join('\n') })) }
 }
 
 export const REQUEST_BUILDERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], skeleton: SideSkeleton | null, steps: readonly StepDef[], camera: CameraView, assets?: MapAssets, quarter?: QuarterCharacterGeometry) => RequestSet } = {

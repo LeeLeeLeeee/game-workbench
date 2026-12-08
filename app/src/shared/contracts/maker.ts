@@ -329,10 +329,6 @@ export interface CharacterSizeReference {
 /** 파일 고르기: the file the spec will name (relative to the game folder), its colours, and whether it was copied in. */
 export type PalettePickResult = { ok: true; file: string; colors: string[]; copied: boolean } | { ok: false; message: string }
 
-export type MakerAttachment = { reason: string | null } & (
-  { kind: 'directions' } | { kind: 'poses'; characters: Pick<CharacterSizeReference, 'name' | 'title'>[] }
-)
-
 export type RegistrationSearchAction = 'start' | 'continue' | 'cancel'
 export interface RegistrationSearchResult {
   state: 'more' | 'cancelled' | 'blocked' | 'link' | 'reinstall'

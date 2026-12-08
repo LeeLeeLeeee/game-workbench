@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAnimation } from '../../src/main/assets/animation'
 import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
@@ -116,7 +115,6 @@ describe('finished maker asset registration', () => {
 
   describe('the task to put rebuilt parts into the game', () => {
     const tasks = () => todoList('game', game, '/repo', () => null, new Date().toISOString()).items
-    const rebuildTask = { title: '숲의 기사', group: 'review', task: '다시 만든 결과를 게임에 반영하세요' }
 
     it('does not appear when only the registered copy was edited', () => {
       expect(registerMake(game, char).ok).toBe(true)
@@ -128,7 +126,7 @@ describe('finished maker asset registration', () => {
       expect(registerMake(game, char).ok).toBe(true)
       const rebuilt = JSON.stringify({ ...rig, ground_y: 80 })
       writeFileSync(join(make(), '06-parts/rig.json'), rebuilt)
-      expect(tasks()).toMatchObject([rebuildTask])
+      expect(tasks()).toEqual([])
       expect(registerMake(game, char)).toEqual({ ok: true })
       expect(tasks()).toEqual([])
     })
@@ -248,9 +246,6 @@ describe('finished maker asset registration', () => {
     expect(view).toMatchObject({ kind: 'character', displayName: '숲의 기사' })
     expect(view?.motions.map((m) => [m.name, m.sheet.frameWidth, m.sheet.frameHeight])).toEqual([['기준그림', 48, 64]])
     expect(asepriteAssetFile(game, char, 'registered')).toBe(join(destination(), '04-touch/base.aseprite'))
-    const request = createAnimation(game, char, { motion: 'walk', sourceMotion: '기준그림', sourceFrame: 0, frameCount: 4, durationMs: 100,
-      loop: true, route: 'sheet', direction: '오른쪽', brief: '제자리 걷기' })
-    expect(request).toMatchObject({ ok: true })
   })
 
   it('refuses a selected production layer that is a symlink before staging', () => {

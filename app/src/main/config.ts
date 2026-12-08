@@ -337,7 +337,7 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  */
 export function registerConfigIpc(
   ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void, installGym: typeof enableGym,
-  gameSelected?: (gameId: string | null) => void, gameOpened?: (gameId: string | null) => void
+  gameOpened?: (gameId: string | null) => void
 ): void {
   const view = (game: GameEntry): Promise<GameView> => gameView(game, agents)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
@@ -434,7 +434,6 @@ export function registerConfigIpc(
   handle('setLast', (last) => {
     const current = loadConfig()
     saveConfig({ ...current, last: { ...current.last, ...last } })
-    if (last.gameId !== undefined) gameSelected?.(last.gameId)
   })
 
   handle('setOpenGame', (gameId) => { gameOpened?.(gameId) })

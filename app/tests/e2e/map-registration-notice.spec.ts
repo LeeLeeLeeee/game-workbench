@@ -293,7 +293,7 @@ roomTest('opens placement recovery from Todo when the working map is damaged', a
   await recovery.getByRole('button', { name: '배치 파일 복구 시작' }).click()
   expect(readFileSync(placement, 'utf8')).toBe(broken)
   const maker = join(game, 'art/make', legacyRoom)
-  execFileSync('python3', [join(appDir, '../tools/make/status.py'), 'prepare', maker], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [join(appDir, '../tools/map/status.py'), 'prepare', maker], { timeout: 60_000, killSignal: 'SIGKILL' })
   await expect(recovery.getByRole('button', { name: '배치를 버리고 다시 만들기' })).toBeVisible()
   const backup = await recovery.locator('code').textContent()
   expect(readFileSync(join(maker, backup!), 'utf8')).toBe(broken)

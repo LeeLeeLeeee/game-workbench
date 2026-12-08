@@ -76,7 +76,7 @@ export function propPlace(settings: MapSettings, at: { x: number; y: number }, p
 }
 
 /**
- * Where a finished tileset keeps its pure lower tile, as tools/make/map.py reads it: `lower.png` for 47 tiles, the
+ * Where a finished tileset keeps its pure lower tile, as tools/map/map.py reads it: `lower.png` for 47 tiles, the
  * all-lower tile (mask 0) of `tiles.png` for 16. Null when tileset.json is not a finished tileset's.
  */
 export function lowerTileSource(meta: unknown): { layout: 16 | 47; file: 'lower.png' | 'tiles.png'; rect: [number, number, number, number] } | null {

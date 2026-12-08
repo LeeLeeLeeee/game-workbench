@@ -10,14 +10,25 @@ import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import { TerrainReviewFields } from './TerrainReviewFields'
 import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
-import type { FinalOutputProps } from './FinalOutput'
+import type { FixEdits } from '../../../shared/maker/files'
+import type { RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
+import type { MakerViewOf } from '../../../shared/types'
 import { backdropProblem, changedProps, dataUrlSha256, previewWithoutBackground, readPropMetadata, readProps, type PropFiles, type PropMetadata } from './mapBackdrop'
 import { quarterReviewCellPath, reviewMapCellAt, RoomDoodleOverlay, RoomDoodleToggles } from './RoomDoodleOverlay'
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 const NO_CELLS: MapFix['terrain'] = []
 
-type MapOutputProps = Omit<FinalOutputProps<'map'>, 'children'> & {
+interface MapOutputProps {
+  gameId: string
+  view: MakerViewOf<'map'>
+  version: string | null
+  controls: HTMLElement | null
+  editable: boolean
+  backdrop: 'light' | 'dark'
+  edits: FixEdits | null
+  onEdits: (edits: FixEdits | null) => void
+  roomDoodle?: RoomDoodleDraft
   onTerrainRevision?: (revision: string | null) => void
   designBackground?: boolean
   onDesignBackground?: (enabled: boolean) => void

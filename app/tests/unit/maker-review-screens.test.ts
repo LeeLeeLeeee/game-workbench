@@ -50,12 +50,9 @@ vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
   useAgentSettings: () => null
 }))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { automaticChecks, CAUSE_WORDS, checkDetail, checkLabel, checkSummary, comparisonLabel, diagnosisLines, directionCheckDetail, directionVerdict, issueGroups, previewSummary } from '../../src/renderer/assets/maker/helpers'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
-import { PixelComparisonLoading } from '../../src/renderer/assets/maker/PixelComparison'
 import { CandidateNote, FailureNote } from '../../src/renderer/assets/maker/ReviewNotes'
-import { TilesetOutput } from '../../src/renderer/assets/maker/TilesetOutput'
 import { TouchCompare, TouchNotes } from '../../src/renderer/assets/maker/TouchReview'
 import { CandidateReview, RejectedDesigns } from '../../src/renderer/assets/maker/progress/CandidateReview'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
@@ -350,13 +347,13 @@ describe('a failed conversion on 픽셀 그림', () => {
 })
 
 describe('candidate views', () => {
-  it('keeps separate candidate views for characters and maps', () => {
-    const character = viewOf(load('status.01-pick.json', parseStatus), 0)
+  it('remembers the candidate view when opening another room', () => {
+    const fixture = viewOf(load('status.01-pick.json', parseStatus), 0)
     const spec = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
     if (!spec.ok) throw new Error('invalid map fixture')
     const map: MakerView = {
-      ...character, char: 'forest_map', dir: 'art/make/forest_map', spec: spec.value,
-      job: { ...character.job, kind: 'map', steps: [character.job.steps[0]] }
+      ...fixture, char: 'forest_map', dir: 'art/make/forest_map', spec: spec.value,
+      job: { ...fixture.job, kind: 'map', steps: [fixture.job.steps[0]] }
     }
     const button = (name: string) => elements(tree).find((e) => e.type === 'button' && textOf(e) === name)
     const choose = (name: string) => {
@@ -365,23 +362,13 @@ describe('candidate views', () => {
       click()
     }
 
-    view = character
-    render('decision')
-    expect(button('원래 그림')?.props.pressed).toBe(true)
-    choose('실루엣')
     view = map
     render('decision')
     expect(button('원래 그림')?.props.pressed).toBe(true)
     choose('실루엣')
-    view = character
-    render('decision')
-    choose('원래 그림')
-    view = map
+    view = { ...map, char: 'cave_map', dir: 'art/make/cave_map', job: { ...map.job, char: 'cave_map' } }
     render('decision')
     expect(button('실루엣')?.props.pressed).toBe(true)
-    view = character
-    render('decision')
-    expect(button('원래 그림')?.props.pressed).toBe(true)
   })
 })
 
@@ -516,41 +503,6 @@ describe('maker run status in the header', () => {
   })
 })
 
-it('keeps the failed material tile sheet open while editing is frozen', async () => {
-  const spec = newSpec('cliff_tiles', { kind: 'tileset', tileset: {
-    tileSize: 16, view: 'side', layout: 16,
-    upper: { source: 'words', description: '바위' }, lower: { source: 'words', description: '하늘' }
-  } }, NOW, [])
-  if (!spec.ok || spec.value.kind !== 'tileset') throw new Error('invalid tileset fixture')
-  const base = viewOf(null, 0)
-  const step: MakerView['job']['steps'][number] = { ...base.job.steps[0], id: '05-tileset', canFix: true, checks: [
-    { id: 'masks', ok: false, detail: '재질 검사 실패', issues: [{ tile: 3 }] }
-  ] }
-  const tilesetView = { ...base, spec: spec.value, job: { ...base.job, steps: [step] } }
-  vi.stubGlobal('window', { wb: {
-    makerImage: async (_game: string, _name: string, file: string) => file === 'tiles.png' ? 'data:image/png;base64,atlas' : null,
-    makerJson: async () => null, makerInspectTileset: () => new Promise(() => undefined)
-  } })
-  const tiles = (editable: boolean) => {
-    h.cursor = 0
-    const output = TilesetOutput({ gameId: 'g', view: tilesetView, version: 'same-result', controls: null,
-      children: null, backdrop: 'light', editable, edits: { tiles: [3] }, onEdits: vi.fn() })
-    for (const effect of h.effects.splice(0)) effect()
-    return elements(output).find((el) => el.type === 'button' && el.props.children === '타일 모음')
-  }
-
-  tiles(true)
-  await vi.waitFor(() => expect(tiles(true)?.props.pressed).toBe(true))
-  expect(tiles(false)?.props.pressed).toBe(true)
-
-  for (const cleanup of h.cleanups.values()) cleanup()
-  h.cleanups.clear()
-  h.slots = []
-  h.deps.clear()
-  tiles(false)
-  await vi.waitFor(() => expect(tiles(false)?.props.pressed).toBe(true))
-})
-
 describe('map review handoff', () => {
   const mapView = (redo: boolean): MakerView => {
     const result = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
@@ -590,24 +542,6 @@ describe('map review handoff', () => {
       render('decision')
       expect(buttons()).toContain('실행')
     })
-  })
-})
-
-describe('픽셀 그림 확정', () => {
-  it('reserves the comparison stage for 04 and keeps a failed 04 picture', () => {
-    view = viewOf(load('status.gate1.json', parseStatus), 1, { touchReview: REVIEW })
-    render()
-    expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(true)
-    expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(false)
-    expect(elements(tree).find((e) => e.type === TouchNotes)?.props.review).toBe(REVIEW)
-    expect(buttons()).toContain('확정')
-    view = { ...view, touchReview: { ...REVIEW, base: null, pixel: null }, pixelDesign: REVIEW.design }
-    render()
-    expect(elements(tree).some((e) => e.type === PixelComparisonLoading)).toBe(false)
-    expect(elements(tree).some((e) => e.type === TouchCompare)).toBe(true)
-    view = viewOf(load('status.04-failed.json', parseStatus), 2, { touchReview: REVIEW })
-    render()
-    expect(elements(tree).some((e) => e.type === PixelComparisonLoading || e.type === TouchCompare || e.type === TouchNotes)).toBe(false)
   })
 })
 

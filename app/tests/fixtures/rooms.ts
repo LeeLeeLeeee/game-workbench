@@ -37,7 +37,7 @@ export function copyRoomExample(appDir: string, game: string) {
 }
 
 export function copyWallRoom(appDir: string, game: string, b8 = false) {
-  execFileSync('python3', [join(appDir, '../tools/make/tests/map_wall/wall_fixture.py'), game, ...(b8 ? ['--b8'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' })
+  execFileSync('python3', [join(appDir, '../tools/map/tests/map_wall/wall_fixture.py'), game, ...(b8 ? ['--b8'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' })
   const folder = registeredRoomPath(game, wallRoom)
   const file = join(folder, 'map.json')
   const map = JSON.parse(readFileSync(file, 'utf8')) as MapV2

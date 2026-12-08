@@ -6,7 +6,6 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { registerAssetsIpc } from '../../src/main/assets/ipc'
-import { createAnimation, listAnimations } from '../../src/main/assets/animation'
 import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { readJudgments, updateJudgments, writeSettings } from '../../src/main/workbench'
 import { IPC } from '../../src/shared/ipc'
@@ -74,58 +73,6 @@ it('reads a weapon part from a registered rig slot', () => {
   expect(getCharacter(h.root, 'hero')).toMatchObject({ body: 'biped', weaponPart: false, hasPartRig: true })
   writeFileSync(rig, JSON.stringify({ slots: [{ name: 'right-hand', part: 'long-sword' }] }))
   expect(getCharacter(h.root, 'hero')).toMatchObject({ body: null, weaponPart: true, hasPartRig: true })
-})
-
-it('preserves an alternative draft saved while another request is being trashed', async () => {
-  const art = new PNG({ width: 32, height: 16 })
-  art.data.set([48, 64, 80, 255])
-  makeAsset('hero', 'character', PNG.sync.write(art))
-  writeFileSync(join(h.root, 'assets/hero/asset.json'), JSON.stringify({
-    version: 1, kind: 'character', motions: { idle: { frameWidth: 32, frameHeight: 16, frameCount: 1 } }
-  }))
-  const requests = Array.from({ length: 3 }, () => createAnimation(h.root, 'hero', {
-    motion: 'attack', sourceMotion: 'idle', sourceFrame: 0, frameCount: 2, durationMs: 100,
-    route: 'sheet', loop: false, direction: '기준 방향', brief: '회수 동작'
-  }))
-  for (const result of requests) if (!result.ok) throw new Error(result.message)
-  const [job, first, second] = listAnimations(h.root, 'hero', '/workbench')
-    .sort((a, b) => a.spec.id.localeCompare(b.spec.id))
-  const dir = join(h.root, job.dir)
-  const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-  const sheet = new PNG({ width: job.spec.frameWidth * 2, height: job.spec.frameHeight })
-  sheet.data.set([48, 64, 80, 255])
-  sheet.data.set([48, 64, 80, 255], (job.spec.frameWidth + 1) * 4)
-  const sheetBytes = PNG.sync.write(sheet)
-  const draft = Buffer.from('reviewed editor file')
-  writeFileSync(join(dir, 'sheet.png'), sheetBytes)
-  writeFileSync(join(dir, 'draft.aseprite'), draft)
-  writeFileSync(join(dir, 'result.json'), JSON.stringify({
-    version: 1, requestSha256: sha(readFileSync(join(dir, 'request.json'))), pngSha256: sha(sheetBytes),
-    asepriteSha256: sha(draft), durations: [100, 100], review: '회수 동작을 확인했습니다.'
-  }))
-  writeFileSync(join(dir, 'status.json'), '{"version":1,"state":"review"}')
-  const secondDraft = join(h.root, second.dir, 'draft.aseprite')
-  writeFileSync(secondDraft, 'earlier draft')
-  let moving!: () => void
-  const moved = new Promise<void>(resolve => { moving = resolve })
-  let release!: () => void
-  const released = new Promise<void>(resolve => { release = resolve })
-  h.trash.mockImplementation(async folder => {
-    moving()
-    await released
-    rmSync(folder, { recursive: true })
-  })
-  registerAssetsIpc({ runOf: () => null, waiting: () => null } as unknown as AgentOrchestrator)
-  const invoke = h.handlers.get(IPC.animationPublish)!
-  const result = Promise.resolve(invoke(null, 'game', 'hero', job.spec.id))
-  await Promise.race([moved, result])
-  writeFileSync(secondDraft, 'saved by the user')
-  release()
-  const published = await result
-  if (published && typeof published === 'object' && 'ok' in published && !published.ok && 'message' in published) throw new Error(String(published.message))
-  expect(published).toMatchObject({ ok: true, trashed: 1 })
-  expect(h.trash.mock.calls).toEqual([[join(h.root, first.dir)]])
-  expect(readFileSync(secondDraft, 'utf8')).toBe('saved by the user')
 })
 
 it('accepts only integer FPS from 1 through 60 through the main IPC handler', () => {

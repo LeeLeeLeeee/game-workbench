@@ -109,7 +109,7 @@ export function RenameDialog({ asset, name: current, dir, save, onClose }: Renam
 }
 
 interface DeleteDialogProps {
-  target: AgentTarget
+  target: Exclude<AgentTarget, { kind: 'animation' }>
   name: string
   dir?: string
   previousAttempt?: TodoItem['previousAttempt']
@@ -125,7 +125,7 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
   const [error, setError] = useState<string | null>(null)
   const run = useAgentRun(target)
   const [waiting, setWaiting] = useState<'starting' | 'queued' | null>(null)
-  const scope = target.kind === 'experiment' ? 'gym' : target.kind === 'animation' ? 'assets' : 'maker'
+  const scope = target.kind === 'experiment' ? 'gym' : 'maker'
   useEffect(() => {
     dialog.current?.showModal()
   }, [])
@@ -144,8 +144,8 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
   const blocked = run?.state === 'running' ? '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
     : waiting === 'starting' ? '작업을 시작하는 중이라 지울 수 없습니다. 먼저 멈춰 주세요.'
     : waiting === 'queued' ? '대기 중에는 지울 수 없습니다. 먼저 대기를 취소해 주세요.' : null
-  const title = target.kind === 'make' ? '에셋 삭제' : target.kind === 'animation' ? '동작 요청 삭제' : target.attempt === '' ? '실험 삭제' : '실험 시도 삭제'
-  const subject = target.kind === 'make' ? '요청, 생성 이미지, 제작 기록을' : target.kind === 'animation' ? '동작 요청과 작업 기록을'
+  const title = target.kind === 'make' ? '에셋 삭제' : target.attempt === '' ? '실험 삭제' : '실험 시도 삭제'
+  const subject = target.kind === 'make' ? '요청, 생성 이미지, 제작 기록을'
     : previousAttempt ? '최신 시도와 작업 기록을' : '실험 폴더를'
   const submit = async (): Promise<void> => {
     if (busy || blocked !== null) return
@@ -157,8 +157,7 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
         const result = await window.wb.makerDelete(target.gameId, target.char)
         if (!result.ok) { setError(result.problems.map((p) => p.message).join(' ')); return }
       } else {
-        const result = target.kind === 'animation' ? await window.wb.animationDelete(target.gameId, target.asset, target.id)
-          : await window.wb.deleteExperimentAttempt(target.gameId, target.experiment, target.attempt)
+        const result = await window.wb.deleteExperimentAttempt(target.gameId, target.experiment, target.attempt)
         if (!result.ok) { setError(result.message); return }
       }
       dialog.current?.close()

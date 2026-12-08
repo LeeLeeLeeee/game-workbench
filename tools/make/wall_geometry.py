@@ -1,1 +1,0 @@
-../map/wall_geometry.py

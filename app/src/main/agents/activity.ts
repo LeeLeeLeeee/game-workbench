@@ -131,7 +131,7 @@ function commandEvent(raw: string): LineEvent {
   if (clip === 'heartbeat') return { log }
   const clipActivity = clip && clipActivities.get(clip)
   if (clipActivity) return { activity: clipActivity, log }
-  const tool = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
+  const tool = /^(?:tools\/agent\/run\s+)?(?:(?:\S*\/)?(?:python3?|bash|sh)\s+)?tools\/(?:map|make|animate)\/([\w.-]+)(?=\s|$)/.exec(command)
   let activity = '명령 실행 중'
   if (tool?.[1] === 'human_check.py') activity = '사람이 볼 것 정리하는 중'
   else if (tool && /(?:^|\s)--look(?=\s|=|$)/.test(command)) activity = '다른 모델에게 그림 보이는 중'

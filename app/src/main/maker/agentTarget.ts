@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
-import { CHARACTER_BASIS_NEXT_STEP, registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
+import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
 import { attachedStepPending, canRecheckDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
@@ -12,17 +12,14 @@ import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
 import { assertMakerWritable, makerMigrationReason, migrationBusyText } from '../aixel/migrationFiles'
 import { installedAixel, readManagedLock } from '../aixel/library'
-import { hasRoomRegistration, registrationPreview, registeredCurrent, registeredFromMake } from '../assets/transfer'
+import { hasRoomRegistration, registrationPreview } from '../assets/transfer'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import { getGame } from '../config'
 import { resolveInside } from '../infra/pathGuard'
-import { readSettings } from '../workbench'
 import { activity, item, messageOf, stopped, type QueuedOf, type RunOf } from '../todoItems'
 import { makeLaunch } from './commands'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { makeDisplayName } from './management'
-import { characterCopiedTo } from './characterRegistration'
-import { failedPartEdit } from './partEdits'
 import { createMakeStore, makeDir } from './store'
 import { getMake, type MakeStore } from './usecases'
 
@@ -70,8 +67,7 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
   return { decisionId: id, decisionAt: at, stepId: held.id, nextStepId: next.id }
 }
 
-function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf, installedDirs: ReadonlySet<string>, characterDir: string | null): MakeEntry | null {
-  if (characterDir !== null && installedDirs.has(resolve(game, characterDir, char).normalize('NFC'))) return null
+function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf, installedDirs: ReadonlySet<string>): MakeEntry | null {
   if (makerMigrationReason(game, `art/make/${char}`) === migrationBusyText) return null
   const lock = readManagedLock(game, char)
   if (lock && (!('registeredDir' in lock) || installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC')))) return null
@@ -81,17 +77,23 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   let registeredRoom = false
   try { title = makeDisplayName(game, char) } catch { /* the folder name */ }
   const entry = (item: TodoItem, kind: ReadyAssetKind | null = null, stage: string | null = null): MakeEntry => ({ char, title, kind, stage, place: 'todo', item, updatedAt: item.updatedAt, ...(registeredRoom ? { registeredRoom } : {}) })
+  const hasRoomEvidence = () => {
+    if (existsSync(join(makeDir(game), char, '05-map'))) return true
+    try { return store.readManifest(char)?.steps.some((step) => step.id === '05-map') ?? false }
+    catch { return false }
+  }
   try {
     // getMake reads an unreadable spec.json as "no asset"; here it is an asset that stopped. A folder that lost it but
     // keeps its request or progress is one too.
     const spec = store.readSpec(char)
+    if (spec !== null && spec.kind !== 'map') return null
     if (spec === null) {
-      const folder = join(makeDir(game), char)
-      if (!['status.json', 'decisions.json', 'requests'].some((file) => existsSync(join(folder, file)))) return null
+      if (!hasRoomEvidence()) return null
       return entry(stopped(target, title, '이 에셋의 설정 파일(spec.json)이 없습니다', `art/make/${char}/spec.json을 되살리거나 에셋을 지우세요`, lastRun, ''))
     }
     registeredRoom = spec.kind === 'map' && hasRoomRegistration(game, char)
   } catch (error) {
+    if (!hasRoomEvidence()) return null
     return entry(stopped(target, title, `설정 파일(spec.json)을 읽을 수 없습니다: ${messageOf(error)}`, `art/make/${char}/spec.json을 고치세요`, lastRun, ''))
   }
   let view
@@ -126,8 +128,6 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   }
   if (view.fileProblem || view.job.broken) return entry(stopped(target, title, '만든 기록 파일을 읽을 수 없습니다', '에셋 화면에서 ‘자세히’를 눌러 이유를 보세요', run, updatedAt), kind)
   if (view.stale) return entry(item(target, 'stopped', title, view.job.hint, run, updatedAt), kind)
-  // Its new 기준 그림 went to a copy (새 이름으로 복사): the game keeps this one's registered picture, nothing waits here.
-  if (kind === 'character' && characterCopiedTo(game, view)) return registeredEntry
   const agent = makerAgentLiveness(lastRun, view.job)
   const stage = currentStage(makerStages(view.job, now, agent))
   const completedAt = latestStepCompletion(view.job.steps)
@@ -161,8 +161,7 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
         return at({ ...item(target, 'stopped', title, reason, run, updatedAt), short: '확인 장면까지만', blockedReason: reason })
       }
       if (registration.state === 'blocked') return blocked(registration.reason ?? '등록이 막혔습니다',
-        registration.nextAction === 'restore-character-basis' ? CHARACTER_BASIS_NEXT_STEP
-          : registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')
+        registration.nextAction === 'review-room-passage' ? '방 편집 화면을 여세요' : '등록 미리보기에서 경로를 확인하세요')
       const task = registration.state === 'migrate' ? '등록 경로와 근거를 확인하고 이전하세요'
         : registration.state === 'repair' ? '등록 파일의 누락 경로를 확인하고 복구하세요'
           : registration.state === 'reinstall' ? '등록본이 게임에서 빠졌습니다. 다시 넣으세요'
@@ -170,14 +169,6 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
               : registration.state === 'update' ? (kind === 'map' ? ROOM_UPDATE_NOTICE : '다시 만든 결과를 게임에 반영하세요') : '완성했습니다. 게임에 넣으세요'
       return at(item(target, 'review', title, task, run, updatedAt))
     }
-    const outputs = view.job.steps.at(-1)?.outputs.map((o) => o.file) ?? []
-    const registered = registeredFromMake(game, char, outputs)
-    // Parts made again after the asset went in the game (2026-11-21): 게임에 넣기 puts the new ones in.
-    if (registered === true && !registeredCurrent(game, char, view.job.steps.at(-1)?.id ?? '')) {
-      return at(item(target, 'review', title, '다시 만든 결과를 게임에 반영하세요(게임에 넣기)', run, updatedAt))
-    }
-    if (registered === true) return needsMaterials
-    if (registered === false) return at(stopped(target, title, '같은 이름의 에셋이 이미 게임에 들어 있습니다', '기존 에셋의 이름을 바꾸거나 옮긴 뒤 게임에 넣기를 다시 누르세요', run, updatedAt))
     return at(item(target, 'review', title, '완성했습니다. 게임에 넣으세요', run, updatedAt))
   }
   const waiting = queued(target)
@@ -190,20 +181,12 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     if (canRecheckDesign(stage.step, view.job.kind, view.designFiles)) {
       return active ? working() : at(item(target, 'review', title, '디자인 실패 · 지금 후보를 다시 검사할 수 있습니다', run, updatedAt))
     }
-    // The parts screen's own reading decides whether cells can move on this attempt (W30-2 review), as makerGet does.
-    const partEdit = stage.step ? failedPartEdit(join(makeDir(game), char), char, stage.step) : null
-    const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit })
+    const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0 })
     if (task !== null) return active ? working() : at(item(target, 'review', title, task, run, updatedAt))
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'
     const reason = stage.reason ?? '이유가 기록되지 않았습니다'
     if (stage.step?.cause === 'tool') return active ? working() : blocked(reason, action)
     return at(stopped(target, title, `${stage.label} 실패: ${reason}`, action, run, updatedAt, true))
-  }
-  if (stage.state === 'review') {
-    const saveCheck = stage.step?.checks.find((check) => check.id === 'aseprite' && !check.ok)
-    if (saveCheck && stage.step?.id === '05-tileset') {
-      return active ? working() : blocked(saveCheck.detail, '편집 도구를 확인하고 마무리를 다시 요청하세요')
-    }
   }
   if (blocker) {
     return blocked(blocker, '실행 기록에서 명령과 이유를 확인하세요')
@@ -228,18 +211,19 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
 }
 
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf,
-  installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))): MakeEntry[] {
-  const { characterDir } = readSettings(game)
+  installedDirs?: ReadonlySet<string>): MakeEntry[] {
   return withRegistrationDirectoryListing(game, entries => {
+    const managed = installedDirs ?? new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
     const store = createMakeStore(game, undefined, entries)
-    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, installedDirs, characterDir) ?? [])
+    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed) ?? [])
   })
 }
 
 /** The make job's view now, or null when it cannot be read (a removed game, a broken file). */
 function viewOf(target: Extract<AgentTarget, { kind: 'make' }>) {
   try {
-    return getMake(createMakeStore(getGame(target.gameId).path), target.char, new Date().toISOString())
+    const store = createMakeStore(getGame(target.gameId).path)
+    return store.readSpec(target.char)?.kind === 'map' ? getMake(store, target.char, new Date().toISOString()) : null
   } catch {
     return null
   }
@@ -249,7 +233,7 @@ function viewOf(target: Extract<AgentTarget, { kind: 'make' }>) {
 function manualMakeRun(target: Extract<AgentTarget, { kind: 'make' }>, game: string, lastRun: ReturnType<RunOf>): 'first' | QueuedMakeDecision | null {
   const now = new Date().toISOString()
   const view = getMake(createMakeStore(game), target.char, now)
-  if (!view || !view.job.sent || view.fileProblem || view.job.broken || view.stale) return null
+  if (view?.spec.kind !== 'map' || !view.job.sent || view.fileProblem || view.job.broken || view.stale) return null
   const stage = currentStage(makerStages(view.job, now, makerAgentLiveness(lastRun, view.job)))
   const registration = registrationPreview(game, target.char, view)
   if (registration?.state === 'recovery-needed' ||
@@ -268,15 +252,10 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     assertMakerWritable(gamePath, `art/make/${target.char}`)
     const charDir = join(makeDir(gamePath), target.char)
     if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
-    const store = createMakeStore(gamePath)
-    const spec = store.readSpec(target.char)
-    const launch = makeLaunch(repoDir, charDir, gamePath, spec?.kind === 'map')
-    if (!spec || (spec.kind !== undefined && spec.kind !== 'character') || !spec.agyCandidates) return launch
-    const design = store.readStatus(target.char)?.steps['01-design']
-    if (design && (design.state !== 'pending' || design.attempt !== 1 || design.startedAt !== null)) return launch
-    const superseded = store.readDecisions(target.char).decisions.some((decision) =>
-      decision.step === '01-design' && (decision.kind === 'pick' || decision.kind === 'redo') && !design?.handled.includes(decision.id))
-    return superseded ? launch : { ...launch, agyDesignDir: charDir }
+    if (createMakeStore(gamePath).readSpec(target.char)?.kind !== 'map') {
+      throw new Error('에셋의 그림과 동작은 aixel에서 만드세요.')
+    }
+    return makeLaunch(repoDir, charDir, gamePath)
   },
   lastDecision: (target) => {
     try {

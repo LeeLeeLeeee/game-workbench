@@ -12,7 +12,6 @@ interface DesignMarkupProps {
   char: string
   file: string
   comparing: boolean
-  touch?: boolean
   confirmsLaterSteps?: boolean
   onClose: () => void
   onSent: (result: MakerActionResult) => void
@@ -28,7 +27,7 @@ interface DesignMarkupProps {
   }
 }
 
-export function DesignMarkup({ gameId, char, file, comparing, touch = false, confirmsLaterSteps = false, onClose, onSent, stage }: DesignMarkupProps) {
+export function DesignMarkup({ gameId, char, file, comparing, confirmsLaterSteps = false, onClose, onSent, stage }: DesignMarkupProps) {
   const unsavedTexts = useRef<string[]>([])
   const dialog = useRef<HTMLDialogElement>(null)
   const leaveDialog = useRef<HTMLDialogElement>(null)
@@ -47,14 +46,14 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   useEffect(() => {
     let current = true
     if (comparing) {
-      const result = touch ? window.wb.makerCompareTouchMarkup(gameId, char) : window.wb.makerCompareDesignMarkup(gameId, char, file)
+      const result = window.wb.makerCompareDesignMarkup(gameId, char, file)
       void result.then(result => {
         if (!current) return
         if (result.ok) setComparison(result.value)
         else setProblem(result.problems[0].message)
       }).catch(error => { if (current) setProblem(String(error)) })
     } else {
-      const result = touch ? window.wb.makerOpenTouchMarkup(gameId, char) : window.wb.makerOpenDesignMarkup(gameId, char, file)
+      const result = window.wb.makerOpenDesignMarkup(gameId, char, file)
       void result.then(result => {
         if (!current) return
         if (result.ok) {
@@ -69,7 +68,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       }).catch(error => { if (current) setProblem(String(error)) })
     }
     return () => { current = false }
-  }, [gameId, char, file, comparing, revision, touch, refreshPicture])
+  }, [gameId, char, file, comparing, revision, refreshPicture])
 
   async function saveOrSend(send: boolean) {
     if (!loaded || busy || (stage && (!stage.open || stage.disabled || !onCurrentPicture)) || !(send ? sendEnabled : saveEnabled)) return
@@ -79,16 +78,14 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       let ref = loaded.ref
       if (dirty || ref === null) {
         const base = { attempt: loaded.attempt, sourceSha256: loaded.sourceSha256, basisSha256: loaded.basisSha256 }
-        const saved = touch ? await window.wb.makerSaveTouchMarkup(gameId, char, base, marks)
-          : await window.wb.makerSaveDesignMarkup(gameId, char, file, base, marks)
+        const saved = await window.wb.makerSaveDesignMarkup(gameId, char, file, base, marks)
         if (!saved.ok) { setProblem(saved.problems[0].message); return }
         ref = saved.value
         setLoaded({ ...loaded, ref, marks, staleTexts: [] })
         setDirty(false)
       }
       if (send && ref !== null) {
-        const result = touch ? await window.wb.makerRedoTouchMarkup(gameId, char, ref)
-          : await window.wb.makerRedoDesignMarkup(gameId, char, file, ref)
+        const result = await window.wb.makerRedoDesignMarkup(gameId, char, file, ref)
         if (result.ok) onSent(result)
         else setProblem(result.problems[0].message)
       }
@@ -186,10 +183,10 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
   return <dialog ref={dialog} className="markup-dialog" aria-labelledby="design-markup-title"
     onCancel={event => { event.preventDefault(); close() }}
     onKeyDown={event => event.stopPropagation()}>
-    <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : touch ? '손질 고칠 곳 표시' : '디자인 고칠 곳 표시'}</h2>
+    <h2 id="design-markup-title">{comparing ? '보낸 표시와 결과' : '디자인 고칠 곳 표시'}</h2>
     {!comparing && <>
       {reflectAttempt ? <p role="status">픽셀 그림 확인 화면에서 「Aseprite에서 고친 것 반영」을 누른 뒤 표시하세요.</p> : loaded ? <>
-        <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} screenBrush={!touch} />
+        <MarkupEditor key={revision} picture={loaded.picture} marks={marks} onChange={edit} disabled={busy} screenBrush />
         {restoreText}{savedNote}
       </> : !problem && <p role="status">그림을 여는 중입니다.</p>}
     </>}
@@ -198,7 +195,7 @@ export function DesignMarkup({ gameId, char, file, comparing, touch = false, con
       {sameSize ? <label><input type="checkbox" checked={showOverlay} onChange={event => setShowOverlay(event.target.checked)} /> 구도와 자른 위치가 같으면 결과에 겹쳐 보기</label>
         : <p className="caption">원본과 결과 크기가 다릅니다. 원본에서 표시한 부위를 찾아 비교하세요.</p>}
       <MarkupComparisonPictures original={comparison.original} result={comparison.result} marks={comparison.marks}
-        overlay={showOverlay && sameSize} resultLabel={touch ? '손질 결과' : '디자인 결과'} highlight={comparison.outside?.highlight} />
+        overlay={showOverlay && sameSize} resultLabel="디자인 결과" highlight={comparison.outside?.highlight} />
       <ol>{comparison.marks.map((mark, i) => <li key={i}>{mark.text}</li>)}</ol>
     </>}
     {problem && <p role="alert">{problem}</p>}

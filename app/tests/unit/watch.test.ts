@@ -45,9 +45,7 @@ afterEach(() => {
 
 describe('watchers', () => {
   it.each([
-    ['goblin/01-design', '.markup/drafts/id/rev-1/markup.json'],
-    ['goblin/04-touch', '.markup/drafts/id/rev-1/markup.json'],
-    ['.animations/asset-key/job-id', '.markup/drafts/id/rev-1/markup.json'],
+    ['cave/01-design', '.markup/drafts/id/rev-1/markup.json'],
     ['doodle-map', '.room-doodle/rev-1.json']
   ])('keeps a first private drawing save in %s out of maker notifications during startup', async (folder, file) => {
     watchGame(null)
@@ -61,6 +59,20 @@ describe('watchers', () => {
     expect(events).toEqual([])
 
     writeFileSync(join(step, 'status.json'), '{}')
+    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
+  })
+
+  it('ignores old animation work while refreshing room status', async () => {
+    const animation = join(game, 'art/make/.animations/asset-key/job-id')
+    const room = join(game, 'art/make/cave')
+    mkdirSync(animation, { recursive: true })
+    mkdirSync(room, { recursive: true })
+    await settle()
+    events = []
+    writeFileSync(join(animation, 'status.json'), '{}')
+    await settle()
+    expect(events).toEqual([])
+    writeFileSync(join(room, 'status.json'), '{}')
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]))
   })
 

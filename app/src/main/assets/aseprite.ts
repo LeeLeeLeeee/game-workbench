@@ -1,16 +1,28 @@
 import { execFile, spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { AIXEL_ASEPRITE_BLOCK } from '../../shared/assetsStatus'
 import { directionInfo } from '../../shared/maker/directions'
 import type { ActionResult, MakerView } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { makerMigrationReason, migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
-import { asepriteBinary } from '../maker/asepriteBridge'
+import { homedir } from 'node:os'
 import { createMakeStore } from '../maker/store'
 import { getMake } from '../maker/usecases'
 import { readAssetInfo } from './layout'
 import { assetFile, registeredDirectory } from './transfer'
+
+function asepriteBinary(): string {
+  const candidates = [
+    ...((process.env.PATH ?? '').split(':').map((p) => join(p, 'aseprite'))),
+    '/opt/homebrew/bin/aseprite', '/usr/local/bin/aseprite',
+    join(homedir(), 'Applications/Aseprite.app/Contents/MacOS/aseprite'),
+    '/Applications/Aseprite.app/Contents/MacOS/aseprite'
+  ]
+  const binary = candidates.find((p) => existsSync(p) && statSync(p).isFile())
+  if (!binary) throw new Error('Aseprite 실행 파일이 없습니다. Aseprite를 설치하세요.')
+  return binary
+}
 
 export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir' | 'spec'>, motion?: string): string | null {
   let requested = motion === '06-parts' ? join(motion, `${basename(view.dir)}.aseprite`)

@@ -117,7 +117,7 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[])
         lower: { ...set.variants.lower, images: set.variants.lower.images.map(encode) }
       }, lowerImage: encode(set.lowerImage), tiles: Object.fromEntries(Object.entries(set.tiles).map(([key, tile]) => [key, encode(tile)]))
     }))]),
-    env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
+    env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
   })) as [number[], MapV2['missingTilesets'], number, string][]
 }
 
@@ -219,7 +219,7 @@ it('renders registered pixels when maker and registered tilesets differ', () => 
       '    "ground": base64.b64encode(ground.tobytes()).decode()}))'
     ].join('\n'), join(game, 'art/make/room')], {
       timeout: 30_000, killSignal: 'SIGKILL',
-      input: JSON.stringify(settings), env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
+      input: JSON.stringify(settings), env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
     })
     const { upper, lower, terrains, terrain, ground } = JSON.parse(python) as Pick<MapV2, 'terrains' | 'terrain'> & {
       upper: string; lower: string; ground: string

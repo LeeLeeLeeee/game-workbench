@@ -42,9 +42,7 @@ vi.mock('../../src/renderer/wb/AgentSettingsContext', async (original) => ({
   useAgentSettings: () => null
 }))
 vi.mock('../../src/renderer/ui/AgentHandoff', async (original) => ({ ...await original<typeof import('../../src/renderer/ui/AgentHandoff')>(), useStartRun: () => ({ agent: 'claude', start: async () => null }) }))
-vi.mock('../../src/renderer/assets/maker/PartReview', () => ({ usePartReview: () => ({ data: null, preview: null, loading: false }), PartOrderPicture: () => null, PartPicture: () => null, PartReviewControls: () => null, PART_CONTROLS_HELP: { list: '', fix: '', suspects: '' } }))
 import { MapOutput } from '../../src/renderer/assets/maker/MapOutput'
-import { FinalOutput } from '../../src/renderer/assets/maker/FinalOutput'
 import { Progress } from '../../src/renderer/assets/maker/Progress'
 import { TodoTab } from '../../src/renderer/todo/TodoTab'
 import { inner } from './progress-pieces'
@@ -165,10 +163,15 @@ describe('final asset page historical-stage decisions', () => {
     expect(notice()).toBe(false)
   })
   it('marks the viewed past-stage pill and restores Enter only on the active stage', () => {
-    click('1 디자인')
-    expect(elements(tree).find((e) => e.props['aria-current'] === 'step')?.props.children).toBeDefined()
-    click('결과 확인'); press('Enter', 'Enter')
-    expect(h.confirm).toHaveBeenCalledWith('g', 'item', '04-touch', '', undefined, undefined)
+    showMap()
+    click('1 방 콘셉트')
+    expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toContain('방 콘셉트')
+    press('Enter', 'Enter')
+    expect(h.confirm).not.toHaveBeenCalled()
+    click('칸 색상표 확인하기')
+    paintMap()
+    press('Enter', 'Enter')
+    expect(h.confirm).toHaveBeenCalledWith('g', 'village', '02-pixel', '', expect.objectContaining({ revision: 'revision-1' }))
     expect(h.keys.size).toBe(1)
   })
 })
@@ -193,10 +196,10 @@ function paintMap(): void {
   render()
 }
 
-function showPlacement(): Parameters<typeof FinalOutput>[0] {
-  const output = elements(tree).find((element) => element.type === FinalOutput)
+function showPlacement(): Parameters<typeof MapOutput>[0] {
+  const output = elements(tree).find((element) => element.type === MapOutput)
   if (!output) throw new Error('missing map placement')
-  return output.props as unknown as Parameters<typeof FinalOutput>[0]
+  return output.props as unknown as Parameters<typeof MapOutput>[0]
 }
 
 describe('map colour table decisions', () => {

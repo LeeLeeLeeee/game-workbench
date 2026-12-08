@@ -20,7 +20,6 @@ export interface RunSpec {
   args: string[]
   cwd: string
   env: NodeJS.ProcessEnv
-  agyDesign?: { id: string; dir: string; executable: string; python: string; env: NodeJS.ProcessEnv }
   /** The model and thinking depth chosen in 설정, for the first activity line (empty: the program's defaults). */
   choice?: string
   /** A make target's last saved decision now (AgentRunView.decision); left out when unknown. */
@@ -95,7 +94,6 @@ interface Live {
   record: RunRecord
   lastEmittedAt: number
   child: ChildProcess
-  agyDesign?: ChildProcess
   folder: string
   lines: AgentActivityLine[]
   outputBytes: number
@@ -291,13 +289,12 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
   }
 
   const signalGroup = (l: Live, signal: NodeJS.Signals): void => {
-    for (const child of [l.child, l.agyDesign]) {
-      if (child?.pid === undefined) continue
-      try {
-        process.kill(-child.pid, signal) // detached: the child leads its own process group
-      } catch {
-        try { child.kill(signal) } catch { /* already gone */ }
-      }
+    const child = l.child
+    if (child.pid === undefined) return
+    try {
+      process.kill(-child.pid, signal) // detached: the child leads its own process group
+    } catch {
+      try { child.kill(signal) } catch { /* already gone */ }
     }
   }
 
@@ -409,7 +406,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
 
   /** The leader exited and its pipes closed: end what it left in its group before the run counts as ended. */
   const settle = async (l: Live): Promise<void> => {
-    await Promise.all([l.child.pid, l.agyDesign?.pid].map((pid) => pid === undefined ? undefined : endGroup(pid, stopGraceMs)))
+    if (l.child.pid !== undefined) await endGroup(l.child.pid, stopGraceMs)
     finish(l)
   }
 
@@ -496,7 +493,7 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
       const targetDir = join(dir, hashKey(key))
       mkdirSync(targetDir, { recursive: true })
       prune(targetDir)
-      const id = spec.agyDesign?.id ?? runId()
+      const id = runId()
       const folder = join(targetDir, id)
       mkdirSync(folder)
       const initialProgress = spec.progress?.()
@@ -576,19 +573,6 @@ export function createAgentRunner({ dir, onUpdate, stopGraceMs = 5000 }: RunnerO
         // Anything the agent left running in its group would keep the output pipes open.
         terminate(l)
       })
-      const design = spec.agyDesign
-      if (child.pid !== undefined && design) {
-        const agy = spawn(design.python, ['tools/make/agy_design.py', 'run', design.dir, '--run', id], {
-          cwd: spec.cwd, detached: true, stdio: 'ignore',
-          env: { ...design.env, WB_AGENT_SCOPE: undefined, WB_AGY_DESIGN_EXECUTABLE: design.executable, WB_AGY_DESIGN_STARTED_AT: startedAt }
-        })
-        l.agyDesign = agy
-        agy.on('error', (error) => console.warn('agy 디자인 작업을 시작하지 못했습니다.', error))
-        agy.on('close', async () => {
-          if (agy.pid !== undefined) await endGroup(agy.pid, stopGraceMs)
-          l.agyDesign = undefined
-        })
-      }
       child.on('close', () => void settle(l))
       note(l, `${providerOf(spec.agent).label}를 시작합니다.${spec.choice ? ` (${spec.choice})` : ''}`)
       save(l)

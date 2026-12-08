@@ -133,7 +133,7 @@ describe('buildRequests', () => {
     const asset = created.value
     const requests = buildRequests(asset, 'skeleton' in asset ? sideOf(asset) : null)
     for (const text of requests.steps.map((step) => step.markdown)) {
-      for (const path of ['docs/asset-production-guide.md', 'tools/make/RUNBOOK.md', 'docs/asset-rules.md']) expect(text).toContain(path)
+      for (const path of ['docs/asset-production-guide.md', _kind === 'map' ? 'tools/map/RUNBOOK.md' : 'tools/make/RUNBOOK.md', 'docs/asset-rules.md']) expect(text).toContain(path)
     }
   })
 

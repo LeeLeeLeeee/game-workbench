@@ -1,1 +1,0 @@
-../map/human_check.py

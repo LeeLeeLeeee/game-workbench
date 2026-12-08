@@ -51,78 +51,21 @@ if [[ $step == 01-design ]]; then
   fi
 fi
 kind=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("kind", "character"))' "$char_dir/spec.json" 2>/dev/null) || kind=character
-sketch=""
-if [[ $step == 01-design && $kind == character ]]; then
-  sketch=$(python3 "${0:A:h}/status.py" sketch-ref "$char_dir") || exit 1
+if [[ $kind != map || $step != 01-design ]]; then
+  echo "gen.sh: 방의 01 디자인만 그릴 수 있습니다." >&2
+  exit 1
 fi
-background="request a transparent background"
-edit=""
-if [[ $step != 01-design ]]; then
-  if [[ $step != 06-poses/sources && $step != 07-directions/sources ]]; then
-    edit=" The first reference image is the picture to edit; the others are for reference."
-  fi
-  if [[ ! -f $out/$name.prompt.txt ]]; then echo "gen.sh: $out/$name.prompt.txt가 없습니다" >&2; exit 1; fi
-elif [[ $kind == material ]]; then
-  background="request an opaque picture: the pattern fills the whole image edge to edge, with no transparent or empty margin"
-elif [[ $kind == map ]]; then
-  background="follow the prompt's map footprint and opacity rules"
-  layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
-  if [[ -n $layout ]]; then refs+=("$layout"); fi
-  if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
-fi
-if [[ $step != 01-design ]]; then
-  :   # only the pictures given below
-elif [[ -f "$char_dir/tileset-ref.png" ]]; then
-  refs+=("$char_dir/tileset-ref.png")
-  for r in upper-ref.png lower-ref.png; do
-    if [[ -f "$char_dir/$r" ]]; then refs+=("$char_dir/$r"); fi
-  done
-  background="follow the prompt's tile footprint and opacity rules"
-elif [[ $kind == wall ]]; then
-  refs+=("$char_dir/wall-ref.png" "$char_dir/wall-ref-room.png")
-  background="follow the prompt's wall silhouettes and background rules"
-elif [[ -f "$char_dir/prop-ref.png" ]]; then
-  refs+=("$char_dir/prop-ref.png")
-elif [[ -f "$char_dir/skeleton-ref.png" ]]; then
-  refs+=("$char_dir/skeleton-ref.png")
-fi
-if [[ -n $sketch ]]; then
-  skeleton=$char_dir/skeleton-ref.png
-  if [[ ! -f $skeleton ]]; then
-    echo "뼈대 그림이 없습니다. 앱에서 요청을 다시 저장하세요." >&2
-    exit 1
-  fi
-  skeleton=${skeleton:A}
-  style=$char_dir/style-ref.png
-  style=${style:A}
-  refs=("$skeleton" "$sketch")
-  candidate=""
-  for r in "$@"; do
-    r=${r:A}
-    if [[ $r == "$skeleton" || $r == "$sketch" || $r == "$style" || $r == "$candidate" ]]; then continue; fi
-    if [[ -n $candidate ]]; then
-      echo "파생할 원본 후보는 한 장만 붙이세요." >&2
-      exit 1
-    fi
-    candidate=$r
-  done
-  if [[ -n $candidate ]]; then refs+=("$candidate"); fi
-  if [[ -n $mask ]]; then refs+=("$mask"); fi
-  if [[ -f $style && $style != "$skeleton" && $style != "$sketch" ]]; then refs+=("$style"); fi
-elif [[ $step == 01-design && $kind == map ]]; then
-  style=$char_dir/style-ref.png
-  style=${style:A}
-  for r in "$@"; do
-    r=${r:A}
-    if [[ $r != "$style" && ${refs[(Ie)$r]} -eq 0 ]]; then refs+=("$r"); fi
-  done
-  if [[ -n $mask ]]; then refs+=("$mask"); fi
-  if [[ -f $style ]]; then refs+=("$style"); fi
-else
-  for r in "$@"; do refs+=("${r:A}"); done
-  if [[ -n $mask ]]; then refs+=("$mask"); fi
-  if [[ $step == 01-design && $kind != wall && -f "$char_dir/style-ref.png" && ${refs[(Ie)$char_dir/style-ref.png]} -eq 0 ]]; then refs+=("$char_dir/style-ref.png"); fi
-fi
+background="follow the prompt's map footprint and opacity rules"
+layout=$(python3 "${0:A:h}/status.py" room-doodle-ref "$char_dir") || exit 1
+if [[ -n $layout ]]; then refs+=("$layout"); fi
+if [[ -f "$char_dir/terrain-ref.png" ]]; then refs+=("$char_dir/terrain-ref.png"); fi
+style=${char_dir:A}/style-ref.png
+for r in "$@"; do
+  r=${r:A}
+  if [[ $r != "$style" && ${refs[(Ie)$r]} -eq 0 ]]; then refs+=("$r"); fi
+done
+if [[ -n $mask ]]; then refs+=("$mask"); fi
+if [[ -f $style ]]; then refs+=("$style"); fi
 if [[ $step == 01-design ]]; then
   for r in "$@"; do
     if [[ ! -f $r ]]; then
@@ -140,7 +83,7 @@ iargs=()
 for r in "${refs[@]}"; do iargs+=(-i "$r"); done
 start=$(date +%s)
 codex exec --skip-git-repo-check -s workspace-write -C "$PWD" "${iargs[@]}" -- \
-  "Use your built-in image generation tool (image_gen) exactly once, with the prompt in the file $name.prompt.txt in the current directory (pass its full text verbatim as the image prompt; attach the provided reference image(s) as references; $background).$edit Then copy the generated PNG into the current directory as $name.png. Do nothing else: do not draw or edit images with code, do not create other files." \
+  "Use your built-in image generation tool (image_gen) exactly once, with the prompt in the file $name.prompt.txt in the current directory (pass its full text verbatim as the image prompt; attach the provided reference image(s) as references; $background). Then copy the generated PNG into the current directory as $name.png. Do nothing else: do not draw or edit images with code, do not create other files." \
   < /dev/null > "$name.codex.log" 2>&1
 code=$?
 secs=$(( $(date +%s) - start ))

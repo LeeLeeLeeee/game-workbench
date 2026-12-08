@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createAnimation } from '../../src/main/assets/animation'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
@@ -118,7 +117,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     const f = fixture('ink-archive', 'archive_hero')
     const before = f.snapshot()
     const v1 = readFileSync(join(f.production, 'registered.json'))
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
     expect(f.register()).toMatchObject({ ok: false, nextAction: 'migrate-registration' })
     f.migrate()
     const { '.workbench-registration': marker, ...legacy } = f.snapshot()
@@ -128,13 +126,11 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     expect(Object.keys(f.record()!.files).sort()).toEqual([editor, '기준그림.png'])
     expect(f.record()!.assetJsonFields).toEqual([])
     expect(f.preview()?.state).toBe('current')
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
     writeFileSync(join(f.production, editor), emptyAseprite())
     expect(f.preview()?.state).toBe('update')
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [editor]: emptyAseprite() })
     expect(f.record()?.revision).toBe(2)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   it('names the impact in both the registration preview and To Do and rejects the write', () => {
@@ -145,7 +141,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('archive_hero charac
     changePixel(join(f.production, basis))
     const reason = expect.stringMatching(/기준 그림.*attack, idle, walk/)
     expect(f.preview()).toMatchObject({ state: 'blocked', reason })
-    expect(f.todo()?.item).toMatchObject({ blockedReason: reason })
     expect(f.register()).toMatchObject({ ok: false, message: reason })
     expect(f.snapshot()).toEqual(snapshot)
     expect(f.record()).toEqual(record)
@@ -311,17 +306,6 @@ function setPose(dest: string, file: string, motion = 'run') {
   layout.motions[motion].keyPoses = { file, columns: 1, frames: [1] }
   writeJson(path, layout)
 }
-function startMotionRequest(game: string, motion: string) {
-  return createAnimation(game, 'wick_hero', { motion, sourceMotion: '기준그림', sourceFrame: 0, frameCount: 4,
-    durationMs: 100, loop: true, route: 'sheet', direction: '오른쪽', brief: '제자리 걷기' })
-}
-function motionRequest(game: string, motion: string) {
-  const result = startMotionRequest(game, motion)
-  expect(result).toMatchObject({ ok: true, id: expect.any(String) })
-  if (!result.ok) throw new Error(result.message)
-  const key = createHash('sha256').update('wick_hero').digest('hex').slice(0, 16)
-  return join(game, 'art/make/.animations', key, result.id, 'rig')
-}
 
 describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character registration', () => {
   it('writes the resting rig hand and preserves a hand marked in the game on re-registration', () => {
@@ -370,7 +354,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
       notice: '이미 만든 동작 attack, idle, run에는 바뀐 부위가 반영되지 않습니다. 반영하려면 그 동작을 다시 만드세요.' })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker,
       [armPart]: readFileSync(join(f.production, armPart)), [armLayer]: readFileSync(join(f.production, armLayer)) })
-    expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
   }, 20_000)
 
   it('leaves a kept touch editor in the game when parts replace the touch output', () => {
@@ -420,10 +403,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     expect(readFileSync(join(f.dest, armPart))).toEqual(armJson)
 
     writeFileSync(join(f.dest, '06-parts/parts/patches.json'), '{"work":true}')
-    const request = motionRequest(f.game, 'roll')
-    expect(existsSync(join(request, 'parts', arm + '.json'))).toBe(false)
-    expect(existsSync(join(request, 'parts/patches.json'))).toBe(false)
-    expect(JSON.parse(readFileSync(join(request, 'rig.json'), 'utf8')).slots).toEqual(withoutArm.slots)
     writeJson(join(f.production, rigFile), fullRig)
     writeFileSync(join(f.production, armPart), armJson)
     writeFileSync(join(f.production, armLayer), armPng)
@@ -488,7 +467,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     } else {
       expect(preview).toMatchObject({ choicePaths: expect.arrayContaining([armPart, armLayer]),
         approval: expect.any(String), keepApproval: expect.any(String) })
-      expect(f.todo()?.item).toMatchObject({ group: 'review', task: '게임 파일 처리를 고르세요' })
       expect(f.register()).toMatchObject({ ok: false })
       expect(f.snapshot()).toEqual(before)
       expect(f.record()?.files[armLayer]?.state).toBe('referenced')
@@ -629,23 +607,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     expect(f.record()?.files).toEqual(previous?.files)
   }, 20_000)
 
-  it('waits for registration recovery before copying a new animation rig', () => {
-    const f = wick()
-    f.migrate()
-    const rig = readRig(f.production)
-    writeJson(join(f.production, rigFile), { ...rig, slots: rig.slots.map(slot => slot.part === arm ? { ...slot, part: null } : slot) })
-    expect(registerMake(f.game, 'wick_hero', { checkpoint: point => {
-      if (point === 'after-originals') throw new Error('interrupted')
-    } })).toMatchObject({ ok: false, message: 'interrupted' })
-    expect(existsSync(join(f.dest, rigFile))).toBe(false)
-    expect(startMotionRequest(f.game, 'roll')).toMatchObject({ ok: false, message: expect.stringContaining('복구') })
-    expect(existsSync(join(f.game, 'art/make/.animations'))).toBe(false)
-    expect(restoreAssetRegistration(f.game, 'wick_hero')).toEqual({ ok: true })
-    const request = motionRequest(f.game, 'roll')
-    expect(readFileSync(join(request, 'rig.json'))).toEqual(readFileSync(join(f.dest, rigFile)))
-    expect(readFileSync(join(request, 'parts', arm + '.json'))).toEqual(readFileSync(join(f.dest, armPart)))
-  }, 20_000)
-
   it('publishes an actual patches part and reports an already missing pose without blocking it', () => {
     const f = wick()
     setPose(f.dest, nestedPose)
@@ -666,7 +627,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('wick_hero character
     writeFileSync(join(f.production, patches), part)
     warnMissingPose()
     expect(f.register()).toMatchObject({ ok: true })
-    expect(readFileSync(join(motionRequest(f.game, 'roll'), 'parts/patches.json'))).toEqual(part)
     expect(existsSync(join(f.dest, nestedPose))).toBe(false)
     warnMissingPose()
   }, 20_000)
@@ -881,14 +841,6 @@ describe.skipIf(skipUnlessRegistrationGames('ember-miner'))('restoring and copyi
     expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
     expect(existsSync(join(f.folder, '_attempt-2'))).toBe(false)
     expect(existsSync(join(f.game, '.workbench/character-edits/wick_hero'))).toBe(false)
-    const redo = spawnSync('python3', ['-c', `import status, sys
-from decisions import archive
-d = sys.argv[1]
-archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.production],
-    { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
-    expect(redo.status, redo.stderr).toBe(0)
-    expect(readFileSync(join(f.production, recovered))).toEqual(lateSave)
-    expect(existsSync(join(f.folder, '_attempt-2/wick_hero.aseprite'))).toBe(true)
   }, 20_000)
 
   it('cancels a restore when the published editor alone changes and shows where it was saved', () => {
@@ -920,9 +872,8 @@ archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.produ
     expect(f.restore(point => { if (point === 'after-status') throw new Error('interrupted') }))
       .toMatchObject({ ok: false, problems: [{ message: 'interrupted' }] })
     expect(JSON.parse(readFileSync(f.statusPath, 'utf8')).steps[stage]).toMatchObject({ state: 'done', attempt: 3 })
-    const heartbeat = spawnSync('python3', ['-c', 'import status, sys; status.heartbeat(sys.argv[1], now="2070-01-01T00:00:00Z")', f.production],
-      { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(import.meta.dirname, '../../../tools/make'), encoding: 'utf8' })
-    expect(heartbeat.status, heartbeat.stderr).toBe(0)
+    const heartbeat = JSON.parse(readFileSync(f.statusPath, 'utf8'))
+    writeJson(f.statusPath, { ...heartbeat, updatedAt: '2070-01-01T00:00:00Z' })
     const liveStatus = readFileSync(f.statusPath)
     recoverCharacterEdits([{ path: f.game }])
     expect(readFileSync(f.statusPath)).toEqual(liveStatus)
@@ -961,11 +912,6 @@ archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.produ
       expect(existsSync(join(dest, folder, 'wick_hero.aseprite'))).toBe(false)
     }
     expect(getMake(createMakeStore(f.game), name, new Date().toISOString())?.stale).toBeFalsy()
-    rmSync(join(dest, stage, name + '.aseprite'))
-    const recut = spawnSync('python3', [join(import.meta.dirname, '../../../tools/make/split.py'), dest, '--recut'],
-      { encoding: 'utf8', timeout: 25_000 })
-    expect(existsSync(join(dest, stage, name + '.aseprite')), recut.error?.message || recut.stderr || recut.stdout).toBe(true)
-    expect(existsSync(join(dest, editor))).toBe(false)
   }, 30_000)
 
   it('carries the shown name, takes the source out of To Do and moves its role when the copy goes in the game', () => {
@@ -976,7 +922,6 @@ archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.produ
     writeJson(assetJson, { ...JSON.parse(readFileSync(assetJson, 'utf8')), displayName: '심지 광부', role: 'player' })
     expect(f.review()).toMatchObject({ role: 'player' })
     expect(f.review()?.copiedTo).toBeUndefined()
-    expect(f.todo()?.place).toBe('todo')
 
     const name = 'wick_copy'
     expect(copyCharacterForRegistration(f.game, 'wick_hero', name, undefined, { moveRole: true })).toEqual({ ok: true })
@@ -986,12 +931,10 @@ archive(d, '06-parts', status.read_status(d)['steps']['06-parts'], {})`, f.produ
       fromDir: 'assets/characters/wick_hero' })
     expect(getMake(createMakeStore(f.game), name, new Date().toISOString())?.stale).toBeFalsy()
     expect(f.review()?.copiedTo).toBe(name)
-    expect(f.todo()?.place).toBe('registered')
 
     // A later change to the source's picture is new work again.
     changePixel(join(f.production, basis))
     expect(f.review()?.copiedTo).toBeUndefined()
-    expect(f.todo()?.place).toBe('todo')
 
     const registered = registerMake(f.game, name, { metadata: { role: 'player' } })
     expect(registered, JSON.stringify(registered)).toMatchObject({ ok: true, notice: expect.stringContaining('심지 광부의 역할(주인공)을 이 에셋으로 옮겼습니다') })

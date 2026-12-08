@@ -12,15 +12,15 @@ import { createMakeStore } from '../maker/store'
 import { makeEntries } from '../maker/agentTarget'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
-import { animationTodoItems } from './animationTarget'
 import { hasSavedSkill } from './playAssets'
 import { readPresentation } from './metadata'
+import { withRegistrationDirectoryListing } from './registrationOutput'
 import { registeredAssets } from './scan'
 import { listSounds } from './sounds'
 
 /**
  * 에셋 목록: every made asset by the same rules as 할 일 (its group there, or 작성 중), and the assets in the game with
- * the new animations waiting on 할 일. Reads no pictures.
+ * room information. Reads no pictures.
  */
 export function assetOverview(gameId: string, game: string, runOf: RunOf, now = new Date().toISOString(), auto = false, queued: QueuedOf = () => null): AssetOverview {
   const found = registeredAssets(game)
@@ -43,10 +43,12 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     return { setup, check }
   }
   const inGame = new Set(found.assets.map((asset) => asset.name))
-  const installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
+  const { installedDirs, entries } = withRegistrationDirectoryListing(game, () => {
+    const installedDirs = new Set(installedAixel(game).map(({ dir }) => resolve(game, dir).normalize('NFC')))
+    return { installedDirs, entries: makeEntries(gameId, game, runOf, now, auto, queued, installedDirs) }
+  })
   const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
     installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
-  const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs)
   // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
   const madeHere = new Map(entries.filter((entry) => entry.place === 'registered').map((entry) => [entry.char, entry]))
   const makes = entries.flatMap((entry): MakeOverviewRow[] => {
@@ -60,13 +62,6 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const state = entry.item.queued !== undefined ? 'queued' : entry.item.group
     return [{ ...base, state, task: entry.item.task, queued: entry.item.queued ?? null }]
   })
-  const reviews = new Map<string, number>()
-  const working = new Map<string, number>()
-  for (const todo of animationTodoItems(gameId, game, runOf, queued)) {
-    if (todo.target.kind !== 'animation') continue
-    if (todo.group === 'review') reviews.set(todo.target.asset, (reviews.get(todo.target.asset) ?? 0) + 1)
-    if (todo.group === 'running' && todo.queued === undefined) working.set(todo.target.asset, (working.get(todo.target.asset) ?? 0) + 1)
-  }
   // One asset, one card: a made asset that is still listed (unfinished, damaged record, name taken) carries the
   // registered one of its name (inGame) instead of a second card.
   const made = new Set(makes.map((row) => row.char))
@@ -74,7 +69,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const rig = asset.kind === 'character' && found.characterDir !== null
       ? readAixelRegistration(resolve(game, found.characterDir, asset.name))?.rig : undefined
     return {
-      ...asset, reviews: reviews.get(asset.name) ?? 0, working: working.get(asset.name) ?? 0, made: !asset.aixelManaged && !managed.has(asset.name) && madeHere.has(asset.name),
+      ...asset, reviews: 0, working: 0, made: !asset.aixelManaged && !managed.has(asset.name) && madeHere.has(asset.name),
       ...(managed.has(asset.name) ? { aixelManaged: true } : {}),
       ...(rig ? { rigLabel: partRigLabel(rig) } : {}),
       ...(asset.kind === 'map' ? { room: room(asset.name, true) } : {}),

@@ -40,6 +40,7 @@ let directoryListing: { game: string; read: (path: string) => DirectoryListing }
 /** Share directory listings during one synchronous overview. Path stats and file contents are still read live. */
 export function withRegistrationDirectoryListing<T>(game: string, inspect: (entries: (path: string) => Dirent[]) => T): T {
   const previous = directoryListing
+  if (previous?.game === game) return inspect(path => previous.read(realpathSync(path)).entries)
   const listings = new Map<string, DirectoryListing>()
   function read(path: string) {
     const cached = listings.get(path)

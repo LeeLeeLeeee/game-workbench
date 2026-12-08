@@ -8,15 +8,13 @@ export interface AgentLaunch {
   cwd: string
   /** Game root readable by an agent with scoped reads. */
   gameDir?: string
-  agyDesignDir?: string
-  agyDesignRun?: string
   /** The instruction the agent gets. */
   prompt: string
   /** Extra folders given with --add-dir (game folders can be outside the repository). */
   dirs: string[]
   /** Folders a headless Claude Code may write files in (Edit rules). */
   edit: string[]
-  /** Shell commands a headless Claude Code may run, as Bash rule patterns (`tools/agent/run python3 tools/make/status.py *`). */
+  /** Shell commands a headless Claude Code may run, as Bash rule patterns (`tools/agent/run python3 tools/map/status.py *`). */
   bash: string[]
   /** An MCP server the run gets (only partrig's anim_* tools for animations so far), and the tools it may call. */
   mcp?: McpLaunch
@@ -48,24 +46,22 @@ const codexMcp = (l: AgentLaunch): string[] => {
 
 /**
  * A headless Claude Code runs the RUNBOOK tools only through tools/agent/run, which checks the tool path and that the
- * target folder is one of this run's folders (WB_AGENT_SCOPE). A plain `python3 tools/make/*` rule would also allow
- * `python3 tools/make/../../x.py` and the tools on another asset's folder.
+ * target folder is one of this run's folders (WB_AGENT_SCOPE). A plain `python3 tools/map/*` rule would also allow
+ * `python3 tools/map/../../x.py` and the tools on another asset's folder.
  */
 export const AGENT_RUN = 'tools/agent/run'
 const through = (tools: readonly string[]): string[] => tools.map((tool) => `${AGENT_RUN} ${tool.endsWith('.sh') ? tool : `python3 ${tool}`} *`)
 export const MAP_COMMANDS = through(Object.keys(agentTools.map))
-export const MAKE_COMMANDS = through([...Object.keys(agentTools.make), ...Object.keys(agentTools.makeAndAnimate)])
-export const ANIMATE_COMMANDS = through([...Object.keys(agentTools.animate), ...Object.keys(agentTools.makeAndAnimate)])
 export const GYM_COMMANDS = through(Object.keys(agentTools.gym))
 
 /** The additional RUNBOOK instructions for scoped headless launches. */
 export const SCOPED_HEADLESS_PROMPT = 'Workbench 앱이 비대화형으로 실행한 세션입니다. 질문할 사람이 없으니 막히면 이유를 남기고 끝냅니다. ' +
-  `셸 명령은 RUNBOOK의 도구 명령 앞에 \`${AGENT_RUN}\`를 붙여서만 실행할 수 있습니다(예: \`${AGENT_RUN} python3 tools/make/status.py prepare "<폴더>"\`, ` +
-  `\`${AGENT_RUN} tools/make/gen.sh "<폴더>" design-v1\`). 대상 폴더는 첫 인수(하위 명령이 있으면 그 다음)에 둡니다. ` +
+  `셸 명령은 RUNBOOK의 도구 명령 앞에 \`${AGENT_RUN}\`를 붙여서만 실행할 수 있습니다(예: \`${AGENT_RUN} python3 tools/map/status.py prepare "<폴더>"\`, ` +
+  `\`${AGENT_RUN} tools/map/gen.sh "<폴더>" design-v1\`). 대상 폴더는 첫 인수(하위 명령이 있으면 그 다음)에 둡니다. ` +
   '환경 변수 접두어·cd·파이프·다른 명령은 거절됩니다. 거절되면 우회하지 말고 무엇이 막혔는지 알리고 끝냅니다.'
 
 /** The app's folders for tools/agent/run; given to the agent's environment. */
-export const agentScopeEnv = (l: AgentLaunch): Record<string, string> => ({ WB_AGENT_SCOPE: JSON.stringify({ dirs: l.edit, agyDesignRun: l.agyDesignRun }) })
+export const agentScopeEnv = (l: AgentLaunch): Record<string, string> => ({ WB_AGENT_SCOPE: JSON.stringify({ dirs: l.edit }) })
 
 /** `*`, `[`, `]` are escaped in Edit rules (checked with Claude Code 2.1.325); `?`, `\\` and control characters cannot be. */
 const RULE_UNSAFE = /[?\\\u0000-\u001f]/

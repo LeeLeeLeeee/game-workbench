@@ -1,1 +1,0 @@
-../map/tileset_geometry.py

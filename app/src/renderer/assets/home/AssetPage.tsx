@@ -130,8 +130,6 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
 }) {
   const char = view.char
   const autoContinue = useAutoContinue()
-  /** 뼈대 고치기: counts up to open 자세히 정하기 at the skeleton editor. */
-  const [skeletonOpen, setSkeletonOpen] = useState(0)
   // The list's own row: 대기 and its place, and whether an asset of this name is in the game.
   const { overview } = useAssetOverview(gameId)
   const row = overview?.makes.find((r) => r.char === char) ?? null
@@ -139,14 +137,10 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
   const registered = overview !== null && row === null && overview.registered.some((r) => r.name === char)
   const manage = useMakerActions({ gameId, view, beforeAction: () => Promise.resolve(), onRenamed: reload, onDeleted })
   const screen = screenOf(kindOf(view.spec))
-  // 자세히 정하기 stays open to change until the design (the first stage) is confirmed; a character's stays after it for
-  // 뼈대 고치기 (2026-11-22: its skeleton editor changes the skeleton and starts again from the design).
-  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done' || kindOf(view.spec) === 'character'
+  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done'
   const editable = view.job.sent && !view.job.started && !view.stale && !view.locked && view.fileProblem === null
   // 에셋 관리 (Make-*.dc.html): the management buttons in one menu; Aseprite로 열기 stays out.
   const more: MoreItem[] = [
-    // Where a tangled leg in the pixel picture is seen: the skeleton is fixed from here (the editor opens ready to fix).
-    ...('skeleton' in view.spec ? [{ label: '뼈대 고치기', onSelect: () => setSkeletonOpen((n) => n + 1) }] : []),
     ...(row?.inGame ? [{ label: '게임에 들어간 같은 이름의 에셋 보기', onSelect: () => onRegistered(char) }] : []),
     ...manage.items
   ]
@@ -156,7 +150,7 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
     actions: editable && <Button onClick={onEdit}>제작 기준 편집</Button>,
     more,
     sideTop: notice && <p role="status" className="caption ap-notice">{notice}</p>,
-    sideEnd: beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />,
+    sideEnd: beforeDesign && <DetailSettings gameId={gameId} view={view} onSaved={reload} onPrepare={null} />,
     overlay: manage.dialog
   }
   return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={reload} onRequests={onEdit} registered={registered} onOpenMaterial={onOpenMaterial}

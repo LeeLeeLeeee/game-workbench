@@ -1,1 +1,0 @@
-../map/design_sheet.py

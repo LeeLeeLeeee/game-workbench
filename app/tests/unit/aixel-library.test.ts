@@ -135,7 +135,7 @@ describe('migration lock', () => {
       runOf: () => null, auto: false, now: lock.migratedAt, queued: () => null, repo: game
     })
     json(join(game, 'art/make/old_golem/status.json'), {})
-    expect(todo()).toMatchObject([{ target: { kind: 'make', char: 'old_golem' } }])
+    expect(todo()).toEqual([])
     json(join(game, 'art/make/old_golem/aixel-managed.json'), lock)
     expect(readManagedLock(game, 'old_golem')).toEqual(lock)
     expect(installedAixel(game)).toMatchObject([{ base: 'migrate', asset: 'rock_golem', source: { assetId: A, exportVersion: 1 } }])

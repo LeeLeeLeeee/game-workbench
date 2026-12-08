@@ -10,7 +10,7 @@ import { readSettings, settingsPath } from './workbench'
 
 // chokidar on the open game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):
 // debounce 200 ms, then ctx.emit(EVENTS.changed, { gameId, scope }). In art/make watch JSON (agents report new
-// pictures through status.json) and the live 04 base.aseprite (saves can come from outside the app).
+// room pictures through status.json).
 
 const DEBOUNCE_MS = 200
 /**
@@ -157,28 +157,11 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   closeWatch(current)
 
   const make = makeDir(root)
-  const animations = resolve(make, '.animations')
-  const bridge = resolve(make, '.aseprite-bridge')
-  // Keep the file count low so Aseprite can start (spawn EBADF, 2026-11-24).
-  // Saves of the current editor files change their review notices.
-  const isMakerEditor = (path: string): boolean => {
-    const step = dirname(path)
-    if (dirname(dirname(step)) !== make) return false
-    const file = basename(path)
-    if (basename(step) === '04-touch') return file === 'base.aseprite'
-    if (basename(step) === '06-poses') return file === `${basename(dirname(step))}-poses.aseprite`
-    if (basename(step) === '07-directions') return /^(e|s|n|ne)\.aseprite$/.test(file)
-    return false
-  }
-  const isAnimationEditor = (path: string): boolean =>
-    basename(path) === 'draft.aseprite' && dirname(dirname(dirname(path))) === animations
-  const isMakerNotice = (path: string): boolean =>
-    path.endsWith('.json') || isMakerEditor(path) || isAnimationEditor(path)
   const ignoredFile = (path: string): boolean =>
     path.endsWith('.import') || path.endsWith('.gd.uid') || basename(path) === '.DS_Store' ||
-    (isInside(path, make) && !isMakerNotice(path))
+    (isInside(path, make) && !path.endsWith('.json'))
   const ignored = (path: string, stats?: Stats): boolean =>
-    path === bridge || isInside(path, bridge) || (isInside(path, make) && /(?:^|[\\/])\.(?:markup|room-doodle)(?:[\\/]|$)/.test(path)) ||
+    (isInside(path, make) && /(?:^|[\\/])\.(?:animations|aseprite-bridge|markup|room-doodle)(?:[\\/]|$)/.test(path)) ||
     (stats?.isFile() === true && ignoredFile(path)) ||
     (path !== root && !list.some((t) => path === t.path || isInside(t.path, path) || isInside(path, t.path)))
   const outside = list.filter((t) => !isInside(t.path, root)).map((t) => t.path)
@@ -192,9 +175,9 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   // Creating a private drawing folder also changes its parent's mtime. Compare the watched entries in that parent during startup.
   const rememberPrivateDrawingParentEntries = (snapshot: Map<string, string>) => (dir: string, entries: Dirent[]): void => {
     const grandparent = dirname(dirname(dir))
-    const makerStep = grandparent === make && ['01-design', '04-touch', '06-poses', '07-directions'].includes(basename(dir))
+    const makerStep = grandparent === make && basename(dir) === '01-design'
     const makerAsset = dirname(dir) === make && !basename(dir).startsWith('.')
-    if (!makerAsset && !makerStep && grandparent !== animations) return
+    if (!makerAsset && !makerStep) return
     const watchedEntries = entries.flatMap(entry => {
       const path = join(dir, entry.name)
       if (ignored(path)) return []
@@ -229,7 +212,7 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
     const found = scopeOf(path, list)
     if (found === null) return
     if (found === 'maker') {
-      if (isMakerNotice(path)) refreshMakerWatch(game.id)
+      if (path.endsWith('.json')) refreshMakerWatch(game.id)
       return
     }
     // Saving effects (asset-effects.json and its temp file) is its own change: the asset screens do not read the pictures again.

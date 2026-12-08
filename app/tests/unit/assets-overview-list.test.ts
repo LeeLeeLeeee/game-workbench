@@ -25,19 +25,19 @@ const store = () => createMakeStore(game)
 const folder = (char: string) => join(game, 'art/make', char)
 const row = (char: string, now = at(1)) => assetOverview('g', game, () => null, now).makes.find((r) => r.char === char)
 
-/** An item whose request is saved, with 기준 description and a two-colour palette. */
-function sentItem(char: string): void {
+/** A room with a saved request. */
+function sentRoom(char: string): void {
   const s = store()
-  expect(createAsset(s, char, { kind: 'item', item: { size: 24, held: false } }, T0).ok).toBe(true)
+  expect(createAsset(s, char, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, T0).ok).toBe(true)
   const criteria = getMake(s, char, T0)!.spec.criteria
-  expect(saveCriteria(s, char, { ...criteria, description: '붉은 물약', palette: { file: null, colors: ['#000000', '#ffffff'] } }).ok).toBe(true)
+  expect(saveCriteria(s, char, { ...criteria, description: '동굴 방', palette: { file: null, colors: ['#000000', '#ffffff'] } }).ok).toBe(true)
   expect(sendToAgent(s, char, T0).ok).toBe(true)
 }
 
 /** status.json for the saved request: steps before `step` done, `step` in `state`, written at T0. */
 function writeStatus(char: string, step: StepId, state: StepRecord['state']): void {
   const manifest = readFileSync(join(folder(char), 'requests/manifest.json'))
-  const steps = KIND_STEPS.item
+  const steps = KIND_STEPS.map
   const index = steps.findIndex((s) => s.id === step)
   const status: StatusFile = { version: 1, char, updatedAt: T0, manifestSha256: createHash('sha256').update(manifest).digest('hex'),
     steps: Object.fromEntries(steps.map((s, i): [string, StepRecord] => [s.id, { state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1,
@@ -70,10 +70,10 @@ describe('에셋 목록 (assetOverview) with real files', () => {
   })
 
   it('tells a 기준 changed after the request apart from a damaged record', () => {
-    sentItem('changed')
-    sentItem('damaged')
+    sentRoom('changed')
+    sentRoom('damaged')
     const criteria = getMake(store(), 'changed', T0)!.spec.criteria
-    expect(saveCriteria(store(), 'changed', { ...criteria, description: '푸른 물약' }).ok).toBe(true)
+    expect(saveCriteria(store(), 'changed', { ...criteria, description: '숲 방' }).ok).toBe(true)
     writeFileSync(join(folder('damaged'), 'status.json'), '{broken')
 
     const hint = getMake(store(), 'changed', T0)!.job.hint
@@ -92,19 +92,19 @@ describe('에셋 목록 (assetOverview) with real files', () => {
   })
 
   it('carries the injected time into a running step that has gone quiet', () => {
-    sentItem('potion')
-    writeStatus('potion', '04-touch', 'running')
-    expect(row('potion', at(1))).toMatchObject({ state: 'running', stage: '픽셀 그림' })
-    expect(row('potion', at(19))?.state).toBe('running')
+    sentRoom('cave')
+    writeStatus('cave', '01-design', 'running')
+    expect(row('cave', at(1))).toMatchObject({ state: 'running', stage: '방 콘셉트' })
+    expect(row('cave', at(19))?.state).toBe('running')
     // Over 20 minutes without a file change (STALL_MS): stopped, with the stall's own words.
-    expect(row('potion', at(21))).toMatchObject({ state: 'stopped', stage: '픽셀 그림', task: '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요' })
+    expect(row('cave', at(21))).toMatchObject({ state: 'stopped', stage: '방 콘셉트', task: '한동안 소식이 없습니다. 오래 걸리는 작업일 수 있습니다. 에이전트 창에서 멈췄는지 보고, 멈췄으면 ‘실행’을 다시 누르세요' })
   })
 
   it('carries the injected time into a pending step past the grace after the last write', () => {
-    sentItem('potion')
-    writeStatus('potion', '04-touch', 'pending')
-    expect(row('potion', at(1))?.state).toBe('running')
+    sentRoom('cave')
+    writeStatus('cave', '01-design', 'pending')
+    expect(row('cave', at(1))?.state).toBe('running')
     // Past the 3-minute grace (PENDING_GRACE_MS) nobody is on it: the agent's turn, to be continued.
-    expect(row('potion', at(4))).toMatchObject({ state: 'idle', task: '실행을 눌러 다음 단계를 시작하세요' })
+    expect(row('cave', at(4))).toMatchObject({ state: 'idle', task: '실행을 눌러 다음 단계를 시작하세요' })
   })
 })

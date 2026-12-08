@@ -83,7 +83,6 @@ afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 it('publishes the three wall roots and puts changes in Todo until reapplied', () => {
   expect(preview()?.state).toBe('new')
-  expect(todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('완성') })
   expect(register()).toEqual({ ok: true })
   const before = snapshot()
   expect(Object.keys(before).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots])
@@ -94,18 +93,15 @@ it('publishes the three wall roots and puts changes in Todo until reapplied', ()
   const first = record()
   expect(first).toMatchObject({ kind: 'wall', revision: 1 })
   expect(Object.keys(first?.files ?? {}).sort()).toEqual(roots)
-  expect(todo()).toMatchObject({ place: 'registered', item: null })
 
   const revised = reviseLowWall()
   expect(preview()?.state).toBe('update')
   expect(registeredCurrent(game, asset, '05-wall')).toBe(false)
-  expect(todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
   expect(register()).toEqual({ ok: true })
   expect(snapshot()).toEqual({ ...before, 'walls-low.png': revised })
   expect(record()).toMatchObject({ registrationId: first?.registrationId, revision: 2,
     files: { 'walls-low.png': { sha256: sha256(revised) } } })
   expect(registeredCurrent(game, asset, '05-wall')).toBe(true)
-  expect(todo()).toMatchObject({ place: 'registered', item: null })
 })
 
 it.each(['new', 'update'] as const)('recovers an interrupted wall %s and lets the user retry', state => {
@@ -118,7 +114,6 @@ it.each(['new', 'update'] as const)('recovers an interrupted wall %s and lets th
   } })).toEqual({ ok: false, message: 'interrupted' })
   expect(readFileSync(installed('walls-low.png'))).toEqual(revised)
   expect(preview()?.state).toBe('recovery-needed')
-  expect(todo()?.item).toMatchObject({ group: 'stopped', task: expect.stringContaining('중단') })
 
   recoverAssetRegistrations([{ path: game }])
   expect(record()).toEqual(first)
@@ -232,7 +227,6 @@ it('lets a valid game-only wall edit be kept without repeating the task', () => 
   expect(register(plan?.keepApproval)).toEqual({ ok: true })
   expect(readFileSync(installed('walls-low.png'))).toEqual(edited)
   expect(preview()?.state).toBe('current')
-  expect(todo()?.item).toBeNull()
 })
 
 it('requests separate decisions when two wall PNGs kept by the old record change', () => {
