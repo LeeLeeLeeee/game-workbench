@@ -25,7 +25,7 @@ export function migrationPlans(root: string): MigrationPlan[] {
       const plan = registrationJson(root, planPath(item.name))
       if (plan === undefined) return []
       if (!isRecord(plan) || plan.version !== 1 || plan.planId !== item.name || !isRecord(plan.source) ||
-          plan.source.root !== realpathSync(root) || !Array.isArray(plan.entries)) throw new Error('사본의 이전 계획을 읽을 수 없습니다.')
+          plan.source.root !== realpathSync(root) || !Array.isArray(plan.entries)) throw new Error('이전 계획을 읽을 수 없습니다.')
       return [plan as unknown as MigrationPlan]
     }).sort((first, second) => second.createdAt.localeCompare(first.createdAt))
 }
@@ -40,16 +40,32 @@ export function activeMigration(entry: MigrationEntry) {
 }
 
 const overlaps = (first: string, second: string) =>
-  first === second || first.startsWith(second + sep) || second.startsWith(first + sep)
+  first === second || first.startsWith(second.endsWith(sep) ? second : second + sep) ||
+  second.startsWith(first.endsWith(sep) ? first : first + sep)
 
-export function requireCopy(root: string, originals: string[], library?: string) {
-  if (root !== realpathSync(root) || !lstatSync(root).isDirectory() ||
-      originals.some(original => {
-        let path = original
-        try { path = realpathSync(path) } catch { /* configured path */ }
-        return overlaps(root, path)
-      }) || (library && overlaps(root, realpathSync(library)))) {
+export function migrationRealpath(path: string) {
+  try { return realpathSync(path) } catch { return path }
+}
+
+function separateFolder(root: string, protectedPaths: string[]) {
+  return root === realpathSync(root) && lstatSync(root).isDirectory() &&
+    !protectedPaths.some(path => overlaps(root, migrationRealpath(path)))
+}
+
+export function requireCopy(root: string, originals: string[]) {
+  if (!separateFolder(root, originals)) {
     throw new Error('등록된 원본 및 라이브러리와 떨어진 사본 폴더를 고르세요.')
+  }
+}
+
+export function requireOriginal(root: string, gamePath: string, protectedPaths: string[]) {
+  if (root !== realpathSync(gamePath)) throw new Error('현재 게임 설정의 원본 경로를 다시 확인하세요.')
+  if (!separateFolder(root, protectedPaths)) throw new Error('원본 폴더가 다른 게임, 사본 또는 라이브러리와 겹칩니다.')
+}
+
+export function requireMigrationLibrary(root: string, protectedPaths: string[]) {
+  if (!separateFolder(root, protectedPaths)) {
+    throw new Error('게임 원본과 사본 및 다른 등록 라이브러리와 떨어진 라이브러리를 고르세요.')
   }
 }
 

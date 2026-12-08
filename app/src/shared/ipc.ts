@@ -258,6 +258,7 @@ export const IPC = {
   aixelManagedLock: 'wb:aixel-managed-lock',
   migrationList: 'wb:migration-list',
   migrationPickCopy: 'wb:migration-pick-copy',
+  migrationConfirmOriginal: 'wb:migration-confirm-original',
   migrationPickLibrary: 'wb:migration-pick-library',
   migrationBatch: 'wb:migration-batch',
   aixelInstalledSummary: 'wb:aixel-installed-summary'

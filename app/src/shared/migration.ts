@@ -14,6 +14,7 @@ export interface MigrationLibrary {
 
 export type MigrationSource =
   | { mode: 'game'; root: string; gameId: string }
+  | { mode: 'original'; root: string; gameId: string; confirmedAt: string }
   | { mode: 'rehearsal'; root: string }
 
 export type MigrationReference = {

@@ -20,6 +20,8 @@ it('exposes the same invoke and event methods under the domain and flat names', 
 
   await api.gym.saveSkillChecks('game', 'skill', { version: 1, cases: [] })
   expect(ipcRenderer.invoke).toHaveBeenCalledWith('wb:save-skill-checks', 'game', 'skill', { version: 1, cases: [] })
+  await api.migrationConfirmOriginal('game')
+  expect(ipcRenderer.invoke).toHaveBeenCalledWith('wb:migration-confirm-original', 'game')
   const unsubscribe = api.events.onChanged(vi.fn())
   const [channel, listener] = vi.mocked(ipcRenderer.on).mock.calls[0]
   expect(channel).toBe('wb:changed')

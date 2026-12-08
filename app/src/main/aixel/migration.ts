@@ -98,7 +98,11 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     if (other) throw new Error(`다른 계획 ${other.planId}이 이 사본을 옮기는 중입니다.`)
   }
   const surveyCopy = (copy: MigrationCopy, others: MigrationPlan[]) => call<MigrationSurveyResult>('survey', copy.library, {
-    source: copy.source, library: copy.library,
+    // Workbench owns the approval. aixel inventories originals and copies with the same game survey.
+    source: copy.source.mode === 'original'
+      ? { mode: 'game', root: copy.source.root, gameId: copy.source.gameId }
+      : copy.source,
+    library: copy.library,
     reservedElsewhere: others.flatMap(plan => plan.entries.flatMap((entry: Entry) =>
       entry.assetId && !entry.abandonedAt && !['complete', 'managed'].includes(entry.status.state) ? [entry.assetId] : []))
   })
