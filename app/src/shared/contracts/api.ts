@@ -31,7 +31,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, DesignRecheckResult, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -216,7 +216,6 @@ export interface MakerApi extends RoomDoodleApi {
   /** 부위 고치기: checks the scratch cut before recording the fix. */
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
-  makerRecheckDesign(gameId: string, char: string, attempt: number): Promise<DesignRecheckResult>
   /** art/make/_presets/*.json, sorted by name. */
   /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
   /** art/make/_game.json: the game's view (side when missing). */

@@ -9,11 +9,60 @@ import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath } f
 import { mapCanvas, mapCellPosition, mapTileHeight, type MapOutput } from '../../src/shared/maker/map'
 import type { DecisionsFile, MapSpecFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import type { AppConfig } from '../../src/shared/types'
+import type { AssetOverview } from '../../src/shared/overview'
+import { IPC } from '../../src/shared/ipc'
 import { MANUAL_AGENTS } from './agents-off'
 
 const APP_DIR = join(__dirname, '..', '..')
 const EXAMPLE = join(APP_DIR, '../examples/sprite-lab')
 const writeJson = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value))
+
+test('an old making link explains how to migrate an item to aixel', async ({}, testInfo) => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-m7b-legacy-'))
+  let app: Awaited<ReturnType<typeof electron.launch>> | undefined
+  try {
+    const game = join(root, 'game')
+    copyRoomExample(APP_DIR, game)
+    const char = 'iron_sword'
+    cpSync(join(APP_DIR, 'tests/unit/fixtures/maker', char), join(game, 'art/make', char), { recursive: true })
+    const userData = join(root, 'userData')
+    mkdirSync(userData)
+    const config: AppConfig = {
+      games: [{ id: 'example', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null,
+      agents: MANUAL_AGENTS, last: { gameId: 'example', tab: 'assets', item: null }
+    }
+    writeJson(join(userData, 'config.json'), config)
+    const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
+    app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
+    const page = await app.firstWindow()
+    const overview = await page.evaluate(() => window.wb.assetOverview('example'))
+    expect(overview.makes.some((row) => row.char === char)).toBe(false)
+    const help = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+    await help.click()
+    await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.')
+    await help.click()
+    // Open a legacy route via a stale list row. The detail screen still reads the real item through makerGet.
+    const stale: AssetOverview = { ...overview, makes: [...overview.makes, {
+      char, title: char, kind: 'item', state: 'draft', stage: null, task: '요청을 아직 저장하지 않았습니다',
+      updatedAt: '2026-11-05T12:00:00.000Z', inGame: false, queued: null
+    }] }
+    await app.evaluate(({ BrowserWindow, ipcMain }, { channel, stale }) => {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, () => stale)
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 800)
+    }, { channel: IPC.assetOverview, stale })
+    await page.reload()
+    await page.locator('[data-card="make:iron_sword"]').click()
+    const detail = page.getByRole('region', { name: '에셋 한 장' })
+    await expect(detail.getByText('이어서 만들려면 먼저 aixel로 이전하세요.')).toBeVisible()
+    await expect(detail.getByText('art/make/iron_sword', { exact: true })).toBeVisible()
+    await expect(detail.getByText('spec.json을 읽을 수 없습니다', { exact: false })).toHaveCount(0)
+    await page.screenshot({ scale: 'css', path: testInfo.outputPath('legacy-maker-aixel.png') })
+  } finally {
+    await app?.close()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({}, testInfo) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-m7b-replay-'))

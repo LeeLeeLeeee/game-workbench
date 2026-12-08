@@ -105,7 +105,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
   if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 설정을 확인하세요.</p></div>
-  if (view.job.kind !== 'map') {
+  if (view.spec.kind !== 'map') {
     const title = view.displayName ?? char
     return <div className="review-screen" role="region" aria-label="에셋 한 장">
       <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title}

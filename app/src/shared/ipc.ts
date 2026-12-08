@@ -130,7 +130,6 @@ export const IPC = {
   makerRedo: 'wb:maker-redo',
   makerFix: 'wb:maker-fix',
   makerPick: 'wb:maker-pick',
-  makerRecheckDesign: 'wb:maker-recheck-design',
   makerGameSettings: 'wb:maker-game-settings',
   makerSaveGameSettings: 'wb:maker-save-game-settings',
   makerImage: 'wb:maker-image',

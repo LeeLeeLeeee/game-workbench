@@ -1024,7 +1024,7 @@ export interface CandidatePreview {
 
 벽 세트(`kind: 'wall'`)는 `01-design`부터 `04-touch`까지 거친 뒤 `05-wall`을 진행합니다. `wall.py`가 확정한 `04-touch/base.png`에서 높은 조각을 잘라 `walls.png`에 놓고, 윗면과 밑단을 살린 낮은 조각을 `walls-low.png`에 씁니다. 제작 루트에는 두 PNG와 `wall.json`, 편집본 `walls.aseprite`를 둡니다. 등록에는 두 PNG와 `wall.json`이 들어가며 등록 화면의 Aseprite 버튼은 PNG를 엽니다.
 
-확인 차례에는 `05-wall/review/room.png`에서 높은 뒤벽과 낮은 앞벽의 이음과 인물 가림을 확인합니다. `05-wall/seams.json`은 조각 번호와 어긋난 픽셀 좌표를 기록합니다. [벽 세트 단계 지침](../tools/make/steps/05-wall.md)
+확인 차례에는 `05-wall/review/room.png`에서 높은 뒤벽과 낮은 앞벽의 이음과 인물 가림을 확인합니다. `05-wall/seams.json`은 조각 번호와 어긋난 픽셀 좌표를 기록합니다. [aixel 벽 세트 묶음 규격](design/ai-asset-tool/export-bundle-spec.md#v2-재질-타일셋-벽-세트)
 
 ## 5. 에이전트 쪽: 공통 RUNBOOK
 

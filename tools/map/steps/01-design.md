@@ -4,7 +4,7 @@
 
 1. `python3 tools/map/status.py room-doodle-ref "D"`로 보낸 밑그림을 확인합니다. 경로가 나오면 첫 참조로 쓰고 출력이 비면 밑그림 없이 진행합니다. 검사 실패 시 멈추고 까닭을 남깁니다. 구조 표시와 미지정 칸의 표시색은 결과에 넣지 않습니다. 선택 타일셋의 `terrain-ref.png`와 요청에 지정된 참고 그림도 사용합니다.
 2. 앱 요청의 `text` 블록과 참조 그림으로 `01-design/design-v1.png`, `01-design/design-v2.png` 두 개념도를 만듭니다. 다시 요청한 이유가 있으면 요청 글에 영어로 `CHANGE FROM THE LAST TRY: …`를 붙입니다. 표시를 보낸 요청은 표시 위치와 글을 따릅니다.
-3. PNG마다 같은 이름의 `.prompt.txt`와 `.json`을 남깁니다. Codex는 내장 이미지 생성으로 그림을 만들고, 생성 기록은 [이전 기록 형식](../../make/RUNBOOK.md#4-그림-생성-기록)을 따릅니다. `gen.sh`를 사용하는 실행은 `tools/map/gen.sh`를 호출합니다.
+3. PNG마다 같은 이름의 `.prompt.txt`와 `.json`을 남깁니다. 도구별 실행 명령과 파일 형식은 [그림 생성 기록](../RUNBOOK.md#그림-생성-기록)을 따릅니다.
 4. 쿼터뷰 후보는 `python3 tools/map/pixel.py "D" --preview 01-design/design-v1.png`로 경계 상자를 확인할 수 있습니다. 경계가 보이면 `--box X Y W H`로 원본 픽셀의 마름모 상자를 지정할 수 있습니다. 유형에 맞는 지형 경계와 프롭이 보이는지 확인합니다.
 
 `prepare`가 알려 준 완료 명령으로 후보를 리뷰에 올립니다. 앱에서 한 장을 고르도록 알리고 멈춥니다.

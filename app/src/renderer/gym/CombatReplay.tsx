@@ -363,7 +363,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     <p className="caption">다음: {sample.next} · 공격 시작 뒤 {sample.attackerTime}ms · 맞은 뒤 {sample.targetTime}ms</p>
     {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption">기준점을 찾을 수 없는 이펙트가 있습니다.</p>}
     {sound.problem && <p role="alert">{sound.problem}</p>}
-    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '이 프레임이 하는 일은 에셋 화면의 ‘애니메이션 만들기’에서 적습니다.'}</span></div>
+    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '이 프레임을 바꾸려면 aixel에서 동작을 고친 뒤 다시 가져오세요.'}</span></div>
     {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="이미지 생성으로 만든 핵심 자세 원본" /></details>}
     <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `${replay.hitAt}ms에 공격 영역이 피격 영역에 닿음`}{replay.wallAt !== null ? ` · 벽/프롭 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결: 현재 그림을 유지합니다.' : ''}</p>
     <p className="caption">앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 프롭은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 ‘맵 전투’에서 합니다.</p>

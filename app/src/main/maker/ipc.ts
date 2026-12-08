@@ -12,7 +12,6 @@ import { toolEnv } from '../agents/executable'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import type { DesignRecheckResult } from '../../shared/contracts/maker'
 import { agentSettings, getGame } from '../config'
 import { strongerRetryModel } from '../../shared/agents'
 import { readSettings } from '../workbench'
@@ -30,7 +29,6 @@ import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { assetIdTaken, type AssetIds } from '../../shared/maker/kinds'
-import { canRecheckDesign } from '../../shared/maker/stages'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
@@ -100,8 +98,10 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   handle('makerGet', (gameId, char) => {
     const make = store(gameId)
     const view = getMake(make, char, now())
-    if (view?.spec.kind !== 'map') return null
+    if (!view) return null
     const game = getGame(gameId).path
+    const displayName = makeDisplayName(game, char)
+    if (view.spec.kind !== 'map') return { ...view, displayName, runCommands: { claude: '', codex: '', agy: '' } }
     const map = view.spec.map
     const final = view.job.steps.at(-1)
     const materials = map ? {
@@ -125,7 +125,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       }
     }
     return { ...view, ...materials, mapCompatibilityWarning: compatibilityWarning, mapCompatibilityProblem, mapRegistrationProblem,
-      registration: registrationPreview(game, char, view), displayName: makeDisplayName(game, char),
+      registration: registrationPreview(game, char, view), displayName,
       runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), game) }
   })
   handle('makerCreate', (gameId, char, start, options) => {
@@ -229,35 +229,6 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return null
   }
   handleMakeWrite('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
-  handleMakeWrite('makerRecheckDesign', async (gameId, char, attempt): Promise<DesignRecheckResult> => {
-    const refuse = (message: string): DesignRecheckResult => ({ ok: false, problems: [{ field: '01-design', message }] })
-    if (!ASSET_NAME.test(char) || !Number.isSafeInteger(attempt)) return refuse('후보를 찾을 수 없습니다.')
-    const saving = pixelBusy(gameId, char)
-    if (saving !== null) return saving
-    const view = getMake(store(gameId), char, now())
-    const design = view?.job.steps.find(step => step.id === '01-design')
-    if (!view || view.stale || view.fileProblem || view.job.broken || design?.attempt !== attempt
-        || !canRecheckDesign(design, view.job.kind, view.designFiles) || makerAgentBusy(gameId, char)) {
-      return refuse('지금 후보를 다시 검사할 수 없습니다. 디자인 화면을 다시 열어 확인하세요.')
-    }
-    const path = join(makeDir(getGame(gameId).path), char)
-    const repo = dirname(app.getAppPath())
-    pixelSaves.set(path, '현재 후보를 다시 검사하는 중입니다.')
-    try {
-      const env = await toolEnv()
-      const notice = await new Promise<string>((resolve, reject) =>
-        execFile('python3', [join(repo, 'tools', 'map', 'pixel.py'), path, '--recheck-design', String(attempt)],
-          { cwd: repo, env, timeout: 180_000 }, (error, stdout, stderr) =>
-            error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())))
-      const updated = store(gameId).readStatus(char)?.steps['01-design']
-      return { ok: true, notice, promoted: updated?.attempt === attempt && updated.state === 'needs_review' }
-    } catch (error) {
-      return refuse(error instanceof Error ? error.message : String(error))
-    } finally {
-      pixelSaves.delete(path)
-      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
-    }
-  })
   handleMakeWrite('makerMapTerrain', async (gameId, char, draft) => {
     const result = await terrainCommand(gameId, char, draft ? 'reclassify' : 'review', draft)
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

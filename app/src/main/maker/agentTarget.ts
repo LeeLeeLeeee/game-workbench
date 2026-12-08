@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { MAKE_NO_PROGRESS, makerAgentLiveness, runProgressed, runSinceDecision, startFailed, type AgentStepProgress, type AgentTarget, queuePositionLabel } from '../../shared/agents'
 import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice } from '../../shared/contracts/maker'
-import { attachedStepPending, canRecheckDesign, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
+import { attachedStepPending, currentStage, failedStageUserTask, failureRoute, finishing, makerStages, mapPlacementPending, stageTask } from '../../shared/maker/stages'
 import { kindOf, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { confirmCheckRefusal, type JobStep, type MakeJob } from '../../shared/maker/job'
 import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutcome'
@@ -178,9 +178,6 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
   if (stage.state === 'waiting') return materialNotice ? needsMaterials : null
   const runProblem = makerRunOutcome(run, completedAt)?.reason ?? null
   if (stage.state === 'failed') {
-    if (canRecheckDesign(stage.step, view.job.kind, view.designFiles)) {
-      return active ? working() : at(item(target, 'review', title, '디자인 실패 · 지금 후보를 다시 검사할 수 있습니다', run, updatedAt))
-    }
     const task = failedStageUserTask(stage, { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0 })
     if (task !== null) return active ? working() : at(item(target, 'review', title, task, run, updatedAt))
     const action = failureRoute(stage.step, view.job.kind)?.task ?? '이유를 보고 다시 요청하세요'

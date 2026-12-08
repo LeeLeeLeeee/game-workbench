@@ -125,7 +125,6 @@ const maker: MakerApi = {
   makerRedo: invoke('makerRedo'),
   makerFix: invoke('makerFix'),
   makerPick: invoke('makerPick'),
-  makerRecheckDesign: invoke('makerRecheckDesign'),
   makerGameSettings: invoke('makerGameSettings'),
   makerDefaults: invoke('makerDefaults'),
   makerSaveGameSettings: invoke('makerSaveGameSettings'),

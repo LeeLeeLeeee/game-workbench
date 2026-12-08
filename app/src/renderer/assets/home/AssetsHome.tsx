@@ -21,7 +21,7 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'wall', label: '벽 세트', kinds: ['wall'] },
   { id: 'map', label: '맵', kinds: ['map'] }
 ]
-const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
+const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.', '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.'], topic: 'make' }
 const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) => k.id === kind)?.label ?? '종류 모름'
 
 /** The list's search, kind chip and last opened card, kept by the 에셋 menu: going back finds them as they were. */

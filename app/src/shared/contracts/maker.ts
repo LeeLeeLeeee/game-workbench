@@ -25,7 +25,6 @@ import type { ReferenceFigure } from '../maker/stickFigure'
  */
 export type MakerActionResult = { ok: true; autoRun?: AutoRun; register?: MakerRegistrationResult; notice?: string } | { ok: false; problems: Problem[] }
 
-export type DesignRecheckResult = { ok: true; notice: string; promoted: boolean } | Extract<MakerActionResult, { ok: false }>
 
 export type MakerRegistrationBackup = { path: string; backup: string }
 
@@ -138,13 +137,6 @@ export interface PartReviewSnapshot {
 /** The detail pane for an asset being made: 종류별 설정 → 기준 → 요청 → 제작. Re-read on a `maker` change event. */
 export interface MakerView {
   humanCheck?: Partial<Record<StepId, HumanCheckView>>
-  characterRegistration?: {
-    motions: string[]
-    /** role: the registered asset's 게임에서 쓰는 역할; copiedTo: the copy that took the current 기준 그림. */
-    basis?: { reason: string; canRestore: boolean; restoreProblem?: string; role?: AssetRole; copiedTo?: string }
-    partChanges?: Record<string, string>
-    recoveryNotice?: string
-  }
   /** Made by 새 이름으로 복사 from `name` (shown as title); role: the source's role it moves at its first registration. */
   copiedFrom?: { name: string; title: string; role?: AssetRole }
   canOpenAseprite?: boolean

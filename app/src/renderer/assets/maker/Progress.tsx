@@ -8,7 +8,7 @@ import { agentQueueNotice, autoRunNotice, MAKE_NO_PROGRESS, makerAgentLiveness, 
 import { registrationChoiceNotice, ROOM_FIRST_PUBLISH_NOTICE, ROOM_UPDATE_NOTICE, roomMaterialNotice, type MakerRegistrationBackup, type RegistrationChoiceImages } from '../../../shared/contracts/maker'
 import type { Problem } from '../../../shared/maker/result'
 import { towardsPart } from './progress/partReview'
-import { canRecheckDesign, currentStage, failedStageUserTask, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
+import { currentStage, failedStageUserTask, failureRedoStep, finishing as finishingStage, makerStages, mapPlacementPending, STAGE_STATES, STAGE_TIERS, stageTask, stageUserAction, type StageId } from '../../../shared/maker/stages'
 import { latestStepCompletion, makerRunOutcome, makerStepFailure } from '../../../shared/makerRunOutcome'
 import { stoppedTask } from '../../../shared/todo'
 import { stepById, type StepId } from '../../../shared/maker/steps'
@@ -190,7 +190,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const destination = useDestination()
   const [notice, setNotice] = useState<string | AutoRun>()
   const assetKey = JSON.stringify([gameId, view.char])
-  const [designRecheck, setDesignRecheck] = useState<{ key: string; pending: boolean; promoted: boolean; message: string }>()
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
   const rejectedPickDialog = useRef<HTMLDialogElement>(null)
@@ -380,39 +379,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const waitingInSide = waiting || checkingWaiting
   const requiredReason = confirmationReason(gateStep, job.kind)
   const design = job.steps.find((s) => s.id === '01-design')
-  const recheckKey = JSON.stringify([assetKey, design?.attempt])
-  const recheck = designRecheck?.key === recheckKey ? designRecheck : null
-  const rechecking = recheck?.pending === true || (recheck?.promoted === true && design?.state === 'failed')
-  const canRecheckFailedDesign = canRecheckDesign(active.step, job.kind, view.designFiles)
-  const failedRecheckableDesign = active.state === 'failed' && canRecheckFailedDesign
-  const showRecheck = failedRecheckableDesign && !view.stale && !frozen
-  const recheckAvailable = showRecheck && !agentBusy
-  const canRecheck = recheckAvailable && !rechecking
-  const recheckDesign = async (): Promise<void> => {
-    if (!canRecheck || !design) return
-    select('design')
-    setDesignRecheck({ key: recheckKey, pending: true, promoted: false, message: '현재 후보를 다시 검사하는 중입니다.' })
-    onRequested?.()
-    let promoted = false
-    let message: string
-    try {
-      const result = await window.wb.makerRecheckDesign(gameId, view.char, design.attempt)
-      promoted = result.ok && result.promoted
-      message = result.ok ? result.notice : result.problems[0]?.message ?? '현재 후보를 다시 검사하지 못했습니다.'
-      await onChanged()
-    } catch (error) {
-      message = errorText(error)
-    }
-    setDesignRecheck(current => current?.key === recheckKey ? { key: recheckKey, pending: false, promoted, message } : current)
-  }
   // A failed 02 lets the candidates be picked again (job.ts failedAfter): on 디자인, and on the failed 픽셀 그림 beside its
   // reason; after that pick they stay with 고름 until the agent takes it up.
   const repick = design !== undefined && design.state === 'done' && design.candidates.length > 0 && (design.canPick || design.waiting?.kind === 'pick')
   const pickStep = step.id === '01-design' && (['needs_review', 'failed'].includes(step.state) || repick) ? step
     : stage.id === 'pixel' && stage.state === 'failed' && repick ? design : null
   const picking = pickStep !== null && pickStep.candidates.length > 0
-  const materialReview = job.kind === 'material' && view.designFiles?.length && step.id === '01-design' && (step.state === 'failed' || step.state === 'needs_review')
-    ? view.designFiles : null
   const confirmsDesignRedo = design?.state === 'done' && job.steps.slice(job.steps.indexOf(design) + 1).some(later => later.state !== 'pending')
   const showDesignMarkup = step.id === '01-design' && supportsDesignMarkup(job.kind) && !view.fileProblem
   const editDesign = showDesignMarkup && design?.canRedo && !frozen
@@ -448,7 +420,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const lastChoice = job.decisions.filter((d) => d.step === '01-design' && d.kind === 'pick').at(-1)?.choice ?? null
   // The screen follows the pick to 디자인 (it holds the saved pick), also when it was made from the failed 픽셀 그림.
   const savePick = (file: string): void => {
-    if (!pickStep?.canPick || frozen || rechecking || !pickStep.candidates.includes(file)) return
+    if (!pickStep?.canPick || frozen || !pickStep.candidates.includes(file)) return
     setSelected(null)
     void act(() => window.wb.makerPick(gameId, view.char, pickStep.id, file))
   }
@@ -463,19 +435,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const version = job.updatedAt
   const reviewVersion = reviewEditKey(step)
   // Failures the user can resolve here are still their turn.
-  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, canRecheckFailedDesign, partEdit: view.partEdit ?? null }
+  const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
   const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
-    : failedRecheckableDesign && agentBusy ? (waiting ? '차례를 기다리는 중입니다. 앞 작업이 끝나면 시작합니다' : '실행이 끝날 때까지 기다리세요')
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const canPickAfterVisualFailure = active.step?.id === '01-design' && !rejectedPickDisabled
     && failureOptions.canPickRejected && task === userFix
   const pickHint = '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.'
-  // A material shows the recheck's words above its candidates; a tileset has only this line for them.
-  const failureHint = stage.id !== active.id ? undefined : recheckAvailable
-    ? [(!materialReview && recheck?.message) || '검사 기준이 바뀌었으면 「현재 후보 다시 검사」로 지금 후보를 다시 검사할 수 있습니다.',
-      canPickAfterVisualFailure && pickHint].filter(Boolean).join(' ')
-    : canPickAfterVisualFailure ? pickHint : undefined
+  const failureHint = stage.id === active.id && canPickAfterVisualFailure ? pickHint : undefined
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
   const displayImage = mainImage
@@ -634,7 +601,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
 
   // A redo that went through keeps the stage it asked for selected (1차 behavior; from 완성 the stage chosen in 어디부터 다시).
   const redo = (target = redoStep.id, why = withHumanCheckReason(reason, oddChecks), retry?: StrongerRetry): void => {
-    if (rechecking || (target === '01-design' && unsavedRoomDoodle)) return
+    if (target === '01-design' && unsavedRoomDoodle) return
     void act(() => window.wb.makerRedo(gameId, view.char, target, why, undefined, retry), () => {
       if (target === '05-map') setPlacementDraft(null)
       setSelected(stages.find((s) => s.steps.includes(target))?.id ?? null)
@@ -703,7 +670,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Registered once per mount; the handler reads this render's state through the ref.
   const decisionKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
   decisionKey.current = (e) => {
-    if (decisionKeyIgnored(e) || frozen || rechecking) return
+    if (decisionKeyIgnored(e) || frozen) return
     const n = Number(e.key)
     const choice = Number.isInteger(n) && n >= 1 ? pickStep?.candidates[n - 1] : undefined
     if (choice && pickStep?.canPick && pickStep.candidates.includes(choice)) {
@@ -778,10 +745,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? lastOutcome : null
   const interrupted = outcome?.state === 'failed' || outcome?.state === 'stopped' ? outcome.reason : null
   const word = terrainView && !view.stale && !job.broken && !view.fileProblem ? (terrainConfirmed ? '확정됨' : '확인 대기') : choosing ? '다음' : view.fileProblem || job.broken || view.stale ? '멈춤' : active.id === 'complete' ? (registered ? (job.kind === 'material' ? '등록함' : '게임에 들어감') : '내 차례')
-    : active.state === 'running' || (failedRecheckableDesign && agentRunning) ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
+    : active.state === 'running' ? '에이전트 작업 중' : waiting ? '대기' : finishing || startFailed(blocking) && needsRun ? '멈춤' : userFix !== null ? '내 차례' : STAGE_STATES[active.state]
   // What comes after the agent's turn (Make-Progress.dc.html: 다음에 내가 할 일), on the same line as the state.
   const next = ['running', 'before_run', 'agent_turn', 'stale'].includes(active.state) && !finishing
-    ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete' && !view.characterRegistration?.motions.length)}` : null
+    ? `다음에 내가 할 일: ${stageUserAction(upcoming.id, job.kind, stages[stages.indexOf(upcoming) + 1]?.id === 'complete')}` : null
   const currentTask = interrupted ? stoppedTask(interrupted, task)
     : active.state === 'running' && !view.stale && working?.redo ? `${working.redo.label} 다시 요청함` : task
   const confirmLabel = terrainView ? '칸 색상표 확정' : lastGate
@@ -825,15 +792,15 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         ? { label: retryModel.label, step: strongerStep, onRetry: () => redo(strongerStep.id, undefined, { agent: retryAgent, model: retryModel.value, attempt: strongerStep.attempt }) }
         : undefined}
       afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
-      dropsTouch={false} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen || rechecking} actions={{
+      dropsTouch={false} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
         onRedo: () => redo(redoStep.id, failedTerrain && !reason.trim() ? stage.reason ?? '칸 색상표 검사 문제를 고쳐 주세요.' : withHumanCheckReason(reason, oddChecks)) }} /> : null
   const candidateReview = picking ? <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
-    repick={{ on: repick, lastChoice }} frozen={frozen || rechecking} image={image} roomDoodle={designDoodle}
+    repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle}
     onPick={pick} onCompareMarkup={compareDesign} rejected={rejected} rejectedPick={rejectedPick ?? undefined}
     onStage={step.id === '01-design'} stageMarkup={showDesignMarkup && design?.canRedo ? {
-      gameId, confirmsLaterSteps: confirmsDesignRedo ?? false, disabled: frozen || rechecking,
+      gameId, confirmsLaterSteps: confirmsDesignRedo ?? false, disabled: frozen,
       onSent: result => { void act(() => Promise.resolve(result), () => setSelected('design'), true) }
     } : undefined} /> : null
   return <ReviewLayout
@@ -905,10 +872,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
             onClick={finish}>게임에 넣기</Button>{materialHint}{publishHint}</>
         )}
-        {showRecheck && <Button variant="primary" disabled={!canRecheck}
-          onClick={() => void recheckDesign()}>현재 후보 다시 검사</Button>}
         {!failedTerrain && !terrainView && active.state === 'failed' && !view.stale && !frozen && stage.id !== failureRedoStage.id &&
-          <Button disabled={rechecking} onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towardsPart(failureRedoStage.label)} 이동</Button>}
+          <Button onClick={() => { select(failureRedoStage.id); setRedoTarget(failedTarget); focusReason() }}>{towardsPart(failureRedoStage.label)} 이동</Button>}
         {!failedTerrain && runInHead && (waitingInSide ? <span className="btn btn-primary mk-run-placeholder" aria-hidden="true">실행</span>
           : <Button variant="primary" disabled={busy || startRun.agent === null} onClick={() => void startRun.start().then((why) => setProblems(why === null ? [] : [{ field: 'run', message: why }]))}>실행</Button>)}
         {firstRoomPublish && onOpenAsset && <Button variant="primary" onClick={onOpenAsset}>방 편집기에서 열기</Button>}
@@ -1104,7 +1069,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <details className="review-fold" open={detailsStage === stage.id} onToggle={(e) => setDetailsStage(e.currentTarget.open ? stage.id : null)}>
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}
-          canRedo={stage.id !== 'complete' && !showingFailure} frozen={frozen || rechecking}
+          canRedo={stage.id !== 'complete' && !showingFailure} frozen={frozen}
           onRedoFrom={(id) => { setDetailsStage(null); setRedoTarget(id); setReason(''); focusReason() }} />}
       </details>
       {frame?.sideEnd}
