@@ -69,4 +69,8 @@ it('finds the props whose picture is not the one the map was made from', () => {
   // No record of the pictures: they cannot be shown to be the same.
   expect(changedProps({ steps: {} }, new Map([['cart', 'aaa']]))).toEqual(['cart'])
   expect(changedProps(null, new Map())).toEqual([])
+  // A registered (aixel) prop is recorded at its registered folder.
+  const registered = { steps: { '05-map': { inputs: { '../../../assets/characters/aixel_rock/aixel_rock.png': 'ddd' } } } }
+  expect(changedProps(registered, new Map([['aixel_rock', 'ddd']]))).toEqual([])
+  expect(changedProps(registered, new Map([['aixel_rock', 'eee']]))).toEqual(['aixel_rock'])
 })

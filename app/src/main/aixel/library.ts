@@ -1,17 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
-import { aixelBundleExportedAt, aixelBundleVersion } from '../assets/aixelBundle'
+import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
+import { parseEffect, readSheet } from '../../shared/playAssets'
 import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
 
-const KINDS: readonly AixelAssetKind[] = ['character', 'item', 'prop', 'material', 'tileset', 'wall', 'effect']
 const uuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
 const text = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
@@ -58,15 +58,15 @@ export function readBundles(library: string): LibraryBundle[] {
   for (const name of folders(root)) {
     const folder = join(root, name)
     const raw = readJson(join(folder, 'export.json'))
-    if (!isRecord(raw) || !aixelBundleVersion(raw.version) || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
-        !edition(raw.exportVersion) || !text(raw.name) || !KINDS.some((kind) => kind === raw.kind) || !isRecord(raw.files)) continue
+    if (!isRecord(raw) || !aixelBundleKind(raw.version, raw.kind) || !text(raw.libraryId) || !uuid(raw.assetId) || raw.assetId !== name ||
+        !edition(raw.exportVersion) || !text(raw.name) || !isRecord(raw.files)) continue
     const profile = raw.profile
     const files: Record<string, string> = {}
     for (const [path, hash] of Object.entries(raw.files)) if (typeof hash === 'string') files[path] = hash
     const exportedAt = aixelBundleExportedAt(folder, raw.exportedAt)
     bundles.push({
       source: { type: 'asset-tool', libraryId: raw.libraryId, assetId: raw.assetId, exportVersion: raw.exportVersion },
-      name: raw.name.trim(), kind: raw.kind as AixelAssetKind, folder, exportedAt, files,
+      name: raw.name.trim(), kind: raw.kind, folder, exportedAt, files,
       profile: isRecord(profile) && text(profile.gameId) && edition(profile.version) ? { gameId: profile.gameId, version: profile.version } : null
     })
   }
@@ -111,6 +111,7 @@ export function readAixelManagement(gamePath: string, dir: string): { rig: Retur
 export interface InstalledAixel {
   source: AixelSource
   asset: string
+  kind: AixelAssetKind
   dir: string
   importedAt: string
   displayName: string
@@ -128,13 +129,16 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
     if (!isRecord(record) || !text(record.dir) || !text(record.asset) || !isRecord(record.source)) continue
     const { source } = record
     if (source.type !== 'asset-tool' || !text(source.libraryId) || source.assetId !== assetId || !edition(source.exportVersion)) continue
+    const kind = record.kind ?? 'character'
+    if (!aixelBundleKind(2, kind)) continue
     const dir = resolve(gamePath, record.dir)
     if (!existsSync(join(dir, REGISTRATION_MARKER))) continue
+    const effect = kind === 'effect' ? parseEffect(readJson(join(dir, 'effect.json'))) : null
     found.set(assetId, {
       source: { type: 'asset-tool', libraryId: source.libraryId, assetId, exportVersion: source.exportVersion },
-      asset: record.asset, dir: record.dir, base: 'import',
+      asset: record.asset, kind, dir: record.dir, base: 'import',
       importedAt: text(record.updatedAt) ? record.updatedAt : text(record.at) ? record.at : '',
-      displayName: readAssetInfo(dir).displayName ?? record.asset
+      displayName: kind === 'effect' ? effect?.ok ? effect.value.name : record.asset : readAssetInfo(dir).displayName ?? record.asset
     })
   }
   for (const name of folders(join(gamePath, 'art/make'))) {
@@ -150,6 +154,7 @@ export function installedAixel(gamePath: string): InstalledAixel[] {
     }
     if (!existsSync(dir)) continue
     found.set(lock.assetId, {
+      kind: 'character',
       source: { type: 'asset-tool', libraryId: lock.libraryId, assetId: lock.assetId, exportVersion: lock.exportVersion },
       asset: lock.registeredDir.split('/').at(-1) ?? lock.name, dir: lock.registeredDir, base: 'migrate',
       importedAt: lock.migratedAt, displayName: readAssetInfo(dir).displayName ?? lock.name
@@ -189,6 +194,7 @@ function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefine
   if (installed.source.libraryId !== bundle.source.libraryId) {
     return { status: 'blocked', blockedWhy: '같은 에셋 ID를 다른 라이브러리에서 이미 들였습니다.' }
   }
+  if (installed.kind !== bundle.kind) return { status: 'blocked', blockedWhy: '이미 들인 에셋과 종류가 다릅니다.' }
   const from = installed.source.exportVersion
   const to = bundle.source.exportVersion
   if (to > from) return { status: 'newer', blockedWhy: null }
@@ -198,12 +204,29 @@ function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefine
 
 /** The bundle's base picture (`기준그림.png`, first frame), for the list card. */
 function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] {
+  if (bundle.kind === 'effect') {
+    const json = readJson(join(bundle.folder, 'effect.json'))
+    return bundle.files['sheet.png'] && isRecord(json) ? effectThumbnail(bundle.folder, json.sheet) : null
+  }
+  if (bundle.kind !== 'character') {
+    const name = bundle.kind + '.png'
+    return bundle.files[name] ? staticThumbnail(bundle.folder, name) : null
+  }
   if (!bundle.files['기준그림.png']) return null
   const layout = readJson(join(bundle.folder, 'asset.json'))
   const motion = isRecord(layout) && isRecord(layout.motions) ? layout.motions['기준그림'] : undefined
   const size = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
   return { path: join(bundle.folder, '기준그림.png'), frameWidth: isRecord(motion) ? size(motion.frameWidth) : 0,
     frameHeight: isRecord(motion) ? size(motion.frameHeight) : 0, frameCount: 1 }
+}
+
+const staticThumbnail = (folder: string, name: string) => ({ path: join(folder, name), frameWidth: 0, frameHeight: 0, frameCount: 1 })
+
+function effectThumbnail(folder: string, raw: unknown): AixelLibraryEntry['thumbnail'] {
+  if (!isRecord(raw)) return null
+  const problems: string[] = []
+  const { frameWidth, frameHeight, frameCount } = readSheet(raw, problems)
+  return problems.length ? null : { path: join(folder, 'sheet.png'), frameWidth, frameHeight, frameCount }
 }
 
 export interface LibraryReadOptions {
@@ -278,6 +301,18 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
 /** Base picture and motions of a bundle or registered folder, from its `asset.json`. */
 export function folderSummary(folder: string): AixelFolderSummary {
   const raw = readJson(join(folder, 'asset.json'))
+  if (isRecord(raw) && (raw.kind === 'item' || raw.kind === 'prop')) {
+    const name = basename(folder) + '.png'
+    return { base: existsSync(join(folder, name)) ? staticThumbnail(folder, name) : null, motions: [],
+      colors: isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0 }
+  }
+  const effect = parseEffect(readJson(join(folder, 'effect.json')))
+  if (effect.ok && existsSync(join(folder, 'sheet.png'))) {
+    const parsed = effect.value
+    const layer = parsed.version === 2 ? parsed.layers.find(layer => layer.id === 'aixel' && layer.style === 'sheet') ??
+      parsed.layers.find(layer => layer.style === 'sheet') : parsed
+    return { base: layer?.style === 'sheet' ? effectThumbnail(folder, layer.sheet) : null, motions: [], colors: 0 }
+  }
   const motions = isRecord(raw) && isRecord(raw.motions) ? Object.entries(raw.motions).flatMap(([name, motion]) =>
     isRecord(motion) && typeof motion.frameCount === 'number' ? [{ name, frames: motion.frameCount, motion }] : []) : []
   const base = motions.find((m) => m.name === '기준그림')?.motion

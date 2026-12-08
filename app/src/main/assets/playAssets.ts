@@ -3,6 +3,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
+import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { decodePng } from './checks'
 import { listSounds } from './sounds'
@@ -97,7 +98,8 @@ function sheetProblem(file: string, effect: EffectFile): string | null {
 export function readEffect(game: string, id: string): EffectEntry {
   const dir = entryDir(game, 'effects', id)
   const rel = relative(game, dir).split(sep).join('/')
-  const base = { id, dir: rel, effect: null, sheetImage: null, aseprite: null, usedBy: [] }
+  const base = { id, dir: rel, effect: null, sheetImage: null, aseprite: null, usedBy: [],
+    ...(readAixelManagement(game, dir) ? { aixelManaged: true as const } : {}) }
   const read = readJson(join(dir, FILE.effects))
   if ('problem' in read) return { ...base, problem: read.problem }
   const parsed = parseEffect(read.value)

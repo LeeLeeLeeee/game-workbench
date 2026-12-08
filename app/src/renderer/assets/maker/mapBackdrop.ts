@@ -127,11 +127,16 @@ const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 &
 export interface PropMetadata { footprint: Point; anchor: Point | null }
 
 /** Footprints suffice for overlap checks, even if a prop's picture or anchor is unavailable. */
+const registeredPropJson = (gameId: string, name: string): Promise<unknown> =>
+  window.wb.makerJson(gameId, name, 'prop.json', 'registered-prop').catch(() => null)
+
 export async function readPropMetadata(gameId: string, names: readonly string[], selected: readonly string[]): Promise<Map<string, PropMetadata>> {
   const props = new Map<string, PropMetadata>()
   for (const name of new Set(names)) {
-    const source = selected.includes(name) ? undefined : 'registered-prop'
-    const meta = await window.wb.makerJson(gameId, name, 'prop.json', source).catch(() => null)
+    // A selected prop without a maker folder is a registered (aixel) prop: read it from the registered folder.
+    const meta = selected.includes(name)
+      ? await window.wb.makerJson(gameId, name, 'prop.json').catch(() => null) ?? await registeredPropJson(gameId, name)
+      : await registeredPropJson(gameId, name)
     if (!isRecord(meta) || !isPoint(meta.footprint) || !meta.footprint.every((n) => Number.isInteger(n) && n >= 1 && n <= 8)) continue
     props.set(name, { footprint: meta.footprint, anchor: isPoint(meta.anchor) ? meta.anchor : null })
   }
@@ -147,8 +152,9 @@ export async function readProps(gameId: string, names: readonly string[], select
   const props = new Map<string, PropFiles>()
   for (const name of new Set(names)) {
     const meta = facts.get(name)
-    const source = selected.includes(name) ? undefined : 'registered-prop'
-    const url = await window.wb.makerImage(gameId, name, `${name}.png`, source)
+    const url = selected.includes(name)
+      ? await window.wb.makerImage(gameId, name, `${name}.png`).catch(() => null) ?? await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
+      : await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
     if (!meta?.anchor || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
     props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
   }
@@ -164,11 +170,14 @@ export async function dataUrlSha256(url: string): Promise<string> {
 /**
  * The props whose picture is not the one the map step finished from (its `inputs` in status.json): the preview has the
  * old picture in it, and laying the new one on would show both (T7 re-review P2-5). No record counts as changed.
+ * A registered (aixel) prop is recorded at its registered folder, `…/<name>/<name>.png`.
  */
 export function changedProps(status: unknown, current: ReadonlyMap<string, string>): string[] {
   const step = isRecord(status) && isRecord(status.steps) ? status.steps['05-map'] : null
   const inputs = isRecord(step) && isRecord(step.inputs) ? step.inputs : {}
-  return [...current].filter(([name, sha]) => inputs[`../${name}/${name}.png`] !== sha).map(([name]) => name)
+  const recorded = (name: string): unknown => inputs[`../${name}/${name}.png`]
+    ?? Object.entries(inputs).find(([file]) => file.endsWith(`/${name}/${name}.png`))?.[1]
+  return [...current].filter(([name, sha]) => recorded(name) !== sha).map(([name]) => name)
 }
 
 /** Why 아래 재질 빼기 is off for this map, or null when it can show what the game shows. */

@@ -262,6 +262,7 @@ export interface EffectEntry {
   /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
   aseprite: string | null
   baked?: boolean
+  aixelManaged?: true
   usedBy: { id: string; name: string }[]
 }
 

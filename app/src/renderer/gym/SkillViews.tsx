@@ -426,7 +426,7 @@ export function MapView({ gameId, bundle, attacker, target, targetName, map, ite
   return <div className="sk-view sk-map-view">
     {ready === false && <GodotGuide onOpenSettings={onOpenSettings} />}
     {item && <p className="sk-meta">{attacker?.displayName ?? bundle.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</p>}
-    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect quiet />
+    <ArenaReplay gameId={gameId} bundle={bundle} scene={{ ...scene, arena }} attacker={attacker} item={item} target={target} map={map} playhead={playhead} effectSheets={sheets} inspect quiet effectRows />
     <div className="sk-row">
       {onCombat && <Button variant="text" className="sk-link" onClick={onCombat}>맵 장면 자세히 고치기</Button>}
       <span className="fx-grow" />

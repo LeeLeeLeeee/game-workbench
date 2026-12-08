@@ -20,12 +20,13 @@ exports/<assetId>/
 | `assetId` | 에셋의 고정 UUID. 소문자로 기록합니다. |
 | `exportVersion` | 에셋별 내보내기 판. 1부터 시작하고 새 판마다 증가하는 안전한 정수. |
 | `exportedAt` | 묶음을 내보낸 UTC 시각. ISO 8601 문자열. 이 필드가 없던 옛 묶음은 `export.json`의 파일 수정 시각을 표시합니다. |
-| `kind` | 에셋 종류. M0은 `"character"`. |
+| `kind` | 에셋 종류. `"character"`, `"item"`, `"prop"`, `"effect"`를 읽습니다. 캐릭터 이외의 세 종류는 v2로 보냅니다. |
 | `name` | 제작 이름. Workbench에서 최초 등록할 때 표시 이름으로 사용합니다. |
-| `motions` | 동작 파일의 이름을 키로 쓰는 객체. 각 값은 `{ "motionId": "<UUID>" }`. 동작 이름을 바꿔도 ID는 유지합니다. v2는 시트의 프레임 순서대로 고정 컷 ID를 담은 `cutIds` 배열을 더합니다. 기준 그림은 컷이 하나입니다. |
+| `motions` | 캐릭터는 동작 파일의 이름을 키로 씁니다. 각 값은 `{ "motionId": "<UUID>" }`이고, 동작 이름을 바꿔도 ID는 유지합니다. v2는 시트의 프레임 순서대로 고정 컷 ID를 담은 `cutIds` 배열을 더합니다. 기준 그림은 컷이 하나입니다. 아이템, 소품, 이펙트는 빈 객체입니다. |
 | `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
 | `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
+| `madeFor` | 자세가 있는 아이템만 기록합니다. 아이템을 쥘 캐릭터의 aixel 에셋 ID와 제작 이름인 `{ assetId, name }`입니다. |
 
 `asset.json`에는 제작 필드를 기록합니다. M0 기준 그림의 픽셀 너비와 높이는 PNG와 같아야 합니다.
 
@@ -80,19 +81,30 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 
-## 종류별 파일과 기존 코드
+## v2 아이템, 소품, 이펙트
 
-기준 그림 이외의 행은 이후 묶음이 참고할 현재 게임 파일입니다.
+`asset.json`에는 `version: 1`, `kind`, 제작 팔레트 `palette: { file: null, colors }`를 기록합니다. 소품, 손에 들지 않는 아이템(`grip: null`, 자세 없음), 한 장 이펙트는 제작 팔레트를 생략할 수 있습니다. Workbench의 가져오기 요약에는 「자유 색」이 표시됩니다. 아이템과 소품을 갱신할 때 묶음에 제작 팔레트가 없으면 게임에서 팔레트 파일을 지정한 경우에만 기존 값을 유지합니다. `export.json.rig`에는 `{ body: null, weaponPart: false, hasPartRig: false }`를 씁니다. `export.json.files`에는 아래 표의 파일과 `asset.json`의 해시를 기록합니다.
+
+| 종류 | 파일 | 확정본 |
+|---|---|---|
+| 아이템 | `item.png`, `item.json`. 자세가 있으면 `item.poses.png` 추가 | 아이콘과 잡는 점은 05 마무리, 자세는 06 자세 |
+| 소품 | `prop.png`, `prop.json` | 05 마무리 |
+| 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
+
+- `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
+- `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
+- `effect.json`의 `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
+
+## 캐릭터와 이후 종류의 파일
+
+재질, 타일셋, 벽 세트의 행은 이후 묶음이 참고할 현재 게임 파일입니다.
 
 | 종류 | 묶음에 넣을 파일 | Workbench 계약 |
 |---|---|---|
 | 캐릭터 기준 그림 (M0) | `기준그림.png`, `asset.json`의 한 프레임 동작 | 기존 등록도 `기준그림.png`를 설치합니다. 목록은 이 이름을 기준 그림으로 표시하고 크기와 개수를 동작 메타데이터에서 읽습니다. `app/src/main/assets/registrationOutput.ts:281`, `app/src/main/assets/scan.ts:424`, `app/src/main/assets/layout.ts:114` |
 | 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
-| 아이템 | `<이름>.png`, `item.json`의 `size`, `grip`. 자세가 있으면 `<이름>.poses.png`와 자세 정보 | `app/src/main/assets/registrationOutput.ts:291`, `tools/make/item.py:41` |
-| 소품 | `<이름>.png`, `prop.json` | `app/src/main/assets/registrationOutput.ts:301` |
 | 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png` | `app/src/main/assets/registrationOutput.ts:305` |
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
-| 이펙트 | `sheet.png`, `effect.json`의 `sheet`(크기, 프레임 수, 프레임 시간, 반복, 기준점) | `app/src/main/assets/playAssets.ts:97`, `app/src/shared/playAssets.ts:235` |
 
 Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel에서 가져온 에셋은 목록에 `export.json.rig`의 리그 정보를 표시합니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
 
@@ -105,7 +117,7 @@ npm --prefix app run build
 node app/out/main/aixel-import.js "<묶음 폴더>" "<게임 폴더>"
 ```
 
-게임의 캐릭터 등록 폴더에 `aixel_<ID>`를 만듭니다. 기본 등록 폴더는 `assets/characters/`입니다. 폴더 이름의 `<ID>`는 UUID를 32진수(`0–9`, `a–v`)로 바꾼 26자리 값입니다. 원래 UUID는 등록 기록에 둡니다.
+캐릭터, 아이템, 소품은 게임의 등록 폴더에 `aixel_<ID>`를 만듭니다. 기본 등록 폴더는 `assets/characters/`입니다. 아이템과 소품의 PNG 이름을 등록 폴더 이름에 맞추고, 아이템의 자세 시트 이름과 `poseSet.sheet`도 함께 바꿉니다. 이펙트는 `assets/effects/aixel-<ID>/`에 설치하고, 처음 설치할 때 묶음의 시트를 `version: 2` 이펙트의 `aixel` 층에 넣습니다. `<ID>`는 UUID를 32진수(`0–9`, `a–v`)로 바꾼 26자리 값입니다. 원래 UUID는 등록 기록에 둡니다.
 
 등록 폴더의 `.workbench-registration`은 `source: { type: "asset-tool", libraryId, assetId, exportVersion }`, 설치 파일의 해시, `motions`, `rig`, `profile`을 기록합니다. 게임 안의 `.workbench/aixel-imports/<assetId>/registered-v2.json`은 설치 경로와 출처를 보관합니다.
 

@@ -5,9 +5,10 @@ import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
 import { pngThumbnail } from '../infra/pngThumb'
-import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader } from './ports'
+import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader, RegisteredPropLister } from './ports'
 
 export type MapAssetSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readImage'>
+  & Partial<RegisteredMapMaterialReader & RegisteredPropLister>
 
 export type MapMaterialSources = MapAssetSources & RegisteredMapMaterialReader
 
@@ -153,8 +154,12 @@ export function readAssetDisplayName(store: Pick<MapAssetSources, 'readJson'>, n
   return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name : name
 }
 
-/** Same-game resources with readable final output. Props still need approval before selection. */
-export function listMapAssets(store: MapAssetSources, names = store.listChars()): MapAssets {
+/**
+ * Same-game resources with readable final output. Props still need approval before selection. Registered props without a
+ * maker folder (aixel props) are props too: the room editor already places them, and a draft may use them (M6a flaw 18).
+ */
+export function listMapAssets(store: MapAssetSources, only?: readonly string[]): MapAssets {
+  const names = only ?? store.listChars()
   const wallSets: NonNullable<MapAssets['wallSets']> = []
   const result: MapAssets = { tilesets: [], props: [] }
   const readImage = (name: string, file: string): PNG | null => {
@@ -212,5 +217,33 @@ export function listMapAssets(store: MapAssetSources, names = store.listChars())
         view: spec.prop.view ?? 'side', footprint: spec.prop.footprint, image: pngThumbnail(sprite, width, height).image })
     } catch { /* Broken resources cannot be selected. */ }
   }
+  const makerProps = new Set(result.props.map(({ name }) => name))
+  for (const { name, title } of store.listRegisteredProps?.() ?? []) {
+    if (makerProps.has(name) || only && !only.includes(name)) continue
+    const prop = registeredProp(store, name, title)
+    if (prop) result.props.push(prop)
+  }
   return { ...result, wallSets: wallSets.sort((a, b) => a.name.localeCompare(b.name)) }
+}
+
+const tileCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 8
+
+/** A registered prop the map tool can place: prop.json with a footprint, anchor and tile size, and its picture. */
+function registeredProp(store: MapAssetSources, name: string, title: string): MapAssets['props'][number] | null {
+  try {
+    const meta = store.readRegisteredMapMaterial?.(name, 'prop.json')
+    const picture = store.readRegisteredMapMaterial?.(name, `${name}.png`)
+    if (!meta || !picture) return null
+    const data: unknown = JSON.parse(meta.toString('utf8'))
+    if (!isRecord(data) || !Array.isArray(data.footprint) || data.footprint.length !== 2 || !data.footprint.every(tileCount) ||
+        !Array.isArray(data.anchor) || data.anchor.length !== 2 || !data.anchor.every(Number.isInteger) ||
+        typeof data.tileSize !== 'number' || !Number.isInteger(data.tileSize)) return null
+    const [width, height] = data.footprint
+    const sprite = PNG.sync.read(picture)
+    const displayName = title.trim() || name
+    return { name, displayName, description: `${displayName} (registered prop, ${width}x${height} tiles)`, tileSize: data.tileSize,
+      view: null, footprint: [width, height], image: pngThumbnail(sprite, sprite.width, sprite.height).image }
+  } catch {
+    return null
+  }
 }

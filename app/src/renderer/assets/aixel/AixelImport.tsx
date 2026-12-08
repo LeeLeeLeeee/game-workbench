@@ -101,8 +101,8 @@ function Compare({ gameId, file }: { gameId: string; file: AixelFileCompare }) {
   </div>
 }
 
-function Option({ title, body, on, onPick }: { title: string; body: string; on: boolean; onPick: () => void }) {
-  return <button type="button" className="ai-option" aria-pressed={on} onClick={onPick}>
+function Option({ title, body, on, onPick, disabled }: { title: string; body: string; on: boolean; onPick: () => void; disabled?: boolean }) {
+  return <button type="button" className="ai-option" aria-pressed={on} disabled={disabled} onClick={onPick}>
     <span className="ai-option-title">{title}{on && <span className="ai-picked">고름</span>}</span>
     <span className="ai-option-body">{body}</span>
   </button>
@@ -118,24 +118,65 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   const base = useImage(gameId, file?.images?.base ?? null, true, file?.base ?? null)
   const game = useImage(gameId, file?.images?.game ?? null, true, file?.game ?? null)
   const bundle = useImage(gameId, file?.images?.bundle ?? null, true, file?.bundle ?? null)
-  const label = choice.motion ?? choice.path
+  const label = choice.motion ?? [choice.path, ...(choice.related ?? [])].join(" · ")
+  const noun = choice.related?.length ? '그림과 정보' : file?.images ? '그림' : '파일'
   return <section className="ai-card" aria-label={`${n}. ${label}`}>
-    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">게임에서도 고쳤고 aixel {v}에서도 고친 파일입니다 · 한쪽만 쓸 수 있습니다</span>
+    <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">{choice.related?.length ? '크기와 정보가 서로 맞도록 함께 고르세요' : <>게임에서도 고쳤고 aixel {v}에서도 고친 파일입니다 · 한쪽만 쓸 수 있습니다</>}</span>
       <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : '새 판으로 바꾸기'}` : '아직 안 고름'}</span></header>
     <div className="ai-file">
-      {file?.images ? <Compare gameId={gameId} file={file} /> : <p className="ai-sub">그림으로 견줄 수 없는 파일입니다: {choice.path}</p>}
-      <div className="ai-threes">
+      {file?.images ? <Compare gameId={gameId} file={file} /> : null}
+      {file?.images && <div className="ai-threes">
         <span className="ai-sub">세 그림을 견준 결과{choice.pixels ? ` · 둘 다 고친 칸 ${choice.pixels.overlap}칸` : ''}</span>
         <div className="ai-three"><Frame sheet={base} box={56} /><span><b>처음 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
         <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b><br />{choice.pixels ? `게임에서 ${choice.pixels.game}칸 고침` : '게임에서 고침'}</span></div>
         <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel {v}</b><br />{choice.pixels ? `v${plan.installed?.exportVersion ?? '?'}에서 ${choice.pixels.bundle}칸 고침` : '새 판에서 고침'}</span></div>
-      </div>
+      </div>}
       <div className="ai-options">
-        <span className="ai-sub">어느 쪽 그림을 쓸지 고르세요</span>
-        <Option title="게임 것 지키기" body={`지금 게임 그림을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
-        <Option title="새 판으로 바꾸기" body={`aixel ${v} 그림으로 바꿉니다.${choice.pixels ? ` 게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.` : ' 게임에서 고친 것은 덮입니다.'}`} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
+        <span className="ai-sub">어느 쪽 {noun}을 쓸지 고르세요</span>
+        <Option title="게임 것 지키기" body={choice.keepGameDisabledReason ?? `지금 게임 ${noun}을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
+        <Option title="새 판으로 바꾸기" body={`aixel ${v} ${noun}(으)로 바꿉니다.${choice.pixels ? ` 게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.` : ' 게임에서 고친 것은 덮입니다.'}`} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
       </div>
     </div>
+  </section>
+}
+
+type KindChoice = Extract<AixelImportChoice, { kind: 'item-made-for' | 'item-poses' | 'effect-sheet' }>
+
+function skipChoice(choice: AixelImportChoice, answers: Record<string, AixelImportAnswer>) {
+  return choice.kind === 'effect-sheet' && choice.withBundleOnly?.every(id => answers[id]?.pick === 'keep-game') === true
+}
+
+function KindChoiceCard({ choice, answers, onAnswer, n }: {
+  choice: KindChoice; answers: Record<string, AixelImportAnswer>; onAnswer: (answer: AixelImportAnswer | undefined) => void; n: number
+}) {
+  const pick = answers[choice.id]?.pick
+  const title = choice.kind === 'item-made-for' ? '아이템을 들 캐릭터' : choice.kind === 'item-poses' ? '빠진 아이템 자세' : '시트를 같이 쓰는 층'
+  return <section className="ai-card">
+    <header><span className="ai-num">{n}</span><b>{title}</b></header>
+    <div className="ai-options">
+      {choice.kind === 'item-made-for' && <>
+        <Option title="게임에서 고른 캐릭터 유지" body={choice.gameName} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'keep-game' })} />
+        <Option title="aixel에서 자세를 맞춘 캐릭터로 바꾸기" body={choice.bundleName} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'item-made-for', pick: 'take-bundle' })} />
+      </>}
+      {choice.kind === 'item-poses' && <>
+        <Option title="게임에 있는 자세 남기기" body={choice.keepGameDisabledReason ?? '지금 자세 그림과 잡는 점을 보관합니다.'} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep'} onPick={() => onAnswer({ kind: 'item-poses', pick: 'keep' })} />
+        <Option title="자세 지우기" body="새 판의 아이콘을 가져오고 게임에서 자세를 지웁니다." on={pick === 'delete'} onPick={() => onAnswer({ kind: 'item-poses', pick: 'delete' })} />
+      </>}
+      {choice.kind === 'effect-sheet' && <>
+        {choice.layers.map(layer => <p className="ai-sub" key={layer}>{layer}</p>)}
+        <label><input type="checkbox" checked={!skipChoice(choice, answers) && pick === 'update'} disabled={!!choice.disabledReason || skipChoice(choice, answers)}
+          onChange={event => onAnswer(event.target.checked ? { kind: 'effect-sheet', pick: 'update' } : undefined)} /> 이 층들의 크기, 프레임 수와 시간을 새 시트에 맞춥니다</label>
+        <p className="ai-sub">{skipChoice(choice, answers) ? '지금 게임 시트를 골라 층을 그대로 둡니다.' : choice.disabledReason ?? '이 층도 새 시트에 맞춰야 가져올 수 있습니다.'}</p>
+      </>}
+    </div>
+  </section>
+}
+
+function KindPreview({ gameId, picture, stamp, detail }: { gameId: string; picture: AixelImageRef | null; stamp: string; detail?: string }) {
+  const sheet = useImage(gameId, picture, false, stamp)
+  return <section className="ai-card">
+    <header><b>{detail ?? '지금 게임에 있는 그림'}</b></header>
+    <div className="ai-file"><Frame sheet={sheet} box={112} /></div>
   </section>
 }
 
@@ -428,7 +469,11 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       const before = last.current
       setPlan(next)
       // Only answers whose files, values and motion did not change carry over (import-contract.md 계획 해시).
-      setAnswers(carryAnswers(before.plan, next, before.answers))
+      const kept = carryAnswers(before.plan, next, before.answers)
+      for (const choice of next.choices) {
+        if (choice.kind === 'item-made-for') kept[choice.id] ??= { kind: 'item-made-for', pick: 'keep-game' }
+      }
+      setAnswers(kept)
       const start = next.suggested ?? (next.gameKeeps ? { displayName: next.gameKeeps.displayName, role: next.gameKeeps.role, gameScale: next.gameKeeps.gameScale } : null)
       setValues(start)
       setSaved(next.gameKeeps ? start : null)
@@ -556,13 +601,12 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
     </div>
   }
 
-  const done = plan ? plan.choices.filter((choice) => choiceDone(choice, answers[choice.id])).length : 0
-  const left = plan ? plan.choices.length - done : 0
+  const left = plan?.choices.filter(choice => !skipChoice(choice, answers) && !choiceDone(choice, answers[choice.id])).length ?? 0
   const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'hand') ?? []
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const v = plan ? `v${plan.source.exportVersion}` : ''
-  const nameMissing = plan?.status === 'first-install' && !values?.displayName.trim()
+  const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
   const beforeInstall = plan?.status === 'first-install' && !imported
   const summary = beforeInstall ? plan?.bundleSummary ?? null : installedNow
   const installing = busy !== null
@@ -609,23 +653,36 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
             : plan.status === 'first-install' ? `aixel ${v}${dated(plan.exportedAt, '내보냄')} · 게임에는 아직 없습니다`
               : plan.status === 'same' ? `게임과 aixel 모두 ${v} · 같은 판입니다`
                 : plan.status === 'blocked' ? plan.why
-                  : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${plan.choices.length ? ` · 게임에서 고친 것과 겹치는 곳 ${plan.choices.length}곳을 고른 뒤 가져오기` : ' · 고를 곳 없이 새 판을 가져올 수 있습니다'}`}</p>
+                  : plan.installed?.exportVersion === plan.source.exportVersion ? `aixel ${v} · 빠졌던 자세를 가져올 수 있습니다${left ? ` · 남은 선택 ${left}개` : ''}`
+                    : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
 
           {imported?.status === 'updated' && <section className="ai-summary">
             <div><b>aixel {v}에서 받은 것</b>{imported.received.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
             <div><b>게임에 남긴 것</b>{imported.kept.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
           </section>}
 
+          {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
+          {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
+            picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
+            stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 그대로 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motion.gameName).join(', ')}</p>}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {
             if (choice.kind === 'file') return <FileChoice key={choice.id} gameId={gameId} plan={plan} choice={choice} answer={answers[choice.id]} n={++n} onAnswer={(a) => setAnswers((all) => ({ ...all, [choice.id]: a }))} />
             if (choice.kind === 'lost-frames') return <LostFramesChoice key={choice.id} gameId={gameId} plan={plan} choice={choice} answer={answers[choice.id]} n={++n} onAnswer={(a) => setAnswers((all) => ({ ...all, [choice.id]: a }))} />
+            if (choice.kind === 'item-made-for' || choice.kind === 'item-poses' || choice.kind === 'effect-sheet') {
+              return <KindChoiceCard key={choice.id} choice={choice} answers={answers} n={++n} onAnswer={answer => setAnswers(all => {
+                const next = { ...all }
+                if (answer) next[choice.id] = answer
+                else delete next[choice.id]
+                return next
+              })} />
+            }
             return null
           })}
           {!imported && plan.status === 'update' && asks.length > 0 && <AskRows plan={plan} choices={asks} answers={answers} n={++n} onAnswer={(id, a) => setAnswers((all) => ({ ...all, [id]: a }))} />}
 
-          {(plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
+          {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
             <SizeStage gameId={gameId} view={view} picture={beforeInstall ? plan.bundleSummary.base : installedNow?.base ?? null} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} />
@@ -651,9 +708,9 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
         {failed ? <><b>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</b>
           <span className="ai-sub">까닭: {failed.why} · 고른 것은 그대로 남아 있으니 다시 시도하세요</span></>
           : result?.status === 'stale' ? <><b>가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다</b><span className="ai-sub">{result.why} · 남은 고를 것을 확인하고 다시 누르세요</span></>
-            : imported ? <><b>가져왔습니다{from.label.includes('방') ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b><span className="ai-sub">역할과 게임 배율은 그대로입니다</span></>
+            : imported ? <><b>가져왔습니다{from.label.includes('방') && plan.kind !== 'effect' ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b>{plan.kind === 'character' && <span className="ai-sub">역할과 게임 배율은 그대로입니다</span>}</>
               : plan.status === 'same' || result?.status === 'already-installed' ? <><b>aixel과 같은 판입니다 · 가져올 것이 없습니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>
-                : plan.status === 'first-install' ? <><b>가져오면 방 편집기의 「놓을 것 · {KIND_LABEL[plan.kind]}」에 나옵니다</b><span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span></>
+                : plan.status === 'first-install' ? <><b>{plan.kind === 'effect' ? '가져오면 스킬·이펙트 목록에 나옵니다' : plan.kind === 'character' ? '가져오면 방 편집기의 「놓을 것 · 캐릭터」에 나옵니다' : '가져오면 에셋 목록에 나옵니다'}</b>{plan.kind === 'character' && <span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span>}</>
                   : plan.status === 'blocked' ? <><b>가져올 수 없습니다</b><span className="ai-sub">{plan.why}</span></>
                     : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
       </div>
