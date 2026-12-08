@@ -6,7 +6,6 @@ import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
-import { createAnimation } from '../../src/main/assets/animation'
 import { openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
 import { AIXEL_ASEPRITE_BLOCK } from '../../src/shared/assetsStatus'
@@ -17,7 +16,6 @@ import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { writeSettings } from '../../src/main/workbench'
-import { AIXEL_MOTION_BLOCK, type AnimationRequest } from '../../src/shared/animation'
 import { ASSET_NAME } from '../../src/shared/validators'
 import fixture from '../fixtures/aixel-bundle/export.json'
 import layout from '../fixtures/aixel-bundle/asset.json'
@@ -91,11 +89,6 @@ it('installs into the configured directory and reads the exported rig and produc
   expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'enemy', gameScale: 1 })
 })
 
-const animationRequest: AnimationRequest = {
-  motion: 'walk', sourceMotion: '기준그림', sourceFrame: 0, frameCount: 2,
-  durationMs: 100, loop: false, direction: 'se', brief: '한 걸음 움직입니다.', route: 'sheet'
-}
-
 it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game parts untouched', async hasPartRig => {
   writeSettings(game, { characterDir: 'assets/characters', palette: null, view: 'top' })
   const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
@@ -108,7 +101,6 @@ it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game
   const open = async () => { throw new Error('Aseprite를 실행하면 안 됩니다') }
   expect(await openAssetInAseprite(game, 'old-slime', 'registered', 'attack', open))
     .toEqual({ ok: false, message: AIXEL_ASEPRITE_BLOCK })
-  expect(createAnimation(game, 'old-slime', animationRequest)).toEqual({ ok: false, message: AIXEL_MOTION_BLOCK })
 
   const summary = { body: hasPartRig ? 'biped' : null, weaponPart: false, hasPartRig }
   writeMotionEdition(2, 'attack', 4)
@@ -120,7 +112,6 @@ it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game
   expect(await openAssetInAseprite(game, 'old-slime', 'registered', 'attack', open))
     .toEqual({ ok: false, message: AIXEL_ASEPRITE_BLOCK })
   expect(readFileSync(join(parts, 'rig.json'), 'utf8')).toBe(oldRig)
-  expect(createAnimation(game, 'old-slime', animationRequest)).toEqual({ ok: false, message: AIXEL_MOTION_BLOCK })
 })
 
 it('returns the same registration after a game-side rename and hand edit', () => {
@@ -878,7 +869,6 @@ it('registers a direction-only v2 bundle with its drawn PNG and cut IDs', () => 
   const installed = JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))
   expect(installed.motions['기준그림-ne']).toEqual({ ...layout.motions.기준그림, of: '기준그림', dir: 'ne' })
   expect(record()).toMatchObject({ aixelCutIds: { 기준그림: ['base'], attack: ['a'] } })
-  expect(createAnimation(game, shortName, animationRequest)).toEqual({ ok: false, message: AIXEL_MOTION_BLOCK })
 })
 
 it.each(['keep', 'delete'] as const)('lets the game %s an edited direction picture missing from the new edition', pick => {

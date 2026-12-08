@@ -22,6 +22,9 @@ const NOW = '2026-11-15T00:00:00.000Z'
 const store = () => createMakeStore(ipc.game)
 const folder = (char = 'hero') => join(ipc.game, 'art/make', char)
 const item = () => createAsset(store(), 'hero', { kind: 'item', item: { size: 24, held: false } }, NOW)
+const room = () => createAsset(store(), 'hero', {
+  kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] }
+}, NOW)
 beforeEach(() => {
   ipc.game = mkdtempSync(join(tmpdir(), 'codex-final-management-'))
   vi.clearAllMocks(); ipc.handlers.clear(); ipc.agentRunOf.mockReturnValue(ipc.running); ipc.agentWaiting.mockReturnValue(null)
@@ -31,8 +34,14 @@ beforeEach(() => {
 afterEach(() => rmSync(ipc.game, { recursive: true, force: true }))
 
 describe('recheck 3: deletion boundaries through actual main IPC', () => {
-  it.each(['running', 'starting', 'queued'])('refuses deletion while %s', async (state) => {
+  it('leaves an old non-room production folder in place', () => {
     expect(item().ok).toBe(true)
+    expect(() => ipc.handlers.get('makerDelete')!('g', 'hero')).toThrow('방 제작에만')
+    expect(ipc.trash).not.toHaveBeenCalled()
+    expect(existsSync(folder())).toBe(true)
+  })
+  it.each(['running', 'starting', 'queued'])('refuses deletion while %s', async (state) => {
+    expect(room().ok).toBe(true)
     ipc.agentRunOf.mockReturnValue(state === 'running' ? ipc.running : null)
     ipc.agentWaiting.mockReturnValue(state === 'running' ? null : state)
     const result = await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult
@@ -41,21 +50,21 @@ describe('recheck 3: deletion boundaries through actual main IPC', () => {
     expect(existsSync(folder())).toBe(true)
   })
   it.each(['succeeded', 'failed', 'stopped', null])('permits deletion immediately after run state %s', async (state) => {
-    expect(item().ok).toBe(true)
+    expect(room().ok).toBe(true)
     ipc.agentRunOf.mockReturnValue(state ? { ...ipc.running, state } : null)
     const result = await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult
     expect(result.ok).toBe(true)
     expect(ipc.trash).toHaveBeenCalledExactlyOnceWith(folder())
   })
   it('permits deletion immediately after waiting is cancelled', async () => {
-    expect(item().ok).toBe(true); ipc.agentRunOf.mockReturnValue(null)
+    expect(room().ok).toBe(true); ipc.agentRunOf.mockReturnValue(null)
     ipc.agentWaiting.mockReturnValue('queued')
     expect((await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult).ok).toBe(false)
     ipc.agentWaiting.mockReturnValue(null)
     expect((await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult).ok).toBe(true)
   })
   it('another asset running does not block this asset deletion', async () => {
-    expect(item().ok).toBe(true)
+    expect(room().ok).toBe(true)
     ipc.agentRunOf.mockImplementation((target: { char: string }) => target.char === 'other' ? ipc.running : null)
     expect((await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult).ok).toBe(true)
     expect(ipc.trash).toHaveBeenCalledExactlyOnceWith(folder())

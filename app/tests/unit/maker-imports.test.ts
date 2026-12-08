@@ -1,6 +1,6 @@
 // shared/maker depends only on pure modules and data (architecture §2-3).
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
 const SRC = join(__dirname, '..', '..', 'src')
@@ -25,11 +25,4 @@ it('shared/maker/*.ts import only sibling files, pure shared contracts and workf
       expect(s, f).toMatch(/^\.\/[^/]+$/)
     }
   }
-})
-
-it('only renderer/assets/maker/viewport/ imports three', () => {
-  const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
-  const users = files.filter((f) => specifiersOf(join(SRC, f)).some((s) => s === 'three' || s.startsWith('three/')))
-  expect(users.length).toBeGreaterThan(0)
-  for (const f of users) expect(relative(SRC, join(SRC, f))).toMatch(new RegExp(`^${['renderer', 'assets', 'maker', 'viewport'].join('[\\\\/]')}[\\\\/]`))
 })

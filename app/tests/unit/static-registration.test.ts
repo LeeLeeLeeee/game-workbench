@@ -59,7 +59,6 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
     writeFileSync(join(f.dest, '05-tileset', 'user-note.txt'), 'my notes')
     const before = f.snapshot()
     const oldRecord = readFileSync(join(f.production, 'registered.json'))
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
     expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
     expect(f.record()).toBeUndefined()
     expect(f.snapshot()).toEqual(before)
@@ -72,20 +71,17 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
     expect(Object.keys(previous.files).sort()).toEqual(tilesetFiles)
     expect(previous.assetJsonFields).toHaveLength(6)
     expect(registeredCurrent(f.game, asset, '05-tileset')).toBe(true)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
 
     const edited = 'lower.png'
     revisePng(join(f.production, edited))
     const next = readFileSync(join(f.production, edited))
     expect(f.preview()?.state).toBe('update')
     expect(registeredCurrent(f.game, asset, '05-tileset')).toBe(false)
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [edited]: next })
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
       files: { [edited]: { sha256: sha256(next) } } })
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   registration('installs only the four contract paths and generated registration metadata', () => {
@@ -97,7 +93,6 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
     expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...tilesetFiles])
     expect(f.record()?.assetJsonFields.map(field => field.motion).sort()).toEqual(['lower', 'lower', 'lower', 'tiles', 'tiles', 'tiles'])
     expect(existsSync(join(f.production, 'registered.json'))).toBe(false)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 
@@ -268,7 +263,6 @@ describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
     expect(JSON.parse(layoutBytes.toString('utf8'))).toEqual(layout)
     expect(rest).toEqual({ ...otherFiles, 'tiles.png': atlas, 'tileset.json': readFileSync(metaPath) })
     expect(f.record()?.assetJsonFields).toContainEqual(expect.objectContaining({ motion: 'tiles', field: 'frameHeight', value: 192 }))
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   it.each(['automatic', 'unproven'])('second review: publishes the full resized atlas with %s old frames', evidence => {
@@ -342,7 +336,6 @@ describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
     const before = f.snapshot()
     const previous = f.record()
     expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('lower.png') })
-    expect(f.todo()?.item?.group).toBe('stopped')
     expect(f.register().ok).toBe(false)
     expect(f.snapshot()).toEqual(before)
     expect(f.record()).toEqual(previous)
@@ -481,7 +474,6 @@ describe.each(items)('item registration in %s', (source, asset) => {
     archiveExports(f, '05-item', roots)
     revisePng(join(f.production, `${asset}.png`))
     const next = readFileSync(join(f.production, `${asset}.png`))
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
     expect(f.preview()?.files).toContainEqual({ path: `${asset}.png`, detail: expect.stringContaining(`/${asset}.png`) })
     expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
     f.migrate()
@@ -492,14 +484,12 @@ describe.each(items)('item registration in %s', (source, asset) => {
     expect(previous.kind).toBe('item')
     expect(Object.keys(previous.files).sort()).toEqual(roots)
     expect(previous.assetJsonFields).toHaveLength(3)
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [`${asset}.png`]: next })
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
       files: { [`${asset}.png`]: { sha256: sha256(next) } } })
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
     expect(registeredCurrent(f.game, asset, '05-item')).toBe(true)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   registration('installs only the contract roots and generated registration metadata', () => {
@@ -510,7 +500,6 @@ describe.each(items)('item registration in %s', (source, asset) => {
     expect(f.register()).toEqual({ ok: true })
     expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots].sort())
     expect(Object.keys(f.record()?.files ?? {}).sort()).toEqual(roots)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 
@@ -555,7 +544,6 @@ describe.each([
       expect(f.preview()?.backups).toEqual(published.backups)
     }
     expect(f.preview()?.state).toBe('current')
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 
@@ -615,7 +603,6 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
     expect(JSON.parse(after['asset.json'].toString()).motions.ember_icon).toMatchObject({
       frameWidth: size, frameHeight: size, frameCount: 1
     })
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   it('second review: repairs a game-selected pose from the exact last publication', () => {
@@ -754,7 +741,6 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
       }
       expect(f.preview()?.backups).toEqual(published.backups)
     }
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   it.each(['new', 'update'])('installs only pose PNGs referenced by the published layout on %s', state => {
@@ -836,7 +822,6 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
     expect(f.preview()).toMatchObject({ state: 'current', files: expect.arrayContaining([
       { path: 'item.json', detail: expect.stringContaining('보존') }
     ]) })
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 
@@ -854,7 +839,6 @@ describe.each(props)('prop registration in %s', (source, asset) => {
     const picture = `${asset}.png`
     revisePng(join(f.production, picture))
     const next = readFileSync(join(f.production, picture))
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
     expect(f.preview()?.files).toContainEqual({ path: picture, detail: expect.stringContaining(`/${picture}`) })
     expect(f.register()).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
     f.migrate()
@@ -865,14 +849,12 @@ describe.each(props)('prop registration in %s', (source, asset) => {
     expect(previous.kind).toBe('prop')
     expect(Object.keys(previous.files).sort()).toEqual(roots)
     expect(previous.assetJsonFields).toHaveLength(3)
-    expect(f.todo()?.item).toMatchObject({ group: 'review', task: expect.stringContaining('반영') })
     expect(f.register()).toEqual({ ok: true })
     expect(f.snapshot()).toEqual({ ...before, '.workbench-registration': marker, [picture]: next })
     expect(f.record()).toMatchObject({ revision: previous.revision + 1, registrationId: previous.registrationId,
       files: { [picture]: { sha256: sha256(next) } } })
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
     expect(registeredCurrent(f.game, asset, '05-prop')).toBe(true)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 
   registration('installs only the three contract roots and generated registration metadata', () => {
@@ -883,7 +865,6 @@ describe.each(props)('prop registration in %s', (source, asset) => {
     expect(f.register()).toEqual({ ok: true })
     expect(Object.keys(f.snapshot()).sort()).toEqual(['.workbench-registration', 'asset.json', ...roots].sort())
     expect(Object.keys(f.record()?.files ?? {}).sort()).toEqual(roots)
-    expect(f.todo()).toMatchObject({ place: 'registered', item: null })
   })
 })
 
@@ -1073,7 +1054,6 @@ describe('prop conflicts', () => {
     for (const change of [{ anchor: [16, 49] }, { collision: { x: 5, y: 31, width: 22, height: 3 } }]) {
       writeFileSync(path, JSON.stringify({ ...metadata, ...change }))
       expect(f.preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('prop.json') })
-      expect(f.todo()?.item?.group).toBe('stopped')
       expect(f.register().ok).toBe(false)
       expect(f.snapshot()).toEqual(before)
       expect(f.record()).toEqual(previous)

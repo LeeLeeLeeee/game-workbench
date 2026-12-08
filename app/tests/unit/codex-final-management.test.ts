@@ -68,8 +68,10 @@ describe('final asset creation and management boundaries', () => {
     expect(makeDisplayName(ipc.game, 'hero')).toBe('실행 중 이름')
     expect(readFileSync(join(folder(), 'spec.json'))).toEqual(before)
   })
-  it('must not trash a production folder while its agent is still running', async () => {
-    expect(item().ok).toBe(true)
+  it('must not trash a room folder while its agent is still running', async () => {
+    expect(createAsset(store(), 'hero', {
+      kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] }
+    }, NOW).ok).toBe(true)
     const result = await ipc.handlers.get('makerDelete')!('g', 'hero') as MakerActionResult
     expect(ipc.trash, 'the run must be refused or stopped before trashing its write directory').not.toHaveBeenCalled()
     expect(result.ok).toBe(false)

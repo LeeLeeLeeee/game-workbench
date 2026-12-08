@@ -52,8 +52,9 @@ test('shows the three tile bundle summaries and imports a tileset through Electr
     const assets = page.getByRole('main', { name: '에셋 목록' })
     await expect(assets.getByText('aixel에서 관리', { exact: true })).toBeVisible()
     await assets.getByText('강가 타일셋', { exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Aseprite로 열기' })).toBeDisabled()
-    await expect(page.getByText('aixel에서 관리하는 그림은 aixel에서 고칩니다.')).toBeVisible()
+    const installed = page.getByRole('region', { name: '게임에 넣은 에셋' })
+    await expect(installed.getByRole('heading', { name: '강가 타일셋', exact: true })).toBeVisible()
+    await expect(installed.getByRole('button', { name: 'Aseprite로 열기' })).toHaveCount(0)
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })

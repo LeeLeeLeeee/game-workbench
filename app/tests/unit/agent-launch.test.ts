@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { agentEnv, locateAgent } from '../../src/main/agents/executable'
-import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, ANIMATE_COMMANDS, GYM_COMMANDS, MAKE_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
-import agentTools from '../../src/shared/rules/agentTools.json'
+import { agentScopeEnv, claudeArgs, claudeCommand, claudeRuleProblem, claudeRules, claudeRunArgs, codexArgs, codexCommand, codexRunArgs, GYM_COMMANDS, MAP_COMMANDS, PROGRAM_DEFAULT } from '../../src/main/agents/launch'
 import { makeLaunch } from '../../src/main/maker/commands'
 
 const homebrew = vi.hoisted(() => ({ executable: null as string | null }))
@@ -32,7 +31,7 @@ const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set
 
 const REPO = '/work/game-workbench'
 const CHAR = '/games/my game/art/make/goblin'
-const PROMPT = `tools/make/RUNBOOK.md를 읽고 에셋 폴더 ${JSON.stringify(CHAR)}의 제작을 이어서 진행하세요. 확인 지점에서는 멈추고 앱에서 확인하라고 안내하세요.`
+const PROMPT = `tools/map/RUNBOOK.md를 읽고 방 폴더 ${JSON.stringify(CHAR)}의 제작을 이어서 진행하세요. 확인 지점에서는 멈추고 앱에서 확인하라고 안내하세요.`
 
 describe('agent launch arguments', () => {
   it('spawns Claude Code headless with only the permissions the make RUNBOOK needs, tools through tools/agent/run', () => {
@@ -40,23 +39,21 @@ describe('agent launch arguments', () => {
       '-p', PROMPT,
       '--output-format', 'stream-json', '--verbose',
       '--permission-mode', 'dontAsk',
-      '--append-system-prompt', expect.stringContaining('tools/agent/run python3 tools/make/status.py prepare'),
+      '--append-system-prompt', expect.stringContaining('tools/agent/run python3 tools/map/status.py prepare'),
       '--allowedTools', 'Read', 'Glob', 'Grep', `Edit(/${CHAR}/**)`,
-      ...Object.keys(agentTools.make).map((tool) => `Bash(tools/agent/run python3 ${tool} *)`),
-      ...Object.keys(agentTools.makeAndAnimate).map((tool) =>
-        `Bash(tools/agent/run ${tool.endsWith('.py') ? 'python3 ' : ''}${tool} *)`),
-      '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge'
+      ...MAP_COMMANDS.map((rule) => `Bash(${rule})`),
+      '--add-dir', CHAR
     ])
     expect(agentScopeEnv(makeLaunch(REPO, CHAR, '/games/my game'))).toEqual({ WB_AGENT_SCOPE: JSON.stringify({ dirs: [CHAR] }) })
   })
 
   it('allows the tool commands mentioned in the RUNBOOKs, steps and make requests', () => {
-    const steps = '../tools/make/steps'
-    const files = ['../tools/make/RUNBOOK.md', '../tools/animate/RUNBOOK.md', '../tools/gym/RUNBOOK.md',
-      'src/shared/maker/requests.ts', ...readdirSync(steps).filter((name) => name.endsWith('.md')).map((name) => join(steps, name))]
+    const steps = '../tools/map/steps'
+    const files = ['../tools/map/RUNBOOK.md', '../tools/gym/RUNBOOK.md',
+      ...readdirSync(steps).filter((name) => name.endsWith('.md')).map((name) => join(steps, name))]
     const documented = files.flatMap((file) =>
       Array.from(readFileSync(file, 'utf8').matchAll(/python3 (tools\/\w+\/\w+\.py)\b/g), ([, tool]) => tool))
-    const allowed = new Set([...MAKE_COMMANDS, ...ANIMATE_COMMANDS, ...GYM_COMMANDS])
+    const allowed = new Set([...MAP_COMMANDS, ...GYM_COMMANDS])
     expect([...new Set(documented)].filter((tool) => !allowed.has(`tools/agent/run python3 ${tool} *`))).toEqual([])
   })
 
@@ -72,7 +69,7 @@ describe('agent launch arguments', () => {
     const launch = makeLaunch(REPO, CHAR, '/games/my game')
     expect(codexRunArgs(launch, PROGRAM_DEFAULT)).toEqual(['exec', '--json', '--skip-git-repo-check',
       '-c', `shell_environment_policy.set.WB_AGENT_SCOPE=${JSON.stringify(JSON.stringify({ dirs: [CHAR] }))}`, '-s', 'workspace-write', '-C', REPO,
-      '--add-dir', CHAR, '--add-dir', '/games/my game/art/make/.aseprite-bridge', PROMPT])
+      '--add-dir', CHAR, PROMPT])
     expect(words(codexCommand(launch, PROGRAM_DEFAULT))).toEqual(['codex', ...codexArgs(launch, PROGRAM_DEFAULT)])
     // The copied command runs in a person's terminal: no run scope in it (tools/agent/run says to run the tools directly there).
     expect(codexCommand(launch, PROGRAM_DEFAULT)).not.toContain('WB_AGENT_SCOPE')

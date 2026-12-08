@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../../src/main/cleanup'
 import { localDay } from '../../src/shared/cleanup'
@@ -22,9 +22,10 @@ function request(id: string, asset: string, motion: string, marker: 'published' 
   return dir
 }
 
-function attempt(char: string, step: string, n: number): string {
+function attempt(char: string, step: string, n: number, kind = 'map'): string {
   const dir = make(char, step, `_attempt-${n}`)
   mkdirSync(dir, { recursive: true })
+  writeFileSync(make(char, 'spec.json'), JSON.stringify({ kind }))
   writeFileSync(join(dir, 'base.png'), 'y'.repeat(50))
   return dir
 }
@@ -62,11 +63,17 @@ it('lists what nothing reads again, with why, and leaves out finals, live reques
   request(ids.working, 'spider', 'attack', 'superseded')
   request(ids.orphan, 'ghost', 'walk')
   mkdirSync(make('spider'), { recursive: true })
-  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
-  attempt('spider', '05-joints', 1)
-  attempt('spider', '06-parts', 2)
+  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' }, '05-map': { state: 'needs_review' } } }))
+  attempt('spider', '02-pixel', 1)
+  attempt('spider', '05-map', 2)
+  attempt('spider', '05-map', 1)
+  attempt('mouse', '05-map', 1)
+  attempt('old-character', '02-pixel', 1, 'character')
+  attempt('managed', '02-pixel', 1)
+  writeFileSync(make('managed', 'aixel-managed.json'), '{}')
+  attempt('migrated-draft', '02-pixel', 1)
+  writeFileSync(make('migrated-draft', 'aixel-draft.json'), '{}')
   attempt('spider', '06-parts', 1)
-  attempt('mouse', '06-parts', 1)
   job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
   job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true, 10_000)
   job('cccccccc-cccc-4ccc-8ccc-cccccccccccc', false, 2 * 24 * 60 * 60_000)
@@ -76,24 +83,19 @@ it('lists what nothing reads again, with why, and leaves out finals, live reques
   const { items } = scanCleanup(game, busy, now)
   const of = (id: string) => items.find((item) => item.id.endsWith(id))
 
-  expect(of(ids.leftover)).toMatchObject({ group: 'animation', title: 'spider · walk', suggested: true, bytes: expect.any(Number) })
-  expect(of(ids.leftover)!.reason).toContain('walk 동작을 이미 게임에 넣었습니다')
-  expect(of(ids.superseded)!.reason).toContain('이어받았습니다')
-  expect(of(ids.orphan)!.reason).toContain('없어졌습니다')
-  for (const id of [ids.published, ids.live, ids.working]) expect(of(id)).toBeUndefined()
+  for (const id of Object.values(ids)) expect(of(id)).toBeUndefined()
 
   // A confirmed step's attempts are ticked; a step still being checked keeps its own kind, never ticked (G-082).
   const attempts = items.filter((item) => item.group === 'attempt' || item.group === 'checking')
   expect(attempts.map((item) => [item.group, item.title, item.suggested])).toEqual([
-    ['attempt', 'spider · 05 관절 맞추기 · 1번째 시도', true],
-    ['checking', 'spider · 06 부위 나누기·저장 · 1번째 시도', false],
-    ['checking', 'spider · 06 부위 나누기·저장 · 2번째 시도', false]
+    ['attempt', 'spider · 02 칸 색상표 · 1번째 시도', true],
+    ['checking', 'spider · 05 배치 초안 · 1번째 시도', false],
+    ['checking', 'spider · 05 배치 초안 · 2번째 시도', false]
   ])
-  // The item's id names the job folders it shows (V4b review P2).
-  expect(items.filter((item) => item.group === 'bridge')).toEqual([expect.objectContaining({ id: expect.stringMatching(/^bridge:[0-9a-f-]+,[0-9a-f-]+$/), title: '끝난 작업 2개', suggested: true })])
+  expect(items).toHaveLength(3)
 })
 
-it('trashes only what a fresh scan still lists, every finished bridge job with its item', async () => {
+it('keeps old animation and bridge folders even when an earlier screen asks to trash them', async () => {
   const leftover = request(ids.leftover, 'spider', 'walk')
   const live = request(ids.live, 'spider', 'attack')
   const done = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
@@ -101,33 +103,23 @@ it('trashes only what a fresh scan still lists, every finished bridge job with i
   const trashed: string[] = []
   const trash = async (path: string): Promise<void> => { trashed.push(path); rmSync(path, { recursive: true }) }
 
-  const scanned = scanCleanup(game, idle, now).items
-  const id = scanned.find((item) => item.id.endsWith(ids.leftover))!.id
-  const bridge = scanned.find((item) => item.group === 'bridge')!.id
-  const r = await trashCleanup(game, [{ id, group: 'animation' }, { id: bridge, group: 'bridge' }, { id: 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, group: 'animation' }, { id: '../outside', group: 'attempt' }], idle, trash, now)
+  const map = attempt('room', '05-map', 1)
+  writeFileSync(make('room', 'status.json'), JSON.stringify({ steps: { '05-map': { state: 'done' } } }))
+  const id = relative(game, map)
+  const bridge = 'bridge:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const r = await trashCleanup(game, [{ id, group: 'attempt' }, { id: relative(game, leftover), group: 'animation' }, { id: bridge, group: 'bridge' }, { id: 'art/make/.animations/a1b2c3d4e5f60718/' + ids.live, group: 'animation' }, { id: '../outside', group: 'attempt' }], idle, trash, now)
 
-  expect(r).toEqual({ ok: true, trashed: 2, bytes: expect.any(Number), skipped: 2 })
-  expect(trashed.sort()).toEqual([done, leftover].sort())
+  expect(r).toEqual({ ok: true, trashed: 1, bytes: 50, skipped: 4 })
+  expect(trashed).toEqual([map])
+  expect(existsSync(done)).toBe(true)
+  expect(existsSync(leftover)).toBe(true)
   expect(existsSync(live)).toBe(true)
   expect(existsSync(fresh)).toBe(true)
 })
 
-it('takes only the bridge jobs the page showed, not one that finished after it listed them (V4b review P2)', async () => {
-  const shown = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
-  const bridge = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
-  expect(bridge.title).toBe('끝난 작업 1개')
-  // Another job's result appears and is a minute old by the time 휴지통으로 is pressed.
-  const later = job('cccccccc-cccc-4ccc-8ccc-cccccccccccc', true, 2 * 60_000)
-  const trashed: string[] = []
-  const r = await trashCleanup(game, [{ id: bridge.id, group: 'bridge' }], idle, async (path) => { trashed.push(path); rmSync(path, { recursive: true }) }, now)
-  expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 0 })
-  expect(trashed).toEqual([shown])
-  expect(existsSync(later)).toBe(true)
-})
-
 it('stops at a trash failure and says how many went before it', async () => {
-  request(ids.leftover, 'spider', 'walk')
-  request(ids.orphan, 'ghost', 'walk')
+  attempt('room', '02-pixel', 1)
+  attempt('room', '05-map', 1)
   const items = scanCleanup(game, idle, now).items
   let calls = 0
   const r = await trashCleanup(game, items.map((item) => ({ id: item.id, group: item.group })), idle, async () => { calls += 1; if (calls === 2) throw new Error('휴지통 이동 실패') }, now)
@@ -151,11 +143,11 @@ it('shows the day in the user\'s time zone, not UTC (G-081)', () => {
 // T7 re-review P2-1: the page ticked an attempt of a confirmed step; the step is asked again before the list reloads.
 it('skips a pick whose kind changed since the page listed it, and moves the one that did not', async () => {
   mkdirSync(make('spider'), { recursive: true })
-  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'done' } } }))
-  const joints = attempt('spider', '05-joints', 1)
-  const parts = attempt('spider', '06-parts', 1)
+  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' }, '05-map': { state: 'done' } } }))
+  const joints = attempt('spider', '02-pixel', 1)
+  const parts = attempt('spider', '05-map', 1)
   const picks = scanCleanup(game, idle, now).items.map((item) => ({ id: item.id, group: item.group }))
-  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
+  writeFileSync(make('spider', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' }, '05-map': { state: 'needs_review' } } }))
   const r = await trashCleanup(game, picks, idle, async (path) => { rmSync(path, { recursive: true }) }, now)
   expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 1 })
   expect(existsSync(joints)).toBe(false)
@@ -165,26 +157,26 @@ it('skips a pick whose kind changed since the page listed it, and moves the one 
 // T7 re-review P1-1 (also at f98c355): the game's character folder set inside an attempt folder.
 it('never lists or moves a folder that holds the game\'s character folder', async () => {
   mkdirSync(make('hero'), { recursive: true })
-  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' } } }))
-  const held = attempt('hero', '05-joints', 1)
-  const free = attempt('hero', '05-joints', 2)
-  writeSettings(game, { characterDir: 'art/make/hero/05-joints/_attempt-1/characters', palette: null, defaultFps: null })
+  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' } } }))
+  const held = attempt('hero', '02-pixel', 1)
+  const free = attempt('hero', '02-pixel', 2)
+  writeSettings(game, { characterDir: 'art/make/hero/02-pixel/_attempt-1/characters', palette: null, defaultFps: null })
   mkdirSync(join(held, 'characters/knight'), { recursive: true })
   writeFileSync(join(held, 'characters/knight/asset.json'), '{}')
   const items = scanCleanup(game, idle, now).items
-  expect(items.map((item) => item.title)).toEqual(['hero · 05 관절 맞추기 · 2번째 시도'])
-  const r = await trashCleanup(game, [{ id: 'art/make/hero/05-joints/_attempt-1', group: 'attempt' }, { id: items[0].id, group: 'attempt' }], idle,
+  expect(items.map((item) => item.title)).toEqual(['hero · 02 칸 색상표 · 2번째 시도'])
+  const r = await trashCleanup(game, [{ id: 'art/make/hero/02-pixel/_attempt-1', group: 'attempt' }, { id: items[0].id, group: 'attempt' }], idle,
     async (path) => { rmSync(path, { recursive: true }) }, now)
   expect(r).toEqual({ ok: true, trashed: 1, bytes: expect.any(Number), skipped: 1 })
   expect(existsSync(join(held, 'characters/knight/asset.json'))).toBe(true)
   expect(existsSync(free)).toBe(false)
 })
 
-/** hero's 05-joints confirmed, with attempt 1 and 2, and 06-parts confirmed with attempt 1. */
+/** hero's 02-pixel confirmed, with attempt 1 and 2, and 05-map confirmed with attempt 1. */
 function hero(): { a: string; b: string; c: string } {
   mkdirSync(make('hero'), { recursive: true })
-  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'done' } } }))
-  return { a: attempt('hero', '05-joints', 1), b: attempt('hero', '05-joints', 2), c: attempt('hero', '06-parts', 1) }
+  writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' }, '05-map': { state: 'done' } } }))
+  return { a: attempt('hero', '02-pixel', 1), b: attempt('hero', '02-pixel', 2), c: attempt('hero', '05-map', 1) }
 }
 const character = (dir: string): void => writeSettings(game, { characterDir: dir, palette: null, defaultFps: null })
 const titles = (): string[] => scanCleanup(game, idle, now).items.map((item) => item.title)
@@ -194,8 +186,8 @@ it('protects the character folder named in another case', () => {
   const { a } = hero()
   if (!existsSync(make('HERO'))) return // a case-sensitive volume: two different folders
   mkdirSync(join(a, 'knight'), { recursive: true })
-  character('art/make/HERO/05-joints/_attempt-1')
-  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+  character('art/make/HERO/02-pixel/_attempt-1')
+  expect(titles()).not.toContain('hero · 02 칸 색상표 · 1번째 시도')
 })
 
 // T7 final P2-1: the character folder the game reads is a link inside an attempt.
@@ -203,8 +195,8 @@ it('protects an attempt that holds the link the game reads its characters throug
   const { a } = hero()
   mkdirSync(join(game, 'assets/characters/knight'), { recursive: true })
   symlinkSync(join(game, 'assets/characters'), join(a, 'characters'))
-  character('art/make/hero/05-joints/_attempt-1/characters')
-  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+  character('art/make/hero/02-pixel/_attempt-1/characters')
+  expect(titles()).not.toContain('hero · 02 칸 색상표 · 1번째 시도')
 })
 
 // T7 final P1-2: while the first folder goes, the second becomes protected or its step is asked again.
@@ -215,8 +207,8 @@ it('checks each folder again right before it goes', async () => {
   const r = await trashCleanup(game, picks, idle, async (path) => {
     if (moved.length === 0) {
       mkdirSync(join(b, 'characters/knight'), { recursive: true })
-      character('art/make/hero/05-joints/_attempt-2/characters')
-      writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' }, '06-parts': { state: 'needs_review' } } }))
+      character('art/make/hero/02-pixel/_attempt-2/characters')
+      writeFileSync(make('hero', 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' }, '05-map': { state: 'needs_review' } } }))
     }
     moved.push(path)
     rmSync(path, { recursive: true })
@@ -226,25 +218,12 @@ it('checks each folder again right before it goes', async () => {
   expect(existsSync(b) && existsSync(c)).toBe(true)
 })
 
-// T7 final P3-1: one finished Aseprite job holds the character folder; the others can still go.
-it('leaves out only the Aseprite job that holds the character folder', async () => {
-  const held = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
-  const free = job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true, 5 * 60_000)
-  const before = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
-  mkdirSync(join(held, 'characters'), { recursive: true })
-  character('art/make/.aseprite-bridge/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/characters')
-  expect(scanCleanup(game, idle, now).items.filter((item) => item.group === 'bridge').map((item) => item.title)).toEqual(['끝난 작업 1개'])
-  const moved: string[] = []
-  await trashCleanup(game, [{ id: before.id, group: 'bridge' }], idle, async (path) => { moved.push(path); rmSync(path, { recursive: true }) }, now)
-  expect(moved).toEqual([free])
-})
-
 // T7 last P2: the check right before each folder goes reads that folder, not the whole game again.
 it('checks only the folder about to go, not every asset again', async () => {
   for (let n = 0; n < 30; n++) {
     mkdirSync(make(`a${n}`), { recursive: true })
-    writeFileSync(make(`a${n}`, 'status.json'), JSON.stringify({ steps: { '05-joints': { state: 'done' } } }))
-    attempt(`a${n}`, '05-joints', 1)
+    writeFileSync(make(`a${n}`, 'status.json'), JSON.stringify({ steps: { '02-pixel': { state: 'done' } } }))
+    attempt(`a${n}`, '02-pixel', 1)
   }
   let asked = 0
   const counting: CleanupBusy = { animation: () => false, make: () => { asked += 1; return false } }
@@ -263,7 +242,7 @@ it('checks the folder after measuring it, right before it goes', async () => {
   const moved: string[] = []
   const r = await trashCleanup(game, picks, idle, async (path) => { moved.push(path) }, now, (path) => {
     mkdirSync(join(path, 'characters/knight'), { recursive: true })
-    character('art/make/hero/05-joints/_attempt-2/characters')
+    character('art/make/hero/02-pixel/_attempt-2/characters')
     return 0
   })
   expect(moved).toEqual([])
@@ -278,20 +257,17 @@ it('protects an attempt that a link the game goes through passes', () => {
   symlinkSync(join(game, 'assets/characters'), join(a, 'characters'))
   symlinkSync(join(a, 'characters'), join(game, 'chars'))
   character('chars')
-  expect(titles()).not.toContain('hero · 05 관절 맞추기 · 1번째 시도')
+  expect(titles()).not.toContain('hero · 02 칸 색상표 · 1번째 시도')
 })
 
-// T7 last P3: a job of the Aseprite item that became protected while another went is counted as skipped.
-it('counts a folder of an item that was skipped', async () => {
-  const first = job('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true, 5 * 60_000)
-  const second = job('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true, 5 * 60_000)
-  const bridge = scanCleanup(game, idle, now).items.find((item) => item.group === 'bridge')!
-  const r = await trashCleanup(game, [{ id: bridge.id, group: 'bridge' }], idle, async (path) => {
-    mkdirSync(join(second, 'characters'), { recursive: true })
-    character('art/make/.aseprite-bridge/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/characters')
-    rmSync(path, { recursive: true })
-  }, now)
-  expect(r).toMatchObject({ trashed: 1, skipped: 1 })
-  expect(existsSync(first)).toBe(false)
-  expect(existsSync(second)).toBe(true)
+it('keeps a room attempt if a migration marker appears before trash', async () => {
+  const dir = attempt('room', '05-map', 1)
+  const [pick] = scanCleanup(game, idle, now).items
+  const trash = async () => { throw new Error('a protected attempt reached the trash') }
+  const result = await trashCleanup(game, [pick], idle, trash, now, () => {
+    writeFileSync(make('room', 'aixel-draft.json'), '{}')
+    return 50
+  })
+  expect(result).toEqual({ ok: true, trashed: 0, bytes: 0, skipped: 1 })
+  expect(existsSync(dir)).toBe(true)
 })

@@ -18,14 +18,6 @@ const userData = join(root, 'userData')
 const source = join(repo, 'examples/sprite-lab')
 cpSync(source, game, { recursive: true, filter: (path) => !path.startsWith(join(source, '.godot')) })
 mkdirSync(userData, { recursive: true })
-// slime_lava's make waits at 픽셀 그림 (its later stages not done yet) to show a decision; only the copy changes.
-const slime = join(game, 'art/make/slime_lava/status.json')
-const status = JSON.parse(readFileSync(slime, 'utf8'))
-for (const [id, step] of Object.entries(status.steps)) {
-  if (id === '04-touch') step.state = 'needs_review'
-  if (id === '05-joints' || id === '06-parts') Object.assign(step, { state: 'pending', endedAt: null, outputs: [], checks: [], message: null })
-}
-writeFileSync(slime, JSON.stringify(status, null, 2))
 writeFileSync(join(userData, 'config.json'), JSON.stringify({
   games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, last: { gameId: 'sprite-lab', tab: 'assets', item: null },
   agents: { defaultAgent: 'claude', claudePath: '/nonexistent/claude', codexPath: '/nonexistent/codex', autoContinue: false, notify: false }
@@ -35,6 +27,7 @@ const app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_
 const page = await app.firstWindow()
 page.setDefaultTimeout(15000)
 const screens = {}
+const assetsOnly = process.argv.includes('--assets-only')
 let size = { width: 1360, height: 850 }
 async function resize(width, height) {
   size = { width, height }
@@ -81,90 +74,51 @@ async function number(scope, name, value) {
 }
 
 try {
-  await resize(1360, 850)
+  await resize(1280, 800)
   // 화면 둘러보기 · 에셋 목록
   await menu('에셋').click()
   const home = page.getByRole('main', { name: '에셋 목록' })
-  await expect(home.locator('[data-card="registered:bat_cave"]')).toBeVisible()
+  await expect(home.locator('[data-card="registered:knight"]')).toBeVisible()
   await capture('library', [
     [page.getByRole('navigation', { name: '주 메뉴' }), '할 일 · 에셋 · 스킬·이펙트 · 로직 검사'],
     [page.getByLabel('게임', { exact: true }), '작업할 게임 선택'],
-    [page.getByRole('button', { name: '새로 만들기', exact: true }), '새 그림 만들기'],
-    [home.locator('[data-card="registered:bat_cave"]'), '카드를 눌러 열기']
+    [page.getByRole('button', { name: '새로 만들기', exact: true }), 'aixel 묶음 가져오기'],
+    [home.locator('[data-card]').first(), '카드를 눌러 열기']
   ])
 
-  // 그림 만들기 1 · 새 에셋
   await page.getByRole('button', { name: '새로 만들기', exact: true }).click()
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await form.getByRole('textbox', { name: '이름', exact: true }).fill('forest_guard')
-  await form.getByRole('textbox', { name: '보이는 이름' }).fill('숲 기사')
-  await form.getByRole('textbox', { name: '설명', exact: true }).fill('A small forest knight with a green cape and a round iron helmet.')
-  await form.getByRole('group', { name: '몸의 뼈대' }).getByRole('button', { name: '소인', exact: true }).click()
-  await expect(form.getByRole('button', { name: '만들기 시작', exact: true })).toBeEnabled()
-  await capture('new-asset', [
-    [form.getByRole('group', { name: '에셋 종류' }), '만들 종류'],
-    [form.getByRole('textbox', { name: '이름', exact: true }), '파일 이름'],
-    [form.getByRole('textbox', { name: '설명', exact: true }), '어떤 그림인지'],
-    [form.getByRole('complementary', { name: '진행 순서' }), '진행 순서와 내가 확정할 곳'],
-    [form.getByRole('button', { name: '만들기 시작', exact: true }), '바로 시작']
+  await expect(page.getByRole('heading', { name: '이 게임에 이어 둔 aixel 라이브러리가 없습니다' })).toBeVisible()
+  await capture('aixel-import', [
+    [page.getByRole('button', { name: '라이브러리 고르기' }), 'aixel 라이브러리 연결']
   ])
-
-  // 그림 만들기 2 · 자세히 정하기 (초안)
-  const detail = form.getByRole('region', { name: '자세히 정하기' })
-  await detail.getByRole('button', { name: /^자세히 정하기 \(/ }).click()
-  await detail.getByRole('button', { name: '초안으로 저장하고 자세히 정하기', exact: true }).click()
-  await expect(form.getByRole('heading', { name: '숲 기사 · 이어서 만들기', exact: true })).toBeVisible()
-  const fold = detail.getByRole('button', { name: '자세히 정하기 접기', exact: true })
-  await expect(detail.getByRole('region', { name: '3D 뼈대' })).toBeVisible()
-  await scrollTo(fold, 70)
-  await capture('new-asset-detail', [
-    [fold, '자세히 정하기 열기 · 닫기'],
-    [detail.getByRole('region', { name: '3D 뼈대' }), '뼈대와 자세 (아래에 기준 전체·게임 시점)']
-  ])
-
-  // 그림 만들기 3 · 만들기 시작 → 에셋 한 장 (the floating 자세히 정하기 covers the start button, so it closes first)
-  await page.getByRole('button', { name: '자세히 정하기 닫기', exact: true }).click()
-  await top()
-  await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
-  const sheet = page.getByRole('main', { name: '에셋 한 장' })
-  await expect(sheet.getByRole('button', { name: '실행', exact: true })).toBeVisible()
-  await capture('asset-page', [
-    [sheet.getByRole('list', { name: '제작 단계' }), '지금 단계'],
-    [sheet.getByRole('button', { name: '실행', exact: true }), '에이전트 실행'],
-    [sheet.getByText('직접 실행하기', { exact: true }), '직접 실행하기 (지시 복사)'],
-    [sheet.getByRole('group', { name: '에셋 관리' }), '이름 변경 · 삭제']
-  ])
-
-  // 그림 만들기 4 · 확정 / 다시 요청
-  await sheet.getByRole('button', { name: '에셋', exact: true }).click()
-  await home.locator('[data-card="make:slime_lava"]').click()
-  const review = page.getByRole('main', { name: '에셋 한 장' })
-  const confirm = review.getByRole('button', { name: /확정 \(Enter\)$/ })
-  await expect(confirm).toBeVisible()
-  await capture('asset-review', [
-    [review.getByRole('list', { name: '제작 단계' }), '확인할 단계'],
-    [confirm, '확정 (Enter)'],
-    [review.getByRole('button', { name: '다시 요청', exact: true }), '다시 요청 (R)']
-  ])
-
-  // 동작 확인·추가
-  await review.getByRole('button', { name: '에셋', exact: true }).click()
-  await home.locator('[data-card="registered:bat_cave"]').click()
-  const motions = page.getByRole('complementary', { name: '동작', exact: true })
+  await page.locator('.ai-top button').last().click()
+  await home.locator('[data-card="registered:knight"]').click()
+  const motions = page.getByRole('navigation', { name: '동작', exact: true })
   await motions.getByRole('button', { name: /^walk / }).click()
   await page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }).click()
   await capture('character', [
     [motions.getByRole('button', { name: /^walk / }), '확인할 동작'],
-    [page.getByRole('region', { name: '프레임 의도', exact: true }), '이 프레임이 하는 일'],
-    [page.getByRole('button', { name: '애니메이션 만들기', exact: true }), '새 동작 요청']
+    [page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }), '이 프레임이 하는 일']
   ])
-  await page.getByRole('button', { name: '애니메이션 만들기', exact: true }).click()
-  await capture('animation', [
-    [page.getByRole('combobox', { name: '기준 동작', exact: true }), '참고할 기존 동작'],
-    [page.getByRole('spinbutton', { name: '기준 프레임', exact: true }), '캐릭터의 기준 모습'],
-    [page.getByRole('button', { name: '제작 요청 만들기', exact: true }), '새 동작 지시 만들기']
+  await menu('방').click()
+  await expect(page.getByRole('heading', { name: '새 방 만들기' })).toBeVisible()
+  await capture('room-new', [
+    [page.getByLabel('방 이름', { exact: true }), '방 이름'],
+    [page.getByLabel('어떤 방인가요?', { exact: true }), '방을 그릴 때 참고할 설명']
   ])
 
+  if (!assetsOnly) await captureSkillAndGame()
+  const old = assetsOnly ? JSON.parse(readFileSync(join(output, 'screens.json'), 'utf8')) : {}
+  for (const key of ['new-asset', 'new-asset-detail', 'asset-page', 'asset-review', 'animation']) delete old[key]
+  const manifest = { ...old, ...screens }
+  for (const file of readdirSync(output)) if (file.endsWith('.png') && !(file.slice(0, -4) in manifest)) rmSync(join(output, file))
+  writeFileSync(join(output, 'screens.json'), JSON.stringify(manifest, null, 2) + '\n')
+} finally {
+  await app.close()
+  rmSync(root, { recursive: true, force: true })
+}
+
+async function captureSkillAndGame() {
   // 이펙트와 스킬 1 · 새 이펙트 → 이펙트 한 장
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: '새 이펙트', exact: true }).click()
@@ -328,9 +282,4 @@ try {
     [refine.getByRole('button', { name: /^다시 요청/ }), '이전 결과를 남기고 다시 요청']
   ])
 
-  for (const file of readdirSync(output)) if (file.endsWith('.png') && !(file.slice(0, -4) in screens)) rmSync(join(output, file))
-  writeFileSync(join(output, 'screens.json'), JSON.stringify(screens, null, 2) + '\n')
-} finally {
-  await app.close()
-  rmSync(root, { recursive: true, force: true })
 }

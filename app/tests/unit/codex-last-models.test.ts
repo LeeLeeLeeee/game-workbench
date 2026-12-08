@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ dir: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => h.dir }, dialog: {}, shell: {}, ipcMain: { handle: vi.fn() } }))
 vi.mock('../../src/main/watch', () => ({ syncWatchers: vi.fn() }))
 
-const launch: AgentLaunch = { cwd: '/repo', prompt: 'RUNBOOK를 읽고 이어서 하세요', dirs: ['/game/art/make/potion'], edit: ['/game/art/make/potion'], bash: ['tools/agent/run python3 tools/make/status.py *'] }
+const launch: AgentLaunch = { cwd: '/repo', prompt: 'RUNBOOK를 읽고 이어서 하세요', dirs: ['/game/art/make/potion'], edit: ['/game/art/make/potion'], bash: ['tools/agent/run python3 tools/map/status.py *'] }
 type Launch = typeof import('../../src/main/agents/launch')
 type Config = typeof import('../../src/main/config')
 /** Both modules fresh; the arguments take the choice config reads from the saved settings (config modelChoice). */

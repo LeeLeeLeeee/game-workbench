@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({ dir: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => h.dir }, dialog: {}, shell: {}, ipcMain: { handle: vi.fn() } }))
 vi.mock('../../src/main/watch', () => ({ syncWatchers: vi.fn() }))
 
-const launch: AgentLaunch = { cwd: '/repo', prompt: 'RUNBOOK를 읽고 이어서 하세요', dirs: ['/game/art/make/potion'], edit: ['/game/art/make/potion'], bash: ['tools/agent/run python3 tools/make/status.py *'] }
+const launch: AgentLaunch = { cwd: '/repo', prompt: 'RUNBOOK를 읽고 이어서 하세요', dirs: ['/game/art/make/potion'], edit: ['/game/art/make/potion'], bash: ['tools/agent/run python3 tools/map/status.py *'] }
 /** The run folders codex's shell commands get even when the user's config drops the environment (Wave 27 D3). */
 const SCOPE = ['-c', `shell_environment_policy.set.WB_AGENT_SCOPE=${JSON.stringify(JSON.stringify({ dirs: launch.edit }))}`] as const
 type Launch = typeof import('../../src/main/agents/launch')
@@ -34,7 +34,7 @@ describe('empty model and effort', () => {
   it('leave every argument list and copied command exactly as before (also an older config.json)', async () => {
     const { l, config } = await load({ games: [], agents: { defaultAgent: 'codex', codexPath: '/custom/codex', autoContinue: false } })
     expect(config.agentSettings()).toEqual({ ...DEFAULT_AGENT_SETTINGS, defaultAgent: 'codex', codexPath: '/custom/codex', autoContinue: false })
-    const rules = ['Read', 'Glob', 'Grep', 'Edit(//game/art/make/potion/**)', 'Bash(tools/agent/run python3 tools/make/status.py *)']
+    const rules = ['Read', 'Glob', 'Grep', 'Edit(//game/art/make/potion/**)', 'Bash(tools/agent/run python3 tools/map/status.py *)']
     expect(l.claudeRunArgs(launch, config.modelChoice('claude'))).toEqual(['-p', launch.prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk',
       '--append-system-prompt', expect.any(String), '--allowedTools', ...rules, '--add-dir', '/game/art/make/potion'])
     expect(l.claudeArgs(launch, config.modelChoice('claude'))).toEqual([launch.prompt, '--add-dir', '/game/art/make/potion'])

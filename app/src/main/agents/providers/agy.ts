@@ -11,17 +11,6 @@ import { listAgyModels } from '../models'
 import type { AgentProvider } from './types'
 
 const run = promisify(execFile)
-function instruction(launch: AgentLaunch): string {
-  const lines = [launch.prompt]
-  if (launch.bash.includes(`${AGENT_RUN} python3 tools/make/split.py *`)) {
-    lines.push('06-parts 그림 검토는 split.py의 --look claude로 요청합니다.')
-  }
-  if (launch.bash.includes(`${AGENT_RUN} python3 tools/animate/clip.py *`)) {
-    lines.push('clip.py look은 --by claude로 요청합니다.')
-  }
-  return lines.join('\n')
-}
-
 function ruleProblem(launch: AgentLaunch): string | null {
   if (!launch.gameDir) return 'agy가 읽을 게임 폴더를 확인하지 못했습니다.'
   const bad = [...launch.edit, launch.gameDir].find((dir) => !isAbsolute(dir) || /[*?\[\]\\()\p{Cc}]/u.test(dir))
@@ -64,7 +53,7 @@ function mcpConfig({ name, command, args, env }: NonNullable<AgentLaunch['mcp']>
 function manualCommand(launch: AgentLaunch, choice: ModelChoice): string {
   const problem = ruleProblem(launch)
   if (problem) return ''
-  const prompt = `셸 도구 명령 앞에 ${AGENT_RUN}을 붙여 실행하세요.\n\n${instruction(launch)}`
+  const prompt = `셸 도구 명령 앞에 ${AGENT_RUN}을 붙여 실행하세요.\n\n${launch.prompt}`
   const opts = ['-i', prompt, ...flags(choice), '--settings', JSON.stringify(agySettings(launch)), ...addDirs(launch.edit)]
   const scope = shellQuote(agentScopeEnv(launch).WB_AGENT_SCOPE)
   const start = `cd ${shellQuote(launch.cwd)} && WB_AGENT_SCOPE=${scope} ${command('agy', opts)}`
@@ -112,7 +101,7 @@ export const agyProvider = {
       if (!agyPermissionsMatch(stdout, settings.permissions.allow)) {
         throw new Error('agy의 현재 권한이 앱이 지정한 권한과 달라 실행하지 않았습니다. agy의 프로젝트·공유 권한을 확인해 주세요.')
       }
-      const prompt = `${SCOPED_HEADLESS_PROMPT}\n\n${instruction(launch)}`
+      const prompt = `${SCOPED_HEADLESS_PROMPT}\n\n${launch.prompt}`
       return { args: ['-p', prompt, ...common, ...flags(choice), '--disable-slash-commands', '--output-format', 'stream-json'], cleanup }
     } catch (error) {
       cleanup()

@@ -5,8 +5,7 @@ import { DEFAULT_TILE_SIZE, type CameraView } from '../../shared/maker/kinds'
 import { readAssetInfo } from '../assets/layout'
 import { readPalette, registeredCharacterScales } from '../assets/scan'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
-import { createMakeStore } from '../maker/store'
-import { getGameMake } from '../maker/usecases'
+import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
 import { installedAixel, readLibraryInfo } from './library'
 
@@ -69,7 +68,7 @@ function registeredReferenceHeight(gamePath: string, characterDir: string | null
  */
 export function buildProfile(gamePath: string, gameId: string): { profile: Omit<WrittenProfile, 'version'>; files: Map<string, string> } {
   const settings = readSettings(gamePath)
-  const make = getGameMake(createMakeStore(gamePath))
+  const make = getGameMake(productionSettings(gamePath))
   const tile = make.tileSize ?? DEFAULT_TILE_SIZE
   const palette = readPalette(gamePath, settings.palette).palette
   const refs = references(gamePath)

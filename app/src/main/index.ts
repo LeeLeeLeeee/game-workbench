@@ -3,10 +3,8 @@ import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
 import { assetOverview, productionProgress } from './assets/overview'
-import { registerAnimationPoseIpc } from './assets/animationPose'
 import { syncRegistrationGitignores } from './assets/registrationTransaction'
 import { recoverAssetRegistrations } from './assets/transfer'
-import { recoverCharacterEdits } from './maker/characterEditTransaction'
 import { defaultTargets } from './targets'
 import { registerAssetsIpc } from './assets/ipc'
 import { configLoadWarning, loadConfig, registerConfigIpc } from './config'
@@ -15,8 +13,6 @@ import { registerGymIpc } from './gym/ipc'
 import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
-import { configureAsepriteBridge, syncAsepriteHosts } from './maker/asepriteBridge'
-import { runReview } from './agents/review'
 import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
@@ -91,11 +87,9 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin') app.dock?.setIcon(appIcon)
-  configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
   const games = loadConfig().games
   syncRegistrationGitignores(games)
   recoverAssetRegistrations(games)
-  recoverCharacterEdits(games)
   // One orchestrator for every agent run; the IPC modules get it here and never import each other.
   const agents = createAgentOrchestrator({ ctx, repoDir: dirname(app.getAppPath()), userDataDir: app.getPath('userData'), targets: defaultTargets(), assetOverview, productionProgress })
   let quitState: 'open' | 'flushing' | 'ready' = 'open'
@@ -126,12 +120,9 @@ app.whenReady().then(() => {
   })
   process.on('exit', () => agents.killAll())
   startWatchers(ctx)
-  const selectPoseGame = registerAnimationPoseIpc(dirname(app.getAppPath()))
   registerConfigIpc(ctx, agents, (games) => {
-    // The bridge also serves agent runs in games that aren't open.
-    syncAsepriteHosts(games)
     watchGame(games.find((game) => game.id === openGameId) ?? null)
-  }, enableGym, selectPoseGame, setOpenGame)
+  }, enableGym, setOpenGame)
   registerAssetsIpc(agents)
   registerGymIpc(ctx, agents)
   registerMakerIpc(agents, ctx)

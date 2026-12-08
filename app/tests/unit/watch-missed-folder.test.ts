@@ -54,25 +54,6 @@ describe('a make folder the watcher missed', () => {
     expect(h.add).toHaveBeenCalledWith([join(make(), 'epsilon_item')])
   })
 
-  it('recovers a new animation folder even when its creation produced no watcher event', async () => {
-    const { refreshMakerWatch } = await import('../../src/main/watch')
-    await arm()
-    const animations = join(make(), '.animations')
-    h.watched = {
-      [make()]: ['alpha_item', 'epsilon_item', '.animations'],
-      [join(make(), 'alpha_item')]: [],
-      [join(make(), 'epsilon_item')]: [],
-      [animations]: []
-    }
-    const asset = join(animations, 'asset-key')
-    const request = join(asset, 'request-id')
-    mkdirSync(request, { recursive: true })
-
-    refreshMakerWatch('g')
-
-    await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g', scope: 'maker' }]))
-    expect(h.add).toHaveBeenCalledExactlyOnceWith([asset, request])
-  })
 
   it('adds nothing when every folder is watched', async () => {
     await arm()

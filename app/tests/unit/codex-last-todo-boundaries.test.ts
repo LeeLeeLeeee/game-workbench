@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate } from '../../src/main/maker/usecases'
+import { pickCandidate } from '../../src/main/maker/usecases'
 import { productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
@@ -13,7 +13,7 @@ import { writeSettings } from '../../src/main/workbench'
 import { runSinceDecision, agentTargetKey, START_FAILED, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { DecisionsFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
-import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
+import { MAP_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
 
 // 할 일 with the app's kinds of targets, as main/index.ts wires it (WP-2.1).
@@ -32,30 +32,28 @@ function run(target: AgentTarget, state: AgentRunView['state'], denied: string[]
     endedAt: state === 'running' ? null : NOW, exitCode: state === 'succeeded' ? 0 : null, activity: '그림 제작', reason: '종료 이유', denied }
 }
 
-function maker(name: string, at: StepId = '04-touch', state: StepRecord['state'] = 'needs_review', updatedAt = OLD): StatusFile {
-  const spec = newSpec(name, { kind: 'item', item: { size: 24, held: false } }, OLD, [])
+function maker(name: string, at: StepId = '01-design', state: StepRecord['state'] = 'needs_review', updatedAt = OLD): StatusFile {
+  const spec = newSpec(name, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, OLD, [])
   if (!spec.ok) throw new Error('bad fixture')
-  spec.value.criteria.description = '빨간 물약'
   spec.value.criteria.palette.colors = ['#304050']
   const dir = makerDir(name)
   mkdirSync(join(dir, 'requests'), { recursive: true })
+  mkdirSync(join(dir, '01-design'), { recursive: true })
   const bytes = JSON.stringify(spec.value)
   writeFileSync(join(dir, 'spec.json'), bytes)
-  const manifest = JSON.stringify({ ...newManifest(), char: name, specSha256: sha(bytes), steps: ITEM_STEPS.map((s) => ({ id: s.id, file: s.file, gate: s.gate !== null, outDir: s.outDir })) })
+  const manifest = JSON.stringify({ ...newManifest(), char: name, specSha256: sha(bytes), steps: MAP_STEPS.map((s) => ({ id: s.id, file: s.file, gate: s.gate !== null, outDir: s.outDir })) })
   writeFileSync(join(dir, 'requests/manifest.json'), manifest)
-  const index = ITEM_STEPS.findIndex((s) => s.id === at)
-  const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(ITEM_STEPS.map((s, i): [string, StepRecord] => [s.id, {
+  const index = MAP_STEPS.findIndex((s) => s.id === at)
+  const status: StatusFile = { version: 1, char: name, updatedAt, manifestSha256: sha(manifest), steps: Object.fromEntries(MAP_STEPS.map((s, i): [string, StepRecord] => [s.id, {
     state: i < index ? 'done' : i === index ? state : 'pending', attempt: 1, startedAt: updatedAt, endedAt: updatedAt, handled: [],
-    outputs: s.id === '05-item' ? [{ file: `${name}.png`, label: '아이콘' }, { file: 'item.json', label: '정보' }, { file: `${name}.aseprite`, label: '편집본' }] : [],
+    outputs: [],
     candidates: s.id === '01-design' && state === 'needs_review' ? ['01-design/design-v1.png'] : [], checks: [{ id: 'fits', ok: true, detail: '정상' }], message: null
   }])) }
   writeFileSync(join(dir, 'status.json'), JSON.stringify(status))
   writeFileSync(join(dir, 'decisions.json'), JSON.stringify({ version: 1, char: name, decisions: [] }))
   const png = new PNG({ width: 24, height: 24 })
   png.data.set([48, 64, 80, 255], 5 * 4)
-  writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png))
-  writeFileSync(join(dir, 'item.json'), JSON.stringify({ size: 24, grip: null }))
-  writeFileSync(join(dir, `${name}.aseprite`), 'single icon layer')
+  writeFileSync(join(dir, '01-design/design-v1.png'), PNG.sync.write(png))
   return status
 }
 
@@ -73,7 +71,7 @@ afterEach(() => rmSync(game, { recursive: true, force: true }))
 describe('last: terminal runs and decision clock boundaries', () => {
   it.each(['equal', 'backward'] as const)('keeps a permission failure after a decision even when its clock is %s', (clock) => {
     maker('clock')
-    expect(confirmGate(createMakeStore(game), 'clock', '04-touch', NOW).ok).toBe(true)
+    expect(pickCandidate(createMakeStore(game), 'clock', '01-design', '01-design/design-v1.png', NOW).ok).toBe(true)
     const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'clock' }
     // 2026-11-15: a run started after the decision records it (AgentRunView.decision, written by agents/ipc), and that,
     // not the clocks, says the run came after it. A record without it is an older one and is compared by time.
@@ -99,9 +97,9 @@ describe('last: terminal runs and decision clock boundaries', () => {
     expect(runSinceDecision({ ...later, decision: null }, { id: 'd1', at: OLD })).toBeNull()
     expect(runSinceDecision(later, { id: 'd1', at: OLD })).toBe(later)
   })
-  it('a start that failed after a confirm says to check 설정 before 실행 again', () => {
+  it('a start that failed after a pick says to check 설정 before 실행 again', () => {
     maker('nostart')
-    expect(confirmGate(createMakeStore(game), 'nostart', '04-touch', NOW).ok).toBe(true)
+    expect(pickCandidate(createMakeStore(game), 'nostart', '01-design', '01-design/design-v1.png', NOW).ok).toBe(true)
     const target: AgentTarget = { kind: 'make', gameId: 'g', char: 'nostart' }
     const decided = (JSON.parse(readFileSync(join(makerDir('nostart'), 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
     runs.set(agentTargetKey(target), { ...run(target, 'failed'), startedAt: NOW, endedAt: NOW, activity: START_FAILED,
@@ -112,7 +110,7 @@ describe('last: terminal runs and decision clock boundaries', () => {
   })
   it('without a failed start the next action stays 실행 or the agent', () => {
     maker('plain')
-    expect(confirmGate(createMakeStore(game), 'plain', '04-touch', NOW).ok).toBe(true)
+    expect(pickCandidate(createMakeStore(game), 'plain', '01-design', '01-design/design-v1.png', NOW).ok).toBe(true)
     expect(list()[0].task).not.toContain('설정을 확인한')
   })
   it('keeps corrupted decisions visible as stopped, with a reason', () => {

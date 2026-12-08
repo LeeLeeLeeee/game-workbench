@@ -48,7 +48,7 @@ describe('map.json v2', () => {
       'print(json.dumps(pass_rows(m, {"rock": [2, 2]})))',
     ].join('\n')], {
       timeout: 30_000, killSignal: 'SIGKILL',
-      input: JSON.stringify(written), env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
+      input: JSON.stringify(written), env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
     })
     expect(JSON.parse(python)).toEqual(written.pass)
   })
@@ -93,7 +93,7 @@ function pythonAccepts(input: string): boolean {
     'print(valid_layout({**m, "props": ["rock"]}, m, {"floor", "stone"}))',
   ].join('\n')], {
     timeout: 30_000, killSignal: 'SIGKILL',
-    input, env: { ...process.env, PYTHONPATH: resolve('../tools/make') }, encoding: 'utf8'
+    input, env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
   }).trim() === 'True'
 }
 

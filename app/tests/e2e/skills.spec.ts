@@ -861,7 +861,7 @@ test('a target skill whose file cannot be read keeps 할 일 around it: its list
   expect(setVerdict(game, REPO, made.id, made.attempt, { kind: 'reject', reason: '정리' })).toMatchObject({ ok: true })
 })
 
-test('a past result compares with the current values (read only); 새 에셋 › 자세히 정하기 saves a draft and opens the old editors', async () => {
+test('a past result compares with the current skill values without saving', async () => {
   const definition = withDelivery(read<SkillFile>(join(SOURCE, 'assets/skills/lava-burst/skill.json')), 'area')
   const current = { ...definition, id: 'past-result', name: '지난 결과 스킬', effects: [], sounds: [] }
   const folder = join(game, 'assets/skills', current.id)
@@ -893,19 +893,6 @@ test('a past result compares with the current values (read only); 새 에셋 ›
   await sheet().getByRole('button', { name: '비교 끝내기' }).click()
   await expect(sheet().getByRole('region', { name: '바뀐 곳' })).toHaveCount(0)
   expect(readFileSync(file, 'utf8')).toBe(original)
-
-  // 2026-11-15: the step-by-step maker's skeleton editor and full 기준 live under 새 에셋's folded 자세히 정하기.
-  await page.getByRole('button', { name: '새로 만들기', exact: true }).click()
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('detail_bat')
-  await form.getByRole('textbox', { name: '설명' }).fill('A small purple bat with wide wings.')
-  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-  // 2026-11-25 (ux-redesign U2): the toggle stays in the form; the editors open in the side panel.
-  const detail = page.locator('section.na-detail, section.na-detail-panel')
-  await detail.getByRole('button', { name: /자세히 정하기/ }).click()
-  await detail.getByRole('button', { name: '초안으로 저장하고 자세히 정하기' }).click()
-  await expect.poll(() => existsSync(join(game, 'art/make/detail_bat/spec.json'))).toBe(true)
-  await expect(page.getByRole('dialog', { name: '자세히 정하기', exact: true })).toContainText('뼈대')
 })
 
 /** A legacy skill with its own saved request, independent of the queue test. */

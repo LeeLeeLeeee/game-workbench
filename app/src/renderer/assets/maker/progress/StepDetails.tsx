@@ -1,12 +1,10 @@
 // 자세히: the stage's steps in the side panel: pictures, checks, files, rotation notes, and 이 단계부터 다시 요청.
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
-import type { JointCheck } from './partReview'
 import type { StepId } from '../../../../shared/maker/steps'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, Icon } from '../../../ui'
-import { checkDetail, checkLabel, checkNote, splitOutputs, stageImages } from '../helpers'
-import { PartRotationNotes, type PartReviewData } from '../PartReview'
+import { checkDetail, checkLabel, checkNote, stageImages } from '../helpers'
 import type { ImageFn } from './MakerImage'
 import { STEP_NOTES } from './stepNotes'
 
@@ -56,15 +54,13 @@ interface DetailsProps {
   label: string
   steps: JobStep[]
   image: ImageFn
-  /** 부위's rotation notes (자세히 holds them since 2026-11-18). */
-  parts: { data: PartReviewData | null; folder: string; joint: JointCheck | null; onJoint: (joint: JointCheck | null) => void }
   /** 이 단계부터 다시 요청 is offered (not on 게임에 들어감). */
   canRedo: boolean
   frozen: boolean
   onRedoFrom: (step: StepId) => void
 }
 
-export function StepDetails({ gameId, view, label, steps, image, parts, canRedo, frozen, onRedoFrom }: DetailsProps) {
+export function StepDetails({ gameId, view, label, steps, image, canRedo, frozen, onRedoFrom }: DetailsProps) {
   const { job, spec } = view
   return (
       <section aria-label={`${label} 자세히`} className="mk-step-details mk-step-details-inline">
@@ -88,8 +84,6 @@ export function StepDetails({ gameId, view, label, steps, image, parts, canRedo,
                 </div>
               ))}
             </section>
-            {s.id === '06-parts' && parts.data && <PartRotationNotes data={parts.data} stand={splitOutputs(s.outputs).review.find((r) => /stand/i.test(r.file))?.file ?? null}
-              joint={parts.joint} onJoint={parts.onJoint} image={image} folder={parts.folder} pixelHeight={view.touchReview?.pixelHeight} skeletonHeight={view.skeleton?.height} />}
             {/* The request opens in the column under the panel: the panel steps aside for it. */}
             {s.canRedo && canRedo && (
               <div><Button disabled={frozen} onClick={() => onRedoFrom(s.id)}>이 단계부터 다시 요청</Button></div>

@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getGameMake, getMake, previewRequests, saveCriteria, saveGameMake, saveSetup, sendToAgent } from '../../src/main/maker/usecases'
-import { KindSettings } from '../../src/renderer/assets/home/KindSettings'
+import { RoomSettings } from '../../src/renderer/assets/home/RoomSettings'
 import { NewAsset } from '../../src/renderer/assets/home/NewAsset'
 import { DetailSettings } from '../../src/renderer/assets/home/DetailSettings'
 import { CriteriaForm } from '../../src/renderer/assets/maker/CriteriaForm'
@@ -61,7 +61,7 @@ vi.mock('../../src/renderer/ui', () => ({ Button: 'button', Icon: 'i', FloatingP
 vi.mock('../../src/renderer/assets/maker/MakerActions', () => ({ useMakerActions: () => ({ items: [], aseprite: null, dialog: null }) }))
 vi.mock('../../src/renderer/ui/useAutoContinue', () => ({ useAutoContinue: () => true }))
 
-const expand = new Set<unknown>([NewAsset, KindSettings, DetailSettings, CriteriaForm, KindPicker])
+const expand = new Set<unknown>([NewAsset, RoomSettings, DetailSettings, CriteriaForm, KindPicker])
 let game = '', draft: string | null = null
 const opened = vi.fn(), back = vi.fn()
 const NOW = '2026-11-15T00:00:00Z'
@@ -90,9 +90,8 @@ const api = {
 const harness = createDraftHarness(() => createElement(NewAsset, { gameId: 'g', draft, onOpen: opened, onBack: back }), expand, hooks)
 const { render, unmount, button, click, change, labeled, drain } = harness
 async function mount(kind: ReadyAssetKind, saved = true): Promise<void> {
-  render(); await drain(); click(screenOf(kind).label)
+  render(); await drain()
   change(labeled('파일 ID'), 'asset_test'); change(labeled('설명'), '처음 설명')
-  if (kind === 'tileset') { change(labeled('위 재질 설명'), '초록 풀'); change(labeled('아래 재질 설명'), '갈색 흙') }
   click('자세히 정하기')
   if (!saved) return
   click('초안으로 저장하고 자세히 정하기'); await drain()
@@ -132,36 +131,36 @@ const detailToggle = '자세히 정하기'
 
 describe('last: kept game settings and late replies', () => {
   it('retries a failed game save when start is pressed while details are folded', async () => {
-    await mount('item')
+    await mount('map', false)
     api.makerSaveGameSettings.mockResolvedValueOnce(fail())
-    radio('옆모습'); await drain()
+    radio('쿼터뷰'); await drain()
     expect(api.makerSaveGameSettings).toHaveBeenCalledTimes(1)
     click('자세히 정하기 접기'); click('만들기 시작'); await drain()
     expect(api.makerSaveGameSettings).toHaveBeenCalledTimes(2)
     expect(api.makerSend).toHaveBeenCalledTimes(1)
   })
   it('keeps one save line across folding, so an old failure cannot replace a newer saved view', async () => {
-    await mount('item')
+    await mount('map', false)
     const old = deferred<MakerActionResult>()
     api.makerSaveGameSettings.mockReturnValueOnce(old.promise)
-    radio('옆모습'); await drain()
-    click('자세히 정하기 접기'); click(detailToggle); await drain()
     radio('쿼터뷰'); await drain()
+    click('자세히 정하기 접기'); click(detailToggle); await drain()
+    radio('옆모습'); await drain()
     old.resolve(fail()); await drain()
     expect(api.makerSaveGameSettings).toHaveBeenCalledTimes(2)
     click('자세히 정하기 접기'); click(detailToggle); await drain()
-    const quarterLabel = elements(harness.tree).find((n) => n.type === 'label' && textOf(n).startsWith('쿼터뷰'))!
-    expect(elements(quarterLabel).find((n) => n.type === 'input')?.props.checked).toBe(true)
+    const sideLabel = elements(harness.tree).find((n) => n.type === 'label' && textOf(n).startsWith('옆모습'))!
+    expect(elements(sideLabel).find((n) => n.type === 'input')?.props.checked).toBe(true)
   })
   it('preserves a typed game setting without a draft', async () => {
-    await mount('prop', false)
+    await mount('map', false)
     change(tileInput(), '35')
     click('자세히 정하기 접기'); click(detailToggle); await drain()
     expect(tileInput().props.value).toBe('35')
     expect(api.makerCreate).not.toHaveBeenCalled()
   })
   it.each([true, false])('waits at most ten seconds and does not auto-start on late result ok=%s', async (ok) => {
-    await mount('item')
+    await mount('map')
     vi.useFakeTimers(); vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
     const pending = deferred<MakerActionResult>()
     api.makerSaveCriteria.mockReturnValueOnce(pending.promise)
@@ -175,38 +174,38 @@ describe('last: kept game settings and late replies', () => {
     vi.useRealTimers()
   })
   it.each([true, false])('a late game response ok=%s after ten seconds preserves the newer view and allows retry', async (ok) => {
-    await mount('item')
+    await mount('map', false)
     vi.useFakeTimers(); vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
     const pending = deferred<MakerActionResult>()
     api.makerSaveGameSettings.mockReturnValueOnce(pending.promise)
-    radio('옆모습'); await drain()
+    radio('쿼터뷰'); await drain()
     click('만들기 시작'); await drain()
     await vi.advanceTimersByTimeAsync(10001); await drain()
     expect(button('만들기 시작').props.disabled).toBe(false)
     expect(api.makerSend).not.toHaveBeenCalled()
-    radio('쿼터뷰'); await drain()
-    pending.resolve(ok ? saveGameMake(store(), 'side') : fail()); await drain()
-    const quarterLabel = elements(harness.tree).find((node) => node.type === 'label' && textOf(node).startsWith('쿼터뷰'))!
-    expect(elements(quarterLabel).find((node) => node.type === 'input')?.props.checked).toBe(true)
-    expect(getGameMake(store()).view).toBe('quarter')
+    radio('옆모습'); await drain()
+    pending.resolve(ok ? saveGameMake(store(), 'quarter') : fail()); await drain()
+    const sideLabel = elements(harness.tree).find((node) => node.type === 'label' && textOf(node).startsWith('옆모습'))!
+    expect(elements(sideLabel).find((node) => node.type === 'input')?.props.checked).toBe(true)
+    expect(getGameMake(store()).view).toBe('side')
     expect(api.makerSend).not.toHaveBeenCalled()
     click('만들기 시작'); await drain()
     expect(api.makerSend).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
   })
-  it('main merges grid patches against the latest disk value, replaces array cells, and clears text', async () => {
-    await mount('item')
-    const first = saveCriteria(store(), 'asset_test', { grid: { cols: 24 }, mustKeep: [{ text: '帽子', color: null }] })
+  it('main merges criteria patches against the latest disk value, replaces array cells, and clears text', async () => {
+    await mount('map')
+    const first = saveCriteria(store(), 'asset_test', { palette: { file: null, colors: ['#000000', '#ffffff'] }, mustKeep: [{ text: '帽子', color: null }] })
     expect(first.ok).toBe(true)
-    expect(saveCriteria(store(), 'asset_test', { description: '', equipment: [], mustKeep: [] }).ok).toBe(true)
-    expect(view().spec.criteria.grid.cols).toBe(24)
+    expect(saveCriteria(store(), 'asset_test', { description: '', mustKeep: [] }).ok).toBe(true)
+    expect(view().spec.criteria.palette.colors).toEqual(['#000000', '#ffffff'])
     expect(view().spec.criteria.mustKeep).toEqual([])
     expect(view().spec.criteria.description).toBe('')
     expect(saveCriteria(store(), 'asset_test', { palette: { file: null, colors: ['#112233', '#445566'] } }).ok).toBe(true)
     expect(view().spec.criteria.palette).toEqual({ file: null, colors: ['#112233', '#445566'] })
   })
   it('same-cell writes use last arrival, optional values clear, and invalid deletion leaves the file intact', async () => {
-    await mount('item')
+    await mount('map')
     expect(saveCriteria(store(), 'asset_test', { description: '첫 창' }).ok).toBe(true)
     expect(saveCriteria(store(), 'asset_test', { description: '둘째 창', artStyle: null }).ok).toBe(true)
     expect(view().spec.criteria.description).toBe('둘째 창')
@@ -218,15 +217,15 @@ describe('last: kept game settings and late replies', () => {
     expect(view().spec.criteria.palette.colors).toEqual([])
   })
   it('a deleted asset and a fresh mount do not inherit retained detail edits', async () => {
-    await mount('item')
+    await mount('map')
     setKeep('지운 에셋의 미저장 기준')
     unmount(); rmSync(join(game, 'art/make/asset_test'), { recursive: true, force: true })
     draft = null
-    await mount('item')
+    await mount('map')
     expect(keptText()).toBeUndefined()
   })
   it.each([true, false])('a late criteria response ok=%s preserves an edit made after the timeout', async (ok) => {
-    await mount('item')
+    await mount('map')
     vi.useFakeTimers(); vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
     const pending = deferred<MakerActionResult>()
     api.makerSaveCriteria.mockReturnValueOnce(pending.promise)
@@ -248,7 +247,7 @@ it('refreshes the game palette on a fresh open form and preserves a manually pic
   api.makerDefaults.mockResolvedValueOnce({ ...defaults, palette: null, from: null })
   render()
   await drain()
-  click('캐릭터')
+
   change(labeled('파일 ID'), 'asset_test')
   change(labeled('설명'), '첫 캐릭터')
   expect(button('만들기 시작').props.disabled).toBe(true)

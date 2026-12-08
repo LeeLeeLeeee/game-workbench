@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { StepId } from '../../../shared/maker/steps'
 import { requestStepLabel } from '../../../shared/maker/stages'
-import type { FinishedMaterial } from '../../../shared/maker/tileset'
 import type { MakerRequestsView, MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Badge, Button, Icon } from '../../ui'
 import { gateName } from './helpers'
 import { copyText } from './RunPanel'
-import { StickCanvas } from './StickCanvas'
-import { TilesetGuide } from './TilesetSetup'
 
 /**
  * 요청문 (새 에셋 › 에이전트에게 보낼 요청문 보기): each step's request with what is attached to it (막대 인형, 팔레트, 경계
@@ -19,15 +16,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
   const [selected, setSelected] = useState<StepId>('01-design')
   const [problems, setProblems] = useState<string[]>([])
   const [copied, setCopied] = useState<StepId | null>(null)
-  const [materials, setMaterials] = useState<FinishedMaterial[]>([])
   const { job, spec } = view
-
-  useEffect(() => {
-    if (spec.kind !== 'tileset') return
-    let alive = true
-    void window.wb.makerMaterials(gameId).then((next) => { if (alive) setMaterials(next) }, () => { if (alive) setMaterials([]) })
-    return () => { alive = false }
-  }, [gameId, spec])
 
   useEffect(() => {
     let alive = true
@@ -46,15 +35,13 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
 
   const steps = requests?.requests.steps ?? []
   const current = steps.find((s) => s.step === selected) ?? steps[0]
-  const blocked = spec.kind === 'tileset' || spec.kind === 'map'
-    ? view.sendProblems[0]?.message ?? requests?.problems.find((problem) => problem.field === 'roomDoodle')?.message
-    : (requests?.problems ?? view.sendProblems).find((problem) => problem.field === 'parts' || problem.field === 'sketch')?.message
+  const blocked = view.sendProblems[0]?.message ?? requests?.problems.find((problem) => problem.field === 'roomDoodle')?.message
   const colors = spec.criteria.palette.colors
 
   return (
     <>
       {blocked && problems.length === 0 && <p className="mk-tileset-problems" role="alert">{blocked}</p>}
-      {spec.kind === 'map' && <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>}
+      <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>
       {problems.length > 0 && (
         <div role="alert" className="mk-problems">
           {problems.map((p) => (
@@ -85,31 +72,10 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
                 {requestStepLabel(current.step, job.kind)}
               </h2>
             </div>
-            {current.step === '01-design' && (view.skeleton || spec.kind === 'tileset' || requests?.roomDoodle || colors.length > 0) && (
+            {current.step === '01-design' && (requests?.roomDoodle || colors.length > 0) && (
               <div className="mk-attach">
                 <span className="eyebrow">함께 보내는 것</span>
                 <div className="mk-attach-row">
-                  {spec.kind === 'tileset' && <>
-                    <figure className="mk-tileset-attachment"><TilesetGuide settings={spec.tileset} /><figcaption className="caption">경계 견본</figcaption></figure>
-                    {(['upper', 'lower'] as const).map((side) => {
-                      const choice = spec.tileset[side]
-                      if (choice.source !== 'asset') return null
-                      const material = materials.find((m) => m.name === choice.name && m.tileSize === spec.tileset.tileSize)
-                      return material && <figure key={side} className="mk-tileset-attachment"><img src={material.image} alt={`${side === 'upper' ? '위' : '아래'} 재질 첫 타일`} /><figcaption className="caption">{side === 'upper' ? '위' : '아래'} 재질</figcaption></figure>
-                    })}
-                  </>}
-                  {view.skeleton && <figure>
-                    {requests?.referenceImage
-                      ? <img className="mk-stick" src={requests.referenceImage} alt="뼈대 그림" style={{ maxWidth: 120, maxHeight: 120 }} />
-                      : <StickCanvas skeleton={view.skeleton} box={120} label="뼈대 그림" reference={requests?.reference} />}
-                    <figcaption className="caption">
-                      뼈대 그림
-                    </figcaption>
-                  </figure>}
-                  {requests?.sketchImage && <figure>
-                    <img className="mk-sketch-reference" src={requests.sketchImage} alt="내 그림" />
-                    <figcaption className="caption">내 그림</figcaption>
-                  </figure>}
                   {requests?.roomDoodle && <>
                     <figure title={requests.roomDoodle.attachment.path}>
                       <p className="caption mono">doodle.json</p>

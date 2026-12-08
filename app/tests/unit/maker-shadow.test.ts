@@ -18,7 +18,7 @@ def serialize(stamp):
     return [stamp[0], stamp[1], stamp[2].hex()]
 
 print(json.dumps([serialize(shadow_stamp(*case)) for case in json.load(sys.stdin)]))
-`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(repo, 'tools/make'), input: JSON.stringify(cases), encoding: 'utf8' })
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(repo, 'tools/map'), input: JSON.stringify(cases), encoding: 'utf8' })
   const stamps = cases.map((args) => shadowStamp(...args))
   expect(stamps.map(({ width, height, offset, mask }) =>
     [[width, height], offset, Buffer.from(mask).toString('hex')])).toEqual(JSON.parse(python))
@@ -48,7 +48,7 @@ for item in placements:
     size, (x, y), mask = shadow_stamp(16, item["footprint"])
     stamps.append((size, mask, item["at"][0] + x, item["at"][1] + y))
 print(shade_ground(ground, stamps, palette).tobytes().hex())
-`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(repo, 'tools/make'), input: JSON.stringify([width, height, Buffer.from(data).toString('hex'), palette, placements]),
+`], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(repo, 'tools/map'), input: JSON.stringify([width, height, Buffer.from(data).toString('hex'), palette, placements]),
     encoding: 'utf8' }).trim()
   const shaded = shadeGround({ width, height, data }, 16, palette, placements)
   expect(Buffer.from(shaded.data).toString('hex')).toBe(python)

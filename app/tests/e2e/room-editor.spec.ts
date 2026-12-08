@@ -4,17 +4,18 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { PNG } from 'pngjs'
 import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
-import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
+import { importAixelBundle } from '../../src/main/assets/aixelImport'
+import { publishTileBundle, tileImage, tileJson } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
-import { chooseTilesetVariant, readTilesetVariants } from '../../src/shared/maker/tileset'
+import { chooseTilesetVariant } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
 import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
@@ -652,9 +653,9 @@ test('offers a wall set awaiting approval in a quarter-view map request', async 
   writeFileSync(join(wall, 'status.json'), JSON.stringify({ steps: { '05-wall': { state: 'needs_review' } } }))
   writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 32 }))
   await restart()
-  await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first().click()
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '맵', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('button', { name: '세부 설정', exact: true }).click()
   const walls = form.getByRole('group', { name: '쓸 벽 세트' })
   const choice = walls.getByRole('checkbox', { name: 'archive_wall', exact: true })
@@ -2545,68 +2546,17 @@ test('shows the full display names of wall sets and both exit frames', async ({}
   await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
 })
 
-test('starts a 1×1 frame request and returns to the original exit tool', async () => {
-  mkdirSync(join(game, 'palettes'))
-  cpSync(join(appDir, '../examples/sprite-lab/palettes/sprite-lab.gpl'), join(game, 'palettes/game.gpl'))
-  const settingsFile = join(game, '.workbench/settings.json')
-  const savedSettings = JSON.parse(readFileSync(settingsFile, 'utf8'))
-  writeFileSync(settingsFile, JSON.stringify({ ...savedSettings, palette: 'palettes/game.gpl' }))
-  await restart()
-  await openLegacy()
-  await roomButton('출구').click()
-  await roomButton('문틀 프롭 만들기').click()
-  const back = page.getByRole('button', { name: '방 편집으로 돌아가기' })
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await expect(form.getByRole('heading', { name: '문틀용 프롭 만들기' })).toBeVisible()
-  await expect(form.getByText('닫힌 모습과 열린 모습을 따로 만듭니다.')).toBeVisible()
-  await expect(form.getByRole('textbox', { name: '설명' })).toHaveValue('닫힌 나무 문틀')
-  await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-  for (const name of ['차지하는 칸 (가로)', '차지하는 칸 (세로)']) {
-    const size = form.getByRole('spinbutton', { name })
-    await expect(size).toHaveValue('1')
-    await expect(size).toBeDisabled()
-  }
-  await back.click()
-  await expect(roomButton('출구')).toHaveAttribute('aria-pressed', 'true')
-  await roomButton('문틀 프롭 만들기').click()
-  await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('archive_door')
-  await expect(form.getByRole('textbox', { name: '파일 ID', exact: true })).toHaveValue('archive_door')
-  await form.getByRole('button', { name: '만들기 시작' }).click()
-  await expect(page.getByRole('region', { name: '에셋 한 장' }).getByRole('heading', { name: 'archive_door', exact: true })).toBeVisible()
-  const spec = JSON.parse(readFileSync(join(game, 'art/make/archive_door/spec.json'), 'utf8'))
-  expect(spec).toMatchObject({ kind: 'prop', prop: { footprint: [1, 1], tileSize: 16, exitFrame: true }, criteria: { description: '닫힌 나무 문틀' } })
-  await back.click()
-  await expect(roomButton('출구')).toHaveAttribute('aria-pressed', 'true')
-  await expect(room().getByRole('heading', { name: legacyRoom, exact: true })).toBeVisible()
-})
-
-test('starts a wall set request and returns to the original wall tool', async () => {
-  mkdirSync(join(game, 'palettes'))
-  cpSync(join(appDir, '../examples/sprite-lab/palettes/sprite-lab.gpl'), join(game, 'palettes/game.gpl'))
-  const settingsFile = join(game, '.workbench/settings.json')
-  writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(readFileSync(settingsFile, 'utf8')), palette: 'palettes/game.gpl' }))
-  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16 }))
-  await restart()
-  await openLegacy()
-  await roomButton('벽').click()
-  await expect(roomButton('높은 벽')).toBeDisabled()
-  const back = page.getByRole('button', { name: '방 편집으로 돌아가기' })
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await roomButton('벽 세트 만들기').click()
-  await expect(form.getByRole('button', { name: '벽 세트', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await back.click()
-  await expect(roomButton('벽')).toHaveAttribute('aria-pressed', 'true')
-  await roomButton('벽 세트 만들기').click()
-  await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('archive_wall')
-  await expect(form.getByRole('textbox', { name: '파일 ID', exact: true })).toHaveValue('archive_wall')
-  await form.getByRole('textbox', { name: '설명' }).fill('서고의 회색 돌벽')
-  await form.getByRole('button', { name: '만들기 시작' }).click()
-  await expect(page.getByRole('region', { name: '에셋 한 장' }).getByRole('heading', { name: 'archive_wall', exact: true })).toBeVisible()
-  expect(JSON.parse(readFileSync(join(game, 'art/make/archive_wall/spec.json'), 'utf8'))).toMatchObject({ kind: 'wall' })
-  await back.click()
-  await expect(roomButton('벽')).toHaveAttribute('aria-pressed', 'true')
-  await expect(room().getByRole('heading', { name: legacyRoom, exact: true })).toBeVisible()
-})
+for (const [tool, importLabel] of [['출구', '문틀 프롭 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
+  test(`opens aixel import from the ${tool} tool and returns to the same room`, async () => {
+    await openLegacy()
+    await roomButton(tool).click()
+    await roomButton(importLabel).click()
+    await expect(page.getByText('aixel에서 가져오기', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '방 편집으로 돌아가기' }).click()
+    await expect(roomButton(tool)).toHaveAttribute('aria-pressed', 'true')
+    await expect(room().getByRole('heading', { name: legacyRoom, exact: true })).toBeVisible()
+  })
+}
 
 test('explains disabled wall and exit tools and edits cells with the keyboard', async ({}, testInfo) => {
   for (const name of ['extra_rock', 'draft_cave_rock']) {
@@ -2626,8 +2576,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(room().getByText('문틀 없이도 출구를 놓을 수 있습니다.')).toBeVisible()
   await expect(choose('닫힌 문틀')).toBeDisabled()
   await expect(room().getByText(/문틀은 한 칸\(1×1\) 프롭으로 만듭니다/)).toBeVisible()
-  await roomButton('문틀 프롭 만들기').click()
-  await expect(page.getByRole('main', { name: '새 에셋' }).getByRole('button', { name: '프롭', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(roomButton('문틀 프롭 가져오기')).toBeEnabled()
 
   copyWallRoom(appDir, game)
   await restart()
@@ -2849,66 +2798,37 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(roomButton('바닥 무늬 다시 섞기')).toHaveCount(0)
   const before = await floorImage('floor-before.png')
 
-  const tileset = 'archive_tiles'
-  const maker = join(game, 'art/make', tileset)
-  const installed = registeredRoomPath(game, tileset)
-  const variantHint = () => room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })
-  await expect(variantHint()).toBeVisible()
+  const original = registeredRoomPath(game, 'archive_tiles')
+  await expect(room().getByText('바닥 변형은 타일셋 서고 타일에서 만듭니다.', { exact: true })).toBeVisible()
   await roomButton('서고 타일 열기').click()
   await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '새 에셋에서 만들기', exact: true })).toBeVisible()
+  await expect(page.getByText('그림이나 동작을 고치려면 먼저 aixel로 이전하세요.', { exact: true })).toBeVisible()
 
-  copyV1RegistrationGame('ink-archive', game, tileset, [`art/make/${tileset}`])
-  const legacy = registrationPreview(game, tileset)
-  expect(legacy).toMatchObject({ state: 'migrate', approval: expect.any(String) })
-  expect(registerMake(game, tileset, { approval: legacy?.approval })).toEqual({ ok: true })
-  await openTerrain(name, 'make')
-  await expect(variantHint()).toBeVisible()
-  await roomButton('서고 타일 열기').click()
-  const emptyFinish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
-  await emptyFinish.getByRole('button', { name: '바닥 변형', exact: true }).click()
-  await expect(emptyFinish.getByText('위 재질 변형 0장. 기본 타일을 씁니다. 마무리를 다시 요청하면 바닥 변형을 만듭니다.',
-    { exact: true })).toBeVisible()
-
-  const redo = page.getByRole('region', { name: '다시 요청', exact: true })
-  await redo.getByRole('button', { name: '3 마무리', exact: true }).click()
-  await redo.getByLabel('고칠 점', { exact: true }).fill('바닥 변형을 만들어 주세요.')
-  await redo.getByRole('button', { name: '다시 요청', exact: true }).click()
-  await expect(redo).toBeHidden()
-
-  const run = promisify(execFile)
-  const { stdout } = await run('python3', [join(appDir, '../tools/make/status.py'), 'prepare', maker])
-  expect(JSON.parse(stdout)).toMatchObject({ next: '05-tileset' })
-  await run('python3', [join(appDir, '../tools/make/tileset.py'), maker])
-  const variants = readTilesetVariants(JSON.parse(readFileSync(join(maker, 'tileset.json'), 'utf8')).variants)
-  if (!variants) throw new Error('The Ink Archive sample did not produce variants')
-  expect(variants.weights).toEqual({ upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] })
-  await list()
-  await card('make', tileset).click()
-  const finish = page.getByRole('region', { name: '타일셋 마무리', exact: true })
-  await expect(finish.getByText('바닥 변형 위 4장 · 아래 4장 · 비율은 바닥 변형에서', { exact: true })).toBeVisible()
-  await finish.getByRole('button', { name: '바닥 변형', exact: true }).click()
-  const weightReview = finish.getByRole('region', { name: '바닥 변형 비율과 미리보기' })
-  for (const side of ['아래 재질', '위 재질']) {
-    await weightReview.getByRole('button', { name: side, exact: true }).click()
-    for (const i of [1, 2, 3, 4]) {
-      await expect(weightReview.locator('label').filter({ hasText: `변형 ${i}` }).locator('svg use')).toBeVisible()
-    }
-  }
-  await finish.screenshot({ path: testInfo.outputPath('floor-variant-weights.png') })
-  const firstWeight = weightReview.getByRole('spinbutton', { name: '변형 1', exact: true })
-  const firstVariant = weightReview.getByRole('img', { name: '위 재질 16×12칸 미리보기' }).locator('use[href$="-1"]')
-  await expect(firstVariant.first()).toBeVisible()
-  await firstWeight.fill('0')
-  await expect(firstVariant).toHaveCount(0)
-  await firstWeight.fill(String(variants.weights.upper[1]))
-  await page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true }).click()
-  const installedVariants = join(installed, variants.file)
-  await expect.poll(() => existsSync(installedVariants)).toBe(true)
-  expect(readFileSync(installedVariants)).toEqual(readFileSync(join(maker, variants.file)))
-  expect(readFileSync(join(installed, 'tileset.json'))).toEqual(readFileSync(join(maker, 'tileset.json')))
+  const weights = { upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] }
+  const metadata = JSON.parse(readFileSync(join(original, 'tileset.json'), 'utf8'))
+  const variants = { file: 'variants.png', upper: 4, lower: 4, weights }
+  const bytes = tileImage(metadata.tileWidth * 8, metadata.tileHeight)
+  const bundle = publishTileBundle(testInfo.outputPath('library'), 'tileset', 1, {
+    'tiles.png': readFileSync(join(original, 'tiles.png')),
+    'lower.png': metadata.lower ? readFileSync(join(original, metadata.lower)) : tileImage(metadata.tileWidth, metadata.tileHeight),
+    'tileset.json': tileJson({ ...metadata, variants }),
+    'variants.png': bytes
+  }, { materials: { upper: { source: 'words', description: '서고 바닥' }, lower: { source: 'words', description: '흙' } } })
+  const imported = importAixelBundle(bundle, game)
+  expect(imported.status).toBe('installed')
+  expect(readFileSync(join(game, imported.dir, variants.file))).toEqual(bytes)
   await restart()
   await openTerrain(name, 'make')
+  await choose('타일셋').selectOption('archive_tiles')
+  await roomButton('쓰지 않음').click()
+  const tileset = basename(imported.dir)
+  await choose('타일셋').selectOption(tileset)
+  await choose('위 지형').selectOption(upper)
+  await choose('아래 지형').selectOption(lower)
+  await roomButton('연결').click()
+  await expect.poll(() => readPlacement(game, name).tilesets).toEqual([{ name: tileset, upper, lower }])
+
+  const run = promisify(execFile)
   const seed = readPlacement(game, name).seed
   const seeded = await floorImage('floor-seed-start.png')
   await roomButton('바닥 무늬 다시 섞기').click()

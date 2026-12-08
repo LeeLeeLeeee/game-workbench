@@ -34,6 +34,15 @@ test.beforeAll(async () => {
     // A hand-edited file with two 빛 번짐 turned on: only the first is drawn (lead decision 5).
     attack: [{ id: 'fx-g1', kind: 'glow', on: true, values: { threshold: 70, strength: 40, radius: 3 } }, { id: 'fx-g2', kind: 'glow', on: true, values: { threshold: 50, strength: 40, radius: 2 } }]
   } }))
+  // The save retry test needs two saved walk effects even when run on its own.
+  cpSync(join(chars, 'bat_cave'), join(chars, 'bat_save'), { recursive: true })
+  writeFileSync(join(chars, 'bat_save/asset-effects.json'), JSON.stringify({ version: 1, targets: {
+    ...effectsFile('bat_cave').targets,
+    walk: [
+      { id: 'fx-walk-glow', kind: 'glow', on: false, values: { threshold: 70, strength: 40, radius: 3 } },
+      { id: 'fx-walk-shake', kind: 'shake', on: true, values: { axis: 'x', amount: 2, rate: 4 } }
+    ]
+  } }))
   // F1 review: motion names that are Object's own (constructor), and file keys like __proto__ and toString.
   cpSync(join(chars, 'bat_cave'), join(chars, 'bat_keys'), { recursive: true })
   cpSync(join(chars, 'bat_keys/idle.png'), join(chars, 'bat_keys/constructor.png'))
@@ -192,7 +201,7 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await back()
 })
 
-test('F1 review: own-name targets, an asset with no picture left, and no Enter on the effects tab', async () => {
+test('F1 review: own-name targets and an asset with no picture left', async () => {
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
   const status = screen.locator('.screen-head-status')
   const side = screen.getByRole('complementary', { name: '옆 패널' })
@@ -208,16 +217,6 @@ test('F1 review: own-name targets, an asset with no picture left, and no Enter o
   await side.getByRole('button', { name: '떨기', exact: true }).click()
   await expect.poll(() => Object.keys(keysFile())).toEqual(['__proto__', 'toString', 'constructor'])
 
-  // Enter belongs to the tab on screen: a request written on 그림 is not made from 효과.
-  await screen.getByRole('tab', { name: '그림' }).click()
-  await screen.getByRole('button', { name: '애니메이션 만들기' }).click()
-  await screen.getByRole('radiogroup', { name: '동작 방식' }).getByRole('radio').first().click()
-  await expect(screen.getByRole('button', { name: '제작 요청 만들기' })).toBeEnabled()
-  await screen.getByRole('tab', { name: '효과' }).click()
-  await screen.locator('.as-stage').first().click()
-  await page.keyboard.press('Enter')
-  await page.waitForTimeout(500)
-  await expect(list.getByText('새 동작')).toHaveCount(0)
   await back()
 
   // No picture left: the effects tab still opens on what the file keeps, and × clears it.
@@ -326,17 +325,18 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
 })
 
 test('F1 re-review 2: a file change heard while a save failed is read, and a later save does not write over it', async () => {
-  await open('bat_cave')
+  const asset = 'bat_save'
+  await open(asset)
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
   const list = screen.getByRole('navigation', { name: '동작' })
   const side = screen.getByRole('complementary', { name: '옆 패널' })
-  const fileOf = join(chars, 'bat_cave/asset-effects.json')
+  const fileOf = join(chars, asset, 'asset-effects.json')
   type Saved = { version: number; targets: Record<string, { id: string; values: Record<string, unknown> }[]> }
   const saved = (): Saved => JSON.parse(readFileSync(fileOf, 'utf8')) as Saved
   await screen.getByRole('tab', { name: '효과' }).click()
   await list.getByRole('button', { name: /^walk/ }).click()
   // walk's save fails: the asset folder cannot take a new file.
-  chmodSync(join(chars, 'bat_cave'), 0o555)
+  chmodSync(join(chars, asset), 0o555)
   try {
     await side.getByRole('button', { name: '떨기', exact: true }).click()
     await expect(screen.locator('.screen-head-status')).toContainText('효과 저장 실패 · walk')
@@ -348,12 +348,13 @@ test('F1 re-review 2: a file change heard while a save failed is read, and a lat
     await expect(side.getByRole('list', { name: 'attack의 효과' }).getByRole('listitem').first()).toContainText('기준 25%')
     await expect(list.getByRole('button', { name: /^walk/ })).toContainText('저장 실패')
   } finally {
-    chmodSync(join(chars, 'bat_cave'), 0o755)
+    chmodSync(join(chars, asset), 0o755)
   }
   // The next save sends walk again; attack keeps what was written outside.
   await list.getByRole('button', { name: /^idle/ }).click()
   await side.getByRole('button', { name: '빛 번짐', exact: true }).click()
   await expect.poll(() => saved().targets.walk?.length).toBe(3)
+  expect(saved().targets.walk.slice(0, 2).map(effect => effect.id)).toEqual(['fx-walk-glow', 'fx-walk-shake'])
   expect(saved().targets.attack[0].values.threshold).toBe(25)
   await back()
 })

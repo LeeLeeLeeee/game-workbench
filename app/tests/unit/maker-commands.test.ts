@@ -10,30 +10,28 @@ const words = (command: string): string[] => execFileSync('/bin/sh', ['-c', `set
 describe('make run commands', () => {
   it('points at the real RUNBOOK from the command working directory', () => {
     const repo = join(__dirname, '..', '..', '..')
-    const args = words(makeRunCommands(repo, '/games/demo/art/make/goblin', 'goblin', '/games/demo').codex)
-    expect(args.at(-1)).toContain('tools/make/RUNBOOK.md')
-    expect(existsSync(join(args[5], 'tools/make/RUNBOOK.md'))).toBe(true)
+    const args = words(makeRunCommands(repo, '/games/demo/art/make/goblin', '/games/demo').codex)
+    expect(args.at(-1)).toContain('tools/map/RUNBOOK.md')
+    expect(existsSync(join(args[5], 'tools/map/RUNBOOK.md'))).toBe(true)
   })
 
   it('keeps Claude and runs Codex in the workbench with an absolute external character folder', () => {
-    const commands = makeRunCommands('/work/game-workbench', '/games/my game/art/make/goblin', 'goblin', '/games/my game')
-    expect(commands.claude).toBe('/make goblin')
+    const commands = makeRunCommands('/work/game-workbench', '/games/my game/art/make/goblin', '/games/my game')
+    expect(commands.claude).toContain('tools/map/RUNBOOK.md')
     expect(commands.codex).not.toContain('\n')
     expect(words(commands.codex)).toEqual([
       'codex', 'exec', '-s', 'workspace-write', '-C', '/work/game-workbench', '--add-dir', '/games/my game/art/make/goblin',
-      '--add-dir', '/games/my game/art/make/.aseprite-bridge',
-      'tools/make/RUNBOOK.md를 읽고 에셋 폴더 "/games/my game/art/make/goblin"의 제작을 이어서 진행하세요. 확인 지점에서는 멈추고 앱에서 확인하라고 안내하세요.'
+      'tools/map/RUNBOOK.md를 읽고 방 폴더 "/games/my game/art/make/goblin"의 제작을 이어서 진행하세요. 확인 지점에서는 멈추고 앱에서 확인하라고 안내하세요.'
     ])
   })
 
   it('quotes spaces, apostrophes and shell substitutions as literal arguments', () => {
     const repo = '/work/it\'s a repo; $(exit 77)'
     const charDir = '/games/a "quote"/it\'s `exit 88`/art/make/goblin'
-    const args = words(makeRunCommands(repo, charDir, 'goblin', '/games/demo').codex)
+    const args = words(makeRunCommands(repo, charDir, '/games/demo').codex)
     expect(args[5]).toBe(repo)
     expect(args[7]).toBe(charDir)
-    expect(args[9]).toBe(join(charDir, '..', '.aseprite-bridge'))
     expect(args.at(-1)).toContain(JSON.stringify(charDir))
-    expect(args).toHaveLength(11)
+    expect(args).toHaveLength(9)
   })
 })

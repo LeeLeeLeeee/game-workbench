@@ -45,7 +45,7 @@ const starts: Record<ReadyAssetKind, SpecStart> = {
 }
 let game = ''
 const dir = (name: string) => join(game, 'art/make', name)
-function fixture(name: string, kind: ReadyAssetKind = 'item', at: StepId = '04-touch', state: StepRecord['state'] = 'needs_review'): void {
+function fixture(name: string, kind: ReadyAssetKind = 'map', at: StepId = '01-design', state: StepRecord['state'] = 'needs_review'): void {
   const result = newSpec(name, starts[kind], OLD, [])
   if (!result.ok) throw new Error(JSON.stringify(result.problems))
   result.value.criteria.description = '물약'; result.value.criteria.palette.colors = ['#304050']
@@ -80,8 +80,8 @@ beforeEach(() => {
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
 describe('real-file asset overview classification and identity', () => {
-  // Keep each kind's real-file matrix in its own game so path checks scan only its siblings.
-  it.each(READY_ASSET_KINDS)('agrees with todo for every step, run, queue and auto state of %s', (kind) => {
+  it('agrees with todo for every room step, run, queue and auto state', () => {
+    const kind = 'map'
     const assetCount = KIND_STEPS[kind].length * STEP_STATES.length
     let index = 0
     for (const step of KIND_STEPS[kind]) for (const state of STEP_STATES) {
@@ -105,11 +105,11 @@ describe('real-file asset overview classification and identity', () => {
     }
     expect(checked).toBe(assetCount * runCases.length * 8)
   }, 60_000)
-  it('includes unsent assets of all ready kinds only as drafts, not todo', () => {
+  it('includes unsent rooms as drafts and hides old production drafts', () => {
     const store = createMakeStore(game)
     expect(saveGameMake(store, 'quarter', 32).ok).toBe(true)
     for (const kind of READY_ASSET_KINDS) expect(createAsset(store, `draft_${kind}`, starts[kind], OLD).ok).toBe(true)
-    expect(overview().makes.map((r) => r.state)).toEqual(Array(READY_ASSET_KINDS.length).fill('draft'))
+    expect(overview().makes.map(({ char, state }) => [char, state])).toEqual([['draft_map', 'draft']])
     expect(todoList('g', game, '/repo', () => null, NOW).items).toHaveLength(0)
   })
   it.each(['spec.json', 'status.json', 'requests/manifest.json', 'decisions.json'])('isolates broken %s and retains healthy siblings', (file) => {
@@ -119,7 +119,7 @@ describe('real-file asset overview classification and identity', () => {
   })
   it('reads the maker folder once per overview or todo query and sees newly added folders', () => {
     fixture('finished', 'item', '05-item', 'done')
-    fixture('ready', 'item', '05-item', 'done')
+    fixture('ready')
     expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
     const maker = join(game, 'art/make')
     directoryReads.paths = new Set([maker, realpathSync(maker)])
@@ -129,8 +129,8 @@ describe('real-file asset overview classification and identity', () => {
       expect(directoryReads.count).toBe(1)
       expect(todoList('g', game, '/repo', () => null, NOW).items).toHaveLength(1)
       expect(directoryReads.count).toBe(2)
-      fixture('new_item', 'item', '05-item', 'done')
-      expect(overview().makes.map(({ char }) => char).sort()).toEqual(['new_item', 'ready'])
+      fixture('new_room')
+      expect(overview().makes.map(({ char }) => char).sort()).toEqual(['new_room', 'ready'])
       expect(directoryReads.count).toBe(3)
     } finally {
       directoryReads.paths.clear()
@@ -140,10 +140,10 @@ describe('real-file asset overview classification and identity', () => {
     fixture('finished', 'item', '05-item', 'done')
     expect(registerMake(game, 'finished')).toMatchObject({ ok: true })
     expect(overview().makes).toHaveLength(0)
-    expect(overview().registered.map((r) => [r.name, r.made])).toEqual([['finished', true]])   // 제작 화면 열기
+    expect(overview().registered.map((r) => [r.name, r.made])).toEqual([['finished', false]])
   })
   it('keeps one card when registered content and an unfinished maker share an ID', () => {
-    fixture('collision')
+    fixture('collision', 'item', '04-touch')
     mkdirSync(join(game, 'assets/characters/collision'))
     writeFileSync(join(game, 'assets/characters/collision/base.png'), readFileSync(join(dir('collision'), 'collision.png')))
     const value = overview()
@@ -156,18 +156,18 @@ describe('real-file asset overview classification and identity', () => {
     const value = overview()
     expect(value.makes.length + value.registered.length).toBe(1)
   })
-  it('does not silently omit a partially created asset whose spec disappeared', () => {
+  it('does not silently omit a room with a saved request whose spec disappeared', () => {
     fixture('partial'); rmSync(join(dir('partial'), 'spec.json'))
     expect(overview().makes).toHaveLength(1)
   })
   it('measures ten synchronous overview reads for 200 real-file assets', () => {
-    for (let n = 0; n < 200; n++) fixture(`item_${n}`)
+    for (let n = 0; n < 200; n++) fixture(`room_${n}`)
     const samples: number[] = []
     for (let n = 0; n < 10; n++) {
       const start = performance.now(); const value = overview(); samples.push(performance.now() - start)
       expect(value.makes).toHaveLength(200)
     }
-    writeFileSync('/tmp/codex-assets-benchmark.json', JSON.stringify({ assets: 200, kind: 'item', stage: '04-touch', png: '24x24', milliseconds: samples, thumbnailsIncluded: false }))
+    writeFileSync('/tmp/codex-assets-benchmark.json', JSON.stringify({ assets: 200, kind: 'map', stage: '01-design', png: '24x24', milliseconds: samples, thumbnailsIncluded: false }))
     console.info('codex assets overview 200:', samples.map((ms) => Math.round(ms)))
   }, 30_000)
 })

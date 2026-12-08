@@ -31,11 +31,11 @@ vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: Runne
   return { start: h.start, recordFailure: h.recordFailure, get: (key: string) => h.runs.get(key) ?? null, stop: () => Promise.resolve({ ok: true }),
     running: () => [...h.runs.values()].filter((r) => r.state === 'running'), log: () => null, stopAll: async () => undefined, killAll: () => undefined }
 } }))
+vi.mock('../../src/main/aixel/migrationFiles', async original => ({ ...await original<typeof import('../../src/main/aixel/migrationFiles')>(), assertMakerWritable: () => undefined }))
 vi.mock('../../src/main/maker/commands', () => ({ makeLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
-vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => null }) }))
+vi.mock('../../src/main/maker/store', () => ({ makeDir: (game: string) => `${game}/art/make`, createMakeStore: () => ({ readSpec: () => ({ kind: 'map' }) }) }))
 // A saved request no agent has started yet: the agent's turn.
-vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ stale: false, job: { sent: true, started: false, steps: [] } }) }))
-vi.mock('../../src/main/assets/animation', () => ({ animationRunLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
+vi.mock('../../src/main/maker/usecases', () => ({ getMake: () => ({ spec: { kind: 'map' }, stale: false, job: { sent: true, started: false, steps: [] } }) }))
 vi.mock('../../src/main/gym/experiments', () => ({ attemptRunLaunch: () => ({ cwd: '/repo', prompt: 'fixture', dirs: [], edit: [], bash: [] }) }))
 vi.mock('../../src/main/assets/transfer', () => ({ registerMake: vi.fn() }))
 vi.mock('../../src/main/todo', () => ({ createTodo: () => ({ todoList: (gameId: string) => ({ items: h.todo.filter((item) => item.target.gameId === gameId) }) }) }))
@@ -44,7 +44,7 @@ type Ipc = AgentOrchestrator
 let continueAgent: Ipc['continueAfterDecision']
 let queuedOf: Ipc['queuedOf']
 
-const target = (n: number): AgentTarget => ({ kind: 'make', gameId: 'g', char: `item_${n}` })
+const target = (n: number): AgentTarget => ({ kind: 'make', gameId: 'g', char: `room_${n}` })
 const settle = async () => { for (let n = 0; n < 20; n++) await Promise.resolve() }
 function end(t: AgentTarget): void {
   const run = h.runs.get(agentTargetKey(t))!
@@ -143,7 +143,7 @@ describe('automatic runs over the limit wait in line', () => {
   })
 })
 
-const animation = (n: number, gameId = 'g'): AgentTarget => ({ kind: 'animation', gameId, asset: 'hero', id: `motion_${n}` })
+const anotherRoom = (n: number, gameId = 'g'): AgentTarget => ({ kind: 'make', gameId, char: `other_room_${n}` })
 const idle = (target: AgentTarget): TodoItem => ({ key: agentTargetKey(target), target, group: 'idle', enqueueable: true, title: '', task: '', run: null, updatedAt: '' })
 const enqueue = (gameId: string, targets: AgentTarget[]) => h.handles.get('agentRunEnqueue')?.(gameId, targets)
 const startedTargets = () => h.start.mock.calls.map(([spec]) => spec.target)
@@ -152,7 +152,7 @@ describe('first runs queued by hand', () => {
   it('starts up to three with auto-run off and refills in order as runs end', async () => {
     h.settings = { ...h.settings, autoContinue: false }
     const experiment: AgentTarget = { kind: 'experiment', gameId: 'g', experiment: 'fx', attempt: 'first' }
-    const motions = [animation(1), target(0), animation(2), experiment, animation(3)]
+    const motions = [anotherRoom(1), target(0), anotherRoom(2), experiment, anotherRoom(3)]
     h.todo = motions.map(idle)
     expect(enqueue('g', motions)).toEqual({ ok: true, accepted: 5 })
     expect(enqueue('g', motions)).toMatchObject({ ok: false })
@@ -177,7 +177,7 @@ describe('first runs queued by hand', () => {
     for (const make of running) await continueAgent(make)
     const automatic = target(3)
     expect(await continueAgent(automatic)).toEqual({ state: 'queued', ahead: 0 })
-    const motions = [animation(1, 'other'), animation(2, 'other')]
+    const motions = [anotherRoom(1, 'other'), anotherRoom(2, 'other')]
     h.todo = motions.map(idle)
     expect(enqueue('other', motions)).toEqual({ ok: true, accepted: 2 })
     expect(queuedOf(motions[0])).toEqual({ game: 1, total: 2 })
@@ -196,8 +196,8 @@ describe('first runs queued by hand', () => {
 
   it('skips a now-ineligible manual entry when its turn comes and starts the following one', async () => {
     h.settings = { ...h.settings, autoContinue: false }
-    const running = [animation(0), target(1), target(2)]
-    const changed = animation(3)
+    const running = [anotherRoom(0), target(1), target(2)]
+    const changed = anotherRoom(3)
     const next = target(4)
     const items = [...running, changed, next]
     h.todo = items.map(idle)
@@ -228,14 +228,14 @@ describe('first runs queued by hand', () => {
 
   it('rechecks todo and records a failed deferred start but not a cancelled start', async () => {
     h.settings = { ...h.settings, autoContinue: false }
-    const [first, second] = [animation(1), animation(2)]
-    const foreign = animation(3, 'other')
-    const stopped = animation(4)
+    const [first, second] = [anotherRoom(1), anotherRoom(2)]
+    const foreign = anotherRoom(3, 'other')
+    const stopped = anotherRoom(4)
     h.todo = [idle(first), idle(second), idle(foreign), { ...idle(stopped), group: 'stopped', enqueueable: false }, { ...idle(target(0)), enqueueable: false }]
     let respond: (result: { path: null; problem: string }) => void = () => undefined
     h.findAgent.mockImplementationOnce(() => new Promise((resolve) => { respond = resolve }))
       .mockResolvedValueOnce({ path: null, problem: '실행 파일 없음' })
-    expect(enqueue('g', [first, first, second, foreign, stopped, target(0), animation(5)])).toEqual({ ok: true, accepted: 2 })
+    expect(enqueue('g', [first, first, second, foreign, stopped, target(0), anotherRoom(5)])).toEqual({ ok: true, accepted: 2 })
     expect(await h.handles.get('agentRunStop')?.(first)).toEqual({ ok: true })
     respond({ path: null, problem: '실행 파일 없음' })
     await settle()
@@ -250,9 +250,9 @@ const continuation = (id = 'd1'): QueuedMakeDecision => ({
 
 async function queueContinuation() {
   h.settings = { ...h.settings, autoContinue: false }
-  const running = [animation(0), animation(1), animation(2)]
+  const running = [anotherRoom(0), anotherRoom(1), anotherRoom(2)]
   const make = target(3)
-  const next = animation(4)
+  const next = anotherRoom(4)
   h.decisions.set(agentTargetKey(make), continuation())
   h.todo = [...running, make, next].map(idle)
   expect(enqueue('g', [...running, make, next])).toEqual({ ok: true, accepted: 5 })

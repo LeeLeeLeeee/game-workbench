@@ -46,7 +46,7 @@ const COMBAT_HELP: ScreenHelp = { topic: 'skill', items: [
   '직접 조작해 기록하기: 장면을 한 번 누른 뒤 WASD나 방향키로 이동, 마우스로 조준, Space로 발사합니다(누르고 있으면 계속 쏨). 15초 뒤 저절로 끝납니다.',
   '타수는 스킬을 한 번 쓸 때마다 대상별로 새로 셉니다. 막거나 무적일 때 닿은 것도 1타로 셉니다. 무적(보라색)이 끝나면 다음 타격부터 피해가 들어갑니다.',
   '다음 시전은 재사용 대기와 동작 회복이 모두 끝나면 가능합니다.',
-  '프레임이 하는 일은 에셋 화면의 애니메이션 만들기에서 적습니다.'
+  '프레임을 바꾸려면 aixel에서 동작을 고친 뒤 다시 가져오세요.'
 ] }
 
 type OnceTab = 'scene' | 'motion' | 'hit' | 'damage'
@@ -108,7 +108,7 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
           <option value="">미연결 · 원래 그림 유지</option>
           {target?.motions.map((motion) => <option key={motion.name} value={motion.name}>{motion.name}</option>)}
         </select></label>
-        <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => onRequestMotion(target.name, requestName)}>이 캐릭터에 {death ? '쓰러짐' : '피격'} 동작 요청</Button>}</div>
+        <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => onRequestMotion(target.name, requestName)}>{death ? '쓰러짐' : '피격'} 동작 만드는 곳 보기</Button>}</div>
       </div>
     })}
     {target?.reactionWarnings?.map((warning) => <p key={warning} className="caption fx-problem">{warning}</p>)}

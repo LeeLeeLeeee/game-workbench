@@ -2,10 +2,8 @@ import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
 import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
-import type { PosePoint, PoseRenderRequest, PoseRenderResult, PoseSession, WeaponTips } from '../animationPose'
 import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
-import type { AnimationCreateRequest, AnimationLiveFrames, AnimationMarkupRef, AnimationResult, AnimationRetryOptions, AnimationReviewReference, AnimationView } from '../animation'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
@@ -14,7 +12,7 @@ import type { ExportExclusions } from '../exportExclusions'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { LabDraft } from '../lab'
-import type { CriteriaPatch, FixEdits, PartMove, PoseFile, PresetFile, SpecOptions } from '../maker/files'
+import type { CriteriaPatch, FixEdits, SpecOptions } from '../maker/files'
 import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
@@ -23,10 +21,8 @@ import type { RoomCheckMark, RoomVersions, RoomVersionSave, RoomVersionTry } fro
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
-import type { Skeleton } from '../maker/skeleton3d'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
-import type { FinishedMaterial, TilesetFix, TilesetInspection } from '../maker/tileset'
 import type { AssetOverview } from '../overview'
 import type { EffectFile, SkillFile } from '../playAssets'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
@@ -35,7 +31,7 @@ import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
 import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
-import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, DesignRecheckResult, NewAssetDefaults, PalettePickResult, PartMoveBasis, PartMoveMode, PartMoveResult, PartReviewSnapshot, PresetView, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
+import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
 import type { ActionResult, AddGameResult, AppStateView, ChangedEvent, GameSettings, GameView, LastLocation, SettingsView, Verdict } from './shell'
 
@@ -74,7 +70,6 @@ export interface ConfigApi {
 }
 
 export interface AssetsApi {
-  openAssetInAseprite(gameId: string, name: string, source: 'maker' | 'registered', motion?: string): Promise<ActionResult>
   listCharacters(gameId: string): Promise<CharacterListView>
   assetSetRole(gameId: string, name: string, role: AssetRole): Promise<ActionResult>
   /** Shown name of a registered asset (asset.json displayName), and of the make that put it there. */
@@ -95,33 +90,13 @@ export interface AssetsApi {
   effectMaterialMake(gameId: string, asset: string, target: string): Promise<EffectMaterialMakeResult>
   /** Opens the material's folder (made already) in the file manager. */
   effectMaterialOpen(gameId: string, asset: string, target: string): Promise<ActionResult>
-  animationPoseOpen(id: string, gameId: string, asset: string, canvas: PosePoint): Promise<PoseSession | null>
-  animationPoseClose(id: string): Promise<void>
-  animationPoseRender(id: string, request: PoseRenderRequest): Promise<PoseRenderResult | null>
-  animationPoseCheck(id: string): Promise<void>
-  animationPoseSaveTip(id: string, slot: string, at: PosePoint): Promise<WeaponTips>
-  animationList(gameId: string, asset: string): Promise<AnimationView[]>
   /** 에셋 목록: made assets by 할 일's rules and the assets in the game; no pictures. */
   assetOverview(gameId: string): Promise<AssetOverview>
   /** One card picture (64 px at most), or null. */
   assetThumb(gameId: string, source: 'make' | 'registered', name: string): Promise<SpriteSheet | null>
   /** One request (할 일): another request's unreadable files do not hide it. */
-  animationGet(gameId: string, asset: string, id: string): Promise<AnimationView>
-  animationScopeBaseline(gameId: string, asset: string, id: string): Promise<SpriteSheet | null>
   /** The preserved draft before a partial request, for a redrawn cut of the checked sheet `sheetSha256`. Rejects otherwise. */
-  animationRevisionBaseline(gameId: string, asset: string, id: string, sheetSha256: string): Promise<SpriteSheet>
-  animationReviewReference(gameId: string, asset: string, id: string, frame: number): Promise<AnimationReviewReference>
-  animationCreate(gameId: string, asset: string, request: AnimationCreateRequest): Promise<AnimationResult>
-  animationRetry(gameId: string, asset: string, id: string, reason: string, options?: AnimationRetryOptions | number[]): Promise<AnimationResult>
-  animationMarkupOpen(gameId: string, asset: string, id: string, frame: number, expectedSheet?: string): Promise<DesignMarkupView>
-  animationMarkupSave(gameId: string, asset: string, id: string, frame: number, source: MarkupBase, marks: MarkupMark[]): Promise<AnimationMarkupRef>
-  animationMarkupList(gameId: string, asset: string, id: string, reviewedSheet: string): Promise<AnimationMarkupRef[]>
-  animationMarkupCompare(gameId: string, asset: string, id: string, frame: number, sheetSha256: string): Promise<DesignMarkupComparison>
-  animationPublish(gameId: string, asset: string, id: string): Promise<AnimationResult>
-  animationOpen(gameId: string, asset: string, id: string): Promise<ActionResult>
-  animationRecheck(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** One request's folder to the trash (2026-11-18); refused while an agent works on it or waits to. */
-  animationDelete(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** 정리 (2026-11-24): folders the agents' work left that nothing reads again. */
   cleanupList(gameId: string): Promise<CleanupView>
   /** The chosen 정리 items to the trash; only ones a fresh scan still lists. */
@@ -186,7 +161,6 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>
   /** Writes 「장면 열었음」 or 「직접 해 봄」 for one version into room-checks.json. */
   makerRoomCheck(gameId: string, room: string, version: number, mark: RoomCheckMark): Promise<RoomVersions>
-  makerMaterials(gameId: string): Promise<FinishedMaterial[]>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>
   /**
@@ -200,20 +174,16 @@ export interface MakerApi extends RoomDoodleApi {
   makerDelete(gameId: string, char: string): Promise<MakerActionResult>
   makerRegister(gameId: string, char: string, approval?: string, metadata?: AssetRegistrationMetadata): Promise<MakerRegistrationResult>
   makerRegistrationImages(gameId: string, char: string, path: string, approval: string): Promise<RegistrationChoiceImages | null>
-  makerRestoreCharacterBasis(gameId: string, char: string): Promise<MakerActionResult>
-  makerCopyCharacter(gameId: string, char: string, name: string, moveRole?: boolean): Promise<MakerActionResult>
   makerRestoreRegistration(gameId: string, char: string, choice?: MaterialRecoveryChoice): Promise<ActionResult & { message?: string }>
   /** 게임에 넣기 again after a last confirm that was recorded but not put in the game (status.py prepare, then register). */
   makerFinish(gameId: string, char: string, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
   /** Kind-specific setup through one channel. Refused once the agent started. */
   makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
   /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
-  makerSaveSkeleton(gameId: string, char: string, skeleton: Skeleton): Promise<MakerActionResult>
   /**
    * 뼈대 고치기 after the start: the new skeleton → spec.json, skeleton.json, skeleton-ref.png and requests again, then a
    * redo of the design that carries the new spec.json's hash. Refused while an agent works on the asset or a decision waits.
    */
-  makerChangeSkeleton(gameId: string, char: string, skeleton: Skeleton, reason: string): Promise<MakerActionResult>
   /** The changed 기준 fields over the spec.json read in the same call, then setCriteria. Refused once the agent started. */
   makerSaveCriteria(gameId: string, char: string, patch: CriteriaPatch): Promise<MakerActionResult>
   /**
@@ -242,37 +212,20 @@ export interface MakerApi extends RoomDoodleApi {
   /** requestRedo → decisions.json. */
   makerRedo(gameId: string, char: string, step: StepId, reason: string, discardPlacement?: boolean, retry?: StrongerRetry): Promise<MakerActionResult>
   /** Joint moves or painted cells → append-only decisions.json. */
-  makerSaveTilesetWeights(gameId: string, char: string, edit: {
-    attempt: number
-    expected: import('../maker/tileset').TilesetVariants['weights']
-    weights: import('../maker/tileset').TilesetVariants['weights']
-  }): Promise<MakerActionResult>
-  makerInspectTileset(gameId: string, char: string, tile?: number): Promise<TilesetInspection>
-  makerApplyTileTransform(gameId: string, char: string, attempt: number, edits: TilesetFix): Promise<MakerActionResult>
   makerFix(gameId: string, char: string, step: StepId, edits: FixEdits, reason: string): Promise<MakerActionResult>
-  makerPartReview(gameId: string, char: string): Promise<PartReviewSnapshot | null>
-  makerPreparePartReview(gameId: string, char: string, basis: PartMoveBasis): Promise<MakerActionResult>
   /** 부위 고치기: checks the scratch cut before recording the fix. */
-  makerApplyPartMoves(gameId: string, char: string, moves: PartMove[], basis: PartMoveBasis, mode?: PartMoveMode): Promise<PartMoveResult>
   /** pickCandidate → decisions.json. choice is a candidate path relative to the character folder. */
   makerPick(gameId: string, char: string, step: StepId, choice: string, fromRejected?: true): Promise<MakerActionResult>
-  makerTouchWallOutline(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
-  makerRecheckDesign(gameId: string, char: string, attempt: number): Promise<DesignRecheckResult>
   /** art/make/_presets/*.json, sorted by name. */
-  makerPresets(gameId: string): Promise<PresetView[]>
   /** 뼈대로 저장 (the whole 3D skeleton) → art/make/_presets/<name>.json. */
-  makerSavePreset(gameId: string, preset: Omit<PresetFile, 'version'>): Promise<MakerActionResult>
   /** art/make/_game.json: the game's view (side when missing). */
   makerGameSettings(gameId: string): Promise<GameMakeFile>
   /** 새 에셋's starting 그림체와 색 and the game's view and tile size. */
   makerDefaults(gameId: string): Promise<NewAssetDefaults>
-  makerScalePreview(gameId: string, char: string): Promise<import('./maker').CharacterScalePreview | null>
   /** 이 게임의 시점 → art/make/_game.json. */
   makerSaveGameSettings(gameId: string, view: CameraView, tileSize?: number, characterHeightRatio?: number | null): Promise<MakerActionResult>
   /** art/make/_presets/poses/*.json (내 자세), sorted by label. */
-  makerPoses(gameId: string): Promise<PoseFile[]>
   /** 내 자세로 저장 → art/make/_presets/poses/pose_<hash of the label>.json (the same label replaces it). */
-  makerSavePose(gameId: string, pose: Omit<PoseFile, 'version' | 'name'>): Promise<MakerActionResult>
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
@@ -465,14 +418,6 @@ export interface MakerApi {
   makerSaveDesignMarkup(gameId: string, char: string, file: string, base: MarkupBase, marks: MarkupMark[]): Promise<Result<MarkupRef>>
   makerRedoDesignMarkup(gameId: string, char: string, file: string, ref: MarkupRef): Promise<MakerActionResult>
   makerCompareDesignMarkup(gameId: string, char: string, file: string): Promise<Result<DesignMarkupComparison>>
-  makerOpenTouchMarkup(gameId: string, char: string): Promise<Result<DesignMarkupView>>
-  makerSaveTouchMarkup(gameId: string, char: string, base: MarkupBase, marks: MarkupMark[]): Promise<Result<MarkupRef>>
-  makerRedoTouchMarkup(gameId: string, char: string, ref: MarkupRef): Promise<MakerActionResult>
-  makerCompareTouchMarkup(gameId: string, char: string): Promise<Result<DesignMarkupComparison>>
-  makerReflectTouchAseprite(gameId: string, char: string, attempt: number): Promise<MakerActionResult>
-  makerAttachment(gameId: string, char: string): Promise<import('./maker').MakerAttachment | null>
-  makerAttach(gameId: string, char: string, madeFor?: string): Promise<MakerActionResult>
-  makerReflectAseprite(gameId: string, char: string, step: StepId, attempt: number): Promise<MakerActionResult>
 }
 
 export interface AssetsApi {
@@ -482,9 +427,6 @@ export interface AssetsApi {
   getSkillPathLink(gameId: string, skillId: string): Promise<PathResult<SkillPathLinkEntry | null>>
   saveSkillPathLink(gameId: string, skillId: string, edit: SkillPathLinkEdit): Promise<PathResult<SkillPathLinkEntry>>
   exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
-  animationLiveFrames(gameId: string, asset: string, id: string): Promise<AnimationLiveFrames>
-  animationRevert(gameId: string, asset: string, id: string): Promise<ActionResult>
   /** Puts one redrawn cut of a partial request back to its preserved draft and checks it, or undoes the last such
    * restore with the files kept from before it (clip.py restore-cut). */
-  animationRestoreCut(gameId: string, asset: string, id: string, change: { frame: number } | { undo: true }): Promise<ActionResult>
 }

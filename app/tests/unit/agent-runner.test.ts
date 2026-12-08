@@ -20,7 +20,7 @@ const claudeOk = [
   { out: { type: 'system', subtype: 'init', model: 'claude-test', tools: [] } },
   { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50 } },
   { out: { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 60 } },
-  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'tools/agent/run python3 tools/make/status.py prepare /games/a/art/make/goblin' } }] } } },
+  { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'tools/agent/run python3 tools/map/status.py prepare /games/a/art/make/goblin' } }] } } },
   { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: '{"next": "01-design"}' }] } } },
   { out: { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'Read', input: { file_path: '/games/a/art/make/goblin/requests/01-design.md' } }] } } },
   { out: { type: 'assistant', message: { content: [{ type: 'thinking', thinking: 'internal thoughts' }] } } },
@@ -104,7 +104,7 @@ describe('agent runner', () => {
     expect(activities()).toEqual([
       'Claude Code를 시작합니다.',
       '시작했습니다 · claude-test',
-      '명령 실행: tools/agent/run python3 tools/make/status.py prepare /games/a/art/make/goblin',
+      '명령 실행: tools/agent/run python3 tools/map/status.py prepare /games/a/art/make/goblin',
       '파일 읽는 중: /games/a/art/make/goblin/requests/01-design.md',
       '에이전트: 디자인 후보 두 장을 만들었습니다. 앱에서 고르세요.',
       '끝: 확인 지점에서 멈췄습니다.',
@@ -153,7 +153,7 @@ describe('agent runner', () => {
       { out: { type: 'thread.started', thread_id: 'x' } },
       { out: { type: 'turn.started' } },
       { out: { type: 'item.completed', item: { id: 'i0', type: 'reasoning', text: '**thinking**' } } },
-      { out: { type: 'item.started', item: { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'python3 tools/make/status.py prepare '\\''/games/my game/goblin'\\'''", status: 'in_progress' } } },
+      { out: { type: 'item.started', item: { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'python3 tools/map/status.py prepare '\\''/games/my game/goblin'\\'''", status: 'in_progress' } } },
       { out: { type: 'item.completed', item: { id: 'i1', type: 'command_execution', command: "/bin/zsh -lc 'false'", exit_code: 1, status: 'failed' } } },
       { out: { type: 'item.started', item: { id: 'i2', type: 'file_change', changes: [{ path: '/games/a/art/make/goblin/01-design/design-v1.json', kind: 'add' }] } } },
       { out: { type: 'item.completed', item: { id: 'i3', type: 'agent_message', text: '확인 지점입니다.' } } },
@@ -164,7 +164,7 @@ describe('agent runner', () => {
     expect(activities()).toEqual([
       'Codex를 시작합니다.',
       '시작했습니다',
-      "명령 실행: python3 tools/make/status.py prepare '/games/my game/goblin'",
+      "명령 실행: python3 tools/map/status.py prepare '/games/my game/goblin'",
       '명령 실패(1): false',
       '파일 고치는 중: /games/a/art/make/goblin/01-design/design-v1.json',
       '에이전트: 확인 지점입니다.',
@@ -273,7 +273,7 @@ describe('agent runner', () => {
     start([
       agyInit,
       { out: { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'run_command', state: 'ACTIVE',
-        tool_info: { parameters: { CommandLine: 'tools/agent/run python3 tools/make/status.py prepare /asset' } } } } },
+        tool_info: { parameters: { CommandLine: 'tools/agent/run python3 tools/map/status.py prepare /asset' } } } } },
       { out: { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'mcp_tool', state: 'ACTIVE',
         tool_info: { parameters: { ServerName: 'partrig', ToolName: 'anim_read' } } } } },
       agyResult()
@@ -282,14 +282,14 @@ describe('agent runner', () => {
     expect(updates.map((u) => u.activity)).toContain('단계 확인')
     expect(activities()).toEqual(expect.arrayContaining([
       '시작했습니다 · gemini-test',
-      '명령 실행: tools/agent/run python3 tools/make/status.py prepare /asset',
+      '명령 실행: tools/agent/run python3 tools/map/status.py prepare /asset',
       '도구 사용: partrig/anim_read'
     ]))
   })
 
   it.each([
-    ['tools/agent/run bash tools/make/gen.sh /asset', '그림 AI에 요청하는 중'],
-    ['tools/agent/run python3 tools/make/pixel.py /asset', '그림을 칸에 맞추는 중'],
+    ['tools/agent/run bash tools/map/gen.sh /asset', '그림 AI에 요청하는 중'],
+    ['tools/agent/run python3 tools/map/pixel.py /asset', '그림을 칸에 맞추는 중'],
     ['tools/agent/run python3 tools/make/touch.py /asset', '픽셀 그림 손질하는 중'],
     ['tools/agent/run python3 tools/make/touch.py /asset --outline', '외곽선 다듬는 중'],
     ['tools/agent/run python3 tools/make/split.py /asset', '부위 나누는 중'],
@@ -346,13 +346,13 @@ describe('agent runner', () => {
       { out: { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'd1', is_error: true, content: "Permission to use Bash has been denied because Claude Code is running in don't ask mode." }] } } },
       { out: { type: 'result', subtype: 'success', is_error: false, result: '권한이 없어 멈췄습니다.', permission_denials: [
         { tool_name: 'Bash', tool_use_id: 'd1', tool_input: { command: 'rm -rf /tmp/x' } },
-        { tool_name: 'Edit', tool_use_id: 'd2', tool_input: { file_path: '/repo/tools/make/status.py' } }
+        { tool_name: 'Edit', tool_use_id: 'd2', tool_input: { file_path: '/repo/tools/map/status.py' } }
       ] } }
     ])
     const run = await ended()
-    expect(run.denied).toEqual(['Bash: rm -rf /tmp/x', 'Edit: …/tools/make/status.py'])
+    expect(run.denied).toEqual(['Bash: rm -rf /tmp/x', 'Edit: …/tools/map/status.py'])
     expect(activities()).toContain('권한 없음: Bash: rm -rf /tmp/x')
-    expect(run).toMatchObject({ state: 'failed', blockedReason: '허용되지 않은 도구입니다. Edit: …/tools/make/status.py' })
+    expect(run).toMatchObject({ state: 'failed', blockedReason: '허용되지 않은 도구입니다. Edit: …/tools/map/status.py' })
   })
 
   it('refuses a second run of the same target and runs different targets side by side', async () => {

@@ -106,7 +106,7 @@ export function PlayNew({ gameId, kind, characters, onCreated, onClose, onReques
         <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="새 스킬 이름" maxLength={40} value={name}
           placeholder="예: 용암 슬라임 내려찍기" onChange={(event) => setName(event.target.value)} /></label>
       </div>
-      {view && motion && !picked && <Button variant="text" onClick={() => onRequestMotion(view.name, motion)}>이 캐릭터에 {motion} 동작 요청</Button>}
+      {view && motion && !picked && <Button variant="text" onClick={() => onRequestMotion(view.name, motion)}>{motion} 동작 만드는 곳 보기</Button>}
       {characters.length === 0 && <p className="caption fx-problem">게임에 넣은 캐릭터가 없습니다 · ‘에셋’에서 캐릭터를 만들어 게임에 넣기</p>}
       {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
       <section className="pa-preview" aria-label="처음 열리는 시험 배치">

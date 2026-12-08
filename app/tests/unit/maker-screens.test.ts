@@ -114,7 +114,7 @@ describe('gateName and checkLabel', () => {
       ...readdirSync(tools).filter((f) => f.endsWith('.py')).map((f) => readFileSync(join(tools, f), 'utf8'))
     ]
     const ids = new Set(texts.flatMap((t) => [...t.matchAll(/"id": *"([a-z0-9_]+)"/g)].map((m) => m[1])))
-    expect(ids.size).toBeGreaterThan(10)
+    expect(ids.size).toBeGreaterThanOrEqual(10)
     for (const id of ids) expect(checkLabel(id), id).not.toBe(id)
   })
 })

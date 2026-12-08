@@ -1,211 +1,55 @@
 {
   "library": {
-    "width": 1360,
-    "height": 850,
+    "width": 1280,
+    "height": 800,
     "points": [
       {
         "x": 116,
         "y": 0,
-        "width": 252,
+        "width": 318,
         "height": 43,
         "label": "할 일 · 에셋 · 스킬·이펙트 · 로직 검사"
       },
       {
-        "x": 964,
-        "y": 8,
-        "width": 178,
-        "height": 28,
+        "x": 905,
+        "y": 9,
+        "width": 176,
+        "height": 26,
         "label": "작업할 게임 선택"
       },
       {
-        "x": 1186,
-        "y": 7,
-        "width": 86,
-        "height": 30,
-        "label": "새 그림 만들기"
+        "x": 1090,
+        "y": 8,
+        "width": 102,
+        "height": 28,
+        "label": "aixel 묶음 가져오기"
       },
       {
-        "x": 32,
-        "y": 604,
-        "width": 247,
-        "height": 200,
+        "x": 20,
+        "y": 232,
+        "width": 197,
+        "height": 224,
         "label": "카드를 눌러 열기"
       }
     ]
   },
-  "new-asset": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 184,
-        "width": 1281,
-        "height": 46,
-        "label": "만들 종류"
-      },
-      {
-        "x": 32,
-        "y": 281,
-        "width": 390,
-        "height": 28,
-        "label": "파일 이름"
-      },
-      {
-        "x": 32,
-        "y": 438,
-        "width": 793,
-        "height": 77,
-        "label": "어떤 그림인지"
-      },
-      {
-        "x": 857,
-        "y": 254,
-        "width": 456,
-        "height": 348,
-        "label": "진행 순서와 내가 확정할 곳"
-      },
-      {
-        "x": 882,
-        "y": 489,
-        "width": 406,
-        "height": 44,
-        "label": "바로 시작"
-      }
-    ]
-  },
-  "new-asset-detail": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 70,
-        "width": 97,
-        "height": 28,
-        "label": "자세히 정하기 열기 · 닫기"
-      },
-      {
-        "x": 49,
-        "y": 191,
-        "width": 935,
-        "height": 620,
-        "label": "뼈대와 자세 (아래에 설명·팔레트·게임 시점)"
-      }
-    ]
-  },
-  "asset-page": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 189,
-        "width": 1296,
-        "height": 38,
-        "label": "지금 단계"
-      },
-      {
-        "x": 49,
-        "y": 314,
-        "width": 48,
-        "height": 28,
-        "label": "에이전트 실행"
-      },
-      {
-        "x": 49,
-        "y": 350,
-        "width": 1262,
-        "height": 18,
-        "label": "직접 실행하기 (지시 복사)"
-      },
-      {
-        "x": 1044,
-        "y": 68,
-        "width": 284,
-        "height": 28,
-        "label": "이름 변경 · 삭제"
-      }
-    ]
-  },
-  "asset-review": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 189,
-        "width": 1281,
-        "height": 38,
-        "label": "확인할 단계"
-      },
-      {
-        "x": 32,
-        "y": 311,
-        "width": 169,
-        "height": 28,
-        "label": "확정 (Enter)"
-      },
-      {
-        "x": 1013,
-        "y": 589,
-        "width": 74,
-        "height": 28,
-        "label": "다시 요청 (R)"
-      }
-    ]
-  },
   "character": {
-    "width": 1360,
-    "height": 850,
+    "width": 1280,
+    "height": 800,
     "points": [
       {
-        "x": 10,
-        "y": 333,
-        "width": 183,
-        "height": 64,
+        "x": 8,
+        "y": 192,
+        "width": 223,
+        "height": 32,
         "label": "확인할 동작"
       },
       {
-        "x": 220,
-        "y": 537,
-        "width": 805,
-        "height": 66,
+        "x": 665,
+        "y": 640,
+        "width": 76,
+        "height": 104,
         "label": "이 프레임이 하는 일"
-      },
-      {
-        "x": 987,
-        "y": 81,
-        "width": 108,
-        "height": 28,
-        "label": "새 동작 요청"
-      }
-    ]
-  },
-  "animation": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 35,
-        "y": 404,
-        "width": 174,
-        "height": 30,
-        "label": "참고할 기존 동작"
-      },
-      {
-        "x": 35,
-        "y": 467,
-        "width": 174,
-        "height": 30,
-        "label": "캐릭터의 기준 모습"
-      },
-      {
-        "x": 265,
-        "y": 619,
-        "width": 101,
-        "height": 28,
-        "label": "새 동작 요청 만들기"
       }
     ]
   },
@@ -579,6 +423,39 @@
         "width": 74,
         "height": 28,
         "label": "이전 결과를 남기고 다시 요청"
+      }
+    ]
+  },
+  "aixel-import": {
+    "width": 1280,
+    "height": 800,
+    "points": [
+      {
+        "x": 384,
+        "y": 479,
+        "width": 126,
+        "height": 40,
+        "label": "aixel 라이브러리 연결"
+      }
+    ]
+  },
+  "room-new": {
+    "width": 1280,
+    "height": 800,
+    "points": [
+      {
+        "x": 922,
+        "y": 198,
+        "width": 319,
+        "height": 28,
+        "label": "방 이름"
+      },
+      {
+        "x": 922,
+        "y": 344,
+        "width": 319,
+        "height": 77,
+        "label": "방을 그릴 때 참고할 설명"
       }
     ]
   }

@@ -159,20 +159,17 @@ for (const [name, asset] of registrationGameMaterials) {
     writeFileSync(join(root, 'tiles.png.import'), 'manual import')
     const before = snapshot(root, true)
     const v1 = readFileSync(join(game, maker, 'registered.json'))
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('이전하세요') } })
     migrate(game, asset)
     const after = snapshot(root, true)
     expect(Object.keys(after).filter(key => !(key in before))).toEqual(['.workbench-registration'])
     expect(Object.fromEntries(Object.entries(after).filter(([key]) => key in before))).toEqual(before)
     const recordPath = join(game, maker, 'registered-v2.json')
     expect(registrationPreview(game, asset)?.state).toBe('current')
-    expect(taskFor(game, asset)).toMatchObject({ place: 'registered', item: null })
     const noOp = snapshot(game, true)
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(snapshot(game, true)).toEqual(noOp)
     changePixel(join(game, maker, 'tiles.png'))
     expect(registrationPreview(game, asset)).toMatchObject({ state: 'update' })
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review', task: expect.stringContaining('반영하세요') } })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     const updated = snapshot(root, true)
     expect(Object.keys(updated).filter(key => updated[key] !== after[key])).toEqual(['tiles.png'])
@@ -255,9 +252,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(readRegistration(game, maker, asset, dest).state).toBe('removed')
     expect(registrationPreview(game, asset)).toMatchObject({
       state: 'reinstall', reason: expect.stringContaining('게임에서 빠졌습니다')
-    })
-    expect(taskFor(game, asset)).toMatchObject({
-      place: 'todo', item: { group: 'review', task: expect.stringContaining('다시 넣으세요') }
     })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(readdirSync(join(game, dest)).sort()).toEqual([REGISTRATION_MARKER, 'asset.json', 'material.json', 'tiles.png'])
@@ -357,7 +351,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const path = join(game, maker, 'registered-v2.json')
     const record = readFileSync(path)
     expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason: expect.stringContaining('게임에서 변경') })
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'stopped' } })
     expect(registerMake(game, asset)).toMatchObject({ ok: false })
     expect(readFileSync(target)).toEqual(edited)
     expect(readFileSync(path)).toEqual(record)
@@ -376,7 +369,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const preview = registrationPreview(game, asset)
     expect(preview).toMatchObject({ state: 'update' })
     expect(preview?.files).toContainEqual({ path: 'material.json', detail: '게임에서 변경' })
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'review' } })
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(readFileSync(join(game, dest, 'tiles.png'))).toEqual(readFileSync(source))
     expect(readFileSync(target, 'utf8')).toBe(JSON.stringify(edited))
@@ -438,7 +430,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(interrupted.signal, interrupted.stderr).toBe('SIGKILL')
     const recovery = registrationPreview(game, asset)!
     expect(recovery.state).toBe('recovery-needed')
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { group: 'stopped' } })
     const backup = join(game, recovery.journal!, '../originals/0')
     expect(readFileSync(point === 'before-originals' ? target : backup)).toEqual(original)
     const revision = () => JSON.parse(readFileSync(join(game, maker, 'registered-v2.json'), 'utf8')).revision
@@ -450,9 +441,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     })
     expect(restarted.status, restarted.stderr).toBe(0)
     expect(registrationPreview(game, asset)?.state).toBe(committed ? 'current' : 'update')
-    expect(taskFor(game, asset)).toMatchObject(committed
-      ? { place: 'registered', item: null }
-      : { place: 'todo', item: { group: 'review' } })
     expect(readFileSync(target)).toEqual(committed ? changed : original)
     expect(readFileSync(external, 'utf8')).toBe('independent editor file')
     expect(revision()).toBe(committed ? 2 : 1)
@@ -685,7 +673,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(readFileSync(join(game, conflict!.original!))).toEqual(original)
     expect(restoreAssetRegistration(game, asset, { token: conflict!.token, use: 'current' }).ok).toBe(true)
     expect(readFileSync(target, 'utf8')).toBe('editor save')
-    expect(taskFor(game, asset)?.item?.task).not.toContain('등록 일지')
   })
 
   it('reports the untouched editor save if rollback stops while moving it', () => {
@@ -1437,7 +1424,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     const before = snapshot(game, true)
     const reason = `계약에 없는 추가 PNG가 있습니다: ${path}. 완료 목록에서 빼면 등록할 수 있습니다.`
     expect(registrationPreview(game, asset)).toMatchObject({ state: 'blocked', reason })
-    expect(taskFor(game, asset)).toMatchObject({ place: 'todo', item: { task: expect.stringContaining(reason.slice(0, -1)) } })
     expect(registerMake(game, asset)).toEqual({ ok: false, message: reason })
     expect(snapshot(game, true)).toEqual(before)
     writeFileSync(statusPath, clean)
@@ -1522,7 +1508,6 @@ describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registr
     expect(registrationPreview(game, asset)?.state).toBe('update')
     expect(registerMake(game, asset)).toEqual({ ok: true })
     expect(registrationPreview(game, asset)?.state).toBe('current')
-    expect(taskFor(game, asset)?.item?.task).toBeUndefined()
   })
 
   it.each(['before record install', 'before journal close'])('resumes selected file recovery %s', point => {

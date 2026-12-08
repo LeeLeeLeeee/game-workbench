@@ -1,5 +1,7 @@
 # 부위 기반 픽셀 캐릭터 사양 (초안 2)
 
+> 기존 부위 제작 자료를 읽고 이전할 때 이 형식을 참고합니다. 새 부위 리그와 동작은 aixel에서 만듭니다.
+
 2026-11-01 · 상태: 초안 2, 구현 전 · 대상: Aseprite 1.3.18.6(이 기계, 소스 빌드), Python 3.13(numpy, Pillow), Claude Code
 
 NOTICE: `partrig`의 Aseprite 실행 부분은 MalloyTheDev/aseprite-mcp(MIT License, Copyright (c) 2026 Brendan Malloy)의 방식을 가져옵니다(9절). 구현할 때 `tools/partrig/NOTICE`에 이 줄과 MIT 전문을 둡니다.

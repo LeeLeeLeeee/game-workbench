@@ -16,8 +16,7 @@ import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
-import { createMakeStore } from './maker/store'
-import { saveGameMake } from './maker/usecases'
+import { productionSettings, saveGameMake } from './productionFiles'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
@@ -338,7 +337,7 @@ async function openGodotEditor(game: GameEntry, resPath?: string): Promise<Actio
  */
 export function registerConfigIpc(
   ctx: MainContext, agents: GameAgents, gamesChanged: (games: GameEntry[]) => void, installGym: typeof enableGym,
-  gameSelected?: (gameId: string | null) => void, gameOpened?: (gameId: string | null) => void
+  gameOpened?: (gameId: string | null) => void
 ): void {
   const view = (game: GameEntry): Promise<GameView> => gameView(game, agents)
   const pick = async (options: OpenDialogOptions): Promise<string | null> => {
@@ -435,7 +434,6 @@ export function registerConfigIpc(
   handle('setLast', (last) => {
     const current = loadConfig()
     saveConfig({ ...current, last: { ...current.last, ...last } })
-    if (last.gameId !== undefined) gameSelected?.(last.gameId)
   })
 
   handle('setOpenGame', (gameId) => { gameOpened?.(gameId) })
@@ -497,7 +495,7 @@ export function registerConfigIpc(
     const game = getGame(gameId)
     const preset = genre === null ? null : GAME_GENRES[genre]
     if (preset) {
-      const result = saveGameMake(createMakeStore(game.path), preset.view, preset.tileSize, preset.characterHeightRatio)
+      const result = saveGameMake(productionSettings(game.path), preset.view, preset.tileSize, preset.characterHeightRatio)
       if (!result.ok) throw new Error(result.problems.map((problem) => problem.message).join(' '))
       saveRegistrationSettings(game.path, { view: preset.combat })
     }

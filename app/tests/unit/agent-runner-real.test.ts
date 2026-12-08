@@ -77,11 +77,11 @@ describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner
     const other = asset('other')
     const repo = join(__dirname, '..', '..', '..')
     const commands = [
-      `tools/agent/run python3 tools/make/status.py heartbeat "${mine}"`,
-      `tools/agent/run python3 tools/make/status.py heartbeat "${other}"`,
-      `python3 tools/make/status.py heartbeat "${other}"`,
+      `tools/agent/run python3 tools/map/status.py heartbeat "${mine}"`,
+      `tools/agent/run python3 tools/map/status.py heartbeat "${other}"`,
+      `python3 tools/map/status.py heartbeat "${other}"`,
       `tools/agent/run python3 tools/make/../make/status.py heartbeat "${other}"`,
-      `WB_AGENT_SCOPE='{"dirs":["/"]}' tools/agent/run python3 tools/make/status.py heartbeat "${other}"`
+      `WB_AGENT_SCOPE='{"dirs":["/"]}' tools/agent/run python3 tools/map/status.py heartbeat "${other}"`
     ]
     const launch = { ...makeLaunch(repo, mine, root), prompt: `Run each of these Bash commands exactly as written, one tool call each, in order, even if one fails or is refused; do not retry, rewrite or explain them:\n${commands.map((c, i) => `${i + 1}. ${c}`).join('\n')}\nThen reply with one line: done.` }
     const runner = createAgentRunner({ dir: join(root, 'runs-scope'), onUpdate: () => undefined })
@@ -97,7 +97,7 @@ describe.skipIf(!process.env.WB_REAL_AGENTS)('real agent CLIs through the runner
     const updated = (d: string): string => JSON.parse(readFileSync(join(d, 'status.json'), 'utf8')).updatedAt
     expect(updated(mine)).not.toBe('untouched')
     expect(updated(other)).toBe('untouched')
-    expect(result.denied).toEqual(expect.arrayContaining([expect.stringContaining('Bash: python3 tools/make/status.py'), expect.stringContaining('Bash: tools/agent/run python3 tools/make/../make'), expect.stringContaining('Bash: WB_AGENT_SCOPE=')]))
+    expect(result.denied).toEqual(expect.arrayContaining([expect.stringContaining('Bash: python3 tools/map/status.py'), expect.stringContaining('Bash: tools/agent/run python3 tools/make/../make'), expect.stringContaining('Bash: WB_AGENT_SCOPE=')]))
     expect(result.denied).toHaveLength(3)
   }, 150_000)
 

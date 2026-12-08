@@ -5,7 +5,7 @@ import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type Re
 import type { SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
-import { Button, HelpSlot, Icon, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { Button, HelpSlot, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { AixelImportButton, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
 import { MigrationScreen } from '../aixel/MigrationScreen'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
@@ -21,7 +21,7 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'wall', label: '벽 세트', kinds: ['wall'] },
   { id: 'map', label: '맵', kinds: ['map'] }
 ]
-const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
+const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.', '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.'], topic: 'make' }
 const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) => k.id === kind)?.label ?? '종류 모름'
 
 /** The list's search, kind chip and last opened card, kept by the 에셋 menu: going back finds them as they were. */
@@ -70,8 +70,8 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
-export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport }: {
-  gameId: string; onNew: () => void; onMake: (char: string) => void; onDraft: (char: string) => void
+export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport }: {
+  gameId: string; onMake: (char: string) => void; onDraft: (char: string) => void
   onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: () => void; memory?: ListMemory
   onAixelImport?: (focus: string | null) => void
 }) {
@@ -123,8 +123,8 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<><Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button>{onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} />}</>}
-      primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 에셋</Button>} />
+      actions={<><Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
+      primary={onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} primary />} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">
       <label className="ah-search">이름 검색<input className="input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
@@ -145,7 +145,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
         if (rows.length === 0) return null
         return <section key={section} aria-label={section} className="ah-section">
           <h2 className="ah-section-head">{section} <span>{rows.length}</span></h2>
-          <div className="ah-cards">{rows.map((row) => <MakeCard key={row.char} gameId={gameId} row={row} onOpen={() => open(`make:${row.char}`, () => row.state === 'draft' ? onDraft(row.char) : onMake(row.char))} />)}</div>
+          <div className="ah-cards">{rows.map((row) => <MakeCard key={row.char} gameId={gameId} row={row} onOpen={() => open(`make:${row.char}`, () => row.state === 'draft' && row.kind === 'map' ? onDraft(row.char) : onMake(row.char))} />)}</div>
         </section>
       })}
       {visibleRegistered.length + visibleSounds.length > 0 && <section aria-label="게임에 들어간 것" className="ah-section">
@@ -155,7 +155,7 @@ export function AssetsHome({ gameId, onNew, onMake, onDraft, onRegistered, onSou
       </section>}
       {visibleMakes.length + visibleRegistered.length + visibleSounds.length === 0 && <div className="ah-empty">
         <p>{count(null) === 0 ? '아직 에셋이 없습니다.' : '조건에 맞는 에셋이 없습니다.'}</p>
-        {count(null) === 0 ? <Button onClick={onNew}>새 에셋</Button> : <Button variant="text" onClick={() => { setQuery(''); setFilter('all') }}>필터 초기화</Button>}
+        {count(null) > 0 && <Button variant="text" onClick={() => { setQuery(''); setFilter('all') }}>필터 초기화</Button>}
       </div>}
     </div>
     </div><HelpSlot /></div>

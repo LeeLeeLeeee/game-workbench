@@ -290,7 +290,7 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
       </label>
     })}
     <p className="room-tool-hint">문틀은 한 칸(1×1) 프롭으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
-    {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 프롭 만들기</Button>}
+    {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 프롭 가져오기</Button>}
     {!hasChoices && <p className="room-tool-hint">문틀 없이도 출구를 놓을 수 있습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
     {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}

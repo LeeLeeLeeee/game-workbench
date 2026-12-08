@@ -69,7 +69,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
   /** aixel에서 가져오기, opened at this asset when it came from aixel. */
-  onAixelImport?: (assetId: string, title: string) => void
+  onAixelImport?: (assetId: string | null, title: string) => void
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
   const lock = useAixelLock(gameId, char)
@@ -96,6 +96,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
         actions={owner && onAixelImport && <Button onClick={() => onAixelImport(owner.assetId, view?.displayName ?? char)}>aixel에서 가져오기</Button>}
         primary={registeredName && <Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
+        {owner && <p className="caption">aixel ID <code>{owner.assetId}</code></p>}
         {owner && <p>그림을 고치려면 aixel에서 손질한 뒤 「게임에 보내기」를 누르고, 이 게임에서 「aixel에서 가져오기」로 새 판을 받으세요.</p>}
         <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel에 새 판이 있습니다 (v${aixelNew.latestVersion}).` : ''}</p>
       </div>
@@ -103,7 +104,19 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   }
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
-  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 이 파일을 고치거나, 에셋을 지우고 다시 만드세요.</p></div>
+  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 설정을 확인하세요.</p></div>
+  if (view.spec.kind !== 'map') {
+    const title = view.displayName ?? char
+    return <div className="review-screen" role="region" aria-label="에셋 한 장">
+      <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title}
+        status={{ word: '제작 기록', rest: '이어서 만들려면 먼저 aixel로 이전하세요.' }}
+        actions={onAixelImport && <Button onClick={() => onAixelImport(null, title)}>aixel에서 가져오기</Button>} />
+      <div className="ap-message ap-locked">
+        <p>에셋 목록의 「aixel 일괄 이전」에서 이 작업을 옮기세요. 새 그림과 동작도 aixel에서 만듭니다.</p>
+        <p className="caption">기존 제작 파일은 <code>art/make/{char}</code>에 있습니다.</p>
+      </div>
+    </div>
+  }
   if (!needsPlacementRecovery && !needsRegistrationReview && (openInRoom || room === char)) {
     return <RoomEditor key={char} gameId={gameId} name={char} title={view.displayName ?? char} onBack={onBack} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset}
       onOpenMaterial={onOpenMaterial} onRoomCreated={onOpenMaterial} />
@@ -117,8 +130,6 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
 }) {
   const char = view.char
   const autoContinue = useAutoContinue()
-  /** 뼈대 고치기: counts up to open 자세히 정하기 at the skeleton editor. */
-  const [skeletonOpen, setSkeletonOpen] = useState(0)
   // The list's own row: 대기 and its place, and whether an asset of this name is in the game.
   const { overview } = useAssetOverview(gameId)
   const row = overview?.makes.find((r) => r.char === char) ?? null
@@ -126,14 +137,10 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
   const registered = overview !== null && row === null && overview.registered.some((r) => r.name === char)
   const manage = useMakerActions({ gameId, view, beforeAction: () => Promise.resolve(), onRenamed: reload, onDeleted })
   const screen = screenOf(kindOf(view.spec))
-  // 자세히 정하기 stays open to change until the design (the first stage) is confirmed; a character's stays after it for
-  // 뼈대 고치기 (2026-11-22: its skeleton editor changes the skeleton and starts again from the design).
-  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done' || kindOf(view.spec) === 'character'
+  const beforeDesign = makerStages(view.job, new Date().toISOString())[0]?.state !== 'done'
   const editable = view.job.sent && !view.job.started && !view.stale && !view.locked && view.fileProblem === null
   // 에셋 관리 (Make-*.dc.html): the management buttons in one menu; Aseprite로 열기 stays out.
   const more: MoreItem[] = [
-    // Where a tangled leg in the pixel picture is seen: the skeleton is fixed from here (the editor opens ready to fix).
-    ...('skeleton' in view.spec ? [{ label: '뼈대 고치기', onSelect: () => setSkeletonOpen((n) => n + 1) }] : []),
     ...(row?.inGame ? [{ label: '게임에 들어간 같은 이름의 에셋 보기', onSelect: () => onRegistered(char) }] : []),
     ...manage.items
   ]
@@ -141,10 +148,9 @@ function MadeAsset({ gameId, view, reload, notice, onBack, backLabel, onEdit, on
     back: { label: backLabel, onClick: onBack },
     meta: `${screen.label} · ${screen.summary(view)}`,
     actions: editable && <Button onClick={onEdit}>제작 기준 편집</Button>,
-    aseprite: manage.aseprite,
     more,
     sideTop: notice && <p role="status" className="caption ap-notice">{notice}</p>,
-    sideEnd: beforeDesign && <DetailSettings kind={kindOf(view.spec)} hideLink={kindOf(view.spec) === 'character' && view.job.started} gameId={gameId} view={view} onSaved={reload} onPrepare={null} openTo={skeletonOpen} change skeletonOnly />,
+    sideEnd: beforeDesign && <DetailSettings gameId={gameId} view={view} onSaved={reload} onPrepare={null} />,
     overlay: manage.dialog
   }
   return <Progress gameId={gameId} view={view} layout="page" frame={frame} onChanged={reload} onRequests={onEdit} registered={registered} onOpenMaterial={onOpenMaterial}
