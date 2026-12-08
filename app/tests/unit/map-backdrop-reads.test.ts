@@ -5,15 +5,21 @@ import { previewWithoutBackground, readPropMetadata, readProps } from '../../src
 afterEach(() => { vi.unstubAllGlobals() })
 
 it('reads each valid footprint without reading pictures or requiring an anchor', async () => {
-  const makerJson = vi.fn(async (_game: string, name: string) => {
-    if (name === 'missing') throw new Error('missing prop.json')
+  const makerJson = vi.fn(async (_game: string, name: string, _file: string, source?: string) => {
+    if (name === 'lamp') {
+      if (source === 'registered-prop') return { footprint: [1, 1] }
+      throw new Error('missing maker prop.json')
+    }
     return { footprint: name === 'cart' ? [2, 1] : [1.5, 0] }
   })
   const makerImage = vi.fn()
   vi.stubGlobal('window', { wb: { makerJson, makerImage } })
-  const props = await readPropMetadata('g', ['cart', 'bad', 'missing', 'cart'], ['cart', 'bad', 'missing'])
-  expect([...props]).toEqual([['cart', { footprint: [2, 1], anchor: null }]])
-  expect(makerJson).toHaveBeenCalledTimes(3)
+  const props = await readPropMetadata('g', ['cart', 'bad', 'lamp', 'cart'], ['cart', 'bad', 'lamp'])
+  expect([...props]).toEqual([['cart', { footprint: [2, 1], anchor: null }], ['lamp', { footprint: [1, 1], anchor: null }]])
+  expect(makerJson.mock.calls).toEqual([
+    ['g', 'cart', 'prop.json'], ['g', 'bad', 'prop.json'],
+    ['g', 'lamp', 'prop.json'], ['g', 'lamp', 'prop.json', 'registered-prop']
+  ])
   expect(makerImage).not.toHaveBeenCalled()
 })
 
