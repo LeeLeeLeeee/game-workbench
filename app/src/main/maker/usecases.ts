@@ -318,7 +318,8 @@ function mapProblems(store: MapAssetSources, spec: SpecFile): Problem[] {
   const requested = new Set(MAP_ASSET_FIELDS.flatMap(({ key }) => spec.map[key] ?? []))
   if (!requested.size) return []
   const makerNames = new Set(store.listChars())
-  const available = mapAssetChoices(listMapAssets(store, [...requested].filter((name) => makerNames.has(name))), spec.map)
+  // Registered props without a maker folder are read from the registered folder (listMapAssets).
+  const available = mapAssetChoices(listMapAssets(store, [...requested]), spec.map)
   const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
     (spec.map[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
   return missing.map((name) => ({ field: 'map', message: makerNames.has(name)

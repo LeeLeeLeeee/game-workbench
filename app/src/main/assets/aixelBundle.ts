@@ -39,8 +39,8 @@ export function aixelBundleExportedAt(folder: string, exportedAt: unknown): stri
 
 const nonempty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
-export function motionIds(raw: unknown, lock = false) {
-  if (!isRecord(raw) || !Object.hasOwn(raw, '기준그림')) throw new Error('기준 그림의 motionId가 필요합니다.')
+export function motionIds(raw: unknown, { lock = false, requireBasis = true } = {}) {
+  if (!isRecord(raw) || (requireBasis && !Object.hasOwn(raw, '기준그림'))) throw new Error('기준 그림의 motionId가 필요합니다.')
   const ids = new Set<string>()
   const spellings = new Set<string>()
   return new Map(Object.entries(raw).map(([name, motion]) => {

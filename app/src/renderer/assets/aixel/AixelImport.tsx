@@ -48,6 +48,9 @@ function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const v = `aixel v${entry.source.exportVersion}`
   if (!entry.installed) return { versions: `${v} · 게임에 없음`, note: entry.kind === 'character' ? '가져오면 방의 「놓을 것」에 나옵니다' : '가져오면 게임 폴더에 들어갑니다' }
   const versions = `${v} · 게임 v${entry.installed.exportVersion}`
+  if (entry.installed.pendingHandEdit && (entry.status === 'same' || entry.status === 'newer')) {
+    return { versions, note: '게임은 등록 PNG · aixel v1은 손질본' }
+  }
   if (entry.status === 'newer') return { versions, note: '새 판을 가져올 수 있습니다' }
   if (entry.status === 'same') return { versions, note: '같은 판' }
   return { versions, note: entry.blockedWhy ?? '' }
@@ -601,17 +604,19 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
     void saveInstalled(values, 'displayName')
   }
 
+  const libraryLabel = view?.state === 'ready' ? `라이브러리 「${view.libraryName}」` : ''
+  const profileLabel = view?.state === 'ready'
+    ? `이 게임 프로필${view.profile?.summary ? `(${view.profile.summary})` : ''}로 만든 것 먼저 · 이름, 역할, 게임 배율은 게임이 갖습니다` : ''
   const crumbs = <header className="ai-top">
     <b>aixel에서 가져오기</b>
     {view?.state === 'ready' ? <>
-      <span>라이브러리 「{view.libraryName}」</span>
-      <span className="ai-sub">이 게임 프로필{view.profile?.summary ? `(${view.profile.summary})` : ''}로 만든 것 먼저 · 이름, 역할, 게임 배율은 게임이 갖습니다</span>
-      <span className="ai-grow" />
+      <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
+      <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
       <button type="button" className="ai-small" onClick={() => { void read().then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
     </> : <span className="ai-sub">{view?.state === 'unreadable' ? '라이브러리를 읽을 수 없습니다' : '라이브러리를 아직 고르지 않았습니다'}</span>}
-    <span className={view?.state === 'ready' ? '' : 'ai-grow'} />
-    <span className="ai-sub">{from.label}</span>
+    {view?.state !== 'ready' && <span className="ai-grow" />}
+    <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
     <button type="button" className="ai-small" onClick={from.onBack}>{from.back}</button>
   </header>
 
@@ -678,7 +683,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
             ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel에서 ${v} 판을 처음 가져왔습니다 · 이제 게임에 있습니다`
               : `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다`
             : plan.status === 'first-install' ? `aixel ${v}${dated(plan.exportedAt, '내보냄')} · 게임에는 아직 없습니다`
-              : plan.status === 'same' ? `게임과 aixel 모두 ${v} · 같은 판입니다`
+              : plan.status === 'same' ? `게임과 aixel 모두 ${v}${entry.installed?.pendingHandEdit ? '' : ' · 같은 판입니다'}`
                 : plan.status === 'blocked' ? plan.why
                   : plan.installed?.exportVersion === plan.source.exportVersion ? `aixel ${v} · 빠졌던 자세를 가져올 수 있습니다${left ? ` · 남은 선택 ${left}개` : ''}`
                     : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>

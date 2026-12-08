@@ -11,7 +11,7 @@ import { MigrationScreen } from '../aixel/MigrationScreen'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
-const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중'] as const
+const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음', '작성 중', 'aixel로 옮김'] as const
 /** Kind filters of Assets.dc.html: 재질 and 타일셋 share one. */
 const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetKind[] }[] = [
   { id: 'character', label: '캐릭터', kinds: ['character'] },

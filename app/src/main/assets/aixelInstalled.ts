@@ -16,6 +16,17 @@ export { aixelMaker, aixelMakerAsset } from './aixelIdentity'
 
 type Check = { path: string; hash: string | null }
 
+/**
+ * A character moved in by `aixel migrate` installs only into the folder its record names. Without that folder the game
+ * cannot take it in: the message says why and what to do (put the folder back, or move the record away to install anew).
+ */
+export class MigratedFolderMissing extends Error {
+  constructor(readonly dir: string, readonly record: string) {
+    super(`aixel migrate로 옮긴 캐릭터라 이전 기록 ${record}이 가리키는 원래 폴더 ${dir}에만 들일 수 있는데, 이 게임에 그 폴더가 없습니다. ` +
+      `원래 폴더를 되돌려 놓은 뒤 다시 가져오세요. 새 폴더로 들이려면 이전 기록 파일을 다른 곳으로 옮긴 뒤 가져오세요.`)
+  }
+}
+
 function hashes(raw: unknown) {
   if (!isRecord(raw)) return undefined
   const result = new Map<string, string>()
@@ -56,7 +67,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
         !aixelEdition(raw.exportVersion) || !gameFiles?.has('asset.json')) {
       throw new Error(`이전 기록의 출처, 등록 위치 또는 파일 목록을 확인하세요. ${path}`)
     }
-    const motions = motionIds(raw.motions, true)
+    const motions = motionIds(raw.motions, { lock: true })
     if ([...motions.keys()].some(name => !gameFiles.has(`${name}.png`))) {
       throw new Error(`이전 기록에 동작 PNG의 SHA-256이 없습니다. ${path}`)
     }
@@ -66,7 +77,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
     }
     const dir = raw.registeredDir
     requireSeparateRegistrationRoot(game, dirname(registrationPath(game, dir).path))
-    if (!registrationPath(game, dir).stat?.isDirectory()) throw new Error(`이전한 캐릭터 폴더를 찾을 수 없습니다. ${dir}`)
+    if (!registrationPath(game, dir).stat?.isDirectory()) throw new MigratedFolderMissing(dir, path)
     const marker = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
     if (isRecord(marker) && Object.hasOwn(marker, 'source')) throw new Error(`이전한 캐릭터에 가져오기 출처가 이미 있습니다. ${dir}`)
     if (source.exportVersion < raw.exportVersion) throw new Error(`더 새 판(${raw.exportVersion})으로 이전했습니다.`)
@@ -103,6 +114,10 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   const checks: Check[] = [{ path: recordPath, hash: registrationHash(game, recordPath) }]
 
   const oldBundle = hashes(raw.aixelBundleFiles)
+  const handEditFiles = raw.aixelMigration === true && Array.isArray(raw.aixelMigrationHandEdits)
+    ? raw.aixelMigrationHandEdits.filter((path): path is string => typeof path === 'string' && Object.hasOwn(record.files, path)) : []
+  // Adoption kept the game PNGs, so the first update compares these motions against the installed pictures.
+  for (const path of handEditFiles) oldBundle?.set(path, record.files[path].sha256)
   if (raw.aixelMigration === true && oldBundle) {
     for (const [path, file] of Object.entries(record.files)) {
       const hash = oldBundle.get(file.source)
@@ -143,10 +158,15 @@ export function readInstalledAixel(game: string, asset: string, bundle: AixelBun
   }
   const marker = dir === record.dir ? originalMarker : registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
   const savedMotions = raw.aixelMotions ?? (isRecord(oldMarker) ? oldMarker.motions : undefined)
+  // Adoption leaves the game's files intact. A basis synthesized for the comparison bundle enters the game on its first update.
+  const synthesizedBasis = raw.aixelMigration === true && !Object.hasOwn(record.files, '기준그림.png') &&
+    oldBundle?.has('기준그림.png') && isRecord(savedMotions) && !Object.hasOwn(savedMotions, '기준그림')
+  if (synthesizedBasis) oldBundle?.delete('기준그림.png')
   // M0 put only the basis motion in the marker.
-  const motions = same || record.kind !== 'character' ? new Map<string, string>() : motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined))
+  const motions = same || record.kind !== 'character' ? new Map<string, string>() :
+    motionIds(savedMotions ?? (isRecord(marker) ? marker.motions : undefined), { requireBasis: !synthesizedBasis })
   const oldLayout = isRecord(raw.aixelLayout) ? raw.aixelLayout : isRecord(legacyLayout) ? legacyLayout : undefined
-  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle,
+  return { record, dir, marker, motions, version, same, posesSkipped, installed, oldLayout, checks, oldBundle, handEditFiles,
     production: isRecord(raw.aixelProduction) ? raw.aixelProduction : undefined, oldHands: isRecord(raw.aixelBundleHands) ? raw.aixelBundleHands : undefined,
     oldCutIds: cutIds(raw.aixelCutIds), oldMaterials: raw.aixelMaterials, oldBundleMaterials: raw.aixelBundleMaterials }
 }
@@ -165,6 +185,12 @@ export function installedPoseCharacter(game: string, libraryId: string, assetId:
       matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record))
     return { dir: dir.length === 1 ? dir[0] : null, paths: [path, ...dir.map(dir => dir + '/' + REGISTRATION_MARKER)] }
   }
-  const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
-  return { dir: migrated?.dir ?? null, paths: migrated ? [path, migrated.check.path] : [path] }
+  try {
+    const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
+    return { dir: migrated?.dir ?? null, paths: migrated ? [path, migrated.check.path] : [path] }
+  } catch (error) {
+    // The holder is not in this game; the item says so first and adds why the character cannot come in yet.
+    if (!(error instanceof MigratedFolderMissing)) throw error
+    return { dir: null, paths: [path, error.record], missing: error }
+  }
 }

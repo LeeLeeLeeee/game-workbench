@@ -69,6 +69,7 @@ export interface AixelLibraryEntry {
     importedAt: string
     displayName: string
     base: AixelBase
+    pendingHandEdit?: true
   } | null
   /** Rooms using the installed asset; 0 when not installed. */
   rooms: { rooms: number; placements: number }

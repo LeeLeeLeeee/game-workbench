@@ -3,12 +3,12 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createRoom, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
+import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
 import { roomSprites, type RoomActorImage, type RoomPlacement } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
-import { copyRoomExample, floor, lava, legacyRoom, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 
@@ -39,6 +39,15 @@ function edit(change: (map: RoomPlacement) => void) {
   if (!saved.ok) throw new Error(saved.message)
   return saved.revision
 }
+
+it('reads a legacy working layout for migration without upgrading its file', () => {
+  const opened = newRoom()
+  const file = placementPath(game, room)
+  const legacy = JSON.stringify({ ...opened.placement, version: 1 })
+  writeFileSync(file, legacy)
+  expect(inspectRoomLayout(game, room, 'work').placement.version).toBe(2)
+  expect(readFileSync(file, 'utf8')).toBe(legacy)
+})
 
 it('keeps a facing on placed characters and mirrors the picture about its foot', () => {
   const opened = newRoom()

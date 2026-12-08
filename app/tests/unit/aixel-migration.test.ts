@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { readManagedLock } from '../../src/main/aixel/library'
 import { createMigration, migrationView, type MigrationCli } from '../../src/main/aixel/migration'
 import { migrationReplaySites } from '../../src/main/aixel/migrationReplay'
+import { assetOverview } from '../../src/main/assets/overview'
 import { migrationReservation } from '../../src/main/aixel/migrationFiles'
 import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, MigrationEntrySource, MigrationPlan, MigrationPrepareRequest, MigrationReleaseRequest } from '../../src/shared/migration'
 
@@ -77,6 +78,7 @@ describe('aixel migration', () => {
       const date = '2026-12-08T00:00:00.000Z'
       const game = join(root, 'copy')
       mkdirSync(join(game, maker), { recursive: true })
+      writeFileSync(join(game, maker, '_display.json'), JSON.stringify({ name: '손질한 검' }))
       mkdirSync(library.root)
       writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: date }))
       const first = `${maker}/first.aseprite`
@@ -120,6 +122,9 @@ describe('aixel migration', () => {
       expect(migrationView(result, false).counts).toMatchObject({ total: 1, deferred: 0, complete: 1 })
       expect(readManagedLock(game, 'sword')).toMatchObject({ state: 'draft', assetId: result.entries[0].assetId, entryId, planId: plan.planId })
       expect(migrationReservation(game, { maker })).toBe(false)
+      expect(assetOverview('copy', game, () => null).makes).toMatchObject([
+        { char: 'sword', title: '손질한 검', state: 'moved', task: expect.stringContaining('aixel') }
+      ])
       expect(calls).toEqual(['survey', 'survey', 'prepare', 'compare', 'release'])
     } finally {
       rmSync(root, { recursive: true, force: true })

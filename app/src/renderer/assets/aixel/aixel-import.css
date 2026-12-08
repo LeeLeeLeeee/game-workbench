@@ -6,8 +6,10 @@
 .ai-sub { color: var(--fog); font-size: 12px; line-height: 18px; }
 .ai-warn { color: #e9c277; font-size: 12px; line-height: 18px; font-weight: 600; }
 .ai-grow { flex: 1; }
-.ai-top { display: flex; align-items: center; gap: 16px; height: 36px; padding: 0 24px; border-bottom: 1px solid var(--charcoal); flex: none; }
+.ai-top { display: flex; align-items: center; gap: 16px; height: 36px; padding: 0 24px; border-bottom: 1px solid var(--charcoal); flex: none; white-space: nowrap; }
+.ai-top > :not(.ai-top-info, .ai-grow) { flex-shrink: 0; }
 .ai-top > b { font-size: 16px; }
+.ai-top-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ai-small { height: 26px; padding: 0 10px; border: 1px solid var(--iron); border-radius: 6px; background: transparent; font-size: 12px; font-weight: 600; }
 .ai-chip { display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--white); color: var(--obsidian); font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .ai-chip-warn { background: #e9c277; color: #1f1606; margin-left: 0; }

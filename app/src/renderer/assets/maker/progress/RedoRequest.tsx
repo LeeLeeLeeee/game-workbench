@@ -70,6 +70,10 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
     : steps.redo.id === '04-touch' ? '글로 다시 요청 · 손질 처음부터'
     : steps.redo.id === '05-joints' ? '글로만 다시 요청'
     : withFix ? '이유만 적고 다시 요청' : '다시 요청')
+  // Why a request button is off, beside it (M6a flaw 18); the joint hint and a frozen screen say so themselves.
+  const fixOffWhy = withFix && !hasFix && !frozen && !jointFix
+    ? kind === 'map' ? '칸을 칠하거나 소품을 옮기면 켜집니다.' : '고친 곳이 생기면 켜집니다.' : ''
+  const redoOffWhy = redoDisabled && !frozen && !requestBlocked ? '고칠 점을 적으면 켜집니다.' : ''
   const placeholder = STEP_EXAMPLES[steps.redo.id] ?? (weapon ? '예. 칼날을 조금 더 길게' : KIND_EXAMPLES[kind])
   const note = retryTouch ? '현재 손질 파일을 이어서 검사합니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
@@ -99,9 +103,11 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
       {jointFix && <span id={`${id}-joint`} className="caption review-redo-joint-hint">{!hasFix && '관절을 끌어 옮기면 켜집니다'}</span>}
       {stronger && !strongerFromSameStep && <span id={`${id}-stronger`} className="caption">{stronger.step.label} 단계부터 센 모델로 다시 요청합니다.</span>}
       {maskFailure && <span id={`${id}-masks`} className="caption">이유만 적고 다시 요청하면 타일을 조립하는 과정만 반복해서 재질 검사 실패가 그대로 남습니다.</span>}
+      {fixOffWhy && <span id={`${id}-fix-off`} className="caption">{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}: {fixOffWhy}</span>}
+      {redoOffWhy && <span id={`${id}-redo-off`} className="caption">{redoLabel}: {redoOffWhy}</span>}
       <div className="review-redo-actions">
-        {withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={maskFailure ? `${id}-note ${id}-masks` : `${id}-note`} disabled={redoDisabled} onClick={onRedo}>{redoLabel}</Button>
+        {withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : fixOffWhy ? `${id}-fix-off` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
+        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={[`${id}-note`, maskFailure && `${id}-masks`, redoOffWhy && `${id}-redo-off`].filter(Boolean).join(' ')} disabled={redoDisabled} onClick={onRedo}>{redoLabel}</Button>
         {stronger && <Button aria-describedby={`${id}-${strongerFromSameStep ? 'note' : 'stronger'}`}
           disabled={frozen || requestBlocked || (!canRetryTouch(stronger.step) && !hasReason && reason.value.trim() === '')}
           onClick={stronger.onRetry}>센 모델로 한 번 더 ({stronger.label})</Button>}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ASSET_KINDS } from '../../../shared/maker/kinds'
-import type { MigrationBatchCommand, MigrationEntry, MigrationPreparedHead, MigrationRecheck, MigrationScreenData, MigrationStep } from '../../../shared/migration'
+import { isMigrationAseprite, migrationHandEditNote, type MigrationBatchCommand, type MigrationEntry, type MigrationPreparedHead,
+  type MigrationRecheck, type MigrationScreenData, type MigrationStep } from '../../../shared/migration'
 import { errorText } from '../../input'
 import { Button, ScreenHeader } from '../../ui'
 import './migration.css'
@@ -38,6 +39,8 @@ function EntryRow({ entry, locked, recheck, abandon }: {
       <b>{entry.abandonedAt ? '그만둠' : states[status.state]}</b>
       {'step' in status && <> · {steps[status.step]}</>}
       {'message' in status && <p>{status.message}</p>}
+      {entry.source.kind === 'character' && entry.source.destination.mode === 'registered' &&
+        isMigrationAseprite(needsSource && lastEdit ? lastEdit : entry.prepared?.lastEdit) && <p>{migrationHandEditNote}</p>}
       {deferred && <>
         <p>{deferred.fix}</p>
         {needsSource && <label>손질본 <select className="input" value={lastEdit} onChange={event => setLastEdit(event.target.value)}>

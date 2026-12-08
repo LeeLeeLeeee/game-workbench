@@ -32,8 +32,8 @@ function bundle(assetId: string, exportVersion: number, profile: { gameId: strin
   })
 }
 /** A finished import as aixelImport.ts records it. */
-function installed(assetId: string, exportVersion: number, libraryId = 'lib-1'): void {
-  const dir = `assets/characters/aixel_${assetId.slice(0, 4)}`
+function installed(assetId: string, exportVersion: number, libraryId = 'lib-1', folder = `aixel_${assetId.slice(0, 4)}`): void {
+  const dir = `assets/characters/${folder}`
   mkdirSync(join(game, dir), { recursive: true })
   writeFileSync(join(game, dir, '.workbench-registration'), '{}')
   json(join(game, dir, 'asset.json'), { version: 1, kind: 'character', displayName: `게임 ${assetId.slice(0, 1)}`, motions: {} })
@@ -67,6 +67,15 @@ describe('readLibraryView', () => {
     const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
     if (view.state !== 'ready') throw new Error(view.state)
     expect(view.entries.map(entry => entry.source.assetId).sort()).toEqual([A, C])
+  })
+
+  it('names an adopted character by its existing folder when it has no display name', () => {
+    bundle(A, 2)
+    installed(A, 1, 'lib-1', 'knight')
+    json(join(game, 'assets/characters/knight/asset.json'), { version: 1, kind: 'character', motions: {} })
+    const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
+    if (view.state !== 'ready') throw new Error(view.state)
+    expect(view.entries[0]).toMatchObject({ status: 'newer', installed: { asset: 'aixel_1111', displayName: 'knight' } })
   })
 
   it('lists this game\'s bundles as new, newer, same or blocked and counts the others', () => {

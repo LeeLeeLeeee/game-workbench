@@ -303,23 +303,25 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice): OpenedRoom
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint: ReadLegacyPaint | undefined,
   registrationMigration: RoomRegistrationMigration | undefined, expectedRevision: string, layout: RoomLayoutChoice | undefined,
-  deferMigratedLayout: boolean): OpenedRoom | RoomEditRequired
+  deferMigratedLayout: boolean, inspect?: 'work' | 'installed'): OpenedRoom | RoomEditRequired
 function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacyPaint?: ReadLegacyPaint,
   registrationMigration?: RoomRegistrationMigration, expectedRevision?: string, layout?: RoomLayoutChoice,
-  deferMigratedLayout = false): OpenedRoom | RoomEditRequired {
+  deferMigratedLayout = false, inspect?: 'work' | 'installed'): OpenedRoom | RoomEditRequired {
   const revision = files.revision()
   const data = readRoomData(files)
   requireSupportedRoom(data)
   if (expectedRevision !== undefined && expectedRevision !== revision) throw new Error(conflict)
   if (data.errors.length) throw data.errors[0]
-  const { inGame, made, work } = data
+  const { inGame, made } = data
+  const work = inspect === 'installed' ? undefined : data.work
   const versions = roomLayoutVersions(data)
-  if (versions && !layout) throw new Error(chooseLayoutMessage)
+  if (versions && !layout && !inspect) throw new Error(chooseLayoutMessage)
   if (layout && (!versions || layout.revision !== revision || (layout.source !== 'made' && layout.source !== 'installed'))) {
     throw new Error(conflict)
   }
   if (layout?.source === 'installed' && versions?.installedProblem) throw new Error(versions.installedProblem)
-  const source = work === undefined ? (layout?.source === 'made' ? made : inGame ?? made) : work
+  const source = inspect === 'installed' ? inGame : inspect === 'work' ? work
+    : work === undefined ? (layout?.source === 'made' ? made : inGame ?? made) : work
   const hasSpec = existsSync(files.inMaker('spec.json'))
   const configured = roomSettings(game, name, source)
   const settings = roomMapSettings(configured, source)
@@ -333,7 +335,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const repairPropPassage = map.version !== 1 && isRecord(work) && typeof work.terrainMigratedFrom === 'string' &&
     work.passCheck === 'needed' && work.propPassageMigrated !== true
   // The old receipt remains after a registration-only migration.
-  const writesWork = !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
+  const writesWork = !inspect && !registrationMigration && (!hasSpec || work === undefined || map.version === 1 || repairPropPassage)
   if (writesWork && deferMigratedLayout && existsSync(files.inMaker('registered.json')) &&
       existsSync(resolveInside(game, registrationRecordPath(files.maker)))) return { editRequired: true }
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
@@ -480,6 +482,14 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
+}
+
+/** Read the exact map used by replay, including legacy placement, without writing an editor draft. */
+export function inspectRoomLayout(game: string, name: string, source: 'work' | 'installed'): RoomSnapshot {
+  const files = roomFiles(game, name)
+  const opened = openRoomLocked(game, name, files, undefined, undefined, files.revision(), undefined, false, source)
+  if ('editRequired' in opened) throw new Error('방의 배치 자료를 열 수 없습니다.')
+  return opened.room
 }
 
 export function viewRoom(game: string, name: string, draft?: string, readLegacyPaint?: ReadLegacyPaint,

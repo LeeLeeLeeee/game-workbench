@@ -97,6 +97,8 @@ export interface RegistrationV2 extends Omit<RegistrationMarker, 'version'> {
   retainedGameHashes?: Record<string, string>
   aixelMotions?: Record<string, { motionId: string }>
   aixelMigration?: true
+  /** Different motion PNGs left in the game when a hand-edited document was adopted. */
+  aixelMigrationHandEdits?: string[]
   preservedBackups?: { path: string; transactionId: string; index: number }[]
 }
 
