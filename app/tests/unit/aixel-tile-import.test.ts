@@ -121,7 +121,9 @@ it('validates selected variants together with their metadata before writing and 
   const edited = tileImage(32, 16, 10)
   writeFileSync(join(dest, 'variants.png'), edited)
   publishTileBundle(library, 'tileset', 2, tilesetFiles({ variantCount: 3 }))
-  expect(apply(bundle, { 'file:variants.png': keep })).toMatchObject({ status: 'failed', why: expect.stringContaining('variants.png') })
+  expect(apply(bundle, { 'file:variants.png': keep })).toMatchObject({
+    status: 'failed', why: expect.stringContaining('게임에서 지킨 파일은 variants.png, 새로 받을 파일은 tileset.json')
+  })
   expect(readFileSync(join(dest, 'tileset.json'))).toEqual(old['tileset.json'])
   expect(readFileSync(join(dest, 'variants.png'))).toEqual(edited)
 

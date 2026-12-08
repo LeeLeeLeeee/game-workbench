@@ -48,7 +48,7 @@ export type RoomPublishResult =
     /** The game's add-on cannot draw this room (lights or brightness): the editor offers to replace it with the app's. */
     addonOutdated?: true }
 
-const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => ({ wall: '벽 세트', tileset: '타일셋', prop: '프롭' })[kind]
+const roomMaterialKindLabel = (kind: RoomMaterialChange['kind']) => ({ wall: '벽 세트', tileset: '타일셋', material: '재질', prop: '프롭' })[kind]
 
 export function roomMaterialNotice(changes: RoomMaterialChange[]): string {
   const title = changes.some(({ needsCheck }) => needsCheck) ? '재료 확인 필요' : '재료가 바뀜'
