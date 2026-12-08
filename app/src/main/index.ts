@@ -50,6 +50,9 @@ async function flushThen(win: BrowserWindow, next: () => void): Promise<void> {
   next()
 }
 
+// App icon for the dev run (no packaging config yet): window icon and macOS Dock.
+const appIcon = join(app.getAppPath(), 'resources', 'icon.png')
+
 function createWindow(): BrowserWindow {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -58,6 +61,7 @@ function createWindow(): BrowserWindow {
     minHeight: 720,
     backgroundColor: '#000000',
     title: 'Workbench',
+    icon: appIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -86,6 +90,7 @@ function createWindow(): BrowserWindow {
 }
 
 app.whenReady().then(() => {
+  if (process.platform === 'darwin') app.dock?.setIcon(appIcon)
   configureAsepriteBridge(join(app.getAppPath(), '..'), runReview)
   const games = loadConfig().games
   syncRegistrationGitignores(games)
