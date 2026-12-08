@@ -14,6 +14,7 @@ export interface MigrationLibrary {
 
 export type MigrationSource =
   | { mode: 'game'; root: string; gameId: string }
+  | { mode: 'original'; root: string; gameId: string; confirmedAt: string }
   | { mode: 'rehearsal'; root: string }
 
 export type MigrationReference = {
@@ -126,7 +127,7 @@ export type MigrationStatus =
   | { state: 'failed'; step: MigrationStep; message: string }
 
 export type MigrationDeferReason =
-  | 'missing-source' | 'unreadable-source' | 'ambiguous-source'
+  | 'missing-source' | 'unreadable-source' | 'ambiguous-source' | 'missing-profile'
   | 'unsupported-data' | 'comparison-differs' | 'source-changed'
   | 'prepared-changed' | 'target-conflict' | 'registration-differs' | 'replay-differs'
 
@@ -288,6 +289,8 @@ export interface MigrationEntryRequest {
 }
 
 export type MigrationPrepareRequest = MigrationEntryRequest & {
+  /** The approved game ID, absent for rehearsals. */
+  gameId?: string
   /** The person's picks on recheck. Absent on the first prepare. */
   recheck?: MigrationRecheck
 }

@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { isDeepStrictEqual, promisify } from 'node:util'
 import { MIGRATION_DRAFT_MARKER, type MigrationBundle, type MigrationCheckResult, type MigrationCommandResult,
   type MigrationComparison, type MigrationCopy, type MigrationDeferred, type MigrationDraftOwnership, type MigrationEntry,
-  type MigrationEntryRequest, type MigrationPlan, type MigrationPlannedCheck, type MigrationPlanView, type MigrationPrepared,
+  type MigrationEntryRequest, type MigrationPlan, type MigrationPlannedCheck, type MigrationPlanView, type MigrationPrepared, type MigrationPrepareRequest,
   type MigrationRecheck, type MigrationStep, type MigrationSurveyResult } from '../../shared/migration'
 import { aixelAssetName, aixelEffectName, aixelMaker } from '../assets/aixelIdentity'
 import { REGISTRATION_MARKER, registrationHash, registrationJson } from '../assets/registrationOutput'
@@ -14,6 +14,7 @@ import { RegistrationConflict, reverseMigrationRegistration, withRegistrationLoc
 import { isRecord } from '../workbench'
 import { toolEnv } from '../agents/executable'
 import { readLibraryInfo } from './library'
+import { writeProfile } from './profile'
 import { migrationReplaySites } from './migrationReplay'
 import { activeMigration, migrationPlans, saveMigrationPlan, withMigrationLock, writeMigrationMarker } from './migrationFiles'
 import { adoptMigration, installedMigration, migrationBundle, recoverMigrationRegistration, sourceChange, targetConflict } from './migrationRegistration'
@@ -86,6 +87,12 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     if ('why' in result) throw new Error(result.why)
     if (result.libraryId !== library.libraryId) throw new Error('선택한 aixel 라이브러리의 ID가 바뀌었습니다.')
   }
+  const ensureProfile = ({ source, library }: MigrationCopy) => {
+    if (source.mode === 'rehearsal') return
+    checkLibrary(library)
+    const result = writeProfile(source.root, source.gameId, library.root)
+    if (result.status === 'failed') throw new Error(`이전할 게임 프로필을 쓰지 못했습니다. ${result.why}`)
+  }
   async function call<T>(command: Command, library: MigrationPlan['library'], request: object): Promise<T> {
     checkLibrary(library)
     const result = await cli<T>(command, library.root, request)
@@ -97,11 +104,18 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     const other = plans.find(plan => plan.planId !== except && plan.entries.some(activeMigration))
     if (other) throw new Error(`다른 계획 ${other.planId}이 이 사본을 옮기는 중입니다.`)
   }
-  const surveyCopy = (copy: MigrationCopy, others: MigrationPlan[]) => call<MigrationSurveyResult>('survey', copy.library, {
-    source: copy.source, library: copy.library,
-    reservedElsewhere: others.flatMap(plan => plan.entries.flatMap((entry: Entry) =>
-      entry.assetId && !entry.abandonedAt && !['complete', 'managed'].includes(entry.status.state) ? [entry.assetId] : []))
-  })
+  const surveyCopy = (copy: MigrationCopy, others: MigrationPlan[]) => {
+    ensureProfile(copy)
+    return call<MigrationSurveyResult>('survey', copy.library, {
+      // Workbench owns the approval. aixel inventories originals and copies with the same game survey.
+      source: copy.source.mode === 'original'
+        ? { mode: 'game', root: copy.source.root, gameId: copy.source.gameId }
+        : copy.source,
+      library: copy.library,
+      reservedElsewhere: others.flatMap(plan => plan.entries.flatMap((entry: Entry) =>
+        entry.assetId && !entry.abandonedAt && !['complete', 'managed'].includes(entry.status.state) ? [entry.assetId] : []))
+    })
+  }
   const request = (plan: MigrationPlan, entry: MigrationEntry): MigrationEntryRequest => {
     if (!entry.assetId) throw new Error('이전할 에셋 ID가 없습니다.')
     return { library: plan.library, sourceRoot: plan.source.root, planId: plan.planId, entryId: entry.entryId,
@@ -274,7 +288,9 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
     if (!entry.prepared || entry.recheck) {
       step(plan, entry, 'prepare')
       changed(plan, entry, 'prepare')
-      const prepared = await call<MigrationPrepared>('prepare', plan.library, { ...data, recheck: entry.recheck })
+      const prepareRequest: MigrationPrepareRequest = { ...data, recheck: entry.recheck,
+        ...(plan.source.mode === 'rehearsal' ? {} : { gameId: plan.source.gameId }) }
+      const prepared = await call<MigrationPrepared>('prepare', plan.library, prepareRequest)
       if (prepared.lastEdit && prepared.basis) entry.source = { ...entry.source, basis: prepared.basis }
       entry.prepared = prepared
       delete entry.recheck
@@ -378,6 +394,7 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
         }
         return plan
       }
+      ensureProfile(plan)
       for (const entry of ordered) {
         const { state } = entry.status
         if (action === 'retry-failed' ? state === 'failed' : state === 'pending' || state === 'running') await processEntry(plan, entry)

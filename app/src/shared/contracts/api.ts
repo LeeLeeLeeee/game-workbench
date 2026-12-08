@@ -384,6 +384,7 @@ export interface AixelApi {
   aixelManagedLock(gameId: string, char: string): Promise<import('../migration').MigrationMakerLock | null>
   migrationList(gameId: string): Promise<import('../migration').MigrationScreenData>
   migrationPickCopy(gameId: string, rehearsal: boolean): Promise<string | null>
+  migrationConfirmOriginal(gameId: string): Promise<string | null>
   migrationPickLibrary(gameId: string, root: string): Promise<void>
   migrationBatch(gameId: string, command: import('../migration').MigrationBatchCommand): Promise<import('../migration').MigrationBatchResult>
   /** Base picture and motions of an installed asset's registered folder (game-relative `dir`). */
