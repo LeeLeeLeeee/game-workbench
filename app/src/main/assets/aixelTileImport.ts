@@ -136,7 +136,7 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   const materials = take(metadata) ? bundle.materials : oldMaterials
   const selected = new Map<string, Buffer>()
   const received: string[] = []
-  const kept = [...plan.notes]
+  const kept: string[] = []
   const chosenMeta = take(metadata) ? bundle.inputs.get(metadata) : context.readAsset(metadata)
   const wantsVariants = kind === 'tileset' && hasTilesetVariants(tileMetadata(chosenMeta, metadata))
   const removed: string[] = []
@@ -155,7 +155,14 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   try {
     output = checkTileFiles(kind, selected, materials)
   } catch (error) {
-    throw new Error(`${error instanceof Error ? error.message : String(error)} 관련 파일을 같이 지키거나 같이 바꿔 주세요.`)
+    const reason = error instanceof Error ? error.message : String(error)
+    const incoming = received.filter((path) => selected.has(path))
+    throw new Error([
+      reason,
+      `게임에서 지킨 파일은 ${kept.join(', ') || '없음'}, 새로 받을 파일은 ${incoming.join(', ') || '없음'}입니다.`,
+      ...(removed.length ? [`지우기로 한 파일은 ${removed.join(', ')}입니다.`] : []),
+      '관련 파일을 같이 지키거나 같이 바꿔 주세요.'
+    ].join(' '))
   }
 
   const writes = new Map<string, RegistrationWrite>()
@@ -206,5 +213,5 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,
     statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
   return { status: previous ? 'updated' : 'installed', dir, asset: gameAsset, from: previous?.version ?? null,
-    to: source.exportVersion, received, kept: [...new Set(kept)] }
+    to: source.exportVersion, received, kept: [...new Set([...plan.notes, ...kept])] }
 }
