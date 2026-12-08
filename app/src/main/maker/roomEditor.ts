@@ -39,7 +39,8 @@ import { roomResources } from './roomResources'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
-import { getGameMake, getMake } from './usecases'
+import { getGameMake, productionSettings } from '../productionFiles'
+import { getMake } from './usecases'
 
 const step = '05-map'
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
@@ -267,7 +268,7 @@ function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
 
 function roomCharacterReferenceHeight(game: string): number {
   try {
-    const { characterHeightRatio, tileSize = DEFAULT_TILE_SIZE } = getGameMake(createMakeStore(game))
+    const { characterHeightRatio, tileSize = DEFAULT_TILE_SIZE } = getGameMake(productionSettings(game))
     return characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight(tileSize * characterHeightRatio)
   } catch {
     return TEMPLATE_HUMAN_HEIGHT

@@ -27,6 +27,7 @@ import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup, TOUCH_SOURCE } from './makerMarkup'
 import { attachRegisteredDirections, attachRegisteredWeaponPoses, registeredAttachment } from './registrationAttachment'
 import { writeWeaponPoseReferences } from './weaponPoses'
+import { productionSettings } from '../productionFiles'
 import { makeRunCommands } from './commands'
 import { characterPalette, createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile, suggestCharacterPalette } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
@@ -173,7 +174,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       && (final?.state === 'done' || final?.state === 'needs_review') ? registeredPropRooms(game, char) : undefined
     return { ...view, ...materials, ...partEdit, mapCompatibilityWarning: compatibilityWarning, mapCompatibilityProblem, mapRegistrationProblem, propRooms, canOpenAseprite, touchAsepriteUnexported, asepriteUnexported, registration: registrationPreview(game, char, view),
       characterRegistration: characterRegistrationReview(game, view), ...copiedFrom(game, char),
-      displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game) }
+      displayName: makeDisplayName(game, char), runCommands: makeRunCommands(dirname(app.getAppPath()), join(game, view.dir), char, game, view.spec.kind === 'map') }
   })
   handle('makerCreate', (gameId, char, start, options) => {
     const game = getGame(gameId)
@@ -265,7 +266,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     const repo = dirname(app.getAppPath())
     const env = await toolEnv()
     return new Promise((resolve, reject) => {
-      const child = execFile('python3', [join(repo, 'tools/make/map_terrain.py'), action, join(makeDir(getGame(gameId).path), char)],
+      const child = execFile('python3', [join(repo, 'tools/map/map_terrain.py'), action, join(makeDir(getGame(gameId).path), char)],
         { cwd: repo, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
           if (error) { reject(new Error(stderr.trim() || error.message)); return }
           try { resolve(JSON.parse(stdout) as unknown) } catch { reject(new Error('칸 색상표를 읽을 수 없습니다.')) }
@@ -346,7 +347,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     try {
       const env = await toolEnv()
       const notice = await new Promise<string>((resolve, reject) =>
-        execFile('python3', [join(repo, 'tools/make/pixel.py'), path, '--recheck-design', String(attempt)],
+        execFile('python3', [join(repo, 'tools', view.spec.kind === 'map' ? 'map' : 'make', 'pixel.py'), path, '--recheck-design', String(attempt)],
           { cwd: repo, env, timeout: 180_000 }, (error, stdout, stderr) =>
             error ? reject(new Error(stderr.trim() || error.message)) : resolve(stdout.trim())))
       const updated = store(gameId).readStatus(char)?.steps['01-design']
@@ -666,7 +667,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerPresets', (gameId) => listPresets(store(gameId)))
   handle('makerSavePreset', (gameId, preset) => savePreset(store(gameId), preset))
-  handle('makerGameSettings', (gameId) => getGameMake(store(gameId)))
+  handle('makerGameSettings', (gameId) => getGameMake(productionSettings(getGame(gameId).path)))
   handle('makerScalePreview', (gameId, char) => characterScalePreview(getGame(gameId).path, char))
   handle('makerDefaults', (gameId) => {
     const { path, genre, suggestFirstPalette } = getGame(gameId)
@@ -688,7 +689,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       registeredCharacters: registeredCharacterScales(path)
     }
   })
-  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(store(gameId), view, tileSize, heightRatio))
+  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(productionSettings(getGame(gameId).path), view, tileSize, heightRatio))
   handle('makerPoses', (gameId) => listPoses(store(gameId)))
   handle('makerSavePose', (gameId, pose) => savePose(store(gameId), pose))
   handle('makerImage', (gameId, char, relPath, source) => {

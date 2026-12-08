@@ -1,5 +1,7 @@
 # aixel 가져오기 약속 (M3)
 
+> game-workbench는 aixel에서 보낸 에셋과 동작을 설치합니다. 방은 앱에서 직접 등록합니다. 이전에 등록한 에셋의 위치와 게임 소유 필드는 이어서 사용합니다.
+
 가져오기 화면(M3-import-ui)과 합치기 코어(M3-merge)가 함께 쓰는 타입입니다. 타입은 `app/src/shared/aixelImport.ts`에 있습니다. 기획 5-4절과 묶음 규격 `export-bundle-spec.md`를 따릅니다. 이 문서는 타입만으로는 알 수 없는 규칙을 적습니다.
 
 ## 누가 무엇을 만드는가

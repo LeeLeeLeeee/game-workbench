@@ -34,7 +34,7 @@ const open = vi.fn(), draft = vi.fn()
 let tree: unknown
 function render(): void {
   hooks.cursor = 0
-  tree = AssetsHome({ gameId: 'g', onNew: () => undefined, onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined })
+  tree = AssetsHome({ gameId: 'g', onMake: open, onDraft: draft, onRegistered: open, onOpenSettings: () => undefined })
 }
 const cards = () => elements(tree).filter((e) => 'row' in e.props)
 const names = () => cards().map((e) => (e.props.row as MakeOverviewRow).char)
@@ -77,8 +77,8 @@ describe('asset list rendering handlers without a DOM', () => {
     const counts = elements(tree).filter((e) => e.type === 'button' && e.props['aria-pressed'] !== undefined).map((e) => Number(textOf(e).match(/\d+$/)?.[0]))
     expect(counts.slice(1).reduce((sum, n) => sum + n, 0)).toBe(counts[0])
   })
-  it('routes an unsent draft to editing and a review item to the shared decision page', () => {
+  it('opens legacy drafts for review and keeps the shared decision page', () => {
     for (const char of ['tiles', 'red_potion']) (cards().find((e) => (e.props.row as MakeOverviewRow).char === char)!.props.onOpen as () => void)()
-    expect(draft).toHaveBeenCalledWith('tiles'); expect(open).toHaveBeenCalledWith('red_potion')
+    expect(draft).not.toHaveBeenCalled(); expect(open.mock.calls).toEqual([['tiles'], ['red_potion']])
   })
 })

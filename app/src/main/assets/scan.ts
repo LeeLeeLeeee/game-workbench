@@ -372,7 +372,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     swapWeapon: layout.swapWeapon,
     reactionWarnings: layout.reactionWarnings,
     badge: characterBadge(motions.map((m) => m.autoBadge)),
-    ...(managed ? { aixelManaged: true, ...(managed.rig ?? EMPTY_RIG) } : rigFeatures(dir))
+    ...(managed ? { aixelManaged: true, ...(managed.assetId ? { aixelAssetId: managed.assetId } : {}), ...(managed.rig ?? EMPTY_RIG) } : rigFeatures(dir))
   }
 }
 

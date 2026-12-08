@@ -93,22 +93,22 @@ export function readManagedLock(gamePath: string, name: string): AixelManagedLoc
   }
 }
 
-export function readAixelRegistration(dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+export function readAixelRegistration(dir: string): { rig: ReturnType<typeof parseAixelRig>; assetId: string | null } | null {
   const marker = readJson(join(dir, REGISTRATION_MARKER))
   if (isRecord(marker) && marker.version === 1 && isRecord(marker.source) && marker.source.type === 'asset-tool') {
-    return { rig: parseAixelRig(marker.rig) }
+    return { rig: parseAixelRig(marker.rig), assetId: uuid(marker.source.assetId) ? marker.source.assetId : null }
   }
   return null
 }
 
 /** The imported rig summary is authoritative. A migrated asset may still be waiting for its first import. */
-export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig> } | null {
+export function readAixelManagement(gamePath: string, dir: string): { rig: ReturnType<typeof parseAixelRig>; assetId: string | null } | null {
   const registration = readAixelRegistration(dir)
   if (registration) return registration
   const registered = resolve(dir).normalize('NFC')
   for (const name of folders(join(gamePath, 'art/make'))) {
     const lock = readManagedLock(gamePath, name)
-    if (lock && 'registeredDir' in lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined }
+    if (lock && 'registeredDir' in lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined, assetId: lock.assetId }
   }
   return null
 }

@@ -1,5 +1,7 @@
 # 캐릭터 만들기: 코드 설계 (DDD)
 
+> 이 문서는 이전 제작본과 맵·방에서 계속 읽는 파일 형식을 설명합니다. 새 에셋 제작과 동작 제작은 aixel에서 합니다. 현재 방 제작 경로는 [맵 실행 지침](../tools/map/RUNBOOK.md)을 따릅니다.
+
 2026-11-05 · 상태: 초안 3 (살·부위·조립 자세·모델 시트 흐름, 고블린 실제 실행 뒤 고침) · 기획: `docs/character-maker-plan.md` · 위치: 에셋 탭 안
 
 > **제작 과정 정리 (2026-11-17):** 에이전트 지침을 공통 `tools/make/RUNBOOK.md`와 단계별 `tools/make/steps/<단계>.md`로 나누고 `prepare`가 다음 단계의 지침 파일을 알려 줍니다. 캐릭터 요청은 `spec.json`의 `parts`(부위로 움직일 캐릭터, 새 요청 기본 false, 없으면 true)가 true일 때만 05-joints·06-parts가 있고, 아니면 픽셀 그림 확정이 마지막입니다. 모든 종류는 `styleRef`로 같은 게임의 등록 에셋을 그림체 참고로 고르며 앱이 그 확정 그림을 `style-ref.png`로 복사합니다. 01은 끝내기 전에 후보마다 02를 미리 돌려 `<후보>.preview.json`을 남기고, 실패한 단계는 `cause`(design·size·tool)와 `diagnosis`를 기록합니다. 02가 실패하면 다른 후보를 다시 고를 수 있고, `pixel.py`가 02 통과 뒤 03을 이어서 실행합니다. 04의 독립 하위 에이전트 검토는 자체 검토 목록으로, 앱이 실행한 에이전트의 heartbeat는 복사한 명령으로 실행할 때만으로 바꿨습니다. 옛 `05-split` 요청과 8방향 요청 파일(`requests/directions.md`, `requests/directions/*.png`)은 없앴습니다(4-1·4-2·5절).

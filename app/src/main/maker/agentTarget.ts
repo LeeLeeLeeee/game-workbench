@@ -268,9 +268,9 @@ export const makeTarget: AgentTargetAdapter<'make'> = {
     assertMakerWritable(gamePath, `art/make/${target.char}`)
     const charDir = join(makeDir(gamePath), target.char)
     if (!existsSync(join(charDir, 'requests', 'manifest.json'))) throw new Error('아직 시작하지 않았습니다. ‘만들기 시작’을 누르세요.')
-    const launch = makeLaunch(repoDir, charDir, gamePath)
     const store = createMakeStore(gamePath)
     const spec = store.readSpec(target.char)
+    const launch = makeLaunch(repoDir, charDir, gamePath, spec?.kind === 'map')
     if (!spec || (spec.kind !== undefined && spec.kind !== 'character') || !spec.agyCandidates) return launch
     const design = store.readStatus(target.char)?.steps['01-design']
     if (design && (design.state !== 'pending' || design.attempt !== 1 || design.startedAt !== null)) return launch

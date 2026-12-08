@@ -178,11 +178,16 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
       }
     }
     await expect(guide.getByRole('button', { name: '다음 →', exact: true })).toBeDisabled()
-    await guide.getByRole('button', { name: '← 이전', exact: true }).click()
-    await expect(steps.nth(count - 2)).toHaveAttribute('aria-pressed', 'true')
-    await expect(guide.getByRole('button', { name: '전체 화면', exact: true })).toBeDisabled()
+    const previous = guide.getByRole('button', { name: '← 이전', exact: true })
+    if (count === 1) {
+      await expect(previous).toBeDisabled()
+    } else {
+      await previous.click()
+      await expect(steps.nth(count - 2)).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide.getByRole('button', { name: '전체 화면', exact: true })).toBeDisabled()
+    }
   }
-  for (const [topic, count] of [['그림 만들기', 4], ['동작 확인·추가', 2], ['이펙트와 스킬', 3]] as const) {
+  for (const [topic, count] of [['그림 만들기', 1], ['동작 확인·추가', 1], ['이펙트와 스킬', 3]] as const) {
     await toc.getByRole('button', { name: new RegExp(topic) }).click()
     await walkthrough(count, topic)
   }

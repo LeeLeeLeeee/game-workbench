@@ -2227,7 +2227,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               }}>방 둘레에 벽 두르기</Button>
             {!wall && <p className="room-tool-hint">벽을 칠하거나 두르려면 벽 세트를 먼저 등록하세요. 기존 벽은 지울 수 있습니다.</p>}
             {!wall && onNewRoomAsset && <Button variant="text" disabled={locked}
-              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 만들기</Button>}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
           </> : tool === 'height' ? <>
             <h2>높이 붓</h2>
@@ -2250,7 +2250,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {!validFaces && <p className="room-tool-hint">높이와 계단을 칠하려면 낮은 조각이 {stepHeight}px인 벽 세트를 등록하세요. 기존 높이는 낮추거나 지울 수 있습니다.</p>}
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
             {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
-              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 만들기</Button>}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
             {Array.from({ length: heightRules.maxLevel + 1 }, (_, level) => <Button key={level}
               aria-pressed={heightBrush === level} disabled={locked || (!validFaces && map.version !== 3 && level > 0)}
               onClick={() => { setDirectionCell(null); setHeightBrush(level) }}>{level === 0 ? '0단 · 높이 지우기' : `${level}단`}</Button>)}

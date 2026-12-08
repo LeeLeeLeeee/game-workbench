@@ -22,11 +22,11 @@ function useOnChange(gameId: string, read: () => void, poll = false, enabled = t
 }
 
 /** 「aixel에서 가져오기 · 새 판 1 · 새로 1」 (Main.src.html, Make.src.html). Counts only when a library is set. */
-export function AixelImportButton({ notices, onOpen }: { notices: AixelNotices | null; onOpen: () => void }) {
+export function AixelImportButton({ notices, onOpen, primary }: { notices: AixelNotices | null; onOpen: () => void; primary?: boolean }) {
   const newer = notices?.newVersions.length
   const fresh = notices?.fresh
   const label = ['aixel에서 가져오기', newer ? `새 판 ${newer}` : '', fresh ? `새로 ${fresh}` : ''].filter(Boolean).join(' · ')
-  return <Button onClick={onOpen}>{label}</Button>
+  return <Button variant={primary ? "primary" : undefined} onClick={onOpen}>{label}</Button>
 }
 
 export function useAixelNotices(gameId: string, enabled = true) {

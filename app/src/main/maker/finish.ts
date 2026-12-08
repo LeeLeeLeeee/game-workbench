@@ -7,10 +7,10 @@ import { toolEnv } from '../agents/executable'
 import { registeredDirectory, registerMake } from '../assets/transfer'
 import { readMapRegistrationVersions } from '../assets/staticRegistration'
 import { getGame } from '../config'
-import { createMakeStore, makeDir } from './store'
+import { makeDir, readSpec } from '../productionFiles'
 
 export function mapFinishCheck(game: string, char: string): { reason?: string; warning?: string } {
-  const spec = createMakeStore(game).readSpec(char)
+  const spec = readSpec(game, char)
   if (spec?.kind !== 'map') return {}
   try {
     return readMapRegistrationVersions(game, relative(game, join(makeDir(game), char)),
@@ -31,7 +31,7 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
   const { reason: problem } = mapFinishCheck(game, char)
   if (problem) return { ok: false, message: problem }
   const prepared = await new Promise<{ failed: Error | null; stdout: string; stderr: string }>((resolve) => {
-    execFile('python3', [join(repo, 'tools', 'make', 'status.py'), 'prepare', join(makeDir(game), char)], { cwd: repo, env, timeout: 60_000 },
+    execFile('python3', [join(repo, 'tools', readSpec(game, char)?.kind === 'map' ? 'map' : 'make', 'status.py'), 'prepare', join(makeDir(game), char)], { cwd: repo, env, timeout: 60_000 },
       (error, stdout, stderr) => resolve({ failed: error, stdout: String(stdout), stderr: String(stderr) }))
   })
   // A prepare that did not finish has not recorded the confirm: what is on disk may be an older result.

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { McpInfo } from '../../shared/types'
 import { EXAMPLE_REQUESTS, MCP_NOT_SUPPORTED, MCP_SERVER_NAME, MCP_TOOLS } from '../../shared/mcpCatalog'
 import { Button, FloatingPanel, Spinner } from '../ui'
-import { ConnectionDiagram, HandoffDiagram, Screen, SkillDiagram, Walkthrough } from './GuideVisuals'
+import { ConnectionDiagram, Screen, SkillDiagram, Walkthrough } from './GuideVisuals'
 import { GymGuide } from './GymGuide'
 import { TOPICS, type TopicId } from './guideTopics'
 import './guide.css'
@@ -103,7 +103,7 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
       <p className="guide-lead">위 메뉴는 할 일 · 에셋 · 스킬·이펙트 · 로직 검사 · 정리입니다. 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 크게 봅니다.</p>
       <Screen name="library" description="위 메뉴, 게임 선택, 새로 만들기 버튼과 에셋 카드 위치" />
       <div className="guide-routes" aria-label="하고 싶은 작업">
-        <button type="button" onClick={() => setTopic('make')}><b>새 그림 만들기</b><span>새로 만들기 → 종류·이름·설명 → 만들기 시작</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('make')}><b>aixel에서 그림 만들기</b><span>aixel에서 게임에 보내기 → 새로 만들기 → 가져오기</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>에셋 → 캐릭터 카드 → 동작 · 프레임이 하는 일</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>스킬·이펙트 → 새 이펙트 → 새 스킬</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('gym')}><b>타격감 다듬기</b><span>스킬 화면 → 에이전트와 다듬기 → 확정</span><span aria-hidden="true">→</span></button>
@@ -111,19 +111,15 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
       <p className="caption">게임이 없다면 상단 ‘게임’ 옆 + 버튼으로 게임 폴더를 추가하세요. 이 가이드의 화면은 예제 데이터이며 현재 게임을 바꾸지 않습니다.</p>
     </>,
     make: <>
-      <p className="guide-lead">예: 초록 망토 기사를 만들기. 단계 버튼을 누르며 실제 화면을 따라가세요.</p>
+      <p className="guide-lead">캐릭터, 동작, 아이템과 방에 넣을 재료는 aixel에서 만듭니다. aixel에서 그림을 확정하고 게임에 보낸 뒤, 이 앱에서 가져오세요.</p>
       <Walkthrough steps={[
-        { title: '새 에셋', screen: 'new-asset', action: '위 “새로 만들기”를 누르고 종류·이름·설명을 적으세요. 캐릭터는 몸의 뼈대도 고르고, 관절로 부위를 움직일 캐릭터라면 “팔다리를 따로 움직일 캐릭터”를 켭니다.', result: '한 화면에서 정합니다. 오른쪽에 진행 순서와 내가 확정할 곳이 보입니다. 같은 게임에 등록한 에셋 하나를 그림체 참고로 고를 수도 있습니다(그림체만 따르고 모양·자세는 따르지 않음).' },
-        { title: '자세히 정하기', screen: 'new-asset-detail', action: '더 정하려면 아래 “자세히 정하기”를 눌러 창을 열고 “초안으로 저장하고 자세히 정하기”를 누르세요.', result: '뼈대와 자세, 설명·장비·꼭 남길 것, 팔레트, 게임 시점과 칸 크기를 정합니다. 바꾸면 바로 저장되고, 초안은 에셋 목록의 ‘작성 중’에 남습니다.' },
-        { title: '만들기 시작', screen: 'asset-page', action: '“만들기 시작”을 누르세요. 자동으로 이어서 실행이 꺼져 있으면 열린 에셋 화면에서 “실행”을 누르세요.', result: '위쪽 단계 줄(1 디자인 · 2 픽셀 그림 …)에 지금 단계가 보입니다. 직접 하려면 “직접 실행하기”에서 지시를 복사해 AI 대화에 붙여 넣으세요.' },
-        { title: '확정·다시 요청', screen: 'asset-review', action: '결과가 오면 할 일이나 에셋 화면에서 보고 “확정”(Enter)을 누르세요. 마음에 안 들면 이유를 적고 “다시 요청”(R)을 누르세요.', result: '확정하면 다음 단계로 이어집니다. 디자인은 후보 아래의 미리보기(칸 크기, 키, 크기가 맞는지)를 보고 후보 번호(1, 2)로 고릅니다. 픽셀 그림은 고른 디자인·변환·손질 결과를 나란히 보고 확정하며, 실패하면 이유와 진단을 읽고 다른 후보를 다시 고를 수도 있습니다. 마지막 확정 때 게임에 들어갑니다.' }
+        { title: '게임에 가져오기', screen: 'aixel-import', action: '게임을 고르고 위 “새로 만들기”를 누르세요. 처음에는 “라이브러리 고르기”로 aixel 폴더를 연결합니다.', result: '라이브러리에서 에셋을 고르면 설치할 판과 게임에서 바뀔 값이 보입니다. 같은 에셋의 다음 판은 기존 등록 위치에 적용됩니다.' }
       ]} />
-      <Section title="직접 실행할 때는 이렇게 이어집니다"><HandoffDiagram /></Section>
-      <p className="caption">디자인과 픽셀 그림을 내가 확정합니다. “팔다리를 따로 움직일 캐릭터”는 관절과 부위도 확정합니다. 설정에서 자동으로 이어서 실행을 켜면 확정 뒤 에이전트가 바로 이어서 합니다.</p>
-      <p className="caption">설정에서 실행할 에이전트와 에이전트별 모델, 생각하는 깊이(effort)를 고를 수 있습니다. 비워 두면 각 프로그램의 기본값을 씁니다.</p>
     </>,
     room: <>
-      <p className="guide-lead">게임의 방 장면이 앱의 방 형식을 읽도록 먼저 연결하세요.</p>
+      <p className="guide-lead">“방”에서 이름, 크기와 재료를 고르고 새 방을 만드세요. 밑그림과 디자인을 확인한 뒤 배치를 고쳐 방을 등록할 수 있습니다.</p>
+      <Screen name="room-new" description="방 목록의 새 방 설정" />
+      <p>등록한 방을 게임에서 열려면 Godot의 방 장면을 연결하세요.</p>
       <ol>
         <li>Gym을 이미 켰다면 2번부터 진행하세요. 로직 검사 → 게임과 연결에서 검사 애드온 파일이 없으면 ‘검사 애드온 넣기’를 누르세요. ‘Godot 편집기 열기’를 누르고, 프로젝트 설정 → 플러그인에서 Gym을 켜세요. 앱으로 돌아와 ‘다시 확인’을 누르세요.</li>
         <li>로직 검사의 ‘게임과 연결’에서 ‘실행 애드온 넣기’를 눌러 <code>addons/workbench_play</code>를 게임에 넣으세요.</li>
@@ -134,16 +130,15 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
     motion: <>
       <p className="guide-lead">재생만 보지 말고, 각 프레임이 하려는 동작과 기준 그림이 맞는지 함께 보세요.</p>
       <Walkthrough steps={[
-        { title: '프레임 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → 왼쪽 동작 → 아래 프레임을 고르세요.', result: '현재 프레임의 의도와 다음 변화, 기준 그림을 비교할 수 있습니다. 재생·정지를 번갈아 보세요.' },
-        { title: '새 동작 요청', screen: 'animation', action: '“애니메이션 만들기”에서 기준 동작·프레임을 고르고 “제작 요청 만들기”를 누르세요.', result: '이 캐릭터를 기준으로 새 동작 요청이 저장됩니다. 결과는 할 일에 올라오고, 재생해 보고 확정하면 동작으로 등록됩니다.' }
+        { title: '프레임 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → 왼쪽 동작 → 아래 프레임을 고르세요.', result: '현재 프레임의 의도와 다음 변화, 기준 그림을 비교할 수 있습니다. 재생·정지를 번갈아 보세요.' }
       ]} />
       <div className="guide-checks"><span><b>기준 그림</b> 얼굴·손·몸의 특징 유지</span><span><b>프레임이 하는 일</b> 준비 → 행동 → 회복 연결</span><span><b>재생</b> 끊김·누락·반복 연결 확인</span></div>
-      <p className="caption">그림을 직접 손보려면 ‘Aseprite로 열기’를 사용하세요. 새 동작을 검토하는 동안 등록 원본과 기존 동작은 보존합니다.</p>
+      <p className="caption">그림을 고치거나 동작을 추가하려면 카드에 적힌 aixel 에셋 ID로 aixel에서 여세요. 아직 aixel로 옮기지 않은 캐릭터는 먼저 이전하세요.</p>
     </>,
     skill: <>
       <p className="guide-lead">이펙트는 재사용할 모양, 스킬은 그 모양을 공격의 어느 순간에 붙일지 정하는 조합입니다.</p>
       <Walkthrough steps={[
-        { title: '이펙트 만들기', screen: 'effect', action: '“스킬·이펙트” → “새 이펙트”에서 시작 모양을 고르고 “이펙트 만들기”를 누르세요.', result: '이펙트 화면이 열립니다. 값을 바꾸면 바로 저장되고, 여러 스킬에서 다시 씁니다. PNG 프레임 시트도 가져올 수 있습니다.' },
+        { title: '이펙트 만들기', screen: 'effect', action: '“스킬·이펙트” → “새 이펙트”에서 시작 모양을 고르고 “이펙트 만들기”를 누르세요.', result: '이펙트 화면이 열립니다. 값을 바꾸면 바로 저장되고, 여러 스킬에서 다시 씁니다. PNG 프레임 시트도 가져올 수 있습니다. 이펙트의 Aseprite 원본이 있으면 이펙트 화면에서 열 수 있습니다.' },
         { title: '스킬에 연결', screen: 'skill', action: '“새 스킬”에서 캐릭터·동작을 고르고 “스킬 만들기”를 누르세요. “모든 값 펼치기”에서 맞는 프레임을 고르고 “이펙트 붙이기”로 이펙트를 붙이세요.', result: '공격 동작의 어느 순간·위치에 이펙트가 나올지 정해집니다.' },
         { title: '맞혀 보기', screen: 'skill-preview', action: '스킬 화면 위의 “앱에서 미리 보기”로 공격자와 피격자를 재생하세요. “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봅니다.', result: '타격 정지·밀림·피해량은 “값 직접 고치기”에서 바로 바꿉니다. 에이전트에게 맡기려면 “에이전트와 다듬기”에 적으세요.' }
       ]} />
@@ -161,7 +156,7 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
       <div className="guide-troubles">
         <div><b>게임·에셋이 안 보임</b><span>상단 ‘게임’ 선택을 확인하고, 옆 + 버튼으로 게임 폴더를 추가하세요. 종류·검색 필터도 확인하세요.</span></div>
         <div><b>요청을 저장했는데 그대로임</b><span>자동으로 이어서 실행이 꺼져 있으면 저장·복사만으로는 시작되지 않습니다. “실행”을 누르거나, ‘직접 실행하기’의 작업 지시를 Codex·Claude 대화에 붙여 넣고 실행 요청.</span></div>
-        <div><b>그림 확인 뒤 다음 단계가 안 감</b><span>할 일이나 에셋 화면에서 확정하세요. 자동으로 이어서 실행이 꺼져 있으면 확정한 뒤 “실행”을 누르거나, ‘직접 실행하기’의 새 지시를 복사해 AI에게 이어서 해 달라고 하세요.</span></div>
+        <div><b>방 디자인 확인 뒤 다음 단계가 안 감</b><span>방 화면에서 디자인을 고르세요. 자동으로 이어서 실행이 꺼져 있으면 “실행”을 누르거나 ‘직접 실행하기’의 지시를 복사하세요.</span></div>
         <div><b>스킬 확정이 안 됨</b><span>“이 값으로 확정” 옆에 나온 이유를 확인하세요. 쓰던 그림이 바뀌었다면 다시 요청하세요. 확정하면 스킬 파일에 바로 반영됩니다.</span></div>
         <div><b>AI가 화면을 못 열거나 저장을 거절함</b><span>저장하지 않은 편집은 먼저 저장하고, 게임 설정 같은 열린 창은 닫은 뒤 다시 요청하세요.</span></div>
         <div><b>AI 연결이 안 됨</b><span>앱을 켜 두고 ‘AI와 연결하기’에서 연결 상태·빌드·확인 명령을 확인하세요.</span><button type="button" onClick={() => setTopic('ai')}>연결 안내로 →</button></div>

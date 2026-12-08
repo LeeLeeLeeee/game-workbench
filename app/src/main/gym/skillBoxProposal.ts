@@ -11,7 +11,7 @@ import { weaponItem } from '../assets/equipment'
 import { registrationBytes } from '../assets/registrationOutput'
 import { getCharacter } from '../assets/scan'
 import { assetFile } from '../assets/transfer'
-import { makeDir } from '../maker/store'
+import { makeDir } from '../productionFiles'
 
 const partId = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)
 const coord = z.tuple([z.number().int(), z.number().int()])

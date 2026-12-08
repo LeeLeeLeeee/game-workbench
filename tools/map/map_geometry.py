@@ -1,0 +1,811 @@
+"""Map colour sampling, terrain classification and tile-grid geometry. No sprite cleanup."""
+import copy
+import json
+import math
+import re
+from pathlib import Path
+
+import numpy as np
+
+from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height
+from shadow import shade_ground, shadow_stamp
+from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
+
+
+def asset_name(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", value) is not None
+
+
+def valid_settings(s):
+    def names(v):
+        return isinstance(v, list) and all(asset_name(n) for n in v) and len(set(v)) == len(v)
+    return (isinstance(s, dict) and isinstance(s.get("size"), list) and len(s["size"]) == 2
+            and all(type(n) is int and 8 <= n <= 128 for n in s["size"])
+            and type(s.get("tileSize")) is int and 8 <= s["tileSize"] <= 64
+            and s.get("view") in ("side", "top-down", "quarter") and not (s["view"] == "quarter" and s["tileSize"] % 2)
+            and names(s.get("tilesets")) and names(s.get("props"))
+            and names(s.get("wallSets", [])) and (s["view"] == "quarter" or not s.get("wallSets"))
+            and isinstance(s.get("description"), str) and len(s["description"]) <= 2000)
+
+
+def valid_brightness(value):
+    return type(value) is int and 10 <= value <= 100
+
+
+def valid_layout(s, layout, ids):
+    def point(x, y):
+        return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
+    if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
+            and valid_brightness(layout.get("brightness", 100))
+            and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
+            and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
+            and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024
+            and all(isinstance(p, dict) and asset_name(p.get("name"))
+                    and (layout.get("version", 1) >= 2 or p["name"] in s["props"])
+                    and point(p.get("x"), p.get("y")) for p in layout["props"])):
+        return False
+    if layout.get("version", 1) == 1:
+        return True
+    if layout.get("version") == HEIGHT_RULES["mapVersion"]:
+        try:
+            read_height(s, layout)
+        except ValueError:
+            return False
+    return valid_v2(s, layout, ids, point)
+
+
+# 앱의 shared/maker/map.ts mapTerrainLabel과 같은 공백 문자, 같은 길이(코드 포인트) 기준입니다.
+TERRAIN_LABEL_EDGE = re.compile(r"^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]|[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]$")
+
+
+def terrain_label(value):
+    return isinstance(value, str) and not TERRAIN_LABEL_EDGE.search(value) and 1 <= len(value) <= 20
+
+
+def valid_v2(s, layout, ids, in_map):
+    allowed = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
+    cols, rows = s["size"]
+
+    def entries(key, check):
+        values = layout.get(key)
+        return isinstance(values, list) and all(isinstance(v, dict) and check(v) for v in values)
+
+    def grid(key, check):
+        values = layout.get(key)
+        return (isinstance(values, list) and len(values) == rows
+                and all(isinstance(row, list) and len(row) == cols and all(check(v) for v in row) for row in values))
+
+    def pair(value, *, allow_integral_floats=False):
+        return (isinstance(value, list) and len(value) == 2
+                and all(type(n) is int or (allow_integral_floats and type(n) is float and n.is_integer()) for n in value))
+
+    def positive(value):
+        return type(value) in (int, float) and value > 0 and value < math.inf
+
+    def order(value):
+        return type(value) is int and value >= 0
+
+    if any(layout.get(k) != s[k] for k in ("size", "view", "tileSize")):
+        return False
+    if not entries("terrains", lambda t: isinstance(t.get("id"), str) and t["id"] in ids
+                   and t.get("pass") in allowed and type(t.get("draw", True)) is bool
+                   and ("label" not in t or terrain_label(t["label"]))
+                   and ("material" not in t or asset_name(t["material"]))):
+        return False
+    if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
+                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
+        return False
+    if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
+                   and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
+        return False
+    wall_names = {name for wall in layout["wallSets"] for name in (wall["name"], wall["name"] + ":low")}
+    if not grid("walls", lambda w: w is None or (s["view"] == "quarter" and isinstance(w, str) and w in wall_names)):
+        return False
+    if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
+        return False
+    if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
+                   and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame"))):
+        return False
+    exits = layout["exits"]
+    if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
+        return False
+    if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
+        return False
+    if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
+                   and isinstance(a.get("tag"), str) and order(a.get("order"))):
+        return False
+    if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
+                                        and pair(item.get("at")) and order(item.get("order"))):
+        return False
+    if not entries("tilesets", lambda t: asset_name(t.get("name")) and all(isinstance(t.get(k), str) and t[k] in ids
+                   for k in ("upper", "lower")) and t["upper"] != t["lower"]):
+        return False
+    feet = layout.get("feet")
+    if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
+        return False
+    marks = ".#=" if s["view"] == "side" else ".#"
+    rendered = layout.get("pass")
+    return (isinstance(rendered, list) and len(rendered) == rows
+            and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
+            and layout.get("ground") == {"file": "map-ground.png", "size": list(canvas(s))})
+
+
+def valid_fix(s, edits, layout):
+    if not isinstance(layout, dict) or not isinstance(layout.get("terrains"), list):
+        return False
+    ids = {t["id"] for t in layout["terrains"] if isinstance(t, dict) and isinstance(t.get("id"), str)}
+    if not valid_layout(s, layout, ids) or not isinstance(edits, dict) or set(edits) != {"terrain", "props"}:
+        return False
+    cells, props = edits["terrain"], edits["props"]
+    if not isinstance(cells, list) or not isinstance(props, list) or not 0 < len(cells) + len(props) or len(cells) > 128 * 128 or len(props) > 1024:
+        return False
+    def point(p):
+        return all(type(p.get(k)) is int and 0 <= p[k] < s["size"][i] for i, k in enumerate(("x", "y")))
+    return (all(isinstance(c, dict) and point(c) and isinstance(c.get("terrain"), str) and c["terrain"] in ids for c in cells)
+            and all(isinstance(p, dict) and point(p) and type(p.get("index")) is int and 0 <= p["index"] < len(layout["props"]) for p in props)
+            and len({(c["x"], c["y"]) for c in cells}) == len(cells) and len({p["index"] for p in props}) == len(props))
+
+
+def apply_fix(layout, edits):
+    result = copy.deepcopy(layout)
+    for c in edits["terrain"]:
+        result["terrain"][c["y"]][c["x"]] = c["terrain"]
+    for p in edits["props"]:
+        result["props"][p["index"]].update(x=p["x"], y=p["y"])
+    return result
+
+
+def rgb(color):
+    return tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def representative(image):
+    import numpy as np
+    a = np.asarray(image.convert("RGBA"))
+    opaque = a[..., :3][a[..., 3] == 255]
+    if not len(opaque):
+        raise ValueError("재질의 색을 읽을 수 없습니다.")
+    return "#" + "".join(f"{v:02x}" for v in np.rint(opaque.mean(0)).astype(int))
+
+
+def classify(image, terrains):
+    import numpy as np
+    pixels = np.asarray(image.convert("RGB"), dtype=np.int32)
+    colors = np.array([rgb(t["color"]) for t in terrains], dtype=np.int32)
+    closest = ((pixels[..., None, :] - colors) ** 2).sum(-1).argmin(-1)
+    return [[terrains[i]["id"] for i in row] for row in closest]
+
+
+def material_features(pixels):
+    light = pixels.mean(axis=-1, keepdims=True)
+    # Compare colour independently of most lighting changes. The light term
+    # still distinguishes materials with similar hues, including greys.
+    return np.concatenate(((pixels - light) / (light + 12), light / 510), axis=-1)
+
+
+def classify_materials(source, s, box, tiles, fallback):
+    from pixel import sample_foreground
+
+    cols, rows = s["size"]
+    height, width = source.shape[:2]
+    foreground = sample_foreground(source)[0] if box is not None else source[..., 3] > 0
+    percentiles = (20, 50, 80)
+    references = []
+    for image in tiles.values():
+        rgba = np.asarray(image)
+        pixels = rgba[..., :3][rgba[..., 3] == 255]
+        references.append(np.percentile(material_features(pixels), percentiles, axis=0))
+    references = np.asarray(references)
+    offsets = (np.arange(12) + .5) / 12
+    x = np.arange(cols)[:, None, None] + offsets[None, None, :]
+    ids = list(tiles)
+    for row in range(rows):
+        y = row + offsets[None, :, None]
+        if box is None:
+            px, py = np.broadcast_arrays(x * width / cols, y * height / rows)
+        else:
+            bx, by, bw, bh = box
+            px = bx + (x - y + rows) * bw / (cols + rows)
+            py = by + (x + y) * bh / (cols + rows)
+        px, py = px.astype(int).clip(0, width - 1), py.astype(int).clip(0, height - 1)
+        for col, (samples, mask) in enumerate(zip(source[py, px, :3], foreground[py, px])):
+            if not mask.any():
+                continue
+            distribution = np.percentile(material_features(samples[mask]), percentiles, axis=0)
+            distance = np.abs(references - distribution).sum(axis=(1, 2))
+            fallback[row][col] = ids[distance.argmin()]
+    return fallback
+
+
+def rim_box(lefts, rights, cols, rows):
+    spans = rights - lefts + 1
+    widest = np.flatnonzero(spans >= spans.max() - 6)
+    left, right = int(lefts[widest].min()), int(rights[widest].max()) + 1
+    width = right - left
+    height = width / 2
+    top = (widest[0] + widest[-1] + 1) / 2 - height / 2
+    # Check the rim away from the tips, where overhanging poles cannot obscure it.
+    for fraction in (.25, .75):
+        row = round(top + height * fraction)
+        u = (cols + rows) * fraction
+        lo, hi = max(0, u - rows), min(cols, u)
+        expected = (hi - lo) * 2 / (cols + rows) * width
+        if not 0 <= row < len(spans) or abs(spans[row] - expected) > max(6, width * .07):
+            return None
+    box = [left, float(top), width, height]
+    return box if matches_front(lefts, rights, cols, rows, box) else None
+
+
+def front_box(lefts, rights, cols, rows):
+    # When a rear wall extends over the rim, the side and bottom tips should still be visible.
+    left, right = int(lefts.min()), int(rights.max()) + 1
+    bottom = int(np.flatnonzero(rights >= 0)[-1]) + 1
+    width = right - left
+    height = width / 2
+    box = [left, bottom - height, width, height]
+    return box if matches_front(lefts, rights, cols, rows, box) else None
+
+
+def matches_front(lefts, rights, cols, rows, box):
+    left, top, width, height = box
+    bottom = top + height
+    bottom_x = left + width * cols / (cols + rows)
+    last_row = int(np.flatnonzero(rights >= 0)[-1])
+    tile_width = 2 * width / (cols + rows)
+    # A clipped tip can look small against the full map while spanning much of a tile.
+    tip_tolerance = max(2, tile_width / 6)
+    last_left, last_right = lefts[last_row], rights[last_row] + 1
+    if abs(last_row + 1 - bottom) > tip_tolerance or last_right - last_left > max(6, tile_width / 2):
+        return False
+
+    tolerance = max(6, min(width * .035, tile_width * .75))
+    intercepts = []
+    for edges, x, y, slope in (
+        (lefts, left, top + height * rows / (cols + rows), 2),
+        (rights + 1, left + width, top + height * cols / (cols + rows), -2),
+    ):
+        tips = np.flatnonzero(edges == x)
+        if not len(tips) or np.min(np.abs(tips + .5 - y)) > tolerance / 2:
+            return False
+        for fraction in (.25, .5, .75):
+            row = math.floor(y + (bottom - y) * fraction)
+            expected = x + slope * (row + .5 - y)
+            if not 0 <= row < len(edges) or abs(edges[row] - expected) > tolerance:
+                return False
+
+        # Extrapolate the edges near the bottom without using the last scanline itself.
+        start = max(0, math.floor(y + (bottom - y) * .8))
+        stop = min(last_row, math.ceil(y + (bottom - y) * .98))
+        if start >= stop:
+            return False
+        scanlines = np.arange(start, stop) + .5
+        intercepts.append(np.median(edges[start:stop] - slope * scanlines))
+
+    left_intercept, right_intercept = intercepts
+    cross_x = (right_intercept + left_intercept) / 2
+    cross_y = (right_intercept - left_intercept) / 4
+    return (abs(cross_y - (last_row + 1)) <= tip_tolerance
+            and abs(cross_x - bottom_x) <= tolerance
+            and last_left - tolerance <= cross_x <= last_right + tolerance)
+
+
+def valid_quarter_box(box, width, height):
+    if (not isinstance(box, (list, tuple)) or len(box) != 4
+            or not all(type(v) in (int, float) and -math.inf < v < math.inf for v in box)):
+        return False
+    x, y, w, h = box
+    return (w > 0 and h > 0 and x >= 0 and y >= -2 and x + w <= width + 2 and y + h <= height + 2
+            and abs(w / h / 2 - 1) <= .1)
+
+
+def sample_quarter(a, foreground, cols, rows, box):
+    bx, by, bw, bh = box
+    height, width = foreground.shape
+    # Sample sixteen interior points per diamond. Prop detail is averaged into the tile colour.
+    y, x = np.mgrid[:rows, :cols]
+    samples, masks = [], []
+    for dy in (.2, .4, .6, .8):
+        for dx in (.2, .4, .6, .8):
+            px = np.clip((bx + (x + dx - y - dy + rows) / (cols + rows) * bw).astype(int), 0, width - 1)
+            py = np.clip((by + (x + dx + y + dy) / (cols + rows) * bh).astype(int), 0, height - 1)
+            samples.append(a[py, px])
+            masks.append(foreground[py, px])
+    weights = np.asarray(masks)
+    count = weights.sum(0)
+    if np.any(count <= 1):
+        return None
+    sampled = np.rint((np.asarray(samples) * weights[..., None]).sum(0) / count[..., None]).astype(np.uint8)
+    sampled[..., 3] = 255
+    return sampled
+
+
+def colour_map(source, s, colors, box=None):
+    """Return the sampled colour map and the source boundary used for a quarter-view map."""
+    from PIL import Image
+    image = Image.fromarray(source).convert("RGBA")
+    cols, rows = s["size"]
+    boundary = None
+    if s["view"] != "quarter":
+        if box is not None:
+            raise ValueError("사각 맵은 전체 그림을 씁니다. --box는 쿼터뷰 마름모에만 쓰세요.")
+        sampled = np.asarray(image.resize((cols, rows), Image.Resampling.BOX))
+    else:
+        a = np.asarray(image)
+        from pixel import sample_foreground
+        foreground, flat = sample_foreground(a)
+        help = "마름모를 채워 디자인을 다시 요청하거나 --box X Y W H로 원본의 마름모 영역을 지정하세요."
+        if box is not None:
+            method = "manual"
+            if not valid_quarter_box(box, image.width, image.height):
+                raise ValueError("마름모 상자가 그림 밖이거나 비율이 2:1이 아닙니다. " + help)
+            sampled = sample_quarter(a, foreground, cols, rows, box)
+        else:
+            if not flat:
+                raise ValueError("불투명 배경이 한 가지 색이 아니어서 맵 경계를 찾을 수 없습니다. " + help)
+            if not foreground.any():
+                raise ValueError("컨셉에 맵 영역이 없습니다. " + help)
+            lefts = np.where(foreground, np.arange(image.width), image.width).min(1)
+            rights = np.where(foreground, np.arange(image.width), -1).max(1)
+            found_boundary = False
+            sampled = None
+            for method, find_box in (("rim", rim_box), ("front", front_box)):
+                box = find_box(lefts, rights, cols, rows)
+                if not valid_quarter_box(box, image.width, image.height):
+                    continue
+                found_boundary = True
+                sampled = sample_quarter(a, foreground, cols, rows, box)
+                if sampled is not None:
+                    break
+            if not found_boundary:
+                raise ValueError("맵 가장자리의 비율이 2:1 마름모와 다릅니다. " + help)
+        if sampled is None:
+            raise ValueError("맵 안에 빈 영역이 있습니다. " + help)
+        boundary = {"box": list(box), "method": method}
+    if np.any(sampled[..., 3] < 250):
+        raise ValueError("맵 안에 빈 칸이 있습니다. 전체 지형을 채워 디자인을 다시 요청하세요.")
+    classes = [{"id": c, "color": c} for c in colors]
+    terrain = classify(Image.fromarray(sampled), classes)
+    result = Image.fromarray(np.array([[(*rgb(c), 255) for c in row] for row in terrain], dtype=np.uint8))
+    return result, boundary
+
+
+def canvas(s):
+    cols, rows = s["size"]
+    w, h = tile_size(s)
+    return (math.ceil((cols + rows) * w / 2), math.ceil((cols + rows) * h / 2)) if s["view"] == "quarter" else (cols * w, rows * h)
+
+
+def position(s, x, y):
+    w, h = tile_size(s)
+    return (math.floor((x - y + s["size"][1] - 1) * w / 2 + .5), math.floor((x + y) * h / 2 + .5)) if s["view"] == "quarter" else (x * w, y * h)
+
+
+def prop_position(s, p, prop):
+    """x/y is the footprint's first cell; its projected box bottom-centre receives the saved anchor."""
+    w, h = tile_size(s)
+    cols, rows = prop.get("footprint", [1, 1])
+    if s["view"] == "quarter":
+        left = (p["x"] - p["y"] + s["size"][1] - rows) * w / 2
+        width = math.ceil((cols + rows) * w / 2)
+        bottom = (p["x"] + p["y"] + cols + rows) * h / 2
+        target = (left + width // 2, bottom)
+    else:
+        target = (p["x"] * w + cols * w // 2, (p["y"] + rows) * h)
+    return tuple(math.floor(v - prop["anchor"][i] + .5) for i, v in enumerate(target))
+
+
+def corner_position(s, x, y):
+    """Four data cells around a corner; the layer is offset by half a tile (P6)."""
+    w, h = tile_size(s)
+    if s["view"] == "quarter":
+        return math.floor((x - y + s["size"][1] - 1) * w / 2 + .5), math.floor((x + y - 1) * h / 2 + .5)
+    return math.floor((x - .5) * w + .5), math.floor((y - .5) * h + .5)
+
+
+def cell(terrain, x, y):
+    return terrain[min(max(y, 0), len(terrain) - 1)][min(max(x, 0), len(terrain[0]) - 1)]
+
+
+def blob_mask(terrain, x, y):
+    own = cell(terrain, x, y)
+    return normalize_blob(sum(b["bit"] for b in RULES["neighbors"] if cell(terrain, x + b["dx"], y + b["dy"]) == own))
+
+
+def corner_mask(terrain, x, y, upper):
+    # P6 corners are NW=1 NE=2 SE=4 SW=8, around the corner at x,y.
+    return sum(bit for dx, dy, bit in ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8)) if cell(terrain, x + dx, y + dy) == upper)
+
+
+def pass_rows(layout, footprints):
+    cols, rows = layout["size"]
+    marks = {"walk": ".", "block": "#", "platform": "="}
+    defaults = {t["id"]: t.get("pass", "walk") for t in layout["terrains"]}
+    grid = [[marks[defaults[id]] for id in row] for row in layout["terrain"]]
+    for prop in layout["props"]:
+        default = None if layout["view"] == "side" or layout.get("version") == 1 else "block"
+        value = prop.get("pass", default)
+        if value is None:
+            continue
+        width, height = footprints.get(prop["name"], (1, 1))
+        for y in range(prop["y"], min(rows, prop["y"] + height)):
+            for x in range(prop["x"], min(cols, prop["x"] + width)):
+                grid[y][x] = marks[value]
+    for edit in layout.get("passEdits", []):
+        grid[edit["y"]][edit["x"]] = marks[edit["pass"]]
+    for y, row in enumerate(layout.get("walls", [])):
+        for x, wall in enumerate(row):
+            if wall is not None:
+                grid[y][x] = "#"
+    for exit in layout.get("exits", []):
+        x, y = exit["cell"]
+        grid[y][x] = "."
+    return ["".join(row) for row in grid]
+
+
+def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None):
+    """Actual tiles when their pair covers the boundary, otherwise honest colour blocks."""
+    import numpy as np
+    from PIL import Image, ImageChops
+    w, h = tile_size(s)
+    cols, rows = s["size"]
+    size = canvas(s)
+    base = Image.new("RGBA", size)
+    mask = tile_mask(s)
+    colors = {t["id"]: t["color"] for t in terrains}
+    direct = {}
+    material_tiles = {}
+    if materials:
+        for t in terrains:
+            source = materials.get(t.get("material"))
+            if source is not None:
+                direct[t["id"]] = np.asarray(source)
+
+    def material_tile(terrain_id, left, top):
+        phase_x, phase_y = left % w, top % w
+        key = (terrain_id, phase_x, phase_y)
+        if key not in material_tiles:
+            xs = (phase_x + np.arange(w)) % w
+            ys = (phase_y + np.arange(h)) % w
+            pixels = direct[terrain_id][np.ix_(ys, xs)]
+            pixels[~mask] = 0
+            material_tiles[key] = Image.fromarray(pixels)
+        return material_tiles[key]
+
+    hidden = {t["id"] for t in terrains if t.get("draw") is False}
+    field = Image.new("L", size)
+    footprint = Image.fromarray((mask * 255).astype("uint8"))
+    pairs = {}
+    pure = {}
+    cleaned = {}
+    for tileset in sets:
+        pairs.setdefault(frozenset((tileset["upper"], tileset["lower"])), tileset)
+        pure.setdefault(tileset["upper"], (tileset, "upper"))
+        pure.setdefault(tileset["lower"], (tileset, "lower"))
+
+    def pure_tile(ts, side, x, y, vary=False):
+        variants = ts.get("variants", {}).get(side)
+        index = choose_variant(seed, x, y, variants["weights"]) if vary and variants else 0
+        if index:
+            return variants["images"][index - 1]
+        return ts["tiles"][255 if ts["layout"] == 47 else 15] if side == "upper" else ts["lowerImage"]
+
+    def strip_hidden(ts, bitmask):
+        key = (id(ts), bitmask)
+        if key not in cleaned:
+            pixels = np.array(ts["tiles"][bitmask])
+            matches = np.zeros(pixels.shape[:2], dtype=bool)
+            if ts["upper"] in hidden:
+                matches |= np.all(pixels == np.asarray(ts["tiles"][255 if ts["layout"] == 47 else 15]), axis=-1)
+            if ts["lower"] in hidden:
+                matches |= np.all(pixels == np.asarray(ts["lowerImage"]), axis=-1)
+            pixels[matches] = 0
+            cleaned[key] = Image.fromarray(pixels)
+        return cleaned[key]
+    missing, blocked, junctions = set(), set(), set()
+    for y in range(rows + 1):
+        for x in range(cols + 1):
+            around = {(min(max(xx, 0), cols - 1), min(max(yy, 0), rows - 1)) for xx, yy in ((x - 1, y - 1), (x, y - 1), (x, y), (x - 1, y))}
+            ids = {terrain[yy][xx] for xx, yy in around} - direct.keys()
+            if len(ids) > 2:
+                junctions.add((x, y))
+                blocked.update(around)
+            for a in ids:
+                for b in ids:
+                    if a < b and frozenset((a, b)) not in pairs:
+                        missing.add((a, b))
+                        blocked.update(around)
+    # A blob tile has one lower material. A one-cell strip between two lower materials cannot use either pair honestly.
+    for y in range(rows):
+        for x in range(cols):
+            own = terrain[y][x]
+            nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
+            nearby -= direct.keys()
+            if own not in direct and len(nearby) > 2 and any(t["layout"] == 47 and t["upper"] == own and t["lower"] in nearby for t in pairs.values()):
+                blocked.add((x, y))
+                junctions.add((x + .5, y + .5))
+    def block(id):
+        a = np.zeros((h, w, 4), np.uint8)
+        a[mask] = (*rgb(colors[id]), 255)
+        return Image.fromarray(a)
+    blocks = {id: block(id) for id in colors} if color_blocks else {}
+    for y in range(rows):
+        for x in range(cols):
+            terrain_id = terrain[y][x]
+            at = position(s, x, y)
+            if hidden:
+                field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
+            if terrain_id in hidden:
+                continue
+            if terrain_id in direct:
+                base.alpha_composite(material_tile(terrain_id, *at), at)
+                continue
+            tile = blocks.get(terrain_id)
+            if (x, y) not in blocked and terrain_id in pure:
+                ts, side = pure[terrain_id]
+                vary = ts["layout"] == 47 and "variants" in ts and (side == "lower" or blob_mask(terrain, x, y) == 255)
+                tile = pure_tile(ts, side, x, y, vary)
+            if tile is not None:
+                base.alpha_composite(tile, at)
+    if not hidden:
+        field = base.getchannel("A")
+    for y in range(rows):
+        for x in range(cols):
+            if (x, y) in blocked:
+                continue
+            own = terrain[y][x]
+            nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
+            if nearby & direct.keys():
+                continue
+            ts = pairs.get(frozenset(nearby))
+            if ts and ts["layout"] == 47 and own == ts["upper"]:
+                bitmask = blob_mask(terrain, x, y)
+                at = position(s, x, y)
+                if hidden & nearby:
+                    base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+                    base.alpha_composite(strip_hidden(ts, bitmask), at)
+                else:
+                    base.alpha_composite(ts["tiles"][bitmask], at)
+    if any(t["layout"] == 16 for t in sets):
+        layer = Image.new("RGBA", size)
+        for y in range(rows + 1):
+            for x in range(cols + 1):
+                around = [(min(max(xx, 0), cols - 1), min(max(yy, 0), rows - 1)) for xx, yy in ((x - 1, y - 1), (x, y - 1), (x, y), (x - 1, y))]
+                if any(c in blocked for c in around):
+                    continue
+                ids = frozenset(terrain[yy][xx] for xx, yy in around)
+                if ids & direct.keys():
+                    continue
+                ts = pairs.get(ids)
+                if len(ids) == 1:
+                    ts = next((t for t in sets if t["layout"] == 16 and next(iter(ids)) in (t["upper"], t["lower"])), None)
+                if ts and ts["layout"] == 16:
+                    at = corner_position(s, x, y)
+                    bitmask = corner_mask(terrain, x, y, ts["upper"])
+                    if hidden & {ts["upper"], ts["lower"]}:
+                        # The shifted tile owns this footprint, including its transparent pixels.
+                        base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
+                        if ids <= hidden:
+                            continue
+                    if len(ids) == 1 and "variants" in ts:
+                        tile = pure_tile(ts, "upper" if bitmask == 15 else "lower", x, y, True)
+                    else:
+                        tile = strip_hidden(ts, bitmask) if hidden & ids else ts["tiles"][bitmask]
+                    layer.alpha_composite(tile, at)
+        layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))
+        base.alpha_composite(layer)
+    return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
+
+
+def scaled_sprite(image, scale, *, exact_centers=False):
+    from PIL import Image
+    if scale == 1:
+        return image
+    size = tuple(max(1, math.floor(value * scale + .5)) for value in image.size)
+    if not exact_centers:
+        return image.resize(size, Image.Resampling.NEAREST)
+    # Match the TypeScript preview at exact source-pixel boundaries.
+    width, height = size
+    xs = [(2 * x + 1) * image.width // (2 * width) for x in range(width)]
+    ys = [(2 * y + 1) * image.height // (2 * height) for y in range(height)]
+    pixels = image.load()
+    resized = Image.new(image.mode, size)
+    resized.putdata([pixels[x, y] for y in ys for x in xs])
+    return resized
+
+
+def actor_sprites(s, placements, actors, feet, heights=None):
+    for entry in placements:
+        asset = entry["asset"]
+        if asset not in actors:
+            continue
+        actor = actors[asset]
+        ax, ay = feet.get(asset, actor["anchor"])
+        x, y = entry["at"]
+        scale = entry.get("scale", 1)
+        rise = heights.at((x, y)) if heights else 0
+        order = (0, 0 if s["view"] == "side" else height_sort_y(y, rise), entry["order"])
+        yield order, math.floor(x - ax * scale + .5), math.floor(y - rise - ay * scale + .5), scaled_sprite(actor["image"], scale, exact_centers=heights is not None)
+
+
+LIGHT_RULES = json.loads((Path(__file__).resolve().parents[2] / "app/src/shared/maker/roomLightRules.json").read_text(encoding="utf-8"))
+
+
+def _round(value):
+    """JavaScript's Math.round, so the preview matches the app stage (roomLight.ts)."""
+    return np.floor(value + 0.5)
+
+
+def outside_floor(stage, ground, s, left, top, width, height):
+    """roomOutsideFloor over a preview rectangle: the floor, 42% darker, in the eight rooms around a quarter room."""
+    from PIL import Image
+    image = Image.new("RGBA", (width, height))
+    if s["view"] == "quarter":
+        levels = [math.floor(value * LIGHT_RULES["outsideFloor"] + 0.5) for value in range(256)]
+        dark = ground.convert("RGBA").point(levels * 3 + list(range(256)))
+        cols, rows = s["size"]
+        half, quarter = s["tileSize"] / 2, s["tileSize"] / 4
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                if i or j:
+                    x, y = int(i * cols * half - j * rows * half), int(i * cols * quarter + j * rows * quarter)
+                    image.alpha_composite(dark, dest=(max(0, x - left), max(0, y - top)),
+                                          source=(max(0, left - x), max(0, top - y)))
+    image.alpha_composite(stage, dest=(-left, -top))
+    return image
+
+
+def light_image(image, left, top, lights, brightness):
+    """lightRoomImage: brightness + Σ light colour × energy × attenuation on a flat quarter-view ellipse."""
+    from PIL import Image
+    if brightness == 100 and not lights:
+        return image
+    source = image if image.mode == "RGBA" else image.convert("RGBA")
+    ambient = brightness / 100
+    if not lights:
+        levels = [math.floor(255 * (value / 255 * ambient) + 0.5) for value in range(256)]
+        out = source.point(levels * 3 + list(range(256)))
+        out.paste((0, 0, 0, 0), mask=source.getchannel("A").point([255] + [0] * 255))
+        return out
+
+    width, height = source.size
+    flatten = LIGHT_RULES["lightFlatten"]
+    boxes = []
+    for (lx, ly), color, radius in lights:
+        reach = radius - 0.5
+        x0 = max(0, math.floor(lx - reach - left))
+        x1 = min(width, math.ceil(lx + reach - left) + 1)
+        y0 = max(0, math.floor(ly - reach * flatten - top))
+        y1 = min(height, math.ceil(ly + reach * flatten - top) + 1)
+        if x0 < x1 and y0 < y1:
+            boxes.append((x0, x1, y0, y1, lx, ly, np.asarray(color), reach))
+
+    out = Image.new("RGBA", source.size)
+    rows = max(1, 65536 // max(1, width))
+    xs = np.arange(width)[None, :] + left + 0.5
+    for start in range(0, height, rows):
+        end = min(start + rows, height)
+        total = np.full((end - start, width, 3), ambient)
+        for x0, x1, y0, y1, lx, ly, color, reach in boxes:
+            lo, hi = max(start, y0), min(end, y1)
+            if lo >= hi:
+                continue
+            ys = np.arange(lo, hi)[:, None] + top + 0.5
+            distance = np.hypot(xs[:, x0:x1] - lx, (ys - ly) / flatten)
+            att = _round(np.clip(1 - distance / reach, 0, 1) * 255) / 255
+            total[lo - start:hi - start, x0:x1] += att[..., None] * color
+        data = np.array(source.crop((0, start, width, end)))
+        data[..., :3] = _round(255 * np.clip((data[..., :3] / 255) * total, 0, 1))
+        data[data[..., 3] == 0] = 0
+        out.paste(Image.fromarray(data), (0, start))
+    return out
+
+
+def preview_picture(source, resolution, x, y, width, height):
+    """Average the covered source area in premultiplied RGBA (roomLight.ts)."""
+    from PIL import Image
+    left = np.minimum(source.width, np.arange(x, x + width) * resolution)
+    right = np.minimum(source.width, left + resolution)
+    first, last = left.astype(int), right.astype(int)
+    start, end = first[0], last[-1]
+    first, last = first - start, last - start
+    out = np.zeros((height, width, 4), dtype=np.uint8)
+    for row in range(height):
+        top = (y + row) * resolution
+        bottom = min(source.height, top + resolution)
+        if bottom <= top:
+            continue
+        rows = np.arange(math.floor(top), math.ceil(bottom))
+        weights = np.minimum(bottom, rows + 1) - np.maximum(top, rows)
+        pixels = np.asarray(source.crop((start, rows[0], end + 1, rows[-1] + 1)), dtype=np.float64)
+        pixels[:, :, :3] *= pixels[:, :, 3:]
+        vertical = np.sum(pixels * weights[:, None, None], axis=0)
+        sums = np.concatenate((np.zeros((1, 4)), np.cumsum(vertical, axis=0)))
+        rgba = (sums[last] + vertical[last] * (right % 1)[:, None]
+                - sums[first] - vertical[first] * (left % 1)[:, None])
+        alpha = rgba[:, 3:]
+        out[row, :, :3] = np.clip(_round(rgba[:, :3] / np.where(alpha > 0, alpha, 1)), 0, 255)
+        out[row, :, 3:] = np.clip(_round(alpha / (resolution * resolution)), 0, 255)
+    return Image.fromarray(out)
+
+
+def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), palette=(), actor_feet=(), heights=None, corner=None,
+                   brightness=100, pictures=()):
+    from PIL import Image
+    size = ground.size
+    sprites = list(extra_sprites)
+    shadows, stamps, lights = [], {}, []
+    for index, p in enumerate(placements):
+        prop = props[p["name"]]
+        px, py = prop_position(s, p, prop)
+        ax, ay = prop["anchor"]
+        dx, dy = p.get("offset", (0, 0))
+        scale = p.get("scale", 1)
+        image = scaled_sprite(prop["image"], scale, exact_centers=heights is not None)
+        sort_y = py + ay + dy
+        layer = (1 if p.get("front", False) else -2) if s["view"] == "side" else 0
+        rise = heights.level((p["x"], p["y"])) * heights.step if heights else 0
+        order = (layer, 0 if s["view"] == "side" else height_sort_y(sort_y, rise), p.get("order", index))
+        if s["view"] == "quarter" and palette:
+            footprint = tuple(prop.get("footprint", (1, 1)))
+            if footprint not in stamps:
+                stamps[footprint] = shadow_stamp(s["tileSize"], footprint)
+            dimensions, (sx, sy), mask = stamps[footprint]
+            shadows.append((dimensions, mask, math.floor(px + ax + dx + .5) + sx, math.floor(sort_y + .5) + sy))
+        sprite_x = math.floor(px + dx + ax * (1 - scale) + .5)
+        sprite_y = math.floor(py + dy + ay * (1 - scale) - rise + .5)
+        sprites.append((order, sprite_x, sprite_y, image))
+        light = prop.get("light")
+        if s["view"] == "quarter" and light:
+            rgb = [int(light["color"][k:k + 2], 16) / 255 * LIGHT_RULES["lightEnergy"] for k in (1, 3, 5)]
+            # The stage puts the light at the scaled picture's point (roomLights), not the 1× one.
+            factor = image.width / prop["image"].width
+            lights.append(((sprite_x + light["at"][0] * factor, sprite_y + light["at"][1] * factor), rgb, light["radius"]))
+    if s["view"] == "quarter" and palette:
+        dimensions, (sx, sy), mask = stamps.get((1, 1)) or shadow_stamp(s["tileSize"], (1, 1))
+        shadows.extend((dimensions, mask, math.floor(x + .5) + sx, math.floor(y + .5) + sy) for x, y in actor_feet)
+    sprites.extend(actors)
+    shaded = shade_ground(ground, shadows, palette)
+    if heights:
+        shaded, raised = height_images(shaded, heights, corner, palette)
+        sprites.extend(raised)
+    left = min([0, *(x for _, x, _, _ in sprites)])
+    top = min([0, *(y for _, _, y, _ in sprites)])
+    right = max([size[0], *(x + img.width for _, x, _, img in sprites)])
+    bottom = max([size[1], *(y + img.height for _, _, y, img in sprites)])
+    quarter = s["view"] == "quarter"
+    if not quarter:
+        brightness, lights = 100, []
+    pictures = sorted(pictures, key=lambda item: item[0]["order"])
+    back = any(p["layer"] == "back" for p, _ in pictures)
+    if quarter:
+        floor = Image.new("RGBA", (1, 1)) if back else shaded
+        preview = light_image(outside_floor(floor, ground, s, left, top, right - left, bottom - top), left, top, lights, brightness)
+    else:
+        preview = Image.new("RGBA", (right - left, bottom - top))
+
+    def draw_pictures(layer):
+        for picture, source in pictures:
+            if picture["layer"] != layer:
+                continue
+            x, y = picture["at"]
+            resolution = picture.get("resolution", 1)
+            dx, dy = max(left, x), max(top, y)
+            w = min(right, x + math.ceil(source.width / resolution)) - dx
+            h = min(bottom, y + math.ceil(source.height / resolution)) - dy
+            if w <= 0 or h <= 0:
+                continue
+            if resolution == 1:
+                scaled = source.crop((dx - x, dy - y, dx - x + w, dy - y + h))
+            else:
+                scaled = preview_picture(source, resolution, dx - x, dy - y, w, h)
+            preview.alpha_composite(light_image(scaled, 0, 0, (), brightness), (dx - left, dy - top))
+
+    draw_pictures("back")
+    if back:
+        preview.alpha_composite(light_image(shaded, 0, 0, lights, brightness), (-left, -top))
+    elif not quarter:
+        preview.paste(shaded, (-left, -top))
+    for _, x, y, image in sorted(sprites, key=lambda v: v[0]):
+        preview.alpha_composite(light_image(image, x, y, lights, brightness), (x - left, y - top))
+    draw_pictures("front")
+    return preview, {"size": list(preview.size), "origin": [-left, -top]}

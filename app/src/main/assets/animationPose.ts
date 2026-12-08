@@ -7,7 +7,7 @@ import type { PoseRig, PosePoint, PoseSession, WeaponTips } from '../../shared/a
 import { getGame } from '../config'
 import { findPosePython, toolEnv } from '../agents/executable'
 import { writeJsonAtomic } from '../infra/jsonStore'
-import { makeDir } from '../maker/store'
+import { makeDir } from '../productionFiles'
 import { isRecord } from '../workbench'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import { registrationBytes, registrationPath } from './registrationOutput'

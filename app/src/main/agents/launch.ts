@@ -53,6 +53,7 @@ const codexMcp = (l: AgentLaunch): string[] => {
  */
 export const AGENT_RUN = 'tools/agent/run'
 const through = (tools: readonly string[]): string[] => tools.map((tool) => `${AGENT_RUN} ${tool.endsWith('.sh') ? tool : `python3 ${tool}`} *`)
+export const MAP_COMMANDS = through(Object.keys(agentTools.map))
 export const MAKE_COMMANDS = through([...Object.keys(agentTools.make), ...Object.keys(agentTools.makeAndAnimate)])
 export const ANIMATE_COMMANDS = through([...Object.keys(agentTools.animate), ...Object.keys(agentTools.makeAndAnimate)])
 export const GYM_COMMANDS = through(Object.keys(agentTools.gym))

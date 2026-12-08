@@ -12,7 +12,6 @@ import {
   isFixEdits,
   parseCandidatePreview,
   parseChecks,
-  parseGameMake,
   parsePose,
   parsePreset,
   parseSkeleton,
@@ -39,7 +38,7 @@ import {
 } from '../../shared/maker/files'
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
-import { DEFAULT_GAME_MAKE, DEFAULT_TILE_SIZE, hasOddQuarterTileSize, kindOf, QUARTER_TILE_SIZE_MESSAGE, singlePixelArt, type CameraView, type GameMakeFile, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { DEFAULT_TILE_SIZE, kindOf, singlePixelArt, type CameraView, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { buildManifest, buildRequests, directionPrompt, magnification, mustKeepText, weaponTargetLength } from '../../shared/maker/requests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
@@ -66,6 +65,9 @@ import {
 } from './roomDoodle'
 import { reconcileRoomDoodle, roomDoodleTerrains } from '../../shared/maker/roomDoodle'
 
+import { getGameMake } from '../productionFiles'
+
+export { getGameMake, saveGameMake } from '../productionFiles'
 export { listMapAssets } from './mapAssetSources'
 export type { MakeStore } from './ports'
 
@@ -1250,25 +1252,6 @@ export function newAssetDefaults(
   const read = gamePalette === null ? null : store.readPalette(gamePalette)
   if (read?.ok) return { ...base, palette: { file: gamePalette, colors: read.colors }, artStyle: null, outline: 'darkest', from: { kind: 'game' } }
   return { ...base, palette: null, artStyle: null, outline: 'darkest', from: null }
-}
-
-export function getGameMake(store: Pick<MakeLibraryRepo, 'readGame'>): GameMakeFile {
-  return store.readGame() ?? DEFAULT_GAME_MAKE
-}
-
-/** New settings must have an even quarter tile size. The reader also accepts old odd sizes. */
-export function saveGameMake(store: Pick<MakeLibraryRepo, 'readGame' | 'writeGame'>, view: CameraView, tileSize?: number, heightRatio?: number | null): MakerActionResult {
-  return guarded(() => {
-    const { characterHeightRatio, ...current } = getGameMake(store)
-    const ratio = heightRatio === undefined ? characterHeightRatio : heightRatio
-    const file = parseGameMake({ ...current, version: 1, view, ...(tileSize === undefined ? {} : { tileSize }), ...(ratio == null ? {} : { characterHeightRatio: ratio }) })
-    if (!file.ok) return file
-    if (hasOddQuarterTileSize(file.value.view, file.value.tileSize ?? DEFAULT_TILE_SIZE)) {
-      return refuse([{ field: 'tileSize', message: QUARTER_TILE_SIZE_MESSAGE }])
-    }
-    store.writeGame(file.value)
-    return OK
-  })
 }
 
 /** pose_ + 8 hex of the label (FNV-1a): the same label saves over its file, any other gets its own. */

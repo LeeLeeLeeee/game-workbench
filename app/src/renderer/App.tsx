@@ -124,12 +124,12 @@ export function App() {
   }
 
   const toAssets = (location: AssetLocation | null, make: string | null = null, newRequest = 0): void => {
-    const route: AssetsRoute = newRequest > 0 ? { view: 'new', draft: null } : make !== null ? { view: 'make', char: make } : location ? { view: 'registered', name: location.name, location } : { view: 'home' }
+    const route: AssetsRoute = newRequest > 0 ? { view: 'aixel-import', focus: null, returnTo: { view: 'home' }, fromLabel: '그림과 동작을 aixel에서 만들고 게임으로 가져오세요.', backLabel: '에셋 목록으로 돌아가기' } : make !== null ? { view: 'make', char: make } : location ? { view: 'registered', name: location.name, location } : { view: 'home' }
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }
-  const onRequestMotion = (character: string, motionName: string): void => {
-    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null, requestMotion: motionName } }))
+  const onRequestMotion = (character: string): void => {
+    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null } }))
     setTab('assets')
   }
   const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null): void => {
@@ -268,14 +268,12 @@ export function App() {
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
-          onOpenMake={(char) => toAssets(null, char)} onOpenAsset={toAssets} onRequestMotion={onRequestMotion} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
+          onOpenMake={(char) => toAssets(null, char)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
-          onRequestOpened={() => setAssetsRoute((r) => r.key === assetsRoute.key && r.route.view === 'registered' && r.route.requestMotion
-            ? { ...r, route: { ...r.route, requestMotion: undefined } } : r)}
           onGym={(location) => toSkills('effects', null, location)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}

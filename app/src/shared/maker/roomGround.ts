@@ -122,7 +122,7 @@ function terrainOrder(a: string, b: string): number {
   return offset - b.length
 }
 
-/** Mirrors tools/make/map_geometry.py::render_ground. The parity test covers both implementations. */
+/** Mirrors tools/map/map_geometry.py::render_ground. The parity test covers both implementations. */
 export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed' | 'pictures'>>, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
 } {

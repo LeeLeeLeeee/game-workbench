@@ -1,4 +1,10 @@
 {
+  "map": {
+    "tools/map/status.py": 1,
+    "tools/map/pixel.py": 0,
+    "tools/map/map.py": 0,
+    "tools/map/gen.sh": 0
+  },
   "make": {
     "tools/make/status.py": 1,
     "tools/make/pixel.py": 0,

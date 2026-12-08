@@ -199,7 +199,7 @@ export interface NewAssetSeed {
  */
 export type NewAssetLeaveGuard = RefObject<((leave: () => void) => void) | null>
 
-export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard, backLabel = '에셋', onOpen, initialKind = 'character', doorFrame }: {
+export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard, backLabel = '에셋', onOpen, initialKind = 'character', doorFrame, mapOnly = false }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
@@ -208,6 +208,7 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
   alternative?: { name: string; kind: ReadyAssetKind }
   /** 이펙트·스킬 are made in 스킬·이펙트 (자세히 정하기 points there). */
   initialKind?: ReadyAssetKind
+  mapOnly?: boolean
   /** `notice`: what the asset's page should say on arrival (the agent could not start). */
   onOpen: (char: string, notice?: string | null) => void
 }) {
@@ -938,10 +939,10 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     ?? (skeletonIssues.length > 0 ? `뼈대에 고칠 것 ${skeletonIssues.length}개` : null)
 
   // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
-  return <SideSlotHost><main className="new-asset review-screen" aria-label="새 에셋">
-    <ScreenHeader back={{ label: backLabel, onClick: () => leave(onBack) }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : doorFrame ? '문틀용 프롭 만들기' : '새 에셋'} meta={screen.label}
+  return <SideSlotHost><main className="new-asset review-screen" aria-label={mapOnly ? "새 방 만들기" : "새 에셋"}>
+    <ScreenHeader back={{ label: backLabel, onClick: () => leave(onBack) }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : doorFrame ? '문틀용 프롭 만들기' : mapOnly ? '새 방 만들기' : '새 에셋'} meta={screen.label}
       status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
-      actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}{manage.aseprite}</>}
+      actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}</>}
       more={manage.items} moreLabel="에셋 관리"
       primary={<Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>} />
     {manage.dialog}
@@ -964,13 +965,13 @@ export function NewAsset({ gameId, draft, seed, alternative, onBack, leaveGuard,
     <section className="na-form" aria-label="만들 것">
       <div className="na-column">
         {doorFrame && <p className="caption">닫힌 모습과 열린 모습을 따로 만듭니다.</p>}
-        <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
+        {!mapOnly && <div className="na-field" role="group" aria-label="에셋 종류"><span className="na-label">종류</span>
           <div className="na-kinds">{KINDS.filter((k) => alternative ? k.id === alternative.kind : !doorFrame || k.id === 'prop').map((k) => {
             const wallDisabled = k.id === 'wall' && game.view !== 'quarter' && kind !== 'wall'
             return <button key={k.id} type="button" aria-label={k.label} aria-pressed={kind === k.id} disabled={locked || busy || wallDisabled}
               title={wallDisabled ? WALL_VIEW_HELP : undefined} onClick={() => setKind(k.id)}>{k.label}<small>{k.examples}</small></button>
           })}</div>
-        </div>
+        </div>}
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">보이는 이름</span>
             <input className="input" value={title} placeholder={titleExample} disabled={busy} onChange={(e) => setTitle(e.target.value)} />

@@ -7,7 +7,7 @@ import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../sha
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
 import type { MakerView } from '../../shared/types'
 import { AnimationJobView } from '../assets/AnimationPanel'
-import type { AssetLocation, RequestMotion } from '../assets/AssetsTab'
+import type { AssetLocation } from '../assets/AssetsTab'
 import { FrameCanvas, useSheetBitmap } from '../assets/sprite'
 import { useWorkbenchQuery } from '../wb/useWorkbenchQuery'
 import { DeleteDialog } from '../assets/maker/MakerActions'
@@ -205,9 +205,9 @@ type Receipt = { char: string; title: string } & (
  * beside it. Deciding moves to the next item; ↑/↓ move between items when no field has focus. One asset's animation
  * requests fold into one row that opens when chosen.
  */
-export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequestMotion, onLogic, onPlayAsset, onOpenSettings, go }: {
+export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogic, onPlayAsset, onOpenSettings, go }: {
   gameId: string; todo: TodoView | null; refresh: () => void | Promise<void>; onOpenMake: (char: string) => void
-  onOpenAsset: (location: AssetLocation) => void; onRequestMotion: RequestMotion
+  onOpenAsset: (location: AssetLocation) => void
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
   /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
@@ -382,7 +382,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onRequ
   return <ReviewListContext.Provider value={listColumn}>
     {completed ? <PublicationReceipt gameId={gameId} receipt={completed} next={items.find((item) => item.key === nextAfterPublication.current && item.group === 'review') ?? nextReview(items, null)}
       onNext={(item) => select(item.key)} onClose={() => { setReceipt(undefined); setSelected(null) }}
-      onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} onRequestMotion={onRequestMotion} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+      onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
         <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
@@ -419,9 +419,9 @@ function TodoFrame({ head, children }: { head: ReactNode; children?: ReactNode }
   </div>
 }
 
-function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake, onOpenAsset, onRequestMotion }: {
+function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake, onOpenAsset }: {
   gameId: string; receipt: Receipt; next: TodoItem | null; onNext: (item: TodoItem) => void; onClose: () => void
-  onOpenMake: (char: string) => void; onOpenAsset: (location: AssetLocation) => void; onRequestMotion: RequestMotion
+  onOpenMake: (char: string) => void; onOpenAsset: (location: AssetLocation) => void
 }) {
   if (receipt.kind === 'migration') return <TodoFrame head={<ScreenHeader title={receipt.title}
     status={{ word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }}
@@ -431,7 +431,7 @@ function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake
   return <TodoFrame head={<ScreenHeader title={receipt.title} status={{ word, live: true }}
     primary={next && <Button variant="primary" onClick={() => onNext(next)}>다음 내 차례</Button>}
     actions={<>
-      {receipt.kind === 'asset' && receipt.assetKind === 'character' && <Button onClick={() => onRequestMotion(receipt.char, 'idle')}>첫 동작 요청</Button>}
+      {receipt.kind === 'asset' && receipt.assetKind === 'character' && <span className="caption">동작은 aixel에서 만듭니다.</span>}
       <Button onClick={() => onOpenAsset({ name: receipt.char, motion: receipt.kind === 'animation' ? receipt.motion : 'base', frame: 0 })}>에셋에서 보기</Button>
       {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button>}
       <Button onClick={onClose}>닫기</Button>

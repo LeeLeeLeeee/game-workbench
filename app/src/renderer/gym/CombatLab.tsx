@@ -108,7 +108,7 @@ export function ReactionFields({ gameId, target, reactions, reaction, onChange, 
           <option value="">미연결 · 원래 그림 유지</option>
           {target?.motions.map((motion) => <option key={motion.name} value={motion.name}>{motion.name}</option>)}
         </select></label>
-        <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => onRequestMotion(target.name, requestName)}>이 캐릭터에 {death ? '쓰러짐' : '피격'} 동작 요청</Button>}</div>
+        <div className="combat-reaction-request">{canRequest && <Button variant="text" onClick={() => onRequestMotion(target.name, requestName)}>{death ? '쓰러짐' : '피격'} 동작 만드는 곳 보기</Button>}</div>
       </div>
     })}
     {target?.reactionWarnings?.map((warning) => <p key={warning} className="caption fx-problem">{warning}</p>)}

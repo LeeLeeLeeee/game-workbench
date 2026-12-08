@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { directionInfo, directionView } from '../../../shared/maker/directions'
 import { Badge } from '../../ui'
-import { AsepriteButton } from '../AsepriteButton'
 import type { FinalOutputProps } from './FinalOutput'
 import { directionVerdict } from './helpers'
 
 const comparisonFile = '07-directions/review/directions.png'
 
-export function DirectionsOutput({ gameId, view, version, backdrop, directionReview }: FinalOutputProps<'character'>) {
+export function DirectionsOutput({ gameId, view, version, backdrop }: FinalOutputProps<'character'>) {
   const { char, spec, job } = view
   const info = directionInfo(spec)
   const step = job.steps.find(entry => entry.id === '07-directions')
@@ -37,13 +36,11 @@ export function DirectionsOutput({ gameId, view, version, backdrop, directionRev
         const label = directionView(id).label
         const { text, tier, detail } = directionVerdict(step?.checks ?? [], id)
         const motion = `07-directions/${id}`
-        const hasEditor = step?.outputs.some(output => output.file === `${motion}.aseprite`)
         return <li key={id}>
           <span className="check-label">{label}</span>
           <Badge text={text} tier={tier} />
           <span className="check-detail" title={detail}>{detail}</span>
           <div className="mk-direction-editor">
-            {directionReview && hasEditor && <AsepriteButton gameId={gameId} name={char} source="maker" motion={motion} />}
           </div>
         </li>
       })}

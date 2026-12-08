@@ -5,7 +5,7 @@ import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
-import { makeDir } from './maker/store'
+import { makeDir } from './productionFiles'
 import { readSettings, settingsPath } from './workbench'
 
 // chokidar on the open game's <characterDir>, gym/, art/make/ and .workbench/settings.json (spec §3 File watching):

@@ -16,7 +16,7 @@ async function legacyPaintReader() {
   const env = await toolEnv()
   return (maker: string): unknown => {
     try {
-      return JSON.parse(execFileSync('python3', [join(repo, 'tools/make/map_terrain.py'), 'placement-edits', maker],
+      return JSON.parse(execFileSync('python3', [join(repo, 'tools/map/map_terrain.py'), 'placement-edits', maker],
         { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
     } catch (error) {
       const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''

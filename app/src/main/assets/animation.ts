@@ -15,7 +15,7 @@ import { latestMarkupRevision, markupDraftPath, markupPicture, outsideMarkupMask
 import type { AnimationPose, PoseEditorDraft } from '../../shared/animationPose'
 import { pathInput, pathOnSheet, poseInput, poseRigHash, poseSource, readRegisteredPoseRig, registeredTips, savedAttachment, type SavedPoses } from './animationAttachments'
 import { isRecord, writeJsonAtomic } from '../workbench'
-import { makeDir } from '../maker/store'
+import { makeDir } from '../productionFiles'
 import { ANIMATE_COMMANDS, type AgentLaunch, type McpLaunch } from '../agents/launch'
 import { manualCommands } from '../agents/providers'
 import { asepriteBinary, exportAnimationSheet } from '../maker/asepriteBridge'

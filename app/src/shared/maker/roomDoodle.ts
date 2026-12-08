@@ -109,7 +109,7 @@ export function isRoomDoodleRevision(value: unknown): value is RoomDoodleRevisio
     Object.entries(tilesetSha256).every(([name, hash]) => value.tilesets.includes(name) && isSha256(hash)))
 }
 
-/** Same first occurrence of each terrain ID as tools/make/map.py's resources and palette_terrains. */
+/** Same first occurrence of each terrain ID as tools/map/map.py's resources and palette_terrains. */
 export function roomDoodleTerrains(selected: readonly string[], tilesets: readonly Pick<MapAssets['tilesets'][number], 'name' | 'terrains'>[],
   palette: readonly string[]): RoomDoodleTerrain[] {
   if (selected.length === 0) {

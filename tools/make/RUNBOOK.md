@@ -1,5 +1,7 @@
 # 에셋 제작 실행 지침
 
+> 이 문서는 이전 에셋 제작 기록을 다룰 때 참고합니다. 새 에셋과 동작은 aixel에서 만들고, 방은 [맵 실행 지침](../map/RUNBOOK.md)을 따릅니다.
+
 모든 단계에 공통인 절차입니다. 단계마다 할 일은 `status.py prepare`가 알려 주는 단계 지침 `tools/make/steps/<단계>.md` 한 파일에 있습니다. 한 번 실행할 때 읽을 것은 이 파일과 그 단계 지침입니다. 그림 판단 기준은 `docs/asset-rules.md`, 공통 원칙과 넘기기 전 확인 목록은 `docs/asset-production-guide.md`, 파일 형식은 `docs/character-maker-architecture.md` 4-1·4-2절에 있으며 필요할 때만 찾아봅니다.
 
 명령은 모두 저장소 맨 위에서 돌립니다. 아래 `D`는 에셋 폴더(`<game>/art/make/<이름>`)입니다. `spec.json`의 `kind`가 없으면 캐릭터, `item`이면 아이템, `prop`이면 프롭, `material`이면 재질, `tileset`이면 타일셋, `wall`이면 벽 세트, `map`이면 맵입니다. 아래 `<char>`는 에셋 이름 자리입니다.

@@ -5,7 +5,6 @@ import type { MakerActionResult, MakerView } from '../../../shared/types'
 import { errorText } from '../../input'
 import { Button, Spinner, type MoreItem } from '../../ui'
 import { useAgentRun } from '../../ui/useAgentRun'
-import { AsepriteButton } from '../AsepriteButton'
 
 interface MakerActionsProps {
   gameId: string
@@ -17,10 +16,10 @@ interface MakerActionsProps {
 }
 
 /**
- * 에셋 관리 (Make-*.dc.html, 2026-11-25): Aseprite로 열기 stays a button; 이름 변경, 삭제 and 파일 위치 열기 go in the
+ * 에셋 관리 (Make-*.dc.html, 2026-11-25): 이름 변경, 삭제 and 파일 위치 열기 go in the
  * 화면 머리's 에셋 관리 menu. `dialog` (rename, delete) is rendered wherever the screen likes; it opens as a modal.
  */
-export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDeleted }: MakerActionsProps): { items: MoreItem[]; aseprite: ReactNode; dialog: ReactNode } {
+export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDeleted }: MakerActionsProps): { items: MoreItem[]; dialog: ReactNode } {
   const char = view?.char ?? ''
   const [mode, setMode] = useState<'rename' | 'delete' | null>(null)
   const displayName = view?.displayName ?? char
@@ -30,7 +29,6 @@ export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDelet
     { label: '삭제', onSelect: () => setMode('delete') },
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, dir) }
   ]
-  const aseprite = view?.canOpenAseprite ? <AsepriteButton gameId={gameId} name={char} source="maker" /> : null
   const dialog = (
     <>
       {mode === 'rename' && <RenameDialog asset={{ gameId, name: char, source: 'make' }} name={displayName} dir={dir} onClose={() => setMode(null)}
@@ -44,7 +42,7 @@ export function useMakerActions({ gameId, view, beforeAction, onRenamed, onDelet
         beforeAction={beforeAction} onClose={() => setMode(null)} onDeleted={onDeleted} />}
     </>
   )
-  return { items, aseprite, dialog }
+  return { items, dialog }
 }
 
 interface RenameDialogProps {

@@ -1,5 +1,7 @@
 # 에셋 제작에서 반복하지 않을 것
 
+> 새 에셋과 동작은 aixel에서 만들고 확정합니다. game-workbench에서는 [묶음을 가져오고](design/ai-asset-tool/import-contract.md), 게임에서 쓸 에셋과 동작을 검토합니다. 방은 [맵 실행 지침](../tools/map/RUNBOOK.md)을 따릅니다. 아래의 기존 제작 화면과 명령은 이전 작업 기록을 읽을 때 참고합니다.
+
 새 에셋을 만들거나 제작 기능을 바꾸기 전에 읽는 공통 지침입니다. Sprite Lab의 기사, 슬라임·늑대인간 6종, 설정 시트를 사용한 좀비·늑대인간 제작과 화면 개선에서 나온 원칙을 모았습니다. 특정 캐릭터의 보정 좌표를 새 캐릭터에 복사하는 문서가 아닙니다.
 
 - **실행 절차:** 새 에셋은 [제작 RUNBOOK](../tools/make/RUNBOOK.md)과 `status.py prepare`가 알려 주는 단계 지침(`tools/make/steps/<단계>.md`), 등록 에셋의 새 동작은 [애니메이션 RUNBOOK](../tools/animate/RUNBOOK.md)을 따릅니다. 단계별 규칙은 그 단계 지침 한 곳에만 둡니다.

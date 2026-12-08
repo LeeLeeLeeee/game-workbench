@@ -59,10 +59,9 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
 }
 
 async function openMapForm(page: Page) {
-  const newButton = page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '새 에셋', exact: true }).first()
-  await newButton.click()
-  const form = page.getByRole('main', { name: '새 에셋' })
-  await form.getByRole('group', { name: '에셋 종류' }).getByRole('button', { name: '맵', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
+  const form = page.getByRole('main', { name: '새 방 만들기' })
   await form.getByRole('textbox', { name: '보이는 이름', exact: true }).fill('doodle_map')
   await expect(form.getByRole('textbox', { name: '파일 ID', exact: true })).toHaveValue('doodle_map')
   await form.getByRole('textbox', { name: '설명', exact: true }).fill('숲 안의 작은 마을')
@@ -161,7 +160,7 @@ test('맵의 요청 미리보기에 낙서 첨부를 표시하고 미저장 낙�
     await drawing.click({ position: { x: 24, y: 24 } })
 
     const leave = page.getByRole('dialog', { name: '저장하지 않은 낙서가 있습니다' })
-    await form.getByRole('button', { name: '에셋', exact: true }).click()
+    await form.getByRole('button', { name: '방 목록', exact: true }).click()
     await expect(leave).toBeVisible()
     await leave.getByRole('button', { name: '편집 계속' }).click()
     await expect(form.getByRole('button', { name: '낙서 저장', exact: true })).toBeEnabled()
@@ -220,6 +219,10 @@ for (const action of ['redo', 'pick'] as const) test(action === 'redo'
     expect(read('requests/05-map.md')).toContain('프롭의 발판 전체')
 
     const candidate = seedDesignCandidate(dir, first)
+    if (action === 'redo') {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1200, 900))
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1200)
+    }
     const panel = page.getByRole('region', { name: '다시 요청', exact: true })
     await panel.getByText('방 배치 낙서 고치기', { exact: true }).click()
     const retryDrawing = panel.getByLabel('방 배치 낙서 캔버스', { exact: true })
@@ -399,14 +402,14 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
       expect(JSON.parse(read('.room-doodle/rev-1.json')).cells).toEqual([{ x: 25, y: 2, key: 'structure:wall' }])
 
       await drawing.click({ position: { x: 2, y: 2 } })
-      await form.getByRole('button', { name: '에셋', exact: true }).click()
+      await form.getByRole('button', { name: '방 목록', exact: true }).click()
       const leave = page.getByRole('dialog', { name: '저장하지 않은 낙서가 있습니다' })
       await expect(leave).toBeVisible()
       await leave.getByRole('button', { name: '편집 계속' }).click()
       await expect(form.getByRole('button', { name: '낙서 저장', exact: true })).toBeEnabled()
-      await form.getByRole('button', { name: '에셋', exact: true }).click()
+      await form.getByRole('button', { name: '방 목록', exact: true }).click()
       await leave.getByRole('button', { name: '버리고 진행' }).click()
-      await expect(page.getByRole('main', { name: '에셋 목록' })).toBeVisible()
+      await expect(page.getByRole('region', { name: '이 게임의 방' })).toBeVisible()
       expect(existsSync(join(dir, '.room-doodle/rev-2.json'))).toBe(false)
     } finally {
       await close()

@@ -222,6 +222,7 @@ export interface CharacterView {
   role?: AssetRole
   hasRoomWork?: boolean
   aixelManaged?: true
+  aixelAssetId?: string
   kind?: ReadyAssetKind
   presentation?: AssetPresentation
   displayName?: string

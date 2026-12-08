@@ -1,5 +1,7 @@
 # partrig
 
+> 아래 제작 도구는 기존 제작 자료와 이전 기록을 설명합니다. 새 리그와 동작은 aixel에서 만듭니다.
+
 부위 기반 픽셀 캐릭터(`docs/part-sprite-spec.md`)를 Aseprite로 만들고 고치는 도구입니다. AI는 MCP 서버로, 사람은 CLI로 같은 도구 37개를 씁니다. 외부 패키지는 쓰지 않습니다(Python 3.13 표준 라이브러리, numpy, Pillow, Aseprite CLI).
 
 ## 실행

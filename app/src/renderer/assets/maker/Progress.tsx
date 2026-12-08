@@ -18,7 +18,7 @@ import { PROP_LIGHT_FIX_LABEL, stepById, type StepId } from '../../../shared/mak
 import type { MakerActionResult, MakerView, MaterialRecoveryChoice, TouchPatchRect } from '../../../shared/types'
 import { errorText } from '../../input'
 import { AsepriteButton } from '../AsepriteButton'
-import { Button, MoreMenu, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
+import { Button, ReviewLayout, ScreenHeader, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../../ui'
 import { automaticChecks, checkSummary, isImage, reviewEditKey } from './helpers'
 import { DecisionDestination, useDestination } from '../../ui/AgentDestination'
 import { RunPanel } from './RunPanel'
@@ -111,7 +111,6 @@ export interface AssetFrame {
   meta: string
   /** Buttons beside 에셋 관리. */
   actions: ReactNode
-  aseprite: ReactNode
   /** 에셋 관리: 뼈대 고치기, 이름 변경, 삭제, 파일 위치 열기 … */
   more: MoreItem[]
   /** Above the side panel's notes (a notice on arrival), and below them (자세히 정하기). */
@@ -602,8 +601,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const touchFile = touchReview?.base
   /** 관절 단계에는 Aseprite 단추를 두지 않습니다. 그림은 02 픽셀 그림에서 고칩니다(W40-3). */
   const jointsReview = step.id === '05-joints' && step.state === 'needs_review'
-  const reviewAseprite = step.state !== 'needs_review' ? null
-    : step.id === '06-parts' ? { motion: '06-parts', note: '여기서 고친 것은 부위에 들어가지 않습니다. 「부위 고치기」를 쓰세요.' } : null
   const directionReview = step.id === '07-directions' && step.state === 'needs_review'
   const poseReview = step.id === '06-poses' && step.state === 'needs_review'
   const outputReview = directionReview || poseReview
@@ -1245,7 +1242,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         </div>
       </form>}
     </dialog><ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{!reviewAseprite && stage.id !== 'joints' && !touchFile && step.id !== '07-directions' && frame?.aseprite}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!roomConceptDone && !terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -1467,10 +1464,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
               <p className="caption">게임 폴더의 편집본이 새 제작 편집본과 다릅니다. 게임 편집본을 고쳤거나, 이전 등록의 편집본을 확인할 수 없는 경우입니다.</p>
-              {/* 제작 편집본은 겹쳐 뜨는 「더 보기」 메뉴에 두어 펼쳐도 아래 선택지가 밀리지 않습니다(W40-3). */}
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
                 <AsepriteButton gameId={gameId} name={view.char} source="registered" motion={file.path.slice(0, -9)} label="게임 편집본을 Aseprite로 열기" />
-                <MakerEditorMenu gameId={gameId} name={view.char} />
               </div>
             </>}
             {pictureApproval && file.path.endsWith('.png') && (choicePaths?.includes(file.path) ||
@@ -1516,7 +1511,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           : reflectionSummary)}</p>
         <details className="mk-more">
           <summary>더 보기</summary>
-          <AsepriteButton gameId={gameId} name={view.char} source="maker" motion="04-touch" />
           {step.state === 'needs_review' &&
             <Button disabled={!view.touchAsepriteUnexported || reflectionBusy}
               onClick={() => void reflectEditor()}>Aseprite에서 고친 것 반영</Button>}
@@ -1524,7 +1518,6 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </>}
       {/* 관절·부위 review: the button and what it changes stay together in the panel, so the one-line header keeps its shape (W29). */}
       {jointsReview && <p className="caption">그림을 고치려면 02 픽셀 그림 단계에서 고치세요.</p>}
-      {reviewAseprite && <AsepriteButton key={reviewAseprite.motion} gameId={gameId} name={view.char} source="maker" {...reviewAseprite} />}
       {outputReview && <>
         <p role="status" className="caption">{reflection?.error ?? (editorUnexported
           ? (poseReview ? poseAsepriteUnexportedMessage : 'Aseprite에서 저장한 방향 그림이 반영되지 않았습니다.')
@@ -1574,21 +1567,4 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     foot={redoPanel && (roomConceptDone || room && (complete || editingPlacement && step.state === 'done')
       ? <details key={stage.id} className="mk-room-redo"><summary>다시 요청</summary>{redoPanel}</details> : redoPanel)}
   />
-}
-
-function MakerEditorMenu({ gameId, name }: { gameId: string; name: string }) {
-  const [error, setError] = useState<string | null>(null)
-  const open = async (): Promise<void> => {
-    setError(null)
-    try {
-      const result = await window.wb.openAssetInAseprite(gameId, name, 'maker')
-      if (!result.ok) setError(result.message)
-    } catch (e) {
-      setError(errorText(e))
-    }
-  }
-  return <>
-    <MoreMenu items={[{ label: '제작 편집본을 Aseprite로 열기', onSelect: () => void open() }]} />
-    {error && <p className="caption" role="alert">{error}</p>}
-  </>
 }

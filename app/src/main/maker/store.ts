@@ -13,7 +13,6 @@ import {
   isSketchHash,
   parseDecisions,
   parseManifest,
-  parseGameMake,
   parsePose,
   parsePresetShape,
   parseSpec,
@@ -38,31 +37,13 @@ import { readWeaponScale } from './weaponScale'
 import type { MakeStore } from './ports'
 import { realInside, resolveInside, within } from '../infra/pathGuard'
 import { jsonBytes, sha256 } from '../infra/jsonStore'
+import { makeDir, productionAssetDir, productionSettings, readProductionFile as readFile, readSpec } from '../productionFiles'
+
+export { makeDir } from '../productionFiles'
 
 type MakeFileStore = MakeStore & {
   writeDesignPick(char: string, choice: string, decisions: DecisionsFile,
     renderPixel: (spec: CharacterSpecFile, manifest: ManifestFile) => string | undefined): string[] | null
-}
-
-export function makeDir(gamePath: string): string {
-  return resolve(gamePath, 'art', 'make')
-}
-
-/** Parsed file, null when missing. Unreadable JSON or a wrong shape throws with `<name>: <reason>`. */
-function readFile<T>(file: string, name: string, parse: (v: unknown) => Result<T>, onRead?: (bytes: Buffer) => void): T | null {
-  if (!existsSync(file)) return null
-  let raw: unknown
-  let bytes: Buffer
-  try {
-    bytes = readFileSync(file)
-    raw = JSON.parse(bytes.toString('utf8'))
-  } catch {
-    throw new Error(`${name}: JSON으로 읽을 수 없습니다.`)
-  }
-  const r = parse(raw)
-  if (!r.ok) throw new Error(`${name}: ${r.problems.map((p) => p.message).join(' ')}`)
-  onRead?.(bytes)
-  return r.value
 }
 
 function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
@@ -87,11 +68,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
   entries = (dir: string) => readdirSync(dir, { withFileTypes: true })): MakeFileStore {
   const root = makeDir(gamePath)
   const presets = join(root, '_presets')
-  /** Only a valid name becomes a path, so nothing can leave art/make. */
-  const dir = (char: string): string => {
-    if (!CHAR_NAME.test(char)) throw new Error('에셋 이름이 규칙에 맞지 않습니다.')
-    return join(root, char)
-  }
+  const dir = (char: string): string => productionAssetDir(gamePath, char)
   /** An existing path inside the character folder, symlinks resolved; null otherwise. */
   const inside = (char: string, relPath: string): string | null => {
     const base = dir(char)
@@ -130,7 +107,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       const source = join(registeredDirectory(gamePath, name), file)
       return registrationBytes(gamePath, relative(gamePath, source).split(sep).join('/'))
     },
-    readSpec: (char) => readFile(join(dir(char), 'spec.json'), 'spec.json', parseSpec),
+    readSpec: (char) => readSpec(gamePath, char),
     writeSpec: (char, spec) => writeJsonAtomic(join(dir(char), 'spec.json'), spec),
     specSha256: (char) => createHash('sha256').update(readFileSync(join(dir(char), 'spec.json'))).digest('hex'),
     writeSketch(char, sha256, png) {
@@ -335,8 +312,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
         })
     },
     writePreset: (preset) => writeJsonAtomic(join(presets, `${preset.name}.json`), preset),
-    readGame: () => readFile(join(root, '_game.json'), '_game.json', parseGameMake),
-    writeGame: (file) => writeJsonAtomic(join(root, '_game.json'), file),
+    ...productionSettings(gamePath),
     listPoses() {
       const dir = join(presets, 'poses')
       if (!existsSync(dir)) return []

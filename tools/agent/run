@@ -49,7 +49,7 @@ def main(argv: list[str]) -> None:
         command, args, at = [str(REPO / argv[0])], argv[1:], TOOLS[argv[0]]
     else:
         refuse(f"허용된 도구가 아닙니다: {' '.join(argv[:2])}. "
-               "python3 tools/make|animate|gym/<도구>.py 또는 tools/make/gen.sh를 RUNBOOK 그대로 붙여 씁니다.")
+               "python3 tools/map|make|animate|gym/<도구>.py 또는 해당 RUNBOOK의 gen.sh를 RUNBOOK 그대로 붙여 씁니다.")
     if len(args) <= at:
         refuse("대상 폴더 인수가 없습니다.")
     for arg in args:

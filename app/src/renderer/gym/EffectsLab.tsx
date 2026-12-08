@@ -494,7 +494,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
           </select></label>}
       </ActorFields>}
       {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1} (스킬에서 정함)</span>
-        {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>이 캐릭터에 {skill.motion} 동작 요청</Button>}
+        {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>{skill.motion} 동작 만드는 곳 보기</Button>}
       </div>}
       {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => { if (next.name !== target.name) setReactionDraft(null); pickActor('target', next) }}>
         {tView && <ReactionFields key={tView.name} gameId={gameId} target={tView} reactions={reactions} reaction={reactionKey}
@@ -549,7 +549,7 @@ function ActorFields({ role, title, rows, pick, view, motion, onPick, onRequestM
         {view?.motions.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.sheet.frameCount}프레임</option>)}
       </select></label>
     <div className="fx-motion-fallback">
-      {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>이 캐릭터에 {pick.motion} 동작 요청</Button>}
+      {view && missing && <Button variant="text" onClick={() => onRequestMotion(view.name, pick.motion)}>{pick.motion} 동작 만드는 곳 보기</Button>}
       {missing && motion && <p className="caption" title={motion.name}>지금은 {motion.name}로 재생합니다</p>}
     </div>
     {children}
