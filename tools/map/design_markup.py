@@ -10,9 +10,6 @@ from tempfile import mkdtemp
 
 STEP = "01-design"
 TOUCH = "04-touch"
-CLEAN = "03-clean/clean.png"
-TOUCH_FILES = {"aseprite": "base.aseprite", "patches": "patches.json", "record": "touch.json"}
-TOUCH_CHANGED = "표시를 보낸 뒤 04 손질의 원본이나 03 입력이 달라졌습니다. 보낼 때의 파일을 복원한 뒤 다시 실행하세요."
 ERROR = "보낸 디자인 표시를 읽을 수 없습니다. 요청에 보낸 원본·마스크·표시 파일을 복원한 뒤 다시 실행하세요."
 
 
@@ -78,46 +75,10 @@ def read(d, folder, ref, sid=STEP):
         raise MarkupError(f"{TOUCH_ERROR if sid == TOUCH else ERROR} ({folder})") from error
 
 
-def touch_seed(d, step, source, folder):
-    """Read the verified bytes once so the next attempt cannot pick up a later save."""
-    import numpy as np
-    from PIL import Image
-    from touch import apply_patches
-
-    try:
-        root = d.resolve()
-        clean_path = root / CLEAN
-        paths = {name: folder / file for name, file in TOUCH_FILES.items()}
-        paths.update(base=folder / "base.png", clean=clean_path)
-        for path in paths.values():
-            if path.resolve() != path:
-                raise ValueError("link")
-        data = {name: path.read_bytes() for name, path in paths.items()}
-        hashes = {name: digest(value) for name, value in data.items()}
-        basis = {name: hashes[name] for name in ("clean", *TOUCH_FILES)}
-        source_hash = hashes["base"]
-        record = json.loads(data["record"])
-        if (source["file"] != f"{TOUCH}/base.png" or source["sha256"] != source_hash or source["basis"] != basis
-                or step.get("inputs", {}).get(CLEAN) != basis["clean"] or record["aseprite"] != basis["aseprite"]
-                or any(name in record and record[name] != hashes[name] for name in ("clean", "base", "patches"))):
-            raise ValueError("basis")
-        # Older touch.json records store only the Aseprite digest.
-        cleaned = np.array(Image.open(BytesIO(data["clean"])).convert("RGBA"))
-        exported = np.array(Image.open(BytesIO(data["base"])).convert("RGBA"))
-        patched = apply_patches(cleaned, json.loads(data["patches"])["patches"])
-        for image in (patched, exported):
-            image[image[..., 3] == 0] = 0
-        if not np.array_equal(patched, exported):
-            raise ValueError("patches")
-    except (OSError, ValueError, TypeError, KeyError, IndexError, SystemExit) as error:
-        raise MarkupError(TOUCH_CHANGED) from error
-    return {file: data[name] for name, file in TOUCH_FILES.items()}
-
-
 def pending(d, decision, step, kind):
     ref = decision["markup"]
     sid = decision["step"]
-    allowed_step = kind != "map" if sid == TOUCH else sid == STEP and kind in ("character", "item")
+    allowed_step = sid == STEP and kind in ("character", "item")
     if (not allowed_step or decision["kind"] != "redo"
             or not isinstance(ref, dict) or ref.get("attempt") != step["attempt"]
             or not re.fullmatch(r"[a-f0-9]{64}", str(ref.get("sha256")))):
@@ -130,8 +91,7 @@ def pending(d, decision, step, kind):
     allowed = step["candidates"] + [entry["file"] for entry in step["outputs"]]
     if record["source"]["file"] not in allowed:
         raise MarkupError(TOUCH_ERROR if sid == TOUCH else ERROR)
-    seed = touch_seed(d, step, record["source"], folder.parents[2]) if sid == TOUCH else {}
-    return files, seed
+    return files, {}
 
 
 def carry(d, files, sid=STEP, seed=None):
