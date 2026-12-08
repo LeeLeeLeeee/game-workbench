@@ -6,7 +6,7 @@ import { saveMigrationPlan } from '../../src/main/aixel/migrationFiles'
 import { registerMigrationIpc } from '../../src/main/aixel/migrationIpc'
 import type { GameEntry } from '../../src/shared/contracts/shell'
 import { IPC, type InvokeArgs, type InvokeMethod, type InvokeResult } from '../../src/shared/ipc'
-import type { MigrationBatchCommand, MigrationSource } from '../../src/shared/migration'
+import type { MigrationBatchCommand, MigrationPrepareRequest, MigrationSource, MigrationSurveyResult } from '../../src/shared/migration'
 
 const mock = vi.hoisted(() => ({
   userData: '', games: [] as GameEntry[], handlers: new Map<string, (...args: unknown[]) => unknown>(),
@@ -50,6 +50,15 @@ function pick(path: string) {
 }
 const survey = (source: MigrationSource): MigrationBatchCommand =>
   ({ action: 'survey', copies: [{ source, library: { root: 'renderer-value', libraryId: 'renderer-value' } }] })
+const profileFile = (libraryRoot: string, gameId: string) => join(libraryRoot, 'profiles', `${gameId}.json`)
+const singleDraft: MigrationSurveyResult = {
+  entries: [{
+    source: { name: 'draft', kind: 'character', originalPath: 'art/make/draft', files: {}, absentPaths: [], references: [],
+      basis: { checks: [], evidence: [], inputs: [] }, destination: { mode: 'draft', makerDir: 'art/make/draft' } },
+    status: { state: 'pending' }
+  }],
+  retained: []
+}
 
 beforeEach(() => {
   mock.userData = realpathSync(mkdtempSync(join(tmpdir(), 'wb-migration-ipc-')))
@@ -86,20 +95,61 @@ it('surveys and runs the confirmed original, with the configured library and the
   await call('migrationPickLibrary', game.id, root)
   const { copies: [copy] } = await call('migrationList', game.id)
   expect(copy).toEqual({ source: { mode: 'original', root, gameId: game.id, confirmedAt: expect.any(String) }, library: target })
+  mock.cli.mockResolvedValueOnce({ ok: true, value: singleDraft })
   expect(await call('migrationBatch', game.id, survey(copy.source))).toEqual([{ root, why: null }])
   expect(mock.cli).toHaveBeenCalledWith('survey', target.root, {
     source: { mode: 'game', root, gameId: game.id }, library: target, reservedElsewhere: []
   })
   const { plans: [{ plan }] } = await call('migrationList', game.id)
   expect(plan.source).toEqual(copy.source)
+  expect(JSON.parse(readFileSync(profileFile(target.root, game.id), 'utf8'))).toMatchObject({ gameId: game.id, version: 1 })
   expect(await call('migrationConfirmOriginal', game.id)).toBe(root)
   expect(readFileSync(approvalFile(), 'utf8')).toBe(JSON.stringify([copy], null, 2) + '\n')
   const execute: MigrationBatchCommand = { action: 'execute', plans: [{ root, planId: plan.planId }] }
+  mock.cli.mockResolvedValueOnce({ ok: false, failed: 'stop after prepare' })
   expect(await call('migrationBatch', game.id, execute)).toEqual([{ root, why: null }])
+  expect(mock.cli).toHaveBeenLastCalledWith('prepare', target.root, expect.objectContaining({ gameId: game.id, sourceRoot: root }))
   saveMigrationPlan({ ...plan, source: { mode: 'game', root, gameId: game.id } })
   expect(await call('migrationBatch', game.id, execute)).toMatchObject([
     { root, why: expect.stringContaining('승인된 이전 대상') }
   ])
+})
+
+it('writes profiles from each approved copy before survey and before execute in a shared library', async () => {
+  const target = library('shared-library')
+  for (const [game, view] of [[mock.games[0], 'top'], [mock.games[1], 'side']] as const) {
+    const root = folder(`${game.id}-copy`, true)
+    const workbench = join(root, '.workbench')
+    mkdirSync(workbench)
+    mkdirSync(join(root, 'art', 'make', 'draft'), { recursive: true })
+    writeFileSync(join(workbench, 'settings.json'), JSON.stringify({ view }))
+    const source = { mode: 'game', root, gameId: game.id } as const
+    pick(root)
+    await call('migrationPickCopy', game.id, false)
+    pick(target.root)
+    await call('migrationPickLibrary', game.id, root)
+    const path = profileFile(target.root, game.id)
+    mock.cli.mockImplementationOnce(async (command: string) => {
+      expect(command).toBe('survey')
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ gameId: game.id, view })
+      return { ok: true, value: singleDraft }
+    })
+    expect(await call('migrationBatch', game.id, survey(source))).toEqual([{ root, why: null }])
+    const { plans: [{ plan }] } = await call('migrationList', game.id)
+    rmSync(path)
+    mock.cli.mockImplementationOnce(async (command: string, libraryRoot: string, request: MigrationPrepareRequest) => {
+      expect(command).toBe('prepare')
+      expect(libraryRoot).toBe(target.root)
+      expect(request).toMatchObject({ gameId: game.id, sourceRoot: root })
+      expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ gameId: game.id, view })
+      return { ok: true, value: { preparedAt: '', heads: [], bundle: null } }
+    })
+    mock.cli.mockResolvedValueOnce({ ok: true, value: { prepared: { heads: [], bundleFiles: null }, results: [] } })
+    expect(await call('migrationBatch', game.id, { action: 'execute', plans: [{ root, planId: plan.planId }] })).toEqual([{ root, why: null }])
+    expect((await call('migrationList', game.id)).plans[0].plan.entries[0].status).toMatchObject({ state: 'complete' })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ gameId: game.id, view, version: 1 })
+  }
+  expect(JSON.parse(readFileSync(profileFile(target.root, 'first'), 'utf8'))).toMatchObject({ gameId: 'first', view: 'top' })
 })
 
 it('rejects another game and a root that is no longer the configured original', async () => {
@@ -154,6 +204,7 @@ it('keeps game copies and rehearsal copies selectable and surveys them as before
     const source = mode === 'game' ? { mode, root, gameId: game.id } as const : { mode, root } as const
     expect(await call('migrationBatch', game.id, survey(source))).toEqual([{ root, why: null }])
     expect(mock.cli).toHaveBeenLastCalledWith('survey', target.root, expect.objectContaining({ source, library: target }))
+    expect(existsSync(profileFile(target.root, game.id))).toBe(mode === 'game')
   }
   expect((await call('migrationList', other.id)).copies.map(({ source }) => source)).toEqual([{ mode: 'rehearsal', root: rehearsal }])
 })
