@@ -40,10 +40,15 @@ const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || r
 const sameFrames = (a: SheetSpec, b: SheetSpec) =>
   a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
 const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}장`
-/** Whether a name ends in a Hangul syllable with a final consonant; other endings read as a vowel. */
+/**
+ * Whether a name read aloud ends in a final consonant: a Hangul syllable with one, a digit 영 일 삼 육 칠 팔, or l, m, n
+ * (lava_shaman → 샤먼을). Other endings read as a vowel.
+ */
 const finalConsonant = (name: string) => {
-  const code = name.trim().codePointAt(name.trim().length - 1) ?? 0
-  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0
+  const last = name.trim().slice(-1).toLowerCase()
+  const code = last.codePointAt(0) ?? 0
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 !== 0
+  return /[013678lmn]/.test(last)
 }
 const objectParticle = (name: string) => finalConsonant(name) ? '을' : '를'
 const topicParticle = (name: string) => finalConsonant(name) ? '은' : '는'
