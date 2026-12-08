@@ -7,7 +7,7 @@ import { mapMaterialBlockers } from '../../src/main/maker/mapAssetSources'
 import { createMakeStore } from '../../src/main/maker/store'
 import { confirmGate as confirmMake, listMapAssets, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
 import type { MapSpecFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
-import type { MapSettings } from '../../src/shared/maker/map'
+import { mapAssetChoices, type MapSettings } from '../../src/shared/maker/map'
 import { newSpec } from '../../src/shared/maker/spec'
 import { MAP_STEPS } from '../../src/shared/maker/steps'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
@@ -33,6 +33,20 @@ describe('map material choices', () => {
   const dir = (name = CHAR) => join(game, 'art/make', name)
   beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-map-materials-')); store = createMakeStore(game) })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
+
+  it('offers a registered prop without a maker folder (an aixel prop) to rooms of its tile size in any view', () => {
+    const folder = join(game, 'assets/characters/basalt_rock')
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'prop', displayName: '현무암 바위', motions: {} }))
+    writeFileSync(join(folder, 'prop.json'), JSON.stringify({ footprint: [2, 1], tileSize: 16, anchor: [16, 32], collision: { x: 3, y: 30, width: 27, height: 2 } }))
+    writeFileSync(join(folder, 'basalt_rock.png'), PNG.sync.write(new PNG({ width: 32, height: 32 })))
+    const assets = listMapAssets(store)
+    expect(assets.props).toMatchObject([{ name: 'basalt_rock', displayName: '현무암 바위', tileSize: 16, view: null, footprint: [2, 1] }])
+    expect(mapAssetChoices(assets, SETTINGS).props.map(({ name }) => name)).toEqual(['basalt_rock'])
+    expect(mapAssetChoices(assets, { ...SETTINGS, view: 'quarter' }).props.map(({ name }) => name)).toEqual(['basalt_rock'])
+    expect(mapAssetChoices(assets, { ...SETTINGS, tileSize: 32 }).props).toEqual([])
+    expect(listMapAssets(store, ['grass_dirt']).props).toEqual([])
+  })
 
   it('uses review-ready materials in requests and blocks only the last confirmation', () => {
     const wall = 'archive_wall'

@@ -87,10 +87,15 @@ export interface RegisteredMapMaterialReader {
   readRegisteredMapMaterial(name: string, file: string): Buffer | null
 }
 
+/** Registered props of the game (name and title), for map drafts that may use props without a maker folder. */
+export interface RegisteredPropLister {
+  listRegisteredProps(): { name: string; title: string }[]
+}
+
 export interface RoomDoodleFiles {
   readRoomDoodleFile(char: string, file: string): Buffer
   writeRoomDoodleFile(char: string, file: string, bytes: Buffer): void
   nextRoomDoodleRevision(char: string): number
 }
 
-export type MakeStore = RoomDoodleFiles & MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort & RegisteredMapMaterialReader
+export type MakeStore = RoomDoodleFiles & MakeAssetRepo & MakeMediaPort & MakeLibraryRepo & StyleRefPort & RegisteredMapMaterialReader & Partial<RegisteredPropLister>

@@ -26,6 +26,9 @@
 .pa-durations { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .pa-durations .fx-lbl { width: 100%; }
 .pa-durations .fx-num { width: 58px; }
+.pa-locked { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 12px; }
+.pa-locked dt { color: var(--fog); }
+.pa-locked dd { margin: 0; overflow-wrap: anywhere; }
 .pa-box { margin: 0; padding: 8px; border: 1px solid var(--charcoal); border-radius: 8px; }
 .pa-stage { display: flex; justify-content: center; padding: 8px 0; border: 1px solid var(--graphite); border-radius: 10px; background: #05070a; overflow: hidden; }
 .pa-stage canvas { display: block; image-rendering: pixelated; }

@@ -40,6 +40,13 @@ const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || r
 const sameFrames = (a: SheetSpec, b: SheetSpec) =>
   a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
 const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}장`
+/** Whether a name ends in a Hangul syllable with a final consonant; other endings read as a vowel. */
+const finalConsonant = (name: string) => {
+  const code = name.trim().codePointAt(name.trim().length - 1) ?? 0
+  return code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0
+}
+const objectParticle = (name: string) => finalConsonant(name) ? '을' : '를'
+const topicParticle = (name: string) => finalConsonant(name) ? '은' : '는'
 
 function effectLayers(raw: Record<string, unknown>, asset: string) {
   if (raw.version === 1) throw new Error('옛 형식 이펙트라 바꿀 수 없습니다.')
@@ -125,7 +132,10 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     if (bundleTargetName && target) {
       if (!bundleTarget) {
         const name = `「${bundleTargetName}」`
-        if (!previous) throw new Error(`이 아이템의 자세는 ${name}에 맞췄습니다. 해당 캐릭터를 먼저 가져와 주세요.`)
+        if (!previous) {
+          const first = `자세를 만든 캐릭터 ${name}${objectParticle(bundleTargetName)} 먼저 가져와 주세요.`
+          throw new Error(target.missing ? `${first} ${name}${topicParticle(bundleTargetName)} ${target.missing.message}` : first)
+        }
         notes.push(gameTarget
           ? `aixel 자세는 ${name}에 맞췄습니다. 게임에 해당 캐릭터가 없어 지금 게임 연결을 유지합니다.`
           : `이 아이템의 자세는 ${name}에 맞췄습니다. 해당 캐릭터를 가져오면 이 판에서 자세를 가져올 수 있습니다.`)

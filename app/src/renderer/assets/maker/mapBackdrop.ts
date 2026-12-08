@@ -127,11 +127,16 @@ const isPoint = (v: unknown): v is Point => Array.isArray(v) && v.length === 2 &
 export interface PropMetadata { footprint: Point; anchor: Point | null }
 
 /** Footprints suffice for overlap checks, even if a prop's picture or anchor is unavailable. */
+const registeredPropJson = (gameId: string, name: string): Promise<unknown> =>
+  window.wb.makerJson(gameId, name, 'prop.json', 'registered-prop').catch(() => null)
+
 export async function readPropMetadata(gameId: string, names: readonly string[], selected: readonly string[]): Promise<Map<string, PropMetadata>> {
   const props = new Map<string, PropMetadata>()
   for (const name of new Set(names)) {
-    const source = selected.includes(name) ? undefined : 'registered-prop'
-    const meta = await window.wb.makerJson(gameId, name, 'prop.json', source).catch(() => null)
+    // A selected prop without a maker folder is a registered (aixel) prop: read it from the registered folder.
+    const meta = selected.includes(name)
+      ? await window.wb.makerJson(gameId, name, 'prop.json').catch(() => null) ?? await registeredPropJson(gameId, name)
+      : await registeredPropJson(gameId, name)
     if (!isRecord(meta) || !isPoint(meta.footprint) || !meta.footprint.every((n) => Number.isInteger(n) && n >= 1 && n <= 8)) continue
     props.set(name, { footprint: meta.footprint, anchor: isPoint(meta.anchor) ? meta.anchor : null })
   }
@@ -147,8 +152,9 @@ export async function readProps(gameId: string, names: readonly string[], select
   const props = new Map<string, PropFiles>()
   for (const name of new Set(names)) {
     const meta = facts.get(name)
-    const source = selected.includes(name) ? undefined : 'registered-prop'
-    const url = await window.wb.makerImage(gameId, name, `${name}.png`, source)
+    const url = selected.includes(name)
+      ? await window.wb.makerImage(gameId, name, `${name}.png`).catch(() => null) ?? await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
+      : await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
     if (!meta?.anchor || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
     props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
   }

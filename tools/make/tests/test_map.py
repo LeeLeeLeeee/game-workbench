@@ -425,6 +425,19 @@ def test_agent_must_supply_prop_positions_or_explicitly_skip_them(map_dir, capsy
     assert (map_dir / "status.json").read_bytes() == before
 
 
+def test_selected_registered_prop_without_maker_folder_is_placed(map_dir):
+    # An aixel prop lives only in the registered folder; prop.json keeps no view (aixel contract 6-4).
+    folder = map_dir.parents[2] / "assets/characters/basalt_rock"
+    folder.mkdir(parents=True)
+    status.write_json_atomic(folder / "prop.json", {"footprint": [2, 1], "tileSize": 16, "anchor": [16, 32],
+                                                    "collision": {"x": 3, "y": 30, "width": 27, "height": 2}})
+    Image.new("RGBA", (32, 32), "gray").save(folder / "basalt_rock.png")
+    settings(map_dir, {**SETTINGS, "props": ["basalt_rock"]})
+    base(map_dir)
+    assert map_tool.run(map_dir, [{"name": "basalt_rock", "x": 1, "y": 2}]) == 0
+    assert read(map_dir / "map.json")["props"] == [{"name": "basalt_rock", "x": 1, "y": 2}]
+
+
 def test_reason_only_redo_keeps_painted_cells_and_moved_props(map_dir):
     finished_prop(map_dir)
     settings(map_dir, {**SETTINGS, "props": ["tree"]})
