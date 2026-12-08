@@ -1,15 +1,77 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readManagedLock } from '../../src/main/aixel/library'
 import { createMigration, migrationView, type MigrationCli } from '../../src/main/aixel/migration'
-import { migrationReplaySites } from '../../src/main/aixel/migrationReplay'
+import { migrationReplay, migrationReplaySites } from '../../src/main/aixel/migrationReplay'
 import { assetOverview } from '../../src/main/assets/overview'
 import { migrationReservation } from '../../src/main/aixel/migrationFiles'
-import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, MigrationEntrySource, MigrationPlan, MigrationPrepareRequest, MigrationReleaseRequest } from '../../src/shared/migration'
+import type { MigrationCommandResult, MigrationCompareRequest, MigrationEntry, MigrationEntrySource, MigrationPlan, MigrationPlannedCheck, MigrationPrepareRequest, MigrationReleaseRequest } from '../../src/shared/migration'
+import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 describe('aixel migration', () => {
+  it('replays a room with its own color links and still requires a linked tileset to load', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-tileset-'))
+    try {
+      copyRoomExample(process.cwd(), root)
+      const installed = join(registeredRoomPath(root, legacyRoom), 'map.json')
+      const work = placementPath(root, legacyRoom)
+      mkdirSync(dirname(work), { recursive: true })
+      const metadata = join(registeredRoomPath(root, roomTiles), 'tileset.json')
+      const tileset = JSON.parse(readFileSync(metadata, 'utf8'))
+      const tilesetJson = JSON.stringify({ ...tileset, materials: { upper: floor, lower: lava } })
+      writeFileSync(metadata, tilesetJson)
+      const legacy: MapOutput = JSON.parse(readFileSync(installed, 'utf8'))
+      const [upper, lower] = legacy.terrains.map(({ color }) => `color:${color}`)
+      const placement = writeMapOutput({
+        ...legacy,
+        terrains: legacy.terrains.map((terrain) => ({ ...terrain, id: `color:${terrain.color}` })),
+        terrain: legacy.terrain.map(row => row.map(id => id === floor ? upper : lower)),
+        missingTilesets: []
+      }, {}, [{ name: roomTiles, upper, lower }])
+      writeFileSync(installed, JSON.stringify(placement))
+      writeFileSync(work, JSON.stringify(placement))
+      const registeredDir = `assets/characters/${roomTiles}`
+      const entry: MigrationEntry = {
+        entryId: 'tiles', source: {
+          originalPath: registeredDir, kind: 'tileset', name: roomTiles, references: [], files: {}, absentPaths: [],
+          basis: { checks: [], evidence: [], inputs: [] }, destination: { mode: 'registered', registeredDir, makerDir: null }
+        },
+        assetId: 'tiles-id', status: { state: 'pending' }, prepared: null, comparison: null, ownership: null, published: null,
+        registration: { state: 'installed', installedAt: '2026-12-08T00:00:00.000Z', transactionId: 'install',
+          registeredDir, files: { 'tiles.png': 'hash' } }
+      }
+      const plan: MigrationPlan = {
+        version: 1, planId: 'plan', createdAt: '2026-12-08T00:00:00.000Z', source: { mode: 'game', root, gameId: 'copy' },
+        library: { root: join(root, 'library'), libraryId: 'library' }, entries: [entry], retained: []
+      }
+      const godot = join(root, 'godot')
+      writeFileSync(godot, '#!/bin/sh\necho WORKBENCH_MIGRATION_REPLAY_STARTED >&2\n', { mode: 0o755 })
+      const replay = migrationReplay(godot)
+      const roomChecks = migrationReplaySites(plan, entry)
+      const ownCheck: MigrationPlannedCheck = { check: 'game-replay', site: { originalPath: registeredDir } }
+      expect(roomChecks.map(({ check }) => check)).toEqual(['room-replay', 'room-replay'])
+      expect(await replay(plan, entry, [...roomChecks, ownCheck])).toMatchObject([
+        { result: 'same' }, { result: 'same' }, { result: 'same' }
+      ])
+
+      rmSync(metadata)
+      expect(await replay(plan, entry, roomChecks)).toMatchObject([
+        { result: 'unavailable', message: expect.stringContaining(roomTiles) },
+        { result: 'unavailable', message: expect.stringContaining(roomTiles) }
+      ])
+
+      writeFileSync(metadata, tilesetJson)
+      for (const file of [installed, work]) writeFileSync(file, JSON.stringify({ ...placement, tilesets: [] }))
+      expect(migrationReplaySites(plan, entry)).toEqual([])
+      expect(await replay(plan, entry, [ownCheck])).toMatchObject([{ result: 'same' }])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('finds terrain references in both the room in production and the registered room', () => {
     const root = mkdtempSync(join(tmpdir(), 'wb-migration-replay-'))
     try {
