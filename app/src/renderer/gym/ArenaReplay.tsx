@@ -85,9 +85,9 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const events = godotEvents ?? appEvents ?? replay.at(-1)?.eventsV2 ?? EMPTY_EVENTS
   // 맵에서 싸워 보기 names the skill's attached effects beside the feedback pieces (lava_burst beside sparks-1).
   const listed = useMemo(() => {
-    const cues = effectRows ? attachedEffectEvents(skill, events, replay.at(-1)?.frameEntries ?? EMPTY_EVENTS) : EMPTY_EVENTS
+    const cues = effectRows ? attachedEffectEvents(skill, events, replay.at(-1)?.frameEntries ?? EMPTY_EVENTS, bundle.effects) : EMPTY_EVENTS
     return cues.length ? [...events, ...cues].sort((a, b) => a.timeMs - b.timeMs) : events
-  }, [effectRows, skill, events, replay])
+  }, [effectRows, skill, events, replay, bundle.effects])
   const camera = useMemo(() => caseView ? caseCamera(arena, godotEvents ?? EMPTY_EVENTS) : null, [arena, caseView, godotEvents])
   const [picked, setPicked] = useState<CombatEvent | null>(focus?.event ?? null)
   const selected = !live && !playhead.playing && picked?.timeMs === time && (listed.includes(picked) || appEvents?.includes(picked)) ? picked : null

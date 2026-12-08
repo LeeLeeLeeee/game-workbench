@@ -123,12 +123,14 @@ export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: C
  * The moments the scene draws the skill's attached effects (skill.effects), as rows for the event list beside the rule
  * events and feedback pieces. They copy the triggering event's time and target; HP is left out so they never read as a hit.
  */
-export function attachedEffectEvents(skill: SkillFile, events: CombatEvent[], frames: CombatEvent[]): CombatEvent[] {
+export function attachedEffectEvents(skill: SkillFile, events: CombatEvent[], frames: CombatEvent[], effects: readonly { id: string; name: string }[] = []): CombatEvent[] {
   let seq = events.reduce((most, event) => Math.max(most, event.seq), 0)
   return skill.effects.flatMap((ref) => {
     const at = ref.at === 'hit' ? eventName.hit : ref.at === 'start' ? eventName.cast : `${ref.frame + 1}번 그림`
+    // The effect's own name: an aixel effect's id is a generated string (aixel-2ohf…) nobody recognises.
+    const effect = effects.find(({ id }) => id === ref.effect)?.name || ref.effect
     return combatEffectEvents(skill, ref, events, frames).map(({ event }) => ({ ...event, seq: ++seq, kind: 'feedback' as const,
-      motionId: undefined, feedback: undefined, damage: undefined, label: `이펙트 ${ref.effect}`, hpBefore: null, hpAfter: null, effectCue: { effect: ref.effect, at } }))
+      motionId: undefined, feedback: undefined, damage: undefined, label: `이펙트 ${effect}`, hpBefore: null, hpAfter: null, effectCue: { effect, at } }))
   }).sort((a, b) => a.timeMs - b.timeMs)
 }
 

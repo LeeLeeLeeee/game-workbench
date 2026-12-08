@@ -20,4 +20,7 @@ it('names an effect attached to the skill as a row of the event list where it pl
   expect(rows.map((row) => row.seq)).toEqual([4, 5])
   expect(rows.every((row) => row.hpBefore === null && row.hpAfter === null && row.kind === 'feedback')).toBe(true)
   expect(attachedEffectEvents({ ...skill, effects: [] } as SkillFile, log, [])).toEqual([])
+  // An effect file in the bundle gives its name in place of the id (an aixel effect's id is generated).
+  const named = attachedEffectEvents({ ...skill, effects: [{ ...lava, effect: 'aixel-2ohf' }] } as SkillFile, log, [], [{ id: 'aixel-2ohf', name: '용암 폭발 불꽃' }])
+  expect(named.map(eventTitle)).toEqual(['A · 이펙트 · 맞음 · 용암 폭발 불꽃 · 300ms', 'B · 이펙트 · 맞음 · 용암 폭발 불꽃 · 340ms'])
 })
