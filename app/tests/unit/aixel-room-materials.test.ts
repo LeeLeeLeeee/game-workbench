@@ -1,14 +1,16 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { importAixelBundle } from '../../src/main/assets/aixelImport'
+import { OUTPUT_CONTRACT_VERSION, REGISTRATION_MARKER } from '../../src/main/assets/registrationOutput'
 import { listMapAssets, mapMaterialBlockers } from '../../src/main/maker/mapAssetSources'
-import { captureRoomMaterialRevisions, changedRoomMaterials } from '../../src/main/maker/roomMaterialRevisions'
+import { captureRoomMaterialRevisions, changedRoomMaterials, installedRoomMaterialChanges, usedRoomMaterialRevisions, verifyRoomOutputMaterials } from '../../src/main/maker/roomMaterialRevisions'
 import { listRegisteredRoomMaterials, roomResources } from '../../src/main/maker/roomResources'
 import { createMakeStore } from '../../src/main/maker/store'
-import type { MapSettings, MapV2 } from '../../src/shared/maker/map'
+import { writeMapOutput, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { roomDoodleTerrains } from '../../src/shared/maker/roomDoodle'
-import { materialFiles, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
+import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
 
 let game: string
 
@@ -77,22 +79,63 @@ it('reads installed tiles and walls, joins stable terrain IDs before the materia
   })
 })
 
-it('loads an installed standalone material and detects changed file hashes for both resource types used in a room', () => {
+it('detects a reimported standalone material alongside tileset and wall changes', () => {
   const { river, wall } = installRoomTiles()
-  install('stone_floor', 'material', '돌바닥', materialFiles(), {})
+  const library = join(game, 'test-library')
+  const bundle = publishTileBundle(library, 'material', 1, materialFiles())
+  const name = basename(importAixelBundle(bundle, game).dir)
   const store = createMakeStore(game)
-  expect(listRegisteredRoomMaterials(game, store)).toContainEqual({ name: 'stone_floor', displayName: '돌바닥', tileSize: 16 })
-  const room = roomResources(game, settings, {
-    ...map, terrains: map.terrains.map(terrain => terrain.id === stoneId ? { ...terrain, material: 'stone_floor' } : terrain)
-  }, [])
-  expect(room.materials.stone_floor).toMatchObject({ width: 16, height: 16 })
-  const existing = { ...map, tilesets: room.inferred }
-  const materialRevisions = captureRoomMaterialRevisions(game, existing)
-  expect(materialRevisions).toEqual(room.materialRevisions)
-  expect(changedRoomMaterials(game, { ...existing, materialRevisions })).toEqual([])
+  expect(listRegisteredRoomMaterials(game, store)).toContainEqual({ name, displayName: '돌바닥', tileSize: 16 })
+  const withMaterial = {
+    ...map, terrains: map.terrains.map(terrain => terrain.id === stoneId ? { ...terrain, material: name } : terrain)
+  }
+  const room = roomResources(game, settings, withMaterial, [])
+  expect(room.materials[name]).toMatchObject({ width: 16, height: 16 })
+  const existing = { ...withMaterial, tilesets: room.inferred }
+  const materialRevisions = usedRoomMaterialRevisions(existing, room.materialRevisions, room.props)
+  expect(materialRevisions).toEqual(captureRoomMaterialRevisions(game, existing))
+  const rendered = { ...existing, materialRevisions }
+  expect(changedRoomMaterials(game, rendered)).toEqual([])
+  expect(verifyRoomOutputMaterials(game, rendered)).toEqual(materialRevisions)
+
+  publishTileBundle(library, 'material', 2, { ...materialFiles(), 'tiles.png': tileImage(48, 16, 6) })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(changedRoomMaterials(game, rendered)).toEqual([{ kind: 'material', name }])
+  expect(() => verifyRoomOutputMaterials(game, rendered)).toThrow('재료가 다시 바뀌었습니다')
+
   writeFileSync(join(river, 'tiles.png'), tileImage(128, 48, 6))
   writeFileSync(join(wall, 'walls-low.png'), tileImage(96, 16, 6))
-  expect(changedRoomMaterials(game, { ...existing, materialRevisions })).toEqual([
-    { kind: 'tileset', name: 'river' }, { kind: 'wall', name: 'stone_wall' }
+  expect(changedRoomMaterials(game, rendered)).toEqual([
+    { kind: 'tileset', name: 'river' }, { kind: 'wall', name: 'stone_wall' }, { kind: 'material', name }
+  ])
+})
+
+it('flags a reimported material for an installed room whose record predates material hashes', () => {
+  const library = join(game, 'test-library')
+  const bundle = publishTileBundle(library, 'material', 1, materialFiles())
+  const name = basename(importAixelBundle(bundle, game).dir)
+  const placement = writeMapOutput({
+    ...settings, version: 1, terrain: Array.from({ length: 8 }, () => Array<string>(8).fill(stoneId)),
+    terrains: [{ id: stoneId, name: '돌', color: '#5f8a4f', material: name }],
+    props: [], missingTilesets: [], junctions: 0, preview: { size: [128, 64], origin: [0, 0] }
+  }, {})
+  const dir = 'assets/characters/stone_room'
+  const maker = join(game, 'art/make/stone_room')
+  mkdirSync(join(game, dir), { recursive: true })
+  mkdirSync(maker, { recursive: true })
+  const link = { sourceId: 'stone-room', registrationId: 'registered' }
+  const at = '2020-01-01T00:00:00.000Z'
+  writeFileSync(join(game, dir, 'map.json'), tileJson(placement))
+  writeFileSync(join(game, dir, REGISTRATION_MARKER), tileJson({ version: 1, ...link }))
+  writeFileSync(join(maker, 'registered-v2.json'), tileJson({
+    version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, kind: 'map', asset: 'stone_room', dir,
+    ...link, at, updatedAt: at, revision: 1, transactionId: 'transaction', files: {}, assetJsonFields: [],
+    roomMaterials: { tilesets: {}, wallSets: {} }
+  }))
+  expect(installedRoomMaterialChanges(game, 'stone_room', settings)).toEqual([])
+  publishTileBundle(library, 'material', 2, { ...materialFiles(), 'tiles.png': tileImage(48, 16, 6) })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(installedRoomMaterialChanges(game, 'stone_room', settings)).toEqual([
+    { kind: 'material', name, displayName: '돌바닥', needsCheck: true }
   ])
 })

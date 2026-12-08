@@ -37,7 +37,7 @@ export type RoomPictureImport = { ok: true; picture: import('./map').MapPicture;
 export type RoomSceneResult = { ok: true; scene: RoomScene } | { ok: false; message: string }
 export type RoomItem = { kind: 'prop' | 'actor' | 'item'; index: number }
 export interface MapMaterialBlocker { name: string; message: string; pending?: true }
-export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'prop'; name: string; displayName?: string; needsCheck?: true }
+export interface RoomMaterialChange { kind: 'tileset' | 'wall' | 'material' | 'prop'; name: string; displayName?: string; needsCheck?: true }
 
 export function roomMapMaterials(settings: MapSettings, room: Pick<RoomPlacement, 'tilesets' | 'walls' | 'unusedTilesets'> & { heightFaces?: string }): MapSettings {
   return {

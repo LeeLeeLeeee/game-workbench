@@ -16,7 +16,7 @@ import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import type { RegisteredMapMaterialReader } from './ports'
-import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -153,18 +153,22 @@ export function roomResources(game: string, settings: MapSettings,
     }
   }
 
-  for (const name of new Set(map.terrains.flatMap(({ material }) => material ? [material] : []))) {
+  for (const name of roomTerrainMaterialNames(map)) {
     try {
       const from = registeredSource(name, 'material.json')
       if (!from) throw new Error()
-      const meta = roomMaterialSettings(readJsonOptional(file(from, 'material.json')))
+      const metadata = readFileSync(file(from, 'material.json'))
+      const meta = roomMaterialSettings(JSON.parse(metadata.toString('utf8')))
       if (!meta || meta.tileSize !== w) throw new Error()
       const { tileSize, variants } = meta
-      const strip = png(from, 'tiles.png')
+      const stripBytes = readFileSync(file(from, 'tiles.png'))
+      const strip = PNG.sync.read(stripBytes)
       if (strip.width !== tileSize * variants || strip.height !== tileSize) throw new Error()
       const image = new PNG({ width: tileSize, height: tileSize })
       PNG.bitblt(strip, image, 0, 0, tileSize, tileSize, 0, 0)
       materials[name] = pixels(image)
+      const revisions = materialRevisions.materials ??= Object.create(null)
+      revisions[name] = hashRoomMaterial(metadata, stripBytes)
     } catch {
       warnings.push(`${name} 재질 그림을 읽을 수 없습니다.`)
     }
