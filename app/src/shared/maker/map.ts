@@ -13,7 +13,11 @@ export interface MapAssets {
   tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
   materials?: { name: string; displayName: string; tileSize: number }[]
   wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
-  props: (MapAssetChoice & { tileSize: number; view: CameraView; footprint: Point })[]
+  /**
+   * `view: null` is a registered prop without a maker folder (an aixel prop): registered props keep no view (aixel contract
+   * 6-4), so it fits any map of its tile size, as in the room editor.
+   */
+  props: (MapAssetChoice & { tileSize: number; view: CameraView | null; footprint: Point })[]
 }
 export const MAP_ASSET_FIELDS = [
   { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '프롭' }
@@ -22,7 +26,7 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
   return {
     tilesets: assets.tilesets.filter((asset) => fitsMap(asset.settings, map)),
     wallSets: (assets.wallSets ?? []).filter((asset) => fitsMap(asset, map)),
-    props: assets.props.filter((asset) => fitsMap(asset, map))
+    props: assets.props.filter((asset) => asset.view === null ? asset.tileSize === map.tileSize : fitsMap({ ...asset, view: asset.view }, map))
   }
 }
 export type MapPass = 'walk' | 'block' | 'platform'

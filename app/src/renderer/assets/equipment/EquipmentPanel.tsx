@@ -84,6 +84,7 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEd
   registeredAssets: CharacterListView['characters']
 }) {
   const { items, item, loading, busy, error, hand, frames, editing, choose, setFrame, save, cancel } = equipment
+  const handCount = frames?.filter(Boolean).length ?? 0
   return <div className="review-side as-side">
     <section className="as-field">
       <label className="as-field">들 무기<select className="input" value={item?.name ?? ''} disabled={busy || loading}
@@ -92,7 +93,7 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEd
         {items.map(({ name }) => <option key={name} value={name}>{registeredAssets.find((asset) => asset.name === name)?.displayName ?? name}</option>)}
       </select></label>
       <p aria-live="polite" className="caption as-color-line">{frame + 1}번 프레임 · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '손 정보 없음'}</p>
-      <p className="caption as-color-line">손 정보 {frames?.filter(Boolean).length ?? 0}/{count}</p>
+      <p className="caption as-color-line">손 정보 {handCount}/{count}</p>
       {editing ? <>
         <p className="caption">그림에서 무기를 쥘 위치를 누르세요.</p>
         <div className="as-section-head"><span className="caption">손 위치</span><span className="caption">{hand ? hand.at.join(', ') : '고르지 않음'}</span></div>
@@ -110,7 +111,10 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEd
           <Button variant="primary" disabled={busy} onClick={() => void save()}>저장</Button>
           <Button disabled={busy} onClick={cancel}>취소</Button>
         </div>
-      </> : <Button disabled={busy} onClick={onEdit}>손 위치 고치기</Button>}
+      </> : <>
+        <Button disabled={busy} onClick={onEdit}>{handCount === 0 ? '손 위치 찍기' : '손 위치 고치기'}</Button>
+        {!hand && <p className="caption">무기를 고르고 손 위치를 찍으면 이 프레임에서 쥔 모습이 보입니다.</p>}
+      </>}
       {error && <p role="alert" className="animation-error">{error}</p>}
     </section>
   </div>

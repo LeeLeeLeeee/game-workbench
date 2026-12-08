@@ -48,6 +48,8 @@ export interface CombatEvent extends ArenaEvent {
   contact: ArenaPoint | null; direction: ArenaPoint; anchors: Record<string, ArenaPoint | null>
   hpBefore: number | null; hpAfter: number | null; causeSeq?: number
   motionId?: string; feedback?: Feedback; replaces?: DefaultRole[]
+  /** A row of the event list for an effect attached to the skill (skill.effects), not a rule event: where it plays. */
+  effectCue?: { effect: string; at: string }
 }
 export interface ArenaCast {
   id: number; time: number; clock: number; animFrame: number; facing: ArenaPoint; aim: ArenaPoint

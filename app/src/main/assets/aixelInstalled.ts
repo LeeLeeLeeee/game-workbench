@@ -16,6 +16,17 @@ export { aixelMaker, aixelMakerAsset } from './aixelIdentity'
 
 type Check = { path: string; hash: string | null }
 
+/**
+ * A character moved in by `aixel migrate` installs only into the folder its record names. Without that folder the game
+ * cannot take it in: the message says why and what to do (put the folder back, or move the record away to install anew).
+ */
+export class MigratedFolderMissing extends Error {
+  constructor(readonly dir: string, readonly record: string) {
+    super(`aixel migrate로 옮긴 캐릭터라 이전 기록 ${record}이 가리키는 원래 폴더 ${dir}에만 들일 수 있는데, 이 게임에 그 폴더가 없습니다. ` +
+      `원래 폴더를 되돌려 놓은 뒤 다시 가져오세요. 새 폴더로 들이려면 이전 기록 파일을 다른 곳으로 옮긴 뒤 가져오세요.`)
+  }
+}
+
 function hashes(raw: unknown) {
   if (!isRecord(raw)) return undefined
   const result = new Map<string, string>()
@@ -66,7 +77,7 @@ export function readMigratedAixel(game: string, source: AixelBundle['source'], s
     }
     const dir = raw.registeredDir
     requireSeparateRegistrationRoot(game, dirname(registrationPath(game, dir).path))
-    if (!registrationPath(game, dir).stat?.isDirectory()) throw new Error(`이전한 캐릭터 폴더를 찾을 수 없습니다. ${dir}`)
+    if (!registrationPath(game, dir).stat?.isDirectory()) throw new MigratedFolderMissing(dir, path)
     const marker = registrationJson(game, `${dir}/${REGISTRATION_MARKER}`)
     if (isRecord(marker) && Object.hasOwn(marker, 'source')) throw new Error(`이전한 캐릭터에 가져오기 출처가 이미 있습니다. ${dir}`)
     if (source.exportVersion < raw.exportVersion) throw new Error(`더 새 판(${raw.exportVersion})으로 이전했습니다.`)
@@ -159,6 +170,12 @@ export function installedPoseCharacter(game: string, libraryId: string, assetId:
       matchingMarker(registrationJson(game, dir + '/' + REGISTRATION_MARKER), record))
     return { dir: dir.length === 1 ? dir[0] : null, paths: [path, ...dir.map(dir => dir + '/' + REGISTRATION_MARKER)] }
   }
-  const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
-  return { dir: migrated?.dir ?? null, paths: migrated ? [path, migrated.check.path] : [path] }
+  try {
+    const migrated = readMigratedAixel(game, { type: 'asset-tool', libraryId, assetId, exportVersion: Number.MAX_SAFE_INTEGER }, true)
+    return { dir: migrated?.dir ?? null, paths: migrated ? [path, migrated.check.path] : [path] }
+  } catch (error) {
+    // The holder is not in this game; the item says so first and adds why the character cannot come in yet.
+    if (!(error instanceof MigratedFolderMissing)) throw error
+    return { dir: null, paths: [path, error.record], missing: error }
+  }
 }

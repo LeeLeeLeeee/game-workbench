@@ -44,8 +44,10 @@ export function resizeSheet(sheet: SheetSpec, next: Partial<SheetSpec>): SheetSp
   return { ...merged, durations, anchor: { x: Math.min(merged.anchor.x, merged.frameWidth), y: Math.min(merged.anchor.y, merged.frameHeight) } }
 }
 
-export function ParamsEditor({ draft, onChange, source, attackerHeight }: {
+export function ParamsEditor({ draft, onChange, source, attackerHeight, locked }: {
   draft: EffectLayer; onChange: (next: EffectLayer) => void; source: string | null; attackerHeight?: number
+  /** Why the sheet values cannot be edited here (an aixel-managed sheet); they are shown, not edited. */
+  locked?: string
 }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   useEffect(() => {
@@ -57,6 +59,19 @@ export function ParamsEditor({ draft, onChange, source, attackerHeight }: {
     })
     return () => { alive = false }
   }, [source])
+  if (draft.style === 'sheet' && locked) {
+    const sheet = draft.sheet
+    return <div className="pa-params">
+      <p className="caption">{locked}</p>
+      <dl className="pa-locked">
+        <dt>표시 방식</dt><dd>{sheet.display === 'smooth' ? `매끄러움 · 게임 1px당 그림 ${sheet.resolution ?? 1}px` : '픽셀'}</dd>
+        <dt>프레임</dt><dd>{sheet.frameWidth}×{sheet.frameHeight}px × {sheet.frameCount}장</dd>
+        <dt>프레임 시간</dt><dd>{sheet.durations.join(', ')}ms</dd>
+        <dt>반복</dt><dd>{sheet.loop ? '반복함' : '한 번'}</dd>
+        <dt>기준점</dt><dd>({sheet.anchor.x}, {sheet.anchor.y})</dd>
+      </dl>
+    </div>
+  }
   if (draft.style === 'sheet') {
     const sheet = draft.sheet
     const smooth = sheet.display === 'smooth'

@@ -166,6 +166,19 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   expect(read(itemPath)).not.toHaveProperty('poseSet')
 }, 15000)
 
+it('asks for the holder first and says why a migrated holder without its folder cannot come in', () => {
+  publish('item', 1, { 'item.json': data({ size: 16, grip: [2, 4], poseSet }), 'item.png': image(16, 16), 'item.poses.png': image(64, 16) }, holder)
+  const lock = join(game, 'art/make/old_holder')
+  mkdirSync(lock, { recursive: true })
+  const hash = sha256(Buffer.from('x'))
+  writeFileSync(join(lock, 'aixel-managed.json'), data({ version: 1, managedBy: 'aixel', libraryId: character.libraryId,
+    assetId: character.assetId, name: 'old_holder', registeredDir: 'assets/characters/old_holder', exportVersion: 1,
+    migratedAt: '2026-12-01T00:00:00.000Z', motions: { 기준그림: character.motions.기준그림.motionId },
+    gameFiles: { 'asset.json': hash, '기준그림.png': hash } }))
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringMatching(
+    /^자세를 만든 캐릭터 「자세의 캐릭터」를 먼저 가져와 주세요\. 「자세의 캐릭터」는 aixel migrate로 옮긴 캐릭터라 .*assets\/characters\/old_holder.*되돌려/) })
+})
+
 it('restores skipped item poses from the same edition while preserving game changes', () => {
   publish('item', 1, { 'item.json': data({ size: 16, grip: null }), 'item.png': image(16, 16) })
   const installed = importAixelBundle(bundle, game)

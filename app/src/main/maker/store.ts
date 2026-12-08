@@ -25,11 +25,12 @@ import {
   type PresetFile
 } from '../../shared/maker/files'
 import type { Result } from '../../shared/maker/result'
-import { isRecord } from '../../shared/validators'
+import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { writeJsonAtomic } from '../workbench'
 import { registrationBytes } from '../assets/registrationOutput'
 import { registeredBasePicture, styleRefOptions } from '../assets/scan'
+import { readAssetInfo } from '../assets/layout'
 import { registeredDirectory } from '../assets/registeredDirectory'
 import { characterPalette, readPaletteFile } from './palette'
 import { stickFigurePng } from './stickFigurePng'
@@ -126,6 +127,15 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
     },
     listChars: () => subfolders(root, entries),
     listRegisteredMapMaterials: () => subfolders(dirname(registeredDirectory(gamePath, 'room')), entries),
+    // The registered folders the room editor lists (roomResources): a prop is one with prop.json.
+    listRegisteredProps() {
+      const root = dirname(registeredDirectory(gamePath, 'room'))
+      if (!existsSync(root)) return []
+      return readdirSync(resolveInside(gamePath, relative(gamePath, root), { allowSymlink: true }), { withFileTypes: true }).flatMap((entry) => {
+        if (!entry.isDirectory() || !ASSET_NAME.test(entry.name) || !existsSync(join(root, entry.name, 'prop.json'))) return []
+        return [{ name: entry.name, title: readAssetInfo(join(root, entry.name)).displayName ?? entry.name }]
+      })
+    },
     readRegisteredMapMaterial(name, file) {
       const source = join(registeredDirectory(gamePath, name), file)
       return registrationBytes(gamePath, relative(gamePath, source).split(sep).join('/'))
