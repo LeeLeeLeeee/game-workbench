@@ -32,6 +32,7 @@ import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/k
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, unreadableNormal, type Rgba } from './checks'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
+import { configuredRegistrationRoot } from './registeredDirectory'
 import { readRegistration } from './registrationState'
 import { readPresentation, readProductionPalette, type ProductionPalette } from './metadata'
 import { isWeaponSlot } from './weaponSlot'
@@ -55,9 +56,9 @@ interface AssetContext {
   normalMaps: boolean
 }
 
-function loadContext(gamePath: string): AssetContext {
+function loadContext(gamePath: string, useDefaultRoot = false): AssetContext {
   const settings = readSettings(gamePath)
-  const charRoot = settings.characterDir === null ? null : resolve(gamePath, settings.characterDir)
+  const charRoot = settings.characterDir === null && !useDefaultRoot ? null : configuredRegistrationRoot(gamePath, settings.characterDir)
   return {
     gamePath,
     settings,
@@ -325,7 +326,7 @@ export function registeredAsset(gamePath: string, name: string): { dir: string; 
 
 export function getCharacter(gamePath: string, character: string): CharacterView | null {
   if (!isPlainName(character)) return null
-  const ctx = loadContext(gamePath)
+  const ctx = loadContext(gamePath, true)
   if (ctx.charRoot === null) return null
   const dir = join(ctx.charRoot, character)
   if (!existsSync(dir)) return null

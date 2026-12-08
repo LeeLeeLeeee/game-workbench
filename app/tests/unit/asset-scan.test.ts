@@ -172,3 +172,9 @@ it('keeps direction references and variants in the character view and counts onl
   expect(getCharacter(h.root, 'hero')).not.toHaveProperty('directions')
   expect(getCharacter(h.root, 'hero')?.motions).toHaveLength(3)
 })
+
+it('opens a character from the default registration directory when characterDir is unset', () => {
+  writeSettings(h.root, { characterDir: null, palette: null, defaultFps: 10 })
+  makeAsset('characters/hero', 'character')
+  expect(getCharacter(h.root, 'hero')?.motions.map((motion) => motion.name)).toEqual(['idle'])
+})
