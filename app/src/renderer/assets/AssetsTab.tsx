@@ -240,7 +240,7 @@ export function AttachmentAction({ gameId, asset, onOpen }: { gameId: string; as
 
 function supportsEquipment(view: CharacterView): boolean {
   return (view.kind ?? 'character') === 'character' &&
-    (view.swapWeapon === true || view.motions.some((motion) => motion.hand !== undefined))
+    (view.aixelManaged === true || view.swapWeapon === true || view.motions.some((motion) => motion.hand !== undefined))
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
