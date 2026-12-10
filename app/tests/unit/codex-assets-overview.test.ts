@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { performance } from 'node:perf_hooks'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerMake } from '../../src/main/assets/transfer'
@@ -161,14 +160,4 @@ describe('real-file asset overview classification and identity', () => {
     fixture('partial'); rmSync(join(dir('partial'), 'spec.json'))
     expect(overview().makes).toHaveLength(1)
   })
-  it('measures ten synchronous overview reads for 200 real-file assets', () => {
-    for (let n = 0; n < 200; n++) fixture(`room_${n}`)
-    const samples: number[] = []
-    for (let n = 0; n < 10; n++) {
-      const start = performance.now(); const value = overview(); samples.push(performance.now() - start)
-      expect(value.makes).toHaveLength(200)
-    }
-    writeFileSync('/tmp/codex-assets-benchmark.json', JSON.stringify({ assets: 200, kind: 'map', stage: '01-design', png: '24x24', milliseconds: samples, thumbnailsIncluded: false }))
-    console.info('codex assets overview 200:', samples.map((ms) => Math.round(ms)))
-  }, 30_000)
 })

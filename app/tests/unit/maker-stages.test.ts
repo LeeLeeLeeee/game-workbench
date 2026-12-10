@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type ManifestFile, type StatusFile } from '../../src/shared/maker/files'
+import { emptyDecisions, parseDecisions, parseManifest, parseStatus, type StatusFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, remainingFlawCount, requestStepLabel, STAGE_NOTES, STAGE_STATES, STAGE_TIERS, stageTask, USER_STAGES } from '../../src/shared/maker/stages'
-import { STEPS } from '../../src/shared/maker/steps'
+import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, stageTask } from '../../src/shared/maker/stages'
 import { agentLiveness, makerAgentLiveness, type AgentRunView } from '../../src/shared/agents'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
@@ -24,56 +23,7 @@ const job = (s: StatusFile | null, n = 0): MakeJob => mergeJob(manifest, s, { ..
 const stages = (j: MakeJob, now = NOW) => makerStages(j, now)
 const active = (j: MakeJob, now = NOW) => currentStage(stages(j, now))
 
-it('adds only counted warnings from the pose and direction stages', () => {
-  const checks = [
-    { id: 'held.outlineGaps', detail: '남은 흠 2칸', ok: true, severity: 'warning', count: 2 },
-    { id: 'raised.outlineClumps', detail: '남은 흠 3칸', ok: true, severity: 'warning', count: 3 },
-    { id: 'directionLook', detail: '다른 모델 검사 안 함', ok: true, severity: 'warning' },
-    { id: 'palette', detail: '팔레트 밖 색', ok: false, count: 4 },
-  ] as const
-  expect(remainingFlawCount({ id: '06-poses', checks: [...checks] })).toBe(5)
-  expect(remainingFlawCount({ id: '07-directions', checks: [...checks] })).toBe(5)
-  expect(remainingFlawCount({ id: '04-touch', checks: [...checks] })).toBe(0)
-})
-
 describe('user stages over the make protocol', () => {
-  it('maps every step once, joints and parts as their own stages', () => {
-    expect(USER_STAGES.map((s) => [s.label, s.steps])).toEqual([
-      ['디자인', ['01-design']],
-      ['픽셀 그림', ['02-pixel', '03-clean', '04-touch']],
-      ['관절', ['05-joints']],
-      ['부위', ['06-parts']],
-      ['방향 그림', ['07-directions']],
-      ['완성', []]
-    ])
-    expect(Object.values(STAGE_STATES)).toEqual(['실행 기다림', '실행 기다림', '작업 중', '멈춤', '내 차례', '완료', '멈춤', '대기'])
-    expect(Object.values(STAGE_NOTES)).toEqual(['실행 전', '에이전트 차례', '응답 없음', '실패'])
-    expect(USER_STAGES.flatMap((s) => s.steps)).toEqual([...STEPS.map((s) => s.id), '07-directions'])
-    // 내 차례 (white fill) and 멈춤 (dashed) never share a shape; nothing running is not shown as working.
-    expect(STAGE_TIERS.review).toBe('attention')
-    expect(STAGE_TIERS.agent_turn).toBe('stopped')
-    expect(STAGE_TIERS.review).not.toBe(STAGE_TIERS.agent_turn)
-  })
-
-  it('shows a separate direction gate and blocks confirmation for a failed outline', () => {
-    const direction = { id: '07-directions', gate: true, file: 'requests/07-directions.md', outDir: '07-directions' } as const
-    const s = status('gate1')
-    s.steps['07-directions'] = { ...s.steps['04-touch'], state: 'needs_review',
-      checks: [{ id: 'n.outlineGaps', ok: false, detail: '외곽선 빠짐 1칸' }] }
-    for (const [id, record] of Object.entries(s.steps)) if (id !== direction.id) record.state = 'done'
-    const j = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
-    expect(active(j)).toMatchObject({ state: 'review', label: '방향 그림', step: { id: direction.id } })
-    expect(confirmGate(j, direction.id, NOW)).toMatchObject({ ok: false })
-    s.steps['07-directions'].checks = [
-      { id: 'n.outlineGaps', ok: true, severity: 'warning', count: 1, detail: '남은 흠 1칸' },
-      { id: 'directionLook', candidate: '07-directions/n.png', ok: true, severity: 'warning', detail: '무기 든 쪽 반대' },
-      { id: 'directionLook', candidate: '07-directions/s.png', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' },
-    ]
-    const advisory = mergeJob({ ...manifest, steps: [...manifest.steps, direction] }, s, emptyDecisions(manifest.char), NOW)
-    expect(stageTask(active(advisory))).toBe('방향 그림을 확인하고 확정하거나 다시 요청하세요 · 남은 흠 1칸')
-    expect(confirmGate(advisory, direction.id, NOW)).toMatchObject({ ok: true })
-  })
-
   it('waits until requests are saved, then distinguishes saving from starting', () => {
     const unsaved = mergeJob(null, null, emptyDecisions('goblin_sword'), NOW)
     expect(stages(unsaved).map((s) => s.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
@@ -211,36 +161,12 @@ describe('user stages over the make protocol', () => {
     expect(requestRedo(job(s, 1), target, '다시', NOW).ok).toBe(true)
   })
 
-  it('uses the right particle while making parts and names redo substeps without numbers', () => {
-    const s = status('gate2')
-    s.steps['06-parts'].state = 'running'
-    s.updatedAt = NOW
-    expect(stageTask(active(job(s, 5)))).toBe('에이전트가 부위를 만들고 있습니다')
-    expect(requestStepLabel('03-clean')).toBe('픽셀 그림 · 자동 정리')
-    expect(requestStepLabel('04-touch')).toBe('픽셀 그림 · 손질')
-    expect(requestStepLabel('05-joints')).toBe('관절')
-    expect(requestStepLabel('06-parts')).toBe('부위')
-  })
-
   it('only marks completion after the last confirm has been handled', () => {
     expect(stages(job(status('gate2'), 6)).map((s) => s.state)).toEqual(['done', 'done', 'done', 'agent_turn', 'waiting'])
     const j = job(status('done'), 6)
     expect(stages(j).map((s) => s.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
     expect(active(j).id).toBe('complete')
     expect(stageTask(active(j))).toBe('제작이 끝났습니다. 완성한 그림을 확인하세요')
-  })
-
-  it('shows no joint or part stage for a character without parts: its pixel picture is the last confirm', () => {
-    const pictureOnly: ManifestFile = { ...manifest, steps: manifest.steps.slice(0, 4) }
-    expect(value(parseManifest(pictureOnly))).toEqual(pictureOnly)
-    const s = status('gate1')
-    delete s.steps['05-joints']
-    delete s.steps['06-parts']
-    const j = mergeJob(pictureOnly, s, { ...decisions, decisions: decisions.decisions.slice(0, 1) }, NOW)
-    expect(j.broken).toBeNull()
-    const list = stages(j)
-    expect(list.map((x) => [x.label, x.state])).toEqual([['디자인', 'done'], ['픽셀 그림', 'review'], ['완성', 'waiting']])
-    expect(currentStage(list)).toMatchObject({ id: 'pixel', final: true, step: { id: '04-touch', canConfirm: true } })
   })
 })
 

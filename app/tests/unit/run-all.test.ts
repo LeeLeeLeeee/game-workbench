@@ -79,7 +79,7 @@ it.skipIf(process.platform === 'win32')('starts test:all when invoked through a 
     const scope = result.stdout.split('=== 단위 ===')[0]
     expect(scope).toContain('실행 범위')
     expect(scope).toContain('tests/unit/gym-*.test.ts')
-    expect(scope).toContain('tests/godot/core-loop.test.ts')
+    expect(scope).toContain('tests/godot/gym-*.test.ts')
     expect(scope).toContain('gym:')
     expect(scope).toContain('tools/gym')
     expect(result.status).toBe(1)

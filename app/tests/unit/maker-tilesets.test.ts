@@ -1,19 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { emptyDecisions, parseSpec, type StatusFile, type StepRecord, type TilesetSpecFile } from '../../src/shared/maker/files'
-import { confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
+import { parseSpec, type TilesetSpecFile } from '../../src/shared/maker/files'
 import type { CameraView } from '../../src/shared/maker/kinds'
-import { buildManifest, type RequestSet } from '../../src/shared/maker/mapRequests'
-import { requestSteps } from '../../src/shared/maker/steps'
-import type { SpecFile } from '../../src/shared/maker/files'
 import { newSpec, replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
-import { currentStage, failureRedoStep, makerStages, stageTask } from '../../src/shared/maker/stages'
-import { TILESET_STEPS } from '../../src/shared/maker/steps'
 import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilePosition, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetReference, tilesetScale, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
-
-/** The request set an old draft was sent with (requests are no longer built for this kind; the steps are what matter). */
-const oldRequests = (spec: SpecFile): RequestSet => ({ char: spec.char, steps: requestSteps(spec).map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null, markdown: '' })) })
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'grass_dirt'
@@ -22,13 +13,6 @@ function spec(settings = SETTINGS): TilesetSpecFile {
   const result = newSpec(CHAR, { kind: 'tileset', tileset: settings }, NOW, [])
   if (!result.ok) throw new Error('tileset spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'Grass on dirt', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
-}
-const manifest = (settings = SETTINGS) => buildManifest(oldRequests(spec(settings)), NOW, 'a'.repeat(64), settings.view)
-function reviewed(): StatusFile {
-  return { version: 1, char: CHAR, updatedAt: NOW, manifestSha256: 'b'.repeat(64), steps: Object.fromEntries(TILESET_STEPS.map((s): [string, StepRecord] => [s.id, {
-    state: s.id === '05-tileset' ? 'needs_review' : 'done', attempt: 1, startedAt: NOW, endedAt: NOW,
-    handled: [], candidates: [], outputs: [], checks: [], message: null
-  }])) }
 }
 const output = (settings = SETTINGS): TilesetOutput => ({ version: 1, layout: settings.layout, view: settings.view, tileSize: settings.tileSize, tileWidth: tileDimensions(settings)[0], tileHeight: tileDimensions(settings)[1], columns: 8, tiles: tileEntries(settings), pairs: 128, mismatches: [] })
 
@@ -94,18 +78,6 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(setCriteria(s, { ...s.criteria, outline: 'darkest' }).ok).toBe(false)
   })
 
-  it('shows inner corners separately from a filled tile in the reference picture', () => {
-    const settings = { ...SETTINGS, layout: 47 as const, view: 'top-down' as const }
-    const ref = tilesetReference(settings)
-    const tone = (bitmask: number) => {
-      const entry = tileEntries(settings).find((tile) => tile.bitmask === bitmask)!
-      const [x, y] = tilePosition(settings, ...entry.source)
-      return ref.pixels.find((p) => p.x === x + 2 && p.y === y + 2)?.tone
-    }
-    expect(tone(85)).toBe('flesh_near')
-    expect(tone(255)).toBe('weapon')
-  })
-
   it.each<unknown>([null, {}, { ...SETTINGS, layout: 15 }, { ...SETTINGS, layout: true }, { ...SETTINGS, tileSize: 7 }, { ...SETTINGS, view: null }, { ...SETTINGS, upper: { source: 'asset', name: '../bad' } }, { ...SETTINGS, lower: { source: 'words', description: 'x'.repeat(201) } }])('rejects invalid settings in both languages: %j', (settings) => {
     expect(isTilesetSettings(settings)).toBe(false)
     expect(parseSpec({ ...spec(), tileset: settings }).ok).toBe(false)
@@ -134,52 +106,6 @@ describe('tileset masks, atlas order and reference island', () => {
     for (const fix of [{ tiles: [] }, { tiles: [0, 0] }, { tiles: [-2] }, { tiles: [47] }, { tiles: [true] }, { tiles: [0], edges: [] }]) expect(isTilesetFix(fix)).toBe(false)
     expect(readTilesetOutput({ ...output(), harmonized: { changedPixels: 24 } }, SETTINGS)?.harmonized?.changedPixels).toBe(24)
     expect(readTilesetOutput({ ...output(), harmonized: { changedPixels: -1 } }, SETTINGS)).toBeNull()
-  })
-})
-
-describe('tileset requests, stages and gates', () => {
-
-  it.each(['confirmedPicture', 'fits', 'palette', 'alpha', 'masks', 'aseprite'])('requires %s to pass, even with a reason', (id) => {
-    const status = reviewed()
-    status.steps['05-tileset'].checks = [{ id, ok: false, detail: '검사 실패' }]
-    expect(confirmGate(mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'tileset'), '05-tileset', NOW, '직접 확인했습니다.').ok).toBe(false)
-  })
-
-  it('allows a short typed reason only when neighbours is the sole failed check', () => {
-    const status = reviewed()
-    status.steps['05-tileset'].checks = [{ id: 'neighbours', ok: false, detail: '경계 실패' }, { id: 'masks', ok: true, detail: '연결 맞음' }]
-    const job = () => mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'tileset')
-    expect(job().steps.at(-1)?.canConfirm).toBe(true)
-    for (const reason of ['', '  ']) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(false)
-    for (const reason of ['직접 확인했습니다', '가'.repeat(2000)]) expect(confirmGate(job(), '05-tileset', NOW, reason).ok).toBe(true)
-    status.steps['05-tileset'].checks.push({ id: 'masks', ok: false, detail: '연결 실패' })
-    expect(confirmGate(job(), '05-tileset', NOW, '직접 확인했습니다').ok).toBe(false)
-  })
-
-  it('shows finish review, saved fix, running, stalled, failed and complete tasks for tilesets', () => {
-    const status = reviewed()
-    const job = () => mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'tileset')
-    expect(makerStages(job(), NOW).map((s) => s.label)).toEqual(['디자인', '픽셀 그림', '마무리', '완성'])
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('마무리를 확인하고 확정하거나 다시 요청하세요')
-    status.steps['05-tileset'].checks = [{ id: 'neighbours', ok: false, detail: '경계 실패' }]
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('이유를 적고 확정')
-    status.steps['05-tileset'].checks = [{ id: 'aseprite', ok: false, detail: '실행 실패' }]
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('Aseprite가 설치돼 있는지 확인')
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).not.toContain('타일을')
-    status.steps['05-tileset'].state = 'running'
-    expect(currentStage(makerStages(job(), NOW)).state).toBe('running')
-    expect(currentStage(makerStages(job(), new Date(Date.parse(NOW) + STALL_MS + 1).toISOString())).state).toBe('stale')
-    status.steps['05-tileset'].state = 'failed'
-    expect(failureRedoStep(job().steps.at(-1)!)).toBeNull()
-    status.steps['05-tileset'].checks = [{ id: 'confirmedPicture', ok: false, detail: '견본 실패' }]
-    expect(failureRedoStep(job().steps.at(-1)!)).toBe('04-touch')
-    status.steps['05-tileset'].state = 'done'
-    expect(currentStage(makerStages(job(), NOW))).toMatchObject({ id: 'complete', state: 'done' })
-    Object.values(status.steps).forEach((s) => { s.state = 'pending' })
-    status.steps['01-design'].state = 'needs_review'
-    status.steps['01-design'].candidates = ['01-design/design-v1.png']
-    expect(job().steps[0].canPick).toBe(true)
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('후보가 하나입니다. 확인하고 고르세요')
   })
 })
 

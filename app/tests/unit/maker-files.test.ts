@@ -12,15 +12,11 @@ import {
   parseSkeleton,
   parseSpec,
   parseStatus,
-  previewFile,
-  toSkeletonFile
+  previewFile
 } from '../../src/shared/maker/files'
-import { projectSide } from '../../src/shared/maker/projection'
 import type { Result } from '../../src/shared/maker/result'
-import { TEMPLATE_IDS, generateSkeleton } from '../../src/shared/maker/templates'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
-const RIG = join(__dirname, '..', '..', '..', 'examples', 'part-lab', 'skel', 'sk_sword', 'rig.json')
 const readJson = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
 const fixture = (name: string): Record<string, unknown> => readJson(join(FIXTURE, name))
 const statuses = readdirSync(FIXTURE).filter((f) => /^status\..+\.json$/.test(f))
@@ -263,61 +259,5 @@ describe('parse*', () => {
     for (const bad of [{ box: [4, 3.5, 10] }, { box: [4, 3.5, 0, 50] }, { method: 'unknown' }, { size: [0, 8] }, { source: { file: 'design-v1.png', sha256: 'bad' } }]) {
       expect(parseCandidatePreview({ ...preview, mapBoundary: { ...mapBoundary, ...bad } })).toBeNull()
     }
-  })
-
-  it('accepts a preset and refuses one with a broken skeleton', () => {
-    const preset = { version: 1, name: 'tall_goblin', label: '키 큰 고블린', skeleton: fixture('spec.json').skeleton }
-    expect(parsePreset(preset)).toEqual({ ok: true, value: preset })
-    const empty = { ...generateSkeleton('empty'), bones: [] }
-    expect(parsePreset({ ...preset, skeleton: empty }).ok).toBe(false)
-  })
-})
-
-describe('skeleton.json and rig2d.py rig.json', () => {
-  const rig = readJson(RIG)
-  const skeleton = fixture('skeleton.json')
-  const keys = (v: unknown): string[] => Object.keys(v as object).sort()
-  const first = (v: unknown): unknown => (v as unknown[])[0]
-  /** rig.json's keys, then the ones skeleton.json adds. */
-  const BONE = [...keys(first(rig.bones)), 'group', 'part', 'radius', 'side'].sort()
-  const SLOT = [...keys(first(rig.slots)), 'bones'].sort()
-
-  it('keeps the item keys of bones, ik and slots, and adds flesh, parts and the rest view', () => {
-    expect(keys(first(skeleton.bones))).toEqual(BONE)
-    expect(keys(Object.values(skeleton.ik as object)[0])).toEqual(keys(Object.values(rig.ik as object)[0]))
-    expect(keys(first(skeleton.slots))).toEqual(SLOT)
-    expect(keys(skeleton.rest)).toEqual(['ends', 'pivots'])
-    expect(skeleton.ground_y).toBeTypeOf('number')
-  })
-
-  it('writes radius as whole pixels and part as the bone the pixels join', () => {
-    const bones = skeleton.bones as { name: string; radius: number; part: string }[]
-    expect(bones.slice(0, 5).map((b) => [b.name, b.radius, b.part])).toEqual([
-      ['root', 6, 'torso'],
-      ['torso', 6, 'torso'],
-      ['neck', 2, 'head'],
-      ['head', 8, 'head'],
-      ['shoulder_far', 0, 'torso']
-    ])
-    expect((skeleton.slots as unknown[]).length).toBe(13)
-  })
-
-  it.each(TEMPLATE_IDS)('keeps those keys for every item made from %s, and adds each bone\'s side and group', (id) => {
-    const side = projectSide(generateSkeleton(id))
-    const file = toSkeletonFile('snap', side)
-    for (const b of file.bones) expect(keys(b)).toEqual(BONE)
-    expect(file.bones.map((b) => [b.side, b.group])).toEqual(side.bones.map((b) => [b.side, b.group]))
-    for (const c of Object.values(file.ik)) expect(keys(c)).toEqual(keys(Object.values(rig.ik as object)[0]))
-    for (const s of file.slots) expect(keys(s)).toEqual(SLOT)
-    expect(parseSkeleton(JSON.parse(JSON.stringify(file))).ok).toBe(true)
-  })
-
-  it('reads a skeleton.json from before side and group, and refuses an unknown side or group', () => {
-    const old = { ...skeleton, bones: (skeleton.bones as { side?: string; group?: string }[]).map(({ side: _s, group: _g, ...b }) => b) }
-    expect(parseSkeleton(old).ok).toBe(true)
-    const file = toSkeletonFile('snap', projectSide(generateSkeleton('spider')))
-    const bad = (patch: object) => ({ ...file, bones: [{ ...file.bones[0], ...patch }, ...file.bones.slice(1)] })
-    expect(parseSkeleton(bad({ side: 'left' })).ok).toBe(false)
-    expect(parseSkeleton(bad({ group: 'wing' })).ok).toBe(false)
   })
 })

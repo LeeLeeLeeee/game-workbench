@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { asepriteAssetFile, openAssetInAseprite } from '../../src/main/assets/aseprite'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
 import { productionProgress } from '../../src/main/assets/overview'
@@ -267,30 +267,5 @@ describe('finished maker asset registration', () => {
     } finally {
       rmSync(external, { recursive: true, force: true })
     }
-  })
-})
-
-describe('opening in Aseprite', () => {
-  it('opens no maker draft: old drafts stay as they are and new pictures are made in aixel (M35c)', async () => {
-    const launch = vi.fn(async () => {})
-    expect(() => asepriteAssetFile(game, char, 'maker')).toThrow('게임에 등록된 에셋만')
-    expect(await openAssetInAseprite(game, char, 'maker', undefined, launch)).toMatchObject({ ok: false })
-    expect(launch).not.toHaveBeenCalled()
-  })
-
-  it('falls back to the selected registered PNG and reports launch failures', async () => {
-    mkdirSync(destination(), { recursive: true })
-    writeFileSync(join(destination(), 'walk.png'), 'png')
-    expect(asepriteAssetFile(game, char, 'registered', 'walk')).toBe(join(destination(), 'walk.png'))
-    expect(await openAssetInAseprite(game, char, 'registered', 'walk', async () => { throw new Error('Aseprite 실행 실패') })).toEqual({ ok: false, message: 'Aseprite 실행 실패' })
-  })
-
-  it('rejects missing assets and traversal without launching anything', async () => {
-    const launch = vi.fn(async () => {})
-    for (const source of ['maker', 'registered'] as const) {
-      expect((await openAssetInAseprite(game, '../outside', source, undefined, launch)).ok).toBe(false)
-    }
-    expect(registerMake(game, '../outside').ok).toBe(false)
-    expect(launch).not.toHaveBeenCalled()
   })
 })

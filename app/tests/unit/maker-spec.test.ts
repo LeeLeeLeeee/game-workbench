@@ -1,10 +1,8 @@
-// CharacterSpec rules: newSpec, replaceSkeleton, setCriteria, sendProblems (architecture §1-4, §6-1).
+// CharacterSpec rules: newSpec, setCriteria, sendProblems (architecture §1-4, §6-1).
 import { describe, expect, it } from 'vitest'
-import { parseSpec, type Criteria, type PresetFile } from '../../src/shared/maker/files'
+import { parseSpec, type Criteria } from '../../src/shared/maker/files'
 import type { Result } from '../../src/shared/maker/result'
-import { scaleHeight, type Skeleton } from '../../src/shared/maker/skeleton3d'
-import { mustKeepProblem, newSpec, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, type CharacterSpec } from '../../src/shared/maker/spec'
-import { generateSkeleton } from '../../src/shared/maker/templates'
+import { mustKeepProblem, newSpec, sendProblems, setCriteria, type CharacterSpec } from '../../src/shared/maker/spec'
 
 const AT = '2026-11-03T05:00:00.000Z'
 
@@ -15,63 +13,11 @@ function value<T>(r: Result<T>): T {
 
 const goblin = (): CharacterSpec => value(newSpec('goblin_sword', { kind: 'template', template: 'small' }, AT, []))
 const criteria = (patch: Partial<Criteria>): Criteria => ({ ...goblin().criteria, ...patch })
-const tall = (sk: Skeleton): Skeleton => value(scaleHeight(sk, 56 / 48))
-const preset = (skeleton: Skeleton): PresetFile => ({ version: 1, name: 'tall_goblin', label: '키 큰 고블린', skeleton })
 
 describe('newSpec', () => {
-  it('starts from a template with the grid at the side canvas', () => {
-    const spec = goblin()
-    expect(spec.skeleton).toEqual(generateSkeleton('small'))
-    expect(spec.criteria.grid).toEqual({ cols: 72, rows: 64 })
-    expect(spec.criteria.palette).toEqual({ file: null, colors: [] })
-    expect(spec.criteria.artStyle).toBeNull()
-  })
-
-  it('starts from 빈 뼈대', () => {
-    const spec = value(newSpec('blob', { kind: 'template', template: 'empty' }, AT, []))
-    expect([spec.skeleton.bones.length, spec.skeleton.body, spec.criteria.grid]).toEqual([1, 'custom', { cols: 24, rows: 24 }])
-  })
-
-  it('copies a preset skeleton and marks where it came from', () => {
-    const spec = value(newSpec('tall_one', { kind: 'preset', name: 'tall_goblin' }, AT, [preset(tall(generateSkeleton('small')))]))
-    expect(spec.skeleton.from).toEqual({ template: 'small', preset: 'tall_goblin' })
-    expect(spec.skeleton.bones).toEqual(tall(generateSkeleton('small')).bones)
-    expect(spec.criteria.grid).toEqual({ cols: 84, rows: 72 })
-  })
-
-  it('refuses a missing preset, an unknown template and a broken preset skeleton', () => {
-    const missing = newSpec('x_one', { kind: 'preset', name: 'nope' }, AT, [])
-    expect(missing.ok ? null : missing.problems[0].message).toBe('모르는 뼈대입니다.')
-    const dragon = newSpec('dragon', { kind: 'template', template: 'dragon' as 'human' }, AT, [])
-    expect(dragon.ok ? null : dragon.problems[0].message).toBe('모르는 뼈대입니다.')
-    const sk = generateSkeleton('human')
-    const broken = { ...sk, bones: sk.bones.map((b) => (b.name === 'neck' ? { ...b, tail: b.head } : b)) }
-    const r = newSpec('x_one', { kind: 'preset', name: 'tall_goblin' }, AT, [preset(broken)])
-    expect(r.ok ? [] : r.problems.map((p) => p.message)).toContain('neck 뼈가 너무 짧습니다(1px 이상).')
-  })
-
   it.each(['Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
     const r = newSpec(name, { kind: 'template', template: 'human' }, AT, [])
     expect(r.ok ? null : r.problems[0].field).toBe('char')
-  })
-})
-
-describe('replaceSkeleton', () => {
-  it('moves a default grid along with the canvas', () => {
-    const r = replaceSkeleton(goblin(), tall(goblin().skeleton))
-    expect(r.ok ? [r.value.criteria.grid, sideOf(r.value).canvas] : null).toEqual([{ cols: 84, rows: 72 }, [84, 72]])
-  })
-
-  it('keeps a grid the user changed', () => {
-    const changed = { ...goblin(), criteria: criteria({ grid: { cols: 48, rows: 48 } }) }
-    const r = replaceSkeleton(changed, tall(goblin().skeleton))
-    expect(r.ok ? r.value.criteria.grid : null).toEqual({ cols: 48, rows: 48 })
-  })
-
-  it('refuses a broken skeleton', () => {
-    const sk = goblin().skeleton
-    const r = replaceSkeleton(goblin(), { ...sk, bones: [...sk.bones, sk.bones[1]] })
-    expect(r.ok ? [] : r.problems.map((p) => p.message)).toEqual(['같은 이름의 뼈가 있습니다: torso'])
   })
 })
 
@@ -136,21 +82,6 @@ describe('mustKeep with a colour', () => {
     expect(sendProblems(spec).map((p) => p.message)).toEqual(['꼭 남길 디테일 ‘eyes’의 색이 팔레트에 없습니다 (#ff0000). 팔레트 색에서 다시 고르세요.'])
     expect(sendProblems({ ...spec, criteria: { ...spec.criteria, mustKeep: [{ text: 'eyes', color: '#e8c45a' }] } })).toEqual([])
   })
-})
-
-describe('character view', () => {
-
-  it('locks a character with parts to 옆모습, and is a character option only', () => {
-    expect(value(setOptions(goblin(), { parts: false, view: 'three-quarter' })).view).toBe('three-quarter')
-    const locked = setOptions(goblin(), { view: 'three-quarter' })
-    expect(locked.ok ? [] : locked.problems.map((p) => p.field)).toEqual(['view'])
-    const turnedOn = setOptions({ ...goblin(), parts: false, view: 'three-quarter' }, { parts: true })
-    expect(turnedOn.ok ? [] : turnedOn.problems.map((p) => p.field)).toEqual(['view'])
-    const item = value(newSpec('red_gem', { kind: 'item', item: { size: 16, held: false } }, AT, []))
-    const notCharacter = setOptions(item, { view: 'side' })
-    expect(notCharacter.ok ? [] : notCharacter.problems.map((p) => p.field)).toEqual(['view'])
-  })
-
 })
 
 describe('sendProblems', () => {

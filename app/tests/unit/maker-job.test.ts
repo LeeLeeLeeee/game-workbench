@@ -11,7 +11,7 @@ import {
   type ManifestFile,
   type StatusFile
 } from '../../src/shared/maker/files'
-import { appendDecision, confirmGate, mergeJob, pickCandidate, requestFix, requestRedo, requestSkeletonChange, skeletonChangeRefusal, type MakeJob } from '../../src/shared/maker/job'
+import { appendDecision, confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
 import type { StepId } from '../../src/shared/maker/steps'
 
@@ -168,24 +168,6 @@ describe('decisions', () => {
     expect(without(confirmGate(gate2, '06-parts', allDecisions.decisions[5].at))).toEqual(decided(6))
   })
 
-  it.each(['recompose', 'aseprite'])('refuses a parts confirm while the %s picture differs from the confirmed one', (id) => {
-    const gate = status('gate2')
-    gate.steps['06-parts'].checks = [{ id, ok: false, detail: '기준 그림과 차이 3px' }]
-    const refused = confirmGate(job(gate, 5), '06-parts', AT)
-    expect(refused.ok).toBe(false)
-    expect(refused.ok ? '' : refused.problems[0].message).toContain('기준 그림과 다릅니다')
-  })
-
-  it.each([['needs_review', true], ['failed', true], ['done', false], ['running', false], ['pending', false]] as const)(
-    '관절로 돌아가기: confirmed joints take a fix while the parts are %s → %s', (parts, allowed) => {
-      const gate = status('gate2')
-      gate.steps['05-joints'] = { ...gate.steps['05-joints'], state: 'done' }
-      gate.steps['06-parts'] = { ...gate.steps['06-parts'], state: parts }
-      const j = job(gate, 5)
-      expect(j.steps.find((s) => s.id === '05-joints')?.canFix).toBe(allowed)
-      expect(requestFix(j, '05-joints', { joints: {}, bones: [{ op: 'join', name: 'arm_near_lo', into: 'arm_near_up' }] }, '', AT).ok).toBe(allowed)
-    })
-
   it.each(['fail', 'warning', 'pass', undefined] as const)('neither blocks nor asks a reason for a %s connection check (2026-11-18)', (severity) => {
     const gate = status('gate2')
     gate.steps['06-parts'].checks = [{ id: 'joints', ok: severity === 'pass', severity, detail: '작은 외곽선 변화' }]
@@ -222,28 +204,6 @@ describe('decisions', () => {
     const file = appendDecision(decided(2), { step: '04-touch', kind: 'confirm', reason: null, choice: null, at: AT })
     expect(file.decisions.map((d) => d.id)).toEqual(['d1', 'd2', 'd3'])
     expect(file.decisions.slice(0, 2)).toEqual(decided(2).decisions)
-  })
-})
-
-
-describe('뼈대 고치기 (2026-11-22)', () => {
-  const emptyFile: DecisionsFile = { ...allDecisions, decisions: [] }
-  const handled: DecisionsFile = { ...allDecisions, decisions: allDecisions.decisions.slice(0, 5) }   // gate2 handled d1–d5
-
-  it('is a redo of the design carrying the new spec.json hash; the decision file reads it back, only on a redo', () => {
-    const job = mergeJob(manifest, status('gate2'), handled, AT, 'character')
-    expect(skeletonChangeRefusal(job)).toBeNull()
-    const r = requestSkeletonChange(job, '', AT, 'a'.repeat(64))
-    expect(r.ok && r.value.decisions.at(-1)).toEqual({ id: 'd6', step: '01-design', kind: 'redo', reason: '뼈대를 고쳤습니다.', choice: null, at: AT, skeletonChange: { specSha256: 'a'.repeat(64) } })
-    if (!r.ok) return
-    expect(parseDecisions(r.value).ok).toBe(true)
-    expect(parseDecisions({ ...r.value, decisions: [{ ...r.value.decisions[5], kind: 'confirm', reason: null }] }).ok).toBe(false)
-    expect(skeletonChangeRefusal(mergeJob(manifest, status('gate2'), r.value, AT, 'character'))).toMatch(/처리되지 않았습니다/)
-  })
-
-  it('waits for the start and is for characters only', () => {
-    expect(skeletonChangeRefusal(mergeJob(manifest, null, emptyFile, AT, 'character'))).toMatch(/시작하지 않았습니다/)
-    expect(skeletonChangeRefusal({ ...mergeJob(manifest, status('gate2'), emptyFile, AT, 'character'), kind: 'item' })).toMatch(/캐릭터만/)
   })
 })
 

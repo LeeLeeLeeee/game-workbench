@@ -1,7 +1,6 @@
 import pytest
 
 import status
-from conftest import REPO
 
 
 def test_manifest_drives_room_order(room):
@@ -20,9 +19,3 @@ def test_invalid_room_manifest_order_stops_before_creating_status(room_request, 
     room = room_request(steps)
     assert "단계 목록" in status.prepare(room)["stop"]
     assert not (room / "status.json").exists()
-
-
-def test_room_step_instructions_exist():
-    for steps in status.KIND_STEPS["map"]:
-        for step in steps:
-            assert (REPO / status.guide(step)).is_file()

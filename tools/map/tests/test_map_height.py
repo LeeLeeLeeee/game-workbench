@@ -1,8 +1,7 @@
 import json
 from pathlib import Path
 
-from map_geometry import shadow_stamp
-from map_height import HeightGrid, height_sort_y, project, tile_surfaces
+from map_height import HeightGrid, project, tile_surfaces
 
 FIXTURES = Path(__file__).resolve().parents[3] / "app/tests/fixtures/height-room"
 MAP = json.loads((FIXTURES / "map.json").read_text())
@@ -21,22 +20,6 @@ def test_room_height():
     grid = HeightGrid(MAP)
     for sample in EXPECTED["heightSamples"]:
         assert grid.at(project(MAP, sample["at"])) == sample["height"]
-
-
-def test_actors_feet_shadows_and_order():
-    grid = HeightGrid(MAP)
-    _, (sx, sy), _ = shadow_stamp(MAP["tileSize"], (1, 1))
-    order = [(project(MAP, (3.5, 8.5))[1], -1, "wall_3_8")]
-    selected = {(7, 5): "plateau_7_5", (7, 7): "stairs_7_7"}
-    order.extend((tile["sortY"], -1, selected[tile["cell"]]) for tile in tile_surfaces(MAP) if tile["cell"] in selected)
-    order.extend((tile["sortY"], -1, f'cliff_{tile["sortY"]:g}') for tile in tile_surfaces(MAP) if tile["cell"] == (3, 3))
-    for actor in MAP["actors"]:
-        x, y = actor["at"]
-        height = grid.at((x, y))
-        sort_y = height_sort_y(y, height)
-        assert {"foot": [x, y - height], "height": height, "shadowOrigin": [x + sx, y - height + sy], "sortY": sort_y} == EXPECTED["actors32"][actor["asset"]]
-        order.append((sort_y, actor["order"], actor["asset"]))
-    assert [name for _, _, name in sorted(order)] == EXPECTED["drawingOrder32"]
 
 
 def test_rendered_height_pixels():

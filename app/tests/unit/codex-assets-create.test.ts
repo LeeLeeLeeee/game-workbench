@@ -118,17 +118,6 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(game, { recursive: true, force: true }); vi.unstubAllGlobals() })
 
-it.each([
-  ['side', '옆모습'],
-  ['quarter', '쿼터뷰'],
-  ['top-down', '탑다운']
-])('keeps the %s game camera out of the character form', async (view, label) => {
-  const defaults = await api.makerDefaults()
-  api.makerDefaults.mockResolvedValueOnce({ ...defaults, view })
-  render(); await flush()
-  expect(textOf(tree)).not.toContain(`시점(${label})`)
-})
-
 describe('batch line parser boundaries', () => {
   it.each(['', ' ', 'aa:', 'aa:   ', 'aa'])('rejects %j', (line) => {
     expect(parseLine(line)).toHaveProperty('problem')

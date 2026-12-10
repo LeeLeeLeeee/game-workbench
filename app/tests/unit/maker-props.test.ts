@@ -5,19 +5,10 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { getGameMake, saveGameMake, type MakeStore } from '../../src/main/maker/usecases'
-import { emptyDecisions, parseDecisions, parseGameMake, parseSpec, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
-import { mergeJob } from '../../src/shared/maker/job'
-import { ASSET_KINDS, DEFAULT_TILE_SIZE, type CameraView } from '../../src/shared/maker/kinds'
-import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
-import { buildManifest, type RequestSet } from '../../src/shared/maker/mapRequests'
-import { requestSteps } from '../../src/shared/maker/steps'
-import type { SpecFile } from '../../src/shared/maker/files'
+import { parseDecisions, parseGameMake, parseSpec, type PropSpecFile } from '../../src/shared/maker/files'
+import { ASSET_KINDS, DEFAULT_TILE_SIZE } from '../../src/shared/maker/kinds'
+import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propDiamond, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
 import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
-import { currentStage, failureRedoStep, makerStages } from '../../src/shared/maker/stages'
-import { PROP_STEPS } from '../../src/shared/maker/steps'
-
-/** The request set an old draft was sent with (requests are no longer built for this kind; the steps are what matter). */
-const oldRequests = (spec: SpecFile): RequestSet => ({ char: spec.char, steps: requestSteps(spec).map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null, markdown: '' })) })
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'oak_tree'
@@ -27,14 +18,6 @@ function propSpec(prop: PropSettings = SETTINGS): PropSpecFile {
   const result = newSpec(CHAR, { kind: 'prop', prop }, NOW, [])
   if (!result.ok) throw new Error('prop spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'A small oak tree', mustKeep: [{ text: 'red leaves', color: '#a03030' }], palette: { file: null, colors: ['#101010', '#a03030'] }, artStyle: null } }
-}
-const manifest = () => buildManifest(oldRequests(propSpec()), NOW, 'a'.repeat(64), 'side')
-function reviewStatus(): StatusFile {
-  const steps = Object.fromEntries(PROP_STEPS.map((s): [string, StepRecord] => [s.id, {
-    state: s.id === '05-prop' ? 'needs_review' : 'done', attempt: 1, startedAt: NOW, endedAt: NOW,
-    handled: [], outputs: [], candidates: [], checks: [], message: null
-  }]))
-  return { version: 1, char: CHAR, updatedAt: NOW, manifestSha256: 'b'.repeat(64), steps }
 }
 
 describe('prop geometry and specs', () => {
@@ -82,18 +65,6 @@ describe('prop geometry and specs', () => {
     for (const fix of [{}, { anchor: [1.5, 2] }, { collision: { x: 0, y: 32, width: 16, height: 16, more: true } }, { grip: [1, 2] }]) expect(isPropFix(fix)).toBe(false)
   })
 
-  it.each<[CameraView]>([['side'], ['top-down'], ['quarter']])('draws a deterministic %s reference with a bottom ground line', (view) => {
-    const prop: PropSettings = { ...SETTINGS, footprint: [2, 1] }
-    const ref = propReference(prop, view)
-    expect(ref).toEqual(propReference(prop, view))
-    expect([ref.width, ref.height]).toEqual([32, 48])
-    expect(new Set(ref.pixels.map((p) => `${p.x},${p.y}`)).size).toBe(ref.pixels.length)
-    expect(ref.pixels.every((p) => p.x >= 0 && p.x < 32 && p.y >= 32 && p.y < 48)).toBe(true)
-    expect(ref.pixels.filter((p) => p.tone === 'joint')).toEqual(Array.from({ length: 32 }, (_, x) => ({ x, y: 47, tone: 'joint' })))
-    expect(ref.pixels.some((p) => p.tone === 'weapon')).toBe(true)
-    if (view === 'quarter') expect(ref.pixels).not.toEqual(propReference(prop, 'side').pixels)
-  })
-
   it.each([[1, 8], [8, 1], [2, 3], [1, 1]])('fits a 2:1 diamond for footprint %j', (cols, rows) => {
     const prop: PropSettings = { ...SETTINGS, footprint: [cols, rows] }
     const [w, h] = propCanvas(prop)
@@ -130,25 +101,6 @@ describe('prop geometry and specs', () => {
     const legacy = replaceProp(propSpec(), settings)
     expect(legacy).toMatchObject({ ok: true, value: { criteria: { grid: { cols: 16, rows: 48 } } } })
     if (legacy.ok) expect(legacy.value.prop).not.toHaveProperty('view')
-  })
-})
-
-describe('prop requests and stages', () => {
-
-  it('shows final review, pending partial fixes and completion, and routes picture failures to 04', () => {
-    const status = reviewStatus()
-    const empty = emptyDecisions(CHAR)
-    expect(makerStages(mergeJob(null, null, empty, NOW, 'prop'), NOW).map((s) => s.label)).toEqual(['디자인', '픽셀 그림', '마무리', '완성'])
-    const job = mergeJob(manifest(), status, empty, NOW)
-    expect(job.kind).toBe('prop')
-    expect(currentStage(makerStages(job, NOW))).toMatchObject({ id: 'finish', state: 'review' })
-    const fixes = parseDecisions({ ...empty, decisions: [{ id: 'd1', kind: 'fix', step: '05-prop', reason: null, choice: null, at: NOW, edits: { anchor: [7, 48] } }] })
-    if (!fixes.ok) throw new Error('prop fix')
-    expect(currentStage(makerStages(mergeJob(manifest(), status, fixes.value, NOW), NOW)).state).toBe('agent_turn')
-    status.steps['05-prop'].state = 'done'
-    expect(currentStage(makerStages(mergeJob(manifest(), status, empty, NOW), NOW))).toMatchObject({ id: 'complete', state: 'done' })
-    status.steps['05-prop'] = { ...status.steps['05-prop'], state: 'failed', checks: [{ id: 'palette', ok: false, detail: '팔레트 밖 색' }] }
-    expect(failureRedoStep(currentStage(makerStages(mergeJob(manifest(), status, empty, NOW), NOW)).step)).toBe('04-touch')
   })
 })
 

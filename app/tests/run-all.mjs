@@ -13,7 +13,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const seconds = (start) => ((performance.now() - start) / 1000).toFixed(1)
 const exclusions = {
   unit: 'tests/unit/gym-*.test.ts',
-  godot: 'tests/godot/core-loop.test.ts',
+  godot: 'tests/godot/gym-*.test.ts',
   e2e: 'gym:',
   python: 'tools/gym'
 }

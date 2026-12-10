@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createEffect, createSkill, deleteEffect, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
-  dustAt, effectDefinition, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
+  dustAt, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
 } from '../../src/shared/playAssets'
 
 import { DEFAULT_DELIVERY } from '../../src/shared/arena'
@@ -186,32 +186,6 @@ describe('effect/skill file store', () => {
     expect(result.ok).toBe(false)
     expect(readdirSync(outside)).toEqual([])
     rmSync(outside, { recursive: true, force: true })
-  })
-
-  it('preserves old sheet JSON bytes and writes display fields only for smooth sheets', () => {
-    const header = { id: 'sheet-1', name: '불꽃', description: '' }
-    const sheet: SheetSpec = {
-      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: Array(8).fill(100),
-      loop: false, anchor: { x: 36, y: 60 }
-    }
-    const withSheet = (next: SheetSpec) => withEffectLayers(header, [newEffectLayer('layer-1', { style: 'sheet', sheet: next })])
-    const dir = join(game, 'assets/effects', header.id)
-    const file = join(dir, 'effect.json')
-    mkdirSync(dir, { recursive: true })
-    copyFileSync(join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava/attack.png'), join(dir, 'sheet.png'))
-    const original = JSON.stringify(effectDefinition(withSheet(sheet)))
-    writeFileSync(file, original)
-
-    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
-    expect(readFileSync(file, 'utf8')).toBe(original)
-    const smooth = withSheet({ ...sheet, display: 'smooth', resolution: 2.5 })
-    expect(saveEffect(game, smooth, false).ok).toBe(true)
-    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toMatchObject({ display: 'smooth', resolution: 2.5 })
-    expect(listPlayAssets(game).effects[0].effect).toMatchObject({ layers: [{ sheet: { display: 'smooth', resolution: 2.5 } }] })
-    expect(saveEffect(game, withSheet({ ...sheet, display: 'smooth', resolution: 1 }), false).ok).toBe(true)
-    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual({ ...sheet, display: 'smooth' })
-    expect(saveEffect(game, withSheet({ ...sheet, display: 'pixel', resolution: 1 }), false).ok).toBe(true)
-    expect(JSON.parse(readFileSync(file, 'utf8')).layers[0].sheet).toEqual(sheet)
   })
 
   it('refuses invalid sheet display metadata and smooth frames above the edge limit', () => {

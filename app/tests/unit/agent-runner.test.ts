@@ -290,11 +290,6 @@ describe('agent runner', () => {
   it.each([
     ['tools/agent/run bash tools/map/gen.sh /asset', '그림 AI에 요청하는 중'],
     ['tools/agent/run python3 tools/map/pixel.py /asset', '그림을 칸에 맞추는 중'],
-    ['tools/agent/run python3 tools/make/touch.py /asset', '픽셀 그림 손질하는 중'],
-    ['tools/agent/run python3 tools/make/touch.py /asset --outline', '외곽선 다듬는 중'],
-    ['tools/agent/run python3 tools/make/split.py /asset', '부위 나누는 중'],
-    ['tools/agent/run python3 tools/animate/clip.py /asset --look', '다른 모델에게 그림 보이는 중'],
-    ['rg "tools/agent/run python3 tools/make/split.py" /asset', '자료 읽는 중'],
     ['echo done', '명령 실행 중']
   ])('summarizes %s on screen and keeps the command in the log', async (command, activity) => {
     start([

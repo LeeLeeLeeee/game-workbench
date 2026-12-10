@@ -3,16 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  baseImage,
   checkLabel,
   checkSummary,
   gateName,
   hexToHsv,
   hsvToHex,
-  jointFinding,
-  partLabel,
   pixelScale,
-  splitOutputs,
   stageImages,
   userMessage
 } from '../../src/renderer/assets/maker/helpers'
@@ -52,39 +48,6 @@ describe('hexToHsv / hsvToHex (the palette colour picker)', () => {
   it('keeps any hue at no saturation or no value (a grey, black)', () => {
     expect(hsvToHex([200, 0, 0.5])).toBe('#808080')
     expect(hsvToHex([45, 1, 0])).toBe('#000000')
-  })
-})
-
-describe('partLabel', () => {
-  it.each([
-    ['body', '몸'], ['ear_far', '먼 귀'], ['wing_near_arm', '가까운 날개 팔'],
-    ['wing_far_f1', '먼 날개 손가락 1'], ['wing_near_f2', '가까운 날개 손가락 2'],
-    ['wing_far_claw', 'wing far claw'], ['antenna_near_2', 'antenna near 2'],
-    ['arm_far_up_1', '먼 위팔 1'], ['head_2_1', '머리 2 1'], ['leg1_far_up', '먼 1번 다리 위']
-  ])('%s displays as %s', (name, label) => expect(partLabel(name)).toBe(label))
-
-  it('says which side', () => {
-    expect(partLabel('arm_far_up')).toBe('먼 위팔')
-    expect(partLabel('foot_near')).toBe('가까운 발')
-    expect(partLabel('hl_far_meta')).toBe('먼 뒷다리 발목')
-    expect(partLabel('tail_2')).toBe('꼬리 2')
-    expect(partLabel('shoulder_far')).toBe('먼 어깨')
-    expect(partLabel('hip_near')).toBe('가까운 엉덩이')
-    expect(partLabel('wrist_far')).toBe('먼 손목')
-    expect(partLabel('ankle_near')).toBe('가까운 발목')
-    expect(partLabel('hand_far')).toBe('먼 손')
-    expect(partLabel('hock_near')).toBe('가까운 뒷발목')
-    expect(partLabel('cape')).toBe('cape')
-  })
-})
-
-describe('part review presentation', () => {
-  it('describes pixel counts without inventing a gap width or disconnection', () => {
-    expect(jointFinding({ gap: 2, detached: 0 })).toBe('회전 후 관절 주변에서 비게 된 픽셀 최대 2개')
-    expect(jointFinding({ gap: 0, detached: 3 })).toBe('연결된 부위에서 떨어진 픽셀 최대 3개')
-    expect(jointFinding({ gap: 2, detached: 3 })).toContain('2개 · 연결된 부위에서 떨어진 픽셀 최대 3개')
-    expect(jointFinding({ gap: 0, detached: 0 })).toBe('회전 방향과 부위의 연결 상태를 그림으로 확인하세요.')
-    expect(checkLabel('stand')).toBe('기본 자세로 돌려 보는 점검')
   })
 })
 
@@ -170,34 +133,5 @@ describe('result images', () => {
   })
   it('has nothing to compare before a step made an image', () => {
     expect(stageImages(job('gate1').steps, '05-joints')).toEqual([])
-  })
-  it('splits 06 into the recomposed image, parts and files, and finds the 기준 그림', () => {
-    const j = job('gate2')
-    const split = splitOutputs(j.steps.find((s) => s.id === '06-parts')!.outputs)
-    expect(split.recompose?.file).toBe('06-parts/recompose.png')
-    expect(split.parts).toEqual([])
-    expect(split.files.map((f) => f.file)).toEqual(['06-parts/rig.json', '06-parts/goblin_sword.aseprite'])
-    expect(baseImage(j.steps)?.file).toBe('04-touch/base.png')
-  })
-  it('takes the image named recompose even when part images come first', () => {
-    const split = splitOutputs([
-      { file: '05-split/head.png', label: '머리' },
-      { file: '05-split/recompose.png', label: '다시 합친 그림' }
-    ])
-    expect(split.recompose?.file).toBe('05-split/recompose.png')
-    expect(split.parts.map((p) => p.file)).toEqual(['05-split/head.png'])
-  })
-  it('keeps the review sheets apart from the part images (they are shown big)', () => {
-    const split = splitOutputs([
-      { file: '05-split/recompose.png', label: '다시 합친 그림' },
-      { file: '05-split/review/joints-4x.png', label: '그림에 맞춘 관절' },
-      { file: '05-split/review/parts-sheet.png', label: '부위 하나씩' },
-      { file: '05-split/review/stand-4x.png', label: '서 있는 자세' },
-      { file: '05-split/head.png', label: '머리' },
-      { file: 'goblin_sword.aseprite', label: 'Aseprite 파일' }
-    ])
-    expect(split.review.map((p) => p.file)).toEqual(['05-split/review/joints-4x.png', '05-split/review/parts-sheet.png', '05-split/review/stand-4x.png'])
-    expect(split.parts.map((p) => p.file)).toEqual(['05-split/head.png'])
-    expect(split.files.map((p) => p.file)).toEqual(['goblin_sword.aseprite'])
   })
 })

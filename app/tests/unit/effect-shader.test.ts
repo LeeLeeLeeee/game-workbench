@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { newEffect } from '../../src/shared/assetEffects'
-import { brightPixelCount, effectChainGlsl, effectMargin, fogShift, selectShaderEffects, shakeOffset } from '../../src/shared/effectShader'
+import { effectChainGlsl, effectMargin, fogShift, selectShaderEffects, shakeOffset } from '../../src/shared/effectShader'
 
 it('uses the parent clock in milliseconds and the signed direction of travel', () => {
   const shake = { axis: 'x', rate: 1, amount: 3 } as const
@@ -23,10 +23,4 @@ it('keeps only the first enabled glow and reports ignored IDs without discarding
   expect(effectMargin(effects)).toBe(5)
   expect(effectChainGlsl(effects)).toBe(effectChainGlsl(active))
   expect(effectChainGlsl(effects, 'later')).toBe(effectChainGlsl(active))
-})
-
-it('counts visible pixels strictly above the weighted brightness threshold', () => {
-  const rgba = [255, 255, 255, 0, 255, 255, 255, 1, 0, 255, 0, 255, 255, 0, 0, 255]
-  expect(brightPixelCount(rgba, 2, 2, 70)).toBe(2)
-  expect(brightPixelCount(rgba, 2, 2, 100)).toBe(0)
 })

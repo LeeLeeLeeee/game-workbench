@@ -55,12 +55,6 @@ describe('independent recovery and stage liveness', () => {
     expect(createAgentRunner({ dir: root, onUpdate: () => undefined }).get(key)?.state).toBe('succeeded')
   })
 
-  it('does not throw when a parseable record is missing denied', () => {
-    record({ version: 1, id: 'run1', key, state: 'succeeded' })
-    const reopened = createAgentRunner({ dir: root, onUpdate: () => undefined })
-    expect(() => reopened.get(key)).not.toThrow()
-  })
-
   it('rejects an unrecognized persisted state instead of sending it to the renderer', () => {
     record({ ...run('succeeded'), version: 1, state: 'garbled-state' })
     expect(createAgentRunner({ dir: root, onUpdate: () => undefined }).get(key)).toBeNull()

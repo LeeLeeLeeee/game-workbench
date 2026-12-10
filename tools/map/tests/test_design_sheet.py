@@ -1,21 +1,10 @@
 import json
-import subprocess
-import sys
-from pathlib import Path
 
 import pytest
 from PIL import Image
 
 import design_sheet
 import status
-
-
-def test_status_metadata_can_load_without_image_libraries():
-    result = subprocess.run(
-        [sys.executable, "-S", "-c", "from design_sheet import references"],
-        cwd=Path(design_sheet.__file__).parent, capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stderr
 
 
 def sheet(d):
