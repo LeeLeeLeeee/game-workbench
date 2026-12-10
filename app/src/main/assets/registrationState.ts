@@ -6,6 +6,7 @@ import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
 import { isMapPictureFile } from '../../shared/maker/map'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
+import { isPropLayerPath } from '../../shared/maker/prop'
 import { aixelEffectName, aixelMakerAsset } from './aixelIdentity'
 import { isRecord } from '../workbench'
 import {
@@ -49,6 +50,7 @@ export function registrationChoicePath(kind: unknown, asset: string, path: strin
   if (role !== 'output') return false
   if (kind === 'character') return path === '기준그림.png'
   if (kind === 'map') return mapRootOutputs.includes(path) || isMapPictureFile(path)
+  if (kind === 'prop' && isPropLayerPath(path)) return true
   if (kind === 'material') return path === 'material.json' || path === 'tiles.png'
   return !path.endsWith('.aseprite') && staticKindOutputs(kind, asset).includes(path)
 }

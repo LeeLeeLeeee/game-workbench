@@ -3412,6 +3412,37 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   expect(placedProps()).toEqual([[3, 2], [6, 2]])
 })
 
+test('labels a layered prop in the room palette and offers the Godot add-on update', async () => {
+  const prop = registeredRoomPath(game, 'draft_cave_rock')
+  const meta = join(prop, 'prop.json')
+  writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), layers: 1 }))
+  writeFileSync(join(prop, 'asset.json'), JSON.stringify({ version: 1, kind: 'prop', displayName: '폭포' }))
+  const image = readFileSync(join(prop, 'draft_cave_rock.png'))
+  const { width, height } = PNG.sync.read(image)
+  mkdirSync(join(prop, 'layers'))
+  writeFileSync(join(prop, 'layers/water.png'), image)
+  writeFileSync(join(prop, 'layers/layers.json'), JSON.stringify({ version: 1, canvas: { width, height }, layers: [
+    { id: 'water', name: '물줄기', file: 'layers/water.png', cellWidth: width, cellHeight: height,
+      frameCount: 1, columns: 1, durations: [100], x: 0, y: 0, blend: 'normal', order: 0 }
+  ] }))
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  const original = readFileSync(loader, 'utf8')
+  writeFileSync(loader, original.replace(/^const PROP_LAYER_API := .*\n/m, ''))
+
+  await openLegacy()
+  await roomButton('놓기').click()
+  const palette = room().getByRole('region', { name: '놓을 것' })
+  await palette.getByRole('button', { name: /^소품 / }).click()
+  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText('1×1칸 자리 · 움직임 있음')
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText('1×1칸 자리')
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
+  const warning = room().getByText('게임 애드온을 갱신하면 움직입니다. 지금은 정지 그림으로 보입니다', { exact: true })
+  await expect(warning).toBeVisible()
+  await roomButton('앱 것으로 바꾸기').click()
+  await expect(warning).toHaveCount(0)
+  expect(readFileSync(loader, 'utf8')).toBe(original)
+})
+
 test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {
   const source = readFileSync(join(appDir, '../godot/addons/workbench_play/map.gd'), 'utf8')
   const previous = source.replace(/^const OUTSIDE_API := .*\n/m, '')

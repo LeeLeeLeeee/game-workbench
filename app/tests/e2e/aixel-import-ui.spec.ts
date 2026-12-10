@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { aixelEffectName } from '../../src/main/assets/aixelIdentity'
+import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AixelImportPlan, AixelImportResult } from '../../src/shared/aixelImport'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
@@ -202,6 +202,61 @@ test('installs an effect, then asks before resizing a layer sharing its sheet', 
   await apply.click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
   expect(JSON.parse(readFileSync(path, 'utf8')).layers[1].sheet).toMatchObject({ frameWidth: 8, frameHeight: 12, frameCount: 3, durations: [100, 120, 140] })
+  await page.getByRole('button', { name: /용암 주술사/ }).click()
+})
+
+test('installs a layered waterfall and removes a dropped layer only after choosing the new bundle', async () => {
+  const assetId = randomUUID()
+  const name = aixelAssetName(assetId)
+  const folder = join(library, 'exports', assetId)
+  const installed = join(game, 'assets/characters', name)
+  const picture = PNG.sync.write(new PNG({ width: 16, height: 32 }))
+  const sheet = PNG.sync.write(new PNG({ width: 16, height: 16 }))
+  function publishProp(exportVersion: number, ids: string[]) {
+    const rows = ids.map((id, order) => ({ id, name: id, file: `layers/${id}.png`, x: 0, y: 0,
+      cellWidth: 16, cellHeight: 16, columns: 1, frameCount: 1, durations: [100], blend: 'normal', order }))
+    const files = {
+      'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'prop' })), 'prop.png': picture,
+      'prop.json': Buffer.from(JSON.stringify({ footprint: [1, 1], tileSize: 16, anchor: [8, 32],
+        collision: { x: 0, y: 16, width: 16, height: 16 }, layers: 1 })),
+      'layers/layers.json': Buffer.from(JSON.stringify({ version: 1, canvas: { width: 16, height: 32 }, layers: rows })),
+      ...Object.fromEntries(rows.map(row => [row.file, sheet]))
+    }
+    mkdirSync(join(folder, 'layers'), { recursive: true })
+    for (const [path, bytes] of Object.entries(files)) writeFileSync(join(folder, path), bytes)
+    writeFileSync(join(folder, 'export.json'), JSON.stringify({ version: 2, kind: 'prop', name: '폭포',
+      libraryId: LIBRARY_ID, assetId, exportVersion, motions: {}, profile: null,
+      rig: { body: null, weaponPart: false, hasPartRig: false },
+      files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])) }))
+  }
+
+  publishProp(1, ['flow', 'spray'])
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: /폭포/ }).click()
+  await expect(page.getByText(/소품 1×1칸 · 움직임 있음/)).toBeVisible()
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  const firstCut = join(installed, `${name}.png`)
+  const spray = join(installed, 'layers/spray.png')
+  expect(readFileSync(spray)).toEqual(sheet)
+  const changed = PNG.sync.read(picture)
+  changed.data.set([64, 128, 255, 255])
+  const editedCut = PNG.sync.write(changed)
+  writeFileSync(firstCut, editedCut)
+
+  publishProp(2, ['flow'])
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: '게임 판 유지', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다')
+  expect(readFileSync(firstCut)).toEqual(editedCut)
+  expect(existsSync(spray)).toBe(true)
+
+  await page.getByRole('button', { name: /^묶음 판으로 바꾸기/ }).click()
+  await page.getByRole('button', { name: 'v2 가져오기' }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  expect(existsSync(spray)).toBe(false)
+  expect(readFileSync(firstCut)).toEqual(picture)
+  expect(readFileSync(join(installed, 'layers/flow.png'))).toEqual(sheet)
   await page.getByRole('button', { name: /용암 주술사/ }).click()
 })
 

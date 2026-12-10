@@ -188,6 +188,7 @@ export type AixelImportChoice =
       motion: string | null
       pixels: AixelPixelCounts | null
       related?: string[]
+      propLayers?: { firstCutEdited: boolean }
       keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */
@@ -302,9 +303,13 @@ export interface AixelImportApply {
   gameValues?: AixelGameValues
 }
 
+export const propLayerKeepNotice = (firstCutEdited: boolean) => firstCutEdited
+  ? '게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'
+  : '게임에서 고친 소품 정보나 레이어가 있어 게임 판을 유지했습니다'
+
 export type AixelImportResult =
   | {
-      status: 'installed' | 'updated' | 'already-installed'
+      status: 'installed' | 'updated' | 'already-installed' | 'kept-installed'
       asset: string
       /** Game-relative registered folder. */
       dir: string

@@ -43,7 +43,7 @@ afterEach(() => {
 })
 
 it('sees nothing to update when the game has the app add-on', () => {
-  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, old: [], edited: [] })
+  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, propLayers: true, old: [], edited: [] })
   const result = update()
   expect(result).toMatchObject({ ok: true })
   expect(result.ok && result.backup).toBeUndefined()
@@ -51,11 +51,12 @@ it('sees nothing to update when the game has the app add-on', () => {
 
 it.each([
   { marker: 'OUTSIDE_API', outsideFloor: false, roomPictures: true },
-  { marker: 'PICTURE_API', outsideFloor: true, roomPictures: false }
+  { marker: 'PICTURE_API', outsideFloor: true, roomPictures: false },
+  { marker: 'PROP_LAYER_API', outsideFloor: true, roomPictures: true }
 ])('reads map loader features independently without $marker', ({ marker, outsideFloor, roomPictures }) => {
   const map = join(addon, 'map.gd')
   writeFileSync(map, readFileSync(map, 'utf8').replace(new RegExp(`^const ${marker} := .*\n`, 'm'), ''))
-  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, old: ['map.gd'] })
+  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', old: ['map.gd'] })
 })
 
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {

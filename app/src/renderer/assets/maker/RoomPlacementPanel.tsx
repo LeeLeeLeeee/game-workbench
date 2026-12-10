@@ -6,7 +6,7 @@ import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } f
 import { Button } from '../../ui'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
-export function roomAssetName(room: RoomSnapshot, { kind, name }: RoomAsset): string {
+export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
   return (kind === 'prop' ? room.props[name] : kind === 'item' ? room.items?.[name] : room.actors[name])?.displayName || name
 }
 
@@ -44,7 +44,7 @@ export function RoomThumb({ image, size, mirrored }: { image: RoomImage; size: n
 }
 
 /** 「키 52px · 기준의 1.18배」 for a character at a scale, or nothing when its drawn height is unknown. */
-export function roomActorHeight(room: RoomSnapshot, asset: string, scale: number): { height: number; label: string } | null {
+export function roomActorHeight(room: Pick<RoomSnapshot, 'actors' | 'characterReferenceHeight'>, asset: string, scale: number): { height: number; label: string } | null {
   const bounds = Object.hasOwn(room.actors, asset) ? room.actors[asset].visibleBounds : null
   if (!bounds) return null
   const height = Math.round(bounds.height * scale)
@@ -55,7 +55,8 @@ export function roomActorHeight(room: RoomSnapshot, asset: string, scale: number
 
 /** 「놓을 것」: what the game has registered, one kind at a time. */
 export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd }: {
-  room: RoomSnapshot; map: RoomPlacement; selected: RoomAsset | null; disabled: boolean
+  room: Pick<RoomSnapshot, 'props' | 'items' | 'actors' | 'characterReferenceHeight'>
+  map: Pick<RoomPlacement, 'props' | 'actors' | 'items'>; selected: RoomAsset | null; disabled: boolean
   onSelect: (asset: RoomAsset) => void; onDragEnd: () => void
 }) {
   const [shown, setShown] = useState<RoomItem['kind']>(selected?.kind ?? 'actor')
@@ -96,7 +97,7 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             {height && <span>{height.label}</span>}
-            {footprint && <span>{footprint.join('×')}칸 자리</span>}
+            {footprint && <span>{footprint.join('×')}칸 자리{room.props[name].animated && ' · 움직임 있음'}</span>}
             <span>{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
           </span>
         </button>

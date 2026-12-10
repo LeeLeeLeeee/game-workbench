@@ -195,6 +195,7 @@ export function roomResources(game: string, settings: MapSettings,
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true } : {}),
+        ...(meta.layers === 1 ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
     } catch {
       if (usedProps.has(name)) warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
