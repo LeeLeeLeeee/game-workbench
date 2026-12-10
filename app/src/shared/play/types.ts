@@ -65,10 +65,11 @@ export interface Delivery {
   intervalMs: number; maxHits: number
   origin?: string
   bodyEffect?: string
+  endEffect?: string
 }
-export type SkillDelivery = Delivery | Pick<Delivery, 'kind'> & { kind: 'melee' | 'dash' } |
+export type SkillDelivery = (Delivery | Pick<Delivery, 'kind'> & { kind: 'melee' | 'dash' } |
   Pick<Delivery, 'radius' | 'lifetimeMs' | 'origin'> & { kind: 'area' } |
-  Pick<Delivery, 'speed' | 'radius' | 'lifetimeMs' | 'pierce' | 'origin' | 'bodyEffect'> & { kind: 'projectile' }
+  Pick<Delivery, 'speed' | 'radius' | 'lifetimeMs' | 'pierce' | 'origin' | 'bodyEffect'> & { kind: 'projectile' }) & Pick<Delivery, 'endEffect'>
 export const DEFAULT_DELIVERY: Delivery = { kind: 'projectile', speed: 160, lifetimeMs: 1600, radius: 6, pierce: false, intervalMs: 240, maxHits: 1 }
 export interface ArenaPoint { x: number; y: number }
 export interface ArenaTarget extends ArenaPoint { id: string; hp: number; resistance: number; defense: 'normal' | 'block' | 'invincible'; blockPercent: number; invincibleMs: number; facing?: ArenaPoint }
@@ -81,7 +82,7 @@ export interface ArenaScene {
 export const ARENA_W = 320, ARENA_H = 208, ARENA_STEP = 8
 
 export type ProceduralStyle = 'ring' | 'dust' | 'sparks' | 'trail' | 'slash' | 'lines' | 'orb' | 'streak'
-export type EffectStyle = ProceduralStyle | 'sheet'
+export type EffectStyle = ProceduralStyle | 'sheet' | 'stroke'
 
 export interface RingParams { color: string; lifeMs: number; startRadius: number; endRadius: number; thickness: number; squash: number }
 export interface DustParams { color: string; lifeMs: number; count: number; spread: number; rise: number; size: number }
@@ -122,6 +123,7 @@ export type EffectBody =
   | { style: 'orb'; params: OrbParams }
   | { style: 'streak'; params: StreakParams }
   | { style: 'sheet'; sheet: SheetSpec }
+  | import('../effectStroke').StrokeBody
 
 export type EffectAt = 'start' | 'frame' | 'hit'
 export type EffectWhen = 'always' | 'hit'
@@ -138,9 +140,10 @@ export interface ColorStop { t: number; color: EffectColor }
 export type EffectLayer = EffectBody & {
   id: string; trigger: EffectTrigger; delayMs: number; attach?: EffectAttach; follow: 'world' | 'anchor'
   order: number; offsetX: number; offsetY: number; scale: number
+  hidden?: boolean
   curves?: { size?: CurvePoint[]; opacity?: CurvePoint[] }; colorRamp?: ColorStop[]
 }
-export type EffectHeader = { id: string; name: string; description: string; pathSource?: PathSource }
+export type EffectHeader = { id: string; name: string; description: string; pathSource?: PathSource; seed?: number }
 export type LayerEffectDefinition = EffectHeader & { version: 2; layers: EffectLayer[] }
 // The representative material keeps existing labels and single-material readers working.
 export type EffectFile = (EffectHeader & { version: 1 } & EffectBody) | (LayerEffectDefinition & EffectBody)

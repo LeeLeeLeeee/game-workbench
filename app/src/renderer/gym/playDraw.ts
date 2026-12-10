@@ -44,7 +44,7 @@ const rgba = (hex: string, alpha: number): string => {
 /** Draw one invocation in world pixels. Call both passes around the actors when the scene has actors. */
 export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, age: number, origin: EffectPoint, o: EffectDrawOptions): void {
   if (age < 0) return
-  const layers = [...effectLayers(effect)].sort((a, b) => a.order - b.order)
+  const layers = effectLayers(effect).filter(layer => !layer.hidden).sort((a, b) => a.order - b.order)
   for (const layer of layers) {
     const behind = layer.order < 0 || (effect.version === 1 && layer.style === 'trail')
     if ((o.pass === 'behind' && !behind) || (o.pass === 'front' && behind)) continue
@@ -70,7 +70,7 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       const scale = o.scale * style.scale
       const { alpha, color } = style
       const flip = o.layerFlip?.(event) ?? o.flip
-      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale, flip }, start, color, alpha, offset)
+      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale, flip, seed: effect.seed ?? o.seed }, start, color, alpha, offset)
     }
   }
 }

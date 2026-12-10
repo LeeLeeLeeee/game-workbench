@@ -83,19 +83,23 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 
-## v2 아이템, 소품, 이펙트
+## v2 아이템, 소품, 이펙트와 스킬 그림 묶음
 
-`asset.json`에는 `version: 1`, `kind`, 제작 팔레트 `palette: { file: null, colors }`를 기록합니다. 소품, 손에 들지 않는 아이템(`grip: null`, 자세 없음), 한 장 이펙트는 제작 팔레트를 생략할 수 있습니다. Workbench의 가져오기 요약에는 「자유 색」이 표시됩니다. 아이템과 소품을 갱신할 때 묶음에 제작 팔레트가 없으면 게임에서 팔레트 파일을 지정한 경우에만 기존 값을 유지합니다. `export.json.rig`에는 `{ body: null, weaponPart: false, hasPartRig: false }`를 씁니다. `export.json.files`에는 아래 표의 파일과 `asset.json`의 해시를 기록합니다.
+`asset.json`에는 `version: 1`, `kind`, 제작 팔레트 `palette: { file: null, colors }`를 기록합니다. 소품, 손에 들지 않는 아이템(`grip: null`, 자세 없음), 한 장 이펙트와 값 이펙트는 제작 팔레트를 생략할 수 있습니다. Workbench의 가져오기 요약에는 「자유 색」이 표시됩니다. 아이템과 소품을 갱신할 때 묶음에 제작 팔레트가 없으면 게임에서 팔레트 파일을 지정한 경우에만 기존 값을 유지합니다. `export.json.rig`에는 `{ body: null, weaponPart: false, hasPartRig: false }`를 씁니다. `export.json.files`에는 아래 표의 파일과 `asset.json`의 해시를 기록합니다.
 
 | 종류 | 파일 | 확정본 |
 |---|---|---|
 | 아이템 | `item.png`, `item.json`. 자세가 있으면 `item.poses.png` 추가 | 아이콘과 잡는 점은 05 마무리, 자세는 06 자세 |
 | 소품 | `prop.png`, `prop.json` | 05 마무리 |
-| 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
+| 프레임 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
+| 값 이펙트 | `effect.json` | 고른 확정판의 층 문서 |
 
 - `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
-- `effect.json`의 `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
+- 프레임 이펙트의 `effect.json`에는 `sheet`를 둡니다. `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
+- 값 이펙트의 `effect.json`에는 `version: 2` 층 문서 전체를 넣습니다. Workbench가 층의 앞뒤, 따라감, 숨김, 그리기 경로, 색과 시드를 읽어 Godot용 시트를 굽습니다.
+
+스킬 그림 묶음의 `kind`는 `effect-set`입니다. `asset.json`에는 종류와 버전 1을, `set.json`에는 버전 1과 `phases`를 기록합니다. `phases`의 `cast`, `travel`, `hit`, `end`에 aixel 이펙트 UUID를 쓰고, 비운 칸에는 `null`을 씁니다. `effects/<UUID>/`에는 해당 이펙트의 전체 묶음을 넣습니다. 바깥 `export.json.files`에 안쪽 묶음의 `export.json`과 에셋 파일까지 모두 기록합니다. Workbench는 안쪽 이펙트를 설치하고 게임 ID를 `assets/effect-sets/<ID>/set.json`에 기록합니다.
 
 ## v2 재질, 타일셋, 벽 세트
 
@@ -136,7 +140,7 @@ npm --prefix app run build
 node app/out/main/aixel-import.js "<묶음 폴더>" "<게임 폴더>"
 ```
 
-캐릭터, 아이템, 소품은 게임의 등록 폴더에 `aixel_<ID>`를 만듭니다. 기본 등록 폴더는 `assets/characters/`입니다. 아이템과 소품의 PNG 이름을 등록 폴더 이름에 맞추고, 아이템의 자세 시트 이름과 `poseSet.sheet`도 함께 바꿉니다. 이펙트는 `assets/effects/aixel-<ID>/`에 설치하고, 처음 설치할 때 묶음의 시트를 `version: 2` 이펙트의 `aixel` 층에 넣습니다. `<ID>`는 UUID를 32진수(`0–9`, `a–v`)로 바꾼 26자리 값입니다. 원래 UUID는 등록 기록에 둡니다.
+캐릭터, 아이템, 소품은 게임의 등록 폴더에 `aixel_<ID>`를 만듭니다. 기본 등록 폴더는 `assets/characters/`입니다. 아이템과 소품의 PNG 이름을 등록 폴더 이름에 맞추고, 아이템의 자세 시트 이름과 `poseSet.sheet`도 함께 바꿉니다. 이펙트는 `assets/effects/aixel-<ID>/`에 설치하고, 프레임 묶음은 처음 설치할 때 시트를 `version: 2` 이펙트의 `aixel` 층에 넣습니다. 값 묶음은 값 문서를 설치합니다. 두 종류 모두 가져올 때 Godot용 시트를 굽습니다. `<ID>`는 UUID를 32진수(`0–9`, `a–v`)로 바꾼 26자리 값입니다. 원래 UUID는 등록 기록에 둡니다.
 
 등록 폴더의 `.workbench-registration`은 `source: { type: "asset-tool", libraryId, assetId, exportVersion }`, 설치 파일의 해시, `motions`, `rig`, `profile`을 기록합니다. 게임 안의 `.workbench/aixel-imports/<assetId>/registered-v2.json`은 설치 경로와 출처를 보관합니다.
 

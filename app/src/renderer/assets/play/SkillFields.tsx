@@ -1,3 +1,4 @@
+import { AIXEL_SET_PHASES } from '../../../shared/aixelImport'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../AssetsTab'
 import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
@@ -105,6 +106,78 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
   </>
 }
 
+const SET_PHASE_LABELS = { cast: '시전', travel: '날아가는 그림', hit: '맞음', end: '사라지는 그림' }
+const SKILL_PICTURES = [
+  { key: 'bodyEffect', label: SET_PHASE_LABELS.travel, empty: '없음 · 점으로 표시' },
+  { key: 'endEffect', label: SET_PHASE_LABELS.end, empty: '없음' }
+] as const
+
+export function SkillBundleFields({ draft, set, plays, effects }: {
+  draft: SkillFile; set: Patch; plays: PlayAssetList; effects: ReadonlyMap<string, EffectFile>
+}) {
+  const [selected, select] = useState('')
+  const [attached, setAttached] = useState('')
+  const sets = plays.effectSets
+  if (!sets?.length || draft.version !== 2) return null
+  const bundle = sets.find(({ id }) => id === selected)
+  const phases = bundle?.phases
+  const combat = draft.combat
+  const delivery = combat?.delivery
+  const projectile = delivery?.kind === 'projectile' ? delivery : null
+  const oldFeedbacks = draft.feedbacks ?? []
+  const replace = {
+    cast: Boolean(phases?.cast && (draft.effects.some(ref => ref.at === 'start') ||
+      oldFeedbacks.some(ref => ref.kind === 'effect' && ref.trigger.kind === 'cast'))),
+    hit: Boolean(phases?.hit && (draft.effects.some(ref => ref.at === 'hit') ||
+      oldFeedbacks.some(ref => ref.kind === 'effect' && ref.trigger.kind === 'hit'))),
+    travel: Boolean(phases?.travel && projectile?.bodyEffect),
+    end: Boolean(phases?.end && delivery?.endEffect)
+  }
+  const changed = AIXEL_SET_PHASES.filter(phase => phases?.[phase])
+  const overwritten = changed.filter(phase => replace[phase]).map(phase => SET_PHASE_LABELS[phase])
+  const remaining = draft.effects.filter(ref => !(phases?.cast && ref.at === 'start') && !(phases?.hit && ref.at === 'hit'))
+  const problem = phases?.travel && !projectile ? '공격 방식을 「날려서 맞힘」으로 정하면 붙일 수 있습니다.'
+    : phases?.end && !delivery ? '공격 방식을 정하면 붙일 수 있습니다.'
+      : changed.some(phase => !effects.has(phases?.[phase] ?? '')) ? '묶음에서 참조하는 이펙트가 없습니다.'
+      : remaining.length + Number(Boolean(phases?.cast)) + Number(Boolean(phases?.hit)) > 16 ? '스킬에 이펙트를 16개까지 붙일 수 있습니다.' : null
+
+  const attach = (): void => {
+    if (!bundle || !phases || problem) return
+    const refs = [...remaining]
+    for (const phase of ['cast', 'hit'] as const) {
+      const id = phases[phase]
+      const effect = id ? effects.get(id) : undefined
+      if (!effect) continue
+      const point = phase === 'cast' ? 'attacker' : 'contact'
+      const layers = effectLayers(effect)
+      const attach = layers.every(layer => allowedAttach(layer.style).includes(layer.attach ?? point)) ? point : defaultAttach(effect.style)
+      refs.push({ effect: effect.id, at: phase === 'cast' ? 'start' : 'hit', when: phase === 'cast' ? 'always' : 'hit',
+        frame: draft.hitFrame, attach, scale: 1, flip: true, offsetX: 0, offsetY: 0 })
+    }
+    const feedbacks = draft.feedbacks?.filter(ref => ref.kind !== 'effect' ||
+      !(phases.cast && ref.trigger.kind === 'cast') && !(phases.hit && ref.trigger.kind === 'hit'))
+    set({ effects: refs, ...(feedbacks && { feedbacks }),
+      ...(combat && delivery && (phases.travel || phases.end) && { combat: { ...combat, delivery: {
+        ...delivery, ...(phases.travel && { bodyEffect: phases.travel }), ...(phases.end && { endEffect: phases.end })
+      } } }) })
+    setAttached(bundle.name)
+  }
+
+  return <section className="sk-group-body" aria-label="스킬 그림 묶음">
+    <label className="xp-field"><span className="fx-lbl">스킬 그림 묶음</span>
+      <select className="input" aria-label="붙일 스킬 그림 묶음" value={selected} onChange={event => { select(event.target.value); setAttached('') }}>
+        <option value="">묶음 고르기</option>
+        {sets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+    {changed.length > 0 && <p className="caption">붙이는 칸 · {changed.map(phase => SET_PHASE_LABELS[phase]).join(', ')}</p>}
+    {overwritten.length > 0 && !attached && <p className="caption" role="status">기존 그림을 덮어씁니다 · {overwritten.join(', ')}</p>}
+    {problem && <p className="caption" role="status">{problem}</p>}
+    {attached && <p className="caption" role="status">{attached} 묶음을 붙였습니다.</p>}
+    <Button onClick={attach} disabled={!changed.length || Boolean(problem) || Boolean(attached)}>묶음 붙이기</Button>
+  </section>
+}
+
 /** 발동: 발동 구간 · 맞는 프레임 · 날아가는 그림. */
 export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [] }: {
   draft: SkillFile; set: Patch; aMotion: MotionView | null; frameCount: number | null
@@ -112,7 +185,7 @@ export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [
   effects?: { id: string; name: string }[]
 }) {
   const options = (count: number | null) => frameOptions(count, aMotion)
-  const delivery = deliveryOf(draft)
+  const delivery = draft.combat?.delivery
   const setEdge = (key: 'activeStart' | 'activeEnd', value: number): void => {
     set({ [key]: value, hitboxes: draft.hitboxes?.map((entry) => ({
       ...entry, ...(key === 'activeStart' && entry.from === draft.activeStart ? { from: value } : {}),
@@ -125,19 +198,19 @@ export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [
       <label className="xp-field"><span className="fx-lbl">맞는 프레임</span><select className="input" aria-label="스킬 맞는 프레임" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
       <label className="xp-field"><span className="fx-lbl">발동 끝</span><select className="input" aria-label="발동 끝" value={draft.activeEnd} onChange={(event) => setEdge('activeEnd', Number(event.target.value))}>{options(frameCount)}</select></label>
     </div>
-    {draft.version === 2 && delivery?.kind === 'projectile' && <label className="xp-field"><span className="fx-lbl">날아가는 그림</span>
-      <select className="input" aria-label="날아가는 그림" value={delivery.bodyEffect ?? ''} onChange={(event) => {
-        // 계약의 projectile 필드만 남기고 bodyEffect를 바꾼다(없음 = 필드 없음).
-        const body = event.target.value
-        set({ combat: { ...(draft.combat ?? DEFAULT_COMBAT), delivery: { kind: 'projectile', speed: delivery.speed, radius: delivery.radius, lifetimeMs: delivery.lifetimeMs, pierce: delivery.pierce,
-          ...(delivery.origin !== undefined && { origin: delivery.origin }), ...(body && { bodyEffect: body }) } } })
-      }}>
-        <option value="">없음 · 점으로 표시</option>
-        {delivery.bodyEffect && !effects.some((item) => item.id === delivery.bodyEffect) && <option value={delivery.bodyEffect}>{delivery.bodyEffect} (다시 굽기 필요)</option>}
-        {effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select>
-      {!effects.length && <span className="caption">이펙트 화면에서 Godot용 시트를 먼저 구우세요.</span>}
-    </label>}
+    {draft.version === 2 && delivery &&
+      SKILL_PICTURES.map(({ key, label, empty }) => {
+        if (key === 'bodyEffect' && delivery.kind !== 'projectile') return null
+        const effect = key === 'bodyEffect' ? (delivery.kind === 'projectile' ? delivery.bodyEffect : undefined) : delivery.endEffect
+        return <label className="xp-field" key={key}><span className="fx-lbl">{label}</span>
+          <select className="input" aria-label={label} value={effect ?? ''} onChange={(event) =>
+            set({ combat: { ...(draft.combat ?? DEFAULT_COMBAT), delivery: { ...delivery, [key]: event.target.value || undefined } } })}>
+            <option value="">{empty}</option>
+            {effect && !effects.some((item) => item.id === effect) && <option value={effect}>{effect} (없음)</option>}
+            {effects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      })}
   </>
 }
 

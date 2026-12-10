@@ -601,8 +601,12 @@ export function applyAttempt(game: string, repo: string, id: string, attempt: st
     }
     const skill = { ...proposed, effects: proposed.effects.map((item) => ({ ...item, effect: rename.get(item.effect) ?? item.effect })) }
     const delivery = skill.combat?.delivery
-    if (delivery && 'bodyEffect' in delivery && delivery.bodyEffect && skill.combat) {
-      skill.combat = { ...skill.combat, delivery: { ...delivery, bodyEffect: rename.get(delivery.bodyEffect) ?? delivery.bodyEffect } }
+    if (delivery && skill.combat) {
+      const bodyEffect = delivery.kind === 'projectile' ? delivery.bodyEffect : undefined
+      const { endEffect } = delivery
+      skill.combat = { ...skill.combat, delivery: { ...delivery,
+        ...(bodyEffect && { bodyEffect: rename.get(bodyEffect) ?? bodyEffect }),
+        ...(endEffect && { endEffect: rename.get(endEffect) ?? endEffect }) } }
     }
     const result = mode === 'skill'
       ? saveSkill(game, { ...skill, id: experiment.target.skill ?? skill.id })

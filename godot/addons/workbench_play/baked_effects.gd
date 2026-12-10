@@ -49,7 +49,7 @@ func _read_bake(id: String) -> Dictionary:
 			if display.is_empty() or (display.smooth and version != 2): break
 			var textures := _textures(baked, layer_id, cells)
 			if display.smooth: textures = _smooth_frames(textures)
-			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures}
+			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures,"native_values":pointer.get("nativeValues") == true}
 			break
 	return result
 
@@ -97,10 +97,11 @@ func _smooth_frames(textures: Array[Texture2D]) -> Array[Texture2D]:
 func request(id: String, attach: String, offset: Vector2, event: Dictionary, cast: Dictionary, scale: float, flip: bool, projectile_picture := false) -> bool:
 	var baked := _read_bake(id)
 	for data in baked.values():
-		var invocation := {"id":id,"data":data,"attach":attach if projectile_picture else data.layer.get("attach", attach),"offset":offset,
-			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile","projectile_picture":projectile_picture}
+		var legacy_picture: bool = projectile_picture and not data.native_values
+		var invocation := {"id":id,"data":data,"attach":attach if legacy_picture else data.layer.get("attach", attach),"offset":offset,
+			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile","projectile_picture":legacy_picture}
 		var trigger = data.layer.get("trigger")
-		if not projectile_picture and trigger is Dictionary:
+		if not legacy_picture and trigger is Dictionary:
 			_waiting.append(invocation)
 			if event.get("kind") == "feedback" and trigger == event.feedback.trigger: _schedule(invocation, event)
 		else: _schedule(invocation, event)

@@ -10,12 +10,13 @@ import { comparison, comparePixels, existingPaths, picture, picturePath, samePix
 import { aixelMaker, installedPoseCharacter, readInstalledAixel } from './aixelInstalled'
 import { itemFits, itemProduction, propFits, sheetFits } from './aixelKindBundle'
 import { fileHash, readAixelLayout } from './aixelMerge'
+import { prepareImportedEffectBake } from './effectBake'
 import { registeredDirectory, registeredDirectoryForWrite } from './registeredDirectory'
 import { OUTPUT_CONTRACT_VERSION, registrationBytes, registrationPath, safeRegistrationPath } from './registrationOutput'
 import { REGISTRATION_MARKER, registrationRecordPath, validHash, type RegistrationV2 } from './registrationState'
 import { executeRegistration, registrationJsonBytes, type RegistrationCheckpoint, type RegistrationWrite } from './registrationTransaction'
 
-type KindBundle = Extract<AixelBundle, { kind: 'item' | 'prop' | 'effect' }>
+type KindBundle = Exclude<Extract<AixelBundle, { kind: 'item' | 'prop' | 'effect' }>, { mode: 'values' }>
 const settingsPath = '.workbench/settings.json'
 const poseChoice = 'item-poses'
 const targetChoice = 'item-made-for'
@@ -289,7 +290,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     if (previous) {
       const managed = new Set([REGISTRATION_MARKER, 'asset.json', ...files.map(file => file.path)])
       for (const path of existingPaths(registrationPath(game, dir).path)) {
-        if (managed.has(path)) continue
+        if (managed.has(path) || kind === 'effect' && path.startsWith('baked/')) continue
         files.push({ path, state: 'game-owned', base: null, game: fileHash(readAsset(path)), bundle: null, motion: null, images: null, pixels: null })
       }
     }
@@ -385,7 +386,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
       if (updateAliases) received.push('시트를 같이 쓰는 층의 프레임 정보')
     } else {
       const name = [...bundle.name].slice(0, 40).join('')
-      install(metadata.path, registrationJsonBytes({ version: 2, id: asset, name, description: '', layers: [newEffectLayer('aixel', { style: 'sheet', sheet })] }), metadata.path)
+      install(metadata.path, registrationJsonBytes({ version: 2, id: asset, name, description: '', layers: [{ ...newEffectLayer('aixel', { style: 'sheet', sheet }), ...(sheet.loop && { follow: 'anchor' }) }] }), metadata.path)
     }
   } else {
     const { width, height } = imageInfo.png
@@ -421,6 +422,13 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     }
     install(metadata.path, registrationJsonBytes(content), metadata.path)
   }
+  if (kind === 'effect') {
+    const definition = writes.get(dir + '/' + metadata.path)?.bytes
+    if (!definition) throw new Error('설치할 이펙트 값을 읽을 수 없습니다.')
+    const effect = parseEffect(JSON.parse(definition.toString('utf8')))
+    if (!effect.ok) throw new Error(effect.problems.join(' · '))
+    prepareImportedEffectBake(game, { effect: effect.value, bytes: definition, dir, sheet: bytes }, add)
+  }
   if (takeMeta && metadata.game !== metadata.bundle) received.push(metadata.path)
   if (metadata.state === 'game-changed' || !takeMeta && metadata.state === 'both-changed') kept.push(metadata.path)
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('게임 전용 파일')
@@ -437,10 +445,10 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     ...(previous?.record.aixelMigration ? { aixelMigration: previous.record.aixelMigration } : {}),
     aixelBundleFiles: oldBundle, aixelProduction: { installed: jsonHash(meta), bundle: context.bundleMetaHash,
       ...(kind === 'effect' ? { frameCount: meta.frameCount } : {}) },
-    aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath).map(write => [write.path, fileHash(write.bytes)])),
+    aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath || kind === 'effect' && write.path.startsWith('baked/')).map(write => [write.path, fileHash(write.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes === null).map(write => [write.path, write.before]))
   } satisfies RegistrationV2 & Record<string, unknown>
-  const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null)
+  const markerFiles = Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes !== null && !write.path.startsWith('baked/'))
     .map(write => [write.path, fileHash(write.bytes)]))
   add(REGISTRATION_MARKER, registrationJsonBytes({ version: 1, sourceId, registrationId, source, kind,
     profile: bundle.profile, rig: bundle.rig, files: markerFiles }))

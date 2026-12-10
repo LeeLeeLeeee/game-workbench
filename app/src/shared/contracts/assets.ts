@@ -279,6 +279,6 @@ export interface SkillEntry {
   gameNames?: string[]
 }
 
-export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[] }
+export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[]; effectSets?: import('../aixelImport').InstalledAixelEffectSet[] }
 export type PlaySaveResult = { ok: true; id: string; message?: string; autoRun?: AutoRun } | { ok: false; message: string }
 export type SheetImport = { ok: true; width: number; height: number; image: string; frameCount?: number } | { ok: false; message: string }

@@ -458,7 +458,9 @@ for (const manual of [false, true]) test(manual
   expect(savedSheet().resolution).toBe(manual ? undefined : 2.5)
   expect(readFileSync(source)).toEqual(bytes)
   expect(readFileSync(join(dir, 'sheet.png'))).toEqual(bytes)
-  await effect.getByRole('button', { name: 'Godot용 시트 굽기' }).click()
+  await expect(effect.getByRole('button', { name: 'Godot용 시트 굽기' })).toHaveCount(0)
+  const gameId = 'sprite-lab'
+  await page.evaluate(({ gameId, effectId }) => window.wb.bakeEffect(gameId, { effectId, seed: 1, sampleMs: 16 }), { gameId, effectId: id })
   const latest = join(dir, 'baked/latest.json')
   await expect.poll(() => existsSync(latest)).toBe(true)
   const { sourceHash } = read<{ sourceHash: string }>(latest)
@@ -653,31 +655,11 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await expect.poll(() => strip.evaluate((canvas: HTMLCanvasElement) =>
     canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0)
   )).toBe(true)
-  // Godot용 시트 굽기 is the 화면 머리's 주 버튼 of a new-format effect; its record is the 굽기 tab.
   await effectTab('굽기')
   const bake = effect.getByRole('region', { name: '굽기', exact: true })
-  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
-  await expect(bake.getByRole('status')).toHaveText('지금 값과 같음')
-  await expect(bake.getByText(/layer-1 · \d+칸 · \d+×\d+px · 기준점/)).toBeVisible()
-  await bake.getByRole('spinbutton', { name: '굽기 시드' }).fill('42')
-  await bake.getByRole('spinbutton', { name: '굽기 시드' }).press('Enter')
-  await expect(bake.getByRole('status')).toHaveText('지금 값과 다름')
-  // A bake from the 화면 머리 that fails says so at the side panel's top, over another tab and the help (V2 review P2-1);
-  // a bake that works clears it.
-  const effectDir = readdirSync(join(game, 'assets/effects')).map((id) => join(game, 'assets/effects', id))
-    .find((dir) => existsSync(join(dir, 'effect.json')) && read<{ name: string }>(join(dir, 'effect.json')).name === '작은 고리')
-  if (!effectDir) throw new Error('작은 고리 폴더가 없습니다.')
-  rmSync(join(effectDir, 'baked/latest.json'))
-  mkdirSync(join(effectDir, 'baked/latest.json'))
-  await effectTab('층')
-  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
-  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
-  await expect(effect.locator('.side-panel-notice')).toContainText('굽기 실패: baked/latest.json은 일반 파일이어야 합니다.')
-  await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
-  rmSync(join(effectDir, 'baked/latest.json'), { recursive: true })
-  await effect.locator('.screen-head').getByRole('button', { name: 'Godot용 시트 굽기' }).click()
-  await expect(effect.locator('.side-panel-notice')).toHaveCount(0)
-  await expect(effect.locator('.screen-head-status')).toContainText('지금 값과 같음')
+  await expect(bake.getByRole('status')).toHaveText('굽기 기록 없음')
+  await expect(effect.getByRole('button', { name: 'Godot용 시트 굽기' })).toHaveCount(0)
+  await expect(bake.getByRole('spinbutton', { name: '굽기 시드' })).toHaveCount(0)
   // 모든 값 folds open in the 값 tab; 복제 and 삭제 are in the 화면 머리's 더 보기.
   await effectTab('값')
   await effect.locator('summary').filter({ hasText: '모든 값' }).click()
@@ -1549,11 +1531,6 @@ test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판�
 })
 
 test('saves delivery settings when creating and editing skills', async () => {
-  await menu('스킬·이펙트').click()
-  await assetCard('용암 접촉 파편').click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await effect.getByRole('button', { name: 'Godot용 시트 굽기' }).click()
-  await expect.poll(() => existsSync(join(game, 'assets/effects/lava-impact/baked/latest.json'))).toBe(true)
   await menu('스킬·이펙트').click()
   const skills = join(game, 'assets/skills')
   const updateNumber = async (scope: Locator, name: string, value: string): Promise<void> => {

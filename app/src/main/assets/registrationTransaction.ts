@@ -114,6 +114,12 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
     (record.kind === 'character' && file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
 }
 
+function aixelBakedFile(record: RegistrationV2, maker: string, file: JournalFile) {
+  return record.kind === 'effect' && isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelTransactionFiles) &&
+    validHash(file.after) && record.aixelTransactionFiles[file.path] === file.after &&
+    /^baked\/(?:latest\.json|[a-f0-9]{64}\/(?:manifest\.json|[a-z][a-z0-9-]{0,47}\.(?:png|tres)))$/.test(file.path)
+}
+
 function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
   return isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelDeletedFiles) &&
     (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
@@ -1147,7 +1153,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         isMapPictureFile(file.path) && !Object.hasOwn(next.files, file.path) &&
         (committed || (owner?.writer === 'make' && owner.role === 'output' && owner.state === 'active' &&
           (owner.sha256 === file.before || currentHash === adoption?.after))))
-      : ['asset.json', REGISTRATION_MARKER].includes(file.path) ||
+      : ['asset.json', REGISTRATION_MARKER].includes(file.path) || aixelBakedFile(next, maker, file) ||
         (Object.hasOwn(next.files, file.path) && next.files[file.path].sha256 === file.after)
     if (seen.has(spelling) || !validOutput) {
       throw new Error(`등록 일지의 파일 위치를 확인하세요: ${file.path}`)

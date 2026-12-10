@@ -16,7 +16,17 @@ export interface AixelSource {
   exportVersion: number
 }
 
-export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect'
+export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
+
+export const AIXEL_SET_PHASES = ['cast', 'travel', 'hit', 'end'] as const
+export type AixelSetPhase = typeof AIXEL_SET_PHASES[number]
+export type AixelSetPhases = Record<AixelSetPhase, string | null>
+
+export interface InstalledAixelEffectSet {
+  id: string
+  name: string
+  phases: AixelSetPhases
+}
 
 /** A picture the main process can serve. `path` is absolute; the screen loads it through the existing image IPC. */
 export interface AixelImageRef {
@@ -309,7 +319,7 @@ export type AixelImportResult =
   /** Answers missing or not matching a choice. Nothing written. */
   | { status: 'needs-choices'; missing: string[]; why: string }
   /** Install refused or rolled back; the game keeps the old version (4-4). Answers stay valid for a retry. */
-  | { status: 'failed'; why: string; unchanged: true }
+  | { status: 'failed'; why: string; unchanged: boolean }
 
 /** Core functions M3-merge exports from `app/src/main/assets/aixelImport.ts`. The CLI uses the same two. */
 export type PlanAixelImport = (bundle: string, game: string) => AixelImportPlan

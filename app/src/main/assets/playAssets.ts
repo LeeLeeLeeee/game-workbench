@@ -1,3 +1,4 @@
+import { readImportedEffectSets } from './aixelEffectSetImport'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -170,7 +171,8 @@ export function listPlayAssets(game: string): PlayAssetList {
     skill.missing = refs.filter((effect) => !known.has(effect))
     for (const effect of effects) if (refs.includes(effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
-  return { effects, skills, ...(sounds.length ? { sounds } : {}) }
+  const effectSets = readImportedEffectSets(game).map(({ id, name, phases }) => ({ id, name, phases }))
+  return { effects, skills, ...(sounds.length ? { sounds } : {}), ...(effectSets.length ? { effectSets } : {}) }
 }
 
 function freshId(game: string, kind: PlayKind, prefix: string): string {
@@ -364,12 +366,8 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
     const problems = validateSkillReferences(game, parsed.value)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
     const mappedBody = readSkillNames(game).table.projectileEffects?.[skill.id]
-    const previousBody = previous ? deliveryOf(previous)?.bodyEffect : undefined
     const body = deliveryOf(parsed.value)?.bodyEffect
     const baked = body && body !== mappedBody && hasCurrentEffectBake(game, readEffect(game, body))
-    if (body && body !== previousBody && body !== mappedBody && !baked) {
-      return { ok: false, message: '날아가는 그림으로 쓸 이펙트를 먼저 구우세요.' }
-    }
     const nextBody = baked || body === mappedBody ? body : undefined
     const before = nextBody !== mappedBody ? readJson(file) : null
     if (before && 'problem' in before) return { ok: false, message: before.problem }

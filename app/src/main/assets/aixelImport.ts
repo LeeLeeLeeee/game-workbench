@@ -1,3 +1,5 @@
+import { buildSetPlan, persistSet } from './aixelEffectSetImport'
+import { buildValueEffectPlan, persistValueEffect } from './aixelValueImport'
 import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, realpathSync } from 'node:fs'
@@ -280,10 +282,13 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
 type ImportContext = ReturnType<typeof buildCharacterPlan>
 
 function buildPlan(folder: string, game: string, bundle: AixelBundle) {
+  if (bundle.kind === 'effect-set') return { kind: 'set' as const, context: buildSetPlan(folder, game, bundle) }
   return bundle.kind === 'character'
     ? { kind: 'character' as const, context: buildCharacterPlan(folder, game, bundle) }
     : 'materials' in bundle ? { kind: 'tile' as const, context: buildTilePlan(folder, game, bundle) }
-      : { kind: 'other' as const, context: buildKindPlan(folder, game, bundle) }
+      : 'mode' in bundle && bundle.mode === 'values'
+        ? { kind: 'values' as const, context: buildValueEffectPlan(folder, game, bundle) }
+        : { kind: 'other' as const, context: buildKindPlan(folder, game, bundle) }
 }
 
 function recoveryAsset(game: string, path: string, id: string) {
@@ -316,12 +321,16 @@ export function recoverAixelImports(game: string): { assetId: string; state: 'co
   return recovered
 }
 
+function bundleIds(bundle: AixelBundle): string[] {
+  return [bundle.source.assetId, ...(bundle.kind === 'effect-set' ? bundle.members.keys() : [])]
+}
+
 export function planAixelImport(bundle: string, game: string): AixelImportPlan {
   let origin: ReturnType<typeof readAixelBundle> | undefined
   try {
     const folder = realpathSync(bundle)
     origin = readAixelBundle(folder)
-    recover(game, origin.source.assetId)
+    for (const id of bundleIds(origin)) recover(game, id)
     return buildPlan(folder, realpathSync(game), origin).context.plan
   } catch (error) {
     return { status: 'blocked', why: errorText(error), planHash: '', bundle, kind: origin?.kind ?? 'character',
@@ -596,10 +605,12 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
     bundle = readAixelBundle(folder)
   } catch (error) { return { status: 'stale', why: errorText(error) } }
   try {
-    recover(game, bundle.source.assetId)
+    for (const id of bundleIds(bundle)) recover(game, id)
     return withRegistrationLock(game, undefined, undefined, () => {
-      if (migrationReservation(game, { assetId: bundle.source.assetId })) throw new Error(migrationBusyText)
-      if (pendingRegistration(game, aixelMaker(bundle.source.assetId))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
+      for (const id of bundleIds(bundle)) {
+        if (migrationReservation(game, { assetId: id })) throw new Error(migrationBusyText)
+        if (pendingRegistration(game, aixelMaker(id))) throw new Error('중단된 가져오기를 복원하려면 다시 시도하세요.')
+      }
       let built: ReturnType<typeof buildPlan>
       try { built = buildPlan(folder, game, bundle) } catch (error) { return { status: 'stale', why: errorText(error) } }
       const { context } = built
@@ -619,7 +630,9 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         else missing.push(choice.id)
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
+      if (built.kind === 'set') return persistSet(game, built.context, answers, checkpoint)
       if (built.kind === 'tile') return persistTileKind(game, built.context, answers, checkpoint)
+      if (built.kind === 'values') return persistValueEffect(game, built.context, answers, checkpoint)
       if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint)
       const values = plan.status === 'first-install' ? request.gameValues : null
       if (plan.status === 'first-install' && (!values || typeof values.displayName !== 'string' || !values.displayName.trim() ||
@@ -630,7 +643,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
     })
   } catch (error) {
     if (checkpoint) throw error
-    try { recover(game, bundle.source.assetId) } catch (recovery) { return failed(errorText(error) + ' ' + errorText(recovery)) }
+    try { for (const id of bundleIds(bundle)) recover(game, id) } catch (recovery) { return failed(errorText(error) + ' ' + errorText(recovery)) }
     return failed(errorText(error))
   }
 }

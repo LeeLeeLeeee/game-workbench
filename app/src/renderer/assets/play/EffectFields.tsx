@@ -147,7 +147,7 @@ export function ParamsEditor({ draft, onChange, source, attackerHeight, locked }
       <label className="xp-field"><span className="fx-lbl">모양</span><select className="input" aria-label="입자 모양" value={draft.params.shape} onChange={(event) => setParam('shape', event.target.value === 'square' ? 'square' : 'star')}>
         <option value="star">반짝임 (작아지는 별)</option><option value="square">파편 (날아가는 조각)</option></select></label>
     </>}
-    {PARAM_SPECS[draft.style].map((spec) => <Slider key={spec.key} spec={spec} value={num(spec.key)} onChange={(value) => setParam(spec.key, value)} />)}
+    {(draft.style === 'stroke' ? [] : PARAM_SPECS[draft.style]).map((spec) => <Slider key={spec.key} spec={spec} value={num(spec.key)} onChange={(value) => setParam(spec.key, value)} />)}
   </div>
 }
 

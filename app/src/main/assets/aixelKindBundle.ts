@@ -1,6 +1,6 @@
 import { validTileSize } from '../../shared/maker/kinds'
 import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
-import { readSheet } from '../../shared/playAssets'
+import { parseEffect, readSheet } from '../../shared/playAssets'
 import { isWeaponPoseSet } from '../../shared/weapon'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
@@ -49,11 +49,18 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
       !fields(raw.palette, ['file', 'colors']))) throw new Error('asset.json의 제작 팔레트를 확인하세요.')
   const image = kind === 'effect' ? 'sheet.png' : kind + '.png'
   const metadata = kind + '.json'
-  const png = read(image)
   const bytes = read(metadata)
-  const { width, height } = readImage(png, image)
   const json: unknown = JSON.parse(bytes.toString('utf8'))
   if (!isRecord(json)) throw new Error(metadata + '의 형식을 확인하세요.')
+  if (kind === 'effect' && json.version === 2) {
+    if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
+    const result = parseEffect(json)
+    if (!result.ok) throw new Error(result.problems.join(' · '))
+    if (result.value.version !== 2 || result.value.layers.some(layer => layer.style === 'sheet')) throw new Error('값 이펙트는 값 층만 담습니다.')
+    return { kind, mode: 'values' as const, effect: result.value, inputs: new Map([[metadata, bytes]]), palette, detail: '이펙트 값 층 ' + result.value.layers.length + '개' }
+  }
+  const png = read(image)
+  const { width, height } = readImage(png, image)
   const inputs = new Map([[image, png], [metadata, bytes]])
   const base = { image, metadata, inputs, width, height, palette }
   if (kind === 'item') {
@@ -95,5 +102,5 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
   if (!sheetFits(sheet, width, height)) throw new Error('effect.json의 프레임 크기와 수가 sheet.png와 다릅니다.')
   if (!palette && sheet.frameCount !== 1) throw new Error('여러 장으로 된 이펙트 묶음에는 제작 팔레트가 필요합니다.')
   const detail = '이펙트 ' + sheet.frameWidth + '×' + sheet.frameHeight + ' · ' + sheet.frameCount + '장' + (sheet.loop ? ' · 반복' : '')
-  return { ...base, kind, sheet, detail }
+  return { ...base, kind, mode: 'sheet' as const, sheet, detail }
 }
