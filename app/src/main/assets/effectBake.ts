@@ -5,7 +5,7 @@ import { PNG } from 'pngjs'
 import { DISPLAY_EDGE } from '../../shared/display'
 import { layerPaint, paintMaterial, pixelOpacity, type PaintPixel } from '../../shared/effectPixels'
 import type { BakedEffectLayer, EffectBakeInput, EffectBakePreview, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
-import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
+import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetCycle, sheetFrameAt, sheetLoops, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
 import { readJsonOptional } from '../infra/jsonStore'
 import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readEffect } from './playAssets'
@@ -28,7 +28,7 @@ function directory(path: string): boolean {
   return true
 }
 
-type ImportedEffect = { effect: EffectFile; bytes: Buffer; dir: string; sheet: Buffer | null; nativeValues?: boolean }
+type ImportedEffect = { effect: EffectFile; bytes: Buffer; dir: string; sheet: Buffer | null; layerSheets?: ReadonlyMap<string, Buffer>; nativeValues?: boolean }
 
 function bakeSource(game: string, input: EffectBakeInput, imported?: ImportedEffect) {
   const { effectId, seed, sampleMs } = input
@@ -39,8 +39,8 @@ function bakeSource(game: string, input: EffectBakeInput, imported?: ImportedEff
     throw new Error('공격자 팔레트는 #rrggbb 형식의 색을 최대 256개 담을 수 있습니다.')
   }
 
-  const entry = imported ? { ...imported, sheetImage: null, problem: null } : readEffect(game, effectId)
-  if (!entry.effect) throw new Error(entry.problem ?? '이펙트를 읽을 수 없습니다.')
+  const entry = imported ?? readEffect(game, effectId)
+  if (!entry.effect) throw new Error(('problem' in entry && entry.problem) || '이펙트를 읽을 수 없습니다.')
   const layers = effectLayers(entry.effect).filter(layer => !layer.hidden)
   const smoothLayers = layers.filter((layer) => layer.style === 'sheet').filter((layer) => layer.sheet.display === 'smooth')
   const rendererVersion = smoothLayers.length ? 2 : 1
@@ -52,14 +52,27 @@ function bakeSource(game: string, input: EffectBakeInput, imported?: ImportedEff
   const gamePalette = used.has('game') ? readPalette(game, readSettings(game).palette).palette : null
   const palettes = { ...(gamePalette ? { game: gamePalette } : {}), ...(used.has('attacker') && attacker ? { attacker } : {}) }
   const dir = join(game, entry.dir)
-  const sheet = imported ? imported.sheet : entry.sheetImage ? Buffer.from(entry.sheetImage.slice('data:image/png;base64,'.length), 'base64') : null
+  const fromUrl = (url: string) => Buffer.from(url.slice('data:image/png;base64,'.length), 'base64')
+  const sheet = 'sheet' in entry ? entry.sheet : entry.sheetImage ? fromUrl(entry.sheetImage) : null
+  const layerSheets = 'sheet' in entry ? entry.layerSheets ?? new Map<string, Buffer>() :
+    new Map(Object.entries(entry.layerImages ?? {}).map(([file, url]) => [file, fromUrl(url)]))
+  const files = effectLayers(entry.effect).flatMap(layer =>
+    layer.style === 'sheet' && layer.sheet.file !== 'sheet.png' ? [layer.sheet.file] : [])
+  const layerFileHashes = files.length ? Object.fromEntries(files.map(file => {
+    const bytes = layerSheets.get(file)
+    return [file, bytes ? sha256(bytes) : null]
+  })) : null
+  const sheetFileHash = sheet && sha256(sheet)
   const sourceHash = sha256(canonical({
-    effect: effectDefinition(entry.effect), sheet: sheet && sha256(sheet), palettes, seed, sampleMs, rendererVersion,
+    effect: effectDefinition(entry.effect),
+    ...(layerFileHashes ? { sheets: { ...layerFileHashes, ...(sheetFileHash && { 'sheet.png': sheetFileHash }) } } : { sheet: sheetFileHash }),
+    palettes, seed, sampleMs, rendererVersion,
     ...(smoothRasterChanged && { smoothRaster: 1 }),
     ...(layers.some(layer => layer.style === 'orb' || layer.style === 'streak') && { projectileLoop: 1 })
   }))
   return {
-    layers, palettes, rendererVersion, sourceHash, sheet, sheetProblem: entry.problem, resourceDir: entry.dir, baked: join(dir, 'baked'),
+    layers, palettes, rendererVersion, sourceHash, sheet, layerSheets, layerFileHashes, sheetFileHash,
+    sheetProblem: 'problem' in entry ? entry.problem : null, resourceDir: entry.dir, baked: join(dir, 'baked'),
     effectFileHash: sha256(imported?.bytes ?? readFileSync(join(dir, 'effect.json')))
   }
 }
@@ -214,7 +227,8 @@ function rasterSmoothFrame(
 }
 
 function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: EffectPalettes, sheet: PNG | null) {
-  const life = layer.style === 'orb' ? Math.min(layer.params.pulseMs, layer.params.lifeMs) : materialLife(layer)
+  const life = layer.style === 'sheet' ? sheetCycle(layer.sheet) :
+    layer.style === 'orb' ? Math.min(layer.params.pulseMs, layer.params.lifeMs) : materialLife(layer)
   const times = frameTimes(layer, life, input.sampleMs)
   const durations = times.slice(1).map((time, i) => time - times[i])
   const frameCount = durations.length
@@ -230,9 +244,9 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
     x: Math.round(-spec.anchor.x * scale), y: Math.round(-spec.anchor.y * scale),
     w: Math.floor(spec.frameWidth * scale + 0.5), h: Math.floor(spec.frameHeight * scale + 0.5)
   })
-  const smooth = layer.style === 'sheet' && layer.sheet.display === 'smooth'
+  const tightBounds = layer.style === 'sheet' && (layer.sheet.display === 'smooth' || layer.sheet.file !== 'sheet.png')
   let left = 0, top = 0, right = 1, bottom = 1
-  let hasBounds = !smooth
+  let hasBounds = !tightBounds
   const bounds = (x: number, y: number, w: number, h: number) => {
     left = Math.min(left, x)
     top = Math.min(top, y)
@@ -242,7 +256,7 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
   for (let frame = 0; frame < frameCount; frame++) {
     if (layer.style === 'sheet') {
       const { x, y, w, h } = sheetRect(layer.sheet, styles[frame].scale)
-      if (smooth && (w === 0 || h === 0)) continue
+      if (tightBounds && (w === 0 || h === 0)) continue
       if (!hasBounds) {
         left = x
         top = y
@@ -291,7 +305,7 @@ function rasterLayer(layer: EffectLayer, input: EffectBakeInput, palettes: Effec
       }
     })
   }
-  return { png, cellWidth, cellHeight, columns, frameCount, durations, anchor: { x: -left || 0, y: -top || 0 }, loop: layer.style === 'orb' || layer.style === 'streak' || layer.style === 'sheet' && layer.sheet.loop }
+  return { png, cellWidth, cellHeight, columns, frameCount, durations, anchor: { x: -left || 0, y: -top || 0 }, loop: layer.style === 'orb' || layer.style === 'streak' || layer.style === 'sheet' && sheetLoops(layer.sheet, layer.lasts) }
 }
 
 function spriteFrames(layer: BakedEffectLayer, path: string): string {
@@ -334,16 +348,30 @@ function writeBake(source: ReturnType<typeof bakeSource>, input: EffectBakeInput
   const record: EffectBakeRecord = { effectId, sourceHash, effectFileHash, rendererVersion, seed, sampleMs, resolution: 1,
     palettes, bakedAt: new Date().toISOString(), layers: [], warnings: [] }
   let visible = false
-  const sheet = source.sheet && !source.sheetProblem ? PNG.sync.read(source.sheet) : null
+  const sheets = new Map<string, PNG>()
+  if (source.sheet && !source.sheetProblem) sheets.set('sheet.png', PNG.sync.read(source.sheet))
+  for (const [file, bytes] of source.layerSheets) {
+    try { sheets.set(file, PNG.sync.read(bytes)) } catch { /* Report the affected layer below. */ }
+  }
   for (const layer of source.layers) {
-    const reason = skipReason(layer, palettes, source.sheetProblem)
+    const sheet = layer.style === 'sheet' ? sheets.get(layer.sheet.file) ?? null : null
+    let problem: string | null = null
+    if (layer.style === 'sheet') {
+      const { file, frameWidth, frameCount, frameHeight } = layer.sheet
+      if (!sheet) problem = file === 'sheet.png' && source.sheetProblem || `${file}을 PNG로 읽을 수 없습니다.`
+      else if (file !== 'sheet.png' && (sheet.width !== frameWidth * frameCount || sheet.height !== frameHeight)) {
+        problem = `${file}의 PNG 크기와 프레임 정보를 확인하세요.`
+      }
+    }
+    const reason = skipReason(layer, palettes, problem)
     if (reason) {
       record.warnings.push({ layerId: layer.id, reason })
       continue
     }
     const { png, ...cells } = rasterLayer(layer, input, palettes, sheet)
     const entry: BakedEffectLayer = { id: layer.id, png: `baked/${sourceHash}/${layer.id}.png`,
-      spriteFrames: `baked/${sourceHash}/${layer.id}.tres`, ...cells }
+      spriteFrames: `baked/${sourceHash}/${layer.id}.tres`, ...cells, ...(layer.lasts !== undefined && { lasts: layer.lasts }),
+      ...(layer.blend && { blend: layer.blend }) }
     if (layer.style === 'sheet' && layer.sheet.display === 'smooth') {
       entry.display = 'smooth'
       entry.resolution = layer.sheet.resolution ?? 1
@@ -366,8 +394,9 @@ export function prepareImportedEffectBake(game: string, imported: ImportedEffect
   const record = directory(baked) ? readRecord(baked, sourceHash) : null
   const visible = record ? !bakePreview(baked, record).emptyReason
     : writeBake(source, input, (path, data) => add(`baked/${sourceHash}/${path}`, data)).visible
-  add('baked/latest.json', jsonBytes({ sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible,
-    ...(imported.nativeValues && { nativeValues: true }) }))
+  add('baked/latest.json', jsonBytes({ sourceHash, effectFileHash, sheetFileHash: source.sheetFileHash, visible,
+    ...(source.layerFileHashes && { layerFileHashes: source.layerFileHashes }),
+    ...((imported.nativeValues || source.layerFileHashes) && { nativeValues: true }) }))
 }
 
 export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResult {
@@ -390,8 +419,9 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
     if (lstatSync(latest, { throwIfNoEntry: false }) && !plainFile(latest)) throw new Error('baked/latest.json은 일반 파일이어야 합니다.')
     const previous = plainFile(latest) ? readFileSync(latest, 'utf8') : ''
     const previousPointer = readJsonOptional(latest)
-    const nativeValues = isRecord(previousPointer) && previousPointer.nativeValues === true
-    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible: !preview.emptyReason,
+    const nativeValues = source.layerFileHashes || isRecord(previousPointer) && previousPointer.nativeValues === true
+    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheetFileHash, visible: !preview.emptyReason,
+      ...(source.layerFileHashes && { layerFileHashes: source.layerFileHashes }),
       ...(nativeValues && { nativeValues: true }) }
     if (previous !== `${JSON.stringify(pointer, null, 2)}\n`) writeJsonAtomic(latest, pointer)
     return { ok: true, record, preview }

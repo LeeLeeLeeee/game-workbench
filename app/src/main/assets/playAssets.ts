@@ -2,7 +2,7 @@ import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
+import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -76,24 +76,35 @@ function ids(game: string, kind: PlayKind): string[] {
 
 const dataUrl = (file: string): string => `data:image/png;base64,${readFileSync(file).toString('base64')}`
 
-/** Sheet problems against the actual PNG: missing file, unreadable, or a size that does not match the frames. */
-function sheetProblem(file: string, effect: EffectFile): string | null {
-  const layers = effectLayers(effect).filter((layer) => layer.style === 'sheet')
-  if (!layers.length) return null
-  if (!plainFile(file)) return 'sheet.png가 없습니다. 프레임 시트를 가져오세요.'
+/** Compares one PNG against the frame definitions that use it. */
+function sheetProblem(file: string, name: SheetSpec['file'], sheets: SheetSpec[]): string | null {
+  if ((name !== 'sheet.png' && !lstatSync(join(file, '..'), { throwIfNoEntry: false })?.isDirectory()) || !plainFile(file)) {
+    return name === 'sheet.png' ? 'sheet.png가 없습니다. 프레임 시트를 가져오세요.' : `${name}이 없습니다.`
+  }
   try {
     const png = decodePng(readFileSync(file))
-    if (Math.max(png.width, png.height) > DISPLAY_EDGE && layers.some((layer) => layer.sheet.display === 'smooth')) {
+    if (name !== 'sheet.png' && png.width > 16384) return `${name}은 가로 16384px 이하여야 합니다.`
+    if (Math.max(png.width, png.height) > DISPLAY_EDGE && sheets.some((sheet) => sheet.display === 'smooth')) {
       return `매끄러운 시트는 가로·세로 ${DISPLAY_EDGE}px 이하여야 합니다. 현재 ${png.width}×${png.height}px입니다.`
     }
-    for (const layer of layers) {
-      const { frameWidth: w, frameHeight: h, frameCount: n } = layer.sheet
-      if (png.width !== w * n || png.height !== h) return `${layer.id}: sheet.png는 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
+    for (const { frameWidth: w, frameHeight: h, frameCount: n } of sheets) {
+      if (png.width !== w * n || png.height !== h) return `${name}은 ${png.width}×${png.height}인데 프레임 정보는 ${w * n}×${h}(${w}×${h} × ${n})입니다.`
     }
   } catch {
-    return 'sheet.png를 PNG로 읽을 수 없습니다.'
+    return `${name}을 PNG로 읽을 수 없습니다.`
   }
   return null
+}
+
+function effectSheets(effect: EffectFile) {
+  const sheets = new Map<SheetSpec['file'], SheetSpec[]>()
+  for (const layer of effectLayers(effect)) {
+    if (layer.style !== 'sheet') continue
+    const group = sheets.get(layer.sheet.file)
+    if (group) group.push(layer.sheet)
+    else sheets.set(layer.sheet.file, [layer.sheet])
+  }
+  return sheets
 }
 
 /** M36a 「aixel에서 열기」: the aixel ID of an aixel-managed effect, else null. */
@@ -112,8 +123,17 @@ export function readEffect(game: string, id: string): EffectEntry {
   if (!parsed.ok) return { ...base, problem: parsed.problems.join(' · ') }
   if (parsed.value.id !== id) return { ...base, problem: `파일의 id(${parsed.value.id})가 폴더 이름(${id})과 다릅니다.` }
   const sheet = join(dir, 'sheet.png')
-  const problem = sheetProblem(sheet, parsed.value)
-  return { ...base, effect: parsed.value, problem, sheetImage: parsed.value.style === 'sheet' && plainFile(sheet) ? dataUrl(sheet) : null,
+  const layerImages: Record<string, string> = {}
+  const problems: string[] = []
+  const sheets = effectSheets(parsed.value)
+  for (const [name, specs] of sheets) {
+    const file = join(dir, name)
+    const problem = sheetProblem(file, name, specs)
+    if (problem) problems.push(problem)
+    else if (name !== 'sheet.png') layerImages[name] = dataUrl(file)
+  }
+  return { ...base, effect: parsed.value, problem: problems.join(' · ') || null,
+    ...([...sheets.keys()].some(name => name !== 'sheet.png') && { layerImages }), sheetImage: sheets.has('sheet.png') && plainFile(sheet) ? dataUrl(sheet) : null,
     aseprite: plainFile(join(dir, 'sheet.aseprite')) ? `${rel}/sheet.aseprite` : null }
 }
 
@@ -138,6 +158,12 @@ function hasCurrentEffectBake(game: string, entry: EffectEntry): boolean {
     if (typeof sourceHash !== 'string' || !/^[0-9a-f]{64}$/.test(sourceHash) || visible === false) return false
     const hash = (name: string) => createHash('sha256').update(readFileSync(join(dir, name))).digest('hex')
     if (hash(FILE.effects) !== effectFileHash || (sheetFileHash != null && hash('sheet.png') !== sheetFileHash)) return false
+    const layers = [...effectSheets(entry.effect).keys()].filter(name => name !== 'sheet.png')
+    const layerHashes = pointer.value.layerFileHashes
+    if (layers.length || layerHashes !== undefined) {
+      if (!isRecord(layerHashes) || Object.keys(layerHashes).length !== layers.length ||
+        layers.some(name => !Object.hasOwn(layerHashes, name) || layerHashes[name] !== hash(name))) return false
+    }
     const baked = join(dir, 'baked', sourceHash)
     const manifest = readJson(join(baked, 'manifest.json'))
     return 'value' in manifest && isRecord(manifest.value) && manifest.value.effectId === entry.id &&
@@ -272,8 +298,10 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
     const pending = join(dir, PENDING)
     const sheet = useImported ? pending : join(dir, 'sheet.png')
     if (useImported && !plainFile(pending)) return { ok: false, message: '가져온 시트를 찾을 수 없습니다. 다시 가져오세요.' }
-    const problem = sheetProblem(sheet, parsed.value)
-    if (problem) return { ok: false, message: problem }
+    for (const [name, specs] of effectSheets(parsed.value)) {
+      const problem = sheetProblem(name === 'sheet.png' ? sheet : join(dir, name), name, specs)
+      if (problem) return { ok: false, message: problem }
+    }
     if (useImported) renameSync(pending, join(dir, 'sheet.png'))
     if (!sameEffect(saved.value, parsed.value)) writeJsonAtomic(file, effectDefinition(parsed.value))
     return { ok: true, id: effect.id }

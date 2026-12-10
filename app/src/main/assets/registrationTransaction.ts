@@ -7,6 +7,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
 import { isMapPictureFile } from '../../shared/maker/map'
+import { isEffectLayerPath } from '../../shared/playAssets'
 import { isPropLayerPath } from '../../shared/maker/prop'
 import type { GameEntry, GameSettings, MaterialRecoveryChoice, MaterialRecoveryConflict } from '../../shared/types'
 import { isRecord, normalizeSettings, readSettings, writeSettings } from '../workbench'
@@ -115,10 +116,10 @@ function aixelExternalFile(record: RegistrationV2, maker: string, file: JournalF
     (record.kind === 'character' && file.path.endsWith('/skill.json') && aixelSkillFolder.test(dirname(file.path)))
 }
 
-function aixelBakedFile(record: RegistrationV2, maker: string, file: JournalFile) {
+function aixelEffectFile(record: RegistrationV2, maker: string, file: JournalFile) {
   return record.kind === 'effect' && isAixelRegistration(record, maker) && isRecord(record) && isRecord(record.aixelTransactionFiles) &&
     validHash(file.after) && record.aixelTransactionFiles[file.path] === file.after &&
-    /^baked\/(?:latest\.json|[a-f0-9]{64}\/(?:manifest\.json|[a-z][a-z0-9-]{0,47}\.(?:png|tres)))$/.test(file.path)
+    (file.path === 'effect.json' || /^baked\/(?:latest\.json|[a-f0-9]{64}\/(?:manifest\.json|[a-z][a-z0-9-]{0,47}\.(?:png|tres)))$/.test(file.path))
 }
 
 function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalFile) {
@@ -126,7 +127,8 @@ function aixelRemovedSheet(record: RegistrationV2, maker: string, file: JournalF
     (record.kind === 'character' && !file.path.includes('/') && !file.path.startsWith('.') && file.path.endsWith('.png') ||
       record.kind === 'item' && file.path === basename(record.dir) + '.poses.png' ||
       record.kind === 'tileset' && file.path === TILESET_VARIANTS ||
-      record.kind === 'prop' && isPropLayerPath(file.path)) &&
+      record.kind === 'prop' && isPropLayerPath(file.path) ||
+      record.kind === 'effect' && isEffectLayerPath(file.path)) &&
     validHash(file.before) && Object.hasOwn(record.aixelDeletedFiles, file.path) &&
     record.aixelDeletedFiles[file.path] === file.before && !Object.hasOwn(record.files, file.path)
 }
@@ -1157,7 +1159,7 @@ function recoverLocked(game: string, maker: string, asset: string, path: string,
         isMapPictureFile(file.path) && !Object.hasOwn(next.files, file.path) &&
         (committed || (owner?.writer === 'make' && owner.role === 'output' && owner.state === 'active' &&
           (owner.sha256 === file.before || currentHash === adoption?.after))))
-      : ['asset.json', REGISTRATION_MARKER].includes(file.path) || aixelBakedFile(next, maker, file) ||
+      : ['asset.json', REGISTRATION_MARKER].includes(file.path) || aixelEffectFile(next, maker, file) ||
         (Object.hasOwn(next.files, file.path) && next.files[file.path].sha256 === file.after)
     if (seen.has(spelling) || !validOutput) {
       throw new Error(`등록 일지의 파일 위치를 확인하세요: ${file.path}`)

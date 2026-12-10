@@ -11,7 +11,7 @@ import { attackBoxes, deliveryOf } from './play/combatPrimitives'
 import { DEFAULT_COMBAT, DEFAULT_DELIVERY, EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
 import type {
   CombatBox, CombatSettings, Delivery, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor, EffectFile,
-  EffectHeader, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
+  EffectHeader, EffectLasts, EffectLayer, EffectPalettes, EffectStyle, EffectTrigger,
   EffectWhen, LayerEffectDefinition, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillDelivery, SkillEffect,
   CombatView, SkillFile, SkillSound, SkillStaging, SparksParams
 } from './play/types'
@@ -24,7 +24,7 @@ export { EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
 export { HEX_COLOR as HEX, PLAY_ID } from './validators'
 export type {
   AnchorKey, AttackBox, ColorStop, CurvePoint, DustParams, EffectAt, EffectAttach, EffectBody, EffectColor,
-  EffectEventKind, EffectFile, EffectLayer, EffectPalette, EffectPalettes, EffectStyle, EffectTrigger,
+  EffectEventKind, EffectFile, EffectLasts, EffectLayer, EffectPalette, EffectPalettes, EffectStyle, EffectTrigger,
   EffectWhen, LinesParams, OrbParams, PlayBundle, ProceduralStyle, RingParams, SheetSpec, SkillEffect,
   SkillFile, SkillSound, SkillStaging, SlashParams, SparksParams, StreakParams, TrailParams
 } from './play/types'
@@ -232,11 +232,19 @@ function readParams(style: ProceduralStyle, source: Record<string, unknown>, out
   return body
 }
 
-export function readSheet(source: Record<string, unknown>, out: string[]): SheetSpec {
+export function isEffectLayerPath(file: unknown): file is `layers/${string}.png` {
+  return typeof file === 'string' && /^layers\/[a-z][a-z0-9-]{0,31}\.png$/.test(file)
+}
+
+export function readSheet(source: Record<string, unknown>, out: string[], layerId?: string): SheetSpec {
   const r = new Reader(source, 'sheet.')
-  if (source.file !== 'sheet.png') r.problems.push('sheet.file: sheet.png여야 합니다')
+  const file = source.file
+  const layered = layerId !== undefined && isEffectLayerPath(file) && file === `layers/${layerId}.png`
+  if (source.file !== 'sheet.png' && !layered) {
+    r.problems.push(layerId === undefined ? 'sheet.file: sheet.png여야 합니다' : 'sheet.file: sheet.png 또는 층 ID와 같은 layers/<id>.png여야 합니다')
+  }
   const display = readDisplay(source, r.problems, 'sheet.')
-  const edge = display.display === 'smooth' ? DISPLAY_EDGE : 1024
+  const edge = !layered && display.display === 'smooth' ? DISPLAY_EDGE : 1024
   const frameWidth = r.int('frameWidth', 1, edge)
   const frameHeight = r.int('frameHeight', 1, edge)
   const frameCount = r.int('frameCount', 1, 64)
@@ -246,17 +254,18 @@ export function readSheet(source: Record<string, unknown>, out: string[]): Sheet
   }
   const anchor = r.record('anchor')
   const a = new Reader(anchor, 'sheet.anchor.')
-  const spec: SheetSpec = { file: 'sheet.png', frameWidth, frameHeight, frameCount, durations: durations.filter((ms): ms is number => typeof ms === 'number'),
-    loop: r.bool('loop'), anchor: { x: a.int('x', 0, frameWidth), y: a.int('y', 0, frameHeight) }, ...display }
+  const spec: SheetSpec = { file: layered ? file : 'sheet.png', frameWidth, frameHeight, frameCount, durations: durations.filter((ms): ms is number => typeof ms === 'number'),
+    loop: r.bool('loop'), anchor: { x: a.int('x', layered ? -1024 : 0, layered ? 2048 : frameWidth),
+      y: a.int('y', layered ? -1024 : 0, layered ? 2048 : frameHeight) }, ...display }
   out.push(...r.problems, ...a.problems)
   return spec
 }
 
 /** Strict: a value out of range is a problem, never silently clamped. */
-function readEffectBody(r: Reader, problems: string[]): EffectBody {
+function readEffectBody(r: Reader, problems: string[], layerId?: string): EffectBody {
   if (r.source.style === 'stroke') return readStroke(r.source, problems)
   const style = r.oneOf('style', EFFECT_STYLES)
-  return style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems) } : readParams(style, r.record('params'), problems)
+  return style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems, layerId) } : readParams(style, r.record('params'), problems)
 }
 
 function checkTimes(points: readonly { t: number }[], label: string, problems: string[]): void {
@@ -268,7 +277,8 @@ function checkTimes(points: readonly { t: number }[], label: string, problems: s
 function readEffectLayer(value: unknown, index: number, out: string[]): EffectLayer {
   const source = isRecord(value) ? value : {}
   const r = new Reader(source, '')
-  const body = readEffectBody(r, r.problems)
+  const id = r.id('id')
+  const body = readEffectBody(r, r.problems, id)
   let trigger: EffectTrigger = 'inherit'
   if (source.trigger !== undefined && source.trigger !== 'inherit') {
     const reader = new Reader(r.record('trigger'), 'trigger.')
@@ -279,11 +289,23 @@ function readEffectLayer(value: unknown, index: number, out: string[]): EffectLa
   const attach = source.attach === undefined ? undefined : r.oneOf('attach', ATTACH_MODES)
   if (attach !== undefined && !allowedAttach(body.style).includes(attach)) r.problems.push(`attach: ${STYLE_LABEL[body.style]}에 ${ATTACH_LABEL[attach]}을 쓸 수 없습니다`)
   const layer: EffectLayer = {
-    ...body, id: r.id('id'), trigger, delayMs: r.int('delayMs', 0, Number.MAX_SAFE_INTEGER),
+    ...body, id, trigger, delayMs: r.int('delayMs', 0, Number.MAX_SAFE_INTEGER),
     ...(attach === undefined ? {} : { attach }), follow: r.oneOf('follow', ['world', 'anchor'] as const),
     order: r.int('order', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
     offsetX: r.num('offsetX', -Infinity, Infinity), offsetY: r.num('offsetY', -Infinity, Infinity),
     scale: r.num('scale', Number.MIN_VALUE, Infinity)
+  }
+  if (source.lasts !== undefined) {
+    const lasts = source.lasts
+    if (body.style !== 'sheet') r.problems.push('lasts: 시트 층에만 쓸 수 있습니다')
+    else if (lasts === 'once' || lasts === 'cast') layer.lasts = lasts
+    else if (isRecord(lasts) && Object.keys(lasts).length === 1 && typeof lasts.ms === 'number' &&
+        Number.isInteger(lasts.ms) && lasts.ms >= 100 && lasts.ms <= 60000) layer.lasts = { ms: lasts.ms }
+    else r.problems.push('lasts: once, cast 또는 100–60000ms여야 합니다')
+  }
+  if (source.blend !== undefined) {
+    if (source.blend === 'add') layer.blend = 'add'
+    else r.problems.push('blend: add만 쓸 수 있습니다')
   }
   if (source.hidden !== undefined) {
     if (typeof source.hidden !== 'boolean') r.problems.push('hidden: 참/거짓이어야 합니다')
@@ -578,10 +600,21 @@ export function effectLife(effect: EffectFile, untilEnd: number): number {
   return Math.max(...effectLayers(effect).map((layer) => layer.delayMs + materialLife(layer, untilEnd - layer.delayMs)))
 }
 
-export function materialLife(body: EffectBody, untilEnd = 0): number {
+export function sheetCycle(sheet: SheetSpec): number {
+  return sheet.durations.reduce((sum, ms) => sum + ms, 0)
+}
+
+export function sheetLoops(sheet: SheetSpec, lasts?: EffectLasts): boolean {
+  return lasts === undefined ? sheet.loop : lasts !== 'once'
+}
+
+export function materialLife(body: EffectBody & { lasts?: EffectLasts }, untilEnd = 0): number {
   if (body.style !== 'sheet') return body.params.lifeMs
-  const once = body.sheet.durations.reduce((sum, ms) => sum + ms, 0)
-  return body.sheet.loop ? Math.max(once, untilEnd) : once
+  const cycle = sheetCycle(body.sheet)
+  if (body.lasts === undefined) return body.sheet.loop ? Math.max(cycle, untilEnd) : cycle
+  if (body.lasts === 'once') return cycle
+  const requested = body.lasts === 'cast' ? untilEnd : body.lasts.ms
+  return Math.max(1, Math.ceil(requested / cycle)) * cycle
 }
 
 export interface PlayWindow {
@@ -705,9 +738,9 @@ export function sparksAt(p: SparksParams, age: number, seed: number, scale: numb
   return out
 }
 
-export function sheetFrameAt(sheet: SheetSpec, age: number): number {
-  const total = sheet.durations.reduce((sum, ms) => sum + ms, 0)
-  let rest = sheet.loop ? ((age % total) + total) % total : Math.min(age, total - 0.01)
+export function sheetFrameAt(sheet: SheetSpec, age: number, lasts?: EffectLasts): number {
+  const total = sheetCycle(sheet)
+  let rest = sheetLoops(sheet, lasts) ? ((age % total) + total) % total : Math.min(age, total - 0.01)
   for (let frame = 0; frame < sheet.frameCount; frame++) {
     if (rest < sheet.durations[frame]) return frame
     rest -= sheet.durations[frame]
