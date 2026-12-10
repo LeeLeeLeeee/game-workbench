@@ -116,7 +116,7 @@ test('screen guide works without a game and preserves real MCP connection comman
     expect(status.isError).not.toBe(true)
   } finally { await client.close() }
   await expect(guide.locator('.guide-status')).toContainText('workbench_status · 성공')
-  await guide.getByLabel('예시 요청', { exact: true }).selectOption('2')
+  await guide.getByLabel('예시 요청', { exact: true }).selectOption({ label: '타격감 개선 시도' })
   await guide.getByRole('button', { name: '타격감 개선 시도 복사' }).click()
   await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('새 Gym 시도')
   await guide.getByText(`AI가 이 앱에서 할 수 있는 일 · ${MCP_TOOL_NAMES.length}가지`, { exact: true }).click()
