@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { thumbSheetScale } from '../../src/renderer/assets/play/EffectThumb'
-import { drawEffect } from '../../src/renderer/gym/playDraw'
-import type { EffectFile } from '../../src/shared/playAssets'
+import { drawEffect, effectImageSources, effectSheetKey } from '../../src/renderer/gym/playDraw'
+import { newEffectLayer, TEMPLATES, type EffectFile } from '../../src/shared/playAssets'
 
 const effect: EffectFile = {
   version: 1, id: 'swipe', name: 'Swipe', description: '', style: 'sheet',
@@ -44,4 +44,37 @@ it('samples a smooth sheet at its game size', () => {
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('draws each layer from its own sheet and completes the last cycle past the cast', () => {
+  const rune = {} as ImageBitmap
+  const flash = {} as ImageBitmap
+  const sheets = new Map([[effectSheetKey('pillar', 'layers/rune.png'), rune], [effectSheetKey('pillar', 'layers/flash.png'), flash]])
+  const long = { ...newEffectLayer('rune', { style: 'sheet', sheet: { ...effect.sheet, file: 'layers/rune.png',
+    durations: [200, 280], anchor: { x: -8, y: 20 } } }), lasts: { ms: 3000 }, blend: 'add' as const, order: -1 }
+  const short = { ...newEffectLayer('flash', { style: 'sheet', sheet: { ...effect.sheet, file: 'layers/flash.png' } }), lasts: 'once' as const }
+  const ring = { ...newEffectLayer('ring', TEMPLATES.ring), blend: 'add' as const }
+  const layered: EffectFile = { ...effect, version: 2, id: 'pillar', layers: [short, long, ring] }
+  const modes: string[] = []
+  const translate = vi.fn()
+  const drawImage = vi.fn((bitmap: ImageBitmap, x: number) => [bitmap, x, ctx.globalCompositeOperation])
+  const fillRect = vi.fn(() => ctx.globalCompositeOperation)
+  const ctx = {
+    translate, drawImage, fillRect, globalCompositeOperation: 'source-over',
+    save: () => modes.push(ctx.globalCompositeOperation), restore: () => { ctx.globalCompositeOperation = modes.pop()! }
+  }
+  const paint = (age: number) => drawEffect(ctx as unknown as CanvasRenderingContext2D, layered, age, { x: 20, y: 30 },
+    { seed: 1, scale: 1, flip: false, targetColors: [], sheets, untilEnd: 85, castEnd: 85 })
+  expect(effectImageSources({ id: 'pillar', sheetImage: 'legacy', layerImages: { 'layers/rune.png': 'rune' } }))
+    .toEqual([['e:pillar', 'legacy'], ['e:pillar:layers/rune.png', 'rune']])
+  paint(50)
+  expect(drawImage.mock.results.map(result => result.value)).toEqual([[rune, 0, 'lighter'], [flash, 14, 'source-over']])
+  expect(translate.mock.calls).toEqual([[28, 10], [16, 22]])
+  expect(fillRect).toHaveBeenCalled()
+  expect(fillRect.mock.results.every(result => result.value === 'lighter')).toBe(true)
+  expect(ctx.globalCompositeOperation).toBe('source-over')
+  drawImage.mockClear()
+  paint(3359)
+  paint(3360)
+  expect(drawImage.mock.results.map(result => result.value)).toEqual([[rune, 14, 'lighter']])
 })

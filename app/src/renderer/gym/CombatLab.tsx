@@ -1,3 +1,4 @@
+import { effectImageSources } from './playDraw'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../assets/AssetsTab'
 import type { CharacterView, PlayAssetList, WeaponItem } from '../../shared/types'
@@ -160,7 +161,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
     }).catch((e: unknown) => { if (alive) setMessage(errorText(e)) })
     return () => { alive = false }
   }, [gameId, playLocation?.kind, playLocation?.id])
-  const sheets = useMemo(() => new Map(plays?.effects.flatMap((e) => e.sheetImage ? [[e.id, e.sheetImage] as const] : []) ?? []), [plays])
+  const sheets = useMemo(() => new Map(plays?.effects.flatMap(effectImageSources) ?? []), [plays])
   const { item } = useAttackerItem(gameId, skill?.character ?? null)
   const bundle: PlayBundle | null = useMemo(() => skill ? { skill, effects: plays?.effects.flatMap((e) => e.effect && skillEffectIds(skill).includes(e.id) ? [e.effect] : []) ?? [] } : null, [skill, plays])
 

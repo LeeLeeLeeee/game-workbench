@@ -272,6 +272,7 @@ export interface EffectEntry {
   problem: string | null
   sheetImage: string | null
   layerImages?: Record<string, string>
+  layerImageHashes?: Record<string, string>
   /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
   aseprite: string | null
   baked?: boolean

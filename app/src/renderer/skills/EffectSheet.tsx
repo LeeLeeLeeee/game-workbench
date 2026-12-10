@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { canonical, effectLayers, STYLE_LABEL } from '../../shared/playAssets'
+import { canonical, effectLayers, STYLE_LABEL, type EffectLayer } from '../../shared/playAssets'
 import type { CharacterRow, EffectEntry, PlayAssetList } from '../../shared/types'
 import { EFFECT_PREVIEW_HELP, EffectPreview, useEffectPreview } from '../assets/play/EffectFields'
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
@@ -15,6 +15,14 @@ const EFFECT_TABS: readonly { id: EffectTab; label: string }[] = [{ id: 'layers'
 /** Effects are made and changed in aixel (M33, M35c); this sheet plays one, shows its bake record and says where to change it. */
 const AIXEL_MANAGED = '이 이펙트는 aixel에서 고칩니다. aixel에서 고친 뒤 게임에 다시 보내면 새 판이 들어옵니다.'
 const OLD_EFFECT = '이 이펙트는 여기서 고치지 않습니다. 바꾸려면 aixel에서 이펙트를 새로 만들어 보내고, 스킬에서 바꿔 끼웁니다.'
+
+const lastsLabel = (layer: EffectLayer): string => {
+  const { lasts } = layer
+  if (lasts === 'once') return '한 번'
+  if (lasts === 'cast') return '시전 동안'
+  if (lasts) return `${lasts.ms / 1000}초`
+  return layer.style === 'sheet' ? '' : '한 번'
+}
 
 /** The page's sentences, moved into "?" (Effect-Sheet.dc.html). */
 const HELP: ScreenHelp = { topic: 'skill', items: [
@@ -59,7 +67,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     return () => { active = false }
   }, [gameId, entry.id])
 
-  const bakeRevision = `${effect ? canonical(effect) : ''}|${gameColors.join(',')}`
+  const bakeRevision = `${effect ? canonical(effect) : ''}|${gameColors.join(',')}|${canonical(entry.layerImageHashes ?? {})}`
   // The page's 굽기 is the 굽기 tab; the panel over a skill sheet keeps its own card. Bakes are automatic (M35a); the record
   // is compared with the imported seed.
   const bake = useEffectBake({ gameId, effectId: entry.id, dirty: false, revision: bakeRevision, seed: effect?.seed, attacker: palettes.attacker })
@@ -68,7 +76,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const sheet = entry.sheetImage
   // The page lays the preview's parts out itself (보기 줄, stage, 읽는 줄, the timeline under it); the panel over a skill
   // sheet stacks its own EffectPreview.
-  const parts = useEffectPreview({ effect: embedded ? null : effect, sheet, palettes, attacker: attacker ?? null, target: target ?? null, map: map ?? null,
+  const parts = useEffectPreview({ effect: embedded ? null : effect, sheet, layerImages: entry.layerImages, palettes, attacker: attacker ?? null, target: target ?? null, map: map ?? null,
     mapName, skill, skills: entry.usedBy, skillId, onSkill: setSkillId, spaceKey: !embedded })
 
   const fileProblem = <>
@@ -87,17 +95,21 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const layers = [...effectLayers(effect)].sort((a, b) => a.order - b.order)
   // aixel owns the sheet of its layer (contract 6-4: the `aixel` sheet layer, or the only one); the rest is the game's.
   const sheetLayers = layers.filter((item) => item.style === 'sheet')
+  const layered = sheetLayers.some(item => item.sheet.file !== 'sheet.png')
   const aixelLayerId = entry.aixelManaged ? (sheetLayers.find((item) => item.id === 'aixel') ?? (sheetLayers.length === 1 ? sheetLayers[0] : undefined))?.id : undefined
   const remove = (): void => {
     if (!window.confirm(`이펙트 “${effect.name}”을 지울까요?${entry.usedBy.length > 0 ? ` 이 이펙트를 쓰는 스킬 ${entry.usedBy.length}개에는 ‘붙인 이펙트 파일 없음’이 뜹니다.` : ''}`)) return
     void window.wb.deleteEffect(gameId, effect.id).then((result) => result.ok ? onDeleted() : setNotice(result.message))
   }
-  const where = (item: typeof layers[number]): string => [item.order < 0 ? '캐릭터 뒤' : '캐릭터 앞', item.delayMs > 0 && `${item.delayMs}ms 지연`,
-    item.id === aixelLayerId && 'aixel 시트'].filter(Boolean).join(' · ')
+  const where = (item: EffectLayer): string => {
+    const aixelSheet = layered ? entry.aixelManaged && item.style === 'sheet' : item.id === aixelLayerId
+    return [item.order < 0 ? '캐릭터 뒤' : '캐릭터 앞', (layered || item.lasts !== undefined) && lastsLabel(item),
+      item.blend === 'add' && '더하기', item.delayMs > 0 && `${item.delayMs}ms 지연`, aixelSheet && 'aixel 시트'].filter(Boolean).join(' · ')
+  }
   const layerList = <ol className="fx-layer-list">{layers.map((item) => <li key={item.id}>
-    <div className="fx-layer-row"><span>{STYLE_LABEL[item.style]}</span>{!embedded && <span className="caption fx-layer-where">{where(item)}</span>}</div>
+    <div className="fx-layer-row"><span>{layered ? item.id : STYLE_LABEL[item.style]}</span>{!embedded && <span className="caption fx-layer-where">{where(item)}</span>}</div>
     {embedded && <span className="caption">{where(item)}</span>}
-    {item.style === 'sheet' && !sheet && <span className="caption fx-problem">시트 없음</span>}
+    {item.style === 'sheet' && !(item.sheet.file === 'sheet.png' ? sheet : entry.layerImages?.[item.sheet.file]) && <span className="caption fx-problem">시트 없음</span>}
   </li>)}</ol>
   const changeHere = <>
     <p className="caption">{entry.aixelManaged ? AIXEL_MANAGED : OLD_EFFECT}</p>
@@ -109,7 +121,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
     <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">이펙트{entry.aixelManaged ? ' · aixel에서 관리' : ''} · 층 {layers.length}개 · 쓰는 스킬 {entry.usedBy.length}개</p><div className="screen-head-notice">{addonNotice}</div></div></header>
     <div className="sk-body">
-      <section className="sk-stage" aria-label="무대"><EffectPreview effect={effect} sheet={sheet} palettes={palettes}
+      <section className="sk-stage" aria-label="무대"><EffectPreview effect={effect} sheet={sheet} layerImages={entry.layerImages} palettes={palettes}
         attacker={attacker ?? null} target={target ?? null} map={map ?? null} mapName={mapName} skill={skill}
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="살펴보기">

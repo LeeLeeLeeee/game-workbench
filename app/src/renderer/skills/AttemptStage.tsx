@@ -1,3 +1,4 @@
+import { effectImageSources } from '../gym/playDraw'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
@@ -167,7 +168,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const views = useCharacters(gameId, assetNames)
   useEffect(() => {
     let alive = true
-    void window.wb.listPlayAssets(gameId).then((list) => { if (alive) setSheets(new Map(list.effects.flatMap((entry) => entry.sheetImage ? [[entry.id, entry.sheetImage] as const] : []))) })
+    void window.wb.listPlayAssets(gameId).then((list) => { if (alive) setSheets(new Map(list.effects.flatMap(effectImageSources))) })
     return () => { alive = false }
   }, [gameId])
   const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])

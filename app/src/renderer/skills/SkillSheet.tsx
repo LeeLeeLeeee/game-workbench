@@ -1,3 +1,4 @@
+import { effectImageSources } from '../gym/playDraw'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -216,7 +217,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }, [fileVersion]) // reacts to the file only
 
   const effects = useMemo(() => new Map(plays.effects.flatMap((item) => item.effect ? [[item.id, item.effect] as const] : [])), [plays])
-  const sheets = useMemo(() => new Map(plays.effects.flatMap((item) => item.sheetImage ? [[item.id, item.sheetImage] as const] : [])), [plays])
+  const sheets = useMemo(() => new Map(plays.effects.flatMap(effectImageSources)), [plays])
   const attempt = currentAttempt(experiment.view, focus?.attempt ?? null)
   /** 지난 결과 비교: a past result shown against the current values, read only (from the history). */
   const [past, setPast] = useState<{ experiment: string; attempt: string } | null>(null)

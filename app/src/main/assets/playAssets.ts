@@ -124,16 +124,21 @@ export function readEffect(game: string, id: string): EffectEntry {
   if (parsed.value.id !== id) return { ...base, problem: `파일의 id(${parsed.value.id})가 폴더 이름(${id})과 다릅니다.` }
   const sheet = join(dir, 'sheet.png')
   const layerImages: Record<string, string> = {}
+  const layerImageHashes: Record<string, string> = {}
   const problems: string[] = []
   const sheets = effectSheets(parsed.value)
   for (const [name, specs] of sheets) {
     const file = join(dir, name)
     const problem = sheetProblem(file, name, specs)
     if (problem) problems.push(problem)
-    else if (name !== 'sheet.png') layerImages[name] = dataUrl(file)
+    else if (name !== 'sheet.png') {
+      const png = readFileSync(file)
+      layerImages[name] = `data:image/png;base64,${png.toString('base64')}`
+      layerImageHashes[name] = createHash('sha256').update(png).digest('hex')
+    }
   }
   return { ...base, effect: parsed.value, problem: problems.join(' · ') || null,
-    ...([...sheets.keys()].some(name => name !== 'sheet.png') && { layerImages }), sheetImage: sheets.has('sheet.png') && plainFile(sheet) ? dataUrl(sheet) : null,
+    ...([...sheets.keys()].some(name => name !== 'sheet.png') && { layerImages, layerImageHashes }), sheetImage: sheets.has('sheet.png') && plainFile(sheet) ? dataUrl(sheet) : null,
     aseprite: plainFile(join(dir, 'sheet.aseprite')) ? `${rel}/sheet.aseprite` : null }
 }
 

@@ -170,6 +170,14 @@ export function flashRgb(hex: string): string {
   return `${value >> 16},${(value >> 8) & 255},${value & 255}`
 }
 
+/** The ready event closes an authored cast-length sheet's window. */
+export function combatCastEnd(event: CombatEvent, log: readonly CombatEvent[], castMs: number): number {
+  const ready = log.find(fact => fact.castId === event.castId && fact.kind === 'ready')
+  if (ready) return ready.time - event.time
+  const cast = log.find(fact => fact.castId === event.castId && fact.kind === 'cast')
+  return (cast?.time ?? event.time) + castMs - event.time
+}
+
 /** Resolve layer triggers and sampled anchors within the invocation's cast. */
 export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, invocation: CombatEvent, log: CombatEvent[],
   sampleAt: (time: number, targetId: string | null) => { attacker: ArenaPoint; target: ArenaPoint | null; frame: number; projectile?: ArenaPoint | null }): Required<Pick<EffectDrawOptions, 'events' | 'layerOrigin' | 'layerOffset' | 'layerFlip'>> {

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView } from '../../../shared/types'
 import { effectLife, effectLayers, materialLife, STYLE_LABEL, type EffectFile, type EffectLayer, type EffectPalettes, type SkillFile } from '../../../shared/playAssets'
 import { Button, Icon, Keycap } from '../../ui'
-import { drawEffect, type EffectDrawOptions } from '../../gym/playDraw'
+import { drawEffect, effectImageSources, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
+import { useOwnedBitmaps } from '../../gym/stageAssets'
 import { sprite } from '../../gym/effectsDraw'
 import { NumberInput } from '../../gym/NumberInput'
 import { Playhead } from '../../gym/playback'
@@ -17,10 +18,11 @@ import './play.css'
 
 // An effect's preview, used by 이펙트 한 장 (read-only since M35c; effects are changed in aixel).
 
+const CAST_MS = 800
 const WORLD = { w: 160, h: 112, ground: 92 }
 
 export function LayerTimeline({ layers }: { layers: readonly EffectLayer[] }) {
-  const ends = layers.map((layer) => layer.delayMs + materialLife(layer))
+  const ends = layers.map((layer) => layer.delayMs + materialLife(layer, layer.lasts === 'cast' ? CAST_MS - layer.delayMs : 0))
   const total = Math.max(...ends)
   return <section className="fx-layer-timeline" aria-label="층 타임라인">
     <p className="caption">층 타임라인 · 각 시작 사건 기준 · 0–{total}ms</p>
@@ -36,6 +38,7 @@ export function LayerTimeline({ layers }: { layers: readonly EffectLayer[] }) {
 interface EffectPreviewProps {
   effect: EffectFile
   sheet: string | null
+  layerImages?: Record<string, string>
   palettes: EffectPalettes
   attacker: CharacterView | null
   target: CharacterView | null
@@ -78,7 +81,7 @@ export function EffectPreview(props: EffectPreviewProps) {
 }
 
 /** The preview's state and parts; `effect` null (a file that cannot be read) gives empty parts. */
-export function useEffectPreview({ effect, sheet, palettes, attacker, target, map, mapName, skill, skills, skillId, onSkill, spaceKey = false }: Omit<EffectPreviewProps, 'effect'> & { effect: EffectFile | null }): EffectPreviewParts {
+export function useEffectPreview({ effect, sheet, layerImages, palettes, attacker, target, map, mapName, skill, skills, skillId, onSkill, spaceKey = false }: Omit<EffectPreviewProps, 'effect'> & { effect: EffectFile | null }): EffectPreviewParts {
   const [mode, setMode] = useState<PreviewMode>('original')
   const [scene, setScene] = useState<Scene>('hit')
   const [playhead] = useState(() => new Playhead())
@@ -89,15 +92,17 @@ export function useEffectPreview({ effect, sheet, palettes, attacker, target, ma
   const preview = mode === 'actors' && !skills.length || mode === 'map' && !mapName ? 'original' : mode
   const motion = attacker?.motions.find((item) => item.name === skill?.motion)
   const targetMotion = target?.motions.find((item) => item.name === 'idle') ?? target?.motions[0]
+  const effectId = effect?.id ?? ''
+  const sheets = useMemo(() => new Map(effectImageSources({ id: effectId, sheetImage: sheet, layerImages })), [effectId, sheet, layerImages])
   const stagePlay = useMemo((): StagePlay | null => skill && effect && ({
     skill: { ...skill, effects: skill.effects.filter((ref) => ref.effect === effect.id) },
     effects: new Map([[effect.id, effect]]),
-    sheets: sheet ? new Map([[effect.id, sheet]]) : new Map()
-  }), [skill, effect, sheet])
+    sheets
+  }), [skill, effect, sheets])
   const mapMotion = map?.motions.find((item) => item.name === 'map-preview') ?? map?.motions[0]
   const mapScale = stagePlay?.skill.effects[0]?.scale ?? 1
   const layers = effect ? effectLayers(effect) : []
-  const life = effect ? effectLife(effect, 800) : 0
+  const life = effect ? effectLife(effect, CAST_MS) : 0
   const scattered = layers.some((layer) => layer.style === 'dust' || layer.style === 'sparks' || layer.style === 'lines')
   const canvas = preview !== 'actors'
   const keys = useRef({ canvas, toggle: () => setPlaying((value) => !value) })
@@ -145,7 +150,7 @@ export function useEffectPreview({ effect, sheet, palettes, attacker, target, ma
         sound={{ on: false, onSound: () => undefined }}
         extras={{ slot: null }} /></div>
     : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
-    : <EffectCanvas effect={effect} sheet={sheet} palettes={palettes} attacker={attacker} clock={clock} playing={playing} light={light} seed={seed} life={life}
+    : <EffectCanvas effect={effect} sources={sheets} palettes={palettes} attacker={attacker} clock={clock} playing={playing} light={light} seed={seed} life={life}
         scale={preview === 'map' ? mapScale : 1} mapImage={preview === 'map' ? mapMotion?.sheet.image ?? null : undefined} />
   const read = canvas ? <>
     <Button className="fx-play" aria-label={playing ? '일시정지' : '재생'} icon={<Icon name={playing ? 'pause' : 'play'} size={14} />} onClick={() => setPlaying((value) => !value)}>
@@ -168,20 +173,40 @@ export function useEffectPreview({ effect, sheet, palettes, attacker, target, ma
 /** The canvas loop's state, shared with the 읽는 줄: the time, the slider and readout it writes, and a redraw. */
 interface EffectClock { age: number; time: HTMLInputElement | null; read: HTMLElement | null; draw: () => void }
 
-function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale, clock, playing, light, seed, life }: Pick<EffectPreviewProps, 'effect' | 'sheet' | 'palettes' | 'attacker'> & {
-  mapImage?: string | null; scale: number; clock: { current: EffectClock }; playing: boolean; light: boolean; seed: number; life: number
+function EffectCanvas({ effect, sources, palettes, attacker, mapImage, scale, clock, playing, light, seed, life }: Pick<EffectPreviewProps, 'effect' | 'palettes' | 'attacker'> & {
+  sources: ReadonlyMap<string, string>; mapImage?: string | null; scale: number; clock: { current: EffectClock }; playing: boolean; light: boolean; seed: number; life: number
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
-  const bitmap = useSheetBitmap(sheet)
+  const bitmaps = useOwnedBitmaps(sources)
   const terrain = useSheetBitmap(mapImage ?? null)
   const layers = effectLayers(effect)
   const hasTrail = layers.some((layer) => layer.style === 'trail')
   const motion = attacker?.motions.find((item) => item.name === 'walk') ?? attacker?.motions.find((item) => item.sheet.frameCount > 1) ?? attacker?.motions[0]
   const figure = useSheetBitmap(hasTrail ? motion?.sheet.image ?? null : null)
   const sheets = layers.filter((layer) => layer.style === 'sheet')
-  const width = Math.max(WORLD.w, ...sheets.map(({ sheet }) => Math.ceil(sheet.frameWidth * 2 / (sheet.resolution ?? 1))), figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
-  const height = Math.max(WORLD.h, ...sheets.map(({ sheet }) => Math.ceil(sheet.frameHeight * 2 / (sheet.resolution ?? 1))), figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
-  const ground = height - (WORLD.h - WORLD.ground)
+  const groundPad = WORLD.h - WORLD.ground
+  let belowGround = groundPad
+  let raisedHeight = 0
+  let width = Math.max(WORLD.w, figure && motion ? motion.sheet.frameWidth + 48 : 0, terrain?.width ?? 0)
+  let height = Math.max(WORLD.h, figure && motion ? motion.sheet.frameHeight + 20 : 0, terrain?.height ?? 0)
+  for (const layer of sheets) {
+    const { sheet } = layer
+    if (sheet.file === 'sheet.png') {
+      width = Math.max(width, Math.ceil(sheet.frameWidth * 2 / (sheet.resolution ?? 1)))
+      height = Math.max(height, Math.ceil(sheet.frameHeight * 2 / (sheet.resolution ?? 1)))
+      continue
+    }
+    const rect = layerSheetRect(layer, scale)
+    width = Math.max(width, Math.ceil(2 * Math.max(-rect.x, rect.x + rect.width)))
+    if (!terrain && (layer.attach === 'ground' || effect.style === 'dust')) {
+      belowGround = Math.max(belowGround, Math.ceil(rect.y + rect.height))
+      raisedHeight = Math.max(raisedHeight, Math.ceil(-rect.y))
+    } else {
+      height = Math.max(height, Math.ceil(2 * Math.max(-rect.y, rect.y + rect.height)))
+    }
+  }
+  height = Math.max(height, raisedHeight + belowGround)
+  const ground = height - belowGround
 
   const draw = useMemo(() => (): void => {
     const ctx = ref.current?.getContext('2d')
@@ -215,7 +240,7 @@ function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale, cloc
         y: (terrain ? origin.y : ground) - frameHeight, flip: false }
     }
     const options: EffectDrawOptions = {
-      seed, scale, flip: false, targetColors: palettes.target ?? [], sheet: bitmap, palettes, untilEnd: life, trailAt,
+      seed, scale, flip: false, targetColors: palettes.target ?? [], sheets: bitmaps, palettes, untilEnd: life, castEnd: CAST_MS, trailAt,
       layerOrigin: (layer, _event, time) => {
         const pose = layer.attach === 'attacker' ? trailAt(time) : null
         if (pose) return { x: pose.x + pose.actor.frameWidth / 2, y: pose.y + pose.actor.frameHeight }
@@ -227,7 +252,7 @@ function EffectCanvas({ effect, sheet, palettes, attacker, mapImage, scale, cloc
     const pose = trailAt(age)
     if (pose) sprite(ctx, pose.actor, pose.frame, pose.x, pose.y, pose.flip, 0)
     drawEffect(ctx, effect, age, origin, { ...options, pass: 'front' })
-  }, [effect, bitmap, terrain, light, seed, motion, figure, life, palettes, width, height, ground, scale])
+  }, [effect, bitmaps, terrain, light, seed, motion, figure, life, palettes, width, height, ground, scale])
 
   const updateReadout = (): void => {
     const { age, time: slider, read } = clock.current

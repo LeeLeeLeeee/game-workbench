@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { AixelFileCompare, AixelImportApply, AixelImportPlan, AixelImportResult } from '../../shared/aixelImport'
 import { effectDefinition, effectLayers, isEffectLayerPath, parseEffect } from '../../shared/playAssets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
+import { comparePixels, picture } from './aixelFiles'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
 import { aixelMaker, readInstalledAixel } from './aixelInstalled'
 import { fileHash } from './aixelMerge'
@@ -42,17 +44,26 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
   const paths = [...new Set([...owned, ...incoming])].sort()
   const layered = paths.length > 0
   const previousProduction = previous?.production
+  const frameCounts = (effect: Parameters<typeof effectLayers>[0]) => new Map(effectLayers(effect)
+    .flatMap(layer => layer.style === 'sheet' ? [[layer.sheet.file, layer.sheet.frameCount] as const] : []))
+  const currentFrames = original && original.ok ? frameCounts(original.value) : new Map<string, number>()
+  const incomingFrames = frameCounts(bundle.effect)
   const rows: AixelFileCompare[] = [metadata, ...paths].map(path => {
     const base = previous?.oldBundle?.get(path) ?? null
-    const gameHash = fileHash(read(dir + '/' + path))
+    const local = read(dir + '/' + path)
+    const gameHash = fileHash(local)
     const bundleHash = bundle.hashes[path] ?? null
     const gameChanged = !!previous && (gameHash !== (previous.installed.get(path) ?? null) ||
       path === metadata && isRecord(previousProduction) && previousProduction.keptValueEffect === true)
     const bundleChanged = base !== bundleHash
+    const gamePicture = isEffectLayerPath(path) ? picture(local, join(game, dir, path), currentFrames.get(path) ?? null) : null
+    const bundlePicture = isEffectLayerPath(path) ? picture(bundle.inputs.get(path), join(folder, path), incomingFrames.get(path) ?? null) : null
+    const basePicture = base && gameHash === base ? gamePicture : base && bundleHash === base ? bundlePicture : null
+    const images = gamePicture || bundlePicture ? { base: basePicture?.ref ?? null, game: gamePicture?.ref ?? null, bundle: bundlePicture?.ref ?? null } : null
     return {
       path, state: !previous ? 'bundle-added' : gameChanged && bundleChanged ? 'both-changed' :
         gameChanged ? 'game-changed' : bundleChanged ? 'bundle-changed' : 'unchanged',
-      base, game: gameHash, bundle: bundleHash, motion: null, images: null, pixels: null
+      base, game: gameHash, bundle: bundleHash, motion: null, images, pixels: comparePixels(basePicture, gamePicture, bundlePicture)
     }
   })
   const gameChanged = rows.some(row => row.state === 'game-changed' || row.state === 'both-changed')
@@ -66,7 +77,10 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
     source, name: bundle.name, kind: bundle.kind, why: null, bundle: folder, exportedAt: bundle.exportedAt,
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version,
       displayName: original && original.ok ? original.value.name : bundle.name, importedAt: previous.record.updatedAt, base: 'import' } : null,
-    bundleSummary: { base: null, motions: [], colors: bundle.palette?.colors.length ?? 0, detail: bundle.detail },
+    bundleSummary: {
+      base: rows.find(row => row.images?.bundle)?.images?.bundle ?? null,
+      motions: [], colors: bundle.palette?.colors.length ?? 0, detail: bundle.detail
+    },
     files, motions: [], choices: conflict ? [{ kind: 'file', id: choiceId, path: metadata, motion: null, pixels: null,
       ...(layered && { effectLayers: true as const, related: [metadata, ...paths] }) }] : [],
     gameKeeps: null, suggested: null

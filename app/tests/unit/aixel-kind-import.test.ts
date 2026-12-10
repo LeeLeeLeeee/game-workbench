@@ -603,6 +603,9 @@ it('installs each sheet, bakes one cycle at its own anchor and invalidates when 
   expect(apply()).toMatchObject({ status: 'updated' })
   const second = read(join(dir, 'baked/latest.json'))
   expect(second.sourceHash).not.toBe(first.sourceHash)
+  const updated = listPlayAssets(game).effects[0]
+  expect(updated.layerImageHashes).toEqual({ ...entry.layerImageHashes, 'layers/glow.png': sha256(image(4, 2, 111)) })
+  expect(updated.layerImageHashes?.['layers/glow.png']).not.toBe(entry.layerImageHashes?.['layers/glow.png'])
   writeFileSync(join(dir, 'layers/glow.png'), image(4, 2, 123))
   expect(listPlayAssets(game).effects[0].baked).toBe(false)
 })

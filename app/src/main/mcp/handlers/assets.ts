@@ -34,7 +34,7 @@ export function assetsHandlers(deps: OpsDeps): Pick<Handlers, 'list_characters' 
         sounds: list.sounds ?? [],
         effects: list.effects.map((entry) => ({
           id: entry.id, name: entry.effect?.name ?? entry.id, style: entry.effect?.style ?? null, styleLabel: entry.effect ? STYLE_LABEL[entry.effect.style] : null,
-          problem: entry.problem, usedBy: entry.usedBy, hasSheet: entry.sheetImage !== null, file: `${entry.dir}/effect.json`, definition: entry.effect ? effectDefinition(entry.effect) : null
+          problem: entry.problem, usedBy: entry.usedBy, hasSheet: entry.sheetImage !== null || Object.keys(entry.layerImages ?? {}).length > 0, file: `${entry.dir}/effect.json`, definition: entry.effect ? effectDefinition(entry.effect) : null
         })),
         skills: list.skills.map((entry) => ({
           id: entry.id, name: entry.skill?.name ?? entry.id, character: entry.skill?.character ?? null, motion: entry.skill?.motion ?? null,

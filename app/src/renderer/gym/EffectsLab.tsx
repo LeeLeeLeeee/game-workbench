@@ -1,3 +1,4 @@
+import { effectImageSources } from './playDraw'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -215,7 +216,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   }, [gameId, initial])
 
   const effects = useMemo(() => new Map((plays?.effects ?? []).flatMap((entry) => entry.effect ? [[entry.id, entry.effect] as const] : [])), [plays])
-  const sheets = useMemo(() => new Map((plays?.effects ?? []).flatMap((entry) => entry.sheetImage ? [[entry.id, entry.sheetImage] as const] : [])), [plays])
+  const sheets = useMemo(() => new Map((plays?.effects ?? []).flatMap(effectImageSources)), [plays])
   const skillEntry = skillId ? plays?.skills.find((entry) => entry.id === skillId) ?? null : null
   const skill = skillEntry?.skill ?? null
   // A skill decides the attacker, its motion and the hit frame; the user's target stays.
