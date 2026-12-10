@@ -15,6 +15,7 @@ import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
+import { playGodotScene } from './infra/godotRunner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
@@ -322,15 +323,14 @@ function setGodotPath(gameId: string | null, path: string | null): void {
   saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, godotPath } : entry) })
 }
 
-/** `godot --path <game> -e [resPath]`, detached from the app. */
-async function openGodotEditor(game: GameEntry, resPath?: string): Promise<ActionResult> {
+async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: string) => Promise<void>): Promise<ActionResult> {
   const godot = godotPathFor(game)
   if (godot === null || !existsSync(godot)) {
     return { ok: false, message: 'Godot 실행 파일을 찾을 수 없습니다. 게임 설정에서 고릅니다.' }
   }
   if (!existsSync(game.path)) return { ok: false, message: '게임 폴더를 찾을 수 없습니다. 게임 설정에서 고릅니다.' }
   try {
-    await openEditor(godot, game.path, resPath)
+    await launch(godot, game.path)
   } catch (err) {
     return { ok: false, message: `Godot을 실행하지 못했습니다: ${err instanceof Error ? err.message : String(err)}` }
   }
@@ -528,7 +528,8 @@ export function registerConfigIpc(
     if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
-  handle('openGodotEditor', (gameId, resPath) => openGodotEditor(getGame(gameId), resPath))
+  handle('openGodotEditor', (gameId, resPath) => launchGodot(getGame(gameId), (godot, path) => openEditor(godot, path, resPath)))
+  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene)))
 
   handle('revealInFinder', (gameId, relPath) => shell.showItemInFolder(resolve(getGame(gameId).path, relPath)))
 

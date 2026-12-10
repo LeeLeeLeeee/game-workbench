@@ -158,6 +158,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
         <p>{count(null) === 0 ? '아직 에셋이 없습니다.' : '조건에 맞는 에셋이 없습니다.'}</p>
         {count(null) > 0 && <Button variant="text" onClick={() => { setQuery(''); setFilter('all') }}>필터 초기화</Button>}
       </div>}
+      {overview.migrationWarnings?.map(({ id, reason }) => <p key={id} role="status" className="caption">{reason} ({id})</p>)}
     </div>
     </div><HelpSlot /></div>
   </main>

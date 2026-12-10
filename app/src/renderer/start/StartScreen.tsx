@@ -2,9 +2,9 @@ import { Button, Icon } from '../ui'
 import './start.css'
 
 const STEPS = [
-  { n: '01', title: '그림 만들기', text: '종류·이름·설명을 정하면 에이전트가 그리고, 내가 확인해 완성합니다.' },
-  { n: '02', title: '움직임 다듬기', text: '완성한 그림과 동작을 나란히 보고, 프레임마다 하는 일이 맞는지 확인합니다.' },
-  { n: '03', title: '게임에서 확인하기', text: '‘스킬·이펙트’에서 타격 연출을 시험하고, ‘로직 검사’에서 게임 규칙을 검사합니다.' }
+  { title: '게임에 보내기', text: 'aixel에서 에셋을 만들고 확정한 뒤 「게임에 보내기」로 내보냅니다.' },
+  { title: '가져와 놓기', text: '「aixel에서 가져오기」로 묶음을 설치하고 방에 놓습니다.' },
+  { title: 'Godot에서 해 보기', text: '방 편집에서 「Godot에서 해 보기」를 눌러 방을 실행합니다.' }
 ]
 
 /** Start artboard: no games yet. The one next step is 게임 폴더 추가; `problem` = why the last pick was not added. */
@@ -30,10 +30,7 @@ export function StartScreen({ problem, onAdd }: { problem: string | null; onAdd:
         )}
         <ol aria-label="이 앱에서 하는 일" className="start-steps">
           {STEPS.map((step) => (
-            <li key={step.n}>
-              <span aria-hidden="true" className="start-step-n">
-                {step.n}
-              </span>
+            <li key={step.title}>
               <span className="start-step-title">{step.title}</span>
               <span className="secondary">{step.text}</span>
             </li>

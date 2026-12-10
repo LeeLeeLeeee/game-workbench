@@ -22,6 +22,12 @@ const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계
 func _fit_info() -> void:
 	info_label.size = Vector2(maxf(get_viewport().get_visible_rect().size.x - 16.0, 1.0), 0.0)
 
+func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
+	var available := get_viewport().get_visible_rect().size
+	var fit := minf(available.x / bounds.size.x, available.y / bounds.size.y)
+	camera.zoom = Vector2.ONE * minf(fit, 1.0)
+	camera.force_update_scroll()
+
 func _ready() -> void:
 	var folder := scene_file_path.get_base_dir()
 	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")))
@@ -101,6 +107,11 @@ func _ready() -> void:
 		camera.position = ground_size / 2.0
 		add_child(camera)
 	camera.make_current()
+	if room.view == "side":
+		var bounds := room.camera_bounds(ground_size)
+		camera.position = bounds.get_center()
+		_fit_side_camera(camera, bounds)
+		get_viewport().size_changed.connect(_fit_side_camera.bind(camera, bounds))
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
 	hud.add_child(exit_label)

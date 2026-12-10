@@ -69,6 +69,7 @@ export interface AssetOverview {
   makes: MakeOverviewRow[]
   registered: RegisteredOverviewRow[]
   sounds?: import('./sounds').SoundEntry[]
+  migrationWarnings?: { id: string; reason: string }[]
   /** null: no registered asset folder set; made assets still work. */
   characterDir: string | null
   dirExists: boolean

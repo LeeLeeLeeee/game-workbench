@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { closeSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync, type Dirent } from 'node:fs'
 import { join, sep } from 'node:path'
 import { type MigrationDraftOwnership, type MigrationEntry, type MigrationPlan, MIGRATION_DRAFT_MARKER } from '../../shared/migration'
 import { RegistrationConflict } from '../assets/registrationTransaction'
@@ -16,16 +16,45 @@ const planPath = (id: string) => {
 export const migrationBusyText = '일괄 이전 진행 중 · 이전 화면에서 이어서 진행하세요.'
 export const migrationManagedText = 'aixel에서 관리 · aixel에서 손질하세요.'
 
-export function migrationPlans(root: string): MigrationPlan[] {
-  const folder = registrationPath(root, plansPath)
-  if (!folder.stat) return []
-  return readdirSync(folder.path, { withFileTypes: true })
+function readableReservation(entry: unknown): boolean {
+  if (!isRecord(entry) || !isRecord(entry.status) || typeof entry.status.state !== 'string' || !isRecord(entry.source)) return false
+  const dest = entry.source.destination
+  if (!isRecord(dest) || (typeof entry.assetId !== 'string' && entry.assetId !== null)) return false
+  if (dest.mode === 'rehearsal') return true
+  if (dest.mode === 'draft') return typeof dest.makerDir === 'string'
+  return dest.mode === 'registered' && typeof dest.registeredDir === 'string' &&
+    (typeof dest.makerDir === 'string' || dest.makerDir === null)
+}
+
+/** Overview callers can report unreadable records and use the remaining plans. Migration commands require every record. */
+export function migrationPlans(root: string, onUnreadable?: (id: string, reason: string) => void): MigrationPlan[] {
+  let items: Dirent[]
+  const unreadable = (id: string, error: unknown, reason = '이전 기록을 읽을 수 없습니다.'): [] => {
+    if (!onUnreadable) throw error
+    onUnreadable(id, reason)
+    return []
+  }
+  try {
+    const folder = registrationPath(root, plansPath)
+    if (!folder.stat) return []
+    items = readdirSync(folder.path, { withFileTypes: true })
+  } catch (error) {
+    return unreadable('aixel-migrations', error)
+  }
+  return items
     .filter(item => item.isDirectory() && aixelUuid(item.name))
     .flatMap(item => {
-      const plan = registrationJson(root, planPath(item.name))
+      let plan: unknown
+      try { plan = registrationJson(root, planPath(item.name)) }
+      catch (error) { return unreadable(item.name, error) }
       if (plan === undefined) return []
-      if (!isRecord(plan) || plan.version !== 1 || plan.planId !== item.name || !isRecord(plan.source) ||
-          plan.source.root !== realpathSync(root) || !Array.isArray(plan.entries)) throw new Error('이전 계획을 읽을 수 없습니다.')
+      const error = new Error('이전 계획을 읽을 수 없습니다.')
+      if (!isRecord(plan) || plan.version !== 1 || plan.planId !== item.name ||
+          !isRecord(plan.source) || typeof plan.source.root !== 'string') return unreadable(item.name, error)
+      if (plan.source.root !== realpathSync(root)) return unreadable(item.name, error, '다른 게임 폴더의 이전 기록입니다.')
+      if (typeof plan.createdAt !== 'string' || !Array.isArray(plan.entries) || !plan.entries.every(readableReservation)) {
+        return unreadable(item.name, error)
+      }
       return [plan as unknown as MigrationPlan]
     }).sort((first, second) => second.createdAt.localeCompare(first.createdAt))
 }
@@ -104,9 +133,9 @@ export async function withMigrationLock<T>(root: string, action: () => Promise<T
   }
 }
 
-export function migrationReservation(root: string, target: { maker?: string; dir?: string; assetId?: string }) {
+export function migrationReservation(root: string, target: { maker?: string; dir?: string; assetId?: string }, plans = migrationPlans(root)) {
   const matches = (a: string | undefined, b: string | null) => Boolean(a && b && a.normalize('NFC') === b.normalize('NFC'))
-  return migrationPlans(root).some(plan => plan.entries.some(entry => {
+  return plans.some(plan => plan.entries.some(entry => {
     if (!activeMigration(entry) && !entry.registration && !entry.ownership) return false
     if (entry.status.state === 'complete' || entry.status.state === 'managed') return false
     const dest = entry.source.destination
