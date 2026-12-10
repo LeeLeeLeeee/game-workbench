@@ -269,6 +269,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const hasEquipment = supportsEquipment(character)
   const equipment = useEquipment(gameId, hasEquipment ? character.name : null, weapons, motion, shown,
     (name, hand) => onCharacter((view) => patchMotion(view, name, (entry) => ({ ...entry, hand }))))
+  const receivedHand = character.aixelManaged === true && motion?.hand?.source === 'rig'
 
   const directionLayout = character.directions
   const directedReference = motion && directionLayout && motion.sheet.frameCount > 1
@@ -576,7 +577,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
       pad={equipment.pad} held={equipment.held}
-      handPoint={sideTab === 'equipment' && equipment.editing ? equipment.hand?.at : undefined}
+      handPoint={sideTab === 'equipment' && (equipment.editing || receivedHand) ? equipment.hand?.at : undefined}
       onHandPick={sideTab === 'equipment' && equipment.editing ? equipment.pick : undefined}
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}
       lighting={{
@@ -602,7 +603,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   </div>
   const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : sideTab === 'light' && normalMaps ? 'light' : 'checks'
   const side = activeSide === 'equipment'
-    ? <EquipmentPanel equipment={equipment} registeredAssets={registeredAssets} frame={shown} count={count} onEdit={() => { setPlaying(false); equipment.start() }} />
+    ? <EquipmentPanel equipment={equipment} registeredAssets={registeredAssets} frame={shown} count={count} receivedHand={receivedHand}
+      onEdit={() => { setPlaying(false); equipment.start() }} />
     : activeSide === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
   const sideHead = normalMaps || hasEquipment ? <>
     <button type="button" className="view-tab" aria-pressed={activeSide === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>

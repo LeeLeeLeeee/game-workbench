@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import type { AssetManifest, FrameIntent, KeyPoseLayout, SheetLayout } from '../../shared/types'
 import { ASSET_KINDS, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isRecord } from '../workbench'
@@ -8,6 +9,7 @@ import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
+import { validHash } from './registrationState'
 
 export const UNKNOWN_LAYOUT: SheetLayout = { frameWidth: null, frameHeight: null, frameCount: null }
 
@@ -111,6 +113,21 @@ export function readDirections(value: unknown): CharacterDirections | undefined 
   return { set: value.set, base, drawn, flip }
 }
 
+const partPoint = z.tuple([z.int(), z.int()])
+const partBox = z.object({ x: z.int().nonnegative(), y: z.int().nonnegative(), width: z.int().positive(), height: z.int().positive() })
+const partRigSchema = z.object({ version: z.literal(1), groundY: z.int().optional(), frames: z.array(z.object({ parts: z.array(z.object({
+  id: z.string().min(1), name: z.string(), box: partBox, pivot: partPoint.optional(),
+  tips: z.record(z.string(), partPoint).optional(), tipBox: partBox.optional()
+})) })) })
+
+function readPartRig(value: unknown, count: number, width: number, height: number) {
+  const parsed = partRigSchema.safeParse(value)
+  if (!parsed.success || parsed.data.frames.length !== count || !parsed.data.frames.some(({ parts }) => parts.length > 0)) return undefined
+  const inside = (box: z.infer<typeof partBox>) => box.x + box.width <= width && box.y + box.height <= height
+  if (parsed.data.frames.some(({ parts }) => parts.some(({ box, tipBox }) => !inside(box) || (tipBox && !inside(tipBox))))) return undefined
+  return parsed.data
+}
+
 export function parseMotionLayout(name: string, value: unknown) {
   if (!isRecord(value) || !positiveInt(value.frameWidth) || !positiveInt(value.frameHeight) || !positiveInt(value.frameCount)) {
     throw new Error('invalid frame layout')
@@ -120,9 +137,12 @@ export function parseMotionLayout(name: string, value: unknown) {
   if (value.loop !== undefined && typeof value.loop !== 'boolean') throw new Error('invalid loop')
   const notes = frameIntents(value.frameIntents, value.frameCount)
   const poses = keyPoses(value.keyPoses, value.frameCount)
+  const partRig = value.partRig === undefined ? undefined : readPartRig(value.partRig, value.frameCount, value.frameWidth, value.frameHeight)
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
     ...(isMotionHand(value.hand, value.frameCount, value.frameWidth, value.frameHeight) ? { hand: value.hand } : {}),
+    ...(partRig ? { partRig } : {}),
+    ...(partRig && validHash(value.partRigSheetSha256) ? { partRigSheetSha256: value.partRigSheetSha256 } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),
     ...(typeof value.of === 'string' && value.of.trim() && value.of !== name && isDirectionId(value.dir) ? { of: value.of, dir: value.dir } : {}),
     ...(value.loop === undefined ? {} : { loop: value.loop }),

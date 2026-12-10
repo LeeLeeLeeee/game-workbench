@@ -1,5 +1,5 @@
 import type { AutoRun } from '../agents'
-import type { FrameBox } from '../combat'
+import type { CombatBox, FrameBox } from '../combat'
 import type { ReadyAssetKind } from '../maker/kinds'
 import type { MapOutput } from '../maker/map'
 import type { MaterialOutput } from '../maker/material'
@@ -7,7 +7,7 @@ import type { PropPlacement } from '../maker/prop'
 import type { TilesetOutput } from '../maker/tileset'
 import type { EffectFile, SkillFile } from '../playAssets'
 import type { ReactionKey } from '../play/types'
-import type { ItemCombat, MotionHand, WeaponPoseSet } from '../weapon'
+import type { ItemCombat, MotionHand, WeaponPoint, WeaponPoseSet } from '../weapon'
 import type { BadgeView, Verdict } from './shell'
 
 /** Motion names from the same character. Missing keys and null both mean no default motion. */
@@ -36,6 +36,19 @@ export interface KeyPoseLayout {
   frames: number[]
 }
 
+export interface MotionPartRig {
+  version: 1
+  groundY?: number
+  frames: { parts: {
+    id: string
+    name: string
+    box: CombatBox
+    pivot?: WeaponPoint
+    tips?: Record<string, WeaponPoint>
+    tipBox?: CombatBox
+  }[] }[]
+}
+
 /** One horizontal animation strip's own frame layout, never inherited from game settings. */
 export interface SheetLayout {
   frameWidth: number | null
@@ -43,6 +56,8 @@ export interface SheetLayout {
   frameCount: number | null
   durations?: number[]
   hand?: MotionHand
+  partRig?: MotionPartRig
+  partRigSheetSha256?: string
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean

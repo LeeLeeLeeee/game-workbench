@@ -15,6 +15,8 @@ import { registrationJournalPaths, registrationRecordPath } from '../../src/main
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { newSkill } from '../../src/shared/playAssets'
+import { proposeSkillBoxes, skillBoxParts } from '../../src/main/gym/skillBoxProposal'
 import { writeSettings } from '../../src/main/workbench'
 import { ASSET_NAME } from '../../src/shared/validators'
 import fixture from '../fixtures/aixel-bundle/export.json'
@@ -74,6 +76,55 @@ it('registers the basis PNG with provenance, installed hashes and its list entry
     { name: shortName, title: fixture.name, kind: 'character', detail: '기준 그림', hasPictures: true, aixelManaged: true }
   ])
   expect(getCharacter(game, shortName)).toMatchObject({ ...fixture.rig, motions: [{ sheet: { ...layout.motions.기준그림 } }] })
+})
+
+it('installs part positions with their sheet and uses them in proposals until the PNG is replaced', () => {
+  const box = { x: 40, y: 20, width: 9, height: 5 }
+  const partRig = { version: 1, groundY: 57, frames: [{ parts: [
+    { id: 'hand_near', name: '가까운 손', box, pivot: [37, 21], tips: { wrist: [39, 21] } },
+    { id: 'torso', name: '몸통', box: { x: 28, y: 31, width: 16, height: 10 } }
+  ] }] }
+  const manifest = JSON.stringify({ ...layout, motions: { 기준그림: { ...layout.motions.기준그림, partRig } } })
+  writeFileSync(join(bundle, 'asset.json'), manifest)
+  writeManifest({ files: { ...fixture.files, 'asset.json': sha256(manifest) } })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const installed = join(game, destination)
+  const motion = () => JSON.parse(readFileSync(join(installed, 'asset.json'), 'utf8')).motions.기준그림
+  expect(motion()).toMatchObject({ partRig, partRigSheetSha256: fixture.files[png] })
+
+  const skill = newSkill('strike', 'Strike', shortName, '기준그림', 1, 0, 'melee')
+  const job = join(game, 'art/make/.animations', sha256(shortName).slice(0, 16), 'old')
+  const legacy = join(job, 'parts-rig/body')
+  mkdirSync(join(legacy, 'parts'), { recursive: true })
+  mkdirSync(join(legacy, 'motions'))
+  const put = (path: string, value: object) => writeFileSync(path, JSON.stringify(value))
+  put(join(job, 'published.json'), { motion: skill.motion })
+  put(join(job, 'request.json'), { motion: skill.motion })
+  put(join(job, 'result.json'), { pngSha256: fixture.files[png] })
+  put(join(legacy, 'parts/parts.json'), { canvas: [72, 64], base_tag: 'idle', ground_y: 63, symbols: {} })
+  put(join(legacy, 'motions/idle.json'), { frames: [{ parts: [{ part: 'old_torso', variant: 'idle', pos: [1, 2] }] }] })
+  expect(skillBoxParts(game, skill)).toMatchObject({ ok: true, parts: {
+    source: 'rig', attackPart: 'hand_near', hurtPart: 'torso', parts: [{ id: 'hand_near', label: '가까운 손' }, { id: 'torso', label: '몸통' }]
+  } })
+  expect(proposeSkillBoxes(game, { skill })).toEqual({ ok: true, frames: [{ frame: 0,
+    attack: { x: 4, y: -44, width: 9, height: 5 }, hurt: { x: -8, y: -33, width: 16, height: 10 }, ground: { frame: 0, x: 9, y: -6 }
+  }] })
+
+  const image = PNG.sync.read(readFileSync(join(installed, png)))
+  image.data.set([48, 25, 100, 255], 0)
+  const local = PNG.sync.write(image)
+  writeFileSync(join(installed, png), local)
+  expect(skillBoxParts(game, skill)).toMatchObject({ ok: true, parts: { source: 'frames' } })
+  put(join(job, 'result.json'), { pngSha256: sha256(local) })
+  expect(skillBoxParts(game, skill)).toMatchObject({ ok: true, parts: { source: 'rig', attackPart: 'old_torso' } })
+
+  const next = writeEdition2()
+  writeManifest({ exportVersion: 2, files: { ...fixture.files, [png]: sha256(next), 'asset.json': sha256(manifest) } })
+  const plan = planAixelImport(bundle, game)
+  expect(apply(plan, { ['file:' + png]: { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  expect(readFileSync(join(installed, png))).toEqual(local)
+  expect(motion()).not.toHaveProperty('partRig')
+  expect(motion()).not.toHaveProperty('partRigSheetSha256')
 })
 
 it('installs into the configured directory and reads the exported rig and production palette', () => {
