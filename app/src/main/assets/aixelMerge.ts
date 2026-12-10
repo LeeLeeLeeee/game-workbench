@@ -22,7 +22,7 @@ export function readAixelLayout(bytes: Buffer | null): AixelLayout {
 }
 
 export function productionMotion(name: string, raw: Record<string, unknown>) {
-  const { hurtboxes: _hurtboxes, hurtboxProblem: _hurtboxProblem, ...motion } = parseMotionLayout(name, raw)
+  const { hurtboxes: _hurtboxes, hurtboxProblem: _hurtboxProblem, partRigSheetSha256: _sheetHash, ...motion } = parseMotionLayout(name, raw)
   for (const field of motionProductionFields) {
     if (Object.hasOwn(raw, field) && !Object.hasOwn(motion, field)) {
       throw new Error(`asset.json의 ${name} 동작에서 ${field} 값을 확인하세요.`)
@@ -37,6 +37,8 @@ export function mergeProductionMotion(
 ): Record<string, unknown> {
   const merged = { ...current }
   for (const field of motionProductionFields) delete merged[field]
+  delete merged.partRig
+  delete merged.partRigSheetSha256
   return { ...merged, ...next }
 }
 

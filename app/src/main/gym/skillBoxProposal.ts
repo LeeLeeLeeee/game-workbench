@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { z } from 'zod'
 import { parseSkill, type SkillFile } from '../../shared/playAssets'
@@ -8,6 +8,7 @@ import type { SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBo
 import type { CombatBox } from '../../shared/combat'
 import type { MotionView } from '../../shared/contracts/assets'
 import { weaponItem } from '../assets/equipment'
+import { readAssetLayout } from '../assets/layout'
 import { registrationBytes } from '../assets/registrationOutput'
 import { getCharacter } from '../assets/scan'
 import { assetFile } from '../assets/transfer'
@@ -36,9 +37,8 @@ function json<T>(game: string, path: string, schema: z.ZodType<T>): T | undefine
 }
 
 // Only reuse a published rig when its exported sheet is the one displayed now.
-function publishedRig(game: string, skill: SkillFile, png: Buffer, size: { frameWidth: number; frameHeight: number; frameCount: number }): Rig | null {
+function publishedRig(game: string, skill: SkillFile, pngHash: string, size: { frameWidth: number; frameHeight: number; frameCount: number }): Rig | null {
   const jobs = join(makeDir(game), '.animations', digest(skill.character).slice(0, 16))
-  const pngHash = digest(png)
   for (const job of directories(jobs)) {
     if (json(game, join(job, 'published.json'), seal)?.motion !== skill.motion ||
         json(game, join(job, 'request.json'), seal)?.motion !== skill.motion ||
@@ -67,16 +67,27 @@ function source(game: string, skill: SkillFile) {
   const file = assetFile(game, motion.file)
   if (!file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   const png = readFileSync(file)
-  const rig = publishedRig(game, parsed, png, motion.sheet)
-  const names = [...new Set(rig?.poses.flatMap(({ parts }) => parts.map(({ part }) => part)))].sort()
-  const parts = names.map((id) => ({ id, label: id === 'torso' ? '몸통' : id }))
-  const front = names.filter((id) => /^leg1_(near|far)_lo$/.test(id))
+  const pngHash = digest(png)
+  const dir = dirname(motion.file)
+  const layout = readAssetLayout(dirname(file), registrationBytes(game, join(dir, 'asset.json'))).motions[motion.name]
+  const { frameWidth, frameHeight, frameCount } = motion.sheet
+  const partRig = layout?.partRigSheetSha256 === pngHash && layout.frameWidth === frameWidth &&
+    layout.frameHeight === frameHeight && layout.frameCount === frameCount ? layout.partRig : undefined
+  const rig = partRig ? null : publishedRig(game, parsed, pngHash, motion.sheet)
+  const imported = partRig?.frames.flatMap(({ parts }) => parts) ?? []
+  const labels = new Map(imported.map(({ id, name }) => [id, name || id]))
+  const names = partRig ? [...labels.keys()].sort() : [...new Set(rig?.poses.flatMap(({ parts }) => parts.map(({ part }) => part)))].sort()
+  const parts = names.map((id) => ({ id, label: labels.get(id) ?? (id === 'torso' ? '몸통' : id) }))
+  const front = partRig ? [...new Set(imported.filter(({ tipBox }) => tipBox).map(({ id }) => id))] :
+    names.filter((id) => /^leg1_(near|far)_lo$/.test(id))
   if (front.length > 0) parts.unshift({ id: 'front-tips', label: '앞다리 끝' })
-  const attackPart = names.find((id) => /weapon|sword|axe|blade|spear/.test(id)) ??
-    (front.length ? 'front-tips' : names.find((id) => /foot|hand|claw/.test(id)) ?? names[0] ?? '')
-  const options: SkillBoxParts = { source: rig && parts.length ? 'rig' : 'frames', parts,
-    attackPart, hurtPart: names.includes('torso') ? 'torso' : names[0] ?? '', currentHurtboxes: motion.hurtboxes ?? [] }
-  return { png, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet }
+  const weapon = names.find((id) => /weapon|sword|axe|blade|spear/.test(id) || /무기|칼|창/.test(labels.get(id) ?? ''))
+  const limb = names.find((id) => /foot|hand|claw/.test(id) || (partRig && (/wrist/.test(id) || /손|발/.test(labels.get(id) ?? ''))))
+  const body = partRig ? names.find((id) => /^(torso|chest|trunk|body)(?:_|$)/.test(id) || /몸통/.test(labels.get(id) ?? '')) : undefined
+  const attackPart = weapon ?? (front.length ? 'front-tips' : limb ?? names[0] ?? '')
+  const hurtPart = names.includes('torso') ? 'torso' : body ?? names[0] ?? ''
+  const options: SkillBoxParts = { source: parts.length > 0 ? 'rig' : 'frames', parts, attackPart, hurtPart, currentHurtboxes: motion.hurtboxes ?? [] }
+  return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet }
 }
 
 export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResult {
@@ -138,14 +149,18 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
       const { skill: parsed, motion } = registeredMotion(game, skill)
       return weaponBoxes(game, parsed, motion, attackPart.item)
     }
-    const { png, rig, front, options, sheet } = source(game, skill)
+    const { png, partRig, rig, front, options, sheet } = source(game, skill)
     const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
     const attackId = attackPart ?? options.attackPart
     const hurtId = hurtPart ?? options.hurtPart
-    if (rig && [attackId, hurtId].some((id) => !options.parts.some((p) => p.id === id))) throw new Error('동작에 있는 부위를 골라 주세요.')
-    const raster = rig ? null : PNG.sync.read(png)
+    if (options.source === 'rig' && [attackId, hurtId].some((id) => !options.parts.some((p) => p.id === id))) throw new Error('동작에 있는 부위를 골라 주세요.')
+    const raster = options.source === 'rig' ? null : PNG.sync.read(png)
     const tiles = new Map<string, z.infer<typeof tileInfo>>()
     function pixels(frame: number, ids: string[], attack: boolean): Point[] {
+      if (partRig) return partRig.frames[frame].parts.filter(({ id }) => ids.includes(id)).flatMap((part): Point[] => {
+        const { x, y, width, height } = (attack ? part.tipBox : undefined) ?? part.box
+        return [[x, y], [x + width - 1, y + height - 1]]
+      })
       if (!rig) return []
       return rig.poses[frame].parts.filter((p) => ids.includes(p.part)).flatMap(({ part, variant, pos }) => {
         const key = part + '.' + variant
@@ -169,7 +184,8 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
       const attack = bounds(raster ? framePixels(raster, frame, width, height, count === 1 ? undefined : frame === 0 ? 1 : frame - 1)
         : pixels(frame, attackId === 'front-tips' ? front : [attackId], true), width, height)
       const hurt = bounds(raster ? framePixels(raster, frame, width, height) : pixels(frame, hurtId === 'front-tips' ? front : [hurtId], false), width, height)
-      const groundY = rig ? rig.info.ground_y + 1 - height : hurt ? hurt.y + hurt.height : 0
+      const ground = partRig?.groundY ?? rig?.info.ground_y
+      const groundY = ground === undefined ? (hurt ? hurt.y + hurt.height : 0) : ground + 1 - height
       return { frame, attack, hurt, ground: { frame, x: attack ? Math.round(attack.x + attack.width / 2) : 0, y: groundY } }
     })
     return { ok: true, frames }

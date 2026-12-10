@@ -449,6 +449,17 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const useLocal = keepMotion || (!takeCut && (row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle))
     const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
+    // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
+    const rigMotion = useLocal && row.game !== row.bundle ? old : motion
+    const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
+    delete updated.partRig
+    delete updated.partRigSheetSha256
+    if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
+        rigMotion.frameCount === updated.frameCount && rigMotion.frameWidth === updated.frameWidth &&
+        rigMotion.frameHeight === updated.frameHeight) {
+      updated.partRig = rigMotion.partRig
+      updated.partRigSheetSha256 = rigHash
+    }
     const before = gameName ? previousHand(gameName) : undefined
     const moves = context.frameMoves.get(motionId)
     // Game values follow their cuts only into the new sheet; a kept game sheet keeps its frames.

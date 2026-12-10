@@ -79,8 +79,8 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
 }
 
-export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEdit }: {
-  equipment: ReturnType<typeof useEquipment>; frame: number; count: number; onEdit: () => void
+export function EquipmentPanel({ equipment, registeredAssets, frame, count, receivedHand, onEdit }: {
+  equipment: ReturnType<typeof useEquipment>; frame: number; count: number; receivedHand: boolean; onEdit: () => void
   registeredAssets: CharacterListView['characters']
 }) {
   const { items, item, loading, busy, error, hand, frames, editing, choose, setFrame, save, cancel } = equipment
@@ -94,9 +94,12 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, onEd
       </select></label>
       <p aria-live="polite" className="caption as-color-line">{frame + 1}번 프레임 · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '손 정보 없음'}</p>
       <p className="caption as-color-line">손 정보 {handCount}/{count}</p>
+      {(hand || editing) && <div className="as-section-head">
+        <span className="caption">손 위치{receivedHand && !editing && ' · aixel에서 받음'}</span>
+        <span className="caption">{hand ? hand.at.join(', ') : '고르지 않음'}</span>
+      </div>}
       {editing ? <>
         <p className="caption">그림에서 무기를 쥘 위치를 누르세요.</p>
-        <div className="as-section-head"><span className="caption">손 위치</span><span className="caption">{hand ? hand.at.join(', ') : '고르지 않음'}</span></div>
         <div className="as-fps" style={{ flexWrap: 'wrap' }} role="group" aria-label="무기 자세">
           {WEAPON_POSES.map((pose) => <Button key={pose} variant="segment" disabled={busy || !hand} pressed={hand?.pose === pose}
             onClick={() => hand && setFrame({ ...hand, pose })}>{poseLabel[pose]}</Button>)}
