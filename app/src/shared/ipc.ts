@@ -190,6 +190,8 @@ export const IPC = {
   agentRunEnqueue: 'wb:agent-run-enqueue',
   aixelSettings: 'wb:aixel-settings',
   aixelPickLibrary: 'wb:aixel-pick-library',
+  aixelPickApp: 'wb:aixel-pick-app',
+  aixelOpen: 'wb:aixel-open',
   aixelSetProfileAuto: 'wb:aixel-set-profile-auto',
   aixelLibrary: 'wb:aixel-library',
   aixelImage: 'wb:aixel-image',

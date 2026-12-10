@@ -5,6 +5,7 @@ import { deliveryOf, type Delivery } from '../../shared/arena'
 import { SKILL_GAME_NAME, type SkillNamesRead } from '../../shared/skillNames'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type SkillPathLink, type SkillPathLinkEntry } from '../../shared/paths'
+import { AixelOpenButton } from '../assets/aixel/entry'
 import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
@@ -789,6 +790,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
           </select></label>}
         </div>
         {!selected && <p className="caption">{PATH_IN_AIXEL}</p>}
+        {!selected && <div><AixelOpenButton gameId={gameId} target={{ screen: 'path' }} label="aixel에서 경로 그리기" /></div>}
         {(problem || readProblem || listingProblem || listing.problems[0]) &&
           <p className="caption" role="status">{problem || readProblem || listingProblem || listing.problems[0]}</p>}
         {usingCopy && <p className="caption" role="status">원본 없음 · 저장된 사본</p>}

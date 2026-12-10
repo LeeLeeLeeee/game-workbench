@@ -81,6 +81,8 @@ export interface AppConfig {
   last: LastLocation
   /** Agent runner: default agent and CLI paths (missing in older configs → defaults). */
   agents?: AgentSettings
+  /** M36a: the aixel app folder (its package.json) 「aixel에서 열기」 starts; missing → `aixel` beside this repository. */
+  aixelApp?: string | null
 }
 
 // ───────────────────────── View models: shared bits ─────────────────────────

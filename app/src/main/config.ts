@@ -184,6 +184,16 @@ export function setGameAixel(gameId: string, patch: Pick<GameEntry, 'aixelLibrar
   return next
 }
 
+/** M36a: the aixel app folder set in 설정 › aixel (app-wide), else null. */
+export function configuredAixelApp(): string | null {
+  const value: unknown = loadConfig().aixelApp
+  return typeof value === 'string' && value ? value : null
+}
+
+export function setAixelApp(folder: string): void {
+  saveConfig({ ...loadConfig(), aixelApp: folder })
+}
+
 export function getGame(gameId: string): GameEntry {
   const game = loadConfig().games.find((g) => g.id === gameId)
   if (!game) throw new Error(`Unknown game: ${gameId}`)

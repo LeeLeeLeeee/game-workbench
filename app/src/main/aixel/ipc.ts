@@ -1,10 +1,11 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
-import { BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { SpriteSheet } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { getGame, loadConfig, setGameAixel } from '../config'
+import { configuredAixelApp, getGame, loadConfig, setAixelApp, setGameAixel } from '../config'
 import { handle, type MainContext } from '../context'
 import { pngThumbnail } from '../infra/pngThumb'
 import { applyImport, planImport, recoverImports } from './importApi'
@@ -13,6 +14,7 @@ import { registerMigrationIpc } from './migrationIpc'
 import { migrationReservation } from './migrationFiles'
 import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
+import { aixelRequest, findAixelApp, isAixelApp, openInAixel } from './openInAixel'
 import { paletteChoices, writePaletteCopy } from './palettes'
 import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
@@ -67,7 +69,25 @@ export function registerAixelIpc(ctx: MainContext): void {
 
   handle('aixelSettings', (gameId) => {
     const game = getGame(gameId)
-    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false }
+    const found = findAixelApp(configuredAixelApp(), app.getAppPath())
+    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false, app: 'root' in found ? found.root : configuredAixelApp() }
+  })
+  handle('aixelPickApp', async () => {
+    const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()
+    const options = { title: 'aixel 앱 폴더 고르기 (package.json이 있는 곳)', properties: ['openDirectory' as const], defaultPath: configuredAixelApp() ?? undefined }
+    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const folder = picked.canceled ? undefined : picked.filePaths[0]
+    if (!folder) return null
+    if (!isAixelApp(folder)) return { problem: `이 폴더는 aixel 앱 폴더가 아닙니다(package.json의 name이 aixel이 아님): ${folder}` }
+    setAixelApp(folder)
+    return { app: folder }
+  })
+  handle('aixelOpen', async (gameId, target) => {
+    const request = aixelRequest(getGame(gameId), target)
+    if ('status' in request) return request
+    const found = findAixelApp(configuredAixelApp(), app.getAppPath())
+    if ('problem' in found) return { status: 'problem' as const, message: found.problem }
+    return openInAixel(found.root, request, join(app.getPath('userData'), 'logs', 'aixel-start.log'))
   })
   handle('aixelPickLibrary', async (gameId) => {
     const game = getGame(gameId)

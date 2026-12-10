@@ -5,6 +5,7 @@ import { EFFECT_PREVIEW_HELP, EffectPreview, useEffectPreview } from '../assets/
 import { PlayAddonUpdate } from '../gym/PlayAddonUpdate'
 import { Button, ReviewLayout, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { useCharacters } from './AttemptStage'
+import { AixelOpenButton } from '../assets/aixel/entry'
 import { EffectBakeBody, EffectBakeCard, useEffectBake } from './EffectBakeCard'
 import './skills.css'
 
@@ -98,7 +99,10 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     {embedded && <span className="caption">{where(item)}</span>}
     {item.style === 'sheet' && !sheet && <span className="caption fx-problem">시트 없음</span>}
   </li>)}</ol>
-  const changeHere = <p className="caption">{entry.aixelManaged ? AIXEL_MANAGED : OLD_EFFECT}</p>
+  const changeHere = <>
+    <p className="caption">{entry.aixelManaged ? AIXEL_MANAGED : OLD_EFFECT}</p>
+    {entry.aixelManaged && <div><AixelOpenButton gameId={gameId} target={{ screen: 'effect', effectId: entry.id }} /></div>}
+  </>
   const problemLine = entry.problem && <p className="sk-problem">{entry.problem}</p>
 
   const addonNotice = <PlayAddonUpdate gameId={gameId} feature="effects" inline />

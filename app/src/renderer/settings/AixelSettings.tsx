@@ -7,9 +7,11 @@ export function AixelSettings({ gameId }: { gameId: string }) {
   const id = useId()
   const [library, setLibrary] = useState<string | null>(null)
   const [auto, setAuto] = useState(true)
+  const [app, setApp] = useState<string | null>(null)
+  const [appMessage, setAppMessage] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   useEffect(() => {
-    window.wb.aixelSettings(gameId).then((settings) => { setLibrary(settings.library); setAuto(settings.profileAuto) }, (e: unknown) => setMessage(errorText(e)))
+    window.wb.aixelSettings(gameId).then((settings) => { setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app) }, (e: unknown) => setMessage(errorText(e)))
   }, [gameId])
   const pick = async (): Promise<void> => {
     try {
@@ -19,6 +21,15 @@ export function AixelSettings({ gameId }: { gameId: string }) {
       setLibrary(picked.library)
       setMessage(auto ? '라이브러리를 이었고 게임 프로필을 썼습니다.' : '라이브러리를 이었습니다.')
     } catch (e) { setMessage(errorText(e)) }
+  }
+  const pickApp = async (): Promise<void> => {
+    try {
+      const picked = await window.wb.aixelPickApp()
+      if (picked === null) return
+      if ('problem' in picked) { setAppMessage(picked.problem); return }
+      setApp(picked.app)
+      setAppMessage('aixel 앱 폴더를 정했습니다.')
+    } catch (e) { setAppMessage(errorText(e)) }
   }
   const write = async (): Promise<void> => {
     try {
@@ -43,5 +54,11 @@ export function AixelSettings({ gameId }: { gameId: string }) {
       <Button disabled={!library} onClick={() => void write()}>게임 프로필 지금 쓰기</Button>
       <p className="field-help" role="status">{message ?? (library ? 'aixel은 이 프로필의 시점, 한 칸 크기, 팔레트, 기준 키, 참고 그림으로 새 에셋을 만듭니다.' : '라이브러리를 고르면 게임 프로필을 그 안의 profiles 폴더에 씁니다.')}</p>
     </div>
+    <label htmlFor={`${id}-app`} className="field-label">aixel 앱 폴더 (「aixel에서 열기」가 띄울 aixel, 모든 게임 공통)</label>
+    <div className="path-row">
+      <input id={`${id}-app`} className="input mono" type="text" readOnly value={app ?? ''} placeholder="찾지 못함" />
+      <Button onClick={() => void pickApp()}>폴더 고르기</Button>
+    </div>
+    <p className="field-help" role="status">{appMessage ?? (app ? 'aixel이 떠 있으면 그 창에서, 꺼져 있으면 이 폴더에서 npm run dev로 띄워 엽니다.' : 'aixel 저장소 폴더(package.json이 있는 곳)를 고르세요.')}</p>
   </div>
 }

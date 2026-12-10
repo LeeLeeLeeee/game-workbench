@@ -360,9 +360,14 @@ export interface EventsApi {
 /** Flat methods retained while callers migrate to domain namespaces. */
 /** aixel library: import screen, new-version notices, game profile, migration lock (M3, import-contract.md). */
 export interface AixelApi {
-  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean }>
+  /** `app`: the aixel app folder 「aixel에서 열기」 starts (설정, else found beside this repository), null when none. */
+  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   aixelPickLibrary(gameId: string): Promise<{ library: string } | { problem: string } | null>
+  /** M36a: folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
+  aixelPickApp(): Promise<{ app: string } | { problem: string } | null>
+  /** M36a 「aixel에서 열기」: aixel opens the target's screen (started first when it is not running). */
+  aixelOpen(gameId: string, target: import('../aixelOpen').AixelOpenTarget): Promise<import('../aixelOpen').AixelOpenResult>
   aixelSetProfileAuto(gameId: string, on: boolean): Promise<void>
   /** recover: finish or roll back interrupted aixel imports first (the import screen asks; counters do not). */
   aixelLibrary(gameId: string, recover?: boolean): Promise<import('../aixelScreen').AixelLibraryScreen>

@@ -2,6 +2,7 @@ import './aixel-import.css'
 import { useEffect, useRef, useState } from 'react'
 import type { AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
 import type { MigrationMakerLock } from '../../../shared/migration'
+import type { AixelOpenTarget } from '../../../shared/aixelOpen'
 import { Button } from '../../ui'
 import { paletteUseText } from '../../settings/AixelPaletteField'
 
@@ -107,3 +108,40 @@ const lockTime = (iso: string): string => {
 /** Why the make screen is locked (m3-lock-file.md 제작 화면에 보일 까닭). */
 export const aixelLockReason = (lock: MigrationMakerLock): string =>
   'migratedAt' in lock ? `aixel에서 관리합니다(${lockTime(lock.migratedAt)} 이전). 고치려면 aixel 라이브러리에서 여세요.` : '일괄 이전 진행 중 · 이전 화면에서 이어서 진행하세요.'
+
+/**
+ * M36a 「aixel에서 열기」: aixel opens the target's screen (starting first when it is not running). What happened is
+ * said under the button, over the page (nothing moves); a problem stays until the next press.
+ */
+export function AixelOpenButton({ gameId, target, label = 'aixel에서 열기', onNotManaged }: {
+  gameId: string
+  target: AixelOpenTarget
+  label?: string
+  /** The asset has no aixel ID: the caller goes where that is explained; without it the sentence shows here. */
+  onNotManaged?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const open = async (): Promise<void> => {
+    window.clearTimeout(timer.current)
+    setBusy(true)
+    setNote({ text: 'aixel을 여는 중…', problem: false })
+    try {
+      const result = await window.wb.aixelOpen(gameId, target)
+      if (result.status === 'not-managed' && onNotManaged) { setNote(null); onNotManaged(); return }
+      const problem = result.status === 'problem' || result.status === 'not-managed'
+      setNote({ text: result.message, problem })
+      if (!problem) timer.current = window.setTimeout(() => setNote(null), 6000)
+    } catch (e) {
+      setNote({ text: e instanceof Error ? e.message : String(e), problem: true })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <span className="aixel-open">
+    <Button disabled={busy} onClick={() => void open()}>{label}</Button>
+    {note && <span className="aixel-open-note caption" role={note.problem ? 'alert' : 'status'}>{note.text}</span>}
+  </span>
+}
