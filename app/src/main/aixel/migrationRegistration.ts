@@ -25,7 +25,7 @@ export function migrationBundle(plan: MigrationPlan, entry: MigrationEntry, rese
   if (reserved.dir !== `assets/${entry.assetId}/migration/bundle`) throw new Error('비교용 묶음의 경로를 확인하세요.')
   const folder = registrationPath(plan.library.root, published ? `exports/${entry.assetId}` : reserved.dir).path
   const bundle = readAixelBundle(folder)
-  if (bundle.source.libraryId !== plan.library.libraryId || bundle.source.assetId !== entry.assetId ||
+  if (bundle.kind === 'effect-set' || bundle.source.libraryId !== plan.library.libraryId || bundle.source.assetId !== entry.assetId ||
       bundle.source.exportVersion !== reserved.exportVersion || bundle.kind !== entry.source.kind ||
       !isDeepStrictEqual({ ...bundle.hashes, 'export.json': registrationHash(folder, 'export.json') }, reserved.files)) {
     throw targetConflict(folder)

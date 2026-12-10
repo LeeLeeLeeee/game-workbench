@@ -9,10 +9,11 @@ import { readLibraryView } from '../../src/main/aixel/library'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { assetOverview } from '../../src/main/assets/overview'
-import { readEffect } from '../../src/main/assets/playAssets'
+import { listPlayAssets, readEffect } from '../../src/main/assets/playAssets'
 import { getCharacter } from '../../src/main/assets/scan'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
+import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import character from '../fixtures/aixel-bundle/export.json'
 
@@ -391,4 +392,62 @@ it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
     expect(existsSync(join(dir, file))).toBe(state === 'complete')
   }
   expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
+})
+
+it('validates and bakes the individual members of a skill picture bundle', () => {
+  const cast = randomUUID()
+  const travel = randomUUID()
+  const layers = [
+    { ...newEffectLayer('body', TEMPLATES.orb), follow: 'anchor', order: -1 },
+    { ...newEffectLayer('tail', TEMPLATES.streak), delayMs: 32 },
+    { ...newEffectLayer('hidden', TEMPLATES.ring), hidden: true }
+  ]
+  const effect = { version: 2, id: 'fireball', name: '불덩이', description: '', seed: 812, layers }
+  const outputs: Record<string, Buffer> = {
+    'asset.json': data({ version: 1, kind: 'effect-set' }),
+    'set.json': data({ version: 1, phases: { cast, travel, hit: cast, end: null } })
+  }
+  const members: [string, Record<string, Buffer>][] = [
+    [cast, { 'effect.json': data({ sheet: sheet(12, 1) }), 'sheet.png': image(12, 12) }],
+    [travel, { 'effect.json': data(effect) }]
+  ]
+  const hashes = (files: Record<string, Buffer>) => Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha256(bytes)]))
+  for (const [id, files] of members) {
+    files['asset.json'] = data({ version: 1, kind: 'effect' })
+    const child = 'effects/' + id + '/'
+    outputs[child + 'export.json'] = data({
+      version: 2, libraryId: character.libraryId, assetId: id, exportVersion: 1, kind: 'effect', name: id,
+      profile: null, motions: {}, rig, files: hashes(files)
+    })
+    for (const [name, bytes] of Object.entries(files)) outputs[child + name] = bytes
+  }
+  for (const [name, bytes] of Object.entries(outputs)) {
+    const path = join(bundle, name)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, bytes)
+  }
+  writeFileSync(join(bundle, 'export.json'), data({
+    version: 2, libraryId: character.libraryId, assetId, exportVersion: 1, kind: 'effect-set', name: '불덩이 묶음',
+    profile: null, motions: {}, rig, files: hashes(outputs)
+  }))
+  const memberPath = 'effects/' + travel + '/effect.json'
+  writeFileSync(join(bundle, memberPath), data({ ...effect, seed: 10 }))
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  writeFileSync(join(bundle, memberPath), outputs[memberPath])
+
+  expect(apply()).toMatchObject({ status: 'installed' })
+  const castId = aixelEffectName(cast)
+  const travelId = aixelEffectName(travel)
+  expect(listPlayAssets(game)).toMatchObject({ effectSets: [
+    { phases: { cast: castId, travel: travelId, hit: castId, end: null } }
+  ] })
+  const dir = join(game, 'assets/effects', travelId)
+  expect(read(join(dir, 'effect.json'))).toEqual({ ...effect, id: travelId })
+  const pointer = read(join(dir, 'baked/latest.json'))
+  expect(pointer.nativeValues).toBe(true)
+  expect(read(join(dir, 'baked', pointer.sourceHash, 'manifest.json')).layers).toMatchObject([
+    { id: 'body', loop: true }, { id: 'tail', loop: true }
+  ])
+  expect(existsSync(join(game, 'assets/effects', castId, 'baked/latest.json'))).toBe(true)
+  expect(planAixelImport(bundle, game).status).toBe('same')
 })

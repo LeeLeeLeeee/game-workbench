@@ -3,6 +3,8 @@ import {
   type LinesParams, type OrbParams, type SlashParams, type StreakParams
 } from './playAssets'
 
+import { paintStroke } from './effectStroke'
+
 export const effectMirrored = (directionX: number, flip = true): boolean => flip && directionX < 0
 
 export type EffectPoint = { x: number; y: number }
@@ -140,7 +142,9 @@ export function paintMaterial(
   effect: EffectBody, age: number, origin: EffectPoint, scale: number, seed: number, flip: boolean,
   targetColors: readonly string[], color: string | undefined, alpha: number | undefined, paint: PaintPixel
 ): void {
-  if (effect.style === 'ring') {
+  if (effect.style === 'stroke') {
+    paintStroke(effect, age, origin, scale, flip, color, alpha, paint)
+  } else if (effect.style === 'ring') {
     const shape = ringAt(effect.params, age, scale)
     if (!shape) return
     const ink = color ?? effect.params.color

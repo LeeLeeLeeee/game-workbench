@@ -29,9 +29,12 @@ export type {
   SkillFile, SkillSound, SkillStaging, SlashParams, SparksParams, StreakParams, TrailParams
 } from './play/types'
 
+import { readStroke } from './effectStroke'
+
 export function newEffectLayer(id: string, material: EffectBody): EffectLayer {
   const body: EffectBody = material.style === 'sheet' ? { style: material.style, sheet: material.sheet }
-    : { style: material.style, params: material.params } as EffectBody
+    : material.style === 'stroke' ? { style: 'stroke', params: material.params, path: material.path, trace: material.trace }
+      : { style: material.style, params: material.params } as EffectBody
   return { ...body, id, trigger: 'inherit', delayMs: 0, follow: 'world', order: material.style === 'trail' ? -1 : 0, offsetX: 0, offsetY: 0, scale: 1 }
 }
 
@@ -41,15 +44,17 @@ export function effectLayers(effect: EffectFile): readonly EffectLayer[] {
 
 export function withEffectLayers(effect: EffectHeader, layers: EffectLayer[]): LayerEffectDefinition & EffectBody {
   const primary = layers.find((layer) => layer.style === 'sheet') ?? layers.find((layer) => layer.style !== 'trail') ?? layers[0]
-  const body = primary.style === 'sheet' ? { style: primary.style, sheet: primary.sheet }
-    : { style: primary.style, params: primary.params } as EffectBody
-  return { id: effect.id, name: effect.name, description: effect.description, ...(effect.pathSource ? { pathSource: effect.pathSource } : {}), version: 2, layers, ...body }
+  const { id, name, description, seed, pathSource } = effect
+  const body: EffectBody = primary.style === 'sheet' ? { style: 'sheet', sheet: primary.sheet }
+    : primary.style === 'stroke' ? { style: 'stroke', params: primary.params, path: primary.path, trace: primary.trace }
+      : { style: primary.style, params: primary.params } as EffectBody
+  return { id, name, description, ...(seed === undefined ? {} : { seed }), ...(pathSource ? { pathSource } : {}), version: 2, layers, ...body }
 }
 
 export function effectDefinition(effect: EffectFile): LayerEffectDefinition | (EffectHeader & { version: 1 } & EffectBody) {
   if (effect.version === 1) return effect
-  const { version, id, name, description, layers, pathSource } = effect
-  return { version, id, name, description, layers, ...(pathSource ? { pathSource } : {}) }
+  const { version, id, name, description, layers, pathSource, seed } = effect
+  return { version, id, name, description, layers, ...(seed === undefined ? {} : { seed }), ...(pathSource ? { pathSource } : {}) }
 }
 
 // ───────────────────────── Ranges ─────────────────────────
@@ -57,13 +62,13 @@ export function effectDefinition(effect: EffectFile): LayerEffectDefinition | (E
 export interface NumSpec { key: string; label: string; unit: string; min: number; max: number; step: number }
 
 export const STYLE_LABEL: Record<EffectStyle, string> = { ring: '충격파 고리', dust: '바닥 먼지', sparks: '반짝임·접촉 파편', trail: '이동 잔상',
-  slash: '휘두르기 궤적', lines: '충격선', orb: '투사체 몸통', streak: '투사체 꼬리', sheet: '프레임 이미지' }
+  slash: '휘두르기 궤적', lines: '충격선', orb: '투사체 몸통', streak: '투사체 꼬리', sheet: '프레임 이미지', stroke: '경로 선' }
 /** 종류 고르기의 한 줄 설명. */
 export const STYLE_HINT: Record<EffectStyle, string> = {
   ring: '타격 지점의 퍼지는 고리', dust: '착지·밀림 때 바닥에서 이는 먼지', sparks: '접촉점에서 튀는 반짝임·파편', trail: '빠르게 움직이는 캐릭터 뒤의 잔상',
   slash: '무기 끝이 지나간 호. 무기 그림과 다른 층(fx.<이름>)에 둡니다', lines: '맞은 자리에서 바깥으로 뻗는 짧은 선',
   orb: '날아가는 공격 물체의 몸통. 스킬의 날아가는 몸통 이펙트로 씁니다', streak: '날아가는 공격 물체 뒤로 끌리는 꼬리. 몸통과 같은 이펙트의 다른 층으로 둡니다',
-  sheet: '직접 그린 PNG 프레임 시트'
+  sheet: '직접 그린 PNG 프레임 시트', stroke: '그려 놓은 경로를 따라 나타나는 선'
 }
 
 export const PARAM_SPECS: Record<ProceduralStyle, NumSpec[]> = {
@@ -249,6 +254,7 @@ export function readSheet(source: Record<string, unknown>, out: string[]): Sheet
 
 /** Strict: a value out of range is a problem, never silently clamped. */
 function readEffectBody(r: Reader, problems: string[]): EffectBody {
+  if (r.source.style === 'stroke') return readStroke(r.source, problems)
   const style = r.oneOf('style', EFFECT_STYLES)
   return style === 'sheet' ? { style, sheet: readSheet(r.record('sheet'), problems) } : readParams(style, r.record('params'), problems)
 }
@@ -278,6 +284,10 @@ function readEffectLayer(value: unknown, index: number, out: string[]): EffectLa
     order: r.int('order', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
     offsetX: r.num('offsetX', -Infinity, Infinity), offsetY: r.num('offsetY', -Infinity, Infinity),
     scale: r.num('scale', Number.MIN_VALUE, Infinity)
+  }
+  if (source.hidden !== undefined) {
+    if (typeof source.hidden !== 'boolean') r.problems.push('hidden: 참/거짓이어야 합니다')
+    else layer.hidden = source.hidden
   }
   if (source.curves !== undefined) {
     const curves = r.record('curves')
@@ -323,7 +333,7 @@ export function resolveEffectColor(color: EffectColor, palettes: EffectPalettes)
 }
 
 export function effectPaletteProblems(effect: EffectFile, palettes: EffectPalettes): string[] {
-  return effectLayers(effect).flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) =>
+  return effectLayers(effect).filter(layer => !layer.hidden).flatMap((layer) => (layer.colorRamp ?? []).flatMap(({ color }) =>
     typeof color !== 'string' && palettes[color.palette] && !resolveEffectColor(color, palettes)
       ? [`${layer.id}: ${color.palette} 팔레트 ${color.index + 1}번 없음`] : []))
 }
@@ -337,6 +347,7 @@ export function parseEffect(value: unknown): Parsed<EffectFile> {
     id: r.id('id'), name: r.text('name', 1, 40, (name) => [...name].length),
     description: typeof value.description === 'string' ? [...value.description].slice(0, 300).join('') : ''
   }
+  if (value.seed !== undefined) head.seed = r.int('seed', 0, 0xffffffff)
   if (value.pathSource !== undefined) {
     const source = parsePathSource(value.pathSource)
     if (source.ok) head.pathSource = source.value
@@ -398,8 +409,9 @@ function readBox(value: Record<string, unknown>, path: string, problems: string[
 /** One entry per attachment, even when several attachments use the same effect. */
 export function skillEffectReferences(skill: SkillFile): string[] {
   const ids = [...skill.effects.map((item) => item.effect), ...feedbackEffectIds(skill)]
-  const body = deliveryOf(skill)?.bodyEffect
-  if (body) ids.push(body)
+  const delivery = deliveryOf(skill)
+  if (delivery?.bodyEffect) ids.push(delivery.bodyEffect)
+  if (delivery?.endEffect) ids.push(delivery.endEffect)
   return ids
 }
 
@@ -407,11 +419,12 @@ export function skillEffectIds(skill: SkillFile): string[] {
   return [...new Set(skillEffectReferences(skill))]
 }
 
-function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce, origin, bodyEffect }: Delivery): SkillDelivery {
+function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce, origin, bodyEffect, endEffect }: Delivery): SkillDelivery {
   const anchor = origin === undefined ? {} : { origin }
-  if (kind === 'projectile') return { kind, speed, radius, lifetimeMs, pierce, ...anchor, ...(bodyEffect === undefined ? {} : { bodyEffect }) }
-  if (kind === 'area') return { kind, radius, lifetimeMs, ...anchor }
-  return { kind }
+  const ending = endEffect === undefined ? {} : { endEffect }
+  if (kind === 'projectile') return { kind, speed, radius, lifetimeMs, pierce, ...anchor, ...(bodyEffect === undefined ? {} : { bodyEffect }), ...ending }
+  if (kind === 'area') return { kind, radius, lifetimeMs, ...anchor, ...ending }
+  return { kind, ...ending }
 }
 
 /**
@@ -421,7 +434,7 @@ function v2Delivery(kind: Delivery['kind'], { speed, radius, lifetimeMs, pierce,
  */
 export function withDelivery(skill: SkillFile, kind: Delivery['kind'], view: CombatView = 'side'): SkillFile {
   const previous = deliveryOf(skill)
-  const delivery = v2Delivery(kind, previous && (skill.version === 1 || previous.kind === kind) ? previous : DEFAULT_DELIVERY)
+  const delivery = v2Delivery(kind, previous && (skill.version === 1 || previous.kind === kind) ? previous : { ...DEFAULT_DELIVERY, endEffect: previous?.endEffect })
   const combat = { ...DEFAULT_COMBAT, ...skill.combat, delivery }
   if (kind === 'dash' && !combat.dashDistance) combat.dashDistance = DEFAULT_COMBAT.dashDistance
   const retime = <T extends Pick<SkillEffect, 'at' | 'frame' | 'when'>>(ref: T): T =>
@@ -511,7 +524,10 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
     if (rawDelivery && skill.combat) skill.combat.delivery = v2Delivery(rawDelivery.kind, rawDelivery)
     const delivery = deliveryOf(skill)
     if (delivery?.origin !== undefined && (typeof delivery.origin !== 'string' || !Object.hasOwn(skill.anchors ?? {}, delivery.origin))) problems.push('combat.delivery.origin: 등록한 기준점이 필요합니다')
-    if (delivery?.bodyEffect !== undefined && (typeof delivery.bodyEffect !== 'string' || !PLAY_ID.test(delivery.bodyEffect))) problems.push('combat.delivery.bodyEffect: 이펙트 ID가 올바르지 않습니다')
+    for (const key of ['bodyEffect', 'endEffect'] as const) {
+      const id = delivery?.[key]
+      if (id !== undefined && (typeof id !== 'string' || !PLAY_ID.test(id))) problems.push(`combat.delivery.${key}: 이펙트 ID가 올바르지 않습니다`)
+    }
     Object.assign(skill, readFeedbackFields(value, { hitboxes: skill.hitboxes, anchors: skill.anchors, delivery: delivery?.kind ?? null,
       lifetimeMs: delivery && (delivery.kind === 'projectile' || delivery.kind === 'area') ? delivery.lifetimeMs : null }, problems))
   }
@@ -529,8 +545,11 @@ export function skillIssues(skill: SkillFile, frameCount: number | null, effects
   for (const [name, keys] of Object.entries(skill.anchors ?? {})) {
     if (frameCount !== null && keys.some((key) => key.frame >= frameCount)) issues.push(`anchors.${name}: 동작에 없는 프레임입니다`)
   }
-  const body = deliveryOf(skill)?.bodyEffect
-  if (body && !effects.has(body)) issues.push(`combat.delivery.bodyEffect: '${body}' 이펙트가 없습니다`)
+  const delivery = deliveryOf(skill)
+  for (const key of ['bodyEffect', 'endEffect'] as const) {
+    const id = delivery?.[key]
+    if (id && !effects.has(id)) issues.push(`combat.delivery.${key}: '${id}' 이펙트가 없습니다`)
+  }
   skill.effects.forEach((item, index) => {
     const name = `이펙트 ${index + 1}`
     const effect = effects.get(item.effect)

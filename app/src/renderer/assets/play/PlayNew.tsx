@@ -16,7 +16,8 @@ import { SkillDeliveryFields } from './SkillFields'
 import './play.css'
 
 // 종류가 9개라 카드 격자 대신 칩 줄 + 고른 종류의 설명 칸 하나(design.md E5, 1-6 "긴 선택지는 접습니다").
-const STYLES: EffectStyle[] = ['ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet']
+type NewEffectStyle = Exclude<EffectStyle, 'stroke'>
+const STYLES: NewEffectStyle[] = ['ring', 'dust', 'sparks', 'trail', 'slash', 'lines', 'orb', 'streak', 'sheet']
 
 /** What the screen's captions said (Skill-New.dc.html keeps names, choices and the state). */
 const SKILL_HELP: ScreenHelp = { topic: 'skill', items: [
@@ -29,7 +30,7 @@ const EFFECT_HELP: ScreenHelp = { topic: 'skill', items: [
 /** 만든 뒤 · 보기 4개: the skill screen's views, in the order they are used. */
 const AFTER: readonly [string, string][] = [['앱에서 미리 보기', '타격 시점·연출'], ['공격 범위', '상자 그리기'], ['Godot 검사', '맞는지 확인'], ['맵에서 싸워 보기', '여러 대상']]
 
-function draftEffect(style: EffectStyle, name: string): EffectFile {
+function draftEffect(style: NewEffectStyle, name: string): EffectFile {
   const head = { version: 1 as const, id: 'new', name: name.trim() || STYLE_LABEL[style], description: '' }
   if (style === 'sheet') return { ...head, style, sheet: { file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 1, durations: [100], loop: false, anchor: { x: 16, y: 16 } } }
   return { ...head, ...TEMPLATES[style] }
@@ -39,7 +40,7 @@ function draftEffect(style: EffectStyle, name: string): EffectFile {
 export function PlayNew({ gameId, kind, characters, onCreated, onClose, onRequestMotion }: {
   gameId: string; kind: 'effect' | 'skill'; characters: CharacterRow[]; onCreated: (id: string) => void; onClose: () => void; onRequestMotion: RequestMotion
 }) {
-  const [style, setStyle] = useState<EffectStyle>('ring')
+  const [style, setStyle] = useState<NewEffectStyle>('ring')
   const [name, setName] = useState('')
   const [chosenCharacter, setCharacter] = useState('')
   const [chosenMotion, setMotion] = useState('')

@@ -1,3 +1,4 @@
+import { readImportedEffectSets } from '../assets/aixelEffectSetImport'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'
@@ -148,6 +149,10 @@ export function installedAixel(gamePath: string, makerEntries?: (path: string) =
       importedAt: text(record.updatedAt) ? record.updatedAt : text(record.at) ? record.at : '',
       displayName: kind === 'effect' ? effect?.ok ? effect.value.name : basename(dir) : readAssetInfo(dir).displayName ?? basename(dir)
     })
+  }
+  for (const set of readImportedEffectSets(gamePath)) {
+    found.set(set.source.assetId, { kind: 'effect-set', source: set.source, asset: set.id, dir: 'assets/effect-sets/' + set.id,
+      base: 'import', displayName: set.name, importedAt: set.importedAt })
   }
   for (const name of folders(join(gamePath, 'art/make'), makerEntries)) {
     const lock = readManagedLock(gamePath, name)

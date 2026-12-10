@@ -7,11 +7,11 @@ interface EffectBake {
   readError: string | undefined
 }
 
-export function useEffectBake({ gameId, effectId, dirty, revision, attacker }: {
-  gameId: string; effectId: string; dirty: boolean; revision: string; attacker?: readonly string[]
+export function useEffectBake({ gameId, effectId, dirty, revision, seed = 1, attacker }: {
+  gameId: string; effectId: string; dirty: boolean; revision: string; seed?: number; attacker?: readonly string[]
 }): EffectBake {
   const [status, setStatus] = useState<{ key: string; value?: EffectBakeStatus; error?: string } | null>(null)
-  const input = JSON.stringify({ effectId, seed: 1, sampleMs: 16, paletteContext: { attacker } } satisfies EffectBakeInput)
+  const input = JSON.stringify({ effectId, seed, sampleMs: 16, paletteContext: { attacker } } satisfies EffectBakeInput)
   const key = JSON.stringify([gameId, revision, input])
   useEffect(() => {
     let active = true
@@ -43,7 +43,7 @@ export function EffectBakeBody({ bake }: { bake: EffectBake }) {
   </>
 }
 
-export function EffectBakeCard(props: { gameId: string; effectId: string; dirty: boolean; revision: string; attacker?: readonly string[] }) {
+export function EffectBakeCard(props: { gameId: string; effectId: string; dirty: boolean; revision: string; seed?: number; attacker?: readonly string[] }) {
   const bake = useEffectBake(props)
   return <section className="sk-card" aria-label="굽기">
     <h2 className="sk-card-title">굽기</h2>

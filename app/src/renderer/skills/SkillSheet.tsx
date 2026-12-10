@@ -9,7 +9,7 @@ import { pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, useP
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
-import { SKILL_FIELD_HELP, SkillBasicFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
+import { SKILL_FIELD_HELP, SkillBasicFields, SkillBundleFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { useUnsaved } from '../control/appControl'
@@ -598,6 +598,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         <ValueRow id="sk-value-knockback" inputRef={(el) => { if (el) valueInputs.current.set('knockback', el) }} label="밀림" unit="px" value={draft.staging.knockback} min={0} max={40} onCommit={(knockback) => set({ staging: { ...draft.staging, knockback } })} />
         <ValueRow label="피해량" unit="" value={draft.damage} min={0} max={9999} onCommit={(damage) => set({ damage })} />
         {issues.length > 0 && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
+        <SkillBundleFields key={entry.id} draft={draft} set={set} plays={plays} effects={effects} />
         <div className="sk-groups" role="group" aria-label="모든 값">
           <div className="sk-card-head"><h2 className="side-panel-title">모든 값</h2><span className="sk-meta">묶음 {groupRows.length}개</span></div>
           {groupRows.map((group) => <div key={group.id} className="sk-group">

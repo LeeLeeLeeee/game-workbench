@@ -209,6 +209,7 @@ func _step(input: Dictionary):
 	var old_frame: int = last.animFrame if last else -1
 	for entry in state.get("pendingFeedback", []):
 		if entry.at == state.time and casts.all(func(c): return c.id != entry.cast.id): casts.append(entry.cast)
+	var active_casts := casts.filter(func(cast): return not cast.done)
 	_core.step(input)
 	var current = state.casts.back() if not state.casts.is_empty() else null
 	if current and not is_same(last, current): casts.append(current)
@@ -226,6 +227,12 @@ func _step(input: Dictionary):
 		var related := events.filter(func(event): return event.castId == cast_state.id)
 		if not cast_state.done or not related.is_empty() or is_same(cast_state, current):
 			_feedback(cast_state, related)
+		if cast_state.done and (active_casts.any(func(cast): return is_same(cast, cast_state)) or is_same(cast_state, current) and not is_same(last, current)):
+			var end_effect: String = delivery.get("endEffect", "")
+			if not end_effect.is_empty():
+				var point := _cue_point(cast_state)
+				point.contact = point.anchors.projectile if cast_state.shot else cast_state.get("lastContact", {}).get("contact", point.anchors.attacker)
+				_request_effect(end_effect, "contact", Vector2.ZERO, point, cast_state)
 	if current and (not is_same(last, current) or old_frame != current.animFrame):
 		attack_frame.emit(skill.motion, current.animFrame, current.facing)
 	_baked.step(self, _core, state.time - 1, events)

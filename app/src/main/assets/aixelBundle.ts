@@ -6,7 +6,7 @@ import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { readKindBundle } from './aixelKindBundle'
 import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
-import type { AixelAssetKind } from '../../shared/aixelImport'
+import { AIXEL_SET_PHASES, type AixelAssetKind, type AixelSetPhases } from '../../shared/aixelImport'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
 import { parseProductionPalette, readAssetLayout } from './layout'
@@ -18,7 +18,7 @@ export { aixelUuid, aixelAssetName, aixelEffectName } from './aixelIdentity'
 /** The export.json versions this importer reads; the library list shows only these. */
 export const aixelBundleVersion = (value: unknown): value is 1 | 2 => value === 1 || value === 2
 export const aixelBundleKind = (version: unknown, kind: unknown): kind is AixelAssetKind =>
-  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || isAixelTileKind(kind)))
+  aixelBundleVersion(version) && (kind === 'character' || version === 2 && (kind === 'item' || kind === 'prop' || kind === 'effect' || kind === 'effect-set' || isAixelTileKind(kind)))
 export const aixelEdition = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 export const aixelMotionName = (name: unknown): name is string =>
@@ -61,8 +61,7 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
   return raw
 }
 
-export function readAixelBundle(folder: string) {
-  const manifest = registrationJson(folder, 'export.json')
+function readBasicBundle(folder: string, manifest = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
     throw new Error('export.json의 묶음 형식은 v1이나 v2여야 합니다.')
   }
@@ -85,6 +84,7 @@ export function readAixelBundle(folder: string) {
     return bytes
   }
   const kind = manifest.kind
+  if (kind === 'effect-set') throw new Error('효과 묶음 속에는 이펙트만 넣을 수 있습니다.')
   const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
   const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
@@ -184,6 +184,58 @@ export function readAixelBundle(folder: string) {
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...(cutIds ? { cutIds } : {}) }))
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
+}
+
+export function readAixelBundle(folder: string) {
+  const manifest = registrationJson(folder, 'export.json')
+  if (!isRecord(manifest) || manifest.kind !== 'effect-set') return readBasicBundle(folder, manifest)
+  const { version, assetId, libraryId, exportVersion, name, files } = manifest
+  const rig = parseAixelRig(manifest.rig)
+  if (version !== 2 || !aixelUuid(assetId) || !nonempty(libraryId) || !aixelEdition(exportVersion) || !nonempty(name) ||
+      !rig || rig.body !== null || rig.weaponPart || rig.hasPartRig || manifest.profile !== null ||
+      !isRecord(manifest.motions) || Object.keys(manifest.motions).length || !isRecord(files)) {
+    throw new Error('스킬 그림 묶음의 export.json을 확인하세요.')
+  }
+  const manifestFiles = files
+  const hashes: Record<string, string> = {}
+  function read(path: string) {
+    const hash = manifestFiles[path]
+    const bytes = registrationBytes(folder, path)
+    if (!bytes || !validHash(hash) || sha256(bytes) !== hash) throw new Error(`${path}의 SHA-256이 묶음과 다릅니다.`)
+    hashes[path] = hash
+    return bytes
+  }
+  const layout: unknown = JSON.parse(read('asset.json').toString('utf8'))
+  const raw: unknown = JSON.parse(read('set.json').toString('utf8'))
+  if (!isRecord(layout) || layout.version !== 1 || layout.kind !== 'effect-set' ||
+      !isRecord(raw) || raw.version !== 1 || !isRecord(raw.phases) || Object.keys(raw.phases).length !== AIXEL_SET_PHASES.length) {
+    throw new Error('스킬 그림 묶음의 asset.json과 set.json을 확인하세요.')
+  }
+  const phases: AixelSetPhases = { cast: null, travel: null, hit: null, end: null }
+  const members = new Map<string, { folder: string; effect: Extract<ReturnType<typeof readBasicBundle>, { kind: 'effect' }> }>()
+  for (const phase of AIXEL_SET_PHASES) {
+    const id = raw.phases[phase]
+    if (id === null) continue
+    if (!aixelUuid(id) || id === assetId) throw new Error('스킬 그림 묶음의 이펙트 ID를 확인하세요.')
+    phases[phase] = id
+    if (members.has(id)) continue
+    const prefix = 'effects/' + id
+    const childFolder = join(folder, prefix)
+    const child: unknown = JSON.parse(read(prefix + '/export.json').toString('utf8'))
+    const effect = readBasicBundle(childFolder, child)
+    if (effect.kind !== 'effect' || effect.source.assetId !== id || effect.source.libraryId !== libraryId) {
+      throw new Error('스킬 그림 묶음과 이펙트의 출처를 확인하세요.')
+    }
+    for (const path of Object.keys(effect.hashes)) read(prefix + '/' + path)
+    members.set(id, { folder: childFolder, effect })
+  }
+  if (!members.size || Object.keys(files).length !== Object.keys(hashes).length) {
+    throw new Error('스킬 그림 묶음에 들어 있는 이펙트와 파일 목록을 확인하세요.')
+  }
+  const source = { type: 'asset-tool', libraryId, assetId, exportVersion } as const
+  const hash = sha256(JSON.stringify({ source, name: name.trim(), hashes }))
+  return { kind: 'effect-set' as const, name: name.trim(), source, exportedAt: aixelBundleExportedAt(folder, manifest.exportedAt),
+    profile: null, phases, members, hash }
 }
 
 export type AixelBundle = ReturnType<typeof readAixelBundle>

@@ -6,7 +6,8 @@ import { DISPLAY_EDGE } from '../../shared/display'
 import { layerPaint, paintMaterial, pixelOpacity, type PaintPixel } from '../../shared/effectPixels'
 import type { BakedEffectLayer, EffectBakeInput, EffectBakePreview, EffectBakeRecord, EffectBakeResult, EffectBakeStatus } from '../../shared/effectBake'
 import { canonical, effectDefinition, effectLayers, HEX, materialLife, PLAY_ID, resolveEffectColor, sheetFrameAt, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
-import { readSettings, writeJsonAtomic } from '../workbench'
+import { readJsonOptional } from '../infra/jsonStore'
+import { isRecord, readSettings, writeJsonAtomic } from '../workbench'
 import { readEffect } from './playAssets'
 import { readPalette } from './scan'
 
@@ -27,7 +28,7 @@ function directory(path: string): boolean {
   return true
 }
 
-type ImportedEffect = { effect: EffectFile; bytes: Buffer; dir: string; sheet: Buffer | null }
+type ImportedEffect = { effect: EffectFile; bytes: Buffer; dir: string; sheet: Buffer | null; nativeValues?: boolean }
 
 function bakeSource(game: string, input: EffectBakeInput, imported?: ImportedEffect) {
   const { effectId, seed, sampleMs } = input
@@ -40,7 +41,7 @@ function bakeSource(game: string, input: EffectBakeInput, imported?: ImportedEff
 
   const entry = imported ? { ...imported, sheetImage: null, problem: null } : readEffect(game, effectId)
   if (!entry.effect) throw new Error(entry.problem ?? '이펙트를 읽을 수 없습니다.')
-  const layers = effectLayers(entry.effect)
+  const layers = effectLayers(entry.effect).filter(layer => !layer.hidden)
   const smoothLayers = layers.filter((layer) => layer.style === 'sheet').filter((layer) => layer.sheet.display === 'smooth')
   const rendererVersion = smoothLayers.length ? 2 : 1
   // Only bakes affected by the new frame bounds or resampling need a new cache entry.
@@ -359,13 +360,14 @@ function writeBake(source: ReturnType<typeof bakeSource>, input: EffectBakeInput
 const jsonBytes = (data: unknown) => Buffer.from(JSON.stringify(data, null, 2) + '\n')
 
 export function prepareImportedEffectBake(game: string, imported: ImportedEffect, add: (path: string, data: Buffer) => void): void {
-  const input = { effectId: imported.effect.id, seed: 1, sampleMs: 16 }
+  const input = { effectId: imported.effect.id, seed: imported.effect.seed ?? 1, sampleMs: 16 }
   const source = bakeSource(game, input, imported)
   const { baked, sourceHash, effectFileHash } = source
   const record = directory(baked) ? readRecord(baked, sourceHash) : null
   const visible = record ? !bakePreview(baked, record).emptyReason
     : writeBake(source, input, (path, data) => add(`baked/${sourceHash}/${path}`, data)).visible
-  add('baked/latest.json', jsonBytes({ sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible }))
+  add('baked/latest.json', jsonBytes({ sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible,
+    ...(imported.nativeValues && { nativeValues: true }) }))
 }
 
 export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResult {
@@ -386,8 +388,11 @@ export function bakeEffect(game: string, input: EffectBakeInput): EffectBakeResu
     const preview = bakePreview(baked, record)
     const latest = join(baked, 'latest.json')
     if (lstatSync(latest, { throwIfNoEntry: false }) && !plainFile(latest)) throw new Error('baked/latest.json은 일반 파일이어야 합니다.')
-    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible: !preview.emptyReason }
     const previous = plainFile(latest) ? readFileSync(latest, 'utf8') : ''
+    const previousPointer = readJsonOptional(latest)
+    const nativeValues = isRecord(previousPointer) && previousPointer.nativeValues === true
+    const pointer = { sourceHash, effectFileHash, sheetFileHash: source.sheet && sha256(source.sheet), visible: !preview.emptyReason,
+      ...(nativeValues && { nativeValues: true }) }
     if (previous !== `${JSON.stringify(pointer, null, 2)}\n`) writeJsonAtomic(latest, pointer)
     return { ok: true, record, preview }
   } catch (error) {

@@ -1,3 +1,4 @@
+import { readImportedEffectSets } from './aixelEffectSetImport'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -170,7 +171,8 @@ export function listPlayAssets(game: string): PlayAssetList {
     skill.missing = refs.filter((effect) => !known.has(effect))
     for (const effect of effects) if (refs.includes(effect.id)) effect.usedBy.push({ id: skill.id, name: skill.skill.name })
   }
-  return { effects, skills, ...(sounds.length ? { sounds } : {}) }
+  const effectSets = readImportedEffectSets(game).map(({ id, name, phases }) => ({ id, name, phases }))
+  return { effects, skills, ...(sounds.length ? { sounds } : {}), ...(effectSets.length ? { effectSets } : {}) }
 }
 
 function freshId(game: string, kind: PlayKind, prefix: string): string {

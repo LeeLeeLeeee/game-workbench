@@ -11,7 +11,7 @@ import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
-  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트'
+  character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
 }
 const CHIP: Partial<Record<AixelLibraryEntry['status'], string>> = { newer: '새 판', new: '새로' }
 type Filter = 'all' | 'newer' | 'new' | 'same'
@@ -554,6 +554,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       if (shown.current !== target) { if (finished) await read(); return }
       setResult(next)
       if (next.status === 'stale') { await loadPlan(folder, target); return }
+      if (next.status === 'failed' && !next.unchanged) { await read(); await loadPlan(folder, target) }
       if (finished) {
         if (plan.status === 'first-install' && values) setSaved(values)
         await read()
@@ -737,12 +738,12 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
     {entry && plan && planOf(plan, entry) && <footer className="ai-bar">
       {failed && <span className="ai-chip ai-chip-warn">문제</span>}
       <div className="ai-bar-text">
-        {failed ? <><b>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</b>
+        {failed ? <><b>{result?.status === 'failed' && !result.unchanged ? '설치가 중간에 멈췄습니다' : <>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</>}</b>
           <span className="ai-sub">까닭: {failed.why} · 고른 것은 그대로 남아 있으니 다시 시도하세요</span></>
           : result?.status === 'stale' ? <><b>가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다</b><span className="ai-sub">{result.why} · 남은 고를 것을 확인하고 다시 누르세요</span></>
-            : imported ? <><b>가져왔습니다{from.label.includes('방') && plan.kind !== 'effect' ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b>{plan.kind === 'character' && <span className="ai-sub">역할과 게임 배율은 그대로입니다</span>}</>
+            : imported ? <><b>가져왔습니다{from.label.includes('방') && plan.kind !== 'effect' && plan.kind !== 'effect-set' ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b>{plan.kind === 'character' && <span className="ai-sub">역할과 게임 배율은 그대로입니다</span>}</>
               : plan.status === 'same' || result?.status === 'already-installed' ? <><b>aixel과 같은 판입니다 · 가져올 것이 없습니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>
-                : plan.status === 'first-install' ? <><b>{plan.kind === 'effect' ? '가져오면 스킬·이펙트 목록에 나옵니다' : plan.kind === 'character' ? '가져오면 방 편집기의 「놓을 것 · 캐릭터」에 나옵니다' : '가져오면 에셋 목록에 나옵니다'}</b>{plan.kind === 'character' && <span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span>}</>
+                : plan.status === 'first-install' ? <><b>{plan.kind === 'effect-set' ? '스킬에서 「묶음 붙이기」로 고를 수 있습니다' : plan.kind === 'effect' ? '가져오면 스킬·이펙트 목록에 나옵니다' : plan.kind === 'character' ? '가져오면 방 편집기의 「놓을 것 · 캐릭터」에 나옵니다' : '가져오면 에셋 목록에 나옵니다'}</b>{plan.kind === 'character' && <span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span>}</>
                   : plan.status === 'blocked' ? <><b>가져올 수 없습니다</b><span className="ai-sub">{plan.why}</span></>
                     : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
       </div>
