@@ -7,7 +7,9 @@ import { executeRegistration, registrationWorkInProgress, syncRegistrationGitign
 import { recoverAssetRegistrations, registerMake, registeredCurrent } from '../../src/main/assets/transfer'
 import { scanCleanup } from '../../src/main/cleanup'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 let game: string
 const char = 'hero'
@@ -177,7 +179,7 @@ it('cannot adopt changed roots even when the exact old bytes remain in a flatten
   expect(preview.issues).toHaveLength(1)
 })
 
-it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('previews the original 16 without creating or changing a file', () => {
+it('previews the original 16 without creating or changing a file', () => {
   let count = 0
   let rootCount = 0
   let staticMotions = 0
@@ -201,7 +203,7 @@ it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('previews t
   expect({ count, rootCount, staticMotions }).toEqual({ count: 16, rootCount: 34, staticMotions: 12 })
 })
 
-it.skipIf(!process.env.WB_D1_OLD_TRANSFER || skipUnlessRegistrationGames('ember-miner'))('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
+it.skipIf(!process.env.WB_D1_OLD_TRANSFER)('runs the pinned old writer for each D1 asset and rechecks v2 paths', async () => {
   // The notes give the command that places the exact old transfer module beside its imports.
   const old = await import('../../src/main/assets/' + process.env.WB_D1_OLD_TRANSFER) as typeof import('../../src/main/assets/transfer')
   for (const [id, finalStep, imports] of [

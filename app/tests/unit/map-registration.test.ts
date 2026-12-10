@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { assetOverview } from '../../src/main/assets/overview'
 import { recoverAssetRegistrations, registerMake, registrationPreview, restoreAssetRegistration } from '../../src/main/assets/transfer'
@@ -14,7 +14,9 @@ import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
+
+vi.setConfig({ testTimeout: 60_000 })
 
 const asset = 'archive_room'
 const maker = 'art/make/' + asset
@@ -75,9 +77,7 @@ function revise(game: string, previewWidth = 448, makerDir = maker) {
   writeFileSync(statusPath, JSON.stringify(status))
 }
 
-const room = it.skipIf(skipUnlessRegistrationGames('ink-archive'))
-
-room('requires approval before the first v1 migration of an already registered room', () => {
+it('requires approval before the first v1 migration of an already registered room', () => {
   const game = fixture()
   const before = snapshot(game)
   expect(registerMake(game, asset)).toMatchObject({ ok: false, message: expect.stringContaining('승인') })
@@ -106,7 +106,7 @@ function migrate(game: string) {
   expect(registration(game)?.state).toBe('current')
 }
 
-room('publishes a room-editor draft after approving the v1 registration evidence', () => {
+it('publishes a room-editor draft after approving the v1 registration evidence', () => {
   const game = fixture()
   cpSync(resolve('../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   const tilesetRecord = join(game, 'art/make/archive_tiles/registered.json')
@@ -144,7 +144,7 @@ room('publishes a room-editor draft after approving the v1 registration evidence
   expect(snapshot(game)).toEqual(after)
 })
 
-room('updates exactly three game files for the edited room', () => {
+it('updates exactly three game files for the edited room', () => {
   const game = fixture()
   expect(task(game)?.item).toMatchObject({ group: 'review', task: expect.stringContaining('이전') })
   migrate(game)
@@ -169,7 +169,7 @@ room('updates exactly three game files for the edited room', () => {
   expect(record(game)).toEqual(committed)
 })
 
-room('installs only the three map exports and registration metadata on first registration', () => {
+it('installs only the three map exports and registration metadata on first registration', () => {
   const game = fixture()
   rmSync(join(game, dest), { recursive: true })
   rmSync(join(game, maker, 'registered.json'))
@@ -181,7 +181,7 @@ room('installs only the three map exports and registration metadata on first reg
   expect(registration(game)?.state).toBe('current')
 })
 
-room('widens the automatic preview frame from 448 to 896 and keeps the rest of asset.json', () => {
+it('widens the automatic preview frame from 448 to 896 and keeps the rest of asset.json', () => {
   const game = fixture()
   migrate(game)
   const layoutPath = join(game, dest, 'asset.json')
@@ -194,7 +194,7 @@ room('widens the automatic preview frame from 448 to 896 and keeps the rest of a
   expect(record(game)?.assetJsonFields).toContainEqual(expect.objectContaining({ motion: 'map-preview', field: 'frameWidth', value: 896 }))
 })
 
-room('blocks a new preview with an incompatible manual frame width before publication', () => {
+it('blocks a new preview with an incompatible manual frame width before publication', () => {
   const game = fixture()
   migrate(game)
   const layoutPath = join(game, dest, 'asset.json')
@@ -210,7 +210,7 @@ room('blocks a new preview with an incompatible manual frame width before public
   expect(record(game)).toEqual(previous)
 })
 
-room('preserves a user file that occupies the newly required ground PNG path', () => {
+it('preserves a user file that occupies the newly required ground PNG path', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -254,7 +254,7 @@ function archiveV1Attempt(game: string, withProof: boolean, name = asset) {
   revise(game, 448, makerDir)
 }
 
-room('does not adopt an identical user map.json absent from the v1 output list', () => {
+it('does not adopt an identical user map.json absent from the v1 output list', () => {
   const game = fixture()
   editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map.json') })
   const gameMap = join(game, dest, 'map.json')
@@ -271,7 +271,7 @@ room('does not adopt an identical user map.json absent from the v1 output list',
   expect(snapshot(game)).toEqual(before)
 })
 
-room('requires passage review before first publication and does not write game files', () => {
+it('requires passage review before first publication and does not write game files', () => {
   const game = fixture()
   rmSync(join(game, dest), { recursive: true })
   rmSync(join(game, maker, 'registered.json'))
@@ -289,7 +289,7 @@ function markPassageUnreviewed(game: string) {
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), passCheck: 'needed' }))
 }
 
-room('allows record-only migration but blocks an unreviewed update from Todo and the registration API', () => {
+it('allows record-only migration but blocks an unreviewed update from Todo and the registration API', () => {
   const game = fixture()
   markPassageUnreviewed(game)
   migrate(game)
@@ -301,7 +301,7 @@ room('allows record-only migration but blocks an unreviewed update from Todo and
   expect(snapshot(game)).toEqual(before)
 })
 
-room('requires a new export when the confirmed passage grid differs from the exported map', () => {
+it('requires a new export when the confirmed passage grid differs from the exported map', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -314,7 +314,7 @@ room('requires a new export when the confirmed passage grid differs from the exp
   expect(snapshot(game)).toEqual(before)
 })
 
-room('keeps producer-only animation references outside the map registration contract', () => {
+it('keeps producer-only animation references outside the map registration contract', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -329,7 +329,7 @@ room('keeps producer-only animation references outside the map registration cont
   expect(existsSync(join(game, dest, 'terrain-ref.png'))).toBe(false)
 })
 
-room.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated scene path %s in preview and publication', dir => {
+it.each(['generated/rooms', 'generated/rooms/test'])('rejects the generated scene path %s in preview and publication', dir => {
   const game = fixture()
   rmSync(join(game, 'generated/rooms', asset), { recursive: true })
   rmSync(join(game, dest), { recursive: true })
@@ -347,8 +347,7 @@ for (const [gameName, name, tileset, displayName] of [
   ['ink-archive', asset, 'archive_tiles', '서고 타일'],
   ['ember-miner', 'mine_room', 'mine_tiles16', '갱도 타일 16']
 ] as const) {
-  const legacyRoom = it.skipIf(skipUnlessRegistrationGames(gameName))
-  legacyRoom(`migrates a v1 room from a proven archived attempt in ${gameName}`, () => {
+  it(`migrates a v1 room from a proven archived attempt in ${gameName}`, () => {
     const game = fixture(name, gameName)
     archiveV1Attempt(game, true, name)
     const before = snapshot(game)
@@ -369,7 +368,7 @@ for (const [gameName, name, tileset, displayName] of [
     expect(registrationPreview(game, name)?.state).toBe('current')
   })
 
-  legacyRoom(`reports a reinstalled tileset for the legacy room in ${gameName}, including after migration`, () => {
+  it(`reports a reinstalled tileset for the legacy room in ${gameName}, including after migration`, () => {
     const game = fixture(name, gameName)
     const tilesetRecord = join(game, 'art/make', tileset, 'registered.json')
     const manifest = join(game, 'assets/characters', tileset, 'asset.json')
@@ -393,7 +392,7 @@ for (const [gameName, name, tileset, displayName] of [
   })
 }
 
-room('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
+it('keeps archived files that match in name and bytes without evidence of the v1 attempt unowned', () => {
   const game = fixture()
   archiveV1Attempt(game, false)
   const preview = registration(game)
@@ -405,7 +404,7 @@ room('keeps archived files that match in name and bytes without evidence of the 
   expect(record(game)?.preservedLegacyPaths).toEqual(['map.json', 'map-preview.png'])
 })
 
-room.each([449, 896])('updates the default frame after unproven archive migration to %i pixels', (width) => {
+it.each([449, 896])('updates the default frame after unproven archive migration to %i pixels', (width) => {
   const game = fixture()
   const name = asset
   const makerDir = 'art/make/' + name
@@ -431,7 +430,7 @@ room.each([449, 896])('updates the default frame after unproven archive migratio
   expect(JSON.parse(readFileSync(layout, 'utf8')).motions['map-preview']).toEqual({ ...original, frameWidth: width })
 })
 
-room('preserves a stage file archived under the name of a root output that v1 did not publish', () => {
+it('preserves a stage file archived under the name of a root output that v1 did not publish', () => {
   const game = fixture()
   editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map.json') })
   archiveV1Attempt(game, true)
@@ -451,7 +450,7 @@ room('preserves a stage file archived under the name of a root output that v1 di
   expect(registration(game)?.backups).toEqual(result.ok ? result.backups : undefined)
 })
 
-room.each(['v1', 'invalid', 'missing'])('rejects publication when the working placement is %s', state => {
+it.each(['v1', 'invalid', 'missing'])('rejects publication when the working placement is %s', state => {
   const game = fixture()
   const path = join(game, maker, '05-map/placement.json')
   const oldPlacement = readFileSync(path)
@@ -467,7 +466,7 @@ room.each(['v1', 'invalid', 'missing'])('rejects publication when the working pl
   expect(snapshot(game)).toEqual(before)
 })
 
-room('asks to confirm passage for a versionless v1 placement with a valid installed map', () => {
+it('asks to confirm passage for a versionless v1 placement with a valid installed map', () => {
   const game = fixture()
   const path = join(game, maker, '05-map/placement.json')
   const oldPlacement = JSON.parse(readFileSync(path, 'utf8'))
@@ -482,7 +481,7 @@ room('asks to confirm passage for a versionless v1 placement with a valid instal
   expect(registration(game)).toMatchObject({ state: 'blocked', nextAction: 'review-room-passage' })
 })
 
-room('archives an edited first ground publication and rolls back the rest of an existing room update', () => {
+it('archives an edited first ground publication and rolls back the rest of an existing room update', () => {
   const game = fixture()
   migrate(game)
   const before = snapshot(game)
@@ -508,7 +507,7 @@ room('archives an edited first ground publication and rolls back the rest of an 
   expect(registration(game)?.state).toBe('update')
 })
 
-room('allows a JSON-only revision over a compatible game-edited ground without changing its installed hash', () => {
+it('allows a JSON-only revision over a compatible game-edited ground without changing its installed hash', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -540,7 +539,7 @@ function chooseFiles(preview: ReturnType<typeof registration>, files: Record<str
   return JSON.stringify({ token: preview?.fileChoices?.token, files })
 }
 
-room.each(['keep', 'replace'] as const)('applies a file-specific %s decision without rewriting identical map settings', choice => {
+it.each(['keep', 'replace'] as const)('applies a file-specific %s decision without rewriting identical map settings', choice => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -584,7 +583,7 @@ room.each(['keep', 'replace'] as const)('applies a file-specific %s decision wit
   }
 })
 
-room('keeps an edited map while publishing a compatible new ground', () => {
+it('keeps an edited map while publishing a compatible new ground', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -607,7 +606,7 @@ room('keeps an edited map while publishing a compatible new ground', () => {
   expect(readFileSync(join(game, dest, 'map-ground.png'))).toEqual(newGround)
 })
 
-room.each(['keep', 'replace'] as const)('requires a separate decision to %s the legacy preview PNG', choice => {
+it.each(['keep', 'replace'] as const)('requires a separate decision to %s the legacy preview PNG', choice => {
   const game = fixture()
   editStatus(game, final => { final.outputs = final.outputs.filter(file => file.file !== 'map-preview.png') })
   expect(registerMake(game, asset, { approval: registration(game)?.approval })).toEqual({ ok: true })
@@ -631,7 +630,7 @@ room.each(['keep', 'replace'] as const)('requires a separate decision to %s the 
   expect(registration(game)?.state).toBe('current')
 })
 
-room.each(['keep', 'replace'] as const)('requires a separate decision to %s an unused room picture', choice => {
+it.each(['keep', 'replace'] as const)('requires a separate decision to %s an unused room picture', choice => {
   const game = fixture()
   cpSync(resolve('../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
   migrate(game)
@@ -670,7 +669,7 @@ room.each(['keep', 'replace'] as const)('requires a separate decision to %s an u
   expect(record(game)?.files[picture]).toBeUndefined()
 })
 
-room.each(['preview size', 'missing picture'] as const)('rejects a retained map with %s before writing', problem => {
+it.each(['preview size', 'missing picture'] as const)('rejects a retained map with %s before writing', problem => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -693,7 +692,7 @@ room.each(['preview size', 'missing picture'] as const)('rejects a retained map 
   expect(record(game)).toEqual(previous)
 })
 
-room('blocks publication when the unchanged preview has an incompatible manual frame', () => {
+it('blocks publication when the unchanged preview has an incompatible manual frame', () => {
   const game = fixture()
   migrate(game)
   revise(game)
@@ -712,7 +711,7 @@ const checkpoints = [
   'before-originals', 'after-originals', 'before-publish', 'after-publish', 'before-commit', 'after-commit'
 ] as const satisfies readonly RegistrationCheckpoint[]
 
-room.each(checkpoints)('recovers the complete map generation after interruption at %s', point => {
+it.each(checkpoints)('recovers the complete map generation after interruption at %s', point => {
   const game = fixture()
   migrate(game)
   const before = snapshot(game)

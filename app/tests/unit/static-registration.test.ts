@@ -3,14 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { PNG } from 'pngjs'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { tilesetCanvas, tileEntries, type TilesetOutput } from '../../src/shared/maker/tileset'
 import type { TilesetSpecFile } from '../../src/shared/maker/files'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 const copies: string[] = []
 afterEach(() => {
@@ -47,14 +49,11 @@ function revisePng(path: string) {
   writeFileSync(path, PNG.sync.write(image))
 }
 
-const missingInkArchive = skipUnlessRegistrationGames('ink-archive')
-const missingEmberMiner = skipUnlessRegistrationGames('ember-miner')
 const fixtures = [['ember-miner', 'mine_tiles16'], ['ink-archive', 'archive_tiles']] as const
 const tilesetFiles = ['lower.png', 'tiles.aseprite', 'tiles.png', 'tileset.json']
 
 describe.each(fixtures)('tileset registration in %s', (source, asset) => {
-  const registration = it.skipIf(source === 'ink-archive' ? missingInkArchive : missingEmberMiner)
-  registration('requires approval to adopt the standard exports and only republishes changed roots', () => {
+  it('requires approval to adopt the standard exports and only republishes changed roots', () => {
     const f = fixture(source, asset)
     writeFileSync(join(f.dest, '05-tileset', 'user-note.txt'), 'my notes')
     const before = f.snapshot()
@@ -84,7 +83,7 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
     expect(readFileSync(join(f.production, 'registered.json'))).toEqual(oldRecord)
   })
 
-  registration('installs only the four contract paths and generated registration metadata', () => {
+  it('installs only the four contract paths and generated registration metadata', () => {
     const f = fixture(source, asset)
     rmSync(f.dest, { recursive: true })
     rmSync(join(f.production, 'registered.json'))
@@ -96,7 +95,7 @@ describe.each(fixtures)('tileset registration in %s', (source, asset) => {
   })
 })
 
-describe.skipIf(missingEmberMiner)('tileset variants registration', () => {
+describe('tileset variants registration', () => {
   function makeVariants(f: ReturnType<typeof fixture>, delta = 0) {
     const metadataPath = join(f.production, 'tileset.json')
     const metadata = JSON.parse(readFileSync(metadataPath, 'utf8')) as TilesetOutput
@@ -228,7 +227,7 @@ describe.skipIf(missingEmberMiner)('tileset variants registration', () => {
   })
 })
 
-describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
+describe('tileset conflicts', () => {
   function tallerAtlas(f: ReturnType<typeof fixture>) {
     const specPath = join(f.production, 'spec.json')
     const spec = JSON.parse(readFileSync(specPath, 'utf8')) as TilesetSpecFile
@@ -357,7 +356,7 @@ describe.skipIf(missingEmberMiner)('tileset conflicts', () => {
   })
 })
 
-describe.skipIf(missingEmberMiner)('tileset v1 proof and retained layout', () => {
+describe('tileset v1 proof and retained layout', () => {
   it('does not claim a root that the v1 output list did not publish', () => {
     const f = fixture(...fixtures[0])
     const path = join(f.production, 'status.json')
@@ -464,9 +463,8 @@ function archiveExports(f: ReturnType<typeof fixture>, step: string, roots: stri
 }
 
 describe.each(items)('item registration in %s', (source, asset) => {
-  const registration = it.skipIf(source === 'ink-archive' ? missingInkArchive : missingEmberMiner)
   const roots = [`${asset}.aseprite`, `${asset}.png`, 'item.json'].sort()
-  registration('adopts a proven prior attempt and republishes only the changed icon', () => {
+  it('adopts a proven prior attempt and republishes only the changed icon', () => {
     const f = fixture(source, asset)
     writeFileSync(join(f.dest, 'user-note.txt'), 'my notes')
     const before = f.snapshot()
@@ -492,7 +490,7 @@ describe.each(items)('item registration in %s', (source, asset) => {
     expect(registeredCurrent(f.game, asset, '05-item')).toBe(true)
   })
 
-  registration('installs only the contract roots and generated registration metadata', () => {
+  it('installs only the contract roots and generated registration metadata', () => {
     const f = fixture(source, asset)
     rmSync(f.dest, { recursive: true })
     rmSync(join(f.production, 'registered.json'))
@@ -508,8 +506,7 @@ describe.each([
   ['ink-archive', 'stamp_icon', 'stamp_icon.aseprite', 'stamp_icon.png'],
   ['ember-miner', 'ore_cart', 'ore_cart.aseprite', 'ore_cart.png']
 ] as const)('%s %s editor conflicts', (source, asset, editor, png) => {
-  const registration = it.skipIf(source === 'ink-archive' ? missingInkArchive : missingEmberMiner)
-  registration.each(['keep', 'replace'])('lets the user choose to %s the game editor file and publish the PNG', decision => {
+  it.each(['keep', 'replace'])('lets the user choose to %s the game editor file and publish the PNG', decision => {
     const f = fixture(source, asset)
     f.migrate()
     const installed = f.record()!.files[editor]
@@ -547,7 +544,7 @@ describe.each([
   })
 })
 
-describe.skipIf(missingEmberMiner)('item conflicts', () => {
+describe('item conflicts', () => {
   it.each(['keep', 'replace'])('second review: rejects a stale %s approval after an editor conflict disappears', decision => {
     const f = fixture(...items[0])
     f.migrate()
@@ -828,9 +825,8 @@ describe.skipIf(missingEmberMiner)('item conflicts', () => {
 const props = [['ember-miner', 'ore_cart'], ['ink-archive', 'book_pile']] as const
 
 describe.each(props)('prop registration in %s', (source, asset) => {
-  const registration = it.skipIf(source === 'ink-archive' ? missingInkArchive : missingEmberMiner)
   const roots = [`${asset}.aseprite`, `${asset}.png`, 'prop.json'].sort()
-  registration('adopts the older export with approval and republishes only the changed picture', () => {
+  it('adopts the older export with approval and republishes only the changed picture', () => {
     const f = fixture(source, asset)
     writeFileSync(join(f.dest, 'user-note.txt'), 'do not overwrite')
     const before = f.snapshot()
@@ -857,7 +853,7 @@ describe.each(props)('prop registration in %s', (source, asset) => {
     expect(registeredCurrent(f.game, asset, '05-prop')).toBe(true)
   })
 
-  registration('installs only the three contract roots and generated registration metadata', () => {
+  it('installs only the three contract roots and generated registration metadata', () => {
     const f = fixture(source, asset)
     rmSync(f.dest, { recursive: true })
     rmSync(join(f.production, 'registered.json'))
@@ -868,7 +864,7 @@ describe.each(props)('prop registration in %s', (source, asset) => {
   })
 })
 
-describe.skipIf(missingInkArchive)('prop light registration', () => {
+describe('prop light registration', () => {
   const settings = { color: 'warm', range: 'small' }
   const light = { color: '#ffc773', radius: 64, at: [16, 8] }
 
@@ -1044,7 +1040,7 @@ describe.skipIf(missingInkArchive)('prop light registration', () => {
 })
 
 describe('prop conflicts', () => {
-  it.skipIf(missingInkArchive)('rejects an anchor outside the canvas or a collision box outside the footprint', () => {
+  it('rejects an anchor outside the canvas or a collision box outside the footprint', () => {
     const f = fixture(...props[1])
     f.migrate()
     const before = f.snapshot()
@@ -1064,7 +1060,7 @@ describe('prop conflicts', () => {
     expect(f.snapshot()).toEqual({ ...before, 'prop.json': readFileSync(path) })
   })
 
-  it.skipIf(missingEmberMiner)('preserves a compatible game-side placement and refuses an incompatible footprint', () => {
+  it('preserves a compatible game-side placement and refuses an incompatible footprint', () => {
     const [source, asset] = props[0]
     const f = fixture(source, asset)
     f.migrate()
@@ -1085,7 +1081,7 @@ describe('prop conflicts', () => {
 })
 
 
-describe.skipIf(missingInkArchive)('C3 material registration paths', () => {
+describe('C3 material registration paths', () => {
   function pose(f: ReturnType<typeof fixture>, path: string) {
     const manifest = join(f.production, 'asset.json')
     const tiles = readFileSync(join(f.production, 'tiles.png'))

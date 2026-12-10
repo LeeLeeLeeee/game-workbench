@@ -256,7 +256,8 @@ test('에이전트와 다듬기: request → the agent starts by itself → comp
   await help.getByText(/값은 고치는 대로 저장됩니다/).click()
   await page.keyboard.press('Enter')
   await page.keyboard.press('r')
-  await page.waitForTimeout(300)
+  // The shortcut handlers invoke IPC synchronously. Read after those key events have reached main.
+  await page.evaluate(() => window.wb.listExperiments('sprite-lab'))
   expect(skill().staging.shake).toBe(shakeBefore)
   expect(read<{ adopted?: string }>(join(game, 'gym/experiments', experiments()[0], 'experiment.json')).adopted).toBeFalsy()
   // R did not move the focus to 더 고칠 점 (the panel's body is hidden behind the help).
@@ -573,6 +574,10 @@ test('what is being written stays when the result arrives (V3 re-review P2)', as
   const feedback = page.getByRole('textbox', { name: '피드백' })
   await feedback.fill('4프레임에서 고리가 먼저 사라짐')
   made.finish()
+  // Exercise the screen’s refresh with the completed result on disk, independent of watcher delivery.
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('wb:changed', { gameId: 'sprite-lab', scope: 'gym' })
+  })
   await expect(page.locator('.screen-head-status')).toContainText('내 차례')
   await expect(foot).toHaveValue('흔들림은 원래대로')
   await expect(feedback).toHaveValue('4프레임에서 고리가 먼저 사라짐')
@@ -1018,6 +1023,14 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   saveLegacySkillRequest('legacy-late-request', legacy)
   await menu('스킬·이펙트').click()
   await wrapHandler('wb:list-experiments', `async (...args) => { if (g.__wbHolding) await new Promise((r) => g.__wbWaiting.push(r)); return orig(...args) }`)
+  const releaseList = async (): Promise<void> => {
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { __wbWaiting: unknown[] }).__wbWaiting.length)).toBeGreaterThan(0)
+    await app.evaluate(() => {
+      const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }
+      g.__wbHolding = false
+      for (const respond of g.__wbWaiting.splice(0)) respond()
+    })
+  }
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
   // With its saved request, the sheet would open on 에이전트 if the list arrived first.
   await page.getByRole('button', { name: legacy }).first().click()
@@ -1027,7 +1040,7 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   // Something else is used before the list arrives (the stage's 다음 프레임): what was done in the panel still counts.
   await sheet().getByRole('button', { name: '다음 프레임' }).click()
   await expect(hitstop).not.toBeFocused()
-  await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = false; for (const r of g.__wbWaiting.splice(0)) r() })
+  await releaseList()
   await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
   await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(hitstop).toHaveValue('7')
@@ -1040,12 +1053,17 @@ test('re-review: a request list read late leaves the 값 tab, the focus and the 
   await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = true; g.__wbWaiting = [] })
   await page.getByRole('button', { name: legacy }).first().click()
   const body = sheet().getByRole('complementary', { name: '옆 패널' }).locator('.side-panel-body').first()
+  await expect(body).toBeVisible()
+  // The panel counts a wheel event as use even when there is no overflow.
+  await body.evaluate(el => {
+    el.addEventListener('wheel', () => el.setAttribute('data-test-wheel', 'received'), { once: true })
+  })
   const at = (await body.boundingBox())!
   await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
   await page.mouse.wheel(0, 300)
-  await page.waitForTimeout(200)
+  await expect(body).toHaveAttribute('data-test-wheel', 'received')
   expect(await page.evaluate(() => document.activeElement?.closest('.side-panel') ?? null)).toBeNull()
-  await app.evaluate(() => { const g = globalThis as unknown as { __wbHolding: boolean; __wbWaiting: (() => void)[] }; g.__wbHolding = false; for (const r of g.__wbWaiting.splice(0)) r() })
+  await releaseList()
   await expect(sheet().locator('.screen-head-status')).toContainText('요청 저장됨')
   await expect(sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await restoreHandlers()

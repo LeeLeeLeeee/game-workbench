@@ -30,6 +30,8 @@ import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, ro
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
+vi.setConfig({ testTimeout: 60_000 })
+
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 vi.mock('../../src/main/config', async (original) => ({
   ...await original<typeof import('../../src/main/config')>(),

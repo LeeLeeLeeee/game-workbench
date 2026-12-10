@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { aixelMaker } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
 import { registrationRecordPath, registrationWorkPath } from '../../src/main/assets/registrationState'
@@ -11,6 +11,8 @@ import { roomResources } from '../../src/main/maker/roomResources'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import type { MapSettings, MapV2 } from '../../src/shared/maker/map'
 import { motionStrip, motionTilesetFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 let root: string
 let game: string

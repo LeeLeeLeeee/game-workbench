@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { makeEffectMaterial } from '../../src/main/assets/effectMaterial'
 import { registrationPreview, registerMake } from '../../src/main/assets/transfer'
 import { readSettings, writeSettings } from '../../src/main/workbench'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames } from '../fixtures/registration-game'
+import { copyV1RegistrationGame } from '../fixtures/registration-game'
 
 let game: string
 const char = 'archive_floor'
@@ -28,9 +28,7 @@ function move(to: string) {
   renameSync(join(game, old), join(game, to))
 }
 
-const registration = it.skipIf(skipUnlessRegistrationGames('ink-archive'))
-
-registration('requires an explicit complete search even if the old directory was deleted', async () => {
+it('requires an explicit complete search even if the old directory was deleted', async () => {
   fixture()
   rmSync(join(game, old), { recursive: true })
   expect(registrationPreview(game, char)).toMatchObject({ state: 'blocked', nextAction: 'find-registration' })
@@ -41,7 +39,7 @@ registration('requires an explicit complete search even if the old directory was
   expect(registerMake(game, char)).toEqual({ ok: true })
 })
 
-registration('finds an asset under another parent and links only at the global configured path', async () => {
+it('finds an asset under another parent and links only at the global configured path', async () => {
   fixture()
   const before = JSON.parse(readFileSync(join(game, record), 'utf8'))
   const to = 'new-root/' + char
@@ -63,7 +61,7 @@ registration('finds an asset under another parent and links only at the global c
   expect(readFileSync(join(game, to, 'tiles.png'))).toEqual(placed)
 })
 
-it.skipIf(process.platform !== 'darwin' || skipUnlessRegistrationGames('ink-archive'))(
+it.skipIf(process.platform !== 'darwin')(
   'links a decomposed Hangul registration path on macOS to the composed setting', async () => {
     fixture()
     const root = '그림'
@@ -80,7 +78,7 @@ it.skipIf(process.platform !== 'darwin' || skipUnlessRegistrationGames('ink-arch
   }
 )
 
-registration('continues a bounded scan, ignores excluded trees and symlinks, and can cancel', async () => {
+it('continues a bounded scan, ignores excluded trees and symlinks, and can cancel', async () => {
   fixture()
   const bytes = readFileSync(join(game, old, marker))
   rmSync(join(game, old), { recursive: true })
@@ -98,7 +96,7 @@ registration('continues a bounded scan, ignores excluded trees and symlinks, and
   expect(await searchRegistration(game, char, 'continue')).toMatchObject({ state: 'reinstall', found: [] })
 })
 
-registration('shows an unreadable marker and keeps reinstall blocked', async () => {
+it('shows an unreadable marker and keeps reinstall blocked', async () => {
   fixture()
   rmSync(join(game, old), { recursive: true })
   mkdirSync(join(game, 'candidate'))
@@ -108,7 +106,7 @@ registration('shows an unreadable marker and keeps reinstall blocked', async () 
   expect(registerMake(game, char).ok).toBe(false)
 })
 
-registration('protects a newly linked registration from effect material output even after the global root changes', async () => {
+it('protects a newly linked registration from effect material output even after the global root changes', async () => {
   fixture()
   const to = 'generated/asset-effects/character'
   const makerCharacter = 'art/make/character'

@@ -1356,13 +1356,26 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
   // Keep the editor window in the foreground for the screenshot. Scene creation still uses the real IPC.
   await app.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
-    ipcMain.handle(channel, () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 1500)))
+    ipcMain.handle(channel, async () => {
+      const gate = globalThis as typeof globalThis & { finishOpeningGodot?: () => void }
+      await new Promise<void>((resolve) => { gate.finishOpeningGodot = resolve })
+      return { ok: true }
+    })
   }, IPC.openGodotEditor)
   const tryButton = godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })
   await tryButton.click()
   await expect(godotHeadline()).toHaveText('Godot을 여는 중…')
   await expect(tryButton).toBeDisabled()
   await page.screenshot({ path: testInfo.outputPath('after-godot.png') })
+  await expect.poll(() => app!.evaluate(() => {
+    const gate = globalThis as typeof globalThis & { finishOpeningGodot?: () => void }
+    return typeof gate.finishOpeningGodot === 'function'
+  })).toBe(true)
+  await app.evaluate(() => {
+    const gate = globalThis as typeof globalThis & { finishOpeningGodot?: () => void }
+    gate.finishOpeningGodot?.()
+    delete gate.finishOpeningGodot
+  })
   await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면 열었음/)
   await expect(godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true })).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)

@@ -101,7 +101,8 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   // Enter is 저장 (V1 review P2-8): not while typing in the name, then from the stage; with nothing changed it does nothing.
   await detail().getByLabel('소리 이름').fill('칼 맞는 소리 B')
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(300)
+  // The Enter handler sends any save IPC immediately. Read through the same bridge before checking disk.
+  await page.evaluate(() => window.wb.getSound('sounds', 'sound-1'))
   expect(read<SoundFile>(join(game, 'assets/sounds/sound-1/sound.json')).name).toBe('칼 맞는 소리')
   await detail().locator('.sound-stage').click()
   await page.keyboard.press('Enter')
@@ -119,7 +120,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   const written = statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs
   await detail().locator('.sound-stage').click()
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(600)
+  await page.evaluate(() => window.wb.getSound('sounds', 'sound-1'))
   expect(statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs).toBe(written)
   await detail().getByRole('button', { name: '재생', exact: true }).click()
   await expect.poll(starts).toBe(1)

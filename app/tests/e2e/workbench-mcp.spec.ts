@@ -13,7 +13,6 @@ import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
-const SHOTS = '/tmp/wb-workbench-mcp-claude/screenshots'
 let root = ''
 let game = ''
 let userData = ''
@@ -49,7 +48,9 @@ async function launch(): Promise<void> {
 
 function savePng(name: string, base64: string): PNG {
   const bytes = Buffer.from(base64, 'base64')
-  writeFileSync(join(SHOTS, `${name}.png`), bytes)
+  const info = test.info()
+  mkdirSync(info.outputDir, { recursive: true })
+  writeFileSync(info.outputPath(`${name}.png`), bytes)
   return PNG.sync.read(bytes)
 }
 
@@ -98,7 +99,6 @@ test.beforeAll(async () => {
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: null } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  mkdirSync(SHOTS, { recursive: true })
   // The server process runs from an unrelated folder, as an MCP client would start it.
   client = new Client({ name: 'workbench-e2e', version: '1.0.0' })
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(APP_DIR, 'out/main/mcp.js'), '--user-data', userData], cwd: tmpdir(), stderr: 'pipe' }))
@@ -263,17 +263,18 @@ test('experiment loop: request → result via gym.py → open → frame captures
   savePng('a2-result-after-hitstop', y.image ?? '')
 
   // Playback control returns what the stage actually does; a person keeps using the same screen.
+  await page.clock.install()
   const playing = await call('control_playback', { action: 'play', loop: true, speed: 0.5 })
   expect(get(playing.json, 'stage', 'playing')).toBe(true)
   expect(get(playing.json, 'stage', 'speed')).toBe(0.5)
   const paused = await call('control_playback', { action: 'pause', animFrame: 3 })
   expect(get(paused.json, 'stage', 'playing')).toBe(false)
   expect(get(paused.json, 'stage', 'animFrame')).toBe(3)
-  await page.waitForTimeout(200)
+  await page.clock.runFor(200)
   expect(get((await call('control_playback', {})).json, 'stage', 'timeMs')).toBe(get(paused.json, 'stage', 'timeMs'))
   await page.getByRole('region', { name: '결과 재생' }).getByRole('button', { name: '다음 프레임', exact: true }).click()
   await expect(page.locator('.fx-readout b')).toHaveText('프레임 4')
-  await page.screenshot({ path: join(SHOTS, '1440-app-after-mcp-open.png') })
+  await page.screenshot({ path: test.info().outputPath('1440-app-after-mcp-open.png') })
 
   // A feedback the user is typing blocks switching to another attempt; clearing it lets the request through.
   const typing = page.getByLabel('피드백', { exact: true })
@@ -391,7 +392,7 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   expect(String(get((await call('workbench_status')).json, 'screen', 'modal'))).toContain('게임 설정')
   await expect(settings).toBeVisible()
   await expect(page.locator('.fx-miss-tag')).toHaveText('결과 2')
-  await page.screenshot({ path: join(SHOTS, '1440-settings-open-refused.png') })
+  await page.screenshot({ path: test.info().outputPath('1440-settings-open-refused.png') })
   await settings.getByRole('button', { name: '닫기', exact: true }).first().click()
   await expect(settings).toHaveCount(0)
 

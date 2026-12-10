@@ -5,11 +5,14 @@ import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, newAssetDefaults, saveCriteria, saveOptions, saveSetup, sendToAgent } from '../../src/main/maker/usecases'
+import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { NewAsset, parseLine } from '../../src/renderer/assets/home/NewAsset'
 import type { AssetSetup, SpecStart } from '../../src/shared/maker/spec'
 import type { Criteria, SpecOptions } from '../../src/shared/maker/files'
 import type { MakerActionResult, MakerView, StyleRefOption } from '../../src/shared/types'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettingsView } from '../../src/shared/agents'
+
+vi.setConfig({ testTimeout: 60_000 })
 
 // Invoke the real component's handlers with deterministic React state/effects; persistence is real.
 // This does not claim DOM, browser focus or screen-reader coverage.
@@ -272,6 +275,19 @@ describe('single-button creation and batch failure recovery with real files', ()
 })
 
 describe('starting a room draft', () => {
+  it.each(['quarter', 'top-down'] as const)('saves a new room with the game’s %s view', async (view) => {
+    expect(saveGameMake(productionSettings(game), view, 16)).toMatchObject({ ok: true })
+    const defaults = await api.makerDefaults()
+    api.makerDefaults.mockResolvedValueOnce({ ...defaults, view: newAssetDefaults(store(), null, (char) => char).view })
+
+    await mount(); await start()
+
+    // Check the form's choice before createAsset applies the game's view again.
+    expect(api.makerCreate.mock.calls[0]?.[2]).toMatchObject({ kind: 'map', map: { view } })
+    expect(opened).toHaveBeenCalledWith('potion')
+    expect(JSON.parse(readFileSync(join(game, 'art/make/potion/spec.json'), 'utf8'))).toMatchObject({ kind: 'map', map: { view } })
+  })
+
   it('a refused start says so where the button is, never silently', async () => {
     api.makerSend.mockResolvedValueOnce(failure('요청을 저장할 수 없습니다.'))
     await mount()

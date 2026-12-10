@@ -59,7 +59,8 @@ function attempt(
 async function shot(name: string, height: number): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height, deviceScaleFactor: 1, mobile: false })
-  await page.waitForTimeout(300)
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
+    .toEqual([1440, height, 1])
   await page.screenshot({ path: join(SHOTS, name) })
   await cdp.send('Emulation.clearDeviceMetricsOverride')
   await cdp.detach()

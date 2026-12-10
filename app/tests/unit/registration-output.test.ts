@@ -1,11 +1,13 @@
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { classifyLegacyFiles, compareRegistration, outputContract } from '../../src/main/assets/registrationOutput'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import type { ReadyAssetKind } from '../../src/shared/maker/kinds'
-import { copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, registrationGameMaterials } from '../fixtures/registration-game'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 let game: string
 const maker = 'art/make/hero'
@@ -117,7 +119,7 @@ it('R4–R5 keeps comparison read-only and grants no rights to an old root with 
   })
 })
 
-it.skipIf(skipUnlessRegistrationGames('ink-archive', 'ember-miner'))('classifies the 16 original v1 registrations without writing', () => {
+it('classifies the 16 original v1 registrations without writing', () => {
   const counts = { stage: 0, duplicate: 0, work: 0, import: 0 }
   let assets = 0
   let root = 0

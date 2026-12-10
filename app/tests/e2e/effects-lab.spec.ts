@@ -12,7 +12,6 @@ const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters')
 // lava_shaman is left out: it ties slime_lava for the default 피격자 and, coming first, would replace it.
 const ASSETS = ['bat_cave', 'slime_lava', 'knight']
-const SHOTS = '/tmp/wb-effects-claude'
 const LEGACY = { hitstop: 110, flash: 130, knockback: 24, shake: 6, particles: 18 }
 let root = ''
 let app: ElectronApplication
@@ -41,7 +40,6 @@ test.beforeAll(async () => {
   const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
     godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  mkdirSync(SHOTS, { recursive: true })
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
     entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
@@ -106,7 +104,7 @@ async function setNumber(lab: Locator, name: string, value: number): Promise<voi
   await expect(input).toHaveValue(String(value))
 }
 
-test('attacker attacks and only the target is hit: before → hit-stop → knockback/trail/sparks → recovery, and a miss', async () => {
+test('attacker attacks and only the target is hit: before → hit-stop → knockback/trail/sparks → recovery, and a miss', async ({}, testInfo) => {
   await page.evaluate((legacy) => localStorage.setItem('wb-effects:sprite-lab', JSON.stringify(legacy)), LEGACY)
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: '자유 실험', exact: true }).click()
@@ -129,7 +127,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(intent).toContainText('준비')
   await expect(intent).toContainText('급강하·입 벌림')
   await expect(intent).not.toContainText('타격 정지')
-  await page.screenshot({ path: join(SHOTS, '1440-1-before.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-1-before.png') })
   await snap(canvas)
   await lab.getByRole('checkbox', { name: '이동 잔상 켜기' }).uncheck()
   const trail = await changed(canvas)
@@ -142,7 +140,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(intent).toContainText('타격 정지 중 · 가장 낮은 물기 타격')
   await expect(intent).toContainText('피격자 번쩍임')
   await expect(lab.locator('.fx-readout')).toContainText('정지 0/110ms')
-  await page.screenshot({ path: join(SHOTS, '1440-2-hitstop.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-2-hitstop.png') })
   await snap(canvas)
   await setNumber(lab, '피격 번쩍임 값 (ms)', 0)
   const flash = await changed(canvas)
@@ -156,7 +154,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(intent).toContainText('날개 펴 제동')
   await expect(intent).toContainText('피격자 밀림')
   await expect(intent).toContainText('접촉 파편')
-  await page.screenshot({ path: join(SHOTS, '1440-3-after.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-3-after.png') })
   await snap(canvas)
   await setNumber(lab, '밀림 값 (px)', 0)
   const knock = await changed(canvas)
@@ -171,28 +169,30 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await frames.getByRole('button', { name: /^프레임 8로 이동/ }).click()
   await expect(intent).toContainText('준비 유지')
   await expect(intent).not.toContainText('타격 정지')
-  await page.screenshot({ path: join(SHOTS, '1440-4-recovery.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-4-recovery.png') })
 
   // Paused stage keeps the same pixels.
+  await page.clock.install()
   const still = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-  await page.waitForTimeout(200)
+  await page.clock.runFor(200)
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(still)
 
   // Play → pause holds the time → resume continues from there.
   await lab.getByRole('button', { name: '0.25×', exact: true }).click()
   await lab.getByRole('button', { name: '처음으로', exact: true }).click()
-  await lab.getByRole('button', { name: '재생', exact: true }).click()
-  await page.waitForTimeout(400)
-  await lab.getByRole('button', { name: '일시정지', exact: true }).click()
   const readout = lab.locator('.fx-readout span').last()
-  const paused = Number.parseInt((await readout.textContent()) ?? '', 10)
-  expect(paused).toBeGreaterThan(20)
-  await page.waitForTimeout(250)
-  expect(Number.parseInt((await readout.textContent()) ?? '', 10)).toBe(paused)
-  await lab.getByRole('button', { name: '이어서 재생', exact: true }).click()
-  await page.waitForTimeout(200)
+  const time = async (): Promise<number> => Number.parseInt((await readout.textContent()) ?? '', 10)
+  await lab.getByRole('button', { name: '재생', exact: true }).click()
+  await expect.poll(time).toBeGreaterThan(20)
   await lab.getByRole('button', { name: '일시정지', exact: true }).click()
-  expect(Number.parseInt((await readout.textContent()) ?? '', 10)).toBeGreaterThan(paused)
+  const paused = await time()
+  expect(paused).toBeGreaterThan(20)
+  await page.clock.runFor(250)
+  expect(await time()).toBe(paused)
+  await lab.getByRole('button', { name: '이어서 재생', exact: true }).click()
+  await expect.poll(time).toBeGreaterThan(paused)
+  await lab.getByRole('button', { name: '일시정지', exact: true }).click()
+  expect(await time()).toBeGreaterThan(paused)
   await lab.getByRole('button', { name: '1×', exact: true }).click()
 
   // Miss: the attack plays, but no stop, flash, knockback or contact effects.
@@ -203,7 +203,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   await expect(intent).not.toContainText('번쩍임')
   await expect(frames.getByRole('button', { name: /^프레임 5로 이동/ })).toHaveCount(1)
   await expect(frames.locator('.fx-freeze')).toHaveCount(0)
-  await page.screenshot({ path: join(SHOTS, '1440-5-miss.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-5-miss.png') })
   await lab.getByRole('button', { name: '맞음', exact: true }).click()
 })
 
@@ -315,7 +315,7 @@ test('A/B are both editable, keep the paused moment, and an experiment saves and
   for (const [file, hash] of hashes) expect(sha(file)).toBe(hash)
 })
 
-test('different-size actors fit without clipping at 1440×960 and 1100×800; reduced motion marks the shake instead of moving', async () => {
+test('different-size actors fit without clipping at 1440×960 and 1100×800; reduced motion marks the shake instead of moving', async ({}, testInfo) => {
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })
   const frames = lab.getByRole('region', { name: '타임라인' })
@@ -340,15 +340,15 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   await fits()
   await resize(1100, 800)
   await fits()
-  await page.screenshot({ path: join(SHOTS, '1100-2-hitstop.png') })
+  await page.screenshot({ path: testInfo.outputPath('1100-2-hitstop.png') })
   for (const group of ['화면', '소리']) await lab.getByRole('button', { name: new RegExp(`^${group}`) }).click()
   await expect.poll(() => lab.locator('.fx-lab-side').evaluate((side) => [...side.querySelectorAll<HTMLElement>('.fx-prm-lbl, .fx-prm-val, .fx-grp-head')]
     .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > side.getBoundingClientRect().right + 0.5).map((el) => el.textContent))).toEqual([])
-  await lab.locator('.fx-lab-side').screenshot({ path: join(SHOTS, '1100-side-panel.png') })
+  await lab.locator('.fx-lab-side').screenshot({ path: testInfo.outputPath('1100-side-panel.png') })
   for (const group of ['화면', '소리']) await lab.getByRole('button', { name: new RegExp(`^${group}`) }).click()
   await lab.evaluate((el) => el.scrollTo(0, 0))
   await frames.getByRole('button', { name: /^프레임 6로 이동/ }).click()
-  await page.screenshot({ path: join(SHOTS, '1100-3-after.png') })
+  await page.screenshot({ path: testInfo.outputPath('1100-3-after.png') })
 
   await tab(lab, '장면')
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('knight')
@@ -372,10 +372,10 @@ test('different-size actors fit without clipping at 1440×960 and 1100×800; red
   // The stage names an asset by its displayName (동굴 박쥐 for bat_cave).
   await expect(canvas).toHaveAttribute('aria-label', /knight.*동굴 박쥐/)
   await fits()
-  await page.screenshot({ path: join(SHOTS, '1100-6-sizes.png') })
+  await page.screenshot({ path: testInfo.outputPath('1100-6-sizes.png') })
   await resize(1440, 960)
   await fits()
-  await page.screenshot({ path: join(SHOTS, '1440-6-sizes.png') })
+  await page.screenshot({ path: testInfo.outputPath('1440-6-sizes.png') })
 
   await lab.getByLabel('공격자 에셋', { exact: true }).selectOption('bat_cave')
   await lab.getByLabel('피격자 에셋', { exact: true }).selectOption('slime_lava')

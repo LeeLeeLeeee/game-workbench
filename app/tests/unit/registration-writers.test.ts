@@ -13,7 +13,6 @@ import { registerMake, registrationPreview } from '../../src/main/assets/transfe
 import { writeSettings } from '../../src/main/workbench'
 import type { ActionResult } from '../../src/shared/types'
 import { emptyAseprite } from '../fixtures/aseprite'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames } from '../fixtures/registration-game'
 
 const hooks = vi.hoisted(() => ({
   read: undefined as ((file: string) => void) | undefined,

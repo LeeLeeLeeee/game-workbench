@@ -9,7 +9,6 @@ import type { AppConfig, AssetManifest } from '../../src/shared/types'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples/sprite-lab/assets/characters/bat_cave')
-const SHOTS = '/tmp/wb-registered-reference'
 let root = ''
 let app: ElectronApplication
 let page: Page
@@ -52,7 +51,6 @@ test.beforeAll(async () => {
   const config: AppConfig = { games: [{ id: 'sprite-lab', path: game, name: 'Sprite Lab', godotPath: null }],
     godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'sprite-lab', tab: 'assets', item: 'bat_cave' } }
   writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-  mkdirSync(SHOTS, { recursive: true })
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
     entry[1] !== undefined && entry[0] !== 'ELECTRON_RENDERER_URL'))
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
@@ -106,8 +104,9 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   const canvas = lab.getByRole('img', { name: /연출 미리보기/ })
   await expect(canvas).toHaveAttribute('data-contact-x', /\d/)
   await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  await page.clock.install()
   const pixels = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-  await page.waitForTimeout(120)
+  await page.clock.runFor(120)
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(pixels)
   // 이 프레임을 에셋에서 보기 is in the 화면 머리's 더 보기.
   await lab.getByRole('button', { name: '더 보기', exact: true }).click()
@@ -120,7 +119,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   expect(readFileSync(join(asset, 'asset.json'))).toEqual(manifest)
 })
 
-test('reference, per-frame intent and transitions stay in sync without clipping at different window sizes', async () => {
+test('reference, per-frame intent and transitions stay in sync without clipping at different window sizes', async ({}, testInfo) => {
   await expect(page.getByRole('heading', { name: '동굴 박쥐', exact: true })).toBeVisible()
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
   const player = page.getByRole('main', { name: '그림 작업 공간' })
@@ -163,7 +162,7 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
     }
     await expect.poll(() => player.locator('.as-frames').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-    await page.screenshot({ path: join(SHOTS, `${width}.png`) })
+    await page.screenshot({ path: testInfo.outputPath(`${width}.png`) })
   }
 
   await player.getByRole('button', { name: '기준 그림', exact: true }).click()

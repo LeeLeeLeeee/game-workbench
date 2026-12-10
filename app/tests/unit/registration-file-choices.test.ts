@@ -6,11 +6,9 @@ import { expect, it } from 'vitest'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames } from '../fixtures/registration-game'
+import { copyV1RegistrationGame } from '../fixtures/registration-game'
 
-const material = it.skipIf(skipUnlessRegistrationGames('ink-archive'))
-
-material('lets a material retain metadata and adopt matching tiles independently', () => {
+it('lets a material retain metadata and adopt matching tiles independently', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-registration-file-choices-'))
   const asset = 'archive_floor'
   const maker = `art/make/${asset}`

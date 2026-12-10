@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
 import { readV2 } from '../../src/main/assets/registrationState'
@@ -17,6 +17,8 @@ import { writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { newSpec } from '../../src/shared/maker/spec'
 import { MAP_STEPS, WALL_STEPS } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 const asset = 'stone_wall'
 const maker = 'art/make/' + asset

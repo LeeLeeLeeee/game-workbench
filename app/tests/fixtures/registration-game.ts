@@ -33,15 +33,11 @@ export function missingRegistrationGame(...games: RegistrationGame[]) {
   return undefined
 }
 
-export function skipUnlessRegistrationGames(...games: RegistrationGame[]) {
-  const reason = missingRegistrationGame(...games)
-  if (reason) process.stderr.write(`${reason}\n`)
-  return Boolean(reason)
-}
-
 export function copyRegistrationSnapshot(
   name: RegistrationGame, copy: string, paths = ['art/make', 'assets/characters']
 ) {
+  const reason = missingRegistrationGame(name)
+  if (reason) throw new Error(reason)
   const git = ['-C', repository(name)]
   const full = paths.includes('.')
   const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],

@@ -8,7 +8,7 @@ import { diagnoseExportExclusions } from '../../src/main/assets/exportExclusions
 import { REGISTRATION_MARKER, readV2, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { registerMake, registrationPreview } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
-import { copyV1RegistrationGame, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
+import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const games = [
@@ -83,7 +83,7 @@ func _initialize() -> void:
 
 for (const fixture of games) {
   const { name, assets, material, actor, room, legacyJson, legacyPng } = fixture
-  it.skipIf(skipUnlessRegistrationGames(name))(`${name} migrates eight v1 registrations, publishes a changed texture and verifies exact exclusions in two macOS PCKs`, async () => {
+  it(`${name} migrates eight v1 registrations, publishes a changed texture and verifies exact exclusions in two macOS PCKs`, async () => {
     const scratch = mkdtempSync(join(tmpdir(), `wb-registration-${name}-`))
     try {
       const game = join(scratch, name)

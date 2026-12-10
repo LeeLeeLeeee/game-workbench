@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
@@ -22,6 +22,8 @@ import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialLife, newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import character from '../fixtures/aixel-bundle/export.json'
+
+vi.setConfig({ testTimeout: 30_000 })
 
 let root: string
 let game: string

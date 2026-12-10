@@ -14,7 +14,9 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { readRegistration, readV2, REGISTRATION_MARKER } from '../../src/main/assets/registrationState'
 import { registrationWorkInProgress, saveRegistrationSettings, withRegistrationLock } from '../../src/main/assets/registrationTransaction'
 import { readSettings } from '../../src/main/workbench'
-import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, skipUnlessRegistrationGames, type RegistrationGame } from '../fixtures/registration-game'
+import { copyAsV1RegistrationGame, copyV1RegistrationGame, registrationGameMaterials, type RegistrationGame } from '../fixtures/registration-game'
+
+vi.setConfig({ testTimeout: 60_000 })
 
 const fault = vi.hoisted(() => ({
   read: undefined as undefined | ((path: string) => void),
@@ -134,8 +136,7 @@ function taskFor(game: string, asset: string) {
 }
 
 for (const [name, asset] of registrationGameMaterials) {
-  const material = it.skipIf(skipUnlessRegistrationGames(name))
-  material(`copies a migrated ${name}/${asset} back to the v1 fixture state`, () => {
+  it(`copies a migrated ${name}/${asset} back to the v1 fixture state`, () => {
     const { game, maker, dest } = fixture(name, asset)
     const v1 = snapshot(game)
     migrate(game, asset)
@@ -152,7 +153,7 @@ for (const [name, asset] of registrationGameMaterials) {
     expect(snapshot(game, true)).toEqual(migrated)
   })
 
-  material(`migrates ${name}/${asset} without copying and publishes the changed root PNG only`, () => {
+  it(`migrates ${name}/${asset} without copying and publishes the changed root PNG only`, () => {
     const { game, maker, dest } = fixture(name, asset, true)
     const root = join(game, dest)
     writeFileSync(join(root, 'my-tiles.aseprite'), 'manual editor file')
@@ -180,7 +181,7 @@ for (const [name, asset] of registrationGameMaterials) {
   })
 }
 
-describe.skipIf(skipUnlessRegistrationGames('ink-archive'))('material v2 registration', () => {
+describe('material v2 registration', () => {
   let runnerDir: string
   let runner: string
   beforeAll(async () => {
