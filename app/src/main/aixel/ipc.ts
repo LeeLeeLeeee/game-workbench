@@ -13,6 +13,10 @@ import { registerMigrationIpc } from './migrationIpc'
 import { migrationReservation } from './migrationFiles'
 import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
+import { paletteChoices, writePaletteCopy } from './palettes'
+import { saveRegistrationSettings } from '../assets/registrationTransaction'
+import { offGamePaletteAssets } from '../assets/scan'
+import { readSettings } from '../workbench'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
 const PROFILE_DEBOUNCE_MS = 2000
@@ -115,6 +119,22 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelWriteProfile', (gameId) => {
     const game = getGame(gameId)
     return writeProfile(game.path, game.id, game.aixelLibrary)
+  })
+  handle('aixelPalettes', (gameId) => {
+    const game = getGame(gameId)
+    const info = game.aixelLibrary ? readLibraryInfo(game.aixelLibrary) : null
+    return paletteChoices(game, readSettings(game.path), info && 'why' in info ? info.why : undefined)
+  })
+  handle('aixelUsePalette', (gameId, paletteId) => {
+    const game = getGame(gameId)
+    if (!game.aixelLibrary) return { ok: false as const, message: 'aixel 라이브러리를 먼저 이으세요.' }
+    const copy = writePaletteCopy(game.path, game.aixelLibrary, paletteId)
+    if ('message' in copy) return { ok: false as const, message: copy.message }
+    const { palette } = copy
+    saveRegistrationSettings(game.path, { palette: copy.file, aixelPalette: { paletteId, version: palette.version } })
+    // The asset checks and the profile (paletteRef) follow the settings change.
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    return { ok: true as const, paletteId, version: palette.version, file: copy.file, colors: palette.colors, offPaletteAssets: offGamePaletteAssets(game.path) }
   })
   handle('aixelManagedLock', (gameId, char) => {
     const root = getGame(gameId).path

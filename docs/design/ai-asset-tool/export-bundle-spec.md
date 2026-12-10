@@ -157,6 +157,7 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
   "camera": "side",
   "tileSize": { "width": 16, "height": 16 },
   "palette": ["#101018", "#ece8d0"],
+  "paletteRef": { "paletteId": "pixel-knights", "version": 3 },
   "style": "윤곽선이 있는 픽셀 그림",
   "referenceHeight": 48,
   "characters": [{ "name": "기사", "file": "sprite-lab/knight.png" }],
@@ -165,6 +166,8 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
 ```
 
 `view`는 `"side"` 또는 `"top"`입니다. `camera`에는 세부 시점인 `"side"`, `"top-down"`, `"quarter"` 중 하나를 씁니다. 옛 프로필에는 `camera`가 없을 수 있습니다. `tileSize`는 게임 타일 격자의 가로·세로 픽셀 수입니다. `tileSize`, `palette`, `style`은 게임에서 정한 값이 없으면 `null`로 기록합니다.
+
+팔레트의 주인은 aixel입니다. 게임 설정에서 aixel 라이브러리 팔레트를 고르면 Workbench가 그 판을 게임 폴더의 `palettes/aixel/<paletteId>.gpl`에 복사하고, `palette`에 그 색을, `paletteRef`에 팔레트 ID와 판을 씁니다. aixel은 `paletteRef`가 있으면 새 에셋 창에서 그 팔레트를 기본으로 고릅니다. 게임 팔레트가 aixel 팔레트의 사본이 아니면 `paletteRef`를 쓰지 않습니다. 선택 항목이라 `schemaVersion`은 1 그대로입니다. aixel에서 그 팔레트의 판이 오르면 Workbench는 알리기만 하고, 사람이 「게임 팔레트 갱신」을 눌러야 사본과 `paletteRef`가 바뀝니다.
 
 게임에서 키 비율을 정하면 세로 타일 크기와 키 비율을 곱해 `referenceHeight`를 정합니다. 키 비율이 없으면 등록 캐릭터의 기준 그림에서 투명 여백을 뺀 키에 게임 배율을 곱하고, 그 키들의 중앙값을 반올림합니다. 최소 키는 1픽셀입니다. 게임에서 만들고 aixel로 이전한 캐릭터는 새 판을 가져온 뒤에도 포함합니다. aixel에서 처음 가져온 캐릭터는 제외합니다. 잴 수 있는 캐릭터가 없으면 `null`로 기록합니다.
 

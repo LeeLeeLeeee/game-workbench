@@ -232,7 +232,6 @@ export interface MakerApi extends RoomDoodleApi {
   makerJson(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<unknown>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
   makerPickPalette(gameId: string, forGame?: boolean): Promise<PalettePickResult | null>
-  makerCreateDefaultPalette(gameId: string): Promise<PalettePickResult>
 }
 
 export interface GymApi {
@@ -381,6 +380,10 @@ export interface AixelApi {
   aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
   aixelNotices(gameId: string, dismissRecovery?: boolean): Promise<import('../aixelImport').AixelNotices>
   aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
+  /** 게임 설정 › 게임 팔레트: the library's palettes and the linked one's state (palettes.md 6절). */
+  aixelPalettes(gameId: string): Promise<import('../aixelImport').AixelPaletteChoices>
+  /** Copies the library's current version of a palette into the game and links it; also 「게임 팔레트 갱신」. */
+  aixelUsePalette(gameId: string, paletteId: string): Promise<import('../aixelImport').AixelPaletteUse>
   aixelManagedLock(gameId: string, char: string): Promise<import('../migration').MigrationMakerLock | null>
   migrationList(gameId: string): Promise<import('../migration').MigrationScreenData>
   migrationPickCopy(gameId: string, rehearsal: boolean): Promise<string | null>

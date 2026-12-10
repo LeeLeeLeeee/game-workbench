@@ -11,8 +11,16 @@ export interface GameSettings {
   characterDir: string | null
   /** Relative path to a GIMP `.gpl` palette, e.g. `palettes/pixel-knights-24.gpl`. */
   palette: string | null
+  /** Set when `palette` is the copy of an aixel library palette (palettes.md 6절); absent for a plain file. */
+  aixelPalette?: AixelPaletteRef
   /** Older settings files may contain this field. Playback uses each motion’s FPS. */
   defaultFps?: number | null
+}
+
+/** An aixel library palette at one version (`<library>/palettes/<paletteId>/v<version>.json`). */
+export interface AixelPaletteRef {
+  paletteId: string
+  version: number
 }
 
 /** Human verdict. UI: good → 좋음, fix → 수정 필요. */

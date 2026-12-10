@@ -591,7 +591,7 @@ export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backL
     }
   }
 
-  const applyPalette = async (pick: () => Promise<PalettePickResult | null>, source: 'file' | 'default' = 'file'): Promise<void> => {
+  const applyPalette = async (pick: () => Promise<PalettePickResult | null>): Promise<void> => {
     setPaletteBusy(true)
     setFileNote(null)
     try {
@@ -599,8 +599,7 @@ export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backL
       if (picked === null) return
       if (!picked.ok) { setFileNote(picked.message); return }
       changeStyle('palette', { palette: { file: picked.file, colors: picked.colors } })
-      if (picked.copied && source === 'default') setFileNote(`기본 팔레트 ${picked.colors.length}색을 ${picked.file}로 만들었습니다.`)
-      else setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
+      setFileNote(`${picked.copied ? `게임 폴더 밖 파일이라 ${picked.file}로 복사했습니다. ` : ''}${picked.colors.length}색을 읽어 팔레트 색에 넣었습니다.`)
       setStyleFrom(undefined)
     } catch (e) {
       setFileNote(errorText(e))
@@ -744,9 +743,7 @@ export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backL
             <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
             {OUTLINED && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
-          {style.palette.colors.length < 2 && <div>
-            <Button disabled={frozen || paletteBusy} onClick={() => void applyPalette(() => window.wb.makerCreateDefaultPalette(gameId), 'default')}>기본 팔레트 만들기 (24색)</Button>
-          </div>}
+          {style.palette.colors.length < 2 && <span className="caption">팔레트가 없습니다 · aixel에서 팔레트를 만든 뒤 게임 설정 › 게임 팔레트에서 고르세요. 파일이 있으면 「바꾸기」에서 고릅니다.</span>}
           {fileNote && <span role="status" className="caption">{fileNote}</span>}
           {!OUTLINED && <span className="caption">외곽선 없음</span>}
           {editing === 'style' && <div className="na-style-edit"><label>그림체 <select className="input" disabled={frozen} value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>

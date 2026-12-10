@@ -19,7 +19,7 @@ import { handle, type MainContext } from '../context'
 import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup } from './makerMarkup'
 import { productionSettings } from '../productionFiles'
 import { makeRunCommands } from './commands'
-import { createDefaultPalette, defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile } from './palette'
+import { defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
 import { listRegisteredRoomMaterials } from './roomResources'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
@@ -358,7 +358,6 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
     } catch { return null }
   })
-  handle('makerCreateDefaultPalette', (gameId) => createDefaultPalette(getGame(gameId).path))
   handle('makerPickPalette', async (gameId, forGame = false) => {
     const game = getGame(gameId).path
     const palettes = join(game, 'palettes')

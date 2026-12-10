@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -18,6 +18,16 @@ export const registeredRoomPath = (game: string, room: string) => join(game, 'as
 export const placementPath = (game: string, room: string) => join(game, 'art/make', room, '05-map/placement.json')
 export const readPlacement = (game: string, room: string): RoomPlacement =>
   JSON.parse(readFileSync(placementPath(game, room), 'utf8'))
+
+/** A game palette in the settings, as 게임 설정 › 게임 팔레트 leaves it: the new-room form starts from it. */
+export function setGamePalette(game: string) {
+  mkdirSync(join(game, 'palettes'), { recursive: true })
+  writeFileSync(join(game, 'palettes/game.gpl'), ['GIMP Palette', 'Name: game', '#', ' 26  28  44', '232 176  75', '106 190  48', '244 244 244', ''].join('\n'))
+  const path = join(game, '.workbench/settings.json')
+  const settings: unknown = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(path, JSON.stringify({ ...(settings as Record<string, unknown>), palette: 'palettes/game.gpl' }))
+}
 
 export function copyRoomExample(appDir: string, game: string) {
   const names = ['draft_cave_stone', roomTiles, legacyRoom, 'draft_cave_rock', 'knight']

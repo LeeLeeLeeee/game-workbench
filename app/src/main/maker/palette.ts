@@ -101,10 +101,6 @@ export function importPaletteFile(gamePath: string, picked: string, forGame = fa
   return writePaletteFile(root, basename(chosen), bytes, read.colors)
 }
 
-export function createDefaultPalette(gamePath: string): PalettePickResult {
-  return writePaletteFile(realpathSync(resolve(gamePath)), 'workbench-24.gpl', Buffer.from(DEFAULT_GPL), gplColors(DEFAULT_GPL))
-}
-
 export function defaultPaletteColors(): string[] {
   return gplColors(DEFAULT_GPL)
 }

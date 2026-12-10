@@ -15,6 +15,7 @@ import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
+import { paletteUpdate } from './palettes'
 
 const uuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
@@ -304,7 +305,8 @@ export function readNotices(game: Pick<GameEntry, 'id' | 'path' | 'aixelLibrary'
       installedVersion: current.source.exportVersion, latestVersion: bundle.source.exportVersion, exportedAt: bundle.exportedAt
     }]
   })
-  return { library, fresh, newVersions, ...(recovered.length ? describeRecovery(game, recovered, installed, bundles) : {}) }
+  const palette = paletteUpdate(game, readSettings(game.path))
+  return { library, fresh, newVersions, ...(palette ? { palette } : {}), ...(recovered.length ? describeRecovery(game, recovered, installed, bundles) : {}) }
 }
 
 /** Base picture and motions of a bundle or registered folder, from its `asset.json`. */

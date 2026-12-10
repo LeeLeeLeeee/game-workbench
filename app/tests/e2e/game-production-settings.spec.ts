@@ -103,10 +103,11 @@ test('게임 설정 saves production settings and supplies the palette to the ro
       nativeDialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [picked] })) as typeof nativeDialog.showOpenDialog
     }, otherPalette)
     const colors = dialog.getByRole('list', { name: '게임 팔레트 색상' }).getByRole('listitem')
+    // Without an aixel library the aixel choice says where to link one; the file choice stays while games move over.
+    await expect(dialog.getByText(/aixel 라이브러리를 먼저 이으세요/)).toBeVisible()
+    await dialog.getByRole('radio', { name: '파일' }).check()
     await dialog.getByRole('button', { name: '팔레트 파일 고르기' }).click()
     await expect(colors).toHaveCount(2)
-    await dialog.getByRole('button', { name: '기본 팔레트 만들기 (24색)' }).click()
-    await expect(colors).toHaveCount(24)
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
     await expect(dialog).toHaveCount(0)
     await open.click()
@@ -119,7 +120,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
     await page.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const form = page.getByRole('main', { name: '새 방 만들기' })
-    await expect(form.getByRole('button', { name: /게임 팔레트 24색 · 바꾸기$/ })).toBeVisible()
+    await expect(form.getByRole('button', { name: /게임 팔레트 2색 · 바꾸기$/ })).toBeVisible()
     expect(readFileSync(originalPath)).toEqual(original)
   } finally {
     await app.close()

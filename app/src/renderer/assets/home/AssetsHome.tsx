@@ -6,7 +6,7 @@ import type { SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
 import { Button, HelpSlot, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
-import { AixelImportButton, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
+import { AixelImportButton, AixelPaletteNotice, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
 import { MigrationScreen } from '../aixel/MigrationScreen'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
@@ -139,6 +139,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
     {notice && <p role="alert" className="caption">{notice}</p>}
     {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={onOpenSettings}>에셋 폴더 설정</Button></div>}
     <AixelRecoveryNotice recovered={aixel?.recovered} rolledBack={aixel?.rolledBack} onDismiss={dismissRecovery} />
+    <AixelPaletteNotice gameId={gameId} notice={aixel?.palette} onDone={setNotice} />
     <div className="ah-scroll">
       {SECTIONS.map((section) => {
         const rows = visibleMakes.filter((row) => MAKE_OVERVIEW_STATES.find((s) => s.id === row.state)?.section === section)

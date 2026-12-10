@@ -303,7 +303,9 @@ export function withRegistrationLock<T>(game: string, maker: string | undefined,
 export function saveRegistrationSettings(game: string, patch: Partial<GameSettings>, acceptFirstPalette = false) {
   return withRegistrationLock(game, undefined, undefined, () => {
     const previous = readSettings(game)
-    const next = normalizeSettings({ ...previous, ...patch })
+    // A new palette path is a plain file unless the same patch says which aixel palette it copies.
+    const palettePicked = patch.palette !== undefined && patch.palette !== previous.palette && patch.aixelPalette === undefined
+    const next = normalizeSettings({ ...previous, ...patch, ...(palettePicked ? { aixelPalette: null } : {}) })
     if (acceptFirstPalette && previous.palette !== null && previous.palette !== next.palette) {
       throw new Error('게임 팔레트가 이미 정해져 있습니다.')
     }
@@ -311,7 +313,7 @@ export function saveRegistrationSettings(game: string, patch: Partial<GameSettin
       throw new Error('중단된 에셋 등록을 복원한 뒤 등록 폴더를 바꿀 수 있습니다.')
     }
     writeSettings(game, next)
-    return previous.palette !== next.palette
+    return previous.palette !== next.palette || previous.aixelPalette?.version !== next.aixelPalette?.version
   })
 }
 

@@ -5,7 +5,7 @@ import { _electron as electron, expect, test, type Page } from '@playwright/test
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath } from '../fixtures/rooms'
+import { copyLegacyRoomMake, copyRoomExample, legacyRoom, registeredRoomPath, setGamePalette } from '../fixtures/rooms'
 import { mapCanvas, mapCellPosition, mapTileHeight, type MapOutput } from '../../src/shared/maker/map'
 import type { DecisionsFile, MapSpecFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import type { AppConfig } from '../../src/shared/types'
@@ -247,9 +247,9 @@ test.describe('방 구성과 배치', () => {
   }
 
   test('쿼터뷰 방은 홀수 타일을 거부하고 재료 없이 마름모 격자를 쓴다', async () => {
+    setGamePalette(game)
     const { dir, form } = await openForm(game, page, 'quarter_map')
     await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-    await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
     await form.getByRole('button', { name: '자세히 정하기', exact: true }).click()
     const tile = page.getByLabel('한 칸 크기 (px)', { exact: true })
     await tile.fill('15')
@@ -277,9 +277,9 @@ test.describe('방 구성과 배치', () => {
   })
 
   test('128×96 배치의 마지막 칸을 4배로 확대해 칠한다', async () => {
+    setGamePalette(game)
     const { dir, form, roomTab } = await openForm(game, page, 'large_colour_map')
     await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-    await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
     await form.getByLabel('가로 칸', { exact: true }).fill('128')
     await form.getByLabel('세로 칸', { exact: true }).fill('96')
     await form.getByRole('button', { name: '만들기 시작', exact: true }).click()

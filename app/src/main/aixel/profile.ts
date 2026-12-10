@@ -86,6 +86,7 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Omit<
       camera: make.view,
       tileSize: { width: tile, height: tile },
       palette: palette ? palette.map((color) => color.toLowerCase()) : null,
+      ...(settings.aixelPalette ? { paletteRef: { ...settings.aixelPalette } } : {}),
       style: null,
       referenceHeight: make.characterHeightRatio === undefined ? registeredReferenceHeight(gamePath, settings.characterDir) : Math.round(make.characterHeightRatio * tile),
       characters: refs.characters.map((ref) => ({ name: ref.name, file: place('characters', ref) })),
