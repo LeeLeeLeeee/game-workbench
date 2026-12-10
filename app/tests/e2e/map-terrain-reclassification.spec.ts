@@ -95,6 +95,8 @@ test('compares tileset classification and keeps existing and new paint through a
     const { room, userData } = fixture(root)
     const testApp = join(root, 'app')
     cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+    // The app reads resources/icon.png at start (7089da3f); without it the window never opens.
+    cpSync(join(APP_DIR, 'resources'), join(testApp, 'resources'), { recursive: true })
     cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
     symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
     symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')
