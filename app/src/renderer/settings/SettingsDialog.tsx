@@ -13,6 +13,7 @@ import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
 import { AixelSettings } from './AixelSettings'
+import { AixelPaletteField } from './AixelPaletteField'
 import './settings.css'
 
 /** Field texts as typed; empty → null / no entry when saved. */
@@ -118,6 +119,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const [make, setMake] = useState<MakeForm | null>(null)
   const [paletteBusy, setPaletteBusy] = useState(false)
   const [paletteProblem, setPaletteProblem] = useState<string | null>(null)
+  /** palettes.md 6절: an aixel palette (the default) or a .gpl file of the game, kept while games move over. */
+  const [paletteSource, setPaletteSource] = useState<'aixel' | 'file'>('aixel')
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
@@ -157,6 +160,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     setForm(toForm(next.settings))
     setMake({ view: settings.view, tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
     setPaletteProblem(null)
+    setPaletteSource(next.settings.palette !== null && !next.settings.aixelPalette ? 'file' : 'aixel')
     setGodotPath(next.godotPath ?? '')
     savedGodotPath.current = next.godotPath
     return [next, settings] as const
@@ -233,6 +237,12 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     }
   }
 
+  const reloadPalette = async (): Promise<void> => {
+    const next = await window.wb.getSettings(gameId)
+    setView(next)
+    setForm(current => current && { ...current, palette: next.settings.palette ?? '' })
+  }
+
   // Godot path is written on blur / close, not per keystroke: a half-typed path must not become the global one.
   const commitGodotPath = (): void => {
     const path = godotPath.trim() || null
@@ -296,7 +306,12 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   // Settings.dc.html (V4): three tabs and no scrolling; the field sentences are behind the window's own "?".
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
-  const paletteFields = form && <>
+  const paletteFields = form && view && <>
+    <div role="radiogroup" aria-label="게임 팔레트 출처" className="settings-agents">
+      <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'aixel'} disabled={paletteBusy} onChange={() => setPaletteSource('aixel')} /> aixel 팔레트</label>
+      <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>
+    </div>
+    {paletteSource === 'aixel' ? <AixelPaletteField gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} /> : <>
     <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
     <input
       id={`${id}-palette`}
@@ -309,8 +324,8 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
     />
     <div className="settings-agents">
       <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerPickPalette(gameId, true))}>팔레트 파일 고르기</Button>
-      <Button disabled={paletteBusy} onClick={() => void setGamePalette(() => window.wb.makerCreateDefaultPalette(gameId))}>기본 팔레트 만들기 (24색)</Button>
     </div>
+    </>}
   </>
 
   return (

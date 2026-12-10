@@ -302,6 +302,15 @@ export function listCharacters(gamePath: string): CharacterListView {
   }
 }
 
+/** Names (as the asset list shows them) of registered assets with a colour outside the game palette: an asset with its own production palette is compared with the game palette too. */
+export function offGamePaletteAssets(gamePath: string): string[] {
+  const ctx = loadContext(gamePath)
+  if (ctx.palette === null) return []
+  return characterNames(gamePath, ctx.charRoot).filter((name) => readMotions(ctx, name).some((motion) =>
+    motion.gamePaletteDifference ? motion.gamePaletteDifference.colors > 0 : motion.offPalette.length > 0))
+    .map((name) => readAssetInfo(join(ctx.charRoot!, name)).displayName ?? name)
+}
+
 /** Imported assets without a maker spec keep the original character kind. */
 function assetKind(gamePath: string, name: string): ReadyAssetKind {
   try {

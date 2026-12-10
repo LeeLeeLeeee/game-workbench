@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
 import type { MigrationMakerLock } from '../../../shared/migration'
 import { Button } from '../../ui'
+import { paletteUseText } from '../../settings/AixelPaletteField'
 
 /** An external export may arrive without a Workbench change event. */
 function useOnChange(gameId: string, read: () => void, poll = false, enabled = true): void {
@@ -54,6 +55,30 @@ export function AixelRecoveryNotice({ recovered = [], rolledBack = [], onDismiss
         <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 v${r.exportVersion} 그대로입니다`}</span></span>)}
     </div>
     {onDismiss && <Button onClick={onDismiss}>복구 소식 닫기</Button>}
+  </div>
+}
+
+/**
+ * 「aixel 팔레트 새 판 있음 · 게임 팔레트 갱신」 (palettes.md 6절): the game keeps its copy until a person presses the
+ * button; the result names the registered assets that now have colours outside the palette.
+ */
+export function AixelPaletteNotice({ gameId, notice, onDone }: { gameId: string; notice: AixelNotices['palette']; onDone: (message: string) => void }) {
+  const [busy, setBusy] = useState(false)
+  if (!notice) return null
+  const update = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      const result = await window.wb.aixelUsePalette(gameId, notice.paletteId)
+      onDone(result.ok ? paletteUseText(result, true) : result.message)
+    } catch (error) {
+      onDone(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <div className="ah-notice" role="status">
+    <p>aixel 팔레트 「{notice.name}」 새 판 있음 · 게임은 v{notice.version}, aixel은 v{notice.latest} (바뀐 색 {notice.changedColors}개)</p>
+    <Button disabled={busy} onClick={() => void update()}>{busy ? '갱신하는 중…' : '게임 팔레트 갱신'}</Button>
   </div>
 }
 

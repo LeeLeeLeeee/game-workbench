@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonOptional, writeJsonAtomic } from './infra/jsonStore'
-import type { GameSettings, Judgments } from '../shared/types'
+import type { AixelPaletteRef, GameSettings, Judgments } from '../shared/types'
 
 // <game>/.workbench/{settings,judgments}.json (spec §2). Sync I/O: the files are small, and a sync
 // read-modify-write cannot interleave with another one in the main process.
@@ -41,11 +41,21 @@ function text(value: unknown): string | null {
 }
 
 /** Frame layouts belong to asset.json; legacy game-wide frame fields are not used. */
+function paletteRef(value: unknown): AixelPaletteRef | null {
+  if (!isRecord(value)) return null
+  const { paletteId, version } = value
+  if (typeof paletteId !== 'string' || !paletteId || paletteId.startsWith('.') || /[/\\\0]/.test(paletteId)) return null
+  return Number.isSafeInteger(version) && (version as number) >= 1 ? { paletteId, version: version as number } : null
+}
+
 export function normalizeSettings(raw: unknown): GameSettings {
   const o = isRecord(raw) ? raw : {}
+  const palette = text(o.palette)
+  const aixelPalette = palette === null ? null : paletteRef(o.aixelPalette)
   return {
     characterDir: text(o.characterDir),
-    palette: text(o.palette),
+    palette,
+    ...(aixelPalette ? { aixelPalette } : {}),
     view: o.view === 'top' ? 'top' : 'side',
   }
 }

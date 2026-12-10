@@ -8,6 +8,7 @@ import { newSpec } from '../../src/shared/maker/spec'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
+import { setGamePalette } from '../fixtures/rooms'
 
 const APP_DIR = join(__dirname, '..', '..')
 const TERRAIN_LABEL = '아주 어두운 갱도 배경'
@@ -42,6 +43,7 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
   mkdirSync(userData)
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Doodle Test"\n')
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
+  setGamePalette(game)
   if (withTileset) addMineTileset(game)
   const config: AppConfig = {
     games: [{ id: 'doodle', path: game, name: 'Doodle Test', godotPath: null }],
@@ -66,7 +68,6 @@ async function openMapForm(page: Page) {
   await expect(form.getByRole('textbox', { name: '파일 ID', exact: true })).toHaveValue('doodle_map')
   await form.getByRole('textbox', { name: '설명', exact: true }).fill('숲 안의 작은 마을')
   await form.getByRole('button', { name: '세부 설정', exact: true }).click()
-  await form.getByRole('button', { name: '기본 팔레트 만들기 (24색)', exact: true }).click()
   return form
 }
 

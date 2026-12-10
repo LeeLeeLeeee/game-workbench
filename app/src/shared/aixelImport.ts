@@ -345,7 +345,43 @@ export interface AixelNotices {
   fresh?: number
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
   rolledBack?: AixelRolledBack[]
+  /** The game's aixel palette has a newer version in the library (not updated by itself). */
+  palette?: AixelPaletteUpdate
 }
+
+/** One aixel library palette, as the game settings list it. */
+export interface AixelPaletteItem {
+  paletteId: string
+  name: string
+  version: number
+  colors: string[]
+}
+
+/** The game copy is `version`; the library has moved on to `latest`. */
+export interface AixelPaletteUpdate {
+  paletteId: string
+  name: string
+  version: number
+  latest: number
+  /** Places where the colour list differs, as aixel counts it when saving. */
+  changedColors: number
+}
+
+/** 게임 설정 › 게임 팔레트 › aixel 팔레트. */
+export interface AixelPaletteChoices {
+  /** null: no library is linked, or it cannot be read (`why`). */
+  library: string | null
+  why?: string
+  palettes: AixelPaletteItem[]
+  /** Palette files the library has but that could not be read. */
+  unreadable: string[]
+  /** The linked palette's state; null when the game palette is not an aixel copy. */
+  linked: null | { paletteId: string; name: string | null; version: number; latest: number | null; changedColors: number }
+}
+
+export type AixelPaletteUse =
+  | { ok: true; paletteId: string; version: number; file: string; colors: string[]; offPaletteAssets: string[] }
+  | { ok: false; message: string }
 
 // ───────────────────────── Game profile (5-5) ─────────────────────────
 
@@ -357,6 +393,8 @@ export interface AixelGameProfile {
   view: 'side' | 'top'
   tileSize: { width: number; height: number } | null
   palette: string[] | null
+  /** The aixel palette `palette` was copied from (palettes.md 6절); absent when the game palette is a plain file. */
+  paletteRef?: import('./types').AixelPaletteRef | null
   style: string | null
   referenceHeight: number | null
   /** PNG paths relative to the profile file's folder. */
