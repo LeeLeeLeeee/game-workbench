@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { MATERIAL_EDGES } from '../../src/shared/maker/material'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
@@ -58,6 +58,30 @@ export function tilesetFiles({ variantCount = 0, view = 'top-down', layout = 47 
   }
 }
 
+/** Stacks cut k under cut k − 1. Cut 0 is the still picture itself, later cuts shift the hue. */
+export function motionStrip(still: Buffer, cuts: number, hue = 40) {
+  const first = PNG.sync.read(still)
+  const strip = new PNG({ width: first.width, height: first.height * cuts })
+  first.data.copy(strip.data, 0)
+  for (let k = 1; k < cuts; k++) {
+    PNG.sync.read(tileImage(first.width, first.height, hue + k * 3)).data.copy(strip.data, k * first.data.length)
+  }
+  return PNG.sync.write(strip)
+}
+
+/** M41 contract 5: a tileset bundle with water cuts beside the first-cut pictures. */
+export function motionTilesetFiles({ cuts = 4, variantCount = 0, view = 'top-down' as TilesetSettings['view'], layout = 47 as TilesetSettings['layout'], hue = 40 } = {}) {
+  const files = tilesetFiles({ variantCount, view, layout })
+  const json = JSON.parse(files['tileset.json'].toString('utf8'))
+  const motion = { version: 1, side: 'lower', cuts, durations: Array.from({ length: cuts }, () => 1600 / cuts),
+    files: { tiles: 'motion/tiles.png', lower: 'motion/lower.png', ...(variantCount ? { variants: 'motion/variants.png' } : {}) } }
+  return {
+    ...files, 'tileset.json': tileJson({ ...json, motion }),
+    'motion/tiles.png': motionStrip(files['tiles.png'], cuts, hue), 'motion/lower.png': motionStrip(files['lower.png'], cuts, hue),
+    ...(variantCount ? { 'motion/variants.png': motionStrip(files['variants.png'], cuts, hue) } : {})
+  } as Record<string, Buffer>
+}
+
 export function wallFiles(hue = 0) {
   const pieces = wallRules.pieces.slice(0, 6).map(([role, mask], index) => ({ role, mask, index, atlas: [index, 0] }))
   const json = { version: 1, view: 'quarter', tileSize: 16, tileWidth: 16, tileHeight: 8, columns: 6,
@@ -72,7 +96,10 @@ export function publishTileBundle(library: string, kind: Kind, exportVersion: nu
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
   const files = { 'asset.json': tileJson({ version: 1, kind, palette: { file: null, colors: ['#5f8a4f', '#2e648a'] } }), ...outputs }
-  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(folder, name), bytes)
+  for (const [name, bytes] of Object.entries(files)) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true })
+    writeFileSync(join(folder, name), bytes)
+  }
   writeFileSync(join(folder, 'export.json'), tileJson({
     version: 2, libraryId: TILE_LIBRARY, assetId: asset.id, exportVersion, kind, name: asset.name, profile: null, motions: {},
     exportedAt: '2026-12-08T09:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },

@@ -9,7 +9,7 @@ import { directionInfo } from '../../shared/maker/directions'
 import { parseStatus } from '../../shared/maker/files'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { readMapCompatibility } from '../maker/mapCompatibility'
-import { isMapPictureFile, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
+import { isMapPictureFile, MAP_GROUND_MOTION, readRoomMapOutput, mapRegistrationVersionProblem, unsupportedMapVersion, withV1MapDefaults, type EditableMap, type MapSettings } from '../../shared/maker/map'
 import { mapHeight } from '../../shared/maker/roomHeight'
 import { isMaterialSettings, readMaterialOutput } from '../../shared/maker/material'
 import { isCollisionBox, isPropFix, isPropLightRadius, propCanvas, propFixProblem, propPoint, type FinishedPropSettings } from '../../shared/maker/prop'
@@ -850,7 +850,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       const installed = Object.fromEntries(Object.entries(previous.files).map(([path, file]) => [path, file.sha256]))
       const comparison = compareRegistration(game, dir, contract, installed)
       const unusedPictures = new Set(comparison.files.filter(file => {
-        if (!roomMap || file.state !== 'preserve' || !isMapPictureFile(file.path)) return false
+        if (!roomMap || file.state !== 'preserve' || !isMapPictureFile(file.path) && file.path !== MAP_GROUND_MOTION) return false
         const owned = previous.files[file.path]
         return owned?.writer === 'make' && owned.role === 'output' && owned.state === 'active'
       }))
@@ -942,8 +942,10 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           if (role === 'part' || role === 'layer') pairPaths.add(path)
         }
       }
-      for (const { path, current } of unusedPictures) {
-        if (current !== null) pairPaths.add(path)
+      // An untouched water strip of a room that lost its motion goes without a question; a game edit still asks.
+      const dropsMotion = (file: FileComparison) => file.path === MAP_GROUND_MOTION && file.current !== null && file.current === file.installed
+      for (const file of unusedPictures) {
+        if (file.current !== null && !dropsMotion(file)) pairPaths.add(file.path)
       }
       if (pairPaths.size) for (const path of legacyMapOutputs) {
         if (!retained.has(path)) pairPaths.add(path)
@@ -1056,6 +1058,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
             const action = selection.removes ? '보관 후 삭제' : file.current === null ? '제작본 추가' : '보관 후 교체'
             return { path, detail: selection.keep ? `게임 파일 유지 또는 ${action}` : action }
           }
+          if (unusedPictures.has(file) && dropsMotion(file)) return { path, detail: '게임 파일 보관 후 삭제' }
           if (unusedPictures.has(file) || retiredEditors.has(path)) return { path, detail: retirementDetail(file) }
           if (retained.has(path)) return { path, detail: '게임 파일 보존' }
           if (poseReplacements.has(path)) {
@@ -1152,7 +1155,7 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
       }
       adopting = adoptions.size > 0
       preview.files = comparison.files.map(file => ({ path: file.path, detail: retiredEditors.has(file.path) ? retirementDetail(file)
-        : unusedPictures.has(file) ? decisions[file.path] === 'replace' ? '게임 파일 보관 후 삭제' : retirementDetail(file)
+        : unusedPictures.has(file) ? decisions[file.path] === 'replace' || dropsMotion(file) ? '게임 파일 보관 후 삭제' : retirementDetail(file)
         : adoptions.has(file.path) ? '게임 파일과 새 제작본 일치 · 기록에 인수'
         : replacements.has(file.path) ? '게임 파일 보관 후 교체'
           : file === lastGround ? '게임에서 수정한 바닥 PNG 보존'
@@ -1202,8 +1205,9 @@ function buildStaticRegistration(game: string, view: Omit<MakerView, 'runCommand
           delete pairs[path]
           delete retainedHashes[path]
         }
-        for (const { path, current } of unusedPictures) {
-          if (current !== null && decisions[path] === 'replace') {
+        for (const file of unusedPictures) {
+          const { path, current } = file
+          if (current !== null && (decisions[path] === 'replace' || dropsMotion(file))) {
             write(path, current, null)
             record.preservedBackups ??= []
             record.preservedBackups.push({ path, transactionId: record.transactionId, index: writes.length - 1 })

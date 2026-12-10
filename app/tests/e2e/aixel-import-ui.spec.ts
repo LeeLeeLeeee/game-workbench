@@ -10,6 +10,7 @@ import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIden
 import type { AixelImportPlan, AixelImportResult } from '../../src/shared/aixelImport'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
+import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -257,6 +258,49 @@ test('installs a layered waterfall and removes a dropped layer only after choosi
   expect(existsSync(spray)).toBe(false)
   expect(readFileSync(firstCut)).toEqual(picture)
   expect(readFileSync(join(installed, 'layers/flow.png'))).toEqual(sheet)
+  await page.getByRole('button', { name: /용암 주술사/ }).click()
+})
+
+test('M41 keeps a hand-edited tileset whole against a moving version, then swaps the whole group by choice', async () => {
+  const assetId = randomUUID()
+  const installed = join(game, 'assets/characters', aixelAssetName(assetId))
+  const folder = join(library, 'exports', assetId)
+  function publishTiles(exportVersion: number, outputs: Record<string, Buffer>) {
+    rmSync(folder, { recursive: true, force: true })
+    const files = { 'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'tileset' })), ...outputs }
+    for (const [path, bytes] of Object.entries(files)) {
+      mkdirSync(join(folder, path, '..'), { recursive: true })
+      writeFileSync(join(folder, path), bytes)
+    }
+    writeFileSync(join(folder, 'export.json'), JSON.stringify({ version: 2, kind: 'tileset', name: '물결 호수',
+      libraryId: LIBRARY_ID, assetId, exportVersion, motions: {}, profile: null, materials: TILE_MATERIALS,
+      rig: { body: null, weaponPart: false, hasPartRig: false },
+      files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])) }))
+  }
+
+  publishTiles(1, tilesetFiles())
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: /물결 호수/ }).click()
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  const editedTiles = tileImage(128, 96, 77)
+  writeFileSync(join(installed, 'tiles.png'), editedTiles)
+
+  const moving = motionTilesetFiles()
+  publishTiles(2, moving)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await expect(page.getByText('게임에서 타일 그림을 고쳤습니다. 타일셋 판을 통째로 고르세요.')).toBeVisible()
+  await expect(page.getByText(/함께 바꿀 파일: tiles.png, lower.png, motion\/lower.png, motion\/tiles.png, tileset.json/)).toBeVisible()
+  await shot('m41-tile-motion-choice')
+  await page.getByRole('button', { name: '게임 판 유지', exact: true }).click()
+  await expect(page.getByRole('status')).toContainText('게임에서 고친 타일 그림이 있어 움직임을 받지 않았습니다')
+  expect(readFileSync(join(installed, 'tiles.png'))).toEqual(editedTiles)
+  expect(existsSync(join(installed, 'motion'))).toBe(false)
+
+  await page.getByRole('button', { name: /^묶음 판으로 바꾸기/ }).click()
+  await page.getByRole('button', { name: 'v2 가져오기' }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  for (const [path, bytes] of Object.entries(moving)) expect(readFileSync(join(installed, path))).toEqual(bytes)
   await page.getByRole('button', { name: /용암 주술사/ }).click()
 })
 

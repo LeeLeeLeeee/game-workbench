@@ -111,12 +111,13 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 | 종류 | 파일 | 확정본 |
 |---|---|---|
 | 재질 | `tiles.png`, `material.json` | 05 마무리 |
-| 타일셋 | `tiles.png`, `lower.png`, `tileset.json`. 변형이 있으면 `variants.png` 추가 | 05 마무리 |
+| 타일셋 | `tiles.png`, `lower.png`, `tileset.json`. 변형이 있으면 `variants.png` 추가. 움직이는 타일셋은 `motion/tiles.png`, `motion/lower.png`, 변형이 있으면 `motion/variants.png` 추가 | 05 마무리, 움직임을 켰으면 06 움직임 첫 확정부터 06 |
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | 05 마무리 |
 
 - 재질 `tiles.png`는 변형을 순서대로 가로 한 줄에 놓습니다(한 칸×변형 수, 한 칸). `material.json`은 `version: 1`, `tileSize`, `repeat`(`horizontal`, `vertical`, `both`), `variants`(실제로 만든 변형 수), `seams`(변형마다 반복하는 가장자리별 `edge`, `difference`, `inside`, `threshold`, `score`, `ok`, `severity`, `detail`)를 담습니다. 견본에서 자른 변형이면 변형 쌍을 두 순서로 이어 붙인 `mixedSeams`(`axis`, `from`, `to`, `score`, `severity`)를 더합니다. `readMaterialOutput`으로 읽습니다.
 - 타일셋 `tiles.png`는 마스크 오름차순 타일을 한 줄 8장씩 놓은 시트입니다. 마지막 줄의 남는 칸은 투명합니다. `lower.png`는 47장이면 아래 바탕 타일, 16장이면 0번 타일과 같은 그림입니다. `tileset.json`은 `tools/make/tileset.py`가 쓰는 모양입니다: `version: 1`, `layout`(16 또는 47), `tileSize`, `view`, `tileWidth`, `tileHeight`(쿼터뷰는 `tileSize / 2`), `columns: 8`, `tiles`(`index`, `bitmask`, `atlas`, `source`), `pairs`, `mismatches`, `lower`(47장은 `"lower.png"`, 16장은 `null`), `godot`, 선택 항목 `harmonized: { changedPixels }`. `materials`는 `tileset.json`에 넣지 않고 `export.json`에 둡니다. `readTilesetOutput`으로 읽습니다.
 - 타일셋 `variants.png`는 위 재질 변형 다음에 아래 재질 변형을 타일 크기로 가로 한 줄에 놓습니다(재질마다 4장까지). `tileset.json.variants`에 `file: "variants.png"`, `upper`, `lower`(장수), `weights`(재질마다 기본 타일 비율이 맨 앞인 정수 배열)를 적습니다. `validateTilesetVariants`의 크기를 지킵니다. 변형이 없으면 파일과 필드를 모두 넣지 않습니다.
+- 움직이는 타일셋(M41, aixel `docs/contracts/m41-tile-motion.md` 5절)은 위 넷을 첫 컷으로 두고 `tileset.json`에 `motion: { version: 1, side, cuts, durations, files }`를 더합니다. `side`는 `upper` 또는 `lower`, `cuts`는 4·8·16, `durations`는 컷마다 20~10000ms 정수입니다. `files`는 `{ tiles: "motion/tiles.png", lower: "motion/lower.png" }`이고, `variants`가 있을 때만 `variants: "motion/variants.png"`를 더합니다. `motion/` 세 파일은 같은 이름의 첫 컷 파일을 컷 수만큼 아래로 쌓은 그림입니다. 컷 k가 위에서 k번째 띠이고, 컷 0 띠는 첫 컷 파일과 픽셀까지 같습니다. 무늬와 마스크는 보내지 않습니다. `motion` 없이 `motion/` 파일이 오면 거절합니다. Workbench는 `motion/*`를 `asset.json.motions`에 적지 않습니다.
 - 타일셋 `export.json.materials`는 위아래 재질을 적습니다: `{ upper, lower }`의 각 값은 `{ source: "asset", assetId, name }`(같은 aixel 라이브러리의 재질 에셋 ID와 제작 이름) 또는 `{ source: "words", description }`입니다. 방 편집은 재질 에셋에서 온 지형을 `aixel:<libraryId>/<assetId>`로 알아보고, 같은 라이브러리의 같은 재질은 설치 폴더 이름과 상관없이 같은 지형으로 합칩니다. 등록 기록에도 이 값을 남깁니다.
 - 벽 세트 `walls.png`는 높은 조각, `walls-low.png`는 낮은 조각을 조각 순서대로 가로 한 줄에 놓습니다. 너비는 `columns × tileSize`, 높이는 각각 `tileHeight + high.height`, `tileHeight + low.height`입니다. `wall.json`은 `kinds/wall.py`의 `manifest` 모양입니다: `version: 1`, `view: "quarter"`, `tileSize`, `tileWidth`, `tileHeight`(`tileSize / 2`), `columns`(6 또는 10), `high: { file: "walls.png", height: 벽 높이×tileSize }`, `low: { file: "walls-low.png", height: tileSize / 2 }`, `pieces`(`wallRules.json` 순서의 `index`, `role`, `mask`, `atlas: [index, 0]`), `fallback`. `wallOutputSizes`로 읽습니다.
 - 검사 값(이음새 점수, 이웃 차이와 쌍 수)은 aixel이 확정 판의 그림으로 다시 계산한 값입니다. 같은 그림이면 같은 값입니다.
@@ -129,7 +130,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 |---|---|---|
 | 캐릭터 기준 그림 (M0) | `기준그림.png`, `asset.json`의 한 프레임 동작 | 기존 등록도 `기준그림.png`를 설치합니다. 목록은 이 이름을 기준 그림으로 표시하고 크기와 개수를 동작 메타데이터에서 읽습니다. `app/src/main/assets/registrationOutput.ts:281`, `app/src/main/assets/scan.ts:424`, `app/src/main/assets/layout.ts:114` |
 | 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
-| 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png` | `app/src/main/assets/registrationOutput.ts:305` |
+| 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png`, 움직이는 타일셋의 `motion/*` | `app/src/main/assets/registrationOutput.ts:305` |
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
 
 Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel에서 가져온 에셋은 목록에 `export.json.rig`의 리그 정보를 표시합니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)

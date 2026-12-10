@@ -99,11 +99,19 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; size: Point }
+  ground: { file: 'map-ground.png'; size: Point; motion?: MapGroundMotion }
   shadowPalette?: string[]
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
   pictures?: MapPicture[]
+}
+/** M41: baked water blocks drawn over map-ground.png. One row per block, one column per cut. */
+export const MAP_GROUND_MOTION = 'map-ground-motion.png'
+export interface MapGroundMotion {
+  version: 1
+  file: typeof MAP_GROUND_MOTION
+  block: Point
+  groups: { tileset: string; durations: number[]; rows: [number, number]; places: [number, number, number][] }[]
 }
 export type MapV3 = Omit<MapV2, 'version'> & { version: 3 } & MapHeight
 export type EditableMap = MapV2 | MapV3
@@ -294,7 +302,39 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   const passPattern = s.view === 'side' ? /^[.#=]+$/ : /^[.#]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
-  return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join()
+  return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join() &&
+    (v.ground.motion === undefined || readMapGroundMotion(v.ground.motion, s, v.tilesets.map((t) => t.name as string)) !== null)
+}
+
+/** Checks the M41 `ground.motion` table (contract 7-3). Returns null when any field breaks it. */
+export function readMapGroundMotion(v: unknown, s: Pick<MapSettings, 'size' | 'view' | 'tileSize'>, tilesets: readonly string[]): MapGroundMotion | null {
+  if (!isRecord(v) || Object.keys(v).some((key) => !['version', 'file', 'block', 'groups'].includes(key)) || v.version !== 1 ||
+      v.file !== MAP_GROUND_MOTION || !point(v.block) || v.block[0] !== s.tileSize || v.block[1] !== mapTileHeight(s) ||
+      !Array.isArray(v.groups) || !v.groups.length) return null
+  const [bw, bh] = v.block
+  const [width, height] = mapCanvas(s)
+  let next = 0
+  let previous = ''
+  for (const g of v.groups as unknown[]) {
+    if (!isRecord(g) || Object.keys(g).some((key) => !['tileset', 'durations', 'rows', 'places'].includes(key)) ||
+        typeof g.tileset !== 'string' || !tilesets.includes(g.tileset) || (previous !== '' && !(previous < g.tileset)) ||
+        !Array.isArray(g.durations) || ![4, 8, 16].includes(g.durations.length) ||
+        !g.durations.every((ms: unknown) => integer(ms) && ms >= 20 && ms <= 10_000) ||
+        !Array.isArray(g.rows) || g.rows.length !== 2 || g.rows[0] !== next || !integer(g.rows[1]) || g.rows[1] < 1 ||
+        !Array.isArray(g.places) || !g.places.length) return null
+    const rows = g.rows[1]
+    let last = -1
+    for (const place of g.places as unknown[]) {
+      if (!Array.isArray(place) || place.length !== 3 || !place.every(integer)) return null
+      const [x, y, row] = place as number[]
+      const order = y * width + x
+      if (x < 0 || y < 0 || x >= width || y >= height || x % bw || y % bh || row < 0 || row >= rows || order <= last) return null
+      last = order
+    }
+    previous = g.tileset
+    next += rows
+  }
+  return v as unknown as MapGroundMotion // Every field is checked above.
 }
 
 export function withV1MapDefaults(work: unknown, fallback: MapOutput | null): unknown {
@@ -322,7 +362,10 @@ export function mapRegistrationVersionProblem(value: unknown, compatibility: Map
 export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<string, Point>>, tilesets: MapV2['tilesets'] = []): EditableMap {
   const problem = unsupportedMapVersion(map)
   if (problem) throw new Error(problem)
-  const ground = { file: 'map-ground.png' as const, size: mapCanvas(map) }
+  const size = mapCanvas(map)
+  // A resize leaves the old blocks outside the new canvas; the next save bakes them again.
+  const motion = map.version !== 1 && map.ground.motion && map.ground.size.join() === size.join() ? map.ground.motion : undefined
+  const ground = { file: 'map-ground.png' as const, size, ...(motion ? { motion } : {}) }
   if (map.version === 3 && !readMapHeight(map, map)) throw new Error('방의 높이 배치 형식을 읽을 수 없습니다.')
   const output: EditableMap = map.version !== 1 ? { ...map, ground } : {
     ...map, version: 2, ground, tilesets, wallSets: [], exits: [], actors: [], feet: {}, passEdits: [], pass: [], seed: 1,
