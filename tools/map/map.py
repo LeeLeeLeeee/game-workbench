@@ -77,6 +77,7 @@ def registered_materials(d, settings, terrains):
     images, inputs = {}, []
     if not names:
         return images, inputs
+    d = d.resolve()
     root = registered_root(d)
     for name in names:
         try:
@@ -170,6 +171,8 @@ def tileset_motion(name, motion, variants, masks, w, h, images, read_images):
 
 
 def resources(d, s, *, tile_hashes=None, record_revisions=False):
+    # Registered paths are resolved. Use the same base for relative input hashes.
+    d = d.resolve()
     terrains, sets, props, inputs = {}, [], {}, []
     def read(name, file):
         path = d.parent / name / file

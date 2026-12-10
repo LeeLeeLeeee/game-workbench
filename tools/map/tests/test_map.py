@@ -515,6 +515,26 @@ def test_resources_union_shared_materials_and_keep_real_atlas_order(map_dir):
     assert sets[1]["tiles"][255].getpixel((8, 8)) == (66, 100, 40, 255)
 
 
+def test_registered_tileset_colour_map_can_be_confirmed_through_game_path_alias(map_dir):
+    name = "grass_dirt"
+    finished_tileset(map_dir, name)
+    game = map_dir.parents[2]
+    registered = game / "assets/characters" / name
+    registered.parent.mkdir(parents=True)
+    shutil.copytree(map_dir.parent / name, registered)
+    alias = game / "alias"
+    alias.symlink_to(game, target_is_directory=True)
+    room = alias / map_dir.relative_to(game)
+    settings(room, {**SETTINGS, "tilesets": [name]})
+    prepare_pixel_design(room)
+
+    assert pixel.run(room) == 0
+    draft = map_terrain.review(room)
+    map_terrain.confirm(room, draft["revision"], [])
+    assert status.read_status(room)["steps"]["02-pixel"]["state"] == "done"
+    assert status.prepare(room)["next"] == "05-map"
+
+
 def test_colour_map_waits_for_confirmation(map_dir):
     status.prepare(map_dir)
     (map_dir / "01-design").mkdir()
