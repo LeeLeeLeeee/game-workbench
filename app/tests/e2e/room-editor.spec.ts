@@ -3436,11 +3436,84 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
   await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText('1×1칸 자리 · 움직임 있음')
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText('1×1칸 자리')
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
-  const warning = room().getByText('게임 애드온을 갱신하면 움직입니다. 지금은 정지 그림으로 보입니다', { exact: true })
+  const warning = room().getByText('Godot에서는 지금 정지 그림으로 보입니다. 게임 애드온을 갱신하면 움직입니다.', { exact: true })
   await expect(warning).toBeVisible()
   await roomButton('앱 것으로 바꾸기').click()
   await expect(warning).toHaveCount(0)
   expect(readFileSync(loader, 'utf8')).toBe(original)
+})
+
+test('plays layered room props, keeps their baked picture on pause, and saves a moved prop', async () => {
+  const name = 'draft_cave_rock'
+  const prop = registeredRoomPath(game, name)
+  const meta = join(prop, 'prop.json')
+  writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), layers: 1 }))
+  const baked = PNG.sync.read(readFileSync(join(prop, name + '.png')))
+  mkdirSync(join(prop, 'layers'))
+  const sheet = (name: string, colors: number[][]) => {
+    const image = new PNG({ width: colors.length, height: 1 })
+    image.data.set(colors.flat())
+    writeFileSync(join(prop, 'layers', name + '.png'), PNG.sync.write(image))
+  }
+  sheet('water', [[20, 40, 60, 255], [120, 40, 60, 255]])
+  sheet('spray', [[12, 0, 4, 255], [24, 0, 8, 255]])
+  const layer = { cellWidth: 1, cellHeight: 1, frameCount: 2, columns: 2, x: -1, y: 0 }
+  const manifest = join(prop, 'layers/layers.json')
+  writeFileSync(manifest, JSON.stringify({ version: 1, canvas: { width: baked.width, height: baked.height }, layers: [
+    { ...layer, id: 'spray', name: '물방울', file: 'layers/spray.png', durations: [60, 100], blend: 'add', order: 1 },
+    { ...layer, id: 'water', name: '물줄기', file: 'layers/water.png', durations: [90, 110], blend: 'normal', order: 0 }
+  ] }))
+
+  const start = Date.UTC(2026, 0, 1)
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(start + 10_000)
+  await openLegacy()
+  const motion = room().getByRole('button', { name: /^움직임 보기 / })
+  await expect(motion).toHaveText('움직임 보기 켬')
+  const canvas = appBoard().locator('.room-layered-prop').first()
+  const picture = () => canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL())
+  const pixel = () => canvas.evaluate((node: HTMLCanvasElement) =>
+    [...node.getContext('2d')!.getImageData(0, 0, 1, 1).data])
+  const geometry = () => room().locator('.room-stage').evaluate((node) =>
+    [node.scrollWidth, node.scrollHeight, node.scrollLeft, node.scrollTop])
+  const before = await geometry()
+  const first = await picture()
+  expect(await pixel()).toEqual([32, 40, 64, 255])
+  await page.clock.runFor(80)
+  expect(await pixel()).toEqual([44, 40, 68, 255])
+  await page.clock.runFor(32)
+  expect(await pixel()).toEqual([144, 40, 68, 255])
+  expect(await picture()).not.toBe(first)
+  await motion.click()
+  await expect(motion).toHaveText('움직임 보기 끔')
+  const bakedPixels = await canvas.evaluate((node: HTMLCanvasElement) => {
+    const ctx = node.getContext('2d')!
+    return [...ctx.getImageData(1, 0, node.width - 1, node.height).data]
+  })
+  // Canvas conversion can clear RGB in fully transparent pixels.
+  for (let i = 0; i < baked.data.length; i += 4) {
+    if (baked.data[i + 3] === 0) baked.data.fill(0, i, i + 3)
+  }
+  expect(bakedPixels).toEqual([...baked.data])
+  const paused = await picture()
+  await page.clock.runFor(300)
+  expect(await picture()).toBe(paused)
+  expect(await geometry()).toEqual(before)
+
+  await page.clock.resume()
+  await roomButton('놓기').click()
+  const propButton = roomButton(name + ' · 칸 (1, 1)')
+  await propButton.click()
+  await dragPlacement(oldSettings, [1, 1], [2, 2])
+  await expect.poll(() => readPlacement(game, legacyRoom).props.some((entry) => entry.name === name && entry.x === 2 && entry.y === 2)).toBe(true)
+
+  rmSync(join(prop, 'layers/spray.png'))
+  await restart()
+  await list()
+  await openLegacy()
+  await roomButton('놓기').click()
+  await expect(appBoard().locator('.room-layered-prop')).toHaveCount(0)
+  await expect(roomButton(name + ' · 칸 (2, 2)')).toBeVisible()
 })
 
 test('refreshes the outside floor and flags an old Godot scene after updating the add-on', async () => {

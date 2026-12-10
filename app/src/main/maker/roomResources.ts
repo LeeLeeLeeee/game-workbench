@@ -4,13 +4,14 @@ import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
+import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint } from '../../shared/maker/prop'
 import type { RoomSnapshot } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, readRegisteredTileMaterials } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
+import { readPropLayers } from '../assets/propLayers'
 import { registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
@@ -54,7 +55,7 @@ function visibleBounds({ width, data }: PNG) {
 }
 
 export function roomResources(game: string, settings: MapSettings,
-  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[]) {
+  map: Pick<MapV2, 'terrains' | 'tilesets' | 'props'> & Partial<Pick<MapV2, 'actors' | 'items' | 'exits' | 'walls'>>, unusedTilesets: readonly string[], includePropLayers = false) {
   const store = createMakeStore(game)
   const registeredRoot = dirname(registeredDirectory(game, 'room'))
   const candidates = existsSync(registeredRoot)
@@ -195,8 +196,15 @@ export function roomResources(game: string, settings: MapSettings,
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
         ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true } : {}),
-        ...(meta.layers === 1 ? { animated: true } : {}),
+        ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
+      if (includePropLayers && installed && meta.layers === PROP_LAYER_API && meta.exitFrame === undefined) {
+        try {
+          props[name].layers = readPropLayers(width, height, (path) => readFileSync(file(from, path)))
+        } catch {
+          // Keep the baked picture when a layer is missing or invalid.
+        }
+      }
     } catch {
       if (usedProps.has(name)) warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
     }

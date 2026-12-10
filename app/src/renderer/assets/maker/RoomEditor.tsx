@@ -19,6 +19,8 @@ import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type Sc
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomCompare } from './RoomCompare'
+import { RoomLayeredProp } from './RoomLayeredProp'
+import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
 import { roomChangeCount, sameRoomVersion, type RoomCheckMark, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
@@ -367,6 +369,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [pictureError, setPictureError] = useState('')
   const [pictureImporting, setPictureImporting] = useState(false)
   const [cameraPreview, setCameraPreview] = useState(false)
+  const [showMotion, setShowMotion] = useState(true)
+  const propClock = useEffectClock()
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
   const [pictureMove, setPictureMove] = useState<{ id: string; at: Point } | null>(null)
   const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point; previous: string | null } | null>(null)
@@ -524,8 +528,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     sameHiddenTerrains(initial.placement.terrains, map.terrains) &&
     initial.originalPreviewMatchesPlacement && map.walls === initial.placement.walls && map.wallPieces === initial.placement.wallPieces &&
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
-    // The registered picture has no lights: a dimmed or lit room shows the stage instead.
-    (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light)
+    // The registered picture is baked, so lighting and layered props need the live stage.
+    (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light || initial.props[name]?.layers)
   const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
     initial.wallSets), [settings, initial.wallSets, map.version, map.walls, map.wallPieces])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
@@ -1592,6 +1596,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [background, visual, initial.props, displayed, initial.wallSets, unreachable, hatchOpacity])
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
+  const animateProps = showMotion && layerOpacity('prop') > 0 &&
+    frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
+  useEffect(() => { propClock.play(animateProps) }, [propClock, animateProps])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const heights = map.version === 3 ? map.heights : undefined
   const outsideMap = useMemo(() => ({
@@ -1722,8 +1729,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {pictures('back')}
       <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)}
         opacity={combinedOutside ? 1 : groundOpacity} />
-      {frame.sprites.map((sprite, i) => <RoomBitmap key={`${sprite.kind}:${sprite.index}`} image={spriteImages[i]}
-        zoom={zoom} opacity={layerOpacity(sprite.kind)} at={shift(sprite.x, sprite.y)} size={[sprite.width, sprite.height]} />)}
+      {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
+        const key = `${kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
+        return kind === 'prop' && prop.layers
+          ? <RoomLayeredProp key={key} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
+              sourceHeight={prop.image.height} clock={propClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
+              opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
+          : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
+      })}
       {pictures('front')}
     </>
   }
@@ -2046,7 +2059,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
-    {needsPropLayerAddon && <p className="caption room-addon-note" role="status">게임 애드온을 갱신하면 움직입니다. 지금은 정지 그림으로 보입니다</p>}
+    {needsPropLayerAddon && <p className="caption room-addon-note" role="status">Godot에서는 지금 정지 그림으로 보입니다. 게임 애드온을 갱신하면 움직입니다.</p>}
     {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture' || needsPropLayerAddon) &&
       <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
         feature={needsPropLayerAddon ? 'propLayers' : tool === 'picture' ? 'pictures' : undefined} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
@@ -2169,6 +2182,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('통행 보기', passOpacity > 0, showPass)}
       {toggle('크기 보기', sizeView, setSizeView)}
       {toggle('이름표', nameTags, setNameTags)}
+      {toggle('움직임 보기', showMotion, setShowMotion)}
       <span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}

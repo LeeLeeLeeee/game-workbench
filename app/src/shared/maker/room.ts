@@ -1,3 +1,4 @@
+import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
 import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
@@ -22,7 +23,7 @@ export type RoomPlacement = EditableMap & {
   unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[] }
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string }
 export interface RoomActorImage extends RoomItemImage {
   file: string
@@ -215,7 +216,7 @@ export function keepRoomOrder(previous: RoomPlacement, next: RoomPlacement): Roo
   return nextOrder > roomNextOrder(next) ? { ...next, nextOrder } : next
 }
 
-const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision'>, at: Point, anchor: Point, scale: number,
+const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers'>, at: Point, anchor: Point, scale: number,
   order: number, layer: number, kind: RoomItem['kind'] | 'exit' | 'wall' | 'height', index: number, rise = 0) => ({
   x: Math.round(at[0] - anchor[0] * scale), y: Math.round(at[1] - rise - anchor[1] * scale),
   sortY: heightSortY(at[1], rise), at, screenAt: [at[0], at[1] - rise] as Point, order, layer, prop, scale, kind, index,

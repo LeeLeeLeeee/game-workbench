@@ -339,7 +339,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   if (writesWork && deferMigratedLayout && existsSync(files.inMaker('registered.json')) &&
       existsSync(resolveInside(game, registrationRecordPath(files.maker)))) return { editRequired: true }
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
-  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets)
+  const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets, !inspect)
   const layoutForPassage = repairPropPassage
     ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
     : map
@@ -1140,7 +1140,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     if (!use) return ask([{ kind: 'room', id, name, saved: describe(current), mine: describe(placement) }])
 
     const selectedSettings = roomMapSettings(settings, placement)
-    const selectedResources = use === 'mine' ? roomResources(game, selectedSettings, placement, placement.unusedTilesets ?? []) : null
+    const selectedResources = use === 'mine' ? roomResources(game, selectedSettings, placement, placement.unusedTilesets ?? [], true) : null
     const selected = selectedResources
       ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), selectedSettings) : current
     if (selectedResources) {
@@ -1204,7 +1204,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const draftChangedHeight = !equal(oldHeight, draftHeight)
   const mergedHeight = draftChangedHeight ? draftHeight : savedHeight
   const merged = draftChangedHeight ? withMapHeight(next, draftHeight) : next
-  const resources = roomResources(game, settings, merged, merged.unusedTilesets ?? [])
+  const resources = roomResources(game, settings, merged, merged.unusedTilesets ?? [], true)
   const resolved = resolveRoomWalls(merged, resources.wallSets, current)
   if (!equal(current.wallPieces, resolved.wallPieces) || !equal(current.walls, resolved.walls)) {
     resolved.wallPieceOverrides = roomWallOverrides(resolved, resources.wallSets, current)
