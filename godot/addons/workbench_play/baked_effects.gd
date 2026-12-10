@@ -4,6 +4,9 @@ const Assets = preload("assets.gd")
 var _bakes := {}
 var _waiting: Array[Dictionary] = []
 var _layers: Array[Dictionary] = []
+## M38: layer sheets live at layers/<id>.png beside effect.json (m38-effect-layers.md 6-4).
+const LAYER_FILE := "^layers/[a-z][a-z0-9-]{0,31}\\.png$"
+static var _add_material: CanvasItemMaterial
 
 func clear() -> void:
 	for entry in _layers:
@@ -30,6 +33,17 @@ func _read_bake(id: String) -> Dictionary:
 		if FileAccess.file_exists(sheet_path):
 			if FileAccess.get_sha256(sheet_path) != pointer.sheetFileHash: return result
 		elif not ResourceLoader.exists(sheet_path, "Texture2D"): return result
+	# M38: every layers/ sheet must still match; an exported game (.pck) has only the imported texture, not the PNG.
+	var layer_hashes = pointer.get("layerFileHashes")
+	if layer_hashes != null:
+		if not layer_hashes is Dictionary or layer_hashes.is_empty(): return result
+		var rule := RegEx.create_from_string(LAYER_FILE)
+		for key in layer_hashes:
+			if not key is String or rule.search(key) == null: return result
+			var path := base.path_join(key)
+			if FileAccess.file_exists(path):
+				if FileAccess.get_sha256(path) != layer_hashes[key]: return result
+			elif not ResourceLoader.exists(path, "Texture2D"): return result
 	var baked := base.path_join("baked").path_join(hash)
 	var manifest_path := baked.path_join("manifest.json")
 	if not FileAccess.file_exists(manifest_path): return result
@@ -49,7 +63,9 @@ func _read_bake(id: String) -> Dictionary:
 			if display.is_empty() or (display.smooth and version != 2): break
 			var textures := _textures(baked, layer_id, cells)
 			if display.smooth: textures = _smooth_frames(textures)
-			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures,"native_values":pointer.get("nativeValues") == true}
+			# A layer effect always plays its own layers, also in a projectile slot (6-2: nativeValues is fixed true).
+			var native: bool = pointer.get("nativeValues") == true or layer_hashes != null
+			if not textures.is_empty(): result[layer_id] = {"layer":layer,"cells":cells,"textures":textures,"native_values":native}
 			break
 	return result
 
@@ -117,7 +133,29 @@ func _schedule(invocation: Dictionary, event: Dictionary) -> void:
 	entry.start = int(event.time) + (0 if entry.projectile_picture else int(entry.data.layer.get("delayMs", 0)))
 	entry.frame = 0
 	entry.edge = entry.start + int(entry.data.cells.durations[0])
+	# M38 lasts (2절): {ms} ends after the loop it is in, start + ceil(ms ÷ loop) × loop. The body never reads it.
+	var lasts = _lasts(entry)
+	if lasts is Dictionary:
+		var loop_ms := 0
+		for ms in entry.data.cells.durations: loop_ms += int(ms)
+		entry.end = entry.start + ceili(float(lasts.ms) / loop_ms) * loop_ms
 	_layers.append(entry)
+
+## The layer's lasts ("once", "cast" or {"ms"}), or null for an old layer, the projectile body and a legacy picture.
+static func _lasts(entry: Dictionary) -> Variant:
+	if entry.body or entry.projectile_picture: return null
+	var lasts = entry.data.layer.get("lasts")
+	if lasts is String and lasts in ["once", "cast"]: return lasts
+	if lasts is Dictionary and (lasts.get("ms") is float or lasts.get("ms") is int) and float(lasts.ms) > 0: return lasts
+	return null
+
+## One shared additive, unshaded material, so an "add" layer stays bright in a dimmed room (same as map.gd prop layers).
+static func add_material() -> CanvasItemMaterial:
+	if _add_material == null:
+		_add_material = CanvasItemMaterial.new()
+		_add_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		_add_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	return _add_material
 
 func step(owner: Node2D, core, now: int, events: Array) -> void:
 	for invocation in _waiting:
@@ -135,14 +173,18 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 			live.append(entry)
 			continue
 		var cells: Dictionary = entry.data.cells
-		var ended: bool = entry.cast.done if entry.body else entry.cast.ready
+		# Comparing a Dictionary ({ms}) with a String stops the script, so the type comes first.
+		var once: bool = _lasts(entry) is String and _lasts(entry) == "once"
+		var timed: bool = entry.has("end")
+		# "once" plays one loop; {ms} loops until its end whatever the cast does; "cast" and old layers finish the loop the cast ends in.
+		var ended: bool = false if timed else (entry.cast.done if entry.body else entry.cast.ready)
 		while now >= entry.edge:
 			entry.frame += 1
 			if entry.frame == cells.frameCount:
-				if ended or not (cells.loop or entry.projectile_picture): break
+				if once or ended or not (cells.loop or entry.projectile_picture or timed): break
 				entry.frame = 0
 			entry.edge += int(cells.durations[entry.frame])
-		if entry.frame == cells.frameCount or (entry.body and ended):
+		if entry.frame == cells.frameCount or (entry.body and ended) or (timed and now >= entry.end):
 			if entry.has("sprite"): entry.sprite.queue_free()
 			continue
 		var layer: Dictionary = entry.data.layer
@@ -157,6 +199,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 					sprite.top_level = true
 					place_display(sprite, display_of(cells), Vector2(cells.anchor.x, cells.anchor.y), entry.scale, entry.flip and facing.x < 0)
 					sprite.z_index = clampi(owner.get_attacker_z_index() + int(layer.get("order", 0)), -4096, 4096)
+					if layer.get("blend") == "add" or cells.get("blend") == "add": sprite.material = add_material()
 					owner.add_child(sprite)
 					entry.sprite = sprite
 				var offsets := Vector2(layer.get("offsetX", 0), layer.get("offsetY", 0))

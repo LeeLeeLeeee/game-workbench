@@ -11,6 +11,8 @@ const Assets = preload("assets.gd")
 const BakedEffects = preload("baked_effects.gd")
 const Judgment = preload("judgment_draw.gd")
 const PROJECTILE_PICTURE_API := 1
+# M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
+const EFFECT_LAYER_API := 1
 const DEFAULT_HURTBOX := {"x":-12,"y":-30,"width":24,"height":30}
 
 @export_enum("side", "top") var view := "side"
