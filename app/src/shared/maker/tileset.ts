@@ -63,6 +63,31 @@ export interface TilesetVariants {
 }
 export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
 
+/** M41: baked water cuts sent beside the first-cut pictures. Each file stacks cut k as the k-th band from the top. */
+export const TILESET_MOTION_FILES = { tiles: 'motion/tiles.png', lower: 'motion/lower.png', variants: 'motion/variants.png' } as const
+export const isTilesetMotionPath = (path: string): boolean => Object.values<string>(TILESET_MOTION_FILES).includes(path)
+export interface TilesetMotion {
+  version: 1
+  side: TilesetSide
+  cuts: 4 | 8 | 16
+  durations: number[]
+  files: { tiles: 'motion/tiles.png'; lower: 'motion/lower.png'; variants?: 'motion/variants.png' }
+}
+/** undefined = a still tileset, null = a motion field that breaks the M41 contract. */
+export function readTilesetMotion(metadata: unknown): TilesetMotion | null | undefined {
+  if (!isRecord(metadata) || !Object.hasOwn(metadata, 'motion')) return undefined
+  const v = metadata.motion
+  if (!isRecord(v) || Object.keys(v).some((key) => !['version', 'side', 'cuts', 'durations', 'files'].includes(key)) ||
+      v.version !== 1 || (v.side !== 'upper' && v.side !== 'lower') || (v.cuts !== 4 && v.cuts !== 8 && v.cuts !== 16) ||
+      !Array.isArray(v.durations) || v.durations.length !== v.cuts ||
+      !v.durations.every((ms: unknown) => Number.isInteger(ms) && Number(ms) >= 20 && Number(ms) <= 10_000) || !isRecord(v.files)) return null
+  const { files } = v
+  const variants = Object.hasOwn(metadata, 'variants')
+  if (Object.keys(files).length !== (variants ? 3 : 2) || files.tiles !== TILESET_MOTION_FILES.tiles || files.lower !== TILESET_MOTION_FILES.lower ||
+      (variants ? files.variants !== TILESET_MOTION_FILES.variants : Object.hasOwn(files, 'variants'))) return null
+  return v as unknown as TilesetMotion // Every field is checked above.
+}
+
 const material = (v: unknown): v is TilesetMaterial => isRecord(v) && (v.source === 'words' ? typeof v.description === 'string' && tilesetMaterialDescriptionRemaining(v.description) >= 0 : v.source === 'asset' && typeof v.name === 'string' && ASSET_NAME.test(v.name))
 export const tilesetSizeProblem = (settings: Pick<TilesetSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(settings.view, settings.tileSize) ? '쿼터뷰는 반 칸씩 맞물려 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isTilesetSettings = (v: unknown, allowLegacySize = false): v is TilesetSettings => isRecord(v) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && (allowLegacySize || !hasOddQuarterTileSize(v.view, v.tileSize)) && (v.layout === 16 || v.layout === 47) && (v.variantPatch === undefined || v.layout === 47 && v.variantPatch === true) && material(v.upper) && material(v.lower)

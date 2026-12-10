@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, type Stats } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import type { PlayAddonState, PlayAddonUpdateResult } from '../../shared/gymPlayConnection'
-import { PROP_LAYER_API } from '../../shared/maker/prop'
+import { GROUND_MOTION_API, PROP_LAYER_API } from '../../shared/maker/prop'
 import { OUTSIDE_API } from '../../shared/maker/roomLight'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -42,6 +42,7 @@ const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_L
 /** M38: baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
+const supportsGroundMotion = (loader: string): boolean => addonApi(loader, 'GROUND_MOTION_API') >= GROUND_MOTION_API
 
 /** An edited file whose `*_API` marker is missing or lower than the app's is still older than the app. */
 function olderMarkers(mine: string, app: string): boolean {
@@ -200,7 +201,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const state: PlayAddonState = {
-    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main),
+    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader),
     old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state

@@ -1,6 +1,6 @@
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
-import { isTilesetSettings, readTilesetOutput } from '../../shared/maker/tileset'
+import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
 import { isWallSettings, wallOutputSizes } from '../../shared/maker/wall'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
@@ -98,8 +98,25 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     check('lower.png', tileWidth, tileHeight)
     if (!output.variants && files.has(TILESET_VARIANTS)) throw new Error('variants.png를 지키려면 변형을 적은 tileset.json도 지켜야 합니다.')
     validateTilesetVariants(raw, () => readImage(files.get(TILESET_VARIANTS), TILESET_VARIANTS))
+    const motion = readTilesetMotion(raw)
+    if (motion === null) throw new Error('tileset.json의 물결 컷 수와 시간을 확인하세요.')
+    const strips = motion ? Object.entries(motion.files) : []
+    const cuts = motion?.cuts ?? 1
+    if ([...files.keys()].some(path => isTilesetMotionPath(path) && !strips.some(([, file]) => file === path))) {
+      throw new Error('물결 그림(motion/)을 지키려면 물결을 적은 tileset.json도 지켜야 합니다.')
+    }
+    for (const [first, path] of strips) {
+      // motion/* are cut strips, not game motions: their names would break the asset.json motion name rule.
+      const still = readImage(files.get(first + '.png'), first + '.png')
+      const strip = readImage(files.get(path), path)
+      if (strip.width !== still.width || strip.height !== still.height * cuts) {
+        throw new Error(`${path}의 크기가 ${metadata}과 다릅니다. 필요 ${still.width}×${still.height * cuts}, 실제 ${strip.width}×${strip.height}`)
+      }
+      if (!strip.data.subarray(0, still.data.length).equals(still.data)) throw new Error(`${path}의 첫 컷이 ${first}.png와 다릅니다.`)
+    }
     const camera = CAMERA_VIEWS.find(({ id }) => id === view)!.label
-    return { motions, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}` }
+    const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
+    return { motions, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
   }
   const settings = wallSettings(raw)
   const sizes = settings && wallOutputSizes(raw, settings)
@@ -129,5 +146,7 @@ export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials
   if (kind === 'tileset' && hasTilesetVariants(tileMetadata(inputs.get(metadata), metadata))) {
     inputs.set(TILESET_VARIANTS, read(TILESET_VARIANTS))
   }
+  const motion = kind === 'tileset' ? readTilesetMotion(tileMetadata(inputs.get(metadata), metadata)) : undefined
+  if (motion) for (const path of Object.values(motion.files)) inputs.set(path, read(path))
   return { kind, inputs, palette, materials, ...checkTileFiles(kind, inputs, materials) }
 }

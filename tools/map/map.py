@@ -22,9 +22,10 @@ from PIL import Image
 import status
 from request_check import UnsupportedMapVersion, registered_root, require_supported_map
 from step_state import json_bytes
-from _common.files import write_png_atomic
+from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
-from map_geometry import actor_sprites, canvas, asset_name, pass_rows, representative, render_ground, render_preview, valid_brightness, valid_layout
+from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
+                          render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
@@ -95,6 +96,79 @@ def registered_materials(d, settings, terrains):
     return images, inputs
 
 
+def registered_tile_materials(root, name, meta):
+    marker = registered_file(root, name, ".workbench-registration")
+    if marker.is_file():
+        entry = read_layout(marker, name)
+        source = entry.get("source") if isinstance(entry, dict) else None
+        materials = entry.get("materials") if isinstance(entry, dict) else None
+        if (isinstance(source, dict) and source.get("type") == "asset-tool" and entry.get("version") == 1
+                and entry.get("kind") == "tileset" and isinstance(source.get("libraryId"), str)
+                and source["libraryId"].strip() and isinstance(materials, dict)):
+            pair = {}
+            for side in ("upper", "lower"):
+                choice = materials.get(side)
+                if not isinstance(choice, dict):
+                    break
+                if choice.get("source") == "words" and isinstance(choice.get("description"), str) and choice["description"].strip():
+                    label = choice["description"].strip()
+                    pair[side] = ("words:" + label, label)
+                elif (choice.get("source") == "asset" and isinstance(choice.get("assetId"), str)
+                        and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", choice["assetId"])
+                        and isinstance(choice.get("name"), str) and choice["name"].strip()):
+                    pair[side] = (f'aixel:{source["libraryId"]}/{choice["assetId"]}', choice["name"].strip())
+            if len(pair) == 2:
+                return pair
+    pair = meta.get("materials")
+    if isinstance(pair, dict) and all(isinstance(pair.get(side), str) and pair[side] for side in ("upper", "lower")):
+        return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}
+    return None
+
+
+def cut_tiles(atlas, masks, w, h):
+    return {mask: atlas.crop((i % 8 * w, i // 8 * h, (i % 8 + 1) * w, (i // 8 + 1) * h)) for i, mask in enumerate(masks)}
+
+
+def cut_variants(strip, variants, w, h):
+    result = {}
+    start = 0
+    for side in ("upper", "lower"):
+        end = start + variants[side]
+        result[side] = {"weights": variants["weights"][side],
+                        "images": [strip.crop((i * w, 0, (i + 1) * w, h)) for i in range(start, end)]}
+        start = end
+    return result
+
+
+def tileset_motion(name, motion, variants, masks, w, h, images, read_images):
+    files = {"tiles": "motion/tiles.png", "lower": "motion/lower.png"}
+    if variants:
+        files["variants"] = "motion/variants.png"
+    if (not isinstance(motion, dict) or motion.keys() - {"version", "side", "cuts", "durations", "files"}
+            or type(motion.get("version")) is not int or motion["version"] != 1 or motion.get("side") not in ("upper", "lower")
+            or type(motion.get("cuts")) is not int or motion["cuts"] not in (4, 8, 16)
+            or not isinstance(motion.get("durations"), list) or len(motion["durations"]) != motion["cuts"]
+            or any(type(ms) is not int or not 20 <= ms <= 10000 for ms in motion["durations"])
+            or motion.get("files") != files):
+        raise ValueError(f"{name}: 타일셋 물결 컷 수와 시간을 확인하세요.")
+    frames = {}
+    for part, image in zip(files, read_images(files.values())):
+        width, height = images[part].size
+        if image.size != (width, height * motion["cuts"]):
+            raise ValueError(f"{name}: 타일셋 물결 그림 크기가 다릅니다.")
+        bands = [image.crop((0, k * height, width, (k + 1) * height)) for k in range(motion["cuts"])]
+        if bands[0].tobytes() != images[part].tobytes():
+            raise ValueError(f"{name}: 타일셋 물결 그림의 첫 컷이 다릅니다.")
+        frames[part] = bands
+    cuts = []
+    for k in range(motion["cuts"]):
+        cut = {"tiles": cut_tiles(frames["tiles"][k], masks, w, h), "lowerImage": frames["lower"][k]}
+        if variants:
+            cut["variants"] = cut_variants(frames["variants"][k], variants, w, h)
+        cuts.append(cut)
+    return {"durations": motion["durations"], "cuts": cuts}
+
+
 def resources(d, s, *, tile_hashes=None, record_revisions=False):
     terrains, sets, props, inputs = {}, [], {}, []
     def read(name, file):
@@ -103,17 +177,29 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
         if not path.is_file():
             raise ValueError(f"{name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.")
         return path
+    def record_tile(path, data):
+        source = os.path.relpath(path, d)
+        inputs.append(source)
+        if tile_hashes is not None or record_revisions:
+            digest = hashlib.sha256(data).hexdigest()
+            if tile_hashes is not None:
+                tile_hashes[source] = digest
+            if record_revisions:
+                digests.append(digest)
+
     def tile_image(name, file):
-        path = read(name, file)
-        if tile_hashes is None and not record_revisions:
-            return Image.open(path).convert("RGBA")
+        path = tile_path(name, file)
         data = path.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if tile_hashes is not None:
-            tile_hashes[inputs[-1]] = digest
-        if record_revisions:
-            digests.append(digest)
+        record_tile(path, data)
         return Image.open(io.BytesIO(data)).convert("RGBA")
+
+    def motion_images(files):
+        # Record the optional strips as one group, in the same order as the editor.
+        paths = [tile_path(name, file) for file in files]
+        payloads = [path.read_bytes() for path in paths]
+        for path, data in zip(paths, payloads):
+            record_tile(path, data)
+        return [Image.open(io.BytesIO(data)).convert("RGBA") for data in payloads]
 
     def available(name, kind, states=("done",)):
         spec = read_layout(read(name, "spec.json"), name)
@@ -123,11 +209,19 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             raise ValueError(f"{name}을 다시 완성한 뒤 다시 요청하세요.")
         return spec
     for name in s["tilesets"]:
-        spec = available(name, "tileset", ("done", "needs_review"))
-        ts = spec.get("tileset")
-        if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
-            raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
-        metadata = read(name, "tileset.json")
+        root = registered_root(d)
+        if not registered_file(root, name, "tileset.json").is_file():
+            root = None
+
+        def tile_path(name, file):
+            path = d.parent / name / file if root is None else registered_file(root, name, file)
+            if not path.is_file():
+                raise ValueError(f"{name}: 타일셋의 {file}을 읽을 수 없습니다.")
+            return path
+
+        ts = available(name, "tileset", ("done", "needs_review")).get("tileset") if root is None else None
+        metadata = tile_path(name, "tileset.json")
+        inputs.append(os.path.relpath(metadata, d))
         digests = []
         if record_revisions:
             data = metadata.read_bytes()
@@ -140,6 +234,11 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             meta = read_layout(metadata, name)
         if not isinstance(meta, dict):
             raise ValueError(f"{name}: 타일 구성을 읽을 수 없습니다.")
+        if root is not None:
+            ts = {**meta, "upper": {"source": "words", "description": ""},
+                  "lower": {"source": "words", "description": ""}}
+        if not valid_tileset_settings(ts) or ts["tileSize"] != s["tileSize"] or ts["view"] != s["view"]:
+            raise ValueError(f"{name}: 맵과 타일 크기·시점이 다릅니다.")
         w, h = tile_size(ts)
         masks = RULES["layouts"][str(ts["layout"])]
         entries = meta.get("tiles", [])
@@ -152,15 +251,26 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
         atlas = tile_image(name, "tiles.png")
         if atlas.size != (w * 8, ((ts["layout"] + 7) // 8) * h):
             raise ValueError(f"{name}: 타일 그림 크기가 다릅니다.")
-        tiles = {mask: atlas.crop((i % 8 * w, i // 8 * h, (i % 8 + 1) * w, (i // 8 + 1) * h)) for i, mask in enumerate(masks)}
+        tiles = cut_tiles(atlas, masks, w, h)
         lower = tile_image(name, "lower.png") if ts["layout"] == 47 else tiles[0]
         if lower.size != (w, h):
             raise ValueError(f"{name}: 바탕 타일 크기가 다릅니다.")
+        registered = registered_tile_materials(root, name, meta) if root is not None else None
+        if root is not None and registered is None:
+            if "materials" in meta or not (d.parent / name).is_dir():
+                raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+            maker = available(name, "tileset").get("tileset")
+            if not valid_tileset_settings(maker):
+                raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+            ts = {**ts, "upper": maker["upper"], "lower": maker["lower"]}
         ids = {}
         for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
-            choice = ts[part]
-            id = material_id(choice)
-            label = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
+            if registered is not None:
+                id, label = registered[part]
+            else:
+                choice = ts[part]
+                id = material_id(choice)
+                label = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
             if not label:
                 raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
             # Use the finished tileset's pure material tile: later material edits cannot silently change its colours.
@@ -168,25 +278,24 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             ids[part] = id
         if ids["upper"] == ids["lower"]:
             raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
-        if "materials" in meta and meta["materials"] != ids:
+        if root is None and "materials" in meta and meta["materials"] != ids:
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
         loaded = {"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
+        images = {"tiles": atlas, "lower": lower}
+        variants = meta.get("variants")
         if "variants" in meta:
-            variants = meta["variants"]
             if not valid_variants(variants):
                 raise ValueError(f"{name}: 타일 변형 구성을 읽을 수 없습니다.")
             strip = tile_image(name, variants["file"])
             if strip.size != (w * (variants["upper"] + variants["lower"]), h):
                 raise ValueError(f"{name}: 타일 변형 그림 크기가 다릅니다.")
-            loaded["variants"] = {}
-            start = 0
-            for side in ("upper", "lower"):
-                end = start + variants[side]
-                loaded["variants"][side] = {
-                    "weights": variants["weights"][side],
-                    "images": [strip.crop((i * w, 0, (i + 1) * w, h)) for i in range(start, end)]
-                }
-                start = end
+            loaded["variants"] = cut_variants(strip, variants, w, h)
+            images["variants"] = strip
+        if "motion" in meta:
+            try:
+                loaded["motion"] = tileset_motion(name, meta["motion"], variants, masks, w, h, images, motion_images)
+            except (OSError, ValueError, Image.DecompressionBombError):
+                print(f"{name}: 물결 그림을 읽지 못해 정지 그림으로 계속합니다.", file=sys.stderr)
         if record_revisions:
             loaded["revision"] = material_revision(digests)
         sets.append(loaded)
@@ -466,7 +575,7 @@ class UnsafeMapWork(status.Stop):
 def check_work_paths(d):
     step = d / STEP
     paths = [d, step, step / "placement.json", step / "pictures",
-             *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-preview.png"))]
+             *(d / name for name in ("map.json", ".map-output.json", "map-ground.png", "map-ground-motion.png", "map-preview.png"))]
     if d.parent.name == "make" and d.parent.parent.name == "art":
         paths.extend((d.parent.parent, d.parent))
     link = next((path for path in paths if path.is_symlink()), None)
@@ -574,7 +683,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
 
         def save_work(path, data):
             check_work_paths(d)
-            work_output, output, ground, preview, design_image = data
+            work_output, output, ground, preview, design_image, motion_image = data
             check_result()
             if design_image is not None:
                 folder = d / STEP / "pictures"
@@ -584,6 +693,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha, "previousSha256": initial_sha})
             status.write_json_atomic(result_path, output)
             write_png_atomic(d / "map-ground.png", ground)
+            motion_path = d / "map-ground-motion.png"
+            if motion_image is None:
+                motion_path.unlink(missing_ok=True)
+            else:
+                replace_bytes(motion_path, ground_motion_png(motion_image))
             write_png_atomic(d / "map-preview.png", preview)
             status.write_json_atomic(path, work_output)
             status.write_json_atomic(result_record, {"version": 1, "sha256": next_sha})
@@ -676,9 +790,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             materials, material_inputs = registered_materials(d, s, layers)
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"
+            used, hidden_pixels = {}, {}
             ground, missing, junctions = render_ground(
                 s, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
-                color_blocks=not design_back, materials=materials)
+                color_blocks=not design_back, materials=materials, used=used, hidden_pixels=hidden_pixels)
             if scene_sets:
                 preview_detail = f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록"
             elif materials:
@@ -760,12 +875,20 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])
                 check_height(output, footprints, wall_sets)
+            baked = render_ground_motion(s, output, scene_sets, color_blocks=not design_back, materials=materials,
+                                         base=ground, used=used, hidden_pixels=hidden_pixels)
+            motion_image = None
+            if baked:
+                motion_image, output["ground"]["motion"] = baked
+                picture_outputs.append({"file": "map-ground-motion.png", "label": "바닥 물결 그림"})
+            animated_tiles = any("motion" in ts for ts in scene_sets)
+            if height or animated_tiles:
                 output["materialRevisions"] = {
-                    "tilesets": {ts["name"]: ts["revision"] for ts in sets},
+                    "tilesets": {ts["name"]: ts["revision"] for ts in (scene_sets if animated_tiles else sets)},
                     "wallSets": {name: wall["revision"] for name, wall in wall_sets.items()},
                 }
                 light_names = {prop["name"] for prop in layout["props"]} | frames
-                if light_names:
+                if light_names and s["view"] == "quarter":
                     output["materialRevisions"]["propLights"] = {
                         name: prop_light_hash(placed_props[name]) for name in sorted(light_names)
                     }
@@ -794,7 +917,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 work_output["propPassageMigrated"] = True
             if legacy or layout.get("passCheck") == "needed":
                 work_output["passCheck"] = "needed"
-            return (work_output, output, ground, preview, design_image), (
+            return (work_output, output, ground, preview, design_image, motion_image), (
                 summary, layout, len(conflicts | overwritten), picture_outputs, material_inputs, preview_detail)
 
         check_work_paths(d)

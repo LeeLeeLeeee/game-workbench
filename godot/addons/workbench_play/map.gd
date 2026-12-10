@@ -33,6 +33,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
 const PROP_LAYER_API := 1
+const GROUND_MOTION_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -245,6 +246,13 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	floor_sprite.texture = ground
 	floor_sprite.z_index = -3
 	_add_room_node(floor_sprite)
+	var floor_data: Dictionary = data.ground
+	if floor_data.has("motion"):
+		var motion := _ground_motion(folder, data, ground)
+		if motion == null:
+			problems.append("바닥 물결 그림을 읽지 못해 멈춘 채로 보입니다")
+		else:
+			_add_room_node(motion)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
 		_build_walls(data)
@@ -1908,6 +1916,110 @@ func _texture(path: String) -> Texture2D:
 		return null
 	var image := Image.load_from_file(path)
 	return ImageTexture.create_from_image(image) if not image.is_empty() else null
+
+
+func _ground_motion(folder: String, data: Dictionary, ground: Texture2D) -> GroundMotion:
+	var spec: Variant = data.ground.motion
+	if not spec is Dictionary or spec.size() != 4 or not _layer_int(spec.get("version"), GROUND_MOTION_API, GROUND_MOTION_API) or spec.get("file") != "map-ground-motion.png":
+		return null
+	var ground_size := Vector2i(ground.get_size())
+	var raw_size: Variant = data.ground.get("size")
+	var raw_block: Variant = spec.get("block")
+	var block := Vector2i(tile_size, tile_size >> 1 if view == "quarter" else tile_size)
+	if not _valid_size(raw_size) or _point(raw_size) != Vector2(ground_size) or not _valid_size(raw_block) or _point(raw_block) != Vector2(block):
+		return null
+	if view == "quarter" and tile_size % 2 != 0:
+		return null
+	var groups: Variant = spec.get("groups")
+	var tilesets: Variant = data.get("tilesets")
+	if not groups is Array or groups.is_empty() or not tilesets is Array:
+		return null
+	var names := {}
+	for link: Variant in tilesets:
+		if link is Dictionary and link.get("name") is String:
+			names[link.name] = true
+	var sheet := _texture(folder.path_join(spec.file))
+	if sheet == null:
+		return null
+	var sheet_size := Vector2i(sheet.get_size())
+	var next_row := 0
+	var max_cuts := 0
+	var previous := ""
+	var prepared: Array[Dictionary] = []
+	for group: Variant in groups:
+		if not group is Dictionary or group.size() != 4:
+			return null
+		var key: Variant = group.get("tileset")
+		var durations: Variant = group.get("durations")
+		var rows: Variant = group.get("rows")
+		var places: Variant = group.get("places")
+		if not key is String or not names.has(key) or (not prepared.is_empty() and key <= previous):
+			return null
+		if not durations is Array or durations.size() not in [4, 8, 16] or not rows is Array or rows.size() != 2 or not places is Array or places.is_empty():
+			return null
+		if not _layer_int(rows[0], next_row, next_row) or not _layer_int(rows[1], 1, floori(float(sheet_size.y) / block.y) - next_row):
+			return null
+		var ends := PackedInt32Array()
+		var end := 0
+		for duration: Variant in durations:
+			if not _layer_int(duration, 20, 10000):
+				return null
+			end += int(duration)
+			ends.append(end)
+		var positions: Array[Vector3i] = []
+		var last := -1
+		for place: Variant in places:
+			if not place is Array or place.size() != 3 or not _layer_int(place[0], 0, ground_size.x - 1) or not _layer_int(place[1], 0, ground_size.y - 1) or not _layer_int(place[2], 0, int(rows[1]) - 1):
+				return null
+			var x := int(place[0])
+			var y := int(place[1])
+			var order := y * ground_size.x + x
+			if x % block.x != 0 or y % block.y != 0 or order <= last:
+				return null
+			positions.append(Vector3i(x, y, (next_row + int(place[2])) * block.y))
+			last = order
+		prepared.append({"ends": ends, "positions": positions, "cut": 0})
+		next_row += int(rows[1])
+		max_cuts = maxi(max_cuts, durations.size())
+		previous = key
+	if sheet_size != Vector2i(max_cuts * block.x, next_row * block.y):
+		return null
+	var node := GroundMotion.new()
+	node.name = "GroundMotion"
+	node.z_index = -3
+	node.sheet = sheet
+	node.block = Vector2(block)
+	node.groups = prepared
+	return node
+
+
+class GroundMotion extends Node2D:
+	var sheet: Texture2D
+	var block: Vector2
+	var groups: Array[Dictionary]
+	var elapsed_ms := 0.0
+
+	func _process(delta: float) -> void:
+		elapsed_ms += delta * 1000.0
+		var changed := false
+		for group in groups:
+			var ticks: PackedInt32Array = group.ends
+			var t := fposmod(elapsed_ms, ticks[-1])
+			var cut := 0
+			while t >= ticks[cut]:
+				cut += 1
+			if group.cut != cut:
+				group.cut = cut
+				changed = true
+		if changed:
+			queue_redraw()
+
+	func _draw() -> void:
+		for group in groups:
+			for at: Vector3i in group.positions:
+				var dest := Rect2(Vector2(at.x, at.y), block)
+				var source := Rect2(Vector2(group.cut * block.x, at.z), block)
+				draw_texture_rect_region(sheet, dest, source)
 
 
 ## One raised cell or stair, drawn at its sort position. Its picture is made once on the CPU pixel by pixel exactly as

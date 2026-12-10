@@ -4,7 +4,8 @@ import { dirname } from 'node:path'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup } from '../../shared/types'
 import { sha256 } from '../infra/jsonStore'
-import { isMapPictureFile } from '../../shared/maker/map'
+import { isMapPictureFile, MAP_GROUND_MOTION } from '../../shared/maker/map'
+import { TILESET_MOTION_FILES } from '../../shared/maker/tileset'
 import { KIND_POLICY, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isEffectLayerPath } from '../../shared/playAssets'
 import { isPropLayerPath } from '../../shared/maker/prop'
@@ -30,9 +31,9 @@ function timestamp(value: unknown) {
 }
 const kinds = new Set(Object.keys(KIND_POLICY))
 const roles = new Set(['output', 'editor', 'rig', 'part', 'layer', 'reference'])
-const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png']
+const mapRootOutputs = ['map.json', 'map-preview.png', 'map-ground.png', MAP_GROUND_MOTION]
 const staticKindOutputs = (kind: unknown, asset: string) => kind === 'tileset'
-  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS]
+  ? ['tiles.png', 'lower.png', 'tileset.json', 'tiles.aseprite', TILESET_VARIANTS, ...Object.values(TILESET_MOTION_FILES)]
   : kind === 'item' || kind === 'prop' ? [asset + '.png', kind + '.json', asset + '.aseprite']
     : kind === 'wall' ? WALL_EXPORTS : []
 

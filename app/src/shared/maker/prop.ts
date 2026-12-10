@@ -5,6 +5,7 @@ import type { ReferenceFigure, RefPixel } from './stickFigure'
 import lightRules from './roomLightRules.json'
 
 export const PROP_LAYER_API = 1
+export const GROUND_MOTION_API = 1
 export const PROP_LAYER_MANIFEST = 'layers/layers.json'
 export function isPropLayerPath(path: string): boolean {
   return path === PROP_LAYER_MANIFEST || /^layers\/[a-z0-9-]{1,32}\.png$/.exec(path)?.[0] === path

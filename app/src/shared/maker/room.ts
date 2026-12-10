@@ -65,6 +65,9 @@ export type RoomEditRequired = { editRequired: true }
 export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; originalPreview: string | null } |
   { layoutChoice: { revision: string; madeVersion: number; installedVersion: number; madeSize?: Point; installedSize?: Point; installedProblem?: string } }
 
+/** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
+export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
+
 export interface RoomSnapshot {
   doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
@@ -78,7 +81,7 @@ export interface RoomSnapshot {
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
   legacyGameDifference?: string
-  tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean }>
+  tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean; motion?: RoomTilesMotion; motionProblem?: string }>
   materials?: Record<string, RoomImage>
   unlinked: string[]
   tilesetReviews: string[]

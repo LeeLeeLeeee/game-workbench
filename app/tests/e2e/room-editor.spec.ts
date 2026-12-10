@@ -15,9 +15,9 @@ import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { publishTileBundle, tileImage, tileJson } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
-import { chooseTilesetVariant } from '../../src/shared/maker/tileset'
+import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
 import type { Point } from '../../src/shared/maker/projection'
-import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomPlacement } from '../../src/shared/maker/room'
+import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomOpen, type RoomPlacement } from '../../src/shared/maker/room'
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   wallActorColor, wallRoom } from '../fixtures/rooms'
@@ -3092,8 +3092,11 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   const watched = [placementPath(game, wallRoom), join(game, 'generated/rooms', wallRoom, '1/room.tscn'),
     ...['asset.json', 'map.json', 'map-ground.png', 'map-preview.png'].map((file) => join(registeredRoomPath(game, wallRoom), file))]
   const before = watched.map(sha256File)
-  const ground = appBoard().locator('canvas.room-bitmap').nth(1)
-  const pixels = () => ground.evaluate((canvas: HTMLCanvasElement) => [getComputedStyle(canvas).opacity, canvas.toDataURL()])
+  const floor = appBoard().locator('.room-floor')
+  const pixels = async () => [
+    await floor.evaluate((element) => getComputedStyle(element).opacity),
+    await floor.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
+  ]
   const defaultPixels = await pixels()
   await openLayers()
   await expect(layerDock().locator('summary')).toHaveText('레이어')
@@ -3918,6 +3921,123 @@ test('keeps the pass check reachable after an earlier version was tried and the 
   await expect(publish()).toBeDisabled()
   await check.click()
   await expect(publish()).toBeEnabled()
+})
+
+test('plays ground motion under room lights and rebakes it after the terrain stroke', async () => {
+  const rock = 'draft_cave_rock'
+  const material = 'draft_cave_stone'
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(loader, readFileSync(loader, 'utf8').replace(/^const (?:PROP_LAYER|GROUND_MOTION)_API := .*\n/gm, ''))
+  if (!app) throw new Error('The app is missing')
+  const pixels = Array.from({ length: 16 * 8 }, (_, i) => diamondPixel(i % 16, Math.floor(i / 16), 16, 8))
+  await app.evaluate(({ ipcMain }, { channel, tileset, upper, lower, rock, material, pixels }) => {
+    type Handler = (...args: unknown[]) => Promise<RoomOpen>
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const open = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => {
+      const result = await open(...args)
+      if (!('placement' in result)) return result
+      const cuts = [100, 160, 200, 240].map(tone => {
+        const image = { width: 16, height: 8, data: Uint8Array.from(pixels.flatMap(opaque =>
+          opaque ? [tone, tone, tone, 255] : [0, 0, 0, 0])) }
+        return { tiles: Object.fromEntries(Array.from({ length: 16 }, (_, mask) => [mask, image])), lowerImage: image }
+      })
+      const prop = result.props[rock]
+      const passEdits = [
+        ...result.placement.passEdits, ...[4, 5, 6].flatMap(y => [7, 8, 9].flatMap(x =>
+          x === 8 && y === 5 ? [] : [{ x, y, pass: 'block' as const }]))
+      ]
+      const pass = result.placement.pass.map((row, y) =>
+        [...row].map((mark, x) => passEdits.some(edit => edit.x === x && edit.y === y) ? '#' : mark).join(''))
+      return {
+        ...result,
+        placement: { ...result.placement, brightness: 30, shadowPalette: ['#102030'], tilesets: [{ name: tileset, upper, lower }],
+          exits: [{ id: 'return', cell: [2, 2] }], pass, passEdits,
+          terrains: result.placement.terrains.map((terrain) => terrain.id === lower ? { ...terrain, material } : terrain) },
+        tiles: { ...result.tiles, [tileset]: { ...cuts[0], upper, lower, layout: 16, motion: { durations: [200, 200, 200, 200], cuts } } },
+        props: { ...result.props, [rock]: { ...prop, animated: true,
+          light: { color: '#ffffff', radius: 32, at: [prop.anchor[0] + 40, prop.anchor[1]] }, layers: [
+          { sheet: { width: 1, height: 1, data: new Uint8Array(4) }, durations: [100],
+            cellWidth: 1, cellHeight: 1, columns: 1, x: 0, y: 0, blend: 'normal' }
+        ] } }
+      }
+    })
+  }, { channel: IPC.makerRoomOpen, tileset: roomTiles, upper: floor, lower: lava, rock, material, pixels })
+
+  const start = Date.UTC(2026, 0, 1)
+  await page.clock.install({ time: start })
+  await page.clock.pauseAt(start + 10_000)
+  await openLegacy()
+  const overlay = appBoard().locator('.room-ground-motion')
+  const addonPrompt = room().getByText(/움직이는 소품, 움직이는 바닥을 게임에서 쓰려면/)
+  await page.clock.runFor(32)
+  await expect(overlay).toBeVisible()
+  await expect(room().getByText('물결 준비됨', { exact: true })).toBeVisible()
+  await expect(addonPrompt).toBeVisible()
+  const first = await overlay.evaluate((node: HTMLCanvasElement) => {
+    const { width, height } = node
+    const base = node.previousElementSibling as HTMLCanvasElement
+    const still = base.getContext('2d')!.getImageData(0, 0, width, height).data
+    const moving = node.getContext('2d')!.getImageData(0, 0, width, height).data
+    let dark = 0, lit = 0, shadow = 0, hatch = 0, different = 0
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      if (moving[i + 3]) {
+        if (moving[i] === 30) dark++
+        if (moving[i] > 30) lit++
+        if (moving.slice(i, i + 4).some((value, j) => value !== still[i + j])) different++
+      } else if (still[i + 3] === 255 && still[i] === 5 && still[i + 1] === 10 && still[i + 2] === 14) {
+        shadow++
+      } else if (still[i + 3] === 255 && still[i] === 67 && still[i + 1] === 60 && still[i + 2] === 38) {
+        hatch++
+      }
+    }
+    return { dark, lit, shadow, hatch, different, picture: node.toDataURL(), staticPicture: base.toDataURL() }
+  })
+  expect(first.dark).toBeGreaterThan(0)
+  expect(first.lit).toBeGreaterThan(0)
+  expect(first.shadow).toBeGreaterThan(0)
+  expect(first.hatch).toBeGreaterThan(0)
+  expect(first.different).toBe(0)
+  await page.clock.runFor(210)
+  const picture = () => overlay.evaluate((node: HTMLCanvasElement) => node.toDataURL())
+  expect(await picture()).not.toBe(first.picture)
+  const toggle = room().getByRole('button', { name: /^움직임 보기 / })
+  await toggle.click()
+  await expect(overlay).toHaveCount(0)
+  await page.clock.runFor(210)
+  const staticFloor = appBoard().locator('.room-floor canvas')
+  expect(await staticFloor.evaluate((node: HTMLCanvasElement) => node.toDataURL())).toBe(first.staticPicture)
+  await toggle.click()
+  await expect(overlay).toBeVisible()
+
+  await roomButton('지형').click()
+  await expect(room().getByText('움직임 있음', { exact: true })).toHaveCount(2)
+  const repeatNotice = room().getByText('반복 재질로 그리는 지형이라 물결이 나오지 않습니다', { exact: true })
+  await expect(repeatNotice).toBeVisible()
+  await expect(room().getByText('이 지형을 칠한 칸 4개가 타일셋으로 다시 그려집니다', { exact: true })).toBeVisible()
+  await roomButton('재질 연결 끊기').click()
+  await expect(repeatNotice).toHaveCount(0)
+  await roomButton('되돌리기').click()
+  await expect(repeatNotice).toBeVisible()
+  await roomButton('재질 연결 끊기').click()
+  await page.clock.runFor(32)
+  await expect(overlay).toBeVisible()
+  await lavaBrush().click()
+  await page.mouse.move(...await cell(oldSettings, [4, 4]))
+  const boardBeforeStroke = await appBoard().boundingBox()
+  await page.mouse.down()
+  await expect(overlay).toHaveCount(0)
+  await expect(addonPrompt).toBeVisible()
+  expect(await appBoard().boundingBox()).toEqual(boardBeforeStroke)
+  await page.mouse.move(...await cell(oldSettings, [5, 4]))
+  await page.mouse.up()
+  await expect(room().getByText('물결 다시 굽는 중', { exact: true })).toBeVisible()
+  await page.clock.runFor(32)
+  await expect(overlay).toBeVisible()
+  await page.clock.resume()
+  await expect.poll(() => readPlacement(game, legacyRoom).terrain[4].slice(4, 6)).toEqual([lava, lava])
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {

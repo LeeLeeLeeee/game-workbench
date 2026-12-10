@@ -5,9 +5,9 @@ import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint } from '../../shared/maker/prop'
-import type { RoomSnapshot } from '../../shared/maker/room'
+import type { RoomSnapshot, RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
-import { readTilesetOutput, type TilesetMaterial } from '../../shared/maker/tileset'
+import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, readRegisteredTileMaterials } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
@@ -17,7 +17,7 @@ import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import type { RegisteredMapMaterialReader } from './ports'
-import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -52,6 +52,37 @@ function visibleBounds({ width, data }: PNG) {
     right = Math.max(right, x + 1)
   }
   return top === -1 ? null : { left, right, height: bottom - top + 1 }
+}
+
+/** Cuts every tile, lower tile and variant out of the motion/ strips. Cut k is the k-th band from the top. */
+function tilesetMotionCuts(durations: number[], [tiles, lower, variants]: PNG[], still: RoomSnapshot['tiles'][string],
+  entries: readonly TileEntry[], w: number, h: number): RoomTilesMotion {
+  const atlasHeight = tiles.height / durations.length
+  const counts = { upper: still.variants?.upper.images.length ?? 0, lower: still.variants?.lower.images.length ?? 0 }
+  if (!Number.isInteger(atlasHeight) || tiles.width !== 8 * w || lower.width !== w || lower.height !== h * durations.length ||
+      (variants ? variants.width !== (counts.upper + counts.lower) * w || variants.height !== h * durations.length : still.variants)) {
+    throw new Error('motion strip size')
+  }
+  const crop = (strip: PNG, x: number, y: number) => {
+    const image = new PNG({ width: w, height: h })
+    PNG.bitblt(strip, image, x, y, w, h, 0, 0)
+    return { width: w, height: h, data: new Uint8Array(image.data) }
+  }
+  return {
+    durations,
+    cuts: durations.map((_, k) => {
+      const cutTiles = Object.fromEntries(entries.map(({ bitmask, atlas: [x, y] }) => [bitmask, crop(tiles, x * w, k * atlasHeight + y * h)]))
+      const side = (start: number, count: number) => Array.from({ length: count }, (_, index) => crop(variants, (start + index) * w, k * h))
+      return {
+        tiles: cutTiles,
+        lowerImage: still.layout === 47 ? crop(lower, 0, k * h) : cutTiles[0],
+        ...(still.variants ? { variants: {
+          upper: { images: side(0, counts.upper), weights: still.variants.upper.weights },
+          lower: { images: side(counts.upper, counts.lower), weights: still.variants.lower.weights }
+        } } : {})
+      }
+    })
+  }
 }
 
 export function roomResources(game: string, settings: MapSettings,
@@ -112,7 +143,7 @@ export function roomResources(game: string, settings: MapSettings,
       const lowerBytes = meta.layout === 47 ? readFileSync(file(from, 'lower.png')) : null
       const lowerImage = lowerBytes ? PNG.sync.read(lowerBytes) : images[0]
       if (lowerImage.width !== w || lowerImage.height !== h) throw new Error()
-      const bytes = [metadata, atlasBytes]
+      const bytes: Buffer[] = [metadata, atlasBytes]
       if (lowerBytes) bytes.push(lowerBytes)
       const ids = registered ? readRegisteredTileMaterials(registrationJson(game, join(registered, REGISTRATION_MARKER))) : null
       const aixelPair = ids ? {
@@ -146,6 +177,19 @@ export function roomResources(game: string, settings: MapSettings,
           lower: { images: slice(upper, lower), weights: weights.lower }
         }
         bytes.push(stripBytes)
+      }
+      const motion = readTilesetMotion(raw)
+      const strips = motion && readTilesetMotionPictures(motion, (path) => readFileSync(file(from, path)))
+      if (motion && strips) {
+        bytes.push(...strips)
+        try {
+          decoded.motion = tilesetMotionCuts(motion.durations, strips.map((strip) => PNG.sync.read(strip)), decoded, meta.tiles, w, h)
+        } catch {
+          // The still pictures remain usable.
+        }
+      }
+      if (motion !== undefined && !decoded.motion) {
+        decoded.motionProblem = `『${decoded.displayName ?? name}』 물결 그림을 읽지 못해 멈춘 채로 보입니다.`
       }
       tiles[name] = decoded
       materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)

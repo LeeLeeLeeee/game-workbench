@@ -3,11 +3,13 @@ import copy
 import json
 import math
 import re
+import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
 
-from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height
+from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height, unproject
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
 
@@ -125,9 +127,11 @@ def valid_v2(s, layout, ids, in_map):
         return False
     marks = ".#=" if s["view"] == "side" else ".#"
     rendered = layout.get("pass")
+    ground = layout.get("ground")
     return (isinstance(rendered, list) and len(rendered) == rows
             and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
-            and layout.get("ground") == {"file": "map-ground.png", "size": list(canvas(s))})
+            and isinstance(ground, dict)
+            and {k: v for k, v in ground.items() if k != "motion"} == {"file": "map-ground.png", "size": list(canvas(s))})
 
 
 def valid_fix(s, edits, layout):
@@ -442,14 +446,38 @@ def pass_rows(layout, footprints):
     return ["".join(row) for row in grid]
 
 
-def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None):
+def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None,
+                  bounds=None, used=None, cut=None, hidden_pixels=None):
     """Actual tiles when their pair covers the boundary, otherwise honest colour blocks."""
     import numpy as np
     from PIL import Image, ImageChops
     w, h = tile_size(s)
     cols, rows = s["size"]
-    size = canvas(s)
+    canvas_width, canvas_height = canvas(s)
+    ox, oy, right, bottom = bounds or (0, 0, canvas_width, canvas_height)
+    size = width, height = right - ox, bottom - oy
     base = Image.new("RGBA", size)
+
+    def local(at):
+        return at[0] - ox, at[1] - oy
+
+    def overlaps(at):
+        left, top = at
+        return left < width and top < height and left + w > 0 and top + h > 0
+
+    def mark_used(ts, at):
+        if used is None or "motion" not in ts or not overlaps(at):
+            return
+        left, top = at[0] + ox, at[1] + oy
+        l, t, r, b = max(left, 0), max(top, 0), min(left + w, canvas_width), min(top + h, canvas_height)
+        previous = used.get(ts["name"])
+        if previous:
+            l, t, r, b = min(l, previous[0]), min(t, previous[1]), max(r, previous[2]), max(b, previous[3])
+        used[ts["name"]] = (l, t, r, b)
+
+    def frame_at(ts):
+        return cut[1] if cut and ts is cut[0] else ts
+
     mask = tile_mask(s)
     colors = {t["id"]: t["color"] for t in terrains}
     direct = {}
@@ -477,27 +505,34 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     pairs = {}
     pure = {}
     cleaned = {}
+    if hidden_pixels is None:
+        hidden_pixels = {}
     for tileset in sets:
         pairs.setdefault(frozenset((tileset["upper"], tileset["lower"])), tileset)
         pure.setdefault(tileset["upper"], (tileset, "upper"))
         pure.setdefault(tileset["lower"], (tileset, "lower"))
 
     def pure_tile(ts, side, x, y, vary=False):
-        variants = ts.get("variants", {}).get(side)
+        frame = frame_at(ts)
+        variants = frame.get("variants", {}).get(side)
         index = choose_variant(seed, x, y, variants["weights"]) if vary and variants else 0
         if index:
             return variants["images"][index - 1]
-        return ts["tiles"][255 if ts["layout"] == 47 else 15] if side == "upper" else ts["lowerImage"]
+        return frame["tiles"][255 if ts["layout"] == 47 else 15] if side == "upper" else frame["lowerImage"]
 
     def strip_hidden(ts, bitmask):
         key = (id(ts), bitmask)
         if key not in cleaned:
-            pixels = np.array(ts["tiles"][bitmask])
-            matches = np.zeros(pixels.shape[:2], dtype=bool)
-            if ts["upper"] in hidden:
-                matches |= np.all(pixels == np.asarray(ts["tiles"][255 if ts["layout"] == 47 else 15]), axis=-1)
-            if ts["lower"] in hidden:
-                matches |= np.all(pixels == np.asarray(ts["lowerImage"]), axis=-1)
+            matches = hidden_pixels.get(key)
+            if matches is None:
+                source = np.asarray(ts["tiles"][bitmask])
+                matches = np.zeros(source.shape[:2], dtype=bool)
+                if ts["upper"] in hidden:
+                    matches |= np.all(source == np.asarray(ts["tiles"][255 if ts["layout"] == 47 else 15]), axis=-1)
+                if ts["lower"] in hidden:
+                    matches |= np.all(source == np.asarray(ts["lowerImage"]), axis=-1)
+                hidden_pixels[key] = matches
+            pixels = np.array(frame_at(ts)["tiles"][bitmask])
             pixels[matches] = 0
             cleaned[key] = Image.fromarray(pixels)
         return cleaned[key]
@@ -531,25 +566,31 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     for y in range(rows):
         for x in range(cols):
             terrain_id = terrain[y][x]
-            at = position(s, x, y)
+            at = local(position(s, x, y))
+            if bounds and not overlaps(at):
+                continue
             if hidden:
                 field.paste(255, (at[0], at[1], at[0] + w, at[1] + h), footprint)
             if terrain_id in hidden:
                 continue
             if terrain_id in direct:
-                base.alpha_composite(material_tile(terrain_id, *at), at)
+                base.alpha_composite(material_tile(terrain_id, at[0] + ox, at[1] + oy), at)
                 continue
             tile = blocks.get(terrain_id)
             if (x, y) not in blocked and terrain_id in pure:
                 ts, side = pure[terrain_id]
                 vary = ts["layout"] == 47 and "variants" in ts and (side == "lower" or blob_mask(terrain, x, y) == 255)
                 tile = pure_tile(ts, side, x, y, vary)
+                mark_used(ts, at)
             if tile is not None:
                 base.alpha_composite(tile, at)
     if not hidden:
         field = base.getchannel("A")
     for y in range(rows):
         for x in range(cols):
+            at = local(position(s, x, y))
+            if bounds and not overlaps(at):
+                continue
             if (x, y) in blocked:
                 continue
             own = terrain[y][x]
@@ -559,16 +600,19 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             ts = pairs.get(frozenset(nearby))
             if ts and ts["layout"] == 47 and own == ts["upper"]:
                 bitmask = blob_mask(terrain, x, y)
-                at = position(s, x, y)
+                mark_used(ts, at)
                 if hidden & nearby:
                     base.paste((0, 0, 0, 0), (at[0], at[1], at[0] + w, at[1] + h), footprint)
                     base.alpha_composite(strip_hidden(ts, bitmask), at)
                 else:
-                    base.alpha_composite(ts["tiles"][bitmask], at)
+                    base.alpha_composite(frame_at(ts)["tiles"][bitmask], at)
     if any(t["layout"] == 16 for t in sets):
         layer = Image.new("RGBA", size)
         for y in range(rows + 1):
             for x in range(cols + 1):
+                at = local(corner_position(s, x, y))
+                if bounds and not overlaps(at):
+                    continue
                 around = [(min(max(xx, 0), cols - 1), min(max(yy, 0), rows - 1)) for xx, yy in ((x - 1, y - 1), (x, y - 1), (x, y), (x - 1, y))]
                 if any(c in blocked for c in around):
                     continue
@@ -579,7 +623,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 if len(ids) == 1:
                     ts = next((t for t in sets if t["layout"] == 16 and next(iter(ids)) in (t["upper"], t["lower"])), None)
                 if ts and ts["layout"] == 16:
-                    at = corner_position(s, x, y)
                     bitmask = corner_mask(terrain, x, y, ts["upper"])
                     if hidden & {ts["upper"], ts["lower"]}:
                         # The shifted tile owns this footprint, including its transparent pixels.
@@ -589,11 +632,100 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     if len(ids) == 1 and "variants" in ts:
                         tile = pure_tile(ts, "upper" if bitmask == 15 else "lower", x, y, True)
                     else:
-                        tile = strip_hidden(ts, bitmask) if hidden & ids else ts["tiles"][bitmask]
+                        tile = strip_hidden(ts, bitmask) if hidden & ids else frame_at(ts)["tiles"][bitmask]
+                    mark_used(ts, at)
                     layer.alpha_composite(tile, at)
         layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))
         base.alpha_composite(layer)
     return base, [{"a": a, "b": b} for a, b in sorted(missing)], len(junctions)
+
+
+def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, base=None,
+                         used=None, hidden_pixels=None):
+    from PIL import Image
+
+    animated = sorted((ts for ts in sets if "motion" in ts), key=lambda ts: ts["name"])
+    if not animated or (s["view"] == "side" and not color_blocks):
+        return None
+    if hidden_pixels is None:
+        hidden_pixels = {}
+    args = (s, layout["terrain"], layout["terrains"], sets, layout.get("seed", 1))
+    if used is None or base is None:
+        used = {}
+        base, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, used=used, hidden_pixels=hidden_pixels)
+    ground = np.asarray(base)
+    w, h = tile_size(s)
+    motion = {"version": 1, "file": "map-ground-motion.png", "block": [w, h], "groups": []}
+    rows = []
+    max_cuts = 0
+    heights = layout.get("heights")
+    stairs = {tuple(stair["cell"]) for stair in layout.get("stairs", [])}
+    for ts in animated:
+        bounds = used.get(ts["name"])
+        if bounds is None:
+            continue
+        left, top, right, bottom = bounds
+        durations, cuts = ts["motion"]["durations"], ts["motion"]["cuts"]
+        first = ground[top:bottom, left:right]
+        frames = [first]
+        opaque = first[:, :, 3] == 255
+        changed = np.zeros(first.shape[:2], dtype=bool)
+        for cut in cuts[1:]:
+            image, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, bounds=bounds,
+                                        cut=(ts, cut), hidden_pixels=hidden_pixels)
+            frame = np.asarray(image)
+            changed |= np.any(frame != first, axis=2)
+            opaque &= frame[:, :, 3] == 255
+            frames.append(frame)
+        changed &= opaque
+        if s["view"] == "quarter" and (heights or stairs):
+            for py, px in np.argwhere(changed):
+                u, v = map(math.floor, unproject(s, (px + left + .5, py + top + .5)))
+                if (u, v) in stairs or (heights and 0 <= v < len(heights) and 0 <= u < len(heights[v]) and heights[v][u] > "0"):
+                    changed[py, px] = False
+
+        places, matching = [], {}
+        first_row = len(rows)
+        for y in range(top // h * h, bottom, h):
+            for x in range(left // w * w, right, w):
+                x0, y0 = max(x, left), max(y, top)
+                x1, y1 = min(x + w, right), min(y + h, bottom)
+                inside = (slice(y0 - top, y1 - top), slice(x0 - left, x1 - left))
+                mask = changed[inside]
+                if not mask.any():
+                    continue
+                sequence = np.zeros((len(cuts), h, w, 4), dtype=np.uint8)
+                for k, frame in enumerate(frames):
+                    sequence[k, y0 - y:y1 - y, x0 - x:x1 - x][mask] = frame[inside][mask]
+                key = sequence.tobytes()
+                if key not in matching:
+                    matching[key] = len(rows) - first_row
+                    rows.append(sequence)
+                places.append([x, y, matching[key]])
+        if places:
+            motion["groups"].append({"tileset": ts["name"], "durations": durations,
+                                     "rows": [first_row, len(rows) - first_row], "places": places})
+            max_cuts = max(max_cuts, len(cuts))
+    if not rows:
+        return None
+    atlas = np.zeros((len(rows) * h, max_cuts * w, 4), dtype=np.uint8)
+    for r, row in enumerate(rows):
+        for k, frame in enumerate(row):
+            atlas[r * h:(r + 1) * h, k * w:(k + 1) * w] = frame
+    return Image.fromarray(atlas), motion
+
+
+def ground_motion_png(image):
+    """Same RGBA, no-filter, level-6 RLE encoding as pngjs in the room editor."""
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    width, height = image.size
+    raw = np.zeros((height, width * 4 + 1), dtype=np.uint8)
+    raw[:, 1:] = np.asarray(image).reshape(height, width * 4)
+    encoder = zlib.compressobj(6, strategy=zlib.Z_RLE)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", encoder.compress(raw) + encoder.flush()) + chunk(b"IEND", b""))
 
 
 def scaled_sprite(image, scale, *, exact_centers=False):

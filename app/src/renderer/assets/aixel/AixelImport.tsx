@@ -126,24 +126,29 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
 }) {
   const file = plan.files.find((f) => f.path === choice.path)
   const v = `v${plan.source.exportVersion}`
-  const grouped = choice.propLayers || choice.effectLayers
+  const tileMotion = choice.tileMotion
+  const grouped = choice.propLayers || choice.effectLayers || tileMotion
   const pick = answer?.kind === 'file' ? answer.pick : grouped ? 'keep-game' : null
-  const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림' : choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
+  const gameV = `v${plan.installed?.exportVersion ?? '?'}`
+  const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림' : tileMotion ? '타일 그림과 물결' : choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
   const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
   const noun = wallPair ? '벽 그림 두 장' : choice.related?.length ? '그림과 정보' : file?.images ? '그림' : '파일'
   const message = choice.propLayers
     ? (choice.propLayers.firstCutEdited ? '게임에서 첫 컷을 고쳤습니다. 소품 판을 통째로 고르세요.' : '게임에서 소품 정보나 레이어를 고쳤습니다. 소품 판을 통째로 고르세요.')
     : choice.effectLayers ? '게임에서 이펙트 정보나 레이어 그림을 고쳤습니다. 어느 판을 쓸지 고르세요.'
+    : tileMotion ? (tileMotion.picturesEdited ? '게임에서 타일 그림을 고쳤습니다. 타일셋 판을 통째로 고르세요.' : '게임에서 타일 정보나 물결 그림을 고쳤습니다. 타일셋 판을 통째로 고르세요.')
     : wallPair ? '높은 벽과 낮은 벽 그림을 함께 고르세요.'
     : remove ? '게임에서 고친 변형 그림이 새 판에서 빠졌습니다.'
     : choice.related?.length ? '크기와 정보가 서로 맞도록 함께 고르세요.'
     : file?.state === 'game-changed' ? `게임에서 고친 파일입니다 · aixel ${v}의 파일과 다릅니다`
     : `게임에서도 고쳤고 aixel ${v}에서도 바뀐 파일입니다 · 한쪽만 쓸 수 있습니다`
   const nextLabel = grouped ? '묶음 판으로 바꾸기' : remove ? '변형 그림 지우기' : '새 판으로 바꾸기'
-  const keepBody = choice.propLayers ? '게임의 첫 컷, 소품 정보와 레이어를 그대로 둡니다.' : choice.effectLayers ? '게임의 이펙트 정보와 레이어 그림을 그대로 둡니다.' : remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
+  const keepBody = choice.propLayers ? '게임의 첫 컷, 소품 정보와 레이어를 그대로 둡니다.' : choice.effectLayers ? '게임의 이펙트 정보와 레이어 그림을 그대로 둡니다.'
+    : tileMotion ? `게임 ${gameV}의 타일 그림, 정보와 물결을 그대로 둡니다.${tileMotion.bundleMoves ? ' 움직임은 받지 않습니다.' : ''}` : remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
     : `지금 게임 ${withObject(noun)} 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`
-  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : choice.effectLayers ? `이펙트 정보와 레이어 그림을 모두 aixel ${v} 묶음에 맞춥니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
+  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : choice.effectLayers ? `이펙트 정보와 레이어 그림을 모두 aixel ${v} 묶음에 맞춥니다.`
+    : tileMotion ? `게임 ${gameV} → aixel ${v} · 함께 바꿀 파일: ${[choice.path, ...(choice.related ?? [])].join(', ')} · 고친 그림은 게임 폴더 .workbench/registration 안 이번 등록의 originals에 보관합니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
     : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.`
     : `aixel ${v} ${noun}(으)로 바꿉니다. 게임에서 고친 것은 덮입니다.`
   const pictures = (wallPair || choice.effectLayers ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
@@ -433,7 +438,7 @@ function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio }: {
 }
 
 function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undefined): boolean {
-  if (!answer && choice.kind === 'file' && (choice.propLayers || choice.effectLayers)) return true
+  if (!answer && choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion)) return true
   if (!answer || !answerAllowed(choice, answer)) return false
   if (answer.kind === 'lost-frames' && answer.pick === 'move' && choice.kind === 'lost-frames') return choice.values.every((value) => answer.moves[value.id] !== undefined)
   return true
@@ -649,7 +654,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
   const left = plan?.choices.filter(choice => !skipChoice(choice, answers) && !choiceDone(choice, answers[choice.id])).length ?? 0
   const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'hand') ?? []
-  const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers) && answers[choice.id]?.pick !== 'take-bundle')
+  const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const v = plan ? `v${plan.source.exportVersion}` : ''

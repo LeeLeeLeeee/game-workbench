@@ -1,13 +1,16 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
-import { mapCanvas, mapTileHeight, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
-import { compositeRoomImage, renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
-import { chooseTilesetVariant, diamondPixel, tilesetMasks, type TilesetLayout } from '../../src/shared/maker/tileset'
+import { renderGroundMotion } from '../../src/shared/maker/groundMotion'
+import { unprojectHeight } from '../../src/shared/maker/heightGeometry'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
+import { compositeRoomImage, hasDesignBackground, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
+import { chooseTilesetVariant, diamondPixel, tileEntries, tilesetMasks, type TilesetLayout, type TilesetSettings } from '../../src/shared/maker/tileset'
 
+import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { copyRoomExample, roomTiles } from '../fixtures/rooms'
 
@@ -188,7 +191,7 @@ it('mixes consecutive seeds into independent 16×12 patterns', () => {
   }
 })
 
-it('renders registered pixels when maker and registered tilesets differ', () => {
+it('renders the same registered pixels in TypeScript and Python when the maker tileset differs', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tiles-files-'))
   try {
     copyRoomExample(resolve('.'), game)
@@ -226,8 +229,236 @@ it('renders registered pixels when maker and registered tilesets differ', () => 
     }
     const drawn = renderRoomGround(settings, { terrains, terrain }, [{ ...ts, upper, lower }])
     expect(ts.lowerImage.data[(y * settings.tileSize + x) * 4]).toBe(registered.data[pixel * 4])
-    expect(Buffer.from(drawn.image.data)).not.toEqual(Buffer.from(ground, 'base64'))
+    expect(Buffer.from(drawn.image.data)).toEqual(Buffer.from(ground, 'base64'))
   } finally {
     rmSync(game, { recursive: true, force: true })
+  }
+})
+
+const w = 16, h = 8
+const motionSettings: MapSettings = { size: [10, 10], tileSize: w, view: 'quarter', tilesets: ['lake', 'brook'], props: [], description: '' }
+const material = (name: string) => ({ source: 'words' as const, description: name })
+const libraryId = 'fixture'
+const lakeBank = { source: 'asset' as const, assetId: '381b1fb2-c75c-4691-977b-3a96f994da11', name: 'lake-bank' }
+const upper = (name: string) => name === 'lake' ? `aixel:${libraryId}/${lakeBank.assetId}` : 'words:' + name + '-bank'
+const lower = (name: string) => 'words:' + name + '-water'
+const png = (image: RoomImage): Buffer => {
+  const file = new PNG({ width: image.width, height: image.height })
+  file.data.set(image.data)
+  return PNG.sync.write(file, { filterType: 0, deflateLevel: 6, deflateStrategy: 3 })
+}
+
+function animatedSet(name: string, layout: TilesetLayout, length: number, transparentBank = false) {
+  const tint = name === 'brook' ? 60 : 120
+  const pureUpper = layout === 16 ? 15 : 255
+  const cuts = Array.from({ length }, (_, cut): RoomTileFrame => {
+    const tile = (mask: number, variant = false) => {
+      const image = roomImage(w, h)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!diamondPixel(x, y, w, h)) continue
+        const bank = mask === pureUpper || (mask !== 0 && x < 8)
+        // Cut 1 water has the hidden bank's color. Those water pixels must survive.
+        if (bank && transparentBank && x % 2 === 0) continue
+        const channel = bank ? 90 : cut === 1 && !variant ? 90 : 10 + cut * 4 + Number(variant)
+        image.data.set([tint, channel, 20, 255], (y * w + x) * 4)
+      }
+      return image
+    }
+    const tiles = Object.fromEntries(tilesetMasks(layout).map((mask) => [mask, tile(mask)]))
+    return { tiles, lowerImage: tiles[0] ?? tile(0), variants: layout === 47 ? {
+      upper: { images: [], weights: [1] },
+      lower: { images: [tile(0, true)], weights: [1, 3] }
+    } : undefined }
+  })
+  return {
+    ...cuts[0], name, layout, upper: upper(name), lower: lower(name),
+    motion: { cuts, durations: cuts.map((_, i) => 80 + 20 * i) }
+  } satisfies RoomTiles & { name: string }
+}
+
+function installSet(game: string, set: ReturnType<typeof animatedSet>) {
+  const folder = join(game, 'assets/characters', set.name)
+  mkdirSync(join(folder, 'motion'), { recursive: true })
+  const { layout, motion: { cuts, durations } } = set
+  const pair = { upper: set.name === 'lake' ? lakeBank : material(set.name + '-bank'), lower: material(set.name + '-water') }
+  const tileSettings: TilesetSettings = { layout, tileSize: w, view: 'quarter', ...pair }
+  const tiles = tileEntries(tileSettings)
+  const files = { tiles: 'motion/tiles.png', lower: 'motion/lower.png', ...(set.variants ? { variants: 'motion/variants.png' } : {}) }
+  const metadata = Buffer.from(JSON.stringify({
+    version: 1, layout, tileSize: w, view: 'quarter', tileWidth: w, tileHeight: h, columns: 8, tiles, pairs: 0, mismatches: [],
+    ...(set.variants ? { variants: { file: 'variants.png', upper: 0, lower: 1, weights: { upper: [1], lower: [1, 3] } } } : {}),
+    motion: { version: 1, side: 'lower', cuts: cuts.length, durations, files }
+  }))
+  writeFileSync(join(folder, 'tileset.json'), metadata)
+  writeFileSync(join(folder, '.workbench-registration'), JSON.stringify({
+    version: 1, kind: 'tileset', source: { type: 'asset-tool', libraryId }, materials: pair
+  }))
+  const revision: Buffer[] = [metadata]
+  const histories: Buffer[] = []
+  const part = (name: string, width: number, height: number, paste: (image: RoomImage, frame: RoomTileFrame, y: number) => void) => {
+    const first = roomImage(width, height), sheet = roomImage(width, height * cuts.length)
+    paste(first, cuts[0], 0)
+    cuts.forEach((cut, k) => paste(sheet, cut, k * height))
+    const still = png(first), history = png(sheet)
+    writeFileSync(join(folder, name + '.png'), still)
+    writeFileSync(join(folder, 'motion', name + '.png'), history)
+    if (name !== 'lower' || layout === 47) revision.push(still)
+    histories.push(history)
+  }
+  part('tiles', w * 8, h * Math.ceil(layout / 8), (image, frame, y) => {
+    for (const { atlas, bitmask } of tiles) compositeRoomImage(image, frame.tiles[bitmask], atlas[0] * w, y + atlas[1] * h)
+  })
+  part('lower', w, h, (image, frame, y) => compositeRoomImage(image, frame.lowerImage, 0, y))
+  if (set.variants) part('variants', w, h, (image, frame, y) => compositeRoomImage(image, frame.variants!.lower.images[0], 0, y))
+  return hashRoomMaterial(...revision, ...histories)
+}
+
+function pythonGroundMotion(room: string, settings: MapSettings, map: Parameters<typeof renderGroundMotion>[1], paving?: RoomImage) {
+  const dir = join(room, 'art/make/room')
+  mkdirSync(dir, { recursive: true })
+  const result = execFileSync('python3', ['-c', [
+    'import base64, json, sys, time',
+    'from pathlib import Path',
+    'from PIL import Image',
+    'from map import resources',
+    'from map_geometry import render_ground_motion, ground_motion_png',
+    'settings, room, paving, color_blocks = json.load(sys.stdin)',
+    '_, sets, _, _ = resources(Path(sys.argv[1]), settings, record_revisions=True)',
+    'materials = {"paving": Image.frombytes("RGBA", (16, 16), base64.b64decode(paving))} if paving else None',
+    'start = time.perf_counter()',
+    'atlas, motion = render_ground_motion(settings, room, sets, materials=materials, color_blocks=color_blocks)',
+    'ms = (time.perf_counter() - start) * 1000',
+    'print(json.dumps([base64.b64encode(ground_motion_png(atlas)).decode(), json.dumps(motion, separators=(",", ":")),',
+    '                  [tileset["revision"] for tileset in sets], ms]))'
+  ].join('\n'), dir], {
+    input: JSON.stringify([settings, map, paving && Buffer.from(paving.data).toString('base64'), !hasDesignBackground(map.pictures)]),
+    env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024
+  })
+  return JSON.parse(result) as [string, string, string[], number]
+}
+
+it('bakes registered 16 and 47 tiles with identical TypeScript and Python atlases and revisions', () => {
+  const room = mkdtempSync(join(tmpdir(), 'wb-ground-motion-'))
+  try {
+    const sets = [animatedSet('lake', 47, 4), animatedSet('brook', 16, 8)]
+    const revisions = sets.map((set) => installSet(room, set))
+    const map = {
+      seed: 9,
+      terrain: Array.from({ length: 10 }, (_, y) => Array.from({ length: 10 }, (_, x) => {
+        const name = x < 5 ? 'brook' : 'lake'
+        return x === 4 ? 'path' : y === 3 && (x === 2 || x === 7) ? upper(name) : lower(name)
+      })),
+      terrains: [
+        ...sets.flatMap((set) => [{ id: set.upper, draw: false }, { id: set.lower }]),
+        { id: 'path', material: 'paving' }
+      ].map((terrain) => ({ ...terrain, name: terrain.id, color: '#103020' })),
+      heights: Array.from({ length: 10 }, (_, y) => y === 1 ? '0010000000' : '0000000000'),
+      stairs: [{ cell: [7, 1] as [number, number], up: 'N' }] satisfies MapV3['stairs']
+    }
+    const materials = { paving: roomImage(w, w) }
+    for (let i = 0; i < materials.paving.data.length; i += 4) materials.paving.data.set([i % 255, 32, 71, 255], i)
+    const base = renderRoomGround(motionSettings, map, sets, undefined, materials).image
+    const baked = renderGroundMotion(motionSettings, map, sets, materials, base)!
+    expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['brook', 'lake'])
+    expect(baked.image.width).toBe(8 * w)
+    expect(renderGroundMotion(motionSettings, map, sets.map(({ motion, ...set }) => set), materials)).toBeNull()
+    const design = { id: DESIGN_BACKGROUND_ID, layer: 'back' } as NonNullable<MapV3['pictures']>[number]
+    const withBackdrop = { ...map, pictures: [design] }
+    const backdropGround = renderRoomGround(motionSettings, withBackdrop, sets, undefined, materials).image
+    const animatedBackdrop = renderGroundMotion(motionSettings, withBackdrop, sets, materials, backdropGround)
+    expect(animatedBackdrop?.motion.groups.map(({ tileset }) => tileset)).toEqual(['brook', 'lake'])
+    const [backdropPng, backdropMotion] = pythonGroundMotion(room, motionSettings, withBackdrop, materials.paving)
+    expect(Buffer.from(backdropPng, 'base64')).toEqual(png(animatedBackdrop!.image))
+    expect(backdropMotion).toBe(JSON.stringify(animatedBackdrop!.motion))
+
+    const clipped = new Set<string>()
+    const occupied = new Set<number>()
+    for (const group of baked.motion.groups) {
+      expect(group.places.length).toBeGreaterThan(group.rows[1])
+      const set = sets.find(({ name }) => name === group.tileset)!
+      const applied = { ...base, data: base.data.slice() }
+      for (const [x, y, row] of group.places) {
+        const start = ((group.rows[0] + row) * h * baked.image.width + w) * 4
+        const block = roomImage(w, h)
+        for (let dy = 0; dy < h; dy++) {
+          const offset = start + dy * baked.image.width * 4
+          block.data.set(baked.image.data.subarray(offset, offset + w * 4), dy * w * 4)
+          for (let dx = 0; dx < w; dx++) {
+            if (block.data[(dy * w + dx) * 4 + 3] === 0) continue
+            const pixel = (y + dy) * base.width + x + dx
+            expect(occupied.has(pixel)).toBe(false)
+            occupied.add(pixel)
+          }
+        }
+        compositeRoomImage(applied, block, x, y)
+      }
+      const cut1 = set.motion.cuts[1]
+      const expected = renderRoomGround(motionSettings, map, sets, undefined, materials,
+        { cut: { set, frame: cut1 }, hiddenPixels: new Map() }).image
+      for (let i = 0; i < base.data.length; i += 4) {
+        const pos = i / 4
+        const [u, v] = unprojectHeight(motionSettings, [pos % base.width + 0.5, Math.floor(pos / base.width) + 0.5]).map(Math.floor)
+        if ((v === 1 && (u === 2 || u === 7)) && base.data[i + 3] === 255 && expected.data[i + 1] !== base.data[i + 1]) {
+          expected.data.set(base.data.subarray(i, i + 4), i)
+          clipped.add([u, v].join())
+        }
+      }
+      expect(Buffer.from(applied.data).equals(Buffer.from(expected.data))).toBe(true)
+    }
+    expect(clipped).toEqual(new Set(['2,1', '7,1']))
+    const [pythonPng, pythonMotion, pythonRevisions] = pythonGroundMotion(room, motionSettings, map, materials.paving)
+    expect(Buffer.from(pythonPng, 'base64')).toEqual(png(baked.image))
+    expect(pythonMotion).toBe(JSON.stringify(baked.motion))
+    expect(pythonRevisions).toEqual(revisions)
+  } finally {
+    rmSync(room, { recursive: true, force: true })
+  }
+})
+
+it('keeps the two groups disjoint when both use one atlas block', () => {
+  const lake = animatedSet('lake', 47, 4)
+  const brook = { ...animatedSet('brook', 16, 8, true), upper: lake.lower }
+  const sets = [lake, brook]
+  const map = {
+    terrain: Array.from({ length: 10 }, () => Array.from({ length: 10 }, (_, x) => x < 5 ? brook.lower : lake.lower)),
+    terrains: [brook.lower, lake.lower, lake.upper].map((id) => ({ id, name: id, color: '#103020' }))
+  }
+  const { image, motion: { groups } } = renderGroundMotion(motionSettings, map, sets)!
+  expect(groups).toHaveLength(2)
+  const [a, b] = groups
+  const shared = a.places.flatMap(([x, y, row]) => {
+    const match = b.places.find(([bx, by]) => x === bx && y === by)
+    return match ? [[row + a.rows[0], match[2] + b.rows[0]]] : []
+  })
+  expect(shared.length).toBeGreaterThan(0)
+  for (const [ar, br] of shared) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const alpha = (row: number) => image.data[((row * h + y) * image.width + x) * 4 + 3]
+      expect(alpha(ar) * alpha(br)).toBe(0)
+    }
+  }
+})
+
+it('bakes two 16-cut sets in a 60×60 room', { timeout: 30_000 }, () => {
+  const room = mkdtempSync(join(tmpdir(), 'wb-large-ground-motion-'))
+  try {
+    const largeSettings: MapSettings = { ...motionSettings, size: [60, 60] }
+    const sets = [animatedSet('lake', 47, 16), animatedSet('brook', 16, 16)]
+    sets.forEach((set) => installSet(room, set))
+    const map = {
+      terrains: [...sets.flatMap((set) => [set.upper, set.lower]), 'path'].map((id) => ({ id, name: id, color: '#103020' })),
+      terrain: Array.from({ length: 60 }, () => Array.from({ length: 60 }, (_, x) =>
+        x === 29 ? 'path' : lower(x < 29 ? 'brook' : 'lake')))
+    }
+    const start = performance.now()
+    const baked = renderGroundMotion(largeSettings, map, sets)!
+    const tsMs = performance.now() - start
+    const [pythonPng, pythonMotion, , pythonMs] = pythonGroundMotion(room, largeSettings, map)
+    console.log(`60×60, 2 × 16 cuts: TypeScript ${tsMs.toFixed(0)} ms, Python ${pythonMs.toFixed(0)} ms`)
+    expect(baked.motion.groups).toHaveLength(2)
+    expect(Buffer.from(pythonPng, 'base64')).toEqual(png(baked.image))
+    expect(pythonMotion).toBe(JSON.stringify(baked.motion))
+  } finally {
+    rmSync(room, { recursive: true, force: true })
   }
 })

@@ -190,6 +190,8 @@ export type AixelImportChoice =
       related?: string[]
       propLayers?: { firstCutEdited: boolean }
       effectLayers?: true
+      /** M41: a moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
+      tileMotion?: { picturesEdited: boolean; bundleMoves: boolean }
       keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */
@@ -307,6 +309,10 @@ export interface AixelImportApply {
 export const propLayerKeepNotice = (firstCutEdited: boolean) => firstCutEdited
   ? '게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'
   : '게임에서 고친 소품 정보나 레이어가 있어 게임 판을 유지했습니다'
+
+export const tileMotionKeepNotice = (picturesEdited: boolean, bundleMoves: boolean) => picturesEdited
+  ? `게임에서 고친 타일 그림이 있어 ${bundleMoves ? '움직임' : '새 판'}을 받지 않았습니다`
+  : '게임에서 고친 타일 정보나 물결 그림이 있어 게임 판을 유지했습니다'
 
 export type AixelImportResult =
   | {
