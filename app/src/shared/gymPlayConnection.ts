@@ -19,7 +19,7 @@ export type GymPlayConnectionResult = { ok: true; connection: GymPlayConnection 
  * `backup`: the newest folder in the game holding an add-on an update replaced.
  */
 export interface PlayAddonState {
-  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; old: string[]; edited: string[]; token: string; backup?: string
+  installed: boolean; skillPath: boolean; outsideFloor: boolean; roomPictures: boolean; propLayers: boolean; groundMotion: boolean; old: string[]; edited: string[]; token: string; backup?: string
   /**
    * An update that stopped between moving the old add-on out and the full check of the new one. `restorable`: the
    * journal and its folders can be trusted and the user can press 되돌리기; otherwise `problem` says why and how to put

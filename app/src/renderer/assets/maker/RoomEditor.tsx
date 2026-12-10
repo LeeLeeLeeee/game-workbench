@@ -8,7 +8,8 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
-import { registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
+import { renderGroundMotion } from '../../../shared/maker/groundMotion'
+import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite } from '../../../shared/maker/roomLight'
@@ -19,6 +20,7 @@ import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type Sc
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomCompare } from './RoomCompare'
+import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
@@ -370,7 +372,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [pictureImporting, setPictureImporting] = useState(false)
   const [cameraPreview, setCameraPreview] = useState(false)
   const [showMotion, setShowMotion] = useState(true)
-  const propClock = useEffectClock()
+  const motionClock = useEffectClock()
+  const [paintingGround, setPaintingGround] = useState(false)
   const [pictureCamera, setPictureCamera] = useState<Point>(roomOrigin)
   const [pictureMove, setPictureMove] = useState<{ id: string; at: Point } | null>(null)
   const pictureDrag = useRef<{ id: string; pointer: number; client: Point; at: Point; previous: string | null } | null>(null)
@@ -511,7 +514,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const save = useRef({ revision: initial.revision, base: initial.placement, pending: [] as EditTask[], running: false, blocked: false, draft: '' })
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
-    initial.tiles[name] ? [{ ...initial.tiles[name], upper, lower }] : []), [initial.tiles, map.tilesets])
+    initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData, undefined, initial.materials),
     [settings, map.terrain, map.terrains, map.seed, map.pictures, setData, initial.materials])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
@@ -522,6 +525,41 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       initial.originalGround, ground.image) : null,
     [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
+  const motionTerrains = useMemo(() => new Set(setData.filter(({ motion }) => motion).flatMap(({ upper, lower }) => [upper, lower])), [setData])
+  const designGround = map.view === 'side' && hasDesignBackground(map.pictures)
+  const heights = map.version === 3 ? map.heights : undefined
+  const stairs = map.version === 3 ? map.stairs : undefined
+  const motionRequest = useMemo(() => ({
+    settings, map: { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs },
+    sets: setData, materials: initial.materials, base: background
+  }), [settings, map.terrain, map.terrains, map.seed, map.pictures, heights, stairs, setData, initial.materials, background])
+  const [bakedMotion, setBakedMotion] = useState<{
+    request: typeof motionRequest; value: ReturnType<typeof renderGroundMotion>
+  } | null>(null)
+  const hasMotionTiles = motionTerrains.size > 0 && !designGround
+  const motionReady = hasMotionTiles && !paintingGround && bakedMotion?.request === motionRequest
+  const motionPending = hasMotionTiles && !paintingGround && !motionReady
+  const groundMotion = motionReady ? bakedMotion.value : null
+  useEffect(() => {
+    if (!motionPending) return
+    let timer: number | undefined
+    const frame = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        const { settings, map, sets, materials, base } = motionRequest
+        setBakedMotion({ request: motionRequest, value: renderGroundMotion(settings, map, sets, materials, base) })
+      }, 0)
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [motionPending, motionRequest])
+  const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && addon[0] !== null && !addon[0].groundMotion
+  const addonFeatures = [
+    ...(tool === 'picture' ? ['pictures' as const] : []),
+    ...(needsPropLayerAddon ? ['propLayers' as const] : []),
+    ...(needsGroundMotionAddon ? ['groundMotion' as const] : [])
+  ]
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
@@ -1122,6 +1160,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!cell) return
     event.currentTarget.setPointerCapture(event.pointerId)
     if (tool === 'wall') setWallSkipped([])
+    if (tool === 'terrain' || tool === 'height') setPaintingGround(true)
     stroke.current = { pointer: event.pointerId, point: cell, screen: at, placement: latest.current,
       padTop, wallSkipped, directionCell, heightNotice }
     paint([cell])
@@ -1193,6 +1232,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     if (ownsStroke) {
       stroke.current = null
+      setPaintingGround(false)
       if (active.placement !== latest.current && !edit(active.placement, false, remember)) setMap(latest.current)
       return
     }
@@ -1216,6 +1256,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     draggingItem.current = null
     setTarget(null)
     if (active) {
+      setPaintingGround(false)
       setMap(latest.current)
       setWallSkipped(active.wallSkipped)
       setDirectionCell(active.directionCell)
@@ -1598,13 +1639,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
-  useEffect(() => { propClock.play(animateProps) }, [propClock, animateProps])
+  const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
+  useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
-  const heights = map.version === 3 ? map.heights : undefined
   const outsideMap = useMemo(() => ({
     view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
   }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
-  const combinedOutside = map.view === 'quarter' && !hasBackPictures && !outsideFloor
+  // With a faded floor, draw the outside separately so the base and its moving pixels fade together.
+  const combinedOutside = map.view === 'quarter' && !hasBackPictures && !outsideFloor &&
+    (!hasMotionTiles || groundOpacity === 1)
   const outsideGround = useMemo(() => {
     if (!combinedOutside) return frame.ground
     // The old renderer combines the ground and the copies in this rectangle. Fade only its ground contribution.
@@ -1727,13 +1770,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return <>
       {margin && <RoomBitmap image={margin} zoom={zoom} at={marginAt} />}
       {pictures('back')}
-      <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)}
-        opacity={combinedOutside ? 1 : groundOpacity} />
+      <div className="room-floor" style={{ opacity: combinedOutside ? 1 : groundOpacity }}>
+        <RoomBitmap image={stageGround} zoom={zoom} at={shift(0, 0)} />
+        {animateGround && groundMotion && <RoomGroundMotion {...groundMotion} base={background} frame={frame.ground}
+          clock={motionClock} at={shift(0, 0)} zoom={zoom} lights={stageLights} brightness={brightness} lighting={lighting} />}
+      </div>
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const key = `${kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
         return kind === 'prop' && prop.layers
           ? <RoomLayeredProp key={key} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
-              sourceHeight={prop.image.height} clock={propClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
+              sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
       })}
@@ -2060,9 +2106,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
     {needsPropLayerAddon && <p className="caption room-addon-note" role="status">Godot에서는 지금 정지 그림으로 보입니다. 게임 애드온을 갱신하면 움직입니다.</p>}
-    {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture' || needsPropLayerAddon) &&
+    {needsGroundMotionAddon && <p className="caption room-addon-note" role="status">게임 애드온을 갱신하면 게임에서도 물이 움직입니다. 지금은 게임에서 멈춘 그림으로 보입니다(Godot에서 해 보기에서는 움직입니다).</p>}
+    {!registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0) &&
       <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
-        feature={needsPropLayerAddon ? 'propLayers' : tool === 'picture' ? 'pictures' : undefined} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
+        features={addonFeatures} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
     {!justPublished && addonNote && <p className="caption room-addon-note" role="status">{addonNote}</p>}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
@@ -2111,7 +2158,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
       <h2>등록 미리보기</h2>
       <p role="status">{registrationReview.message}</p>
-      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
+      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={addonFeatures} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
       {registrationReview.conflict && <>
         <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
         <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>
@@ -2183,6 +2230,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('크기 보기', sizeView, setSizeView)}
       {toggle('이름표', nameTags, setNameTags)}
       {toggle('움직임 보기', showMotion, setShowMotion)}
+      {hasMotionTiles && <span className="room-reason room-motion-status" role="status">
+        {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
+      </span>}
+      {designGround && motionTerrains.size > 0 && <span className="room-reason">손으로 그린 바닥을 쓰는 방이라 물이 멈춘 채입니다</span>}
       <span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
@@ -2322,19 +2373,38 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </Button>}
             </div>
           })}
-          {map.terrains.map((entry, i) => <div className="room-terrain" key={entry.id}>
-            <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
-              aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-              <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-              <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
-              {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
-            </Button>
-            <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
-              aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
-              onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
-              {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
-            </select>
-          </div>)}
+          {hasMotionTiles && map.view === 'quarter' && <p className="room-tool-hint">그늘 밑 물은 멈춤 · 높은 단 위 물은 멈춤</p>}
+          {map.terrains.map((entry, i) => {
+            const moving = motionTerrains.has(entry.id)
+            return <div className="room-terrain" key={entry.id}>
+              <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
+                aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
+                <span className="room-swatch" style={{ backgroundColor: entry.color }} />
+                <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
+                {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
+              </Button>
+              <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
+                aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
+                onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
+                {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
+              </select>
+              {moving && <div className="room-terrain-motion">
+                <span className="room-tool-hint">움직임 있음</span>
+                {entry.material && <>
+                  <p className="room-tool-hint">반복 재질로 그리는 지형이라 물결이 나오지 않습니다</p>
+                  <p className="room-tool-hint">이 지형을 칠한 칸 {map.terrain.reduce((count, row) => count + row.filter(id => id === entry.id).length, 0)}개가 타일셋으로 다시 그려집니다</p>
+                  <Button variant="text" disabled={locked} onClick={() => {
+                    const current = latest.current
+                    edit({ ...current, terrains: current.terrains.map((item) => {
+                      if (item.id !== entry.id) return item
+                      const { material: _material, ...terrain } = item
+                      return terrain
+                    }) }, false, remember)
+                  }}>재질 연결 끊기</Button>
+                </>}
+              </div>}
+            </div>
+          })}
           {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} onLink={(name, link) => {
             remember()
             const current = latest.current
