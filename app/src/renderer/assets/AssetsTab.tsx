@@ -4,7 +4,7 @@ import { isAssetFps } from '../../shared/assetsStatus'
 import { DIRECTION_LABELS, characterMotionSummary, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
-import { AixelNewVersionLink, useAixelNotices } from './aixel/entry'
+import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/entry'
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
@@ -381,6 +381,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     ? <Button onClick={() => onMake(character.name)}>디자인부터 다시 만들기</Button> : null
   const aixelGuide = !isMap && (character.aixelManaged ? <>
     <span className="caption">aixel에서 손질한 뒤 게임에 보내고 가져오세요.{character.aixelAssetId && <> · aixel ID <code>{character.aixelAssetId}</code></>}</span>
+    {character.aixelAssetId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: character.aixelAssetId }} />}
     {onAixelImport && character.aixelAssetId && <Button onClick={() => onAixelImport(character.aixelAssetId ?? null)}>aixel에서 가져오기</Button>}
   </> : <span className="caption">그림이나 동작을 고치려면 먼저 aixel로 이전하세요.</span>)
   const mapGuide = mapPicture && overview ? registered?.mapDesign

@@ -24,3 +24,4 @@
   .topbar { gap: 16px; } .project-switcher label { display: none; } .project-switcher .wb-dropdown-game { max-width: 140px; }
 }
 @media (max-width: 760px) { .wordmark { display: none; } .topbar-actions > .btn:first-of-type { display: none; } }
+.shell-aixel-notice { display: flex; align-items: center; gap: 12px; max-width: 520px; margin: 0; }

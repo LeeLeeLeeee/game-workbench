@@ -124,3 +124,8 @@
 .ai-stage-line span { position: absolute; left: 12px; top: -10px; padding: 0 6px; border-radius: 4px; background: #58c478; color: var(--obsidian); font-size: 11px; font-weight: 700; }
 .ai-block { display: block; margin-top: 2px; }
 .ai-ask-btn:disabled { color: var(--ash) !important; border-style: dashed; }
+
+/* M36a 「aixel에서 열기」: the sentence hangs under the button, over the page. */
+.aixel-open { position: relative; display: inline-flex; }
+.aixel-open-note { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: max-content; max-width: 360px; padding: 8px 10px;
+  background: var(--graphite); border: 1px solid var(--iron); border-radius: 8px; white-space: normal; }

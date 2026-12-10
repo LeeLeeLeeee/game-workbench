@@ -222,6 +222,8 @@ const events: EventsApi = {
 const aixel: AixelApi = {
   aixelSettings: invoke('aixelSettings'),
   aixelPickLibrary: invoke('aixelPickLibrary'),
+  aixelPickApp: invoke('aixelPickApp'),
+  aixelOpen: invoke('aixelOpen'),
   aixelSetProfileAuto: invoke('aixelSetProfileAuto'),
   aixelLibrary: invoke('aixelLibrary'),
   aixelImage: invoke('aixelImage'),

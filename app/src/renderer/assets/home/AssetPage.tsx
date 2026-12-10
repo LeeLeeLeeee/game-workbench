@@ -11,7 +11,7 @@ import { RoomEditor, type RoomAssetRequest } from '../maker/RoomEditor'
 import { screenOf } from '../maker/kindScreens'
 import { makerStages } from '../../../shared/maker/stages'
 import { DetailSettings } from './DetailSettings'
-import { aixelLockReason, useAixelLock, useAixelNotices } from '../aixel/entry'
+import { AixelOpenButton, aixelLockReason, useAixelLock, useAixelNotices } from '../aixel/entry'
 import '../maker/maker.css'
 import './home.css'
 
@@ -93,7 +93,10 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
     const registeredName = 'registeredDir' in lock ? lock.registeredDir.split('/').at(-1) ?? lock.name : null
     return <div className="review-screen" role="region" aria-label="에셋 한 장">
       <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={view?.displayName ?? char} status={{ word: 'migratedAt' in lock ? 'aixel에서 관리' : '일괄 이전', rest: aixelLockReason(lock) }}
-        actions={owner && onAixelImport && <Button onClick={() => onAixelImport(owner.assetId, view?.displayName ?? char)}>aixel에서 가져오기</Button>}
+        actions={owner && <>
+          <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: owner.assetId }} />
+          {onAixelImport && <Button onClick={() => onAixelImport(owner.assetId, view?.displayName ?? char)}>aixel에서 가져오기</Button>}
+        </>}
         primary={registeredName && <Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
         {owner && <p className="caption">aixel ID <code>{owner.assetId}</code></p>}

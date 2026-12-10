@@ -128,9 +128,24 @@ export function App() {
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }
-  const onRequestMotion = (character: string): void => {
-    setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null } }))
-    setTab('assets')
+  // M36a: 「… 동작 만드는 곳 보기」 opens the character's motions in aixel; a character without an aixel ID goes to its
+  // asset screen, which says to move it to aixel first.
+  const [aixelNotice, setAixelNotice] = useState<{ text: string; problem: boolean } | null>(null)
+  const aixelNoticeTimer = useRef<number | undefined>(undefined)
+  const onRequestMotion = (character: string, motion: string): void => {
+    const toAsset = (): void => {
+      setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name: character, location: null } }))
+      setTab('assets')
+    }
+    if (!game) return toAsset()
+    window.clearTimeout(aixelNoticeTimer.current)
+    setAixelNotice({ text: 'aixel을 여는 중…', problem: false })
+    void window.wb.aixelOpen(game.id, { screen: 'motions', character, motion }).then((result) => {
+      if (result.status === 'not-managed') { setAixelNotice(null); return toAsset() }
+      const problem = result.status === 'problem'
+      setAixelNotice({ text: result.message, problem })
+      if (!problem) aixelNoticeTimer.current = window.setTimeout(() => setAixelNotice(null), 6000)
+    }, (e: unknown) => setAixelNotice({ text: errorText(e), problem: true }))
   }
   const toSkills = (mode: SkillsMode, play: PlayOpen | null, asset: AssetLocation | null = null): void => {
     setSkillsEntry((e) => ({ key: e.key + 1, mode, play, asset }))
@@ -265,6 +280,8 @@ export function App() {
 
       <TodoContext.Provider value={todo}><div className="body">
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
+        {game && !addProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
+          <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
