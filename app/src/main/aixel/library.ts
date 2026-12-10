@@ -1,4 +1,4 @@
-import { readImportedEffectSets } from '../assets/aixelEffectSetImport'
+import { readImportedEffectSets } from '../assets/aixelEffectSetStore'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'

@@ -1,54 +1,14 @@
-import { readdirSync } from 'node:fs'
-import { AIXEL_SET_PHASES, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult, type AixelSetPhases, type AixelSource, type InstalledAixelEffectSet } from '../../shared/aixelImport'
-import { PLAY_ID } from '../../shared/playAssets'
+import { AIXEL_SET_PHASES, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
-import { isRecord } from '../workbench'
-import { aixelEdition, aixelEffectName, aixelUuid, type AixelBundle } from './aixelBundle'
+import { aixelEffectName, type AixelBundle } from './aixelBundle'
+import { effectSetRoot, readSet } from './aixelEffectSetStore'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildValueEffectPlan, persistValueEffect } from './aixelValueImport'
-import { registrationJson, registrationPath } from './registrationOutput'
-import { validHash } from './registrationState'
+import { registrationPath } from './registrationOutput'
 import type { RegistrationCheckpoint } from './registrationTransaction'
 
 type SetBundle = Extract<AixelBundle, { kind: 'effect-set' }>
-const root = 'assets/effect-sets'
 const labels = { cast: '시전', travel: '날아가는 그림', hit: '맞음', end: '사라짐' }
-
-interface InstalledSet extends InstalledAixelEffectSet {
-  source: AixelSource
-  bundleHash: string
-  importedAt: string
-}
-
-function readSet(game: string, id: string): InstalledSet | null {
-  const raw = registrationJson(game, root + '/' + id + '/set.json')
-  if (!isRecord(raw) || raw.version !== 1 || raw.id !== id || typeof raw.name !== 'string' || !raw.name.trim() ||
-      !validHash(raw.bundleHash) || typeof raw.importedAt !== 'string' || !isRecord(raw.phases) || !isRecord(raw.source)) return null
-  const { libraryId, assetId, exportVersion, type } = raw.source
-  if (type !== 'asset-tool' || typeof libraryId !== 'string' || !libraryId || !aixelUuid(assetId) ||
-      id !== aixelEffectName(assetId) || !aixelEdition(exportVersion)) return null
-  const phases: AixelSetPhases = { cast: null, travel: null, hit: null, end: null }
-  for (const phase of AIXEL_SET_PHASES) {
-    const value = raw.phases[phase]
-    if (value === null) continue
-    if (typeof value !== 'string' || !PLAY_ID.test(value)) return null
-    phases[phase] = value
-  }
-  return { id, name: raw.name, phases, source: { type, libraryId, assetId, exportVersion },
-    importedAt: raw.importedAt, bundleHash: raw.bundleHash }
-}
-
-export function readImportedEffectSets(game: string): InstalledSet[] {
-  const folder = registrationPath(game, root)
-  if (!folder.stat?.isDirectory()) return []
-  return readdirSync(folder.path, { withFileTypes: true }).flatMap(entry => {
-    if (!entry.isDirectory() || !PLAY_ID.test(entry.name)) return []
-    try {
-      const set = readSet(game, entry.name)
-      return set ? [set] : []
-    } catch { return [] }
-  })
-}
 
 function memberChoice(id: string, choice: AixelImportChoice): AixelImportChoice {
   if (choice.kind === 'file') return { ...choice, id: id + ':' + choice.id, path: id + '/' + choice.path,
@@ -62,7 +22,7 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
   if (!registrationPath(game, 'project.godot').stat?.isFile()) throw new Error('Godot 게임 폴더를 지정하세요.')
   const { source } = bundle
   const gameAsset = aixelEffectName(source.assetId)
-  const dir = root + '/' + gameAsset
+  const dir = effectSetRoot + '/' + gameAsset
   const previous = readSet(game, gameAsset)
   if (previous?.source.libraryId !== undefined && previous.source.libraryId !== source.libraryId) {
     throw new Error('다른 라이브러리에서 들인 같은 묶음 ID입니다.')
