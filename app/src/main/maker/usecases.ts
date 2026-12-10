@@ -2,7 +2,7 @@
 // write through the ports. No electron, no node:fs, so the tests run these on an in-memory store.
 import { HUMAN_CHECK_FILE, MAKER_HUMAN_CHECK_STAGES, readHumanCheck } from '../../shared/humanCheck'
 import { PNG } from 'pngjs'
-import { jsonBytes, sha256 } from '../infra/jsonStore'
+import { sha256 } from '../infra/jsonStore'
 import { pngThumbnail } from '../infra/pngThumb'
 import type { TouchPatchRect } from '../../shared/contracts/maker'
 import type { MarkupRef } from '../../shared/markup'
@@ -12,15 +12,11 @@ import {
   isFixEdits,
   parseCandidatePreview,
   parseChecks,
-  parsePose,
-  parsePreset,
-  parseSkeleton,
   parseSpec,
   patchCriteria,
   previewFile,
   SKETCH_MAX_BYTES,
   SKETCH_MAX_SIDE,
-  toSkeletonFile,
   type CandidatePreview,
   type StepCheck,
   type CriteriaPatch,
@@ -29,9 +25,6 @@ import {
   type FixEdits,
   type CharacterSpecFile,
   type ItemSettings,
-  type ManifestFile,
-  type PoseFile,
-  type PresetFile,
   type SpecFile,
   type SpecByKind,
   type SpecOptions
@@ -39,26 +32,21 @@ import {
 import * as Job from '../../shared/maker/job'
 import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
 import { DEFAULT_TILE_SIZE, kindOf, singlePixelArt, type CameraView, type ReadyAssetKind } from '../../shared/maker/kinds'
-import { buildManifest, buildRequests, directionPrompt, magnification, mustKeepText, weaponTargetLength } from '../../shared/maker/requests'
+import { buildManifest, buildRequests, mustKeepText } from '../../shared/maker/mapRequests'
 import type { Problem, Result } from '../../shared/maker/result'
-import { validateSkeleton, type Skeleton } from '../../shared/maker/skeleton3d'
-import { CHAR_NAME, characterView, mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
-import { finishedPropSettings, isPropFix, propFixProblem, propReference, type PropSettings } from '../../shared/maker/prop'
+import { mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
+import { finishedPropSettings, isPropFix, propFixProblem, type PropSettings } from '../../shared/maker/prop'
 import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
-import { isTilesetFix, tilesetReference, tilesetScale, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
-import { WALL_SETTINGS_MESSAGE, type WallSettings } from '../../shared/maker/wall'
-import { wallReferences } from './wallReference'
+import { isTilesetFix, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
+import type { WallSettings } from '../../shared/maker/wall'
 import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
-import { QUARTER_PARTS_MESSAGE, wantsParts, type StepId } from '../../shared/maker/steps'
+import type { StepId } from '../../shared/maker/steps'
 import { WEAPON_POSES } from '../../shared/weapon'
-import { directionGuide, directionInfo } from '../../shared/maker/directions'
-import { characterReference, quarterCharacterReference, referencePixels } from '../../shared/maker/stickFigure'
-import { isLimblessSkeleton } from '../../shared/maker/templates'
-import { projectSide, turnedSkeleton, type SideSkeleton } from '../../shared/maker/projection'
-import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, PresetView, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
+import type { SideSkeleton } from '../../shared/maker/projection'
+import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
 import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
-import type { CharacterRequestFiles, MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
+import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
   canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, readRoomDoodleRequestFiles, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
   writeRoomDoodleRequest
@@ -76,11 +64,11 @@ type MakeProgressReader = Pick<MakeAssetRepo, 'readSpec' | 'readManifest' | 'rea
 type MakeDecisionWriter = MakeProgressReader & Pick<MakeAssetRepo, 'writeDecisions'>
 type MaterialSources = Pick<MakeAssetRepo, 'listChars' | 'readSpec' | 'readStatus' | 'readJson'> & Pick<MakeMediaPort, 'readMaterialTile'>
 type AssetSources = MapAssetSources & MaterialSources
-type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette' | 'readGame'> & Pick<StyleRefPort, 'listStyleRefs'> & Pick<MakeMediaPort, 'readWeaponScale'>
+type RequestChecks = AssetSources & Pick<MakeLibraryRepo, 'readPalette' | 'readGame'> & Pick<StyleRefPort, 'listStyleRefs'>
 type RequestPreviewStore = RequestChecks & Pick<MakeMediaPort, 'readSketch'>
   & Partial<Pick<RoomDoodleFiles, 'readRoomDoodleFile'>>
 type RequestReferenceWriter = MaterialSources & Pick<MakeLibraryRepo, 'readGame'>
-  & Pick<MakeMediaPort, 'readImage' | 'writeSkeleton' | 'writeDirectionRefs' | 'writeTileReferences'>
+  & Pick<MakeMediaPort, 'readImage' | 'writeTileReferences'>
 type RequestWriter = RequestPreviewStore & RequestReferenceWriter
   & Pick<MakeAssetRepo, 'writeSpec' | 'readDecisions' | 'writeDecisions' | 'specSha256' | 'writeRequests'>
   & Pick<StyleRefPort, 'readStyleRef' | 'writeStyleRef'> & Partial<RoomDoodleFiles>
@@ -90,8 +78,6 @@ type MakeViewStore = MakeProgressReader & RequestPreviewStore
 const OK: MakerActionResult = { ok: true }
 const MISSING: Problem = { field: 'char', message: '없는 에셋입니다.' }
 const LOCKED: Problem = { field: 'char', message: '에이전트가 시작한 뒤에는 뼈대와 기준을 바꿀 수 없습니다.' }
-const SKETCH_UNREADABLE: Problem = { field: 'sketch', message: '내 그림을 읽을 수 없거나 내용이 바뀌었습니다. 그림을 확인하고 앱에서 요청을 다시 저장하세요.' }
-const SKETCH_REF_UNREADABLE: Problem = { field: 'sketch', message: '내 그림 첨부가 없거나 내용이 바뀌었습니다. requests/manifest.json의 sketchRefSha256과 일치하는 PNG를 sketch-ref.png로 복원하세요.' }
 const isCharacterSpec = (spec: SpecFile): spec is CharacterSpecFile => spec.kind === undefined || spec.kind === 'character'
 const TAKEN: Problem = { field: 'name', message: '이미 있는 이름입니다.' }
 
@@ -120,8 +106,7 @@ function specOrNull(store: Pick<MakeAssetRepo, 'readSpec'>, char: string): SpecF
 
 /** `options`: 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 to write with it (saveOptions); left out = none written. */
 export function createAsset(
-  store: AssetSources & Pick<MakeAssetRepo, 'writeSpec'> & Pick<MakeLibraryRepo, 'readGame' | 'listPresets'>
-    & Pick<StyleRefPort, 'listStyleRefs'>,
+  store: AssetSources & Pick<MakeAssetRepo, 'writeSpec'> & Pick<MakeLibraryRepo, 'readGame'> & Pick<StyleRefPort, 'listStyleRefs'>,
   char: string,
   start: SpecStart,
   now: string,
@@ -132,24 +117,12 @@ export function createAsset(
     if (options.sketch !== undefined) return refuse([{ field: 'sketch', message: '캐릭터 초안을 만든 뒤 내 그림을 저장하세요.' }])
     const styleProblem = styleRefProblem(store, options.styleRef)
     if (styleProblem !== null) return refuse([styleProblem])
+    // Only rooms are made here (M35c); characters, items, props, materials, tilesets and walls are made in aixel.
+    if (!('kind' in start) || start.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
     const game = getGameMake(store)
-    if (start.kind === 'wall' && game.view !== 'quarter') return refuse([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
-    const snapshot = start.kind === 'wall'
-      ? { ...start, wall: { ...start.wall, view: 'quarter' as const, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE } }
-      : 'kind' in start && start.kind === 'map'
-      ? { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }
-      : 'kind' in start && start.kind === 'tileset'
-      ? { ...start, tileset: { ...start.tileset, tileSize: game.tileSize ?? 16, view: game.view } }
-      : 'kind' in start && start.kind === 'material'
-      ? { ...start, material: { ...start.material, tileSize: game.tileSize ?? 16, view: game.view } }
-      : 'kind' in start && start.kind === 'prop' ? { ...start, prop: { ...start.prop, view: game.view } } : start
-    const humanHeight = game.characterHeightRatio === undefined ? undefined : (game.tileSize ?? DEFAULT_TILE_SIZE) * game.characterHeightRatio
-    const spec = newSpec(char, snapshot, now, store.listPresets(), humanHeight)
+    const spec = newSpec(char, { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }, now, [])
     if (!spec.ok) return spec
-    const creationOptions: SpecOptions = game.view === 'quarter' && 'skeleton' in spec.value && options.parts !== true
-      ? { ...options, parts: options.parts === undefined ? false : options.parts, view: options.view === undefined ? 'three-quarter' : options.view }
-      : options
-    const optioned = setOptions(spec.value, creationOptions)
+    const optioned = setOptions(spec.value, options)
     if (!optioned.ok) return optioned
     const ready = tilesetPalette(store, optioned.value)
     if (!ready.ok) return ready
@@ -157,8 +130,6 @@ export function createAsset(
     return OK
   })
 }
-
-export const createCharacter = createAsset
 
 /**
  * Both 기준 saves. Refused once status.json exists: a rule across spec and job, so the use case keeps it (§1-4). The
@@ -184,14 +155,6 @@ function saveSpec(
     store.writeSpec(char, file.value)
     return OK
   })
-}
-
-export function saveSkeleton(store: SpecWriter & AssetSources, char: string, skeleton: Skeleton): MakerActionResult {
-  return saveSetup(store, char, { kind: 'character', skeleton })
-}
-
-export function saveItem(store: SpecWriter & AssetSources, char: string, item: ItemSettings): MakerActionResult {
-  return saveSetup(store, char, { kind: 'item', item })
 }
 
 const SETUP_SAVERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], checked: SpecByKind[K]) => Result<SpecByKind[K]> } = {
@@ -374,13 +337,9 @@ function tilesetPalette(store: AssetSources, spec: SpecFile): Result<SpecFile> {
  * sendProblems, plus a 팔레트 파일 that cannot be read: the requests would name it and tools/make/material.py would
  * quietly fall back to hue groups, losing the material names (steel, leather …) 03–05 use.
  */
-function sendBlockers(store: RequestChecks, spec: SpecFile, camera: CameraView): Problem[] {
+function sendBlockers(store: RequestChecks, spec: SpecFile): Problem[] {
   const style = spec.kind === 'wall' ? null : styleRefProblem(store, spec.styleRef)
   const problems = [...sendProblems(spec), ...tilesetProblems(store, spec), ...mapProblems(store, spec), ...(style === null ? [] : [style])]
-  if (camera === 'quarter' && 'skeleton' in spec && wantsParts(spec)) problems.push({ field: 'parts', message: QUARTER_PARTS_MESSAGE })
-  if ('skeleton' in spec && spec.directions && spec.directions.set !== getGameMake(store).view) {
-    problems.push({ field: 'directions', message: '게임 시점에 맞는 방향 세트를 고르거나 방향 만들기를 끄세요.' })
-  }
   const file = spec.criteria.palette.file
   const read = file === null ? null : store.readPalette(file)
   if (read === null || read.ok) return problems
@@ -395,35 +354,19 @@ function verifiedSketch(store: Pick<MakeMediaPort, 'readSketch'>, char: string, 
 
 const pngDataUrl = (png: Buffer): string => `data:image/png;base64,${png.toString('base64')}`
 
-/** The preview uses saved attachments after the character has started. */
-export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'> & Pick<MakeMediaPort, 'readImage'>, char: string): MakerRequestsView | null {
+/** The room's requests as they would be saved; after the start, the saved ones and their attachments. Rooms only (M35c). */
+export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo, 'readStatus' | 'readManifest' | 'readText'>, char: string): MakerRequestsView | null {
   const spec = specOrNull(store, char)
-  if (spec === null) return null
-  const weapon = spec.kind === 'item' ? spec.item.madeFor : undefined
-  const started = ('skeleton' in spec || spec.kind === 'map' || weapon !== undefined) && store.readStatus(char) !== null
+  if (spec?.kind !== 'map') return null
+  const started = store.readStatus(char) !== null
   const manifest = started ? store.readManifest(char) : null
-  const camera = started ? manifest?.view ?? 'side' : requestCamera(store, spec)
-  const { side } = specFacts(spec)
-  const sketchHash = isCharacterSpec(spec) ? (started ? manifest?.sketchRefSha256 : spec.sketchSha256) : undefined
-  const sketch = verifiedSketch(store, char, sketchHash, started)
-  const problems = sendBlockers(store, spec, camera)
-  if (sketchHash !== undefined && sketch === null) problems.push(started ? SKETCH_REF_UNREADABLE : SKETCH_UNREADABLE)
-  const referenceImage = started && camera === 'quarter' ? store.readImage(char, 'skeleton-ref.png') : null
-  const tile = manifest?.tileSize ?? requestTileSize(store)
-  const savedSkeleton = referenceImage === null ? null : parseSkeleton(store.readJson(char, 'skeleton.json'))
-  const savedGeometry = savedSkeleton?.ok ? savedSkeleton.value.quarter : undefined
-  const quarter = side !== null && 'skeleton' in spec && camera === 'quarter' && savedGeometry === undefined
-    ? quarterCharacterReference(spec.skeleton, side, tile)
-    : undefined
-  const reference = (referenceImage === null ? quarter?.figure : undefined) ?? (side !== null && 'skeleton' in spec && camera !== 'quarter' && isLimblessSkeleton(spec.skeleton)
-    ? characterReference(spec.skeleton, side, camera, tile)
-    : undefined)
-  const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
+  const problems = sendBlockers(store, spec)
+  const assets = listMapAssets(store)
   let doodle: ReturnType<typeof prepareRoomDoodle> = null
   let layout: Pick<NonNullable<ReturnType<typeof prepareRoomDoodle>>, 'attachment' | 'image'> | undefined
   try {
     const { readRoomDoodleFile } = store
-    if (readRoomDoodleFile && spec.kind === 'map' && assets) {
+    if (readRoomDoodleFile) {
       if (started) {
         const attachment = manifest?.roomDoodle
         if (attachment) {
@@ -438,9 +381,8 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   } catch (error) {
     problems.push(roomDoodleProblem(messageOf(error)))
   }
-  const scale = !started && weapon ? store.readWeaponScale?.(weapon) : undefined
-  const requests = buildRequests(spec, side, undefined, camera, assets, savedGeometry ?? quarter?.geometry, doodle ?? undefined, scale)
-  if (started && (camera === 'quarter' || spec.kind === 'map' || weapon !== undefined)) {
+  const requests = buildRequests(spec, spec.map.view, assets, doodle ?? undefined)
+  if (started) {
     for (const step of requests.steps) {
       const saved = store.readText(char, step.file, 64_000)
       if (saved !== null) step.markdown = saved.text
@@ -449,10 +391,7 @@ export function previewRequests(store: RequestPreviewStore & Pick<MakeAssetRepo,
   return {
     requests,
     problems,
-    ...(sketch === null ? {} : { sketchImage: pngDataUrl(sketch) }),
-    ...(layout === undefined ? {} : { roomDoodle: { attachment: layout.attachment, layoutImage: pngDataUrl(layout.image) } }),
-    ...(reference === undefined ? {} : { reference }),
-    ...(referenceImage === null ? {} : { referenceImage })
+    ...(layout === undefined ? {} : { roomDoodle: { attachment: layout.attachment, layoutImage: pngDataUrl(layout.image) } })
   }
 }
 
@@ -468,44 +407,25 @@ const requestCamera = (store: Pick<MakeLibraryRepo, 'readGame'>, spec: SpecFile)
 
 const requestTileSize = (store: Pick<MakeLibraryRepo, 'readGame'>): number => getGameMake(store).tileSize ?? DEFAULT_TILE_SIZE
 
-const REQUEST_REFERENCES: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: RequestReferenceWriter) => () => void } = {
-  character: () => () => () => {},
-  item: () => () => () => {},
-  prop: (spec) => (store) => () => store.writeDirectionRefs(spec.char, [{ file: 'prop-ref.png', ref: propReference(spec.prop, getGameMake(store).view) }], magnification(spec.criteria.grid)),
-  material: () => () => () => {},
-  map: (spec) => (store) => () => {
-    const tiles = new Map<string, PNG>()
-    for (const name of spec.map.tilesets) {
-      const source = store.readSpec(name)
-      if (source?.kind !== 'tileset') continue
-      for (const { terrain, tile } of mapPureTiles(store, name, source.tileset)) if (!tiles.has(terrain.id)) tiles.set(terrain.id, tile)
-    }
-    if (!tiles.size) return
-    const [first] = tiles.values()
-    const strip = new PNG({ width: first.width * tiles.size, height: first.height })
-    let x = 0
-    for (const tile of tiles.values()) { PNG.bitblt(tile, strip, 0, 0, tile.width, tile.height, x, 0); x += tile.width }
-    store.writeTileReferences(spec.char, [{ file: 'terrain-ref.png', image: `data:image/png;base64,${PNG.sync.write(strip).toString('base64')}` }], 4)
-  },
-  wall: (spec) => (store) => () => store.writeTileReferences(spec.char, wallReferences(spec.wall), Math.max(1, Math.floor(1024 / Math.max(spec.criteria.grid.cols, spec.criteria.grid.rows)))),
-  tileset: (spec) => (store) => () => {
-    const scale = tilesetScale(spec.tileset)
-    store.writeDirectionRefs(spec.char, [{ file: 'tileset-ref.png', ref: tilesetReference(spec.tileset) }], scale)
-    const materials = listFinishedMaterials(store)
-    const refs = (['upper', 'lower'] as const).flatMap((part) => {
-      const choice = spec.tileset[part]
-      if (choice.source !== 'asset') return []
-      const found = materials.find((m) => m.name === choice.name)
-      if (!found) throw new Error('고른 재질의 완성 그림을 찾을 수 없습니다.')
-      return [{ file: `${part}-ref.png`, image: found.image }]
-    })
-    store.writeTileReferences(spec.char, refs, scale)
+/** terrain-ref.png: one pure tile per terrain of the room's tilesets, side by side. */
+function writeTerrainReference(store: RequestReferenceWriter, spec: SpecByKind['map']): void {
+  const tiles = new Map<string, PNG>()
+  for (const name of spec.map.tilesets) {
+    const source = store.readSpec(name)
+    if (source?.kind !== 'tileset') continue
+    for (const { terrain, tile } of mapPureTiles(store, name, source.tileset)) if (!tiles.has(terrain.id)) tiles.set(terrain.id, tile)
   }
+  if (!tiles.size) return
+  const [first] = tiles.values()
+  const strip = new PNG({ width: first.width * tiles.size, height: first.height })
+  let x = 0
+  for (const tile of tiles.values()) { PNG.bitblt(tile, strip, 0, 0, tile.width, tile.height, x, 0); x += tile.width }
+  store.writeTileReferences(spec.char, [{ file: 'terrain-ref.png', image: `data:image/png;base64,${PNG.sync.write(strip).toString('base64')}` }], 4)
 }
 
 /**
- * 요청 저장: decisions.json and requests/. Character requests also write the skeleton and its reference picture; every
- * kind writes style-ref.png from spec.styleRef (or removes an old one). Never status.json.
+ * 요청 저장 (rooms only): decisions.json, terrain-ref.png, style-ref.png from spec.styleRef (or removes an old one) and
+ * requests/. Never status.json.
  */
 export function sendToAgent(store: RequestWriter, char: string, now: string): MakerActionResult {
   return guarded(() => {
@@ -518,34 +438,6 @@ export function sendToAgent(store: RequestWriter, char: string, now: string): Ma
   })
 }
 
-function characterRequest(char: string, spec: CharacterSpecFile, now: string, camera: CameraView, tile: number, specHash: string): CharacterRequestFiles {
-  const skeleton = camera !== 'quarter' && characterView(spec) === 'front'
-    ? turnedSkeleton(spec.skeleton, -90) : spec.skeleton
-  const side = skeleton === spec.skeleton ? sideOf(spec) : projectSide(skeleton)
-  const quarter = camera === 'quarter' ? quarterCharacterReference(spec.skeleton, side, tile) : undefined
-  const set = buildRequests(spec, side, undefined, camera, undefined, quarter?.geometry)
-  const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
-  const directions = directionInfo(spec)?.draw ?? []
-  if (directions.length > 0) {
-    markdown['requests/directions.json'] = JSON.stringify(Object.fromEntries(directions.map(id => [id, directionPrompt(spec, id)])), null, 2)
-  }
-  return {
-    skeleton: toSkeletonFile(char, side, quarter?.geometry),
-    reference: quarter?.figure ?? characterReference(skeleton, side, camera, tile),
-    scale: magnification(spec.criteria.grid),
-    directions: directions.map(id => ({ file: `07-directions/ref-${id}.png`, ref: directionGuide(spec, id, tile) })),
-    markdown,
-    manifest: buildManifest(set, now, specHash, camera === 'side' ? undefined : camera, quarter?.geometry.tileSize, spec.sketchSha256)
-  }
-}
-
-export function pixelRequestMarkdown(spec: CharacterSpecFile, manifest: ManifestFile): string | undefined {
-  const pixel = manifest.steps.find(step => step.id === '02-pixel')
-  if (!pixel) return undefined
-  const request = characterRequest(spec.char, spec, manifest.createdAt, manifest.view ?? 'side', manifest.tileSize ?? DEFAULT_TILE_SIZE, manifest.specSha256)
-  return request.markdown[pixel.file]
-}
-
 function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: string | null | undefined): Result<string | null> {
   const image = styleName ? store.readStyleRef(styleName) : null
   if (styleName && image === null) return refuse([{ field: 'styleRef',
@@ -554,46 +446,31 @@ function requestStyle(store: Pick<StyleRefPort, 'readStyleRef'>, styleName: stri
 }
 
 /** decisions.json, the reference pictures, style-ref.png and requests/ for `spec`; spec.json is written already. */
-function writeRequestFiles(
-  store: RequestWriter, char: string, spec: SpecFile, now: string,
-  camera = requestCamera(store, spec), tile = requestTileSize(store),
-  sketch = verifiedSketch(store, char, isCharacterSpec(spec) ? spec.sketchSha256 : undefined, false)
-): MakerActionResult {
-  const problems = sendBlockers(store, spec, camera)
-  const sketchHash = isCharacterSpec(spec) ? spec.sketchSha256 : undefined
-  if (sketchHash !== undefined && sketch === null) problems.push(SKETCH_UNREADABLE)
+function writeRequestFiles(store: RequestWriter, char: string, spec: SpecFile, now: string): MakerActionResult {
+  // Only rooms are made here (M35c); an old draft of another kind keeps its requests as they were written.
+  if (spec.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
+  const camera = spec.map.view
+  const problems = sendBlockers(store, spec)
   if (problems.length > 0) return refuse(problems)
-  const style = requestStyle(store, spec.kind === 'wall' ? null : spec.styleRef)
+  const style = requestStyle(store, spec.styleRef)
   if (!style.ok) return style
-  if (isCharacterSpec(spec)) {
-    const files = characterRequest(char, spec, now, camera, tile, store.specSha256(char))
-    store.writeSkeleton(char, files.skeleton, files.reference, files.scale)
-    store.writeDecisions(char, store.readDecisions(char))
-    store.writeStyleRef(char, style.value)
-    if (files.directions.length > 0) store.writeDirectionRefs(char, files.directions, files.scale)
-    store.writeRequests(char, files.manifest, files.markdown, sketch)
-    return OK
-  }
-  const assets = spec.kind === 'map' ? listMapAssets(store) : undefined
+  const assets = listMapAssets(store)
   const { readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision } = store
-  const editable = spec.kind === 'map' && readRoomDoodleFile && writeRoomDoodleFile
-  if (editable && spec.kind === 'map' && assets && nextRoomDoodleRevision) {
+  const editable = readRoomDoodleFile && writeRoomDoodleFile
+  if (editable && nextRoomDoodleRevision) {
     spec = resizeRoomDoodleForRequest({ readRoomDoodleFile, writeRoomDoodleFile, nextRoomDoodleRevision }, char, spec, assets)
   }
-  const doodle = editable && spec.kind === 'map' && assets
-    ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
-  const scale = spec.kind === 'item' && spec.item.madeFor ? store.readWeaponScale?.(spec.item.madeFor) : undefined
-  const set = buildRequests(spec, null, undefined, camera, assets, undefined, doodle ?? undefined, scale)
+  const doodle = editable ? prepareRoomDoodle({ readRoomDoodleFile }, char, spec, assets) : null
+  const set = buildRequests(spec, camera, assets, doodle ?? undefined)
   // The manifest is written last (writeRequests): the agent never sees requests without their pictures.
   // The agent reads decisions.json too; write it so it exists from the first /make.
-  if (spec.kind === 'map') store.writeSpec(char, spec)
+  store.writeSpec(char, spec)
   store.writeDecisions(char, store.readDecisions(char))
-  forSpec(spec, REQUEST_REFERENCES)(store)()
+  writeTerrainReference(store, spec)
   store.writeStyleRef(char, style.value)
   const markdown = Object.fromEntries(set.steps.map(step => [step.file, step.markdown]))
   const manifest = buildManifest(set, now, store.specSha256(char), camera)
-  if (spec.kind === 'item' && scale) manifest.weaponTargetLength = weaponTargetLength(spec, scale)
-  if (editable && spec.kind === 'map') {
+  if (editable) {
     writeRoomDoodleFile(char, ROOM_DOODLE_MAP_SPEC, readRoomDoodleFile(char, 'spec.json'))
     manifest.roomDoodleEditable = true
     if (spec.roomDoodle) manifest.roomDoodleDraft = spec.roomDoodle
@@ -604,47 +481,6 @@ function writeRequestFiles(
   }
   store.writeRequests(char, manifest, markdown)
   return OK
-}
-
-/**
- * 뼈대 고치기 (2026-11-22): the skeleton changed after the start. spec.json, skeleton.json, skeleton-ref.png and the
- * requests are written again as for a new request, then a redo of the first step that names the new spec.json's hash
- * (Job.requestSkeletonChange): the agent starts again from the design, every earlier result goes to its _attempt-<n>.
- * Refused while a step runs or a decision waits; the IPC handler also refuses while an agent run is on or queued.
- */
-export function changeSkeleton(store: RequestPreviewStore & MakeProgressReader & Pick<MakeAssetRepo, 'writeSkeletonChange'> &
-    Pick<StyleRefPort, 'readStyleRef'>, char: string, skeleton: Skeleton, reason: string, now: string): MakerActionResult {
-  return guarded(() => {
-    const spec = store.readSpec(char)
-    if (spec === null) return refuse([MISSING])
-    const manifest = store.readManifest(char)
-    const job = Job.mergeJob(manifest, store.readStatus(char), store.readDecisions(char), now, spec)
-    const why = Job.skeletonChangeRefusal(job)
-    if (why !== null) return refuse([{ field: 'skeleton', message: why }])
-    const checked = parseSpec({ ...spec, skeleton })
-    if (!checked.ok) return checked
-    if (!isCharacterSpec(checked.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
-    const next = replaceSkeleton(checked.value, checked.value.skeleton)
-    if (!next.ok) return next
-    const file = parseSpec(next.value)
-    if (!file.ok) return file
-    if (!isCharacterSpec(file.value)) return refuse([{ field: 'kind', message: '캐릭터만 뼈대를 고칠 수 있습니다.' }])
-    const camera = manifest?.view ?? 'side'
-    const blockers = sendBlockers(store, file.value, camera)
-    if (blockers.length > 0) return refuse(blockers)
-    const sketchHash = file.value.sketchSha256
-    const sketch = verifiedSketch(store, char, manifest?.sketchRefSha256, true)
-    if (sketchHash !== manifest?.sketchRefSha256 || (sketchHash !== undefined && sketch === null)) return refuse([SKETCH_REF_UNREADABLE])
-    const style = requestStyle(store, file.value.styleRef)
-    if (!style.ok) return style
-    const bytes = jsonBytes(file.value)
-    const digest = sha256(bytes)
-    const files = characterRequest(char, file.value, now, camera, manifest?.tileSize ?? requestTileSize(store), digest)
-    const decisions = Job.requestSkeletonChange(job, reason, now, digest)
-    if (!decisions.ok) return decisions
-    store.writeSkeletonChange(char, { ...files, spec: bytes, styleImage: style.value, sketch, decisions: decisions.value })
-    return OK
-  })
 }
 
 // ───────────────────────── 진행 ─────────────────────────
@@ -716,7 +552,7 @@ export function redoRoomDoodle(
     if (!decision) throw new Error('다시 요청을 만들 수 없습니다.')
     decision.roomDoodleManifestSha256 = sha256(updatedBytes)
 
-    const set = buildRequests(spec, null, undefined, spec.map.view, assets, undefined, doodle ?? undefined)
+    const set = buildRequests(spec, spec.map.view, assets, doodle ?? undefined)
     const paths = set.steps.filter(({ step }) => step === '01-design' || step === '05-map')
     const previous = paths.map(({ file }) => ({ file, bytes: store.readRoomDoodleFile(char, file) }))
     const manifestPath = 'requests/manifest.json'
@@ -740,30 +576,20 @@ export function redoRoomDoodle(
 }
 
 export function requestFix(
-  store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson'> & Pick<MakeMediaPort, 'writeSkeleton'>,
+  store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson'>,
   char: string,
   step: StepId,
   edits: FixEdits,
   reason: string,
   now: string
 ): MakerActionResult {
-  const result = decide(store, char, now, (job) => {
+  return decide(store, char, now, (job) => {
     if (!isFixEdits(step, edits)) return { ok: false, problems: [{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }] }
     const spec = store.readSpec(char)
     if (spec === null) return { ok: false, problems: [MISSING] }
     const problem = forSpec(spec, FIX_PROBLEMS)(store, edits)
     if (problem !== null) return { ok: false, problems: [{ field: 'edits', message: problem }] }
     return Job.requestFix(job, step, edits, reason, now)
-  })
-  if (!result.ok || !('joints' in edits) || edits.bones === undefined) return result
-  // Joints added or removed on the 관절 stage: skeleton.json follows decisions.json (written just now), spec.json stays as sent.
-  return guarded(() => {
-    const spec = store.readSpec(char)
-    const sent = spec === null ? null : specFacts(spec).side
-    if (spec === null || sent === null) return OK
-    const side = currentSide(sent, store.readDecisions(char).decisions)
-    store.writeSkeleton(char, toSkeletonFile(char, side), referencePixels(side), magnification(spec.criteria.grid))
-    return OK
   })
 }
 
@@ -860,7 +686,7 @@ export function getMake(store: MakeViewStore, char: string, now: string): Omit<M
     skeleton: side === null ? null : currentSide(side, job.decisions),
     locked: job.started || fileProblem !== null,
     stale,
-    sendProblems: sendBlockers(store, spec, camera),
+    sendProblems: sendBlockers(store, spec),
     command: Job.makeCommand(char),
     job,
     fileProblem,
@@ -1197,36 +1023,6 @@ export function readJson(store: Pick<MakeAssetRepo, 'readJson'>, char: string, r
   }
 }
 
-// ───────────────────────── 내 뼈대 ─────────────────────────
-
-/** Saved skeleton cards with their broken problems (a broken one cannot be picked). */
-export function listPresets(store: Pick<MakeLibraryRepo, 'listPresets'>): PresetView[] {
-  return store.listPresets().map((p) => ({
-    name: p.name,
-    label: p.label,
-    body: p.skeleton.body,
-    skeleton: p.skeleton,
-    problems: validateSkeleton(p.skeleton).broken
-  }))
-}
-
-/** 뼈대로 저장. */
-export function savePreset(store: Pick<MakeLibraryRepo, 'writePreset'>, preset: Omit<PresetFile, 'version'>): MakerActionResult {
-  return guarded(() => {
-    if (!CHAR_NAME.test(preset.name)) {
-      return refuse([{ field: 'name', message: '이름은 영어 소문자로 시작하고 소문자·숫자·밑줄(_)만 써서 2–32자로 짓습니다.' }])
-    }
-    const label = preset.label.trim()
-    if (label === '') return refuse([{ field: 'label', message: '뼈대 이름을 적습니다.' }])
-    // Shape and broken rules, as a preset file is read back.
-    const file = parsePreset({ version: 1, name: preset.name, label, skeleton: preset.skeleton })
-    if (!file.ok) return file
-    // A name already there is this character's own skeleton saved before: it is replaced.
-    store.writePreset(file.value)
-    return OK
-  })
-}
-
 /** The game's view: _game.json, or the side view when it was never set. */
 /**
  * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else the game's
@@ -1253,37 +1049,4 @@ export function newAssetDefaults(
   const read = gamePalette === null ? null : store.readPalette(gamePalette)
   if (read?.ok) return { ...base, palette: { file: gamePalette, colors: read.colors }, artStyle: null, outline: 'darkest', from: { kind: 'game' } }
   return { ...base, palette: null, artStyle: null, outline: 'darkest', from: null }
-}
-
-/** pose_ + 8 hex of the label (FNV-1a): the same label saves over its file, any other gets its own. */
-function poseName(label: string): string {
-  let h = 0x811c9dc5
-  for (const ch of label) h = Math.imul(h ^ (ch.codePointAt(0) ?? 0), 0x01000193) >>> 0
-  return `pose_${h.toString(16).padStart(8, '0')}`
-}
-
-/** 내 자세, sorted by label. */
-export function listPoses(store: Pick<MakeLibraryRepo, 'listPoses'>): PoseFile[] {
-  return [...store.listPoses()].sort((a, b) => a.label.localeCompare(b.label))
-}
-
-/**
- * 내 자세로 저장: the pose's turns under a label, for skeletons of the same body. The same label and body replaces its
- * file; any other pose keeps its own (a hash that lands on another pose's name takes the next free `_<n>`).
- */
-export function savePose(store: Pick<MakeLibraryRepo, 'listPoses' | 'writePose'>, pose: Omit<PoseFile, 'version' | 'name'>): MakerActionResult {
-  return guarded(() => {
-    const label = pose.label.trim()
-    if (label === '' || label.length > 40) return refuse([{ field: 'label', message: '자세 이름을 1–40자로 적습니다.' }])
-    const saved = store.listPoses()
-    const same = saved.find((p) => p.label === label && p.body === pose.body)
-    const base = poseName(`${pose.body}:${label}`)
-    const taken = new Set(saved.filter((p) => p !== same).map((p) => p.name))
-    let name = same?.name ?? base
-    for (let n = 2; taken.has(name); n++) name = `${base}_${n}`
-    const file = parsePose({ version: 1, name, label, body: pose.body, pose: pose.pose })
-    if (!file.ok) return file
-    store.writePose(file.value)
-    return OK
-  })
 }

@@ -15,8 +15,8 @@ import { callApp, defaultUserData, type AppOutcome, type ClientOptions } from '.
 const INSTRUCTIONS = [
   '실행 중인 Workbench 데스크톱 앱(에셋·이펙트·스킬·Gym 실험)을 제어합니다. 이 서버는 앱이 켜져 있어야 동작합니다.',
   '1) workbench_status로 게임 ID를 확인하고, list_characters·list_effects_skills·list_experiments로 조회한 뒤 작업합니다. ID를 추측하지 않습니다.',
-  '2) 연출 개선: create_experiment(또는 request_attempt) → get_attempt → mark_attempt(working) → save_attempt_result(그림·모션은 유지, 연출만 수정) → capture_attempt로 시작·맞기 직전·맞는 순간·정지 직후·끝을 실제 이미지로 확인 → open_attempt로 사용자에게 표시 → 필요하면 add_feedback, request_attempt(fromAttempt).',
-  '3) 채택·스킬 반영·에셋 등록은 사용자가 앱에서 합니다. 이 서버에는 그런 도구가 없습니다. 결과가 저장된 시도는 덮어쓰지 않고 새 시도를 만듭니다.',
+  '2) 연출 개선: create_experiment(또는 request_attempt) → get_attempt → mark_attempt(working) → save_attempt_result(그림·모션·이펙트 정의는 유지, 스킬 값만 수정) → capture_attempt로 시작·맞기 직전·맞는 순간·정지 직후·끝을 실제 이미지로 확인 → open_attempt로 사용자에게 표시 → 필요하면 add_feedback, request_attempt(fromAttempt).',
+  '3) 채택·스킬 반영·에셋 등록은 사용자가 앱에서 합니다. 이펙트와 경로는 aixel에서 만들고 고칩니다. 이 서버에는 그런 도구가 없습니다. 결과가 저장된 시도는 덮어쓰지 않고 새 시도를 만듭니다.',
   '4) 프레임 번호: 스킬·묶음 파일 필드(hitFrame, activeStart, frame)는 0부터, 화면·캡처·피드백의 animFrame은 앱의 "애니 n"처럼 1부터입니다.',
   '5) 캡처는 앱 미리보기를 다시 그린 것이며 Godot 게임의 판정·물리 결과가 아닙니다. 도구 성공이나 JSON 검사를 시각 검수로 대신하지 않습니다.'
 ].join('\n')

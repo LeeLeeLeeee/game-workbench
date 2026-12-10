@@ -244,7 +244,7 @@ describe('gym experiments', () => {
     expect(getExperiment(game, REPO, id).experiment.adopted).toBe('a1')
   })
 
-  it('a changed sprite blocks adoption; applying writes a new effect instead of changing the shared one; the tool cannot adopt', () => {
+  it('a result that changes an effect definition is refused: experiments change skill values only (M35c)', () => {
     const { id, dir } = start()
     saveRequest(game, REPO, id, { want: 'x', problem: '', keep: '' }, null)
     const work = join(dir('a1'), 'work')
@@ -262,6 +262,21 @@ describe('gym experiments', () => {
     }
     writeFileSync(join(work, 'bundle.json'), JSON.stringify(changed))
     tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '큰 고리')
+    const attempt = getExperiment(game, REPO, id).attempts[0]
+    expect(attempt.state).toBe('invalid')
+    expect(attempt.resultProblem).toContain('시작 입력과 다른 이펙트: ring-1')
+    expect(applyAttempt(game, REPO, id, 'a1', 'skill', '').ok).toBe(false)
+    expect(listPlayAssets(game).effects.map((e) => e.id)).toEqual(['ring-1'])
+  })
+
+  it('a changed sprite blocks adoption; applying writes the skill values and keeps the shared effect; the tool cannot adopt', () => {
+    const { id, dir } = start()
+    saveRequest(game, REPO, id, { want: 'x', problem: '', keep: '' }, null)
+    const work = join(dir('a1'), 'work')
+    mkdirSync(work)
+    const changed = { skill: { ...bundle.skill, damage: 3 }, effects: bundle.effects.map(effectDefinition) }
+    writeFileSync(join(work, 'bundle.json'), JSON.stringify(changed))
+    tool('result', dir('a1'), '--bundle', join(work, 'bundle.json'), '--summary', '피해 3')
     expect(() => tool('adopt', dir('a1'))).toThrow()
     const sprite = join(game, 'assets/characters/bat_cave/attack.png')
     const original = readFileSync(sprite)
@@ -272,10 +287,9 @@ describe('gym experiments', () => {
     const applied = applyAttempt(game, REPO, id, 'a1', 'skill', '')
     expect(applied.ok).toBe(true)
     const assets = listPlayAssets(game)
-    expect(assets.effects.find((e) => e.id === 'ring-1')?.effect).toMatchObject({ params: { endRadius: 14 } }) // shared effect unchanged
-    const created = assets.effects.find((e) => e.id !== 'ring-1')
-    expect(created?.effect).toMatchObject({ params: { endRadius: 30 } })
-    expect(assets.skills[0].skill?.effects[0].effect).toBe(created?.id)
+    expect(assets.effects.map((e) => e.id)).toEqual(['ring-1'])
+    expect(assets.effects[0].effect).toMatchObject({ params: { endRadius: 14 } })
+    expect(assets.skills[0].skill).toMatchObject({ damage: 3, effects: [{ effect: 'ring-1' }] })
   })
 
   it.each(['melee', 'area', 'projectile'] as const)('applies projectile tuning after an edit to %s without mixing delivery fields', (kind) => {

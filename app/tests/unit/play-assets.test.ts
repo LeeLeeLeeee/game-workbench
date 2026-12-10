@@ -1,8 +1,8 @@
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEffect, createSkill, deleteEffect, duplicateEffect, importEffectSheet, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
+import { createEffect, createSkill, deleteEffect, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
   dustAt, effectDefinition, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
@@ -123,7 +123,7 @@ describe('effect/skill file store', () => {
   })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
 
-  it('creates with fresh IDs, protects referenced effects, duplicates with a new ID and lists a broken file without rewriting it', () => {
+  it('creates with fresh IDs, protects referenced effects and lists a broken file without rewriting it', () => {
     const layer = { ...newEffectLayer('layer-1', TEMPLATES.ring), ...TEMPLATES.ring }
     const layeredRing = withEffectLayers(ring, [layer])
     const a = createEffect(game, layeredRing)
@@ -140,8 +140,7 @@ describe('effect/skill file store', () => {
     expect(blocked.ok).toBe(false)
     if (!blocked.ok) expect(blocked.message).toContain('내려찍기')
     expect(deleteEffect(game, 'ring-2')).toEqual({ ok: true, id: 'ring-2' })
-    const copy = duplicateEffect(game, 'ring-1')
-    expect(copy).toEqual({ ok: true, id: 'ring-2' })
+    expect(createEffect(game, layeredRing)).toEqual({ ok: true, id: 'ring-2' })
     // Renaming keeps the id, so the skill reference still resolves.
     expect(saveEffect(game, { ...layeredRing, name: '새 이름' }, false).ok).toBe(true)
     const list = listPlayAssets(game)
@@ -187,33 +186,6 @@ describe('effect/skill file store', () => {
     expect(result.ok).toBe(false)
     expect(readdirSync(outside)).toEqual([])
     rmSync(outside, { recursive: true, force: true })
-  })
-
-  it('imports a PNG sheet as pending, keeps the source, and saves only when the frames match', () => {
-    const header = { id: 'sheet-1', name: '불꽃', description: '' }
-    const withSheet = (sheet: SheetSpec) => withEffectLayers(header, [newEffectLayer('layer-1', { style: 'sheet', sheet })])
-    const dir = join(game, 'assets/effects', header.id)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'effect.json'), JSON.stringify(effectDefinition(withSheet({
-      file: 'sheet.png', frameWidth: 32, frameHeight: 32, frameCount: 1, durations: [100], loop: false, anchor: { x: 16, y: 16 }
-    }))))
-    const source = join(__dirname, '../../../examples/sprite-lab/assets/characters/slime_lava/attack.png') // 576×64 = 8 × 72×64
-    const before = readFileSync(source)
-    const imported = importEffectSheet(game, header.id, source)
-    expect(imported).toMatchObject({ ok: true, width: 576, height: 64 })
-    const wrong = saveEffect(game, withSheet({
-      file: 'sheet.png', frameWidth: 64, frameHeight: 64, frameCount: 8, durations: Array(8).fill(80), loop: false, anchor: { x: 32, y: 60 }
-    }), true)
-    expect(wrong.ok).toBe(false)
-    if (!wrong.ok) expect(wrong.message).toContain('576×64')
-    expect(existsSync(join(dir, 'sheet.png'))).toBe(false)
-    const right = saveEffect(game, withSheet({
-      file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8, durations: [100, 180, 60, 50, 150, 90, 120, 200], loop: false, anchor: { x: 36, y: 60 }
-    }), true)
-    expect(right.ok).toBe(true)
-    expect(readFileSync(join(dir, 'sheet.png'))).toEqual(before)
-    expect(readFileSync(source)).toEqual(before)
-    expect(listPlayAssets(game).effects[0].problem).toBeNull()
   })
 
   it('preserves old sheet JSON bytes and writes display fields only for smooth sheets', () => {

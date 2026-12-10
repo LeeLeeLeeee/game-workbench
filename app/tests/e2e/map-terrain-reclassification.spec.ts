@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { emptyDecisions, type StatusFile } from '../../src/shared/maker/files'
 import type { MapSettings } from '../../src/shared/maker/map'
-import { buildManifest, buildRequests } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests } from '../../src/shared/maker/mapRequests'
 import { newSpec } from '../../src/shared/maker/spec'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig } from '../../src/shared/types'
@@ -59,7 +59,7 @@ function fixture(root: string) {
   }
   write(join(userData, 'config.json'), JSON.stringify(config))
 
-  const requests = buildRequests(spec, null)
+  const requests = buildRequests(spec)
   for (const request of requests.steps) write(join(room, request.file), request.markdown)
   const manifest = JSON.stringify(buildManifest(requests, at, sha256(specText), map.view, map.tileSize))
   write(join(room, 'requests/manifest.json'), manifest)
@@ -95,6 +95,8 @@ test('compares tileset classification and keeps existing and new paint through a
     const { room, userData } = fixture(root)
     const testApp = join(root, 'app')
     cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+    // The app reads resources/icon.png at start (7089da3f); without it the window never opens.
+    cpSync(join(APP_DIR, 'resources'), join(testApp, 'resources'), { recursive: true })
     cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
     symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
     symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')

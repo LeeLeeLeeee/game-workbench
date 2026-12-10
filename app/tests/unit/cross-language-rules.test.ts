@@ -32,7 +32,6 @@ print(json.dumps({
     const layers = bodies.map((body, i) => newEffectLayer(`layer-${i}`, body))
     const effect = { id: 'impact', name: 'Impact', version: 2, layers }
     expect(parseEffect(effect).ok).toBe(true)
-    expect(TOOL_ARGS.save_effect.safeParse({ gameId: 'game', effect }).success).toBe(true)
     expect(gym).toEqual({
       idPattern: PLAY_ID.source, attemptPattern: ATTEMPT_ID.source,
       effectStyles: layers.map((layer) => layer.style).sort(), attachModes: [...ATTACH_MODES].sort(),

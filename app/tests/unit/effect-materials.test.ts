@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newEffectLayer, parseEffect, TEMPLATES, type EffectBody } from '../../src/shared/playAssets'
 import { paintMaterial } from '../../src/shared/effectPixels'
-import { parseToolArgs } from '../../src/shared/mcpSchemas'
 
 // 물결 3 E5: 새 재료 넷(휘두르기 궤적·충격선·투사체 몸통·꼬리). 그리기는 앱 캔버스와 굽기가 같이 쓰는 paintMaterial로 확인한다.
 type Dot = { x: number; y: number; color: string; alpha: number }
@@ -15,12 +14,11 @@ function paint(body: EffectBody, age: number, flip = false, seed = 7): Dot[] {
 const NEW = ['slash', 'lines', 'orb', 'streak'] as const
 
 describe('E5 새 재료', () => {
-  it('reads each one as a v2 layer and through save_effect, and refuses a value out of range', () => {
+  it('reads each one as a v2 layer and refuses a value out of range', () => {
     for (const style of NEW) {
       const layer = newEffectLayer('layer-1', TEMPLATES[style])
       const effect = { version: 2, id: 'x', name: style, description: '', layers: [layer] }
       expect(parseEffect(effect).ok).toBe(true)
-      expect(parseToolArgs('save_effect', { gameId: 'g', effect: { version: 2, name: style, layers: [layer] } }).ok).toBe(true)
     }
     const wide = { version: 2, id: 'x', name: 'x', description: '', layers: [{ ...newEffectLayer('l', TEMPLATES.slash), params: { ...TEMPLATES.slash.params, radius: 200 } }] }
     const parsed = parseEffect(wide)

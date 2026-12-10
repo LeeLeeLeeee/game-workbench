@@ -1,3 +1,5 @@
+> 옛 제작기 문서. 지금은 aixel
+
 # 등록 캐릭터에 애니메이션 추가하기
 
 > 게임에 들어간 동작은 Game-workbench에서 재생하고 검토합니다. 새 동작은 Aixel에서 만든 뒤 [묶음으로 가져옵니다](design/ai-asset-tool/import-contract.md). 아래는 이전 제작 기록입니다. 당시 도구는 커밋 `6f87ab6f`에서 볼 수 있습니다.

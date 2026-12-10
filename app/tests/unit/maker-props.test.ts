@@ -1,35 +1,34 @@
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { planStaticRegistration } from '../../src/main/assets/staticRegistration'
 import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, createAsset, getGameMake, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
-import { emptyDecisions, parseDecisions, parseGameMake, parseManifest, parseSpec, parseStatus, type FixEdits, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
+import { getGameMake, saveGameMake, type MakeStore } from '../../src/main/maker/usecases'
+import { emptyDecisions, parseDecisions, parseGameMake, parseSpec, type PropSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { mergeJob } from '../../src/shared/maker/job'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE, type CameraView } from '../../src/shared/maker/kinds'
 import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propDiamond, propFixProblem, propReference, type PropSettings } from '../../src/shared/maker/prop'
-import { buildManifest, buildRequests, imageRequestTooLarge, magnification, propDesignPrompt } from '../../src/shared/maker/requests'
+import { buildManifest, type RequestSet } from '../../src/shared/maker/mapRequests'
+import { requestSteps } from '../../src/shared/maker/steps'
+import type { SpecFile } from '../../src/shared/maker/files'
 import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages } from '../../src/shared/maker/stages'
 import { PROP_STEPS } from '../../src/shared/maker/steps'
-import { REF_COLORS } from '../../src/shared/maker/stickFigure'
-import { emptyAseprite } from '../fixtures/aseprite'
+
+/** The request set an old draft was sent with (requests are no longer built for this kind; the steps are what matter). */
+const oldRequests = (spec: SpecFile): RequestSet => ({ char: spec.char, steps: requestSteps(spec).map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null, markdown: '' })) })
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'oak_tree'
 const SETTINGS: PropSettings = { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false }
-const FIXTURE = join(__dirname, 'fixtures/maker/oak_tree')
 
 function propSpec(prop: PropSettings = SETTINGS): PropSpecFile {
   const result = newSpec(CHAR, { kind: 'prop', prop }, NOW, [])
   if (!result.ok) throw new Error('prop spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'A small oak tree', mustKeep: [{ text: 'red leaves', color: '#a03030' }], palette: { file: null, colors: ['#101010', '#a03030'] }, artStyle: null } }
 }
-const manifest = () => buildManifest(buildRequests(propSpec(), null), NOW, 'a'.repeat(64), 'side')
+const manifest = () => buildManifest(oldRequests(propSpec()), NOW, 'a'.repeat(64), 'side')
 function reviewStatus(): StatusFile {
   const steps = Object.fromEntries(PROP_STEPS.map((s): [string, StepRecord] => [s.id, {
     state: s.id === '05-prop' ? 'needs_review' : 'done', attempt: 1, startedAt: NOW, endedAt: NOW,
@@ -135,36 +134,6 @@ describe('prop geometry and specs', () => {
 })
 
 describe('prop requests and stages', () => {
-  it.each<[CameraView, string]>([['side', 'side view'], ['top-down', 'three-quarter (3/4) view from above'], ['quarter', 'isometric 2:1']])('uses %s camera, reference and common art rules', (view, phrase) => {
-    const spec = propSpec()
-    const prompt = propDesignPrompt({ ...spec, criteria: { ...spec.criteria, artStyle: 'toon' } }, view)
-    for (const text of [phrase, 'Exactly one complete prop', 'prop-ref.png', '1x1 tiles', '16px', '16x48 logical pixels',
-      'bottom ground line', 'Truly transparent background', 'red leaves', '#101010', 'STYLE CONCEPT:', 'Thin 1-pixel dark outer contour']) expect(prompt).toContain(text)
-    expect(prompt).not.toContain('skeleton-ref.png')
-    expect(prompt).toContain('no shadow')
-    expect(propDesignPrompt({ ...spec, prop: { ...SETTINGS, shadow: true } }, view)).toContain('hard-edged ground shadow')
-    const requests = buildRequests(spec, null, undefined, view)
-    expect(requests.steps[0].markdown).toContain(propDesignPrompt(spec, view))
-    expect(Object.keys(requests)).toEqual(['char', 'steps'])
-    expect(requests.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-prop', true]])
-    expect(requests.steps.at(-1)?.markdown).toContain('--collision X Y W H')
-    expect(requests.steps.at(-1)?.markdown).toContain('04-touch/base.png는 바꾸지 않습니다')
-    expect(requests.steps.at(-1)?.markdown).toContain('04-touch/review/placement.png')
-    expect(parseManifest(manifest()).ok).toBe(true)
-    expect(parseStatus(reviewStatus()).ok).toBe(true)
-  })
-
-  it('separates shadows, omits zero allowance and warns above the image request limit without capping', () => {
-    const prompt = propDesignPrompt(propSpec({ ...SETTINGS, heightAllowance: 0, shadow: true }), 'side')
-    expect(prompt).toContain('SHADOW:')
-    expect(prompt).not.toContain('extra height allowance')
-    expect(imageRequestTooLarge({ cols: 384, rows: 256 })).toBe(false)
-    expect(imageRequestTooLarge({ cols: 385, rows: 256 })).toBe(true)
-    expect(propCanvas({ footprint: [8, 8], tileSize: 64, heightAllowance: 8, shadow: false })).toEqual([512, 1024])
-    expect(PROP_STEPS.find((s) => s.id === '05-prop')).toMatchObject({
-      fixLabel: '이 위치와 영역으로 다시 요청', unsentMessage: '옮긴 위치와 영역을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.'
-    })
-  })
 
   it('shows final review, pending partial fixes and completion, and routes picture failures to 04', () => {
     const status = reviewStatus()
@@ -186,14 +155,8 @@ describe('prop requests and stages', () => {
 describe('prop file use cases', () => {
   let game = ''
   let store: MakeStore
-  const dir = () => join(game, 'art/make', CHAR)
   beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-props-')); store = createMakeStore(game) })
   afterEach(() => rmSync(game, { recursive: true, force: true }))
-  function sent(): void { store.writeSpec(CHAR, propSpec()); expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true }) }
-  function reviewed(): void {
-    sent()
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify({ ...reviewStatus(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }))
-  }
 
   it('keeps old game settings valid, defaults to 16 and saves tile size beside the view', () => {
     expect(getGameMake(store).tileSize ?? DEFAULT_TILE_SIZE).toBe(16)
@@ -206,135 +169,6 @@ describe('prop file use cases', () => {
     expect(getGameMake(store).view).toBe('top-down')
   })
 
-  it('creates, resizes and saves a reference PNG with the shared geometry, without skeletons', () => {
-    expect(createAsset(store, CHAR, { kind: 'prop', prop: SETTINGS }, NOW)).toEqual({ ok: true })
-    expect(saveSetup(store, CHAR, { kind: 'prop', prop: { ...SETTINGS, footprint: [2, 1] } })).toEqual({ ok: true })
-    const spec = store.readSpec(CHAR)!
-    expect(saveCriteria(store, CHAR, propSpec({ ...SETTINGS, footprint: [2, 1] }).criteria)).toEqual({ ok: true })
-    expect(saveGameMake(store, 'quarter', 32)).toEqual({ ok: true })
-    expect(previewRequests(store, CHAR)?.requests.steps[0].markdown).toContain('VIEW: side view')
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(readdirSync(dir()).sort()).toEqual(['decisions.json', 'prop-ref.png', 'requests', 'spec.json'])
-    expect(readdirSync(join(dir(), 'requests')).sort()).toEqual([...PROP_STEPS.map((s) => `${s.id}.md`), 'manifest.json'].sort())
-    expect(getMake(store, CHAR, NOW)?.skeleton).toBeNull()
-    expect(existsSync(join(dir(), 'status.json'))).toBe(false)
-    if (spec.kind !== 'prop') throw new Error('prop spec')
-    expect(store.readSpec(CHAR)).toMatchObject({ prop: { tileSize: 16, view: 'side' }, criteria: { grid: { cols: 32, rows: 48 } } })
-    expect(store.readManifest(CHAR)?.view).toBe('side')
-    const image = PNG.sync.read(readFileSync(join(dir(), 'prop-ref.png')))
-    const n = magnification(spec.criteria.grid)
-    expect([image.width, image.height]).toEqual([32 * n, 48 * n])
-    for (const { x, y, tone } of propReference(spec.prop, 'quarter').pixels) {
-      const offset = ((y * n) * image.width + x * n) * 4
-      expect(`#${image.data.subarray(offset, offset + 3).toString('hex')}`).toBe(REF_COLORS[tone])
-    }
-  })
-
-  it('snapshots quarter geometry at creation and keeps it when the game view changes', () => {
-    expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
-    const settings: PropSettings = { ...SETTINGS, footprint: [2, 1], tileSize: 24, heightAllowance: 1 }
-    expect(createAsset(store, CHAR, { kind: 'prop', prop: settings }, NOW)).toEqual({ ok: true })
-    const spec = store.readSpec(CHAR)!
-    expect(spec).toMatchObject({ prop: { view: 'quarter' }, criteria: { grid: { cols: 36, rows: 42 } } })
-    expect(saveCriteria(store, CHAR, propSpec({ ...settings, view: 'quarter' }).criteria)).toEqual({ ok: true })
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(saveGameMake(store, 'side', 32)).toEqual({ ok: true })
-    expect(getMake(store, CHAR, NOW)?.stale).toBe(false)
-    expect(previewRequests(store, CHAR)?.requests.steps[0].markdown).toContain('VIEW: isometric 2:1')
-    expect(store.readManifest(CHAR)?.view).toBe('quarter')
-  })
-
-  it('writes the shared Python contract fixture through sendToAgent', () => {
-    sent()
-    for (const file of ['spec.json', 'decisions.json', 'prop-ref.png', 'requests/manifest.json', ...PROP_STEPS.map((s) => `requests/${s.id}.md`)]) {
-      expect(readFileSync(join(dir(), file)), file).toEqual(readFileSync(join(FIXTURE, file)))
-    }
-    expect(readdirSync(dir()).sort()).toEqual(readdirSync(FIXTURE).sort())
-  })
-
-  it('locks the saved tile snapshot, refreshes camera changes before start and locks setup after start', () => {
-    sent()
-    expect(saveGameMake(store, 'side', 32)).toEqual({ ok: true })
-    expect(getMake(store, CHAR, NOW)?.stale).toBe(false)
-    expect(store.readSpec(CHAR)).toMatchObject({ prop: { tileSize: 16 } })
-    expect(saveGameMake(store, 'quarter')).toEqual({ ok: true })
-    expect(getMake(store, CHAR, NOW)?.stale).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(store.readManifest(CHAR)?.view).toBe('quarter')
-    reviewed()
-    expect(saveSetup(store, CHAR, { kind: 'prop', prop: SETTINGS }).ok).toBe(false)
-    expect(saveCriteria(store, CHAR, propSpec().criteria).ok).toBe(false)
-    expect(saveGameMake(store, 'side')).toEqual({ ok: true })
-    expect(getMake(store, CHAR, NOW)?.stale).toBe(false)
-  })
-
-  it('appends anchor-only and box-only fixes, blocks pending confirmation and keeps agent files unchanged', () => {
-    reviewed()
-    const before = readFileSync(join(dir(), 'status.json'))
-    expect(requestFix(store, CHAR, '05-prop', { anchor: [7, 48] }, '', NOW)).toEqual({ ok: true })
-    expect(store.readDecisions(CHAR).decisions).toMatchObject([{ step: '05-prop', kind: 'fix', edits: { anchor: [7, 48] } }])
-    expect(confirmGate(store, CHAR, '05-prop', NOW).ok).toBe(false)
-    expect(readFileSync(join(dir(), 'status.json'))).toEqual(before)
-    store.writeDecisions(CHAR, emptyDecisions(CHAR))
-    expect(requestFix(store, CHAR, '05-prop', { collision: { x: 4, y: 40, width: 8, height: 8 } }, '', NOW)).toEqual({ ok: true })
-  })
-
-  it('starts one finishing retry from a completed prop for a light-only change', () => {
-    reviewed()
-    const file = join(dir(), 'status.json')
-    const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
-    status.steps['05-prop'].state = 'done'
-    writeFileSync(file, JSON.stringify(status))
-    const glow = { color: 'white', range: 'small' } as const
-    expect(requestFix(store, CHAR, '05-prop', { anchor: [7, 48] }, '', NOW).ok).toBe(false)
-    expect(requestFix(store, CHAR, '05-prop', { glow, anchor: [7, 48] }, '', NOW).ok).toBe(false)
-    expect(requestFix(store, CHAR, '05-prop', { glow }, '', NOW)).toEqual({ ok: true })
-    expect(store.readDecisions(CHAR).decisions).toMatchObject([{ step: '05-prop', kind: 'fix', edits: { glow } }])
-    expect(requestFix(store, CHAR, '05-prop', { glow: null }, '', NOW).ok).toBe(false)
-  })
-
-  it('saves and validates the exact light radius in a finishing retry that changes only the color', () => {
-    reviewed()
-    const file = join(dir(), 'status.json')
-    const status = JSON.parse(readFileSync(file, 'utf8')) as StatusFile
-    status.steps['05-prop'].state = 'done'
-    writeFileSync(file, JSON.stringify(status))
-    writeFileSync(join(dir(), 'prop.json'), JSON.stringify({ light: { color: '#ffffff', radius: 75, at: [1, 2] } }))
-    const light = finishedPropSettings(SETTINGS, store.readJson(CHAR, 'prop.json')).light!
-    expect(requestFix(store, CHAR, '05-prop', { glow: { ...light, color: 'warm' } }, '', NOW)).toEqual({ ok: true })
-    const decisions = store.readDecisions(CHAR).decisions
-    expect(decisions).toMatchObject([
-      { step: '05-prop', kind: 'fix', edits: { glow: { color: 'warm', range: 75 } } }
-    ])
-    const png = `${CHAR}.png`
-    writeFileSync(join(dir(), png), PNG.sync.write(new PNG({ width: 16, height: 48 })))
-    writeFileSync(join(dir(), `${CHAR}.aseprite`), emptyAseprite())
-    mkdirSync(join(dir(), '05-prop'))
-    writeFileSync(join(dir(), '05-prop/placement.json'), JSON.stringify({
-      glow: { color: 'warm', range: 75 }, source: { glow: 'app' }
-    }))
-    status.steps['05-prop'].handled = [decisions[0].id]
-    status.steps['05-prop'].outputs = [png, 'prop.json'].map(file => ({ file, label: file }))
-    writeFileSync(file, JSON.stringify(status))
-    const writeOutput = (radius: number) => writeFileSync(join(dir(), 'prop.json'), JSON.stringify({
-      ...defaultPropPlacement(SETTINGS), light: { color: '#ffc773', radius, at: [1, 2] }
-    }))
-    const preview = () => planStaticRegistration(game, getMake(store, CHAR, NOW)!, `art/props/${CHAR}`).preview
-    writeOutput(96)
-    expect(preview()).toMatchObject({ state: 'blocked', reason: expect.stringContaining('제작에서 정한 반경은 75입니다.') })
-    writeOutput(75)
-    expect(preview().state).toBe('new')
-  })
-
-  it('rejects bounds, mixed-kind and empty fixes before saving, and confirms an unchanged prop', () => {
-    reviewed()
-    const fixes: FixEdits[] = [{ anchor: [17, 48] }, { anchor: [1.5, 2] }, { grip: [1, 2] }, {}, { collision: { x: 0, y: 31, width: 16, height: 16 } }]
-    for (const fix of fixes) {
-      expect(requestFix(store, CHAR, '05-prop', fix, '', NOW).ok).toBe(false)
-    }
-    expect(store.readDecisions(CHAR).decisions).toEqual([])
-    expect(confirmGate(store, CHAR, '05-prop', NOW)).toEqual({ ok: true })
-  })
 })
 
 it('restores each finished light choice and validates position fixes the same way in both languages', () => {

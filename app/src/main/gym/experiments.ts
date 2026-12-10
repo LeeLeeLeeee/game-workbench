@@ -212,7 +212,7 @@ function requestMd(game: string, repo: string, experiment: ExperimentFile, input
   lines.push('', '## 순서', `1. \`python3 tools/gym/gym.py start ${d}\``)
   if (experiment.kind === 'staging') {
     lines.push(
-      `2. \`input.json\`의 \`staging.bundle\`(스킬+이펙트 정의)을 \`${dir}/work/bundle.json\`으로 복사해 요청에 맞게 고칩니다. 캐릭터·동작과 유지할 부분은 바꾸지 않습니다. 형식은 docs/design/gym-workbench/effect-skill-assets-implementation.md를 따릅니다.`,
+      `2. \`input.json\`의 \`staging.bundle\`(스킬+이펙트 정의)을 \`${dir}/work/bundle.json\`으로 복사해 요청에 맞게 스킬 값을 고칩니다. 이펙트 정의, 캐릭터·동작과 유지할 부분은 바꾸지 않습니다. 이펙트는 aixel에서 고칩니다. 형식은 docs/design/gym-workbench/effect-skill-assets-implementation.md를 따릅니다.`,
       `3. \`python3 tools/gym/gym.py check ${d} --bundle ${quote(join(dir, 'work', 'bundle.json'))}\`로 형식과 참조를 확인합니다.`,
       `4. \`python3 tools/gym/gym.py result ${d} --bundle ${quote(join(dir, 'work', 'bundle.json'))} --summary '바꾼 점 한 줄' --change '5:맞는 프레임의 변화' ...\``,
       '', '## 지킬 것', '- `assets/`의 이펙트·스킬·캐릭터 파일과 Godot 장면을 수정하지 않습니다. 결과는 이 시도 폴더에만 저장합니다.')

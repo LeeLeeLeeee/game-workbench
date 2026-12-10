@@ -271,50 +271,11 @@ describe('finished maker asset registration', () => {
 })
 
 describe('opening in Aseprite', () => {
-  it('has no Aseprite target before the draft produces its first picture', () => {
-    rmSync(join(make(), 'status.json'))
-    rmSync(join(make(), '06-parts'), { recursive: true })
-    expect(() => asepriteAssetFile(game, char, 'maker')).toThrow('아직 열 수 있는')
-  })
-
-  it('opens the latest layered maker file through the launcher', async () => {
+  it('opens no maker draft: old drafts stay as they are and new pictures are made in aixel (M35c)', async () => {
     const launch = vi.fn(async () => {})
-    expect(await openAssetInAseprite(game, char, 'maker', undefined, launch)).toEqual({ ok: true })
-    expect(launch).toHaveBeenCalledWith(join(make(), `06-parts/${char}.aseprite`))
-  })
-
-  it('opens the latest result instead of an earlier Aseprite drawing', () => {
-    rmSync(join(make(), `06-parts/${char}.aseprite`))
-    mkdirSync(join(make(), '04-touch'))
-    writeFileSync(join(make(), '04-touch/base.aseprite'), 'older source')
-    expect(asepriteAssetFile(game, char, 'maker')).toBe(join(make(), '06-parts/recompose.png'))
-  })
-
-  it('opens only the source belonging to the selected maker review', () => {
-    mkdirSync(join(make(), '04-touch'))
-    const base = join(make(), '04-touch/base.aseprite')
-    const parts = join(make(), '06-parts', `${char}.aseprite`)
-    writeFileSync(base, 'confirmed pixels')
-    expect(asepriteAssetFile(game, char, 'maker', '04-touch')).toBe(base)
-    expect(asepriteAssetFile(game, char, 'maker', '06-parts')).toBe(parts)
-    rmSync(parts)
-    expect(() => asepriteAssetFile(game, char, 'maker', '06-parts')).toThrow('아직 열 수 있는')
-  })
-
-  it('opens only the exact direction editor allowed by the maker spec', () => {
-    const specFile = join(make(), 'spec.json')
-    const spec = JSON.parse(readFileSync(specFile, 'utf8'))
-    writeFileSync(specFile, JSON.stringify({ ...spec, view: 'side', directions: { set: 'top-down' } }))
-    const dir = join(make(), '07-directions')
-    mkdirSync(dir)
-    for (const direction of ['s', 'n', 'ne']) writeFileSync(join(dir, direction + '.aseprite'), emptyAseprite())
-
-    expect(asepriteAssetFile(game, char, 'maker', '07-directions/n')).toBe(join(dir, 'n.aseprite'))
-    expect(asepriteAssetFile(game, char, 'maker', '07-directions/s')).toBe(join(dir, 's.aseprite'))
-    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/ne')).toThrow('방향 이름')
-    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/../06-parts')).toThrow('방향 이름')
-    rmSync(join(dir, 'n.aseprite'))
-    expect(() => asepriteAssetFile(game, char, 'maker', '07-directions/n')).toThrow('아직 열 수 있는')
+    expect(() => asepriteAssetFile(game, char, 'maker')).toThrow('게임에 등록된 에셋만')
+    expect(await openAssetInAseprite(game, char, 'maker', undefined, launch)).toMatchObject({ ok: false })
+    expect(launch).not.toHaveBeenCalled()
   })
 
   it('falls back to the selected registered PNG and reports launch failures', async () => {

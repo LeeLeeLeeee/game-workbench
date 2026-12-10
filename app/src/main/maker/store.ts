@@ -1,5 +1,5 @@
-// MakeStore on files (architecture §4-1): <game>/art/make/<char>/ and _presets/. The app writes only its own files
-// (spec.json, skeleton.json, skeleton-ref.png, style-ref.png, requests/, decisions.json, _presets/).
+// MakeStore on files (architecture §4-1): <game>/art/make/<char>/. The app writes only its own files
+// (spec.json, style-ref.png, room references, requests/, decisions.json). Old drafts' other files are read as they are.
 // The agent owns step results. The first design pick can refresh the status file's manifest hash before pixel work.
 import { PNG } from 'pngjs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -13,38 +13,27 @@ import {
   isSketchHash,
   parseDecisions,
   parseManifest,
-  parsePose,
-  parsePresetShape,
-  parseSpec,
   parseStatus,
   sketchPath,
-  type CharacterSpecFile,
-  type DecisionsFile,
-  type ManifestFile,
-  type PresetFile
-} from '../../shared/maker/files'
-import type { Result } from '../../shared/maker/result'
-import { ASSET_NAME, isRecord } from '../../shared/validators'
+  type DecisionsFile } from '../../shared/maker/files'
+import { ASSET_NAME } from '../../shared/validators'
 import { CHAR_NAME } from '../../shared/maker/spec'
 import { writeJsonAtomic } from '../workbench'
 import { registrationBytes } from '../assets/registrationOutput'
 import { registeredBasePicture, styleRefOptions } from '../assets/scan'
 import { readAssetInfo } from '../assets/layout'
 import { registeredDirectory } from '../assets/registeredDirectory'
-import { characterPalette, readPaletteFile } from './palette'
-import { stickFigurePng } from './stickFigurePng'
-import { replaceMakerFiles, writeSkeletonChangeFiles } from './skeletonChangeFiles'
-import { readWeaponScale } from './weaponScale'
+import { readPaletteFile } from './palette'
 import type { MakeStore } from './ports'
 import { realInside, resolveInside, within } from '../infra/pathGuard'
-import { jsonBytes, sha256 } from '../infra/jsonStore'
+import { sha256 } from '../infra/jsonStore'
 import { makeDir, productionAssetDir, productionSettings, readProductionFile as readFile, readSpec } from '../productionFiles'
 
 export { makeDir } from '../productionFiles'
 
 type MakeFileStore = MakeStore & {
-  writeDesignPick(char: string, choice: string, decisions: DecisionsFile,
-    renderPixel: (spec: CharacterSpecFile, manifest: ManifestFile) => string | undefined): string[] | null
+  /** A design pick is a decision like any other; rooms take no palette from it. */
+  writeDesignPick(char: string, choice: string, decisions: DecisionsFile): null
 }
 
 function subfolders(dir: string, entries: (dir: string) => Dirent[]): string[] {
@@ -68,7 +57,6 @@ export function writeBytesAtomic(file: string, png: Buffer): void {
 export function createMakeStore(gamePath: string, onStatusRead?: (char: string, bytes: Buffer) => void,
   entries = (dir: string) => readdirSync(dir, { withFileTypes: true })): MakeFileStore {
   const root = makeDir(gamePath)
-  const presets = join(root, '_presets')
   const dir = (char: string): string => productionAssetDir(gamePath, char)
   /** An existing path inside the character folder, symlinks resolved; null otherwise. */
   const inside = (char: string, relPath: string): string | null => {
@@ -154,67 +142,10 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
         return null
       }
     },
-    writeSkeleton(char, skeleton, ref, scale) {
-      writeJsonAtomic(join(dir(char), 'skeleton.json'), skeleton)
-      writeFileSync(join(dir(char), 'skeleton-ref.png'), stickFigurePng(ref, scale))
-    },
     readManifest: (char) => readFile(join(dir(char), 'requests', 'manifest.json'), 'requests/manifest.json', parseManifest),
-    writeSkeletonChange(char, files) {
-      const base = dir(char)
-      if (!realInside(base, gamePath)) throw new Error('캐릭터 폴더는 게임 폴더 안에 있어야 합니다.')
-      writeSkeletonChangeFiles(base, files)
-    },
-    writeDesignPick(char, choice, decisions, renderPixel) {
-      const spec = store.readSpec(char)
-      if (!spec || (spec.kind !== undefined && spec.kind !== 'character') || !spec.criteria.palette.fromDesign) {
-        store.writeDecisions(char, decisions)
-        return null
-      }
-      const base = dir(char)
-      if (!realInside(base, gamePath)) throw new Error('캐릭터 폴더는 게임 폴더 안에 있어야 합니다.')
-      const expected = new Map<string, Buffer>()
-      const read = <T>(file: string, parse: (value: unknown) => Result<T>): T | null =>
-        readFile(resolveInside(base, file, { label: '디자인 확정 파일' }), file, parse, bytes => expected.set(file, bytes))
-      const status = read('status.json', parseStatus)
-      const pixel = status?.steps['02-pixel']
-      const previous = read('decisions.json', parseDecisions)
-      if (!previous || decisions.decisions.length !== previous.decisions.length + 1
-        || !previous.decisions.every((decision, i) => decision.id === decisions.decisions[i].id)) {
-        throw new Error('확정 기록이 바뀌었습니다. 후보를 다시 확인하세요.')
-      }
-      if (!pixel || pixel.state !== 'pending' || pixel.attempt !== 1 || pixel.startedAt !== null
-        || previous.decisions.some(decision => decision.step === '01-design' && decision.kind === 'pick')) {
-        store.writeDecisions(char, decisions)
-        return null
-      }
-      const currentSpec = read('spec.json', parseSpec)
-      const manifest = read('requests/manifest.json', parseManifest)
-      const specBytes = expected.get('spec.json')
-      const manifestBytes = expected.get('requests/manifest.json')
-      const rawStatus: unknown = JSON.parse(expected.get('status.json')?.toString('utf8') ?? 'null')
-      if (!currentSpec || (currentSpec.kind !== undefined && currentSpec.kind !== 'character')
-        || !currentSpec.criteria.palette.fromDesign || !manifest || !specBytes || !manifestBytes || !isRecord(rawStatus)
-        || manifest.specSha256 !== sha256(specBytes) || status?.manifestSha256 !== sha256(manifestBytes)) {
-        throw new Error('캐릭터 기준이나 요청이 바뀌었습니다. 다시 열고 시도하세요.')
-      }
-      const design = store.readImage(char, choice)
-      const colors = design ? characterPalette(design) : []
-      if (!colors.length) throw new Error('후보에서 팔레트 색을 읽지 못했습니다. 다른 디자인을 고르세요.')
-      const nextSpec = { ...currentSpec, criteria: { ...currentSpec.criteria, palette: { file: null, colors } } }
-      const nextSpecBytes = jsonBytes(nextSpec)
-      const nextManifest = { ...manifest, specSha256: sha256(nextSpecBytes) }
-      const nextManifestBytes = jsonBytes(nextManifest)
-      const request = manifest.steps.find(step => step.id === '02-pixel')
-      const markdown = renderPixel(nextSpec, nextManifest)
-      if (!request || markdown === undefined) throw new Error('02 픽셀 요청을 찾지 못했습니다.')
-      replaceMakerFiles(base, [
-        ['spec.json', nextSpecBytes],
-        [request.file, Buffer.from(markdown)],
-        ['requests/manifest.json', nextManifestBytes],
-        ['status.json', jsonBytes({ ...rawStatus, manifestSha256: sha256(nextManifestBytes) })],
-        ['decisions.json', jsonBytes(decisions)]
-      ], expected)
-      return colors
+    writeDesignPick(char, _choice, decisions) {
+      store.writeDecisions(char, decisions)
+      return null
     },
     writeRequests(char, manifest, markdown, sketch) {
       const base = dir(char)
@@ -248,12 +179,6 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       }
       if (backup !== null) {
         try { rmSync(backup) } catch (error) { console.warn('이전 내 그림 첨부를 지우지 못했습니다.', error) }
-      }
-    },
-    writeDirectionRefs(char, refs, scale) {
-      for (const { file, ref } of refs) {
-        mkdirSync(dirname(join(dir(char), file)), { recursive: true })
-        writeFileSync(join(dir(char), file), stickFigurePng(ref, scale))
       }
     },
     readMaterialTile(char, tileSize) {
@@ -307,38 +232,7 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
       const added = file.decisions[latest.decisions.length]
       writeJsonAtomic(path, { ...latest, decisions: [...latest.decisions, added] })
     },
-    listPresets(): PresetFile[] {
-      if (!existsSync(presets)) return []
-      return readdirSync(presets)
-        .filter((f) => f.endsWith('.json'))
-        .sort()
-        .flatMap((f) => {
-          try {
-            const preset = readFile(join(presets, f), f, parsePresetShape)
-            return preset === null ? [] : [preset]
-          } catch {
-            return []
-          }
-        })
-    },
-    writePreset: (preset) => writeJsonAtomic(join(presets, `${preset.name}.json`), preset),
     ...productionSettings(gamePath),
-    listPoses() {
-      const dir = join(presets, 'poses')
-      if (!existsSync(dir)) return []
-      return readdirSync(dir)
-        .filter((f) => f.endsWith('.json'))
-        .sort()
-        .flatMap((f) => {
-          try {
-            const pose = readFile(join(dir, f), f, parsePose)
-            return pose === null ? [] : [pose]
-          } catch {
-            return []
-          }
-        })
-    },
-    writePose: (pose) => writeJsonAtomic(join(presets, 'poses', `${pose.name}.json`), pose),
     readImage(char, relPath) {
       const base = dir(char)
       const file = resolve(base, relPath)
@@ -393,7 +287,6 @@ export function createMakeStore(gamePath: string, onStatusRead?: (char: string, 
         closeSync(fd)
       }
     },
-    readWeaponScale: (name) => readWeaponScale(gamePath, name),
     listStyleRefs: () => styleRefOptions(gamePath),
     readStyleRef(name) {
       const file = registeredBasePicture(gamePath, name)

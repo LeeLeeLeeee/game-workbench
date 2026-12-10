@@ -116,10 +116,5 @@ export function normalCheck(facts: NormalFacts): { status: CheckStatus; detail: 
   return { status: 'pass', detail: `크기·실루엣 같음 · 초록 위 · 가장자리 바깥 ${percent(facts.rimOutward)}%` }
 }
 
-/** Light card line for a motion without a normal map while the game has some: `attack_n.png가 없습니다.` */
-export function noNormalNote(motion: string): string {
-  return `${motion}_n.png가 없습니다.`
-}
-
 /** Playback speed accepted by both the motion editor and the main process. */
 export const isAssetFps = (fps: unknown): fps is number => typeof fps === 'number' && Number.isInteger(fps) && fps >= 1 && fps <= 60

@@ -16,24 +16,6 @@ const quarterWeaponDirection = normalize([1, -0.2, 0])
 /** flesh_* = a bone's radius (far side darker), bone_* = its line, weapon = a weapon bone's line, joint = its pivot. */
 export type RefTone = 'flesh_far' | 'flesh_near' | 'bone_far' | 'bone_near' | 'weapon' | 'joint' | 'flesh_top' | 'flesh_side' | 'flesh_limb' | 'flesh_edge' | 'ground_fill' | 'ground_edge' | 'contact'
 
-/** Colours of skeleton-ref.png and the side canvas; the 01 prompt explains them. */
-export const REF_COLORS: Readonly<Record<RefTone, string>> = {
-  flesh_far: '#8c8c8c',
-  flesh_near: '#c8c8c8',
-  bone_far: '#202020',
-  bone_near: '#202020',
-  weapon: '#2a6fdb',
-  joint: '#d02020',
-  flesh_top: '#ececec',
-  flesh_side: '#9c9c9c',
-  flesh_limb: '#dddddd',
-  flesh_edge: '#767676',
-  ground_fill: '#e5f4ef',
-  ground_edge: '#5c9f8c',
-  contact: '#327362'
-}
-export const REF_BACKGROUND = '#ffffff'
-
 export interface RefPixel {
   x: number
   y: number

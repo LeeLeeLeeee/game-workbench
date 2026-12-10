@@ -310,7 +310,7 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
                   {effect?.style !== 'trail' && <label className="xp-field"><span className="fx-lbl">크기</span><select className="input" aria-label={`항목 ${index + 1} 크기`} value={item.scale} onChange={(event) => setItem(index, { scale: Number(event.target.value) })}>{SCALES.map((value) => <option key={value} value={value}>{value}×</option>)}</select></label>}
                   {effect && effectLayers(effect).some((layer) => layer.style === 'sheet') && <label className="fx-check pa-flip"><input type="checkbox" checked={item.flip} onChange={(event) => setItem(index, { flip: event.target.checked })} />왼쪽을 볼 때 뒤집기</label>}
                 </div>
-                <div className="pa-row">{effect && <Button variant="text" onClick={() => onOpenEffect(item.effect)}>이펙트 원본 편집</Button>}
+                <div className="pa-row">{effect && <Button variant="text" onClick={() => onOpenEffect(item.effect)}>이펙트 원본 보기</Button>}
                   <Button variant="text" onClick={() => { onChange(refs.filter((_, i) => i !== index)); setPicked(-1) }}>이펙트 빼기</Button></div>
               </div>}
             </li>

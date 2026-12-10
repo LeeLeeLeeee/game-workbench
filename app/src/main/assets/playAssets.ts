@@ -1,9 +1,9 @@
 import { readImportedEffectSets } from './aixelEffectSetImport'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SkillFile } from '../../shared/playAssets'
-import type { EffectEntry, PlayAssetList, PlaySaveResult, SheetImport, SkillEntry } from '../../shared/types'
+import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
 import { decodePng } from './checks'
@@ -272,61 +272,6 @@ export function saveEffect(game: string, effect: EffectFile, useImported: boolea
     if (useImported) renameSync(pending, join(dir, 'sheet.png'))
     if (!sameEffect(saved.value, parsed.value)) writeJsonAtomic(file, effectDefinition(parsed.value))
     return { ok: true, id: effect.id }
-  } catch (error) { return fail(error) }
-}
-
-/** Suggest evenly spaced frames when each has its own run of nontransparent columns. */
-function sheetFrameCount(png: ReturnType<typeof decodePng>): number | undefined {
-  const runs: { first: number; last: number }[] = []
-  let start = -1
-  for (let x = 0; x <= png.width; x++) {
-    let visible = false
-    if (x < png.width) {
-      for (let y = 0; y < png.height; y++) {
-        if (png.data[(y * png.width + x) * 4 + 3] === 0) continue
-        visible = true
-        break
-      }
-    }
-    if (visible && start === -1) start = x
-    if (!visible && start !== -1) {
-      runs.push({ first: start, last: x - 1 })
-      if (runs.length > 64) return undefined
-      start = -1
-    }
-  }
-  const width = png.width / runs.length
-  if (runs.length < 2 || !Number.isInteger(width)) return undefined
-  return runs.every(({ first, last }, index) => first >= index * width && last < (index + 1) * width)
-    ? runs.length : undefined
-}
-
-/** Copies a PNG picked by the user into the effect folder as a pending sheet; the source file is never changed. */
-export function importEffectSheet(game: string, id: string, source: string): SheetImport {
-  try {
-    const dir = entryDir(game, 'effects', id)
-    if (readEffect(game, id).effect?.version !== 2) return { ok: false, message: '옛 형식 이펙트는 복제본에서 시트를 가져올 수 있습니다.' }
-    const bytes = readFileSync(source)
-    const png = decodePng(bytes)
-    const tmp = join(dir, `${PENDING}.${process.pid}.tmp`)
-    copyFileSync(source, tmp)
-    renameSync(tmp, join(dir, PENDING))
-    return { ok: true, width: png.width, height: png.height, frameCount: sheetFrameCount(png), image: `data:image/png;base64,${bytes.toString('base64')}` }
-  } catch (error) {
-    return { ok: false, message: `PNG를 가져올 수 없습니다: ${error instanceof Error ? error.message : String(error)}` }
-  }
-}
-
-export function duplicateEffect(game: string, id: string): PlaySaveResult {
-  try {
-    const source = readEffect(game, id)
-    if (!source.effect) return { ok: false, message: `${id}를 읽을 수 없어 복제하지 않았습니다: ${source.problem ?? ''}` }
-    const { id: copy, dir } = claim(game, 'effects', source.effect.style)
-    const from = entryDir(game, 'effects', id)
-    for (const file of ['sheet.png', 'sheet.aseprite']) if (plainFile(join(from, file))) copyFileSync(join(from, file), join(dir, file))
-    const effect = withEffectLayers({ ...source.effect, id: copy, name: [...`${source.effect.name} 복사`].slice(0, 40).join('') }, [...effectLayers(source.effect)])
-    writeJsonAtomic(join(dir, FILE.effects), effectDefinition(effect))
-    return { ok: true, id: copy }
   } catch (error) { return fail(error) }
 }
 

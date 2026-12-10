@@ -1,4 +1,4 @@
-import { effectDefinition, effectLayers, newSkill, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
+import { effectDefinition, effectLayers, newEffectLayer, newSkill, parseEffect, skillDefinition, skillEffectIds, withDelivery, withEffectLayers, TEMPLATES, type EffectFile, type SkillFile } from '../../src/shared/playAssets'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -6,9 +6,9 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { parsePath, type SkillPathLink, type TimedPath } from '../../src/shared/paths'
+import { type SkillPathLink, type TimedPath } from '../../src/shared/paths'
+import { savePath as savePathFile } from '../../src/main/assets/pathStore'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
-import type { EffectBakeRecord } from '../../src/shared/effectBake'
 import type { AppConfig } from '../../src/shared/types'
 import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
 
@@ -352,191 +352,23 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   await expect(page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /용암 폭발 다듬기/ })).toHaveCount(0)
 })
 
-test('an effect opens in the same frame: 값 직접 고치기 saves by itself and its skills open their sheets', async () => {
+test('an effect opens in the same frame read-only: its layers and where to change it, no 값 or 에이전트 tab (M35c)', async () => {
   await menu('스킬·이펙트').click()
   await assetCard('용암 접촉 파편').click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '용암 접촉 파편' })).toBeVisible()
   await expect(effect.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
-  // 2차 V2 (Effect-Sheet.dc.html): the cards are the side panel's tabs 층, 값, 굽기, 에이전트. 용암 접촉 파편 is a
-  // new-format effect here, so its 값 tab is on.
-  const effectTab = (name: string) => effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
-  await effectTab('값')
-  const values = effect.getByRole('region', { name: '값 직접 고치기' })
-  const life = values.getByRole('spinbutton', { name: '수명 (ms)' })
-  await life.fill('300')
-  await life.press('Enter')
-  await expect.poll(() => read<{ layers: { params: { lifeMs: number } }[] }>(join(game, 'assets/effects/lava-impact/effect.json')).layers[0].params.lifeMs).toBe(300)
-  await expect(values.getByRole('status')).toHaveText('저장됨')
-  await effectTab('에이전트')
-  await effect.getByRole('region', { name: '에이전트와 다듬기' }).getByRole('button', { name: '용암 폭발 스킬 화면 열기' }).click()
-  await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
+  const tabs = effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button')
+  await expect(tabs).toHaveText(['층', '굽기'])
+  const layers = effect.getByRole('region', { name: '층', exact: true })
+  await expect(layers).toContainText('aixel에서 이펙트를 새로 만들어 보내고')
+  await expect(layers.getByRole('spinbutton')).toHaveCount(0)
+  await effect.getByRole('button', { name: '더 보기', exact: true }).click()
+  await expect(page.getByRole('menuitem')).toHaveText(['삭제', '파일 위치 열기'])
+  await page.keyboard.press('Escape')
 })
 
-test('a sheet shows its game size, saves a fractional resolution, and returns to implicit pixel defaults', async () => {
-  const dir = join(game, 'assets/effects/display-check')
-  mkdirSync(dir, { recursive: true })
-  cpSync(join(SOURCE, 'assets/characters/slime_lava/attack.png'), join(dir, 'sheet.png'))
-  const file = join(dir, 'effect.json')
-  const original = { file: 'sheet.png', frameWidth: 72, frameHeight: 64, frameCount: 8,
-    durations: Array(8).fill(100), loop: true, anchor: { x: 36, y: 60 } }
-  writeFileSync(file, JSON.stringify({ version: 2, id: 'display-check', name: '표시 시험', layers: [
-    { id: 'layer-1', style: 'sheet', sheet: original, order: 0, delayMs: 0, trigger: 'inherit',
-      follow: 'world', scale: 1, offsetX: 0, offsetY: 0 }
-  ] }))
-  await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /표시 시험/ }).first().click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
-  await effect.locator('summary').filter({ hasText: '모든 값' }).click()
-  const display = effect.getByRole('combobox', { name: '표시 방식', exact: true })
-  await expect(display).toHaveValue('pixel')
-  await expect(effect.getByText('프레임 72×64px → 게임 72×64px')).toBeVisible()
-  await display.selectOption('smooth')
-  const ratio = effect.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
-  await ratio.fill('2.5')
-  await ratio.press('Enter')
-  await expect(effect.getByText('프레임 72×64px → 게임 28.8×25.6px')).toBeVisible()
-  const savedSheet = () => read<{ layers: { sheet: unknown }[] }>(file).layers[0].sheet
-  await expect.poll(savedSheet).toEqual({ ...original, display: 'smooth', resolution: 2.5 })
-  await display.selectOption('pixel')
-  await expect(ratio).toHaveCount(0)
-  await expect.poll(savedSheet).toEqual(original)
-})
-
-for (const manual of [false, true]) test(manual
-  ? 'keeps a manually chosen resolution of 1 when importing the first smooth sheet'
-  : 'imports a smooth sheet at the attacker height and bakes its original resolution', async () => {
-  const id = manual ? 'smooth-manual' : 'smooth-import'
-  const name = manual ? '해상도 직접 설정 시험' : '매끄러운 시트 시험'
-  const dir = join(game, 'assets/effects', id)
-  mkdirSync(dir)
-  const file = join(dir, 'effect.json')
-  writeFileSync(file, JSON.stringify({ version: 2, id, name, layers: [
-    { id: 'layer-1', style: 'sheet', sheet: { file: 'sheet.png', frameWidth: 160, frameHeight: 160, frameCount: 1,
-      durations: [100], loop: true, anchor: { x: 80, y: 150 } }, order: 0, delayMs: 0, trigger: 'inherit',
-      follow: 'world', scale: 1, offsetX: 0, offsetY: 0 }
-  ] }))
-  const skillDir = join(game, 'assets/skills', id)
-  mkdirSync(skillDir)
-  const attack = read<SkillFile>(join(game, 'assets/skills/lava-burst/skill.json'))
-  writeFileSync(join(skillDir, 'skill.json'), JSON.stringify({ ...attack, id, name: '시트 시험 공격',
-    effects: attack.effects.map((effect) => ({ ...effect, effect: id })) }))
-  const source = join(root, 'smooth-import.png')
-  const image = new PNG({ width: 160, height: 160 })
-  image.data.set([30, 200, 240, 128], (80 * 160 + 80) * 4)
-  const bytes = PNG.sync.write(image)
-  writeFileSync(source, bytes)
-  await menu('스킬·이펙트').click()
-  await assetCard(name).click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
-  await effect.locator('summary').filter({ hasText: '모든 값' }).click()
-  await effect.getByRole('combobox', { name: '표시 방식', exact: true }).selectOption('smooth')
-  await expect(effect.getByRole('button', { name: '공격자 키에 맞추기' })).toBeVisible()
-  const ratio = effect.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
-  if (manual) {
-    await ratio.fill('3')
-    await ratio.press('Enter')
-    await expect(ratio).toHaveValue('3')
-    await ratio.fill('1')
-    await ratio.press('Enter')
-    await expect(ratio).toHaveValue('1')
-  }
-  await app.evaluate(({ dialog }, selected) => {
-    const show = dialog.showOpenDialog
-    dialog.showOpenDialog = (() => {
-      dialog.showOpenDialog = show
-      return Promise.resolve({ canceled: false, filePaths: [selected] })
-    }) as typeof dialog.showOpenDialog
-  }, source)
-  await effect.getByRole('button', { name: 'PNG 시트 가져오기' }).click()
-  await expect(ratio).toHaveValue(manual ? '1' : '2.5')
-  await expect(effect.getByText(manual ? '프레임 160×160px → 게임 160×160px' : '프레임 160×160px → 게임 64×64px')).toBeVisible()
-  const savedSheet = () => read<{ layers: { sheet: { display?: string; resolution?: number } }[] }>(file).layers[0].sheet
-  await expect.poll(() => savedSheet().display).toBe('smooth')
-  expect(savedSheet().resolution).toBe(manual ? undefined : 2.5)
-  expect(readFileSync(source)).toEqual(bytes)
-  expect(readFileSync(join(dir, 'sheet.png'))).toEqual(bytes)
-  await expect(effect.getByRole('button', { name: 'Godot용 시트 굽기' })).toHaveCount(0)
-  const gameId = 'sprite-lab'
-  await page.evaluate(({ gameId, effectId }) => window.wb.bakeEffect(gameId, { effectId, seed: 1, sampleMs: 16 }), { gameId, effectId: id })
-  const latest = join(dir, 'baked/latest.json')
-  await expect.poll(() => existsSync(latest)).toBe(true)
-  const { sourceHash } = read<{ sourceHash: string }>(latest)
-  const record = read<EffectBakeRecord>(join(dir, 'baked', sourceHash, 'manifest.json'))
-  expect(record).toMatchObject({ rendererVersion: 2, layers: [{ display: 'smooth', resolution: manual ? 1 : 2.5, cellWidth: 160, cellHeight: 160 }] })
-  expect(PNG.sync.read(readFileSync(join(dir, record.layers[0].png))).data).toEqual(image.data)
-})
-
-test('a new sheet effect offers import before all values and proposes five rectangular frames', async () => {
-  const source = join(root, 'wide-sheet.png')
-  const image = new PNG({ width: 960, height: 160 })
-  for (let frame = 0; frame < 5; frame++) {
-    for (let x = 40; x < 110; x++) image.data.set([30, 200, 240, 180], (80 * image.width + frame * 192 + x) * 4)
-  }
-  const bytes = PNG.sync.write(image)
-  writeFileSync(source, bytes)
-  await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: '새 이펙트', exact: true }).click()
-  await page.getByRole('radio', { name: '프레임 이미지' }).click()
-  await page.getByLabel('새 이펙트 이름').fill('가로 시트 시험')
-  await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  const effectHead = effect.locator('.screen-head')
-  await expect(effectHead.getByText('매끄러운 이펙트를 게임에서 쓰려면 실행 애드온이 필요합니다.')).toBeVisible()
-  await expect(effectHead.getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
-  await expect(effect.locator('aside').getByRole('button', { name: '앱의 애드온 넣기' })).toHaveCount(0)
-  await expect(effect.getByRole('combobox', { name: '표시 방식' })).toHaveCount(0)
-  await app.evaluate(({ dialog }, selected) => {
-    const show = dialog.showOpenDialog
-    dialog.showOpenDialog = (() => {
-      dialog.showOpenDialog = show
-      return Promise.resolve({ canceled: false, filePaths: [selected] })
-    }) as typeof dialog.showOpenDialog
-  }, source)
-  await effect.getByRole('button', { name: 'PNG 시트 가져오기' }).click()
-  await expect(effect.getByRole('region', { name: '고른 층' }).getByText('시트 960×160px를 가져왔습니다. 프레임 192×160px 5개로 맞췄습니다.')).toBeVisible()
-  const records = join(game, 'assets/effects')
-  const saved = () => readdirSync(records).map((id) => read<EffectFile>(join(records, id, 'effect.json')))
-    .find((entry) => entry.name === '가로 시트 시험')
-  await expect.poll(() => saved()).toMatchObject({ layers: [{ sheet: { frameWidth: 192, frameHeight: 160, frameCount: 5 } }] })
-  const id = saved()!.id
-  expect(readFileSync(join(records, id, 'sheet.png'))).toEqual(bytes)
-
-  const skillId = 'wide-sheet-skill'
-  const skillDir = join(game, 'assets/skills', skillId)
-  mkdirSync(skillDir)
-  const attack = read<SkillFile>(join(game, 'assets/skills/lava-burst/skill.json'))
-  writeFileSync(join(skillDir, 'skill.json'), JSON.stringify({ ...attack, id: skillId, name: '가로 시트 공격',
-    effects: attack.effects.map((item) => ({ ...item, effect: id })) }))
-  await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: /가로 시트 공격/ }).first().click()
-  await expect(sheet().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
-  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
-  await values.getByRole('button', { name: '이펙트 원본 편집' }).click()
-  const editor = sheet().getByRole('dialog', { name: '이펙트 원본 편집 · 가로 시트 시험' })
-  await expect(editor.locator('.sk-head').getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
-  await expect(editor.locator('aside').getByRole('button', { name: '앱의 애드온 넣기' })).toHaveCount(0)
-  await expect(editor.getByRole('button', { name: 'PNG 시트 가져오기' })).toBeVisible()
-  await editor.getByRole('button', { name: /모든 값 펼치기/ }).click()
-  const all = page.getByRole('dialog', { name: '모든 값 · 가로 시트 시험' })
-  const display = all.getByRole('combobox', { name: '표시 방식' })
-  await display.selectOption('smooth')
-  const ratio = all.getByRole('spinbutton', { name: '게임 1px당 그림 px' })
-  const width = all.getByRole('spinbutton', { name: '프레임 폭' })
-  for (const [field, min] of [[display, 95], [ratio, 64], [width, 64]] as const) {
-    expect((await field.boundingBox())?.width ?? 0).toBeGreaterThan(min)
-  }
-  const count = all.getByRole('spinbutton', { name: '프레임 수' })
-  await count.fill('4')
-  await count.press('Enter')
-  await expect(width).toHaveValue('240')
-  await expect.poll(() => saved()).toMatchObject({ layers: [{ sheet: { frameWidth: 240, frameHeight: 160, frameCount: 4 } }] })
-})
-
-test('이펙트 원본 편집 opens the effect in a panel over the skill: its values save by themselves and the skill stays open', async () => {
+test('이펙트 원본 보기 opens the effect read-only in a panel over the skill, and the skill stays open', async () => {
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: /용암 폭발/ }).first().click()
   const values = sheet().getByRole('region', { name: '값 직접 고치기' })
@@ -544,16 +376,14 @@ test('이펙트 원본 편집 opens the effect in a panel over the skill: its va
   const all = values
   // The tab keeps the values used most while a group is open.
   await expect(values.getByRole('spinbutton', { name: '타격 정지 (ms)' })).toBeVisible()
-  await all.getByRole('region', { name: '이펙트 참조' }).getByRole('button', { name: '이펙트 원본 편집' }).click()
-  const editor = sheet().getByRole('dialog', { name: '이펙트 원본 편집 · 용암 접촉 파편' })
+  const before = readFileSync(join(game, 'assets/effects/lava-impact/effect.json'))
+  await all.getByRole('region', { name: '이펙트 참조' }).getByRole('button', { name: '이펙트 원본 보기' }).click()
+  const editor = sheet().getByRole('dialog', { name: '이펙트 원본 보기 · 용암 접촉 파편' })
   await expect(editor.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
-  const life = editor.getByRole('spinbutton', { name: '수명 (ms)' })
-  await life.fill('320')
-  await life.press('Enter')
-  await expect.poll(() => read<{ layers: { params: { lifeMs: number } }[] }>(join(game, 'assets/effects/lava-impact/effect.json')).layers[0].params.lifeMs).toBe(320)
-  await expect(editor.getByRole('region', { name: '값 직접 고치기' }).getByRole('status')).toHaveText('저장됨')
+  await expect(editor.getByRole('region', { name: '층', exact: true })).toContainText('aixel에서 이펙트를 새로 만들어 보내고')
+  await expect(editor.getByRole('spinbutton', { name: '수명 (ms)' })).toHaveCount(0)
   // Two stages on screen, the skill's and the panel's 거미와 기사 (V2 re-review): Space on the skill's play button plays
   // that stage only (P2-3), and Space on a timeline frame button moves there as before, the play state kept (P2-2).
   await editor.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
@@ -588,8 +418,9 @@ test('이펙트 원본 편집 opens the effect in a panel over the skill: its va
   await page.keyboard.press('Home')
   await expect(skillFrame).toHaveText('프레임 1')
   await expect(editorFrame).toHaveText('프레임 2')
-  await editor.getByRole('button', { name: '이펙트 원본 편집 · 용암 접촉 파편 닫기' }).click()
+  await editor.getByRole('button', { name: '이펙트 원본 보기 · 용암 접촉 파편 닫기' }).click()
   await expect(editor).toHaveCount(0)
+  expect(readFileSync(join(game, 'assets/effects/lava-impact/effect.json'))).toEqual(before)
   await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
   await expect(values.getByRole('region', { name: '이펙트 참조' })).toHaveCount(0)
 })
@@ -621,12 +452,13 @@ const effectNames = (): string[] => readdirSync(join(game, 'assets/effects')).fl
   return existsSync(file) ? [read<{ name: string }>(file).name] : []
 })
 
-test('effects: one from a template, its name saves by itself, a copy, and deleting one a skill uses is refused (was 이펙트 편집)', async () => {
+test('effects: an unused one has no skill view, its bake record shows without a bake button, and deleting one a skill uses is refused (was 이펙트 편집)', async () => {
+  // 새 이펙트 is made in aixel (M35c); the effect file stands in for one it sent.
+  const effectDir = join(game, 'assets/effects/small-ring')
+  mkdirSync(effectDir)
+  writeFileSync(join(effectDir, 'effect.json'), JSON.stringify({ version: 2, id: 'small-ring', name: '작은 고리', layers: [newEffectLayer('layer-1', TEMPLATES.ring)] }))
   await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: '새 이펙트', exact: true }).click()
-  await page.getByRole('radiogroup', { name: '이펙트 시작 모양' }).getByRole('radio').first().click()
-  await page.getByLabel('새 이펙트 이름').fill('작은 고리')
-  await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
+  await assetCard('작은 고리').click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '작은 고리' })).toBeVisible()
   const views = effect.getByRole('group', { name: '이펙트 보기' })
@@ -636,40 +468,12 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toHaveAttribute('title', '이 이펙트를 쓰는 스킬이 없습니다')
   await expect(effect.getByText('1배', { exact: true })).toBeVisible()
   const effectTab = (name: string) => effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
-  await effectTab('값')
-  const values = effect.getByRole('region', { name: '값 직접 고치기' })
-  await values.getByText('크기 곡선 · 기본 모양', { exact: true }).click()
-  await values.getByRole('button', { name: '크기 곡선 추가' }).click()
-  const graph = values.getByRole('img', { name: '크기 곡선 그래프' })
-  await expect(graph.locator('circle')).toHaveCount(3)
-  await expect(graph.locator('polyline')).toHaveCSS('stroke-width', '1.5px')
-  const middle = graph.locator('circle').nth(1)
-  const point = await middle.boundingBox()
-  if (!point) throw new Error('크기 곡선의 가운데 점이 보이지 않습니다.')
-  await page.mouse.move(point.x + point.width / 2, point.y + point.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(point.x + point.width / 2 + 30, point.y + point.height / 2 + 10)
-  await page.mouse.up()
-  await expect(values.getByRole('slider', { name: /가운데 점/ })).not.toHaveValue('0.5')
-  const strip = values.getByRole('img', { name: '시간 순서대로 본 실제 크기' })
-  await expect.poll(() => strip.evaluate((canvas: HTMLCanvasElement) =>
-    canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0)
-  )).toBe(true)
+  // Bakes are automatic (M35a), so the head has no 굽기 button; the record is the 굽기 tab.
   await effectTab('굽기')
   const bake = effect.getByRole('region', { name: '굽기', exact: true })
   await expect(bake.getByRole('status')).toHaveText('굽기 기록 없음')
   await expect(effect.getByRole('button', { name: 'Godot용 시트 굽기' })).toHaveCount(0)
   await expect(bake.getByRole('spinbutton', { name: '굽기 시드' })).toHaveCount(0)
-  // 모든 값 folds open in the 값 tab; 복제 and 삭제 are in the 화면 머리's 더 보기.
-  await effectTab('값')
-  await effect.locator('summary').filter({ hasText: '모든 값' }).click()
-  await effect.getByLabel('이펙트 이름').fill('작은 흰 고리')
-  await expect.poll(effectNames).toContain('작은 흰 고리')
-  await effect.getByRole('button', { name: '더 보기', exact: true }).click()
-  await page.getByRole('menuitem', { name: '복제', exact: true }).click()
-  await expect(page.getByRole('region', { name: '이펙트 화면' }).getByRole('heading', { level: 1, name: '작은 흰 고리 복사' })).toBeVisible()
-  expect(effectNames()).toContain('작은 흰 고리 복사')
-
   await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await assetCard('용암 접촉 파편').click()
   const used = page.getByRole('region', { name: '이펙트 화면' })
@@ -677,27 +481,6 @@ test('effects: one from a template, its name saves by itself, a copy, and deleti
   await page.getByRole('menuitem', { name: '삭제', exact: true }).click()
   await expect(used.getByRole('alert')).toContainText('이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다')
   expect(effectNames()).toContain('용암 접촉 파편')
-})
-
-test('an effect in the 거미와 기사 view: Space on 모든 값 opens it and leaves the stage playing (V2 review P2-5)', async () => {
-  await menu('스킬·이펙트').click()
-  await assetCard('용암 접촉 파편').click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await effect.getByRole('group', { name: '이펙트 보기' }).getByRole('button', { name: '거미와 기사', exact: true }).click()
-  const play = effect.locator('.fx-stage-card .fx-play')
-  await expect(play).toBeVisible()
-  const before = await play.getAttribute('aria-label')
-  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
-  const fold = effect.locator('details').filter({ has: page.locator('summary', { hasText: '모든 값' }) })
-  await fold.locator('summary').focus()
-  await page.keyboard.press('Space')
-  await expect(fold).toHaveAttribute('open', '')
-  await expect(play).toHaveAttribute('aria-label', before ?? '')
-  // Space on the stage's own play button still plays and pauses.
-  await play.focus()
-  await page.keyboard.press('Space')
-  await expect(play).not.toHaveAttribute('aria-label', before ?? '')
-  await page.getByRole('region', { name: '이펙트 화면' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
 })
 
 test('로직 검사 asks the agent about a scene; its result is decided in 할 일 and needs a real Godot run first (was 실험 › 새 실험)', async () => {
@@ -1488,24 +1271,6 @@ test('re-review: the longest state line (옛 형식, no way, a proposal, no Godo
   await resize(1440, 960)
 })
 
-test('E5: 새 이펙트 shows nine kinds as chips with one description; a 휘두르기 궤적 is made and its values are shown', async () => {
-  await menu('스킬·이펙트').click()
-  await page.getByRole('button', { name: '새 이펙트', exact: true }).click()
-  const kinds = page.getByRole('radiogroup', { name: '이펙트 시작 모양' })
-  await expect(kinds.getByRole('radio')).toHaveCount(9)
-  await kinds.getByRole('radio', { name: '휘두르기 궤적' }).click()
-  await expect(page.getByLabel('고른 모양')).toContainText('무기 그림과 다른 층(fx.<이름>)에 둡니다')
-  await page.getByLabel('새 이펙트 이름').fill('검 궤적')
-  await page.getByRole('button', { name: '이펙트 만들기', exact: true }).click()
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await expect(effect.getByRole('heading', { level: 1, name: '검 궤적' })).toBeVisible()
-  await effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '값', exact: true }).click()
-  await expect(effect.getByRole('spinbutton', { name: '반지름 (px)' })).toHaveValue('20')
-  const saved = readdirSync(join(game, 'assets/effects')).map((id) => read<{ name: string; style?: string; layers?: { style: string }[] }>(join(game, 'assets/effects', id, 'effect.json')))
-    .find((item) => item.name === '검 궤적')
-  expect(saved?.style ?? saved?.layers?.[0].style).toBe('slash')
-})
-
 test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판정을 보여 준다', async () => {
   await menu('스킬·이펙트').click()
   await page.getByRole('button', { name: '새 스킬', exact: true }).click()
@@ -1640,158 +1405,27 @@ test('warns when applying a proposal for a previous delivery kind', async () => 
   expect(read<SkillFile>(file).combat?.delivery).toEqual({ kind: 'melee' })
 })
 
-test('draws a timed slash, exports its sheet and keeps the selected skill guide', async () => {
-  for (const [id, opaque] of [['odd-pose', true], ['blank-pose', false]] as const) {
-    const folder = join(game, 'assets/characters', id)
-    mkdirSync(folder)
-    const pose = new PNG({ width: 5, height: 4 })
-    pose.data.fill(opaque ? 255 : 0)
-    writeFileSync(join(folder, 'idle.png'), PNG.sync.write(pose))
-    writeFileSync(join(folder, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: id,
-      motions: { idle: { frameWidth: 5, frameHeight: 4, frameCount: 1 } } }))
-  }
-  await menu('스킬·이펙트').click()
-  const newDrawing = () => page.getByRole('button', { name: '새 경로로 칼 베기', exact: true }).click()
-  const openDrawing = (screen: Locator) => screen.getByRole('button', { name: '경로 그리기', exact: true }).click()
-  await newDrawing()
-  const draw = page.getByRole('dialog', { name: '경로 그리기', exact: true })
-  const closeDrawing = () => draw.getByRole('button', { name: '경로 그리기 닫기' }).click()
-  const length = draw.getByLabel('전체 길이(ms)')
-  const savePath = draw.getByRole('button', { name: '경로 판 저장' })
-  const anchor = draw.getByRole('combobox', { name: '기준점', exact: true })
-  const meaningInput = draw.getByLabel('이 선은 무엇을 나타내나요?')
-  await expect(length).toHaveValue('250')
-  await expect(anchor).toHaveValue('actorFeet')
-  await expect(draw.getByText(/그린 속도 비율은 유지/)).toBeVisible()
-  await draw.getByLabel('기준 캐릭터').selectOption('odd-pose')
-  await expect(draw.getByLabel('원본 키 (px)')).toHaveValue('4')
-  await draw.getByLabel('경로 이름').fill('시험 반달')
+test('a path sent from aixel is chosen as the skill guide, and the guide keeps its copy when the source changes (M35c)', async () => {
+  // Paths are drawn in aixel; the saved revision stands in for one it sent.
   const meaning = '반달을 그리다 꼭대기에서 잠깐 멈춤'
-  await draw.getByRole('button', { name: '무기 끝이 지나는 길', exact: true }).click()
-  await expect(meaningInput).toHaveValue('무기 끝이 지나는 길')
-  await meaningInput.fill(meaning)
-  await draw.getByRole('button', { name: '이펙트의 모양', exact: true }).click()
-  await expect(meaningInput).toHaveValue(meaning)
-  await expect(draw.getByText(/^계산 규칙 · 이펙트의 모양/)).toBeVisible()
-  await expect(anchor).toHaveValue('actorFeet')
-  await draw.getByRole('button', { name: '계산 규칙 없음' }).click()
-  const canvas = draw.getByLabel('경로 캔버스')
-  await canvas.scrollIntoViewIfNeeded()
-  const box = await canvas.boundingBox()
-  if (!box) throw new Error('경로 캔버스가 보이지 않습니다.')
-  const move = (x: number, y: number, steps?: number) => page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps })
-  // A there-and-back line: 1ms keeps only its two ends, the same point. The line stays as it was and the clock says why.
-  await move(0.5, 0.6)
-  await page.mouse.down()
-  await move(0.6, 0.6, 4)
-  await move(0.5, 0.6, 4)
-  await page.mouse.up()
-  const stroke = canvas.locator('polyline.path-stroke')
-  const drawn = await stroke.getAttribute('points')
-  const folded = draw.getByText(/^시간이 짧아 경로가 한 점으로 모입니다\. \d+ms 이상으로 늘리세요\.$/)
-  await length.fill('1')
-  await expect(folded).toBeVisible()
-  await expect(savePath).toBeDisabled()
-  expect(await stroke.getAttribute('points')).toBe(drawn)
-  await length.fill('250')
-  await expect(folded).toBeHidden()
-  expect(await stroke.getAttribute('points')).toBe(drawn)
-  // A narrow window: both notes take the same room, so 「그린 순서 뒤집기」 stays put (review W26-1c-final 3).
-  const reverse = draw.getByRole('button', { name: '그린 순서 뒤집기', exact: true })
-  const offset = async (): Promise<number> => (await reverse.boundingBox())!.y
-    - await length.evaluate((input) => input.closest('.path-fields')!.getBoundingClientRect().top)
-  const resize = async (width: number): Promise<void> => {
-    // The window keeps 1100px at least (main/index.ts); the review measured a narrow editor, so the test lowers it.
-    await app.evaluate(({ BrowserWindow }, width) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win.setMinimumSize(Math.min(width, 1100), 600)
-      win.setContentSize(width, 960)
-    }, width)
-    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width)
-  }
-  // Widths where the two notes wrap to different line counts (found by scanning 360–1000px).
-  for (const width of [496, 384]) {
-    await resize(width)
-    const steady = await offset()
-    await length.fill('1')
-    await expect(folded).toBeVisible()
-    expect(await offset()).toBe(steady)
-    await length.fill('250')
-    await expect(folded).toBeHidden()
-    expect(await offset()).toBe(steady)
-  }
-  await resize(1440)
-  await move(0.54, 0.63)
-  await page.mouse.down()
-  await move(0.59, 0.48, 4)
-  await move(0.64, 0.41, 4)
-  await page.waitForTimeout(210)
-  await move(0.69, 0.49, 4)
-  await move(0.72, 0.62, 4)
-  await page.mouse.up()
-
-  await length.fill('')
-  await expect(savePath).toBeDisabled()
-  await length.fill('300')
-  await savePath.click()
-  const pathChoice = draw.getByLabel('경로 판')
-  await expect(pathChoice.locator('option:checked')).toHaveText('시험 반달 · 1판')
-  await expect(savePath).toBeDisabled()
-  const selected = await pathChoice.inputValue()
-  const id = selected.split(':')[0]
+  const draft = { name: '시험 반달', meaning, view: 'side', anchor: 'actorFeet', kind: 'timed',
+    backdrop: { width: 96, height: 80, heightPx: 4 },
+    points: [{ x: -4, y: -2, tMs: 0 }, { x: 0, y: -6, tMs: 120 }, { x: 4, y: -6, tMs: 180 }, { x: 8, y: -1, tMs: 300 }] } as const
+  const saved = savePathFile(game, null, { ...draft, points: [...draft.points] })
+  if (!saved.ok) throw new Error(saved.message)
+  const { path } = saved.value
+  const id = path.id
+  const selected = path.id + ':' + path.revision
   const file = join(game, 'art/make/.paths', id, 'v1.json')
-  const path = read<TimedPath>(file)
-  expect(path.meaning).toBe(meaning)
-  expect(path.points.at(-1)?.tMs).toBe(300)
-  expect(path.points.some((point, i) => {
-    const next = path.points[i + 1]
-    return next && next.x === point.x && next.y === point.y && next.tMs - point.tMs >= 30
-  })).toBe(true)
-
-  await closeDrawing()
-  await newDrawing()
-  await pathChoice.selectOption(selected)
-  await expect(length).toHaveValue('300')
-  await expect(savePath).toBeDisabled()
-  const exportButton = draw.getByRole('button', { name: '칼 베기 시트 내보내기' })
-  await expect(exportButton).toBeEnabled()
-  const makeSettings = join(game, 'art/make/_game.json')
-  writeFileSync(makeSettings, JSON.stringify({ version: 1, view: 'quarter' }))
-  await expect(draw.getByText('현재 게임 시점 · 쿼터뷰')).toBeVisible()
-  await expect(draw.getByText('전투 시점과 제작 시점이 모두 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.')).toBeVisible()
-  await expect(exportButton).toBeDisabled()
-  writeFileSync(makeSettings, JSON.stringify({ version: 1, view: 'side' }))
-  await expect(exportButton).toBeEnabled()
-  const preview = draw.getByRole('img', { name: '발 기준 칼 베기' })
-  await expect(preview).toBeVisible()
-  await expect(canvas.locator('image')).toHaveAttribute('x', '-3')
-  await expect(preview.locator('image')).toHaveAttribute('x', '-3')
-  await draw.getByLabel('대상 캐릭터').selectOption('blank-pose')
-  await expect(draw.getByText('대상 키를 읽을 때까지 기다리거나 직접 입력하세요.')).toBeVisible()
-  await expect(exportButton).toBeDisabled()
-  await draw.getByLabel('대상 키 (px)').fill('2')
-  await expect(draw.getByText(/적용 배율 0.50배/)).toBeVisible()
-  await expect(exportButton).toBeEnabled()
-  await draw.getByLabel('왼쪽 보기').check()
-  await draw.getByRole('button', { name: '칼 베기 시트 내보내기' }).click()
-  await expect(draw.getByText('칼 베기 시트를 새 이펙트로 저장했습니다.')).toBeVisible()
-  const effects = join(game, 'assets/effects')
-  const exported = readdirSync(effects).flatMap((name) => {
-    const def = join(effects, name, 'effect.json')
-    return existsSync(def) ? [read<EffectFile>(def)] : []
-  }).find((effect) => effect.pathSource?.path.id === id)
-  expect(exported?.pathSource).toMatchObject({ path, placement: { targetHeightPx: 2 } })
-  const layer = effectLayers(exported!)[0]
-  expect(layer.style === 'sheet' && layer.sheet.durations.reduce((total, ms) => total + ms, 0)).toBe(500)
-  expect(existsSync(join(effects, exported!.id, 'sheet.png'))).toBe(true)
-  await closeDrawing()
-  await expect(assetCard('시험 반달').getByText('경로 칼 베기')).toBeVisible()
+  await menu('스킬·이펙트').click()
+  await expect(page.getByRole('button', { name: '새 경로로 칼 베기' })).toHaveCount(0)
+  await expect(page.getByText('이펙트와 경로는 aixel에서 만들어 보냅니다.').first()).toBeVisible()
 
   const skillFile = join(game, 'assets/skills/lava-burst/skill.json')
   const skillBefore = readFileSync(skillFile)
   const definition = read<SkillFile>(skillFile)
   const definitions = skillEffectIds(definition)
-    .map((effect) => read<EffectFile>(join(effects, effect, 'effect.json')))
+    .map((effect) => read<EffectFile>(join(game, 'assets/effects', effect, 'effect.json')))
   const experiment = createExperiment(game, {
     name: '왼쪽 원화 참고선', kind: 'staging', targetLabel: definition.name, scene: null, importedFrom: null,
     staging: {
@@ -1822,6 +1456,7 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   const originalStage = await stagePixels()
 
   await guide.locator('summary').click()
+  await expect(guide.getByText(/^경로는 aixel에서 그립니다\./)).toBeVisible()
   await guideChoice.selectOption(selected)
   const startFrame = guide.getByLabel('참고선 시작 프레임')
   const save = guide.getByRole('button', { name: '참고선 저장' })
@@ -1837,7 +1472,7 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await expect(save).toBeDisabled()
   await expect(guide.getByText('참고선을 저장했습니다.')).toBeVisible()
   const linkFile = join(game, 'art/make/.paths/.skill-links/lava-burst.json')
-  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: exported?.pathSource?.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
+  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: saved.value.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
   await expect(meaningLine).toBeVisible()
   await expect.poll(stagePixels).not.toBe(originalStage)
   await expect.poll(() => stage.locator('canvas').evaluate((image: HTMLCanvasElement) => {
@@ -1862,61 +1497,15 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   await expect.poll(stagePixels).toBe(originalStage)
   await toggle.check()
 
-  // Keep both viewers open while the effect window publishes another revision.
-  await sideTab('값')
-  const values = sheet().getByRole('region', { name: '값 직접 고치기' })
-  await values.getByRole('button', { name: /^붙인 이펙트/ }).click()
-  await values.getByRole('region', { name: '이펙트 참조' }).getByRole('button', { name: '이펙트 원본 편집' }).click()
-  const editor = sheet().getByRole('dialog', { name: '이펙트 원본 편집 · 용암 접촉 파편' })
-  await openDrawing(editor)
-  await pathChoice.selectOption(selected)
-  await expect(draw.getByLabel('이 선은 무엇을 나타내나요?')).toHaveValue(meaning)
-  const confirm = page.getByRole('dialog', { name: '저장하지 않은 경로' })
-  const name = draw.getByLabel('경로 이름')
-  const line = draw.locator('polyline')
-  const savedLine = await line.getAttribute('points')
-  await name.fill('바꾼 반달')
-  await draw.getByRole('button', { name: '그린 순서 뒤집기' }).click()
-  const reversed = await line.getAttribute('points')
-  expect(reversed).not.toBe(savedLine)
-  await pathChoice.selectOption('')
-  await expect(confirm).toBeVisible()
-  await confirm.getByRole('button', { name: '계속 편집' }).click()
-  await expect(name).toHaveValue('바꾼 반달')
-  await expect(line).toHaveAttribute('points', reversed!)
-  await closeDrawing()
-  await expect(confirm).toBeVisible()
-  await confirm.getByRole('button', { name: '계속 편집' }).click()
-  await expect(line).toHaveAttribute('points', reversed!)
-  await pathChoice.selectOption('')
-  await confirm.getByRole('button', { name: '버리기' }).click()
-  await expect(name).toHaveValue('')
-  await pathChoice.selectOption(selected)
-  await expect(line).toHaveAttribute('points', savedLine!)
-  await name.fill('바꾼 반달')
-  await closeDrawing()
-  await confirm.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(draw).toBeHidden()
-  await openDrawing(editor)
-  await pathChoice.selectOption({ label: '바꾼 반달 · 2판' })
-  await expect(pathChoice.locator('option:checked')).toHaveText('바꾼 반달 · 2판')
+  // A second revision sent later is offered too; the saved guide stays on the first.
+  const second = savePathFile(game, { id, revision: 1, latestRevision: 1 }, { ...draft, name: '바꾼 반달', points: [...draft.points] })
+  if (!second.ok) throw new Error(second.message)
+  await menu('스킬·이펙트').click()
+  await assetCard('용암 폭발').click()
+  await guide.locator('summary').click()
   await expect(guideChoice.getByRole('option', { name: '바꾼 반달 · 2판' })).toHaveCount(1)
   await expect(guideChoice).toHaveValue(selected)
-  const second = join(game, 'art/make/.paths', id, 'v2.json')
-  const secondBytes = readFileSync(second)
-  await pathChoice.selectOption(selected)
-  await expect(draw.getByText('옛 판을 바탕으로 새 판을 저장합니다.')).toBeVisible()
-  await expect(savePath).toBeDisabled()
-  await length.fill('250')
-  await savePath.click()
-  await expect(pathChoice.locator('option:checked')).toHaveText('시험 반달 · 3판')
-  await expect(savePath).toBeDisabled()
-  expect(read<TimedPath>(join(game, 'art/make/.paths', id, 'v3.json')).points.at(-1)?.tMs).toBe(250)
-  expect(readFileSync(second)).toEqual(secondBytes)
   expect(read<TimedPath>(file)).toEqual(path)
-  await expect(guideChoice).toHaveValue(selected)
-  await closeDrawing()
-  await editor.getByRole('button', { name: '이펙트 원본 편집 · 용암 접촉 파편 닫기' }).click()
 
   writeFileSync(file, JSON.stringify({ ...path, name: '외부 변경' }))
   await expect(guide.getByText('원본 없음 · 저장된 사본')).toBeVisible()
@@ -1931,7 +1520,7 @@ test('draws a timed slash, exports its sheet and keeps the selected skill guide'
   expect(readFileSync(skillFile)).toEqual(skillBefore)
 })
 
-test('saves an equipped weapon tip path and takes pixel bounds for its active frames', async () => {
+test('an equipped weapon takes pixel bounds for its active frames; its tip path is no longer drawn here (M35c)', async () => {
   const writeJson = (file: string, value: object) => writeFileSync(file, JSON.stringify(value))
   const hero = join(game, 'assets/characters/tip-hero')
   const weapon = join(game, 'assets/characters/tip-pick')
@@ -1975,47 +1564,13 @@ test('saves an equipped weapon tip path and takes pixel bounds for its active fr
       offsetX: 0, offsetY: 0, scale: 1, flip: false }]
   }))
 
-  await menu('스킬·이펙트').click()
-  const buttonName = '무기 끝 길로 칼 베기'
-  const weaponTip = page.getByRole('button', { name: buttonName })
-  const effect = page.getByRole('region', { name: '이펙트 화면' })
-  await expect(assetCard('무기 끝 이펙트')).toBeVisible()
-  await expect(weaponTip).toHaveCount(0)
-  await assetCard('무기 끝 이펙트').click()
-  await expect(effect.getByRole('button', { name: '경로 그리기', exact: true })).toBeVisible()
-  await expect(effect.getByRole('button', { name: buttonName })).toHaveCount(0)
-
   writeJson(join(game, '.workbench/equipment.json'), { version: 1, held: { 'tip-hero': 'tip-pick' } })
   await menu('스킬·이펙트').click()
-  await weaponTip.click()
-  const picker = page.getByRole('dialog', { name: buttonName, exact: true })
-  await expect(picker.getByLabel('캐릭터')).toHaveValue('tip-hero')
-  await expect(picker.getByLabel('캐릭터').locator('option:checked')).toHaveText('무기 끝 시험 · 광부 곡괭이')
-  await expect(picker.getByLabel('동작')).toHaveValue('attack')
-  await picker.getByRole('button', { name: '경로 만들기' }).click()
-  const draw = page.getByRole('dialog', { name: '경로 그리기', exact: true })
-  const verifyPath = async () => {
-    const pathChoice = draw.getByLabel('경로 판')
-    await expect(pathChoice.locator('option:checked')).toHaveText('광부 곡괭이 attack 끝 · 1판')
-    await expect(draw.getByText('끝 길은 2번 프레임부터입니다. 이펙트를 2번 프레임에 붙이세요', { exact: true })).toBeVisible()
-    await expect(draw.getByLabel('전체 길이(ms)')).toHaveValue('260')
-    await expect(draw.getByRole('button', { name: '경로 판 저장' })).toBeDisabled()
-    await expect(draw.getByRole('button', { name: '칼 베기 시트 내보내기' })).toBeEnabled()
-    const [id] = (await pathChoice.inputValue()).split(':')
-    const path = read<TimedPath>(join(game, 'art/make/.paths', id, 'v1.json'))
-    expect(parsePath(path).ok).toBe(true)
-    expect(path.meaning).toContain('끝 길은 2번 프레임부터입니다.')
-    expect(path).toMatchObject({ kind: 'timed', preset: 'weaponTip', anchor: 'actorFeet', backdrop: { characterId: 'tip-hero' }, points: [
-      { x: 3.5, y: -1, tMs: 0 }, { x: -0.5, y: -10, tMs: 50 }, { x: 7.5, y: -7, tMs: 180 }, { x: 0.5, y: 5, tMs: 260 }
-    ] })
-    await draw.getByRole('button', { name: '경로 그리기 닫기' }).click()
-    return id
-  }
-  const first = await verifyPath()
-
+  await expect(assetCard('무기 끝 이펙트')).toBeVisible()
+  await expect(page.getByRole('button', { name: '무기 끝 길로 칼 베기' })).toHaveCount(0)
   await assetCard('무기 끝 이펙트').click()
-  await effect.getByRole('button', { name: buttonName }).click()
-  expect(await verifyPath()).not.toBe(first)
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await expect(effect.getByRole('button', { name: '경로 그리기', exact: true })).toHaveCount(0)
 
   await menu('스킬·이펙트').click()
   await assetCard('무기 끝 베기').click()

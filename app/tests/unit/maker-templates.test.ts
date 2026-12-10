@@ -1,6 +1,6 @@
 // Template generators (architecture §3-2, §6-1): fixed outputs, valid skeletons, the reference pose.
 import { describe, expect, it } from 'vitest'
-import { partNames, posedBones, projectSide, type Point } from '../../src/shared/maker/projection'
+import { posedBones, projectSide, type Point } from '../../src/shared/maker/projection'
 import { attachWeapon, validateSkeleton, type Skeleton } from '../../src/shared/maker/skeleton3d'
 import { TEMPLATE_CARDS, TEMPLATE_IDS, generateSkeleton } from '../../src/shared/maker/templates'
 
@@ -181,37 +181,6 @@ describe('generateSkeleton', () => {
       // also passes behind the near lower bone and the abdomen: 52.7 % at best while legs 3 still reach back (55 % before,
       // when far legs were moved back root and all, off the body)
       expect(share, leg).toBeGreaterThanOrEqual(0.52)
-    }
-  })
-
-  it('cuts the spider into 19 parts: far legs, then the body, then near legs', () => {
-    // 2026-11-22: the legs fan out in z, so within a side they are drawn deepest first (drawOrder), not leg by leg
-    const legs = (side: 'far' | 'near') => [1, 2, 3, 4].flatMap((i) => [`leg${i}_${side}_lo`, `leg${i}_${side}_up`]).sort()
-    const parts = partNames(projectSide(generateSkeleton('spider')))
-    expect(parts).toHaveLength(19)
-    expect([...parts.slice(0, 8)].sort()).toEqual(legs('far'))
-    expect(parts.slice(8, 11)).toEqual(['abdomen', 'torso', 'head'])
-    expect([...parts.slice(11)].sort()).toEqual(legs('near'))
-  })
-
-  it('cuts a two-leg body into 12 parts, 13 with a weapon', () => {
-    for (const id of ['human', 'small', 'giant'] as const) {
-      const parts = [
-        'head',
-        'torso',
-        'arm_far_up',
-        'arm_far_lo',
-        'arm_near_up',
-        'arm_near_lo',
-        'leg_far_up',
-        'leg_far_lo',
-        'leg_near_up',
-        'leg_near_lo',
-        'foot_far',
-        'foot_near'
-      ]
-      expect(partNames(projectSide(generateSkeleton(id))).sort()).toEqual([...parts].sort())
-      expect(partNames(projectSide(armed(id))).sort()).toEqual([...parts, 'weapon'].sort())
     }
   })
 

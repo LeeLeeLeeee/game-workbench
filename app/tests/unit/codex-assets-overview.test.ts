@@ -108,7 +108,8 @@ describe('real-file asset overview classification and identity', () => {
   it('includes unsent rooms as drafts and hides old production drafts', () => {
     const store = createMakeStore(game)
     expect(saveGameMake(store, 'quarter', 32).ok).toBe(true)
-    for (const kind of READY_ASSET_KINDS) expect(createAsset(store, `draft_${kind}`, starts[kind], OLD).ok).toBe(true)
+    // Only rooms start here; other kinds are made in aixel (M35c).
+    for (const kind of READY_ASSET_KINDS) expect(createAsset(store, `draft_${kind}`, starts[kind], OLD).ok).toBe(kind === 'map')
     expect(overview().makes.map(({ char, state }) => [char, state])).toEqual([['draft_map', 'draft']])
     expect(todoList('g', game, '/repo', () => null, NOW).items).toHaveLength(0)
   })

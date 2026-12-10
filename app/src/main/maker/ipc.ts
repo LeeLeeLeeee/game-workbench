@@ -45,7 +45,6 @@ import {
   listStyleRefs,
   newAssetDefaults,
   pickCandidate,
-  pixelRequestMarkdown,
   previewRequests,
   readImage,
   readJson,
@@ -314,7 +313,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     if (busy) return busy
     const make = store(gameId)
     const result = pickCandidate(make, char, step, choice, now(), fromRejected, step === '01-design' ? decisions => {
-      make.writeDesignPick(char, choice, decisions, pixelRequestMarkdown)
+      make.writeDesignPick(char, choice, decisions)
     } : undefined)
     return thenAgent(gameId, char, result, true)
   })

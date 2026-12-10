@@ -7,7 +7,7 @@ import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import { emptyDecisions, type StatusFile } from '../../src/shared/maker/files'
 import { mapCanvas, type MapSettings, type MapOutput } from '../../src/shared/maker/map'
-import { buildManifest, buildRequests } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests } from '../../src/shared/maker/mapRequests'
 import { roomDoodleAttachmentPaths, type RoomDoodleRevision } from '../../src/shared/maker/roomDoodle'
 import { newSpec } from '../../src/shared/maker/spec'
 import type { AppConfig } from '../../src/shared/types'
@@ -63,7 +63,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   write(join(game, 'project.godot'), '[application]\nconfig/name="Doodle Test"\n')
   write(join(dir, 'spec.json'), specText)
   write(join(dir, 'decisions.json'), JSON.stringify(emptyDecisions(CHAR)))
-  const requests = buildRequests(spec, null)
+  const requests = buildRequests(spec)
   for (const request of requests.steps) write(join(dir, request.file), request.markdown)
   const doodle: RoomDoodleRevision = {
     version: 1, revision: 1, size: options.savedDoodleWider ? [9, 8] : settings.size, view: settings.view, tileSize: settings.tileSize, tilesets,
@@ -162,6 +162,8 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
 
   const testApp = join(root, 'app')
   cpSync(join(APP_DIR, 'out'), join(testApp, 'out'), { recursive: true })
+  // The app reads resources/icon.png at start (7089da3f); without it the window never opens.
+  cpSync(join(APP_DIR, 'resources'), join(testApp, 'resources'), { recursive: true })
   cpSync(join(APP_DIR, 'package.json'), join(testApp, 'package.json'))
   symlinkSync(join(APP_DIR, 'node_modules'), join(testApp, 'node_modules'), 'dir')
   symlinkSync(join(APP_DIR, '..', 'tools'), join(root, 'tools'), 'dir')

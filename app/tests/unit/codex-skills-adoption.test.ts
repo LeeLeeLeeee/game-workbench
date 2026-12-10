@@ -55,7 +55,9 @@ function proposal(changeEffect = false): void {
   const result: AttemptResult = { version: 1, experiment: id, attempt: 'a1', inputHash: input.inputHash, summary: '정지 늘림', changes: [], bundle: next,
     files: input.staging?.files ?? [], savedAt: new Date().toISOString() }
   writeFileSync(join(dir, 'result.json'), JSON.stringify(result))
-  expect(getExperiment(game, repo, id).attempts[0].adoptBlock).toBeNull()
+  // Experiments change skill values only (M35c): a changed effect makes the result unusable.
+  if (changeEffect) expect(getExperiment(game, repo, id).attempts[0].state).toBe('invalid')
+  else expect(getExperiment(game, repo, id).attempts[0].adoptBlock).toBeNull()
 }
 const adopt = () => setVerdict(game, repo, id, 'a1', { kind: 'adopt' })
 const apply = () => applyAttempt(game, repo, id, 'a1', 'skill', '')
@@ -87,15 +89,17 @@ describe('independent skill confirmation on real temporary files', () => {
     proposal(); expect(adopt().ok).toBe(true); expect(adopt().ok).toBe(true)
     expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
   })
-  it('does not create extra effect copies when confirmation is retried', () => {
-    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
-    const first = listPlayAssets(game)
-    expect(first.effects).toHaveLength(bundle.effects.length + 1)
-    expect(apply().ok).toBe(true)
-    expect(listPlayAssets(game).effects).toHaveLength(first.effects.length)
+  it('refuses a proposal that changes an effect: nothing is adopted and no effect or skill is written (M35c)', () => {
+    const skillBefore = readFileSync(join(game, 'assets/skills', bundle.skill.id, 'skill.json'), 'utf8')
+    proposal(true)
+    expect(getExperiment(game, repo, id).attempts[0].resultProblem).toContain('이펙트 정의를 바꾸지 않습니다')
+    expect(adopt().ok).toBe(false)
+    expect(apply().ok).toBe(false)
+    expect(listPlayAssets(game).effects).toHaveLength(bundle.effects.length)
+    expect(readFileSync(join(game, 'assets/skills', bundle.skill.id, 'skill.json'), 'utf8')).toBe(skillBefore)
   })
   it('leaves no adopted verdict or orphan effects when target writing fails', () => {
-    proposal(true)
+    proposal()
     rmSync(join(game, 'assets/skills', bundle.skill.id), { recursive: true })
     const before = listPlayAssets(game).effects.length
     expect(adopt().ok).toBe(true)
@@ -103,21 +107,12 @@ describe('independent skill confirmation on real temporary files', () => {
     expect({ adopted: getExperiment(game, repo, id).experiment.adopted, effects: listPlayAssets(game).effects.length })
       .toEqual({ adopted: null, effects: before })
   })
-  it('does not overwrite an existing effect with a colliding display name', () => {
-    const collision = createEffect(game, { ...bundle.effects[0], name: '고리 · 다듬기' })
-    if (!collision.ok) throw new Error(collision.message)
-    const original = readFileSync(join(game, 'assets/effects', collision.id, 'effect.json'), 'utf8')
-    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
-    expect(readFileSync(join(game, 'assets/effects', collision.id, 'effect.json'), 'utf8')).toBe(original)
-    const assets = listPlayAssets(game)
-    expect(new Set(assets.effects.map((entry) => entry.id)).size).toBe(assets.effects.length)
-    expect(assets.skills[0].skill?.effects[0].effect).not.toBe(collision.id)
-  })
-  it('writes valid complete JSON when confirmation succeeds', () => {
-    proposal(true); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
+  it('writes valid complete JSON when confirmation succeeds, keeping the shared effect', () => {
+    proposal(); expect(adopt().ok).toBe(true); expect(apply().ok).toBe(true)
     const skill = JSON.parse(readFileSync(join(game, 'assets/skills', bundle.skill.id, 'skill.json'), 'utf8')) as PlayBundle['skill']
     expect(skill.staging.hitstop).toBe(120)
-    expect(listPlayAssets(game).effects.some((entry) => entry.id === skill.effects[0].effect && entry.effect !== null)).toBe(true)
+    expect(skill.effects[0].effect).toBe(bundle.effects[0].id)
+    expect(listPlayAssets(game).effects).toHaveLength(bundle.effects.length)
   })
   it('rejects a syntactically damaged experiment.json without rewriting it', () => {
     const path = join(game, 'gym/experiments', id, 'experiment.json')
@@ -183,21 +178,6 @@ describe('확정 writes the skill before it records the adoption', () => {
     expect(confirm().ok).toBe(true)
     expect(skillFile()).toBe(written)
     expect(getExperiment(game, repo, id).experiment.adoptions).toHaveLength(1)
-  })
-  it('a second 확정 after a failed adoption reuses the effect copy the first one made (V3 re-review P3)', () => {
-    proposal(true)
-    const folder = join(game, 'gym/experiments', id)
-    chmodSync(folder, 0o555)
-    try { expect(confirm().ok).toBe(false) } finally { chmodSync(folder, 0o755) }
-    const first = listPlayAssets(game)
-    const reference = first.skills[0].skill?.effects.map((item) => item.effect)
-    expect(first.effects).toHaveLength(2)
-    expect(reference?.[0]).not.toBe(bundle.effects[0].id)
-    expect(confirm().ok).toBe(true)
-    const second = listPlayAssets(game)
-    expect(second.effects).toHaveLength(2)
-    expect(second.skills[0].skill?.effects.map((item) => item.effect)).toEqual(reference)
-    expect(getExperiment(game, repo, id).experiment.adopted).toBe('a1')
   })
   it('records the choice only when there is no skill to write', () => {
     proposal()

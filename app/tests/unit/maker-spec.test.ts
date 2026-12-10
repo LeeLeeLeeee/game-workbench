@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type Criteria, type PresetFile } from '../../src/shared/maker/files'
 import type { Result } from '../../src/shared/maker/result'
-import { addBone, moveJoint, scaleHeight, type Skeleton } from '../../src/shared/maker/skeleton3d'
-import { characterView, heldObjectHint, mustKeepProblem, newSpec, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, viewConflict, type CharacterSpec } from '../../src/shared/maker/spec'
+import { scaleHeight, type Skeleton } from '../../src/shared/maker/skeleton3d'
+import { mustKeepProblem, newSpec, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, type CharacterSpec } from '../../src/shared/maker/spec'
 import { generateSkeleton } from '../../src/shared/maker/templates'
 
 const AT = '2026-11-03T05:00:00.000Z'
@@ -139,13 +139,6 @@ describe('mustKeep with a colour', () => {
 })
 
 describe('character view', () => {
-  it('is side unless a character without parts chose 3/4; old files without the field are side', () => {
-    expect(characterView({})).toBe('side')
-    expect(characterView({ parts: false })).toBe('side')
-    expect(characterView({ parts: false, view: 'three-quarter' })).toBe('three-quarter')
-    expect(characterView({ view: 'three-quarter' })).toBe('side')
-    expect(characterView({ parts: true, view: 'three-quarter' })).toBe('side')
-  })
 
   it('locks a character with parts to 옆모습, and is a character option only', () => {
     expect(value(setOptions(goblin(), { parts: false, view: 'three-quarter' })).view).toBe('three-quarter')
@@ -158,17 +151,6 @@ describe('character view', () => {
     expect(notCharacter.ok ? [] : notCharacter.problems.map((p) => p.field)).toEqual(['view'])
   })
 
-  it('warns when the description names the other view, in Korean or English', () => {
-    expect(viewConflict('A goblin in 3/4 view', 'side')).toBe('고른 방향은 옆모습인데 설명에 다른 방향(‘3/4’)이 적혀 있습니다. 한쪽으로 맞추세요.')
-    for (const words of ['쿼터뷰 고블린', '정면을 보는 고블린', 'three-quarter goblin', 'Three quarters view', 'front view of a goblin', 'a goblin facing the viewer']) {
-      expect(viewConflict(words, 'side'), words).not.toBeNull()
-    }
-    expect(viewConflict('옆모습 고블린', 'three-quarter')).toBe('고른 방향은 3/4인데 설명에 다른 방향(‘옆모습’)이 적혀 있습니다. 한쪽으로 맞추세요.')
-    expect(viewConflict('A goblin, side view', 'three-quarter')).not.toBeNull()
-    expect(viewConflict('A goblin with a shield in front of it', 'side')).toBeNull()
-    expect(viewConflict('A goblin in 3/4 view', 'three-quarter')).toBeNull()
-    expect(viewConflict('옆모습 고블린', 'side')).toBeNull()
-  })
 })
 
 describe('sendProblems', () => {
@@ -183,23 +165,4 @@ describe('sendProblems', () => {
     expect(sendProblems(filled())).toEqual([])
   })
 
-  it('blocks a skeleton the side view cannot draw, but not one that only warns', () => {
-    const toe = filled().skeleton.bones.find((b) => b.name === 'foot_near')!.tail
-    const under = value(moveJoint(filled().skeleton, 'foot_near', 'tail', [toe[0], -3, toe[2]], false))
-    expect(sendProblems({ ...filled(), skeleton: under }).map((p) => p.message)).toEqual(['땅 아래로 내려간 관절이 있습니다: foot_near'])
-    const blob = value(addBone(generateSkeleton('empty'), 'root'))
-    const lifted = value(moveJoint(blob, 'root', 'head', [0, 4, 0], false))
-    expect(sendProblems({ ...filled(), skeleton: lifted })).toEqual([])
-  })
-})
-
-describe('heldObjectHint', () => {
-  it.each(['검은 망토', '긴 검은 머리', '창가에 앉은 고양이', '검정 모자', '창문을 연 마법사'])('skips %s', (description) => {
-    expect(heldObjectHint(description, [])).toBeNull()
-  })
-
-  it('still finds a weapon later in the description', () => {
-    expect(heldObjectHint('검은 망토를 두르고 칼을 든 광부', [])).toBe('칼')
-    expect(heldObjectHint('곡괭이를 든 광부', [])).toBe('곡괭이')
-  })
 })

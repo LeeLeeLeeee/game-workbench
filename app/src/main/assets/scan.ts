@@ -11,7 +11,6 @@ import {
   assetAutoBadge,
   characterBadge,
   isAssetFps,
-  noNormalNote,
   partRigLabel,
 } from '../../shared/assetsStatus'
 import type {
@@ -52,8 +51,6 @@ interface AssetContext {
   palette: string[] | null
   /** Why a set palette cannot be used (`파일을 찾을 수 없음`, …); null otherwise. */
   paletteIssue: string | null
-  /** Some character has a `<motion>_n.png` beside its `<motion>.png`. */
-  normalMaps: boolean
 }
 
 function loadContext(gamePath: string, useDefaultRoot = false): AssetContext {
@@ -64,16 +61,8 @@ function loadContext(gamePath: string, useDefaultRoot = false): AssetContext {
     settings,
     judgments: readJudgments(gamePath),
     charRoot,
-    ...readPalette(gamePath, settings.palette),
-    normalMaps: hasNormalMaps(gamePath, charRoot)
+    ...readPalette(gamePath, settings.palette)
   }
-}
-
-function hasNormalMaps(gamePath: string, charRoot: string | null): boolean {
-  return characterNames(gamePath, charRoot).some((character) => {
-    const names = pngNames(charRoot, character)
-    return names.some((name) => isCompanion(name, names, '_n'))
-  })
 }
 
 /** A set palette that is missing, unreadable or without `R G B` lines is reported, not checked against. */
@@ -272,8 +261,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
             normal: normalImage ? `data:image/png;base64,${normal.bytes.toString('base64')}` : '',
             normalFile: toPosix(relative(ctx.gamePath, nFile))
           },
-    normalIssuePixels: normalResult?.issuePixels ?? [],
-    noNormalNote: nFile === null && ctx.normalMaps ? noNormalNote(motion) : null
+    normalIssuePixels: normalResult?.issuePixels ?? []
   }
 }
 
@@ -297,8 +285,7 @@ export function listCharacters(gamePath: string): CharacterListView {
   return {
     characterDir: ctx.settings.characterDir,
     dirExists: ctx.charRoot !== null && existsSync(ctx.charRoot),
-    characters,
-    normalMaps: ctx.normalMaps
+    characters
   }
 }
 

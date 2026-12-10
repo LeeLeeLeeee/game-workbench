@@ -26,7 +26,6 @@ export const MCP_TOOLS = [
   { name: 'workbench_status', group: '연결', title: '연결 확인', summary: '앱 실행 여부, 등록 게임 ID, 지금 앱 화면을 봅니다.', readOnly: true },
   { name: 'list_characters', group: '에셋', title: '캐릭터·동작 조회', summary: '등록 캐릭터와 동작의 프레임 크기·수·시간·프레임 의도를 봅니다.', readOnly: true },
   { name: 'list_effects_skills', group: '에셋', title: '이펙트·스킬 조회', summary: '이펙트·스킬 정의와 소리 정보, 문제, 사용처를 봅니다.', readOnly: true },
-  { name: 'save_effect', group: '에셋', title: '이펙트 만들기·저장', summary: '충격파 고리, 바닥 먼지, 반짝임·접촉 파편, 이동 잔상, 휘두르기 궤적, 충격선, 투사체 몸통·꼬리와 프레임 이미지 층을 저장합니다. PNG 시트는 앱에서 가져옵니다.', readOnly: false },
   { name: 'bake_effect', group: '에셋', title: 'Godot용 이펙트 굽기', summary: '저장한 이펙트 층의 PNG와 SpriteFrames를 만듭니다.', readOnly: false },
   { name: 'save_skill', group: '에셋', title: '스킬 만들기·저장', summary: '공격 방식과 프레임별 공격 상자를 명시한 v2 스킬을 저장합니다.', readOnly: false },
   { name: 'propose_skill_boxes', group: 'Gym 실험', title: '스킬 상자 제안', summary: '부위 리그에서 프레임별 공격 범위와 맞는 범위를 제안합니다.', readOnly: true },
@@ -56,7 +55,7 @@ export const isMcpToolName = (value: unknown): value is McpToolName => MCP_TOOL_
 /** What this version does not do; the guide and the README say the same. */
 export const MCP_NOT_SUPPORTED = [
   '채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.',
-  '새 캐릭터·애니메이션 그림 제작, PNG 프레임 시트 가져오기: 기존 제작 화면과 요청 전달을 씁니다.',
+  '새 캐릭터·애니메이션 그림, 이펙트와 경로 만들기·고치기: aixel에서 만들어 게임에 보냅니다.',
   '로직 검사 실험 요청은 로직 검사 화면에서 저장합니다.',
   '앱 안의 채팅·자체 AI 실행: 요청은 연결한 Codex·Claude 대화에 씁니다.'
 ] as const
@@ -64,8 +63,7 @@ export const MCP_NOT_SUPPORTED = [
 /** Copyable requests for the connected Codex/Claude conversation. IDs come from the listing tools, not from here. */
 export const EXAMPLE_REQUESTS = [
   { title: '연결과 목록 확인', text: 'Workbench 연결 상태를 확인하고, 등록된 게임과 그 게임의 캐릭터·이펙트·스킬 목록을 알려줘.' },
-  { title: '새 충격파 이펙트', text: '먼저 이펙트 목록을 조회한 뒤, 주황색으로 짧고 강하게 퍼지는 충격파 고리 이펙트를 새로 만들어줘. 기존 이펙트는 고치지 마.' },
   { title: '스킬 만들기', text: '용암 슬라임의 attack 동작으로 내려찍기 스킬을 만들어줘. 맞는 프레임은 동작의 프레임 의도를 보고 정하고, 맞는 순간 충격파, 맞았을 때 파편, 착지 프레임에 바닥 먼지를 붙여줘.' },
-  { title: '타격감 개선 시도', text: '용암 슬라임 공격을 더 묵직하게 만들어줘. 캐릭터 그림과 모션은 유지하고 맞는 순간 충격파와 피격 반응만 조절해서 새 Gym 시도를 만들고 결과를 저장해줘. 시작·맞기 직전·맞는 순간·정지 직후·끝을 캡처해서 보고, 앱에 그 시도를 열어 전후를 비교할 수 있게 해줘.' },
+  { title: '타격감 개선 시도', text: '용암 슬라임 공격을 더 묵직하게 만들어줘. 캐릭터 그림과 모션, 이펙트는 유지하고 타격 정지·흔들림·밀림 같은 스킬 값만 조절해서 새 Gym 시도를 만들고 결과를 저장해줘. 시작·맞기 직전·맞는 순간·정지 직후·끝을 캡처해서 보고, 앱에 그 시도를 열어 전후를 비교할 수 있게 해줘.' },
   { title: '시점 피드백 반영', text: '방금 시도의 애니 6 캡처를 다시 보고, 먼지가 늦게 나오면 그 시점에 피드백을 남긴 뒤 그 피드백으로 새 시도를 만들어 고쳐줘.' }
 ] as const

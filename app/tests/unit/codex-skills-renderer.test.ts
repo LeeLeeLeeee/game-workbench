@@ -555,47 +555,20 @@ describe('independent numeric field save boundary', () => {
   })
 })
 
-describe('independent effect sheet image save race', () => {
-  it('retains an image imported while an older save is in flight', async () => {
-    plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '시트', description: '' }, [
-      newEffectLayer('layer-1', { style: 'sheet',
-        sheet: { file: 'sheet.png', frameWidth: 1, frameHeight: 1, frameCount: 1, durations: [100], loop: false, anchor: { x: 0, y: 0 } } })
-    ])
-    let complete!: (result: { ok: true; id: string }) => void
-    wb.saveEffect.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
-    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], onClose: vi.fn(), onOpenSkill: vi.fn(), onDuplicated: vi.fn(), onDeleted: vi.fn() })
-    render()
-    const imported = async (image: string) => {
-      wb.importEffectSheet.mockResolvedValueOnce({ ok: true, width: 1, height: 1, image })
-      click('PNG 시트 가져오기')
-      await flush()
-    }
-    await imported('first-image')
-    await vi.advanceTimersByTimeAsync(400)
-    expect(wb.saveEffect).toHaveBeenCalledOnce()
-    await imported('newer-image')
-    complete({ ok: true, id: 'effect-1' }); await flush()
-    // The stage's picture (its EffectCanvas, not the side panel's curves) shows the newer sheet, not the older one (V2 review P3-7).
-    const layout = nodes().find((node) => node.type === ReviewLayout)!
-    const canvas = nodes(layout.props.stage as ReactNode).find((node) => typeof node.type === 'function' && node.type.name === 'EffectCanvas')
-    expect(canvas?.props.sheet).toBe('newer-image')
-  })
-})
-
 describe('effect preview notes', () => {
   afterEach(() => { h.characters = {} })
   it('says a trail needs a registered character when the attacker has no motion (V2 review P3-10)', async () => {
     plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '잔상', description: '' }, [newEffectLayer('layer-1', structuredClone(TEMPLATES.trail))])
     h.characters = { spider: { name: 'spider', motions: [] } }
     const spider: CharacterRow = { name: 'spider', kind: 'character', badge: { text: '', tier: 'done' }, thumb: null }
-    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [spider], onClose: vi.fn(), onOpenSkill: vi.fn(), onDuplicated: vi.fn(), onDeleted: vi.fn() })
+    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [spider], onClose: vi.fn(), onDeleted: vi.fn() })
     render()
     const layout = nodes().find((node) => node.type === ReviewLayout)!
     expect(text(layout.props.under as ReactNode)).toContain('잔상을 미리 보려면 등록 캐릭터가 필요합니다.')
   })
 })
 
-// (2026-11-17, Claude) 이펙트 원본 편집 and 소리 보기 open in floating panels over the sheet instead of the page.
+// (2026-11-17, Claude) 이펙트 원본 보기 and 소리 보기 open in floating panels over the sheet instead of the page.
 // (2026-11-25, ux-redesign U3) 모든 값 opens its groups in place in the side panel's 값 tab (Skill-Values.dc.html).
 // (2026-11-25, U3 review) The header's Godot로 검사 waits for the Godot view's plan; leaving the view drops the request,
 // so picking the view again later does not start Godot by itself.
@@ -643,10 +616,10 @@ describe('skill and effect sheet panels', () => {
     click('피해와 재사용'); render()
     expect(find('피해와 재사용').props['aria-expanded']).toBe(false)
   })
-  it('이펙트 원본 편집 opens the effect sheet in a panel over the skill instead of leaving it', async () => {
+  it('이펙트 원본 보기 opens the effect sheet in a panel over the skill instead of leaving it', async () => {
     await sheet(); click('붙인 이펙트'); render()
     ;(nodes().find((node) => typeof node.props.onOpenEffect === 'function')!.props.onOpenEffect as (id: string) => void)('effect-1'); render()
-    expect(panel('skill-effect-editor')!.props.title).toBe('이펙트 원본 편집 · 고리')
+    expect(panel('skill-effect-editor')!.props.title).toBe('이펙트 원본 보기 · 고리')
     const effect = nodes().find((node) => node.type === EffectSheet)!
     expect(effect.props).toMatchObject({ embedded: true, entry: plays.effects[0] })
     expect(nodes().some((node) => node.type === RefinePanel)).toBe(true)
@@ -665,7 +638,7 @@ describe('skill and effect sheet panels', () => {
     close('skill-sound-detail')
     expect(panel('skill-sound-detail')).toBeUndefined()
   })
-  it('the embedded sound detail and effect sheet drop the page frame', async () => {
+  it('the embedded sound detail and effect sheet drop the page frame; the effect has nothing to edit', async () => {
     wb.getSound.mockResolvedValue({ id: 'sound-1', dir: '', sound: { version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }, audio: null, problem: null })
     component = () => SoundPage({ gameId: 'g', id: 'sound-1', embedded: true }); render(); await flush()
     expect((tree as Node).type).toBe('section'); expect(text()).not.toContain('에셋 목록')
@@ -673,13 +646,11 @@ describe('skill and effect sheet panels', () => {
     plays.effects[0].effect = withEffectLayers({ id: 'effect-1', name: '고리', description: '' }, [
       newEffectLayer('layer-1', TEMPLATES.ring)
     ])
-    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], embedded: true, onDuplicated: vi.fn(), onDeleted: vi.fn() }); render()
+    component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [], embedded: true, onDeleted: vi.fn() }); render()
     expect((tree as Node).type).toBe('section')
     expect(text()).not.toContain('에이전트와 다듬기'); expect(text()).not.toContain('스킬·이펙트')
-    const card = nodes().filter((node) => typeof node.props.onCommit === 'function').length
-    click('모든 값 펼치기'); render()
-    expect(panel('effect-all-values')!.props.title).toBe('모든 값 · 고리')
-    expect(nodes().filter((node) => typeof node.props.onCommit === 'function').length).toBe(card)
-    expect(card).toBeGreaterThan(0)
+    // M35c: effects are changed in aixel; the sheet only plays, lists the layers and bakes.
+    expect(nodes().filter((node) => typeof node.props.onCommit === 'function')).toHaveLength(0)
+    expect(text()).toContain('aixel에서 이펙트를 새로 만들어 보내고')
   })
 })

@@ -252,7 +252,7 @@ describe('single-button creation and batch failure recovery with real files', ()
     expect(api.makerCreate).not.toHaveBeenCalled()
   })
   it('isolates an existing maker ID and still creates the other entry', async () => {
-    createAsset(store(), 'existing', { kind: 'item', item: { size: 32, held: false } }, NOW)
+    createAsset(store(), 'existing', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲길' } }, NOW)
     await mount(true, 'existing: 이미 있음\nsecond: 둘째'); await start('2개 만들기 시작')
     expect(textOf(tree)).toContain('이미')
     expect(existsSync(join(game, 'art/make/second/requests/manifest.json'))).toBe(true)

@@ -2,7 +2,7 @@ import type { GameGenre } from '../gameGenre'
 import type { AssetRegistrationMetadata, AssetRole } from './assets'
 import type { Result } from '../maker/result'
 import type { MarkupBase, DesignMarkupComparison, DesignMarkupView, MarkupMark, MarkupRef } from '../markup'
-import type { PathDraft, PathListing, PathPlacement, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
+import type { PathListing, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit, SkillPathLinkEntry } from '../paths'
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
@@ -24,12 +24,12 @@ import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
 import type { AssetOverview } from '../overview'
-import type { EffectFile, SkillFile } from '../playAssets'
+import type { SkillFile } from '../playAssets'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
 import type { Equipment, ItemCombat, MotionHand } from '../weapon'
-import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SheetImport, SpriteSheet, WeaponItem } from './assets'
+import type { CharacterListView, CharacterReactions, CharacterView, PlayAssetList, PlaySaveResult, SpriteSheet, WeaponItem } from './assets'
 import type { ExperimentRow, ExperimentVerdict, ExperimentView, GymEnableResult, GymItemView, GymListView, GymPlayEndedEvent, GymProgressEvent, InputPress, LabList, NewExperiment, NewItemResult, WiringCheck, WiringRequest } from './gym'
 import type { MaterialRecoveryChoice, MakerActionResult, MakerRegistrationResult, MakerRequestsView, MakerView, NewAssetDefaults, PalettePickResult, RegistrationChoiceImages, RoomPublishApproval, RoomPublishResult, StyleRefOption } from './maker'
 import type { AppControlReply, AppControlRequest, McpInfo } from './mcp'
@@ -120,18 +120,10 @@ export interface AssetsApi {
   importSound(gameId: string): Promise<SoundImport>
   getSound(gameId: string, id: string): Promise<SoundDetail>
   saveSound(gameId: string, sound: SoundFile): Promise<PlaySaveResult>
-  /** New ID from the style; the draft's id is ignored. */
-  createEffect(gameId: string, draft: EffectFile): Promise<PlaySaveResult>
-  /** `useImported` moves the sheet picked by importEffectSheet into place (checked against the frame fields first). */
-  saveEffect(gameId: string, effect: EffectFile, useImported: boolean): Promise<PlaySaveResult>
   effectBakeStatus(gameId: string, input: EffectBakeInput): Promise<EffectBakeStatus>
   bakeEffect(gameId: string, input: EffectBakeInput): Promise<EffectBakeResult>
-  /** PNG open dialog; copies the file as the effect's pending sheet. null when cancelled. */
-  importEffectSheet(gameId: string, id: string): Promise<SheetImport | null>
-  duplicateEffect(gameId: string, id: string): Promise<PlaySaveResult>
   /** Refused while a skill references it. */
   deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
-  openEffectAseprite(gameId: string, id: string): Promise<ActionResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
   /** With checkOnly, return whether the skill can be deleted without changing files. */
@@ -426,10 +418,8 @@ export interface MakerApi {
 export interface AssetsApi {
   listPaths(gameId: string): Promise<PathResult<PathListing>>
   getPath(gameId: string, ref: PathRef): Promise<PathResult<PathSnapshot>>
-  savePath(gameId: string, base: import('../paths').PathSaveBase | null, draft: PathDraft): Promise<PathResult<PathSnapshot>>
   getSkillPathLink(gameId: string, skillId: string): Promise<PathResult<SkillPathLinkEntry | null>>
   saveSkillPathLink(gameId: string, skillId: string, edit: SkillPathLinkEdit): Promise<PathResult<SkillPathLinkEntry>>
-  exportPathEffect(gameId: string, ref: PathRef, sha256: string, placement: PathPlacement): Promise<PlaySaveResult>
   /** Puts one redrawn cut of a partial request back to its preserved draft and checks it, or undoes the last such
    * restore with the files kept from before it (clip.py restore-cut). */
 }

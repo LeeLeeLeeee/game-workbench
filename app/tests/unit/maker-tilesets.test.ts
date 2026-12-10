@@ -1,20 +1,19 @@
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PNG } from 'pngjs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate as confirmSaved, createAsset, getMake, listFinishedMaterials, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
-import { emptyDecisions, parseDecisions, parseSpec, type StatusFile, type StepRecord, type TilesetSpecFile } from '../../src/shared/maker/files'
+import { describe, expect, it } from 'vitest'
+import { emptyDecisions, parseSpec, type StatusFile, type StepRecord, type TilesetSpecFile } from '../../src/shared/maker/files'
 import { confirmGate, mergeJob, STALL_MS } from '../../src/shared/maker/job'
 import type { CameraView } from '../../src/shared/maker/kinds'
-import { buildManifest, buildRequests, tilesetDesignPrompt } from '../../src/shared/maker/requests'
+import { buildManifest, type RequestSet } from '../../src/shared/maker/mapRequests'
+import { requestSteps } from '../../src/shared/maker/steps'
+import type { SpecFile } from '../../src/shared/maker/files'
 import { newSpec, replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages, stageTask } from '../../src/shared/maker/stages'
 import { TILESET_STEPS } from '../../src/shared/maker/steps'
 import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilePosition, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetReference, tilesetScale, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+
+/** The request set an old draft was sent with (requests are no longer built for this kind; the steps are what matter). */
+const oldRequests = (spec: SpecFile): RequestSet => ({ char: spec.char, steps: requestSteps(spec).map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null, markdown: '' })) })
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'grass_dirt'
@@ -24,7 +23,7 @@ function spec(settings = SETTINGS): TilesetSpecFile {
   if (!result.ok) throw new Error('tileset spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'Grass on dirt', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
 }
-const manifest = (settings = SETTINGS) => buildManifest(buildRequests(spec(settings), null), NOW, 'a'.repeat(64), settings.view)
+const manifest = (settings = SETTINGS) => buildManifest(oldRequests(spec(settings)), NOW, 'a'.repeat(64), settings.view)
 function reviewed(): StatusFile {
   return { version: 1, char: CHAR, updatedAt: NOW, manifestSha256: 'b'.repeat(64), steps: Object.fromEntries(TILESET_STEPS.map((s): [string, StepRecord] => [s.id, {
     state: s.id === '05-tileset' ? 'needs_review' : 'done', attempt: 1, startedAt: NOW, endedAt: NOW,
@@ -139,25 +138,6 @@ describe('tileset masks, atlas order and reference island', () => {
 })
 
 describe('tileset requests, stages and gates', () => {
-  it.each<CameraView>(['side', 'top-down', 'quarter'])('requests one full %s island with all edge types and no skeleton', (view) => {
-    const s = spec({ ...SETTINGS, view, layout: 47, upper: { source: 'asset', name: 'grass' } })
-    const requests = buildRequests(s, null, undefined, 'side')
-    const prompt = tilesetDesignPrompt(s, 'side')
-    expect(prompt).toContain('upper-ref.png')
-    expect(prompt).toContain('warm brown dirt')
-    expect(prompt).toContain('tileset-ref.png')
-    expect(prompt).toContain('47')
-    expect(prompt).toContain('square or standard portrait/landscape canvas')
-    expect(prompt).toContain('BLUE in the guide is the UPPER material')
-    expect(prompt).toContain('GREY is the LOWER material')
-    if (view === 'quarter') expect(prompt).toContain('diamond')
-    if (view === 'side') expect(prompt).toContain('ground surface and its edge only')
-    expect(Object.keys(requests)).toEqual(['char', 'steps'])
-    expect(requests.steps.map((s) => [s.step, s.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-tileset', true]])
-    expect(requests.steps[0].markdown).toContain('image_gen')
-    expect(requests.steps.at(-1)?.markdown).toContain('tools/make/tileset.py')
-    expect(requests.steps.at(-1)?.markdown).toContain('04-touch/base.png는 바꾸지 않습니다')
-  })
 
   it.each(['confirmedPicture', 'fits', 'palette', 'alpha', 'masks', 'aseprite'])('requires %s to pass, even with a reason', (id) => {
     const status = reviewed()
@@ -200,157 +180,6 @@ describe('tileset requests, stages and gates', () => {
     status.steps['01-design'].candidates = ['01-design/design-v1.png']
     expect(job().steps[0].canPick).toBe(true)
     expect(stageTask(currentStage(makerStages(job(), NOW)))).toBe('후보가 하나입니다. 확인하고 고르세요')
-  })
-})
-
-describe('finished material references and tileset use cases', () => {
-  let game: string
-  let store: MakeStore
-  const dir = (name = CHAR) => join(game, 'art/make', name)
-  beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-tilesets-')); store = createMakeStore(game) })
-  afterEach(() => rmSync(game, { recursive: true, force: true }))
-  function finished(name: string, size = 16): void {
-    const s = newSpec(name, { kind: 'material', material: { tileSize: size, repeat: 'both', variants: 2 } }, NOW, [])
-    if (!s.ok) throw new Error('material fixture')
-    store.writeSpec(name, { ...s.value, criteria: { ...s.value.criteria, palette: { file: null, colors: ['#52964d', '#a03030'] } } })
-    const status = reviewed()
-    status.char = name
-    status.steps['05-material'] = { ...status.steps['05-tileset'], state: 'done' }
-    delete status.steps['05-tileset']
-    writeFileSync(join(dir(name), 'status.json'), JSON.stringify(status))
-    writeFileSync(join(dir(name), 'material.json'), JSON.stringify({ version: 1, tileSize: size, repeat: 'both', variants: 2, seams: [0, 1].map(() => ['left', 'right', 'top', 'bottom'].map((edge) => ({ edge, difference: 0, inside: 0, threshold: 8, score: 0, ok: true }))) }))
-    const png = new PNG({ width: size * 2, height: size })
-    for (let y = 0; y < size; y++) for (let x = 0; x < size * 2; x++) png.data.set(x < size ? [82, 150, 77, 255] : [160, 48, 48, 255], (y * size * 2 + x) * 4)
-    writeFileSync(join(dir(name), 'tiles.png'), PNG.sync.write(png))
-  }
-
-  it('lists only finished readable materials and attaches only their first tile, with their palette', () => {
-    finished('grass')
-    finished('broken')
-    writeFileSync(join(dir('broken'), 'tiles.png'), 'broken')
-    writeFileSync(join(dir('grass'), '_display.json'), JSON.stringify({ name: '풀밭' }))
-    expect(listFinishedMaterials(store).map(({ name, displayName }) => ({ name, displayName }))).toEqual([{ name: 'grass', displayName: '풀밭' }])
-    const first = PNG.sync.read(Buffer.from(listFinishedMaterials(store)[0].image.split(',')[1], 'base64'))
-    expect([first.width, first.height]).toEqual([16, 16])
-    expect([...first.data.subarray(first.data.length - 4)]).toEqual([82, 150, 77, 255])
-    expect(saveGameMake(store, 'quarter', 16).ok).toBe(true)
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: { source: 'asset', name: 'grass' } } }, NOW).ok).toBe(true)
-    const s = store.readSpec(CHAR)!
-    expect(saveCriteria(store, CHAR, { ...s.criteria, description: 'Grass on dirt' }).ok).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(store.readSpec(CHAR)).toMatchObject({ tileset: { view: 'quarter', tileSize: 16 }, criteria: { palette: { colors: ['#52964d', '#a03030'] } } })
-    expect(existsSync(join(dir(), 'tileset-ref.png'))).toBe(true)
-    expect(existsSync(join(dir(), 'skeleton.json'))).toBe(false)
-    expect(existsSync(join(dir(), 'lower-ref.png'))).toBe(false)
-    const ref = PNG.sync.read(readFileSync(join(dir(), 'upper-ref.png')))
-    expect([ref.width, ref.height]).toEqual([16 * tilesetScale({ ...SETTINGS, view: 'quarter' }), 16 * tilesetScale({ ...SETTINGS, view: 'quarter' })])
-    expect([...ref.data.subarray(ref.data.length - 4)]).toEqual([82, 150, 77, 255])
-  })
-
-  it('rejects unavailable or wrong-size materials and preserves saved game settings on setup edits', () => {
-    finished('large', 32)
-    saveGameMake(store, 'side', 16)
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: { source: 'asset', name: 'large' } } }, NOW).ok).toBe(false)
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: SETTINGS }, NOW).ok).toBe(true)
-    expect(saveSetup(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, tileSize: 32, view: 'quarter', layout: 47 } }).ok).toBe(true)
-    expect(store.readSpec(CHAR)).toMatchObject({ tileset: { tileSize: 16, view: 'side', layout: 47, variantPatch: true }, criteria: { grid: { cols: 304, rows: 224 } } })
-  })
-
-  it('removes old material references when requests are resaved with descriptions', () => {
-    finished('grass')
-    finished('dirt')
-    const choice = { source: 'asset' as const, name: 'grass' }
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: choice, lower: { source: 'asset', name: 'dirt' } } }, NOW).ok).toBe(true)
-    expect(saveCriteria(store, CHAR, { ...store.readSpec(CHAR)!.criteria, description: 'Grass on dirt' }).ok).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    for (const part of ['upper', 'lower']) expect(existsSync(join(dir(), `${part}-ref.png`))).toBe(true)
-    expect(saveSetup(store, CHAR, { kind: 'tileset', tileset: SETTINGS }).ok).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    for (const part of ['upper', 'lower']) expect(existsSync(join(dir(), `${part}-ref.png`))).toBe(false)
-    expect(existsSync(join(dir(), 'tileset-ref.png'))).toBe(true)
-    expect(readFileSync(join(dir(), 'requests/01-design.md'), 'utf8')).not.toContain('upper-ref.png')
-  })
-
-  it('saves tile fixes only within the chosen layout and routes back to the agent', () => {
-    store.writeSpec(CHAR, spec())
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify({ ...reviewed(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }))
-    expect(requestFix(store, CHAR, '05-tileset', { tiles: [16] }, '경계를 이어 주세요', NOW).ok).toBe(false)
-    expect(requestFix(store, CHAR, '05-tileset', { tiles: [-1] }, '경계를 이어 주세요', NOW).ok).toBe(false)
-    expect(requestFix(store, CHAR, '05-tileset', { tiles: [0, 15] }, '경계를 이어 주세요', NOW).ok).toBe(true)
-    const decisions = store.readDecisions(CHAR)!
-    expect(parseDecisions(decisions).ok).toBe(true)
-    expect(decisions.decisions.at(-1)).toMatchObject({ step: '05-tileset', kind: 'fix', edits: { tiles: [0, 15] } })
-    const merged = mergeJob(store.readManifest(CHAR), store.readStatus(CHAR), decisions, NOW, 'tileset')
-    expect(stageTask(currentStage(makerStages(merged, NOW)))).toBe('수정 요청을 저장했습니다. 실행을 눌러 다음 단계를 시작하세요')
-  })
-
-  it('saves the separate lower tile as a 47-layout fix', () => {
-    store.writeSpec(CHAR, spec({ ...SETTINGS, layout: 47 }))
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify({ ...reviewed(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }))
-    expect(requestFix(store, CHAR, '05-tileset', { tiles: [-1] }, '아래 재질 경계를 이어 주세요', NOW).ok).toBe(true)
-    expect(store.readDecisions(CHAR)?.decisions.at(-1)).toMatchObject({ kind: 'fix', edits: { tiles: [-1] } })
-  })
-
-  it.each([16, 47] as const)('refuses odd quarter game sizes for layout %i with a remedy, without changing props or materials', (layout) => {
-    store.writeGame({ version: 1, view: 'quarter', tileSize: 15 })
-    const result = createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, layout } }, NOW)
-    expect(result).toMatchObject({ ok: false, problems: [{ message: tilesetSizeProblem({ view: 'quarter', tileSize: 15 }) }] })
-    expect(createAsset(store, 'stone', { kind: 'material', material: { tileSize: 15, repeat: 'both', variants: 1 } }, NOW).ok).toBe(true)
-    expect(newSpec('crate', { kind: 'prop', prop: { footprint: [1, 1], heightAllowance: 1, shadow: false, tileSize: 15, view: 'quarter' } }, NOW, []).ok).toBe(true)
-    expect(saveGameMake(store, 'quarter', 16).ok).toBe(true)
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, layout } }, NOW).ok).toBe(true)
-  })
-
-  it('refuses identical material choices and descriptions', () => {
-    finished('grass')
-    const choice = { source: 'asset' as const, name: 'grass' }
-    for (const tileset of [{ ...SETTINGS, upper: choice, lower: choice }, { ...SETTINGS, lower: SETTINGS.upper }]) {
-      expect(createAsset(store, CHAR, { kind: 'tileset', tileset }, NOW)).toMatchObject({ ok: false, problems: [{ message: '위와 아래에 서로 다른 재질을 고르거나 설명하세요.' }] })
-    }
-  })
-
-  it('explains when the two material palettes together exceed 64 colours', () => {
-    finished('grass')
-    finished('dirt')
-    for (const [name, offset] of [['grass', 0], ['dirt', 40]] as const) {
-      const material = store.readSpec(name)!
-      material.criteria.palette.colors = Array.from({ length: 40 }, (_, i) => `#${(i + offset).toString(16).padStart(6, '0')}`)
-      store.writeSpec(name, material)
-    }
-    const result = createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: { source: 'asset', name: 'grass' }, lower: { source: 'asset', name: 'dirt' } } }, NOW)
-    expect(result).toMatchObject({ ok: false, problems: [{ message: '두 재질과 현재 팔레트의 색을 합치면 64색을 넘습니다. 색이 적은 재질을 고르거나 팔레트를 줄여 주세요.' }] })
-  })
-
-  it.each(['redo', 'delete'])('names a %s material in the request warning and permits switching to words', (change) => {
-    finished('grass')
-    expect(createAsset(store, CHAR, { kind: 'tileset', tileset: { ...SETTINGS, upper: { source: 'asset', name: 'grass' } } }, NOW).ok).toBe(true)
-    expect(saveCriteria(store, CHAR, { ...store.readSpec(CHAR)!.criteria, description: 'Grass on dirt' }).ok).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    if (change === 'delete') rmSync(dir('grass'), { recursive: true })
-    else {
-      const status = JSON.parse(readFileSync(join(dir('grass'), 'status.json'), 'utf8')) as StatusFile
-      status.steps['05-material'].state = 'pending'
-      writeFileSync(join(dir('grass'), 'status.json'), JSON.stringify(status))
-    }
-    expect(getMake(store, CHAR, NOW)?.sendProblems.some((p) => p.message.includes('grass') && p.message.includes('말로 설명'))).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(false)
-    expect(saveSetup(store, CHAR, { kind: 'tileset', tileset: SETTINGS }).ok).toBe(true)
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    expect(existsSync(join(dir(), 'upper-ref.png'))).toBe(false)
-  })
-
-  it('stores the boundary exception reason without changing agent status', () => {
-    store.writeSpec(CHAR, spec())
-    expect(sendToAgent(store, CHAR, NOW).ok).toBe(true)
-    const status = { ...reviewed(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }
-    status.steps['05-tileset'].checks = [{ id: 'neighbours', ok: false, detail: '경계 실패' }]
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
-    expect(confirmSaved(store, CHAR, '05-tileset', NOW, '').ok).toBe(false)
-    expect(confirmSaved(store, CHAR, '05-tileset', NOW, '눈으로 이웃을 확인했습니다').ok).toBe(true)
-    expect(store.readDecisions(CHAR)?.decisions.at(-1)).toMatchObject({ kind: 'confirm', reason: '눈으로 이웃을 확인했습니다' })
-    expect(store.readStatus(CHAR)).toEqual(status)
   })
 })
 

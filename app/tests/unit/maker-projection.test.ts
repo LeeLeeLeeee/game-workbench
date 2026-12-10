@@ -1,11 +1,10 @@
 // Side view and reference picture (architecture §3-6, §6-1).
 import { describe, expect, it } from 'vitest'
 import { posedBones, projectSide, turnedSkeleton } from '../../src/shared/maker/projection'
-import { applyPosePreset, attachWeapon, moveJoint, rotateBone, setBoneMeta, type Skeleton } from '../../src/shared/maker/skeleton3d'
+import { applyPosePreset, attachWeapon, type Skeleton } from '../../src/shared/maker/skeleton3d'
 import type { Result } from '../../src/shared/maker/result'
-import { REF_COLORS, referencePixels } from '../../src/shared/maker/stickFigure'
+import { referencePixels } from '../../src/shared/maker/stickFigure'
 import { generateSkeleton } from '../../src/shared/maker/templates'
-import { quatFromAxisAngle } from '../../src/shared/maker/vec3'
 
 const value = (r: Result<Skeleton>): Skeleton => {
   if (!r.ok) throw new Error(r.problems[0].message)
@@ -93,18 +92,6 @@ describe('projectSide', () => {
     ])
   })
 
-  it('reads the bend from the side view when the knee is bent', () => {
-    const r = rotateBone(generateSkeleton('human'), 'leg_near_lo', quatFromAxisAngle([0, 0, 1], 40))
-    if (!r.ok) throw new Error('rotate')
-    expect(projectSide(r.value).ik.leg_near.bend).toBe(-1)
-  })
-
-  it('moves the pivots when the pose turns a bone', () => {
-    const r = rotateBone(generateSkeleton('human'), 'arm_near_up', quatFromAxisAngle([0, 0, 1], 90))
-    if (!r.ok) throw new Error('rotate')
-    const pivot = (side: typeof human) => side.bones.find((b) => b.name === 'arm_near_lo')!.pivot
-    expect(pivot(projectSide(r.value))).not.toEqual(pivot(human))
-  })
 })
 
 describe('referencePixels', () => {
@@ -139,46 +126,6 @@ describe('referencePixels', () => {
   it('draws the legs down to the ground line and nothing below it', () => {
     expect(fig.pixels.some((p) => p.y === side.groundY)).toBe(true)
     expect(fig.pixels.every((p) => p.y <= side.groundY)).toBe(true)
-  })
-
-  it('draws the far side darker, behind the near side', () => {
-    const fig2 = referencePixels(human)
-    expect(new Set(fig2.pixels.map((p) => p.tone))).toEqual(new Set(['flesh_far', 'flesh_near', 'bone_far', 'bone_near', 'joint']))
-    const farHand = human.bones.find((b) => b.name === 'arm_far_lo')!.end
-    expect(fig2.pixels.find((p) => p.x === farHand[0] && p.y === farHand[1])?.tone).toBe('bone_far')
-    expect(fig2.pixels.find((p) => p.x === farHand[0] - 1 && p.y === farHand[1])?.tone).toBe('flesh_far')
-    expect(REF_COLORS).toEqual({ flesh_far: '#8c8c8c', flesh_near: '#c8c8c8', bone_far: '#202020', bone_near: '#202020', joint: '#d02020', weapon: '#2a6fdb', flesh_top: '#ececec', flesh_side: '#9c9c9c', flesh_edge: '#767676', flesh_limb: '#dddddd', ground_fill: '#e5f4ef', ground_edge: '#5c9f8c', contact: '#327362' })
-  })
-
-  it('draws a weapon line blue and nothing else, on top of any bone line, and the gap from the hand to a loose weapon in the bone colour', () => {
-    const tones = referencePixels(armed).pixels
-    const w = armed.bones.find((b) => b.name === 'weapon')!
-    // Every blue pixel is on the weapon's line; the hand (its pivot) stays a red joint.
-    const offLine = (x: number, y: number, [ax, ay]: [number, number], [bx, by]: [number, number]): number =>
-      Math.abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / Math.hypot(bx - ax, by - ay)
-    const blue = tones.filter((p) => p.tone === 'weapon')
-    expect(blue.length).toBeGreaterThan(2)
-    for (const p of blue) expect(offLine(p.x, p.y, w.pivot, w.end)).toBeLessThan(1)
-    expect(tones.find((p) => p.x === w.end[0] && p.y === w.end[1])?.tone).toBe('weapon')
-    expect(tones.find((p) => p.x === w.pivot[0] && p.y === w.pivot[1])?.tone).toBe('joint')
-    expect(referencePixels(human).pixels.some((p) => p.tone === 'weapon')).toBe(false)
-    // A later bone on the same pixels does not hide the weapon: weapons are drawn last.
-    const covered = { ...armed, bones: [...armed.bones, { ...w, name: 'cover', group: 'other' as const }] }
-    expect(referencePixels(covered).pixels.find((p) => p.x === w.end[0] && p.y === w.end[1])?.tone).toBe('weapon')
-    // Off the hand (6px down in the assembly pose): the weapon is blue, the gap from the forearm's end is a bone line.
-    let loose = value(setBoneMeta(value(attachWeapon(generateSkeleton('human'))), 'weapon', { connected: false }))
-    const head = loose.bones.find((b) => b.name === 'weapon')!.head
-    loose = value(moveJoint(loose, 'weapon', 'head', [head[0], head[1] - 6, head[2]], false))
-    const side = projectSide(loose)
-    const hand = side.bones.find((b) => b.name === 'arm_near_lo')!.end
-    const lw = side.bones.find((b) => b.name === 'weapon')!
-    const pixels = referencePixels(side).pixels
-    const looseBlue = pixels.filter((p) => p.tone === 'weapon')
-    expect(looseBlue.length).toBeGreaterThan(2)
-    for (const p of looseBlue) expect(offLine(p.x, p.y, lw.pivot, lw.end)).toBeLessThan(1)
-    const mid = [Math.round((hand[0] + lw.pivot[0]) / 2), Math.round((hand[1] + lw.pivot[1]) / 2)]
-    expect(Math.hypot(lw.pivot[0] - hand[0], lw.pivot[1] - hand[1])).toBeGreaterThan(3)
-    expect(pixels.find((p) => p.x === mid[0] && p.y === mid[1])?.tone).toBe('bone_near')
   })
 
   it('lists each pixel once, sorted', () => {

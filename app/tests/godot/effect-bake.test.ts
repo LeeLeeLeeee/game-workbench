@@ -4,9 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { bakeEffect } from '../../src/main/assets/effectBake'
-import { exportPathEffect } from '../../src/main/assets/pathEffect'
-import { savePath } from '../../src/main/assets/pathStore'
-import { DEFAULT_PATH_PLACEMENT, pathValue } from '../../src/shared/paths'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES } from '../../src/shared/playAssets'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -165,85 +162,3 @@ func run():
     expect(result.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
   } finally { rmSync(game, { recursive: true, force: true }) }
 }, 20000)
-
-it.skipIf(!existsSync(godot))('plays the exported path sheet at its fixed foot boundary in both directions without the source path', () => {
-  const game = mkdtempSync(join(tmpdir(), 'wb-path-bake-godot-'))
-  try {
-    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
-    writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-    const source = pathValue(savePath(game, null, {
-      name: '반달', meaning: '칼끝', view: 'side', anchor: 'actorFeet', kind: 'timed',
-      backdrop: { width: 20, height: 20 },
-      points: [{ x: 4, y: -8, tMs: 0 }, { x: 10, y: -4, tMs: 80 }]
-    }))
-    const effect = exportPathEffect(game, source.path, source.sha256, DEFAULT_PATH_PLACEMENT)
-    expect(effect).toMatchObject({ ok: true })
-    if (!effect.ok) return
-    rmSync(join(game, 'art/make/.paths'), { recursive: true })
-    const bake = bakeEffect(game, { effectId: effect.id, seed: 1, sampleMs: 20 })
-    expect(bake).toMatchObject({ ok: true })
-    if (!bake.ok) return
-    writeFileSync(join(game, 'actor.json'), JSON.stringify({ motions: { attack: { frameCount: 2, durations: [100, 300] } } }))
-    const skill = newSkill('strike', 'Strike', 'actor', 'attack', 2, 1, 'melee')
-    writeFileSync(join(game, 'skill.json'), JSON.stringify(skillDefinition({ ...skill, effects: [{
-      effect: effect.id, at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: 0, scale: 1, flip: true
-    }] })))
-    writeFileSync(join(game, 'verify.gd'), `extends SceneTree
-const Play = preload("res://addons/workbench_play/workbench_play.gd")
-
-func _initialize():
-	run.call_deferred()
-
-func tick(play, facing: int, fire: bool):
-	play.step_check({"aimX":40 + facing * 30,"aimY":30,"dx":0,"dy":0,"fire":fire})
-
-func head_at(sprite: Sprite2D, x: int, y: int, column: int) -> bool:
-	var cell := sprite.texture as AtlasTexture
-	if not cell or int(cell.region.size.x) != 13:
-		return false
-	var image := cell.atlas.get_image()
-	var origin := Vector2i(cell.region.position)
-	var index := origin + Vector2i(x, y) - Vector2i(sprite.offset)
-	var center := sprite.position.x + sprite.scale.x * (sprite.offset.x + x + 0.5)
-	return image.get_pixelv(index).a == 1.0 and floori(center) == column
-
-func check(facing: int) -> bool:
-	var actor := Node2D.new()
-	root.add_child(actor)
-	actor.position = Vector2(40, 30)
-	var play := Play.new()
-	root.add_child(play)
-	play.set_physics_process(false)
-	if not play.configure(actor, "res://skill.json", "res://actor.json", {"floorY":30}):
-		return false
-	tick(play, facing, true)
-	if play.get_child_count() != 1:
-		return false
-	var sprite := play.get_child(0) as Sprite2D
-	if sprite.position != Vector2(40, 30) or sprite.offset != Vector2(0, -10) or sprite.scale != Vector2(facing, 1):
-		return false
-	if not head_at(sprite, 4, -8, 44 if facing == 1 else 35):
-		return false
-	actor.position.x += 15
-	for i in 80: tick(play, facing, false)
-	if sprite.position != Vector2(40, 30) or not head_at(sprite, 10, -4, 50 if facing == 1 else 29):
-		return false
-	play.free()
-	actor.free()
-	return true
-
-func run():
-	if not check(1):
-		quit(2)
-	elif not check(-1):
-		quit(3)
-	else:
-		quit()
-`)
-    const imported = spawnSync(godot, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 15000 })
-    expect(imported.status, imported.stdout + imported.stderr).toBe(0)
-    const run = spawnSync(godot, ['--headless', '--path', game, '--script', 'res://verify.gd'], { encoding: 'utf8', timeout: 10000 })
-    expect(run.status, run.stdout + run.stderr).toBe(0)
-    expect(run.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
-  } finally { rmSync(game, { recursive: true, force: true }) }
-}, 30000)

@@ -190,8 +190,6 @@ export interface CharacterListView {
   characterDir: string | null
   dirExists: boolean
   characters: CharacterRow[]
-  /** Some motion of the game has a `<motion>_n.png`. false → no 노멀맵 column, light card or L hint. */
-  normalMaps: boolean
 }
 
 export interface MotionView {
@@ -229,8 +227,6 @@ export interface MotionView {
   light: { normal: string; normalFile: string } | null
   /** Pixels to outline when the 노멀맵 row fails or says 다시 확인 (like offPixels). */
   normalIssuePixels: PixelPos[]
-  /** No `_n.png` for this motion while the game has normal maps: `attack_n.png가 없습니다.`; null otherwise. */
-  noNormalNote: string | null
 }
 
 export interface CharacterView {
@@ -296,4 +292,3 @@ export interface SkillEntry {
 
 export interface PlayAssetList { effects: EffectEntry[]; skills: SkillEntry[]; sounds?: import('../sounds').SoundEntry[]; effectSets?: import('../aixelImport').InstalledAixelEffectSet[] }
 export type PlaySaveResult = { ok: true; id: string; message?: string; autoRun?: AutoRun } | { ok: false; message: string }
-export type SheetImport = { ok: true; width: number; height: number; image: string; frameCount?: number } | { ok: false; message: string }

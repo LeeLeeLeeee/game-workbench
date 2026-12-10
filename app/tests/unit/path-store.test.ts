@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getPath, getSkillPathLink, listPaths, savePath, saveSkillPathLink } from '../../src/main/assets/pathStore'
-import { exportPathEffect } from '../../src/main/assets/pathEffect'
-import { deleteSkill, readEffect } from '../../src/main/assets/playAssets'
+import { deleteSkill } from '../../src/main/assets/playAssets'
 import { DEFAULT_PATH_PLACEMENT, pathValue, type PathDraft } from '../../src/shared/paths'
 
 let game: string
@@ -136,7 +135,6 @@ describe('path application', () => {
     mkdirSync(join(game, 'assets/skills/slash'), { recursive: true })
     writeFileSync(join(game, 'assets/skills/slash/skill.json'), '{}')
     writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view }))
-    expect(exportPathEffect(game, source.path, source.sha256, DEFAULT_PATH_PLACEMENT)).toMatchObject({ ok: false })
     expect(saveSkillPathLink(game, 'slash', editFor(source))).toMatchObject({ ok: false })
     expect(existsSync(join(game, 'assets/effects'))).toBe(false)
     expect(pathValue(getSkillPathLink(game, 'slash'))).toBeNull()
@@ -159,13 +157,10 @@ describe('path application', () => {
     expect(pathValue(getPath(game, source.path))).toEqual(source)
   })
 
-  it('publishes an effect whose name and description contain supplementary Unicode characters', () => {
+  it('keeps a name and meaning of supplementary Unicode characters within their limits', () => {
     const name = '🌙'.repeat(40)
     const meaning = '🌙'.repeat(300)
-    const source = pathValue(savePath(game, null, { ...draft, name, meaning }))
-    const result = exportPathEffect(game, source.path, source.sha256, DEFAULT_PATH_PLACEMENT)
-    if (!result.ok) throw new Error(result.message)
-    expect(readEffect(game, result.id).effect).toMatchObject({ name, description: meaning })
+    expect(pathValue(savePath(game, null, { ...draft, name, meaning })).path).toMatchObject({ name, meaning })
     expect(savePath(game, null, { ...draft, name: name + '🌙' }).ok).toBe(false)
   })
 })
