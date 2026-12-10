@@ -1,17 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { aixelMaker } from '../../src/main/assets/aixelInstalled'
 import { assetOverview } from '../../src/main/assets/overview'
 import { listPlayAssets, readEffect } from '../../src/main/assets/playAssets'
+import { registrationRecordPath, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { getCharacter } from '../../src/main/assets/scan'
 import { sha256 } from '../../src/main/infra/jsonStore'
+import { roomResources } from '../../src/main/maker/roomResources'
+import { RoomPalette } from '../../src/renderer/assets/maker/RoomPlacementPanel'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
@@ -49,7 +55,11 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 function publish(kind: 'item' | 'prop' | 'effect', version: number, outputs: Record<string, Buffer>, extra: Record<string, unknown> = {}) {
   const files = { 'asset.json': data({ version: 1, kind, palette }), ...outputs }
-  for (const [path, bytes] of Object.entries(files)) writeFileSync(join(bundle, path), bytes)
+  for (const [path, bytes] of Object.entries(files)) {
+    const target = join(bundle, path)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, bytes)
+  }
   writeFileSync(join(bundle, 'export.json'), data({
     version: 2, libraryId: character.libraryId, assetId, exportVersion: version, kind, name: '작은 그림', profile: null,
     motions: {}, rig, files: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha256(bytes)])), ...extra
@@ -95,6 +105,111 @@ it('installs a prop in the sprite directory and offers a choice for a prop file 
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('충돌 영역') })
   publish('prop', 3, { 'prop.json': data(prop), 'prop.png': picture, 'extra.png': picture })
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked' })
+})
+
+const layerProp = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 }, layers: 1 }
+const layerRow = (id: string, order: number) => ({
+  id, name: id, order, file: `layers/${id}.png`, blend: 'normal', x: -2, y: 3, cellWidth: 2, cellHeight: 2,
+  frameCount: 1, columns: 1, durations: [100]
+})
+const layerManifest = { version: 1, canvas: { width: 32, height: 16 }, layers: [layerRow('rock', 0), layerRow('water', 1)] }
+
+function layeredOutputs(shade = 32) {
+  return {
+    'prop.json': data(layerProp), 'prop.png': image(32, 16, shade),
+    'layers/layers.json': data(layerManifest), 'layers/rock.png': image(2, 2, shade), 'layers/water.png': image(2, 2, shade)
+  }
+}
+
+it('defaults to the installed prop group when its first cut was edited, then replaces the entire group by choice', () => {
+  const first = layeredOutputs()
+  publish('prop', 1, first)
+  expect(planAixelImport(bundle, game).bundleSummary?.detail).toContain('움직임 있음')
+  const result = apply()
+  expect(result.status).toBe('installed')
+  if (result.status !== 'installed') throw new Error(JSON.stringify(result))
+  const dir = join(game, result.dir)
+  const firstCut = join(dir, basename(dir) + '.png')
+  const edited = image(32, 16, 77)
+  writeFileSync(firstCut, edited)
+  writeFileSync(join(dir, 'layers/game-notes.png'), image(2, 2))
+  const next = layeredOutputs(111)
+  publish('prop', 2, next)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toMatchObject([{ kind: 'file', propLayers: { firstCutEdited: true } }])
+  const choice = plan.choices[0]
+  expect(apply()).toMatchObject({ status: 'kept-installed', from: 1, to: 1, received: [],
+    kept: ['게임에서 고친 첫 컷이 있어 새 레이어를 받지 않았습니다'] })
+  expect(readFileSync(firstCut)).toEqual(edited)
+  expect(readFileSync(join(dir, 'layers/water.png'))).toEqual(first['layers/water.png'])
+  expect(planAixelImport(bundle, game).planHash).toBe(plan.planHash)
+
+  expect(apply({ [choice.id]: { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(readFileSync(firstCut)).toEqual(next['prop.png'])
+  expect(readFileSync(join(dir, 'layers/water.png'))).toEqual(next['layers/water.png'])
+  expect(existsSync(join(dir, 'layers/game-notes.png'))).toBe(true)
+  const { registrationId, transactionId } = read(join(game, registrationRecordPath(aixelMaker(assetId))))
+  const originals = join(game, registrationWorkPath(registrationId, transactionId), 'originals')
+  expect(readdirSync(originals).some(file => readFileSync(join(originals, file)).equals(edited))).toBe(true)
+})
+
+it('marks a registered prop as animated in the room palette when it gains layers', () => {
+  const { layers: _layers, ...staticProp } = layerProp
+  publish('prop', 1, { 'prop.json': data(staticProp), 'prop.png': image(32, 16) })
+  const asset = basename(importAixelBundle(bundle, game).dir)
+  const renderPalette = () => {
+    const map = { terrains: [], tilesets: [], props: [], actors: [] }
+    const room = roomResources(game, { view: 'side', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' }, map, [])
+    expect(room.props[asset].image).toMatchObject({ width: 32, height: 16 })
+    return renderToStaticMarkup(createElement(RoomPalette, { room, map, selected: { kind: 'prop', name: asset },
+      disabled: false, onSelect: () => {}, onDragEnd: () => {} }))
+  }
+  expect(renderPalette()).not.toContain('움직임 있음')
+  publish('prop', 2, layeredOutputs())
+  expect(apply()).toMatchObject({ status: 'updated', from: 1, to: 2 })
+  expect(renderPalette()).toContain('2×1칸 자리 · 움직임 있음')
+})
+
+it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
+  'recovers the whole prop group when a layer-removing update stops at %s', (checkpoint, state) => {
+    const first = layeredOutputs()
+    publish('prop', 1, first)
+    const result = importAixelBundle(bundle, game)
+    const dir = join(game, result.dir)
+    const { layers: _layers, ...staticProp } = layerProp
+    publish('prop', 2, { 'prop.json': data(staticProp), 'prop.png': image(32, 16, 53) })
+    expect(() => importAixelBundle(bundle, game, point => {
+      if (point === checkpoint) throw new Error('interrupted')
+    })).toThrow('interrupted')
+    expect(recoverAixelImports(game)).toEqual([{ assetId, state }])
+    expect(read(join(dir, 'prop.json')).layers).toBe(state === 'complete' ? undefined : 1)
+    expect(existsSync(join(dir, 'layers/layers.json'))).toBe(state === 'restored')
+    expect(existsSync(join(dir, 'layers/water.png'))).toBe(state === 'restored')
+    if (state === 'restored') expect(readFileSync(join(dir, 'layers/water.png'))).toEqual(first['layers/water.png'])
+  })
+
+it('blocks malformed layered manifests, sheets and hashes before installation', () => {
+  const first = layeredOutputs()
+  for (const manifest of [
+    { ...layerManifest, canvas: { width: 31, height: 16 } },
+    { ...layerManifest, layers: [layerRow('rock', 0), layerRow('water', 0)] },
+    { ...layerManifest, layers: [layerRow('rock', 0), layerRow('rock', 1)] },
+    { ...layerManifest, layers: [{ ...layerRow('rock', 0), file: 'layers/../prop.png' }] },
+    { ...layerManifest, layers: [{ ...layerRow('rock', 0), durations: [19] }] },
+  ]) {
+    publish('prop', 1, { ...first, 'layers/layers.json': data(manifest) })
+    expect(planAixelImport(bundle, game).status).toBe('blocked')
+  }
+  publish('prop', 1, { ...first, 'layers/water.png': image(3, 2) })
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  publish('prop', 1, { ...first, 'layers/layers.json': data({ ...layerManifest, layers: [layerRow('rock', 0),
+    { ...layerRow('water', 1), frameCount: 3, columns: 2, durations: [20, 40, 60] }] }), 'layers/water.png': image(4, 4) })
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  publish('prop', 1, { ...first, 'prop.json': data({ ...layerProp, exitFrame: {} }) })
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  publish('prop', 1, first)
+  writeFileSync(join(bundle, 'layers/water.png'), image(2, 2, 44))
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
 })
 
 const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries(WEAPON_POSES.map((pose, cell) => [

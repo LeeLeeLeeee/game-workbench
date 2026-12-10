@@ -32,6 +32,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 # Background and foreground pictures (W10-N0 4). Kept in sync with app/src/shared/maker/map.ts readMapPictures and
 # app/src/shared/display.ts pictureAt.
 const PICTURE_API := 1
+const PROP_LAYER_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -680,16 +681,22 @@ func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	return point
 
 func camera_bounds(ground_size: Vector2) -> Rect2:
-	var top := _wall_top
+	# With the outside floor the camera may show a little of it below the front low wall (design.md 3-3).
+	var bounds := Rect2(Vector2(0, _wall_top), ground_size + Vector2(0, _outside_below - _wall_top))
 	for node in _room_nodes:
 		var sprite := node as Sprite2D
-		if sprite != null and sprite.texture != null and not sprite.has_meta(OUTSIDE):
-			top = minf(top, (sprite.transform * sprite.get_rect()).position.y)
+		if sprite == null or sprite.texture == null or sprite.has_meta(OUTSIDE):
+			continue
+		var raise := sprite.get_node_or_null("Raise") as Node2D
+		if raise != null:
+			var layers: Rect2 = raise.get_meta("layer_bounds")
+			bounds = bounds.merge(sprite.transform * (raise.transform * layers))
+		else:
+			bounds = bounds.expand(Vector2(bounds.position.x, minf(bounds.position.y, (sprite.transform * sprite.get_rect()).position.y)))
 	# Leave one pixel above artwork at the upper clamp.
-	if top < 0.0:
-		top -= 1.0
-	# With the outside floor the camera may show a little of it below the front low wall (design.md 3-3).
-	return Rect2(global_position + Vector2(0, top), ground_size - Vector2(0, top) + Vector2(0, _outside_below))
+	if bounds.position.y < 0.0:
+		bounds = bounds.expand(bounds.position - Vector2(0, 1))
+	return Rect2(global_position + bounds.position, bounds.size)
 
 ## The floor continues, darker, in the eight rooms around this one, so front low walls stand on ground instead of a drop.
 ## copies: draw the old darker copies of the whole room even where the new rule applies, as a game whose own map.gd lacks
@@ -1373,6 +1380,10 @@ func _prop_foot(cell: Vector2i, footprint: Vector2) -> Vector2:
 	return Vector2(cell.x * tile_size + floori(footprint.x * tile_size / 2.0), (cell.y + footprint.y) * tile_size)
 
 func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
+	var old_raise := sprite.get_node_or_null("Raise")
+	if old_raise != null:
+		old_raise.free()
+	sprite.self_modulate.a = 1.0
 	sprite.texture = null
 	sprite.centered = false
 	sprite.offset = Vector2.ZERO
@@ -1385,7 +1396,93 @@ func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
 		push_warning("Missing map prop: " + asset)
 		return {}
 	sprite.offset = -_point(meta.get("anchor", [0, 0]))
+	if meta.get("layers") == PROP_LAYER_API and not meta.has("exitFrame"):
+		var raise := _prop_layers(sprite, folder)
+		if raise != null:
+			sprite.add_child(raise)
+			sprite.self_modulate.a = 0.0
 	return meta
+
+func _prop_layers(sprite: Sprite2D, folder: String) -> Node2D:
+	var manifest := _read(folder.path_join("layers/layers.json"))
+	var canvas: Variant = manifest.get("canvas")
+	var rows: Variant = manifest.get("layers")
+	var size := sprite.texture.get_size()
+	if manifest.get("version") != PROP_LAYER_API or not canvas is Dictionary or canvas.get("width") != size.x or canvas.get("height") != size.y:
+		return null
+	if not rows is Array or rows.is_empty() or rows.size() > 12:
+		return null
+	var ordered := {}
+	var sheets := {}
+	var pattern := RegEx.create_from_string("^[a-z0-9-]{1,32}\\z")
+	for row in rows:
+		if not row is Dictionary or not row.get("id") is String or pattern.search(row.id) == null:
+			return null
+		var file: String = "layers/" + row.id + ".png"
+		if row.get("file") != file or sheets.has(file):
+			return null
+		if not _layer_int(row.get("order"), 0, rows.size() - 1) or ordered.has(int(row.order)):
+			return null
+		if not _layer_int(row.get("frameCount"), 1, 64) or not _layer_int(row.get("columns"), 1, int(row.frameCount)):
+			return null
+		if not _layer_int(row.get("cellWidth"), 1, 1024) or not _layer_int(row.get("cellHeight"), 1, 1024):
+			return null
+		if not _layer_int(row.get("x"), -1024, 2048) or not _layer_int(row.get("y"), -1024, 2048):
+			return null
+		if row.get("blend") != "normal" and row.get("blend") != "add":
+			return null
+		var durations: Variant = row.get("durations")
+		if not durations is Array or durations.size() != int(row.frameCount) or not durations.all(func(ms): return _layer_int(ms, 20, 60000)):
+			return null
+		var expected := Vector2(row.cellWidth * row.columns, row.cellHeight * ceilf(float(row.frameCount) / float(row.columns)))
+		var sheet := _texture(folder.path_join(file))
+		if sheet == null or sheet.get_size() != expected or expected.x > 1024 or expected.y > 1024:
+			return null
+		ordered[int(row.order)] = row
+		sheets[file] = sheet
+	var raise := Node2D.new()
+	raise.name = "Raise"
+	var bounds := Rect2()
+	for order in rows.size():
+		var row: Dictionary = ordered[order]
+		var cell := Vector2(row.cellWidth, row.cellHeight)
+		var position_in_prop := sprite.offset + Vector2(row.x, row.y)
+		var rect := Rect2(position_in_prop, cell)
+		bounds = rect if raise.get_child_count() == 0 else bounds.merge(rect)
+		var layer := _prop_layer_sprite(row, sheets[row.file], cell)
+		layer.position = position_in_prop
+		if row.blend == "add":
+			var material := CanvasItemMaterial.new()
+			material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+			layer.material = material
+		raise.add_child(layer)
+	raise.set_meta("layer_bounds", bounds)
+	return raise
+
+func _layer_int(value: Variant, low: int, high: int) -> bool:
+	return (value is int or value is float) and value >= low and value <= high and value == floorf(float(value))
+
+func _prop_layer_sprite(row: Dictionary, sheet: Texture2D, cell: Vector2) -> Node2D:
+	if row.frameCount == 1:
+		var still := Sprite2D.new()
+		still.centered = false
+		still.texture = sheet
+		return still
+	var animated := AnimatedSprite2D.new()
+	animated.centered = false
+	var frames := SpriteFrames.new()
+	frames.set_animation_speed(&"default", 1.0)
+	var columns := int(row.columns)
+	for frame in int(row.frameCount):
+		var texture := AtlasTexture.new()
+		texture.atlas = sheet
+		texture.region = Rect2(Vector2(frame % columns, floori(float(frame) / columns)) * cell, cell)
+		texture.filter_clip = true
+		frames.add_frame(&"default", texture, float(row.durations[frame]) / 1000.0)
+	animated.sprite_frames = frames
+	animated.play()
+	return animated
 
 ## Pictures right behind the ground and walls (layer back) or in front of everything in the room (layer front). They have no collision, shadow,
 ## silhouette or light from props, and do not widen camera_bounds(); the room's brightness still darkens them.
@@ -1678,7 +1775,11 @@ func _raise(sprite: Sprite2D, height: float) -> void:
 	var sort := height * HEIGHT_SORT_RATIO
 	sprite.set_meta(GROUND_FOOT, sprite.position)
 	sprite.position.y += sort
-	sprite.offset.y -= (height + sort) / sprite.scale.y
+	var shift := (height + sort) / sprite.scale.y
+	sprite.offset.y -= shift
+	var raise := sprite.get_node_or_null("Raise") as Node2D
+	if raise != null:
+		raise.position.y -= shift
 
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
 func _build_heights(data: Dictionary, ground: Texture2D) -> void:

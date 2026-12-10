@@ -90,12 +90,15 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 | 종류 | 파일 | 확정본 |
 |---|---|---|
 | 아이템 | `item.png`, `item.json`. 자세가 있으면 `item.poses.png` 추가 | 아이콘과 잡는 점은 05 마무리, 자세는 06 자세 |
-| 소품 | `prop.png`, `prop.json` | 05 마무리 |
+| 소품 | `prop.png`, `prop.json`. 레이어 소품은 `layers/layers.json`, `layers/<id>.png` 추가 | 05 마무리 |
 | 프레임 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
 | 값 이펙트 | `effect.json` | 고른 확정판의 층 문서 |
 
 - `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
+- 레이어 소품의 `prop.json`에는 `layers: 1`을 씁니다. `exitFrame`은 생략합니다. `prop.png`에는 레이어를 겹친 첫 컷을 캔버스 크기로 잘라 넣습니다. 맵 편집기와 옛 Godot 애드온은 이 그림으로 소품을 표시합니다.
+- `layers/layers.json`에는 `version: 1`, `canvas: { width, height }`와 `layers` 목록을 씁니다. 캔버스 크기는 `prop.png`와 같습니다. 레이어는 1~12개이며 각각 `id`, `name`, `file`, `cellWidth`, `cellHeight`, `columns`, `frameCount`, `durations`, `x`, `y`, `blend`, `order`를 적습니다. `file`은 `layers/<id>.png`입니다. `x`, `y`는 캔버스 왼쪽 위를 기준으로 한 픽셀 좌표이며 음수도 허용합니다. Godot은 `order`가 낮은 것부터 그리고, `blend`의 `normal`과 `add`를 적용합니다.
+- 레이어 시트는 한 줄에 `columns`칸씩 왼쪽부터 채웁니다. 시트 가로는 `cellWidth × columns`, 세로는 `cellHeight × ceil(frameCount ÷ columns)`이며 각 변은 1024px 이하입니다. 남은 칸은 투명하게 둡니다. 레이어마다 컷 수는 1~64장이고 `durations`에 컷마다 20~60000ms를 적습니다. Godot은 레이어마다 이 시간으로 반복합니다. `export.json.files`에는 목록과 시트의 SHA-256을 모두 적습니다.
 - 프레임 이펙트의 `effect.json`에는 `sheet`를 둡니다. `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
 - 값 이펙트의 `effect.json`에는 `version: 2` 층 문서 전체를 넣습니다. Workbench가 층의 앞뒤, 따라감, 숨김, 그리기 경로, 색과 시드를 읽어 Godot용 시트를 굽습니다.
 

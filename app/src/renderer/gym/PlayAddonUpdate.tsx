@@ -31,12 +31,14 @@ export function addonBackupNote(backup: string): string {
 
 const featureAddons = {
   effects: { missing: (state: PlayAddonState) => state.old.includes('baked_effects.gd'), subject: '매끄러운 이펙트', particle: '를' },
-  pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' }
+  pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' },
+  propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' }
 }
 
-function oldNote(state: PlayAddonState, legacyOutside: boolean): string {
-  const subjects = Object.values(featureAddons).filter(({ missing }) => missing(state))
-    .map(({ subject, particle }) => ({ subject, particle }))
+function oldNote(state: PlayAddonState, legacyOutside: boolean, feature?: keyof typeof featureAddons): string {
+  const subjects = Object.entries(featureAddons)
+    .filter(([key, { missing }]) => (key !== 'propLayers' || feature === key) && missing(state))
+    .map(([, { subject, particle }]) => ({ subject, particle }))
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   const last = subjects.pop()
   if (!last) return '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
@@ -118,7 +120,7 @@ export function PlayAddonUpdate({ gameId, feature, outside = false, install = !!
   const needsFeature = !state.installed && needed ? `${needed.subject}${needed.particle} 게임에서 쓰려면 실행 애드온이 필요합니다.` : ''
   const edited = state.edited.length > 0
   const details = [
-    state.installed ? `애드온이 옛 판입니다${state.old.length ? `: ${state.old.join(', ')}` : '.'}\n${oldNote(state, legacyOutside)}` : '게임에 실행 애드온이 없습니다.',
+    state.installed ? `애드온이 옛 판입니다${state.old.length ? `: ${state.old.join(', ')}` : '.'}\n${oldNote(state, legacyOutside, feature)}` : '게임에 실행 애드온이 없습니다.',
     outsideInstallNote,
     needsFeature,
     edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.` : '',

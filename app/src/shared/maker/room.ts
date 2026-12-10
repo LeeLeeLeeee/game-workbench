@@ -22,7 +22,7 @@ export type RoomPlacement = EditableMap & {
   unusedTilesets?: string[]; nextOrder?: number; wallPieceOverrides?: Point[]; propPassageMigrated?: true
 }
 
-export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight }
+export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean }
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string }
 export interface RoomActorImage extends RoomItemImage {
   file: string

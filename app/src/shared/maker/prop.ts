@@ -4,6 +4,12 @@ import type { Point } from './projection'
 import type { ReferenceFigure, RefPixel } from './stickFigure'
 import lightRules from './roomLightRules.json'
 
+export const PROP_LAYER_API = 1
+export const PROP_LAYER_MANIFEST = 'layers/layers.json'
+export function isPropLayerPath(path: string): boolean {
+  return path === PROP_LAYER_MANIFEST || /^layers\/[a-z0-9-]{1,32}\.png$/.exec(path)?.[0] === path
+}
+
 export type PropLightColor = keyof typeof lightRules.lightColors
 export type PropLightRange = keyof typeof lightRules.lightRanges
 /** A prop that gives off light (a candle, a torch). Quarter-view rooms light the floor, walls and actors around it. */

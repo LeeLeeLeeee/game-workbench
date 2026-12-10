@@ -445,6 +445,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   /** False when the newest scene was made from other materials or another add-on than the room has now. */
   const [sceneFresh, setSceneFresh] = useState(initial.sceneCurrent)
   const addon = usePlayAddon(gameId)
+  const needsPropLayerAddon = addon[0] !== null && !addon[0].propLayers && map.props.some(prop => initial.props[prop.name]?.animated)
   const [outsideFloor, setOutsideFloor] = useState(initial.outsideFloor)
   /** The outside floor changed with the add-on after the room went into the game: its registered preview is old. */
   const [outsideSincePublish, setOutsideSincePublish] = useState(false)
@@ -2045,9 +2046,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
-    {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture') &&
+    {needsPropLayerAddon && <p className="caption room-addon-note" role="status">게임 애드온을 갱신하면 움직입니다. 지금은 정지 그림으로 보입니다</p>}
+    {!registrationReview?.addonOutdated && (map.view === 'quarter' || tool === 'picture' || needsPropLayerAddon) &&
       <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
-        feature={tool === 'picture' ? 'pictures' : undefined} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
+        feature={needsPropLayerAddon ? 'propLayers' : tool === 'picture' ? 'pictures' : undefined} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
     {!justPublished && addonNote && <p className="caption room-addon-note" role="status">{addonNote}</p>}
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {

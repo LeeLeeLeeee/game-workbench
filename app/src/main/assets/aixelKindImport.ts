@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
-import type { AixelFileCompare, AixelImportApply, AixelImportChoice, AixelImportPlan, AixelImportResult } from '../../shared/aixelImport'
+import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult } from '../../shared/aixelImport'
+import { isPropLayerPath } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -207,6 +208,19 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     game: jsonHash(localMeta), bundle: jsonHash(incomingMeta), motion: null, images: null, pixels: null, state: 'unchanged'
   }
   const previousMeta = validHash(lastMeta) ? lastMeta : null
+  const layerRows: AixelFileCompare[] = kind === 'prop' && !same
+    ? [...new Set([...bundle.inputs.keys(), ...Object.keys(previous?.record.files ?? {})])].filter(isPropLayerPath).map(path => {
+      const base = previous?.installed.get(path) ?? null
+      const game = fileHash(readAsset(path))
+      const next = bundle.hashes[path] ?? null
+      const old = previous?.oldBundle?.get(path) ?? null
+      return { path, base, game, bundle: next, state: comparison(base, game, next, old), motion: null, images: null, pixels: null }
+    }) : []
+  const layeredProp = kind === 'prop' && (incomingMeta.layers === 1 || localMeta?.layers === 1 || layerRows.length > 0)
+  const firstCutEdited = image.row.game !== image.row.base && (image.row.pixels?.game ?? 1) > 0 ||
+    image.old !== null && image.old !== image.row.base && image.row.game !== image.old
+  const keepLayeredProp = layeredProp && !!previous &&
+    (firstCutEdited || metadata.game !== metadata.base || layerRows.some(row => row.game !== row.base))
   metadata.state = restorePosesOnly && !localMeta?.poseSet
     ? 'bundle-changed' : comparison(metadata.base, metadata.game, metadata.bundle, previousMeta)
 
@@ -245,8 +259,15 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     const crossFits = fits(incomingMeta, image.gamePicture, incomingPoses) && fits(localMeta, image.nextPicture, localPoses)
     const effectGridChanged = kind === 'effect' && locals && !sameFrames(locals.main.sheet, bundle.sheet)
     const incompatibleRetry = retryPoses && !restorePosesOnly
-    grouped = incompatibleRetry || !!previous && (!mixedFits || !crossFits && conflictingChoice || !!metaLinked || !!effectGridChanged)
-    if (grouped) {
+    grouped = layeredProp || incompatibleRetry || !!previous && (!mixedFits || !crossFits && conflictingChoice || !!metaLinked || !!effectGridChanged)
+    if (layeredProp) {
+      if (keepLayeredProp) {
+        choices.push({ kind: 'file', id: artChoice, path: imagePath, motion: null, pixels: image.row.pixels,
+          related: [metadataPath, ...layerRows.map(row => row.path)], propLayers: { firstCutEdited } })
+      } else {
+        forcedBundle = true
+      }
+    } else if (grouped) {
       const gameChanged = image.row.game !== image.row.base || metadata.game !== metadata.base || poses?.row.game !== poses?.row.base
       const bundleChanged = image.row.bundle !== image.old || metadata.bundle !== previousMeta || poses?.row.bundle !== poses?.old
       if (incompatibleRetry || (gameChanged && bundleChanged) || conflictingChoice || !localFits && !bundleChanged) {
@@ -285,7 +306,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   }
 
   if (!same) {
-    files.push(image.row, metadata)
+    files.push(image.row, metadata, ...layerRows)
     if (poses && (poses.row.game || poses.row.bundle || poses.row.base)) files.push(poses.row)
     if (previous) {
       const managed = new Set([REGISTRATION_MARKER, 'asset.json', ...files.map(file => file.path)])
@@ -312,6 +333,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
     read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
+    layeredProp, firstCutEdited, layerRows,
     incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName, restorePosesOnly, bundleMetaHash, gameOnlyPoses, aliasLayers, fits }
 }
 
@@ -323,6 +345,10 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   const pick = (id: string, defaultValue: boolean) => answers[id]?.pick === 'take-bundle' ||
     answers[id] === undefined && defaultValue
   const group = pick(artChoice, context.forcedBundle)
+  if (context.layeredProp && previous && !group) {
+    return { status: 'kept-installed', dir, asset: gameAsset, from: previous.version, to: previous.version,
+      received: [], kept: [propLayerKeepNotice(context.firstCutEdited)] }
+  }
   const take = (path: string, defaultValue: boolean) => context.grouped ? group : pick(fileChoice(path), defaultValue)
   const takeImage = !context.restorePosesOnly && take(image.row.path, context.defaults.image)
   const takeMeta = take(metadata.path, context.defaults.metadata)
@@ -355,15 +381,25 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     add(path, data)
     const hash = sha256(data)
     files[path] = { sha256: hash, role: 'output', writer: 'make', source: sourcePath, origin: 'installed', state: 'active' }
-    if (!path.endsWith('.png')) return
+    if (!path.endsWith('.png') || isPropLayerPath(path)) return
     const basis = picturePath(maker, hash)
     const existing = context.read(basis)
     if (existing && fileHash(existing) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basis)
     if (!existing) add(basis, data, true)
   }
+  for (const row of context.layerRows) {
+    const next = bundle.inputs.get(row.path)
+    if (next) {
+      install(row.path, next, row.path)
+      if (row.game !== row.bundle) received.push(row.path)
+    } else if (row.game !== null && Object.hasOwn(previous?.record.files ?? {}, row.path)) {
+      add(row.path, null)
+      received.push(row.path + ' 지움')
+    }
+  }
   install(image.row.path, bytes, bundle.image)
   if (takeImage && image.row.game !== image.row.bundle) received.push(image.row.path)
-  if (image.row.state === 'game-changed' || !takeImage && image.row.state === 'both-changed') kept.push(image.row.path)
+  if (!context.layeredProp && (image.row.state === 'game-changed' || !takeImage && image.row.state === 'both-changed')) kept.push(image.row.path)
   if (kind === 'effect') {
     const sheet = takeMeta ? bundle.sheet : locals?.main.sheet
     if (!sheet) throw new Error('설치할 시트 정보가 없습니다.')
@@ -430,13 +466,14 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     prepareImportedEffectBake(game, { effect: effect.value, bytes: definition, dir, sheet: bytes }, add)
   }
   if (takeMeta && metadata.game !== metadata.bundle) received.push(metadata.path)
-  if (metadata.state === 'game-changed' || !takeMeta && metadata.state === 'both-changed') kept.push(metadata.path)
+  if (!context.layeredProp && (metadata.state === 'game-changed' || !takeMeta && metadata.state === 'both-changed')) kept.push(metadata.path)
   if (plan.files.some(file => file.state === 'game-owned')) kept.push('게임 전용 파일')
 
   const at = new Date().toISOString()
   const registrationId = previous?.record.registrationId ?? randomUUID()
   const sourceId = previous?.record.sourceId ?? source.assetId
   const oldBundle = { [image.row.path]: fileHash(context.incomingImage),
+    ...Object.fromEntries(context.layerRows.filter(row => row.bundle !== null).map(row => [row.path, row.bundle])),
     ...(poses && context.incomingPoses ? { [poses.row.path]: fileHash(context.incomingPoses) } : {}) }
   const record = {
     version: 2, outputContractVersion: OUTPUT_CONTRACT_VERSION, asset, kind, dir, registrationId, sourceId, source,
