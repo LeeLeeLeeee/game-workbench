@@ -1,20 +1,19 @@
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createMakeStore } from '../../src/main/maker/store'
-import { confirmGate, createAsset, getMake, previewRequests, requestFix, saveCriteria, saveGameMake, saveSetup, sendToAgent, type MakeStore } from '../../src/main/maker/usecases'
-import { emptyDecisions, parseDecisions, parseManifest, parseSpec, parseStatus, type FixEdits, type MaterialSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
+import { describe, expect, it } from 'vitest'
+import { emptyDecisions, parseDecisions, parseSpec, type MaterialSpecFile, type StatusFile, type StepRecord } from '../../src/shared/maker/files'
 import { confirmationReason, confirmGate as decideConfirm, mergeJob, STALL_MS } from '../../src/shared/maker/job'
-import { ART_STYLE_IDS } from '../../src/shared/maker/artStyles'
-import { ASSET_KINDS, type CameraView } from '../../src/shared/maker/kinds'
+import { ASSET_KINDS } from '../../src/shared/maker/kinds'
 import { isMaterialFix, isMaterialSettings, materialEdges, readMaterialOutput, type MaterialOutput, type MaterialSettings } from '../../src/shared/maker/material'
-import { buildManifest, buildRequests, materialDesignPrompt } from '../../src/shared/maker/requests'
+import { buildManifest, type RequestSet } from '../../src/shared/maker/mapRequests'
+import { requestSteps } from '../../src/shared/maker/steps'
+import type { SpecFile } from '../../src/shared/maker/files'
 import { newSpec, replaceMaterial, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages, stageTask } from '../../src/shared/maker/stages'
 import { MATERIAL_STEPS } from '../../src/shared/maker/steps'
+
+/** The request set an old draft was sent with (requests are no longer built for this kind; the steps are what matter). */
+const oldRequests = (spec: SpecFile): RequestSet => ({ char: spec.char, steps: requestSteps(spec).map((s) => ({ step: s.id, title: s.label, file: s.file, outDir: s.outDir, gate: s.gate !== null, markdown: '' })) })
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'stone_floor'
@@ -25,7 +24,7 @@ function materialSpec(material: MaterialSettings = SETTINGS): MaterialSpecFile {
   if (!result.ok) throw new Error('material spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'A worn stone floor', mustKeep: [{ text: 'small cracks', color: null }], palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
 }
-const manifest = () => buildManifest(buildRequests(materialSpec(), null), NOW, 'a'.repeat(64), 'side')
+const manifest = () => buildManifest(oldRequests(materialSpec()), NOW, 'a'.repeat(64), 'side')
 function reviewStatus(): StatusFile {
   return { version: 1, char: CHAR, updatedAt: NOW, manifestSha256: 'b'.repeat(64), steps: Object.fromEntries(MATERIAL_STEPS.map((step): [string, StepRecord] => [step.id, {
     state: step.id === '05-material' ? 'needs_review' : 'done', attempt: 1, startedAt: NOW, endedAt: NOW,
@@ -87,30 +86,9 @@ describe('material settings and output contract', () => {
     for (const value of [{}, { edges: [] }, { edges: ['left', 'left'] }, { edges: ['centre'] }, { edges: ['left'], grip: [0, 0] }]) expect(isMaterialFix(value)).toBe(false)
   })
 
-  it.each(ART_STYLE_IDS)('keeps %s style wording specific to texture', (artStyle) => {
-    const prompt = materialDesignPrompt({ ...materialSpec(), criteria: { ...materialSpec().criteria, artStyle } }, 'side')
-    expect(prompt).toContain('STYLE CONCEPT:')
-    expect(prompt).not.toMatch(/skeleton|pose|outfit|no texture|without texture|no single.pixel|no isolated.pixel/i)
-    expect(prompt).toContain('Keep intentional single-pixel grain')
-  })
 })
 
 describe('material requests and stages', () => {
-  it.each<[CameraView, string]>([['side', 'a wall or ground face'], ['top-down', 'a floor seen directly from above'], ['quarter', 'the top face of an isometric tile']])('writes the %s camera and a flat seamless swatch without references', (view, phrase) => {
-    const spec = materialSpec()
-    const prompt = materialDesignPrompt({ ...spec, criteria: { ...spec.criteria, artStyle: 'toon' } }, view)
-    for (const text of [phrase, '32x32 logical pixel grid', 'Flat and evenly lit', 'Repeat seamlessly horizontally and vertically', '16x16 tile', 'No outline', 'small cracks', '#101010', 'STYLE CONCEPT:']) expect(prompt).toContain(text)
-    expect(prompt).not.toContain('skeleton-ref.png')
-    expect(prompt).not.toContain('Thin 1-pixel')
-    const requests = buildRequests(spec, null, undefined, view)
-    expect(Object.keys(requests)).toEqual(['char', 'steps'])
-    expect(requests.steps.map((step) => [step.step, step.gate])).toEqual([['01-design', false], ['02-pixel', false], ['03-clean', false], ['04-touch', true], ['05-material', true]])
-    expect(requests.steps.at(-1)?.markdown).toContain('tools/make/material_tile.py')
-    expect(requests.steps.at(-1)?.markdown).toContain('확정한 04-touch/base.png를 보존하며')
-    expect(requests.steps.at(-1)?.markdown).toContain('05-material/tiles.png만 Aseprite에서 손질')
-    expect(parseManifest(manifest()).ok).toBe(true)
-    expect(parseStatus(reviewStatus()).ok).toBe(true)
-  })
 
   it('covers the eight stage states, failed seams, pending fixes, completion and picture failures', () => {
     const empty = emptyDecisions(CHAR)
@@ -177,84 +155,5 @@ describe('material requests and stages', () => {
     status.steps['05-material'].state = 'pending'
     status.steps['04-touch'] = { ...status.steps['04-touch'], state: 'needs_review', checks: [{ id: 'alpha', ok: false, detail: '빈 칸이 있습니다.' }] }
     expect(decideConfirm(mergeJob(manifest(), status, emptyDecisions(CHAR), NOW, 'material'), '04-touch', NOW).ok).toBe(false)
-  })
-})
-
-describe('material file use cases', () => {
-  let game = ''
-  let store: MakeStore
-  const dir = () => join(game, 'art/make', CHAR)
-  beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-materials-')); store = createMakeStore(game) })
-  afterEach(() => rmSync(game, { recursive: true, force: true }))
-  function reviewed(): void {
-    rmSync(join(dir(), 'status.json'), { force: true })
-    store.writeSpec(CHAR, materialSpec())
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify({ ...reviewStatus(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }))
-  }
-
-  it('copies the real game tile size and camera, then keeps them read-only without reference files', () => {
-    expect(saveGameMake(store, 'quarter', 24)).toEqual({ ok: true })
-    expect(createAsset(store, CHAR, { kind: 'material', material: SETTINGS }, NOW)).toEqual({ ok: true })
-    expect(store.readSpec(CHAR)).toMatchObject({ material: { tileSize: 24, view: 'quarter' }, criteria: { grid: { cols: 48, rows: 48 } } })
-    expect(saveSetup(store, CHAR, { kind: 'material', material: { tileSize: 32, repeat: 'horizontal', variants: 2, view: 'side' } })).toEqual({ ok: true })
-    const spec = store.readSpec(CHAR)!
-    expect(saveCriteria(store, CHAR, { ...spec.criteria, description: 'Metal plates', palette: { file: null, colors: ['#101010', '#808080'] } })).toEqual({ ok: true })
-    expect(sendToAgent(store, CHAR, NOW)).toEqual({ ok: true })
-    expect(saveGameMake(store, 'side', 32)).toEqual({ ok: true })
-    expect(getMake(store, CHAR, NOW)?.stale).toBe(false)
-    expect(getMake(store, CHAR, NOW)?.skeleton).toBeNull()
-    expect(store.readSpec(CHAR)).toMatchObject({ material: { tileSize: 24, view: 'quarter', repeat: 'horizontal', variants: 2 } })
-    expect(store.readManifest(CHAR)?.view).toBe('quarter')
-    expect(previewRequests(store, CHAR)?.requests.steps[0].markdown).toContain('the top face of an isometric tile')
-    expect(readdirSync(dir()).sort()).toEqual(['decisions.json', 'requests', 'spec.json'])
-    expect(readdirSync(join(dir(), 'requests')).sort()).toEqual([...MATERIAL_STEPS.map((step) => `${step.id}.md`), 'manifest.json'].sort())
-  })
-
-  it('defaults old game settings to 16 and locks setup and criteria after starting', () => {
-    expect(createAsset(store, CHAR, { kind: 'material', material: { ...SETTINGS, tileSize: 64 } }, NOW)).toEqual({ ok: true })
-    expect(store.readSpec(CHAR)).toMatchObject({ material: { tileSize: 16, view: 'side' } })
-    reviewed()
-    expect(saveSetup(store, CHAR, { kind: 'material', material: SETTINGS }).ok).toBe(false)
-    expect(saveCriteria(store, CHAR, materialSpec().criteria).ok).toBe(false)
-  })
-
-  it('saves edge-only fixes, blocks pending confirmation and leaves agent files untouched', () => {
-    reviewed()
-    const before = readFileSync(join(dir(), 'status.json'))
-    expect(requestFix(store, CHAR, '05-material', { edges: ['left', 'bottom'] }, '', NOW)).toEqual({ ok: true })
-    expect(store.readDecisions(CHAR).decisions).toMatchObject([{ step: '05-material', kind: 'fix', edits: { edges: ['left', 'bottom'] } }])
-    expect(confirmGate(store, CHAR, '05-material', NOW).ok).toBe(false)
-    expect(readFileSync(join(dir(), 'status.json'))).toEqual(before)
-  })
-
-  it('refuses failed checks and mixed-kind or wrong-axis fixes before saving', () => {
-    reviewed()
-    const fixes: FixEdits[] = [{ edges: [] }, { edges: ['left', 'left'] }, { grip: [1, 2] }, { anchor: [1, 2] }, {}]
-    for (const fix of fixes) expect(requestFix(store, CHAR, '05-material', fix, '', NOW).ok).toBe(false)
-    store.writeSpec(CHAR, materialSpec({ ...SETTINGS, repeat: 'horizontal' }))
-    expect(requestFix(store, CHAR, '05-material', { edges: ['top'] }, '', NOW).ok).toBe(false)
-    reviewed()
-    for (const id of ['seams', 'edges', 'variants']) {
-      const status = { ...reviewStatus(), manifestSha256: createHash('sha256').update(readFileSync(join(dir(), 'requests/manifest.json'))).digest('hex') }
-      status.steps['05-material'].checks = [{ id, ok: false, detail: '고쳐야 함' }]
-      writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
-      expect(confirmGate(store, CHAR, '05-material', NOW).ok).toBe(false)
-      expect(store.readDecisions(CHAR).decisions).toEqual([])
-    }
-    reviewed()
-    expect(confirmGate(store, CHAR, '05-material', NOW)).toEqual({ ok: true })
-  })
-
-  it('stores the trimmed reason for a seam-only failure without changing the confirmed picture', () => {
-    reviewed()
-    const status = JSON.parse(readFileSync(join(dir(), 'status.json'), 'utf8')) as StatusFile
-    status.steps['05-material'].checks = [{ id: 'seams', ok: false, severity: 'fail', detail: '이어짐 실패' }]
-    writeFileSync(join(dir(), 'status.json'), JSON.stringify(status))
-    const before = readFileSync(join(dir(), 'status.json'))
-    expect(confirmGate(store, CHAR, '05-material', NOW).ok).toBe(false)
-    expect(confirmGate(store, CHAR, '05-material', NOW, '  작은 이음새를 확인했습니다.  ')).toEqual({ ok: true })
-    expect(store.readDecisions(CHAR).decisions.at(-1)).toMatchObject({ step: '05-material', kind: 'confirm', reason: '작은 이음새를 확인했습니다.' })
-    expect(readFileSync(join(dir(), 'status.json'))).toEqual(before)
   })
 })

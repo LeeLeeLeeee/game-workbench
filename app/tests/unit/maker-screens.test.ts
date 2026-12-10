@@ -19,8 +19,6 @@ import {
 import { parseDecisions, parseManifest, parseStatus } from '../../src/shared/maker/files'
 import { mergeJob, type MakeJob } from '../../src/shared/maker/job'
 import type { Result } from '../../src/shared/maker/result'
-import { partNames, projectSide } from '../../src/shared/maker/projection'
-import { TEMPLATE_IDS, generateSkeleton } from '../../src/shared/maker/templates'
 import { STEPS } from '../../src/shared/maker/steps'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
@@ -65,11 +63,6 @@ describe('partLabel', () => {
     ['arm_far_up_1', '먼 위팔 1'], ['head_2_1', '머리 2 1'], ['leg1_far_up', '먼 1번 다리 위']
   ])('%s displays as %s', (name, label) => expect(partLabel(name)).toBe(label))
 
-  it('names every part of every template in Korean', () => {
-    for (const id of TEMPLATE_IDS) {
-      for (const name of partNames(projectSide(generateSkeleton(id)))) expect(partLabel(name), name).not.toBe(name)
-    }
-  })
   it('says which side', () => {
     expect(partLabel('arm_far_up')).toBe('먼 위팔')
     expect(partLabel('foot_near')).toBe('가까운 발')
@@ -108,7 +101,7 @@ describe('gateName and checkLabel', () => {
     expect(checkLabel('new_check')).toBe('new_check')
   })
   it('names every check id the fixtures and the agent tools write', () => {
-    const tools = join(__dirname, '..', '..', '..', 'tools', 'make')
+    const tools = join(__dirname, '..', '..', '..', 'tools', 'map')
     const texts = [
       ...readdirSync(FIXTURE).filter((f) => /^status\..+\.json$/.test(f)).map((f) => readFileSync(join(FIXTURE, f), 'utf8')),
       ...readdirSync(tools).filter((f) => f.endsWith('.py')).map((f) => readFileSync(join(tools, f), 'utf8'))

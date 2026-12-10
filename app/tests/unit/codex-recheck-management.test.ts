@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, saveCriteria, sendToAgent } from '../../src/main/maker/usecases'
+import { newSpec } from '../../src/shared/maker/spec'
 import { makeDisplayName } from '../../src/main/maker/management'
 import { registerMakerIpc } from '../../src/main/maker/ipc'
 import type { MakerActionResult } from '../../src/shared/types'
@@ -21,7 +22,12 @@ vi.mock('../../src/main/maker/finish', () => ({ finishMake: ipc.finishMake }))
 const NOW = '2026-11-15T00:00:00.000Z'
 const store = () => createMakeStore(ipc.game)
 const folder = (char = 'hero') => join(ipc.game, 'art/make', char)
-const item = () => createAsset(store(), 'hero', { kind: 'item', item: { size: 24, held: false } }, NOW)
+/** An old item draft from before M35c: the app no longer starts one, so its spec is written as it was. */
+const item = () => {
+  const spec = newSpec('hero', { kind: 'item', item: { size: 24, held: false } }, NOW, [])
+  if (spec.ok) store().writeSpec('hero', spec.value)
+  return spec
+}
 const room = () => createAsset(store(), 'hero', {
   kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] }
 }, NOW)
@@ -70,9 +76,9 @@ describe('recheck 3: deletion boundaries through actual main IPC', () => {
     expect(ipc.trash).toHaveBeenCalledExactlyOnceWith(folder())
   })
   it.each(['running', 'starting', 'queued'])('display rename during %s preserves request, folder and production files', async (state) => {
-    expect(item().ok).toBe(true)
+    expect(room().ok).toBe(true)
     const spec = getMake(store(), 'hero', NOW)!.spec
-    expect(saveCriteria(store(), 'hero', { ...spec.criteria, description: '아이템', palette: { file: null, colors: ['#000000', '#ffffff'] } }).ok).toBe(true)
+    expect(saveCriteria(store(), 'hero', { ...spec.criteria, description: '동굴', palette: { file: null, colors: ['#000000', '#ffffff'] } }).ok).toBe(true)
     expect(sendToAgent(store(), 'hero', NOW).ok).toBe(true)
     writeFileSync(join(folder(), 'status.json'), '{}')
     const files = ['spec.json', 'status.json', 'requests/manifest.json']

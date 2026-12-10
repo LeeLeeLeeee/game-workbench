@@ -14,12 +14,6 @@ import { attachWeapon, detachWeapon, validateSkeleton, type Skeleton } from './s
 import { wantsParts } from './steps'
 import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
 
-const heldObjectPattern = /대검|단검|도끼|곡괭이|석궁|지팡이|마법봉|망치|철퇴|몽둥이|방패|(?:^|[^가-힣])(?!(?:검은|검정|창가|창문))(?:칼|검|창|활|총|낫|삽)(?=$|[^가-힣]|[은는이가을를과와로]|으로)|\b(?:weapon|sword|blade|dagger|axe|spear|staff|bow|club|hammer|mace|gun|rifle|shield|pickaxe|sickle|shovel|wand|crossbow)(?:s|es)?\b/i
-
-export function heldObjectHint(description: string, equipment: readonly string[]): string | null {
-  return [description, ...equipment].join('\n').match(heldObjectPattern)?.[0].trimStart().replace(/^[^가-힣a-z]+/i, '') ?? null
-}
-
 export function canSwapWeapon(skeleton: Skeleton): boolean {
   return skeleton.body === 'biped' && skeleton.bones.some((bone) => bone.group === 'arm' && bone.side === 'near')
 }
@@ -234,24 +228,7 @@ const lines = (xs: string[]): string[] => xs.map((x) => x.trim()).filter((x) => 
 const keepItems = (xs: MustKeep[]): MustKeep[] =>
   xs.map((x) => ({ text: x.text.trim(), color: x.color === null ? null : x.color.trim().toLowerCase() })).filter((x) => x.text !== '')
 
-/** The 01 design's 보는 방향: a character with parts (or an old file without the choice) has a side skeleton, so 옆모습. */
-export const characterView = (spec: Pick<CharacterSpecFile, 'parts' | 'view'>): CharacterCameraView => (wantsParts(spec) ? 'side' : spec.view ?? 'side')
-
 export const CHARACTER_VIEW_LABELS: Record<CharacterCameraView, string> = { side: '옆모습', front: '정면', 'three-quarter': '3/4' }
-
-/** Words in a description that name the other view (Korean and English). */
-const VIEW_WORDS: Record<CharacterCameraView, RegExp> = {
-  side: /3\s*\/\s*4|쿼터|정면|three[- ]quarters?|\bfront(?:[- ]facing|[- ]view)\b|\bfrom the front\b|\bfacing (?:the )?(?:front|viewer|camera)\b/i,
-  front: /옆모습|3\s*\/\s*4|쿼터|three[- ]quarters?|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i,
-  'three-quarter': /정면|\bfront[- ](?:facing|view)\b|옆모습|\bside[- ]view\b|\bprofile view\b|\bin profile\b/i
-}
-
-/** A warning when the description names another view than the one chosen (the request still goes); null = they agree. */
-export function viewConflict(description: string, view: CharacterCameraView): string | null {
-  const found = VIEW_WORDS[view].exec(description)
-  if (found === null) return null
-  return `고른 방향은 ${CHARACTER_VIEW_LABELS[view]}인데 설명에 다른 방향(‘${found[0]}’)이 적혀 있습니다. 한쪽으로 맞추세요.`
-}
 
 /**
  * Saving a character's 꼭 남길 디테일: at least one of them names a colour from the request palette (the eyes, a gem …), so

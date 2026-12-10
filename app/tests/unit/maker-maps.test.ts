@@ -15,7 +15,7 @@ import { appendDecision, confirmGate, mergeJob, STALL_MS } from '../../src/share
 import { isMapFix, isMapSettings, mapCanvas, mapCellAt, mapCellPosition, mapFixProblem, mapLine, mapSizeProblem, mapTerrainName, readMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { roomDoodleTerrains, type RoomDoodleDraft } from '../../src/shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../src/shared/maker/roomDoodleComparison'
-import { buildManifest, buildRequests, mapDesignPrompt } from '../../src/shared/maker/requests'
+import { buildManifest, buildRequests, mapDesignPrompt } from '../../src/shared/maker/mapRequests'
 import { newSpec, replaceMap, setCriteria } from '../../src/shared/maker/spec'
 import { currentStage, failureRedoStep, makerStages, requestStepLabel, stageLabel, stageTask } from '../../src/shared/maker/stages'
 import { MAP_STEPS } from '../../src/shared/maker/steps'
@@ -115,7 +115,7 @@ describe('map settings, geometry and edits', () => {
 
 describe('map requests and stages', () => {
   it('gates the colour map and allows an older confirmed colour map to be edited again', () => {
-    const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
+    const manifest = buildManifest(buildRequests(spec()), NOW, 'a'.repeat(64), 'side')
     const colour = manifest.steps.find((step) => step.id === '02-pixel')!
     expect(colour.gate).toBe(true)
     const status = reviewed()
@@ -143,7 +143,7 @@ describe('map requests and stages', () => {
   })
 
   it('retains unsent map and tileset edits across heartbeats, but resets for a different result', () => {
-    const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
+    const manifest = buildManifest(buildRequests(spec()), NOW, 'a'.repeat(64), 'side')
     const status = reviewed()
     const step = mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map').steps[2]
     for (const id of ['05-map', '05-tileset'] as const) {
@@ -159,7 +159,7 @@ describe('map requests and stages', () => {
   })
 
   it('uses the map failure route and gives a concrete task only for changed inputs', () => {
-    const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
+    const manifest = buildManifest(buildRequests(spec()), NOW, 'a'.repeat(64), 'side')
     const status = reviewed()
     const stage = () => currentStage(makerStages(mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map'), NOW))
     status.steps['05-map'].checks = [{ id: 'inputs', ok: false, detail: '입력이 바뀜' }]
@@ -179,7 +179,7 @@ describe('map requests and stages', () => {
     const prompt = mapDesignPrompt(s, 'side', assets)
     for (const text of ['8x12', '푸른 잔디', '따뜻한 흙길', '둥근 소나무', '#205020', 'draft layout for Godot']) expect(prompt).toContain(text)
     expect(prompt).not.toContain('skeleton')
-    const requests = buildRequests(s, null, undefined, 'side', assets)
+    const requests = buildRequests(s, 'side', assets)
     expect(requests.steps.map((step) => step.step)).toEqual(['01-design', '02-pixel', '05-map'])
     expect(Object.keys(requests)).toEqual(['char', 'steps'])
     expect(requests.steps[1].markdown).toContain('타일 한 칸이 픽셀 하나')
@@ -188,7 +188,7 @@ describe('map requests and stages', () => {
   })
 
   it('shows map-specific review, agent, running, stalled, failed, waiting and complete tasks', () => {
-    const manifest = buildManifest(buildRequests(spec(), null), NOW, 'a'.repeat(64), 'side')
+    const manifest = buildManifest(buildRequests(spec()), NOW, 'a'.repeat(64), 'side')
     const status = reviewed()
     const job = () => mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map')
     expect(makerStages(job(), NOW).map((s) => s.label)).toEqual(['방 콘셉트', '칸 색상표', '배치 초안', '완성'])

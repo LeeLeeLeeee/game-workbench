@@ -1,7 +1,6 @@
 import type { CharacterDirections } from '../contracts/assets'
 import type { CharacterSpecFile } from './files'
-import { projectSide, turnedSkeleton, type Point } from './projection'
-import { characterReference, quarterCharacterReference } from './stickFigure'
+import type { Point } from './projection'
 
 const VIEWS = {
   e: { label: '오른쪽', marker: 'EAST / SIDE VIEW', words: 'east, strict right-facing side profile', yaw: 0, arrow: [1, 0] },
@@ -25,31 +24,6 @@ export function directionInfo(spec: CharacterSpecFile): { layout: CharacterDirec
     default:
       return null
   }
-}
-
-export function directionGuide(spec: CharacterSpecFile, id: DrawDirection, tile: number) {
-  const view = VIEWS[id]
-  const skeleton = turnedSkeleton(spec.skeleton, view.yaw)
-  const side = projectSide(skeleton)
-  const quarter = id === 'ne'
-  const figure = quarter ? quarterCharacterReference(skeleton, side, tile, 'ne').figure
-    : characterReference(skeleton, side, 'side', tile)
-  return { ...figure, marker: { text: view.marker, arrow: view.arrow } }
-}
-
-/** Use the original near arm's identity even when the turn moves it behind the torso. */
-export function directionWeaponSide(spec: CharacterSpecFile, id: DrawDirection): string | null {
-  if (spec.weapon === 'none') return null
-  const original = spec.skeleton.bones
-  const weapon = original.find(bone => bone.group === 'weapon')
-  if (spec.weapon === undefined && weapon === undefined) return null
-  const near = original.filter(bone => bone.group === 'arm' && bone.side === 'near').at(-1)
-  const turned = turnedSkeleton(spec.skeleton, VIEWS[id].yaw)
-  const hand = turned.bones.find(bone => bone.name === near?.name)?.tail
-    ?? turned.bones.find(bone => bone.name === weapon?.name)?.head
-  if (hand === undefined) return null
-  const x = id === 'ne' ? (hand[0] - hand[2]) / Math.SQRT2 : hand[0]
-  return x < -0.5 ? 'screen left' : x > 0.5 ? 'screen right' : 'near the screen center'
 }
 
 export const directionView = (id: DrawDirection) => VIEWS[id]

@@ -201,8 +201,3 @@ export function projectSide(sk: Skeleton): SideSkeleton {
     }
   }
 }
-
-/** Part names the 05 step cuts, back to front. */
-export function partNames(side: SideSkeleton): string[] {
-  return side.slots.flatMap((s) => (s.part === null ? [] : [s.part]))
-}

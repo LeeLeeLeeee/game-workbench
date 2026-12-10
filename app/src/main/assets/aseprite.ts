@@ -1,14 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { join, relative } from 'node:path'
 import { AIXEL_ASEPRITE_BLOCK } from '../../shared/assetsStatus'
-import { directionInfo } from '../../shared/maker/directions'
-import type { ActionResult, MakerView } from '../../shared/types'
+import type { ActionResult } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
-import { makerMigrationReason, migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
+import { migrationBusyText, migrationReservation } from '../aixel/migrationFiles'
 import { homedir } from 'node:os'
-import { createMakeStore } from '../maker/store'
-import { getMake } from '../maker/usecases'
 import { readAssetInfo } from './layout'
 import { assetFile, registeredDirectory } from './transfer'
 
@@ -24,44 +21,9 @@ function asepriteBinary(): string {
   return binary
 }
 
-export function makerAsepriteFile(gamePath: string, view: Pick<MakerView, 'job' | 'dir' | 'spec'>, motion?: string): string | null {
-  let requested = motion === '06-parts' ? join(motion, `${basename(view.dir)}.aseprite`)
-    : motion === '04-touch' ? '04-touch/base.aseprite' : undefined
-  if (motion?.startsWith('07-directions')) {
-    const draw = 'skeleton' in view.spec ? directionInfo(view.spec)?.draw : undefined
-    const direction = draw?.find((id) => motion === `07-directions/${id}`)
-    if (direction === undefined) throw new Error('방향 이름이 올바르지 않습니다.')
-    requested = `07-directions/${direction}.aseprite`
-  }
-  const candidates = requested ? [requested] : view.job.steps.slice().reverse().flatMap((step) => {
-    const outputs = [...step.outputs.map((o) => o.file), ...step.candidates].filter((file) => !file.includes('/review/'))
-    return [
-      ...outputs.filter((file) => /\.(aseprite|ase)$/i.test(file)),
-      ...(step.id === '04-touch' ? ['04-touch/base.aseprite'] : []),
-      ...outputs.filter((file) => file.endsWith('.png'))
-    ]
-  })
-  const root = resolve(gamePath, view.dir)
-  for (const file of candidates) {
-    const candidate = resolve(root, file)
-    if (!candidate.startsWith(root + sep)) throw new Error('제작 폴더 안의 파일만 열 수 있습니다.')
-    const path = assetFile(gamePath, candidate)
-    if (path) return path
-  }
-  return null
-}
-
+/** Registered assets only: old maker drafts are no longer opened in Aseprite (M35c); new pictures are made in aixel. */
 export function asepriteAssetFile(gamePath: string, name: string, source: 'maker' | 'registered', motion?: string): string {
-  if (source === 'maker') {
-    const view = getMake(createMakeStore(gamePath), name, new Date().toISOString())
-    if (!view) throw new Error('없는 제작 에셋입니다.')
-    const reason = makerMigrationReason(gamePath, view.dir)
-    if (reason) throw new Error(reason === migrationBusyText ? reason : AIXEL_ASEPRITE_BLOCK)
-    const file = makerAsepriteFile(gamePath, view, motion)
-    if (file) return file
-    throw new Error('아직 열 수 있는 작업 파일이나 그림이 없습니다.')
-  }
-  if (source !== 'registered') throw new Error('에셋 종류가 올바르지 않습니다.')
+  if (source !== 'registered') throw new Error('게임에 등록된 에셋만 Aseprite로 엽니다.')
   const dir = registeredDirectory(gamePath, name)
   if (migrationReservation(gamePath, { dir: relative(gamePath, dir) })) throw new Error(migrationBusyText)
   if (readAixelManagement(gamePath, dir)) throw new Error(AIXEL_ASEPRITE_BLOCK)

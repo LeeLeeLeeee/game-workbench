@@ -6,11 +6,10 @@ import type { CandidatePreview, CharacterSpecFile, Criteria, Outline, SpecByKind
 import type { MakeJob } from '../maker/job'
 import type { AssetIds, CameraView, ReadyAssetKind } from '../maker/kinds'
 import type { Point, SideSkeleton } from '../maker/projection'
-import type { RequestSet } from '../maker/requests'
+import type { RequestSet } from '../maker/mapRequests'
 import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../maker/room'
 import type { RoomDoodleAttachment, RoomDoodleSummary } from '../maker/roomDoodle'
 import type { Problem } from '../maker/result'
-import type { BodyKind, Skeleton } from '../maker/skeleton3d'
 import type { StepId } from '../maker/steps'
 import type { ReferenceFigure } from '../maker/stickFigure'
 
@@ -265,17 +264,6 @@ export interface StyleRefOption {
 }
 
 export type CharacterMakerView = MakerView & { spec: CharacterSpecFile }
-
-/** A saved skeleton card (내 뼈대). */
-export interface PresetView {
-  name: string
-  label: string
-  body: BodyKind
-  /** The whole 3D skeleton; a new character copies it. */
-  skeleton: Skeleton
-  /** validateSkeleton's broken problems; the card cannot be picked while not empty. */
-  problems: Problem[]
-}
 
 export interface MakerRequestsView {
   requests: RequestSet
