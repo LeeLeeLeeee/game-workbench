@@ -638,7 +638,7 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
         if (choice.kind === 'effect-sheet' && choice.withBundleOnly?.every(id => submitted[id]?.pick === 'keep-game')) continue
         if (validAnswer(choice, submitted[choice.id])) answers[choice.id] = submitted[choice.id]
         else if (choice.kind === 'item-made-for' && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'item-made-for', pick: 'keep-game' }
-        else if (choice.kind === 'file' && 'propLayers' in choice && choice.propLayers && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'file', pick: 'keep-game' }
+        else if (choice.kind === 'file' && ('propLayers' in choice && choice.propLayers || 'tileMotion' in choice && choice.tileMotion) && submitted[choice.id] === undefined) answers[choice.id] = { kind: 'file', pick: 'keep-game' }
         else missing.push(choice.id)
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
@@ -667,7 +667,7 @@ export function applyAixelImport(game: string, request: AixelImportApply): Aixel
 export function importAixelBundle(folder: string, game: string, checkpoint?: (point: RegistrationCheckpoint) => void) {
   const plan = planAixelImport(folder, game)
   if (plan.status === 'blocked') throw new Error(plan.why ?? '묶음을 읽을 수 없습니다.')
-  if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && choice.propLayers))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
+  if (plan.choices.some(choice => choice.kind !== 'item-made-for' && !(choice.kind === 'file' && (choice.propLayers || choice.tileMotion)))) throw new Error('가져오기 화면에서 다음 항목을 골라 주세요.\n' + JSON.stringify(plan.choices, null, 2))
   const result = apply(game, { bundle: plan.bundle, planHash: plan.planHash, answers: {}, gameValues: plan.suggested ?? undefined }, checkpoint)
   if ('why' in result) throw new Error(result.why)
   const { status, dir } = result

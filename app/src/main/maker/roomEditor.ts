@@ -7,7 +7,7 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
@@ -36,6 +36,7 @@ import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropName
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
+import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
@@ -77,7 +78,7 @@ function roomFiles(game: string, name: string) {
       registered,
       ...[inMaker(placementPath), inMaker('spec.json'), inMaker('requests/manifest.json'), inMaker('status.json'),
         inMaker('decisions.json'), inMaker('02-pixel/terrain.json'), inMaker('02-pixel/pixel.png'),
-        ...outputFiles.map(inMaker), ...outputFiles.map(inGame)].map((file) => {
+        ...[...outputFiles, MAP_GROUND_MOTION].map(inMaker), ...[...outputFiles, MAP_GROUND_MOTION].map(inGame)].map((file) => {
         if (!existsSync(file)) return null
         const info = statSync(file, { bigint: true })
         return [String(info.ino), String(info.mtimeNs), String(info.ctimeNs), String(info.size), file.endsWith('.json') ? sha256File(file) : null]
@@ -1455,6 +1456,11 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const ground = renderRoomGround(room.settings, map, sets, undefined, room.materials)
       const original = map.view === 'side' ? registeredRoomGround(room.settings, room.placement, room.originalGround, ground.image) : null
       const image = original ?? ground.image
+      // A hand-drawn side ground is not our bake, so its water stays still (contract 7-5).
+      const motion = original ? null : roomGroundMotion(room.settings, map,
+        map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []),
+        room.materials, ground.image)
+      const { motion: _staleMotion, ...stillGround } = map.ground
       const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets), room.items)
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
@@ -1462,7 +1468,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       try {
         writePng(join(staging, 'map-ground.png'), image)
         writePng(join(staging, 'map-preview.png'), preview.image)
-        writeJsonAtomic(join(staging, 'map.json'), { ...map, preview: preview.geometry, previewOutsideApi, missingTilesets: ground.missingTilesets, junctions: ground.junctions,
+        if (motion) writeFileSync(join(staging, MAP_GROUND_MOTION), groundMotionPng(motion.image))
+        writeJsonAtomic(join(staging, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, preview: preview.geometry, previewOutsideApi, missingTilesets: ground.missingTilesets, junctions: ground.junctions,
           materialRevisions: usedRoomMaterialRevisions(map, materialRevisions, room.props) })
         if (revision !== files.revision()) throw new Error(conflict)
         const working = checkPlacement(readJsonOptional(files.placement), room.settings)
@@ -1477,8 +1484,11 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         publishedWork = readJsonOptional(files.placement)
         if (receiptId) receiptId = resizeReceiptId()
         for (const file of outputFiles) renameSync(join(staging, file), files.inMaker(file))
+        if (motion) renameSync(join(staging, MAP_GROUND_MOTION), files.inMaker(MAP_GROUND_MOTION))
+        else rmSync(files.inMaker(MAP_GROUND_MOTION), { force: true })
         writeStatus([
           ...outputFiles.map((file, i) => ({ file, label: ['맵 데이터', '바닥 그림', '배치 미리보기'][i] })),
+          ...(motion ? [{ file: MAP_GROUND_MOTION, label: '바닥 물결' }] : []),
           ...(map.pictures ?? []).map(({ file, id }) => ({ file: `${step}/${file}`, label: `방 그림 · ${id}` }))
         ])
       } finally {
@@ -1686,9 +1696,12 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
   const tiles = original ? imageKey(original) : map.tilesets.map(({ name }) => {
     const set = room.tiles[name]
-    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...(set.variants
-      ? [map.seed, ...[set.variants.upper, set.variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])]
-      : [])]
+    const variantKeys = (variants: typeof set.variants) => variants
+      ? [map.seed, ...[variants.upper, variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])] : []
+    // M41: the water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
+    const motion = set?.motion ? [{ motion: set.motion.durations,
+      cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
@@ -1791,6 +1804,9 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
       const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
+      const motion = original ? null : roomGroundMotion(room.settings, map,
+        map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []), room.materials, ground)
+      const { motion: _staleMotion, ...stillGround } = map.ground
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
@@ -1813,8 +1829,9 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       mkdirSync(temp)
       try {
         writePng(join(temp, 'map-ground.png'), ground)
+        if (motion) writeFileSync(join(temp, MAP_GROUND_MOTION), groundMotionPng(motion.image))
         writePictureCopies(temp, pictures)
-        writeJsonAtomic(join(temp, 'map.json'), { ...map, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         writeFileSync(join(temp, 'map.gd'), loader)
         writeFileSync(join(temp, 'room_preview.gd'), readFileSync(join(scripts, 'room_preview.gd')))
         writeFileSync(join(temp, 'room.tscn'), `[gd_scene load_steps=2 format=3]

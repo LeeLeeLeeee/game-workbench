@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
-import type { AixelFileCompare, AixelImportApply, AixelImportChoice, AixelImportPlan, AixelImportResult } from '../../shared/aixelImport'
+import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult } from '../../shared/aixelImport'
+import { isTilesetMotionPath, readTilesetMotion } from '../../shared/maker/tileset'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
@@ -64,8 +65,9 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
         ? comparison(materialHash(base, installedMaterials), materialHash(gameHash, oldMaterials),
           materialHash(bundleHash, bundle.materials), materialHash(old, previousMaterials))
         : comparison(base, gameHash, bundleHash, old)
-      const basis = path.endsWith('.png') && base ? picturePath(maker, base) : null
-      const pictures = path.endsWith('.png') ? {
+      const shown = path.endsWith('.png') && !isTilesetMotionPath(path)
+      const basis = shown && base ? picturePath(maker, base) : null
+      const pictures = shown ? {
         base: basis ? picture(read(basis), join(game, basis), 1) : null,
         game: picture(local, join(game, dir, path), 1),
         bundle: picture(bundle.inputs.get(path), join(folder, path), 1)
@@ -82,9 +84,19 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
   const removedEditedVariant = variant?.state === 'bundle-removed' && variant.game !== null &&
     (variant.game !== variant.base || previouslyKept)
   const changedInGame = (row: AixelFileCompare) => row.state === 'game-changed' || row.state === 'both-changed'
+  // M41: first cuts and motion/ strips of a moving tileset are never mixed across versions.
+  const motionTileset = kind === 'tileset' && [...rows.keys()].some(isTilesetMotionPath)
+  const editedRows = motionTileset && previous ? [...rows.values()].filter(row => row.game !== row.base) : []
+  const tileMotion = { picturesEdited: editedRows.some(row => ['tiles.png', 'lower.png', TILESET_VARIANTS].includes(row.path)),
+    bundleMoves: !!readTilesetMotion(tileMetadata(bundle.inputs.get(metadata), metadata)) }
+  if (editedRows.length) {
+    const first = rows.get('tiles.png')
+    choices.push({ kind: 'file', id: choiceId('tiles.png'), path: 'tiles.png', motion: null, pixels: first?.pixels ?? null,
+      related: [...rows.keys()].filter(path => path !== 'tiles.png').sort(), tileMotion })
+  }
   for (const row of rows.values()) {
     files.push(row)
-    if (row.path === lowWall) continue
+    if (motionTileset || row.path === lowWall) continue
     const pair = row.path === highWall ? rows.get(lowWall) : undefined
     if (!changedInGame(row) && !(pair && changedInGame(pair)) &&
         !(removedEditedVariant && (row.path === TILESET_VARIANTS || row.path === metadata))) continue
@@ -119,7 +131,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     .sort((a, b) => a.path.localeCompare(b.path))
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
-    read, readAsset, current, displayName, rows, metadata, oldMaterials }
+    read, readAsset, current, displayName, rows, metadata, oldMaterials, motionTileset, tileMotion }
 }
 
 export function persistTileKind(game: string, context: ReturnType<typeof buildTilePlan>, answers: AixelImportApply['answers'],
@@ -133,18 +145,23 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     if (answer) return answer === 'take-bundle'
     return changed(rows.get(key)) || key === highWall && changed(rows.get(lowWall))
   }
-  const materials = take(metadata) ? bundle.materials : oldMaterials
+  if (context.motionTileset && previous && answers[choiceId('tiles.png')] && answers[choiceId('tiles.png')].pick !== 'take-bundle') {
+    return { status: 'kept-installed', dir, asset: gameAsset, from: previous.version, to: previous.version,
+      received: [], kept: [tileMotionKeepNotice(context.tileMotion.picturesEdited, context.tileMotion.bundleMoves)] }
+  }
+  const takeMeta = context.motionTileset || take(metadata)
+  const materials = takeMeta ? bundle.materials : oldMaterials
   const selected = new Map<string, Buffer>()
   const received: string[] = []
   const kept: string[] = []
-  const chosenMeta = take(metadata) ? bundle.inputs.get(metadata) : context.readAsset(metadata)
+  const chosenMeta = takeMeta ? bundle.inputs.get(metadata) : context.readAsset(metadata)
   const wantsVariants = kind === 'tileset' && hasTilesetVariants(tileMetadata(chosenMeta, metadata))
   const removed: string[] = []
   for (const row of rows.values()) {
     const { path } = row
     const answer = answers[choiceId(path)]?.pick
-    const variantRemoved = path === TILESET_VARIANTS && !row.bundle
-    const useBundle = variantRemoved ? answer === 'take-bundle' || !wantsVariants && answer !== 'keep-game' : take(path)
+    const variantRemoved = (path === TILESET_VARIANTS || context.motionTileset) && !row.bundle
+    const useBundle = context.motionTileset || (variantRemoved ? answer === 'take-bundle' || !wantsVariants && answer !== 'keep-game' : take(path))
     const bytes = useBundle ? bundle.inputs.get(path) : context.readAsset(path)
     if (bytes) selected.set(path, bytes)
     if (useBundle && row.game !== row.bundle) received.push(path)
@@ -175,7 +192,7 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     add(path, bytes)
     const hash = sha256(bytes)
     files[path] = { sha256: hash, role: 'output', writer: 'make', source: path, origin: 'installed', state: 'active' }
-    if (!path.endsWith('.png')) continue
+    if (!path.endsWith('.png') || isTilesetMotionPath(path)) continue
     const basis = picturePath(maker, hash)
     const existing = context.read(basis)
     if (existing && fileHash(existing) !== hash) throw new Error('지난 설치 그림의 사본이 바뀌었습니다. ' + basis)
