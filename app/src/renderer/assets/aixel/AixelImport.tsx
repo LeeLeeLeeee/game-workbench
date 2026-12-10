@@ -45,6 +45,13 @@ const topic = (word: string): string => {
   return code % 28 === 0 ? '는' : '은'
 }
 
+/** `word` followed by 을 or 를 (the last syllable's final consonant). */
+const withObject = (word: string): string => {
+  const code = word.trim().charCodeAt(word.trim().length - 1) - 0xac00
+  if (code < 0 || code > 11171) return `${word}을(를)`
+  return `${word}${code % 28 === 0 ? '를' : '을'}`
+}
+
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const v = `aixel v${entry.source.exportVersion}`
   if (!entry.installed) return { versions: `${v} · 게임에 없음`, note: entry.kind === 'character' ? '가져오면 방의 「놓을 것」에 나옵니다' : '가져오면 게임 폴더에 들어갑니다' }
@@ -135,8 +142,8 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
     : `게임에서도 고쳤고 aixel ${v}에서도 바뀐 파일입니다 · 한쪽만 쓸 수 있습니다`
   const nextLabel = grouped ? '묶음 판으로 바꾸기' : remove ? '변형 그림 지우기' : '새 판으로 바꾸기'
   const keepBody = choice.propLayers ? '게임의 첫 컷, 소품 정보와 레이어를 그대로 둡니다.' : choice.effectLayers ? '게임의 이펙트 정보와 레이어 그림을 그대로 둡니다.' : remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
-    : `지금 게임 ${noun}을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`
-  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : choice.effectLayers ? `고친 파일을 백업하고 이펙트 정보와 레이어 그림을 aixel ${v} 것으로 바꿉니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
+    : `지금 게임 ${withObject(noun)} 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`
+  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : choice.effectLayers ? `이펙트 정보와 레이어 그림을 모두 aixel ${v} 묶음에 맞춥니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
     : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.`
     : `aixel ${v} ${noun}(으)로 바꿉니다. 게임에서 고친 것은 덮입니다.`
   const pictures = (wallPair || choice.effectLayers ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
@@ -147,7 +154,7 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
     <div className="ai-file">
       {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : choice.effectLayers ? pictures[0].path : undefined} />}
       <div className="ai-options" style={pictures.length ? { gridColumn: 3 } : undefined}>
-        <span className="ai-sub">어느 쪽 ${noun}을 쓸지 고르세요</span>
+        <span className="ai-sub">{`어느 쪽 ${withObject(noun)} 쓸지 고르세요`}</span>
         <Option title="게임 것 지키기" body={choice.keepGameDisabledReason ?? keepBody} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
         <Option title={nextLabel} body={nextBody} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
       </div>
