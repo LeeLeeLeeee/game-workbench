@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +18,7 @@ const CHAR = 'forest_map'
 const SETTINGS: MapSettings = { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을을 잇는 숲길' }
 const TILESET: TilesetSettings = { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '푸른 풀' }, lower: { source: 'words', description: '갈색 흙' } }
 function spec(settings = SETTINGS): MapSpecFile {
-  const result = newSpec(CHAR, { kind: 'map', map: settings }, NOW, [])
+  const result = newSpec(CHAR, { kind: 'map', map: settings }, NOW)
   if (!result.ok) throw new Error('map fixture')
   return { ...result.value, criteria: { ...result.value.criteria, palette: { file: null, colors: ['#205020', '#805030'] } } }
 }
@@ -86,7 +87,7 @@ describe('map material choices', () => {
     expect(listMapAssets(store).wallSets).toEqual([])
     expect(mapMaterialBlockers(store, quarter)).toEqual([])
 
-    const tilesetSpec = newSpec(tile, { kind: 'tileset', tileset: TILESET }, NOW, [])
+    const tilesetSpec = legacyStaticSpec(tile, { kind: 'tileset', tileset: TILESET }, NOW)
     if (!tilesetSpec.ok) throw new Error('tileset fixture')
     store.writeSpec(tile, tilesetSpec.value)
     writeFileSync(join(dir(tile), 'tileset.json'), JSON.stringify({
@@ -101,7 +102,7 @@ describe('map material choices', () => {
     status(tile, '05-tileset', 'needs_review')
     expect(listMapAssets(store).tilesets).toMatchObject([{ name: tile, pending: true }])
     const second = 'another_map'
-    const tileSpec = newSpec(second, { kind: 'map', map: { ...SETTINGS, tilesets: [tile] } }, NOW, [])
+    const tileSpec = newSpec(second, { kind: 'map', map: { ...SETTINGS, tilesets: [tile] } }, NOW)
     if (!tileSpec.ok) throw new Error('map fixture')
     store.writeSpec(second, { ...tileSpec.value, criteria: spec().criteria })
     expect(sendToAgent(store, second, NOW)).toMatchObject({ ok: true })

@@ -5,7 +5,7 @@ import { isWallSettings, type WallSettings } from './wall'
 import { WEAPON_POSES, type WeaponPose } from '../weapon'
 import { isRecord } from '../validators'
 import { ART_STYLE_AXES, ART_STYLE_AXIS_IDS, ART_STYLE_IDS, type ArtStyleAxis, type ArtStyleId, type ArtStyleOverrides } from './artStyles'
-import type { IkChain, Point, SideBone, SideRest, SideSkeleton, Slot } from './projection'
+import type { IkChain, Point, SideBone, SideRest, Slot } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import {
   BODY_KINDS,
@@ -17,7 +17,6 @@ import {
   type BodyKind,
   type BoneGroup,
   type BoneSide,
-  type Pose,
   type Skeleton,
   type StoredBone,
   type StoredSkeleton
@@ -29,9 +28,8 @@ import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings 
 import { isMapFix, isMapSettings, isRoomSize, type MapFix, type MapSettings } from './map'
 import { isRoomDoodleAttachment, isRoomDoodleRef, type RoomDoodleAttachment, type RoomDoodleRef } from './roomDoodle'
 import { ALL_STEP_IDS, FAILURE_CAUSES, OLD_REQUEST, OLD_SPLIT_STEP, SUPPORTED_STEP_ORDERS, STEP_STATES, stepById, type FailureCause, type FixType, type StepId, type StepState } from './steps'
-import type { QuarterCharacterGeometry } from './stickFigure'
 import { TEMPLATE_IDS } from './templates'
-import { roundHalfUp, type Quat, type Vec3 } from './vec3'
+import { type Quat, type Vec3 } from './vec3'
 
 export type Light = 'top-left' | 'top' | 'top-right'
 export type Outline = 'darkest' | 'hue-dark' | 'none'
@@ -188,6 +186,13 @@ export interface SkeletonFileBone extends Pick<SideBone, 'name' | 'parent' | 'pi
   radius: number
   side?: BoneSide
   group?: BoneGroup
+}
+
+interface QuarterCharacterGeometry {
+  canvas: Point
+  bounds: [left: number, top: number, width: number, height: number]
+  feet: Point[]
+  tileSize: number
 }
 
 /**
@@ -408,29 +413,6 @@ export const isSketchHash = (v: unknown): v is string => isStr(v) && /^[0-9a-f]{
 
 /** The preview file beside a candidate (`01-design/design-v1.main.png` → `01-design/design-v1.main.preview.json`). */
 export const previewFile = (candidate: string): string => `${candidate.replace(/\.png$/i, '')}.preview.json`
-
-/** _presets/<name>.json — app only. */
-export interface PresetFile {
-  version: 1
-  /** Same rule as a character name. */
-  name: string
-  /** '키 큰 고블린'. */
-  label: string
-  /** The whole 3D skeleton. */
-  skeleton: Skeleton
-}
-
-/** _presets/poses/<name>.json — app only: 내 자세, the turns of a skeleton's bones by name. */
-export interface PoseFile {
-  version: 1
-  /** pose_ + 8 hex of the label, so saving the same label again replaces it. */
-  name: string
-  /** '칼 들고 달리기'. */
-  label: string
-  /** Only skeletons of this body take it. */
-  body: BodyKind
-  pose: Pose
-}
 
 // ───────────────────────── Guards ─────────────────────────
 
@@ -814,12 +796,6 @@ export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
   return v.checks === undefined ? v : { ...v, checks: v.checks.map(cleanCheck) }
 }
 
-/** Shape only: a listed preset can be broken, and its card shows why (§3-10). */
-export const parsePresetShape = (v: unknown): Result<PresetFile> =>
-  withFilledSkeleton(parseFile<Stored<PresetFile>>(v, { version: VERSION, name: isStr, label: isStr, skeleton: isSkeleton }))
-
-export const parsePreset = (v: unknown): Result<PresetFile> => withSkeleton(parsePresetShape(v))
-
 export function parseGameMake(v: unknown): Result<GameMakeFile> {
   const file = parseFile<GameMakeFile>(v, {
     version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio)
@@ -827,25 +803,6 @@ export function parseGameMake(v: unknown): Result<GameMakeFile> {
   if (!file.ok || file.value.characterHeightRatio === undefined) return file
   const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)
   return problem === null ? file : fail([{ field: 'characterHeightRatio', message: problem }])
-}
-
-export const parsePose = (v: unknown): Result<PoseFile> =>
-  parseFile<PoseFile>(v, { version: VERSION, name: isStr, label: isStr, body: oneOf(BODY_KINDS), pose: recordOf(isQuat) })
-
-export function toSkeletonFile(char: string, side: SideSkeleton, quarter?: QuarterCharacterGeometry): SkeletonFile {
-  return {
-    version: 1,
-    char,
-    body: side.body,
-    canvas: side.canvas,
-    ground_y: side.groundY,
-    height: side.height,
-    bones: side.bones.map((b) => ({ name: b.name, parent: b.parent, pivot: b.pivot, radius: roundHalfUp(b.radius), part: b.part, side: b.side, group: b.group })),
-    ik: side.ik,
-    slots: side.slots,
-    rest: side.rest,
-    ...(quarter === undefined ? {} : { quarter })
-  }
 }
 
 export const emptyDecisions = (char: string): DecisionsFile => ({ version: 1, char, decisions: [] })

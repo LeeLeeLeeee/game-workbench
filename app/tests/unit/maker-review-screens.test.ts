@@ -1,3 +1,4 @@
+import { legacyCharacterSpec } from '../fixtures/maker'
 // 2026-11-17: 디자인 후보's dry run, a failed 02's cause, diagnosis and re-pick, and 픽셀 그림 확정's comparison, on the
 // real Progress screen (hook harness, no DOM) and the pieces it puts there.
 import { readFileSync } from 'node:fs'
@@ -82,11 +83,10 @@ const REVIEW: TouchReview = {
 let view: MakerView
 let tree: unknown
 function viewOf(status: StatusFile | null, decisions: number, extra: Partial<MakerView> = {}): MakerView {
-  const spec = newSpec('goblin_sword', { kind: 'template', template: 'human' }, NOW, [])
-  if (!spec.ok) throw new Error('invalid spec')
+  const spec = legacyCharacterSpec('goblin_sword', NOW)
   const all = load('decisions.json', parseDecisions)
   const job = mergeJob(load('requests/manifest.json', parseManifest), status && { ...status, updatedAt: NOW }, { ...all, decisions: all.decisions.slice(0, decisions) }, NOW)
-  return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec: spec.value, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
+  return { char: 'goblin_sword', dir: 'art/make/goblin_sword', spec, skeleton: null, locked: true, stale: false, sendProblems: [], command: '',
     runCommands: { claude: '', codex: '', agy: '' }, fileProblem: null, previews: {}, diagnoses: {}, touchReview: null, job, ...extra }
 }
 function render(layout: 'page' | 'decision' = 'page', run?: Parameters<typeof Progress>[0]['run']): void {
@@ -349,7 +349,7 @@ describe('a failed conversion on 픽셀 그림', () => {
 describe('candidate views', () => {
   it('remembers the candidate view when opening another room', () => {
     const fixture = viewOf(load('status.01-pick.json', parseStatus), 0)
-    const spec = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
+    const spec = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW)
     if (!spec.ok) throw new Error('invalid map fixture')
     const map: MakerView = {
       ...fixture, char: 'forest_map', dir: 'art/make/forest_map', spec: spec.value,
@@ -505,7 +505,7 @@ describe('maker run status in the header', () => {
 
 describe('map review handoff', () => {
   const mapView = (redo: boolean): MakerView => {
-    const result = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW, [])
+    const result = newSpec('forest_map', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲' } }, NOW)
     if (!result.ok) throw new Error('invalid map fixture')
     const base = viewOf(load('status.gate1.json', parseStatus), 1)
     const [design, terrain, placement] = base.job.steps

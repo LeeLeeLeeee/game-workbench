@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createEffect, createSkill, deleteEffect, listPlayAssets, saveEffect } from '../../src/main/assets/playAssets'
+import { createEffect, createSkill, deleteEffect, listPlayAssets } from '../../src/main/assets/playAssets'
 import { listCharacters } from '../../src/main/assets/scan'
 import {
   dustAt, mergeSkillChanges, newEffectLayer, newSkill, parseEffect, parseSkill, playWindows, skillDeliveryConflict, skillIssues, sparksAt, TEMPLATES, withDelivery, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile
@@ -141,8 +141,6 @@ describe('effect/skill file store', () => {
     if (!blocked.ok) expect(blocked.message).toContain('내려찍기')
     expect(deleteEffect(game, 'ring-2')).toEqual({ ok: true, id: 'ring-2' })
     expect(createEffect(game, layeredRing)).toEqual({ ok: true, id: 'ring-2' })
-    // Renaming keeps the id, so the skill reference still resolves.
-    expect(saveEffect(game, { ...layeredRing, name: '새 이름' }, false).ok).toBe(true)
     const list = listPlayAssets(game)
     expect(list.effects.find((e) => e.id === 'ring-1')?.usedBy.map((u) => u.name)).toEqual(['내려찍기'])
     expect(list.skills[0].missing).toEqual([])
@@ -152,20 +150,12 @@ describe('effect/skill file store', () => {
     expect(again.effects).toHaveLength(2)
     expect(again.effects.find((e) => e.id === 'ring-2')?.problem).toContain('JSON')
     expect(readFileSync(broken, 'utf8')).toBe('{ not json')
-    // An out-of-range save is refused and the file is untouched.
-    const saved = join(game, 'assets/effects/ring-1/effect.json')
-    const before = readFileSync(saved, 'utf8')
-    const invalid = { ...layer, params: { ...layer.params, endRadius: 999 } }
-    expect(saveEffect(game, withEffectLayers(layeredRing, [invalid]), false).ok).toBe(false)
-    expect(readFileSync(saved, 'utf8')).toBe(before)
-    expect(readdirSync(join(game, 'assets/effects/ring-1')).filter((f) => f.endsWith('.tmp'))).toEqual([])
     const legacy = { ...ring, id: 'ring-3' }
     const legacyDir = join(game, 'assets/effects', legacy.id)
     const legacyFile = join(legacyDir, 'effect.json')
     mkdirSync(legacyDir)
     writeFileSync(legacyFile, JSON.stringify(legacy))
     expect(listPlayAssets(game).effects.find((e) => e.id === legacy.id)?.effect?.version).toBe(1)
-    expect(saveEffect(game, withEffectLayers(legacy, [layer]), false)).toMatchObject({ ok: false, message: expect.stringContaining('옛 형식') })
     expect(readFileSync(legacyFile, 'utf8')).toBe(JSON.stringify(legacy))
     // characterDir `assets`: effects/skills are never characters.
     expect(listCharacters(game).characters.map((c) => c.name)).toEqual(['slime'])

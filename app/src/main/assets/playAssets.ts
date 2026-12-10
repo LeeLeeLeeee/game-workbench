@@ -2,7 +2,7 @@ import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { canonical, effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import { effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -22,8 +22,6 @@ import { readSkillNames, setSkillProjectileEffect, skillNamesForDeletion } from 
 
 export type PlayKind = 'effects' | 'skills'
 const FILE: Record<PlayKind, string> = { effects: 'effect.json', skills: 'skill.json' }
-const PENDING = '.import-sheet.png'
-
 
 /** `<game>/assets/<kind>`, created on demand; refuses a symlinked or escaping folder. */
 export function playRoot(game: string, kind: PlayKind, create: boolean): string | null {
@@ -283,36 +281,6 @@ export function publishPathEffect(game: string, draft: EffectFile, png: Buffer):
   } catch (error) { return fail(error) }
 }
 
-/**
- * Saves an existing effect. `useImported` moves the sheet picked with importEffectSheet into place first; the PNG
- * must match the frame fields before anything is written.
- */
-export function saveEffect(game: string, effect: EffectFile, useImported: boolean): PlaySaveResult {
-  try {
-    const dir = entryDir(game, 'effects', effect.id)
-    const file = join(dir, FILE.effects)
-    const previous = readJson(file)
-    if ('problem' in previous) return { ok: false, message: previous.problem }
-    const saved = parseEffect(previous.value)
-    if (!saved.ok) return { ok: false, message: saved.problems.join(' · ') }
-    if (saved.value.version === 1 || effect.version !== 2) return { ok: false, message: '옛 형식 이펙트는 복제본에서 고칠 수 있습니다.' }
-    const parsed = parseEffect({ ...effect, pathSource: effect.pathSource ?? saved.value.pathSource })
-    if (!parsed.ok) return { ok: false, message: parsed.problems.join(' · ') }
-    const colorProblems = gameColorProblems(game, parsed.value)
-    if (colorProblems.length) return { ok: false, message: colorProblems.join(' · ') }
-    const pending = join(dir, PENDING)
-    const sheet = useImported ? pending : join(dir, 'sheet.png')
-    if (useImported && !plainFile(pending)) return { ok: false, message: '가져온 시트를 찾을 수 없습니다. 다시 가져오세요.' }
-    for (const [name, specs] of effectSheets(parsed.value)) {
-      const problem = sheetProblem(name === 'sheet.png' ? sheet : join(dir, name), name, specs)
-      if (problem) return { ok: false, message: problem }
-    }
-    if (useImported) renameSync(pending, join(dir, 'sheet.png'))
-    if (!sameEffect(saved.value, parsed.value)) writeJsonAtomic(file, effectDefinition(parsed.value))
-    return { ok: true, id: effect.id }
-  } catch (error) { return fail(error) }
-}
-
 /** Refuses while a skill references the effect, naming those skills. */
 export function deleteEffect(game: string, id: string): PlaySaveResult {
   try {
@@ -391,9 +359,4 @@ export function deleteSkill(game: string, id: string, checkOnly = false): PlaySa
     rmSync(dir, { recursive: true })
     return { ok: true, id }
   } catch (error) { return fail(error) }
-}
-
-/** Effect definitions differ from the asset file (canonical JSON). */
-export function sameEffect(a: EffectFile, b: EffectFile): boolean {
-  return canonical(effectDefinition(a)) === canonical(effectDefinition(b))
 }

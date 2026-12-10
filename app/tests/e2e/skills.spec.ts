@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { type SkillPathLink, type TimedPath } from '../../src/shared/paths'
-import { savePath as savePathFile } from '../../src/main/assets/pathStore'
+import { writePathFixture } from '../fixtures/paths'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES, type MotionHand } from '../../src/shared/weapon'
 import type { AppConfig } from '../../src/shared/types'
 import { DEFAULT_SCENE, type CombatScene } from '../../src/shared/combat'
@@ -1426,12 +1426,11 @@ test('warns when applying a proposal for a previous delivery kind', async () => 
 test('a path sent from aixel is chosen as the skill guide, and the guide keeps its copy when the source changes (M35c)', async () => {
   // Paths are drawn in aixel; the saved revision stands in for one it sent.
   const meaning = '반달을 그리다 꼭대기에서 잠깐 멈춤'
-  const draft = { name: '시험 반달', meaning, view: 'side', anchor: 'actorFeet', kind: 'timed',
+  const path: TimedPath = { version: 1, id: 'test-path', revision: 1, createdAt: '2026-12-11T00:00:00.000Z',
+    name: '시험 반달', meaning, view: 'side', anchor: 'actorFeet', kind: 'timed',
     backdrop: { width: 96, height: 80, heightPx: 4 },
-    points: [{ x: -4, y: -2, tMs: 0 }, { x: 0, y: -6, tMs: 120 }, { x: 4, y: -6, tMs: 180 }, { x: 8, y: -1, tMs: 300 }] } as const
-  const saved = savePathFile(game, null, { ...draft, points: [...draft.points] })
-  if (!saved.ok) throw new Error(saved.message)
-  const { path } = saved.value
+    points: [{ x: -4, y: -2, tMs: 0 }, { x: 0, y: -6, tMs: 120 }, { x: 4, y: -6, tMs: 180 }, { x: 8, y: -1, tMs: 300 }] }
+  const source = writePathFixture(game, path)
   const id = path.id
   const selected = path.id + ':' + path.revision
   const file = join(game, 'art/make/.paths', id, 'v1.json')
@@ -1490,7 +1489,7 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   await expect(save).toBeDisabled()
   await expect(guide.getByText('참고선을 저장했습니다.')).toBeVisible()
   const linkFile = join(game, 'art/make/.paths/.skill-links/lava-burst.json')
-  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: saved.value.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
+  expect(read<SkillPathLink>(linkFile)).toMatchObject({ path, sha256: source.sha256, startFrame: 1, placement: { targetHeightPx: 2 } })
   await expect(meaningLine).toBeVisible()
   await expect.poll(stagePixels).not.toBe(originalStage)
   await expect.poll(() => stage.locator('canvas').evaluate((image: HTMLCanvasElement) => {
@@ -1516,8 +1515,7 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   await toggle.check()
 
   // A second revision sent later is offered too; the saved guide stays on the first.
-  const second = savePathFile(game, { id, revision: 1, latestRevision: 1 }, { ...draft, name: '바꾼 반달', points: [...draft.points] })
-  if (!second.ok) throw new Error(second.message)
+  writePathFixture(game, { ...path, name: '바꾼 반달', revision: 2 })
   await menu('스킬·이펙트').click()
   await assetCard('용암 폭발').click()
   await guide.locator('summary').click()

@@ -2,7 +2,7 @@
 // and the agent only see this. Same input → same output: pixels come from roundHalfUp, nothing reads the clock or a random
 // source. The pose maths (worldTurns, posedBones) lives here too, so skeleton3d → projection is the only way round.
 import type { BodyKind, Bone, BoneGroup, BoneSide, Skeleton } from './skeleton3d'
-import { IDENTITY, add, quatMul, quatFromAxisAngle, rotate, round2, roundHalfUp, sub, type Quat, type Vec3 } from './vec3'
+import { IDENTITY, add, quatMul, rotate, round2, roundHalfUp, sub, type Quat, type Vec3 } from './vec3'
 
 export type Point = [number, number]
 
@@ -84,21 +84,6 @@ export function posedBones(sk: Skeleton): Bone[] {
     world.set(b.name, { turn, rest: b.head, head })
     return { ...b, head: round2(head), tail: round2(tail) }
   })
-}
-
-export function turnedSkeleton(sk: Skeleton, yawDeg: number): Skeleton {
-  const q = quatFromAxisAngle([0, 1, 0], yawDeg)
-  const posed = posedBones(sk)
-  const top = posed.find((b) => b.parent === null) ?? posed[0]
-  const centre: Vec3 = [top.head[0], 0, top.head[2]]
-  const bones = posed.map((b) => {
-    const head = rotate(q, sub(b.head, centre))
-    const tail = rotate(q, sub(b.tail, centre))
-    const z = (head[2] + tail[2]) / 2
-    const side: BoneSide = z > 0.5 ? 'near' : z < -0.5 ? 'far' : 'center'
-    return { ...b, head: round2(head), tail: round2(tail), side }
-  })
-  return { ...sk, bones, pose: {} }
 }
 
 /** How far posed bones stand above the ground: their lowest foot joint, or their lowest joint when there are no feet. */

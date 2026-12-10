@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { baseAt, buildTimeline, DEFAULT_B } from '../../src/renderer/gym/effects'
 import {
-  DEFAULT_PATH_PLACEMENT, normalizeMeaning, parsePath, pathPointAt, pathScale, pathValue, placePathPoint, skillPathRange,
+  DEFAULT_PATH_PLACEMENT, parsePath, pathPointAt, pathScale, pathValue, placePathPoint, skillPathRange,
   type TimedPath
 } from '../../src/shared/paths'
 
@@ -14,7 +14,7 @@ export const crescent: TimedPath = {
 
 describe('drawing paths', () => {
   it('keeps free text independent of the example calculation rule', () => {
-    expect(normalizeMeaning('  글\r\n뜻\u0000 😀  ')).toBe('글 뜻 😀')
+    expect(parsePath({ ...crescent, meaning: '  글\r\n뜻\u0000 😀  ' }).ok).toBe(false)
     expect(parsePath({ ...crescent, meaning: '😀'.repeat(300), preset: undefined }).ok).toBe(true)
     expect(parsePath({ ...crescent, meaning: '😀'.repeat(301) }).ok).toBe(false)
     expect(parsePath({ ...crescent, meaning: '' }).ok).toBe(false)

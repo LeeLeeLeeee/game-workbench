@@ -1,16 +1,17 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type TilesetSpecFile } from '../../src/shared/maker/files'
 import type { CameraView } from '../../src/shared/maker/kinds'
-import { newSpec, replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
-import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilePosition, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetReference, tilesetScale, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+import { replaceTileset, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { diamondPixel, islandSize, isTilesetFix, isTilesetSettings, maskAt, normalizeBlob, readTilesetOutput, tileDimensions, tileEntries, tilesetCanvas, tilesetConnectionLabel, tilesetMasks, tilesetSizeProblem, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'grass_dirt'
 const SETTINGS: TilesetSettings = { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: 'soft green grass' }, lower: { source: 'words', description: 'warm brown dirt' } }
 function spec(settings = SETTINGS): TilesetSpecFile {
-  const result = newSpec(CHAR, { kind: 'tileset', tileset: settings }, NOW, [])
+  const result = legacyStaticSpec(CHAR, { kind: 'tileset', tileset: settings }, NOW)
   if (!result.ok) throw new Error('tileset spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'Grass on dirt', palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
 }
@@ -53,17 +54,9 @@ describe('tileset masks, atlas order and reference island', () => {
 
   it.each<[16 | 47, CameraView, number]>([[16, 'side', 8], [47, 'top-down', 16], [16, 'quarter', 16], [47, 'quarter', 32]])('shares %i/%s/%ipx geometry and mask lookup with Python', (layout, view, tileSize) => {
     const settings = { ...SETTINGS, layout, view, tileSize }
-    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.canvas(s), t.tile_size(s), t.entries(s), [t.position(s,x,y) for x,y in [(0,0),(3,4),(12,12)]]]))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8' })
+    const python = spawnSync('python3', ['-c', 'import json,sys,tileset_geometry as t; s=json.load(sys.stdin); print(json.dumps([t.canvas(s), t.tile_size(s), t.entries(s)]))'], { timeout: 30_000, killSignal: 'SIGKILL', cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8' })
     expect(python.status, python.stderr).toBe(0)
-    expect(JSON.parse(python.stdout)).toEqual([tilesetCanvas(settings), tileDimensions(settings), tileEntries(settings), [[0, 0], [3, 4], [12, 12]].map(([x, y]) => tilePosition(settings, x, y))])
-    const ref = tilesetReference(settings)
-    expect([ref.width, ref.height]).toEqual(tilesetCanvas(settings))
-    expect(new Set(ref.pixels.map((p) => `${p.x},${p.y}`)).size).toBe(ref.pixels.length)
-    expect(ref.pixels.every((p) => p.x >= 0 && p.y >= 0 && p.x < ref.width && p.y < ref.height)).toBe(true)
-    expect(new Set(ref.pixels.map((p) => p.tone))).toEqual(new Set(['weapon', 'flesh_near', 'bone_near']))
-    if (view !== 'quarter') expect(ref.pixels).toHaveLength(ref.width * ref.height)
-    else expect(ref.pixels.length).toBeLessThan(ref.width * ref.height)
-    expect(tilesetScale(settings)).toBeGreaterThanOrEqual(1)
+    expect(JSON.parse(python.stdout)).toEqual([tilesetCanvas(settings), tileDimensions(settings), tileEntries(settings)])
   })
 
   it('clips diamond corners and keeps the derived grid and game snapshot', () => {
@@ -94,7 +87,6 @@ describe('tileset masks, atlas order and reference island', () => {
     expect(isTilesetSettings({ ...settings, tileSize: 16 })).toBe(true)
     expect(parseSpec(old)).toEqual({ ok: true, value: old })
     expect(sendProblems(old)).toContainEqual({ field: 'tileset', message: tilesetSizeProblem(settings) })
-    expect(newSpec(CHAR, { kind: 'tileset', tileset: settings }, NOW, []).ok).toBe(false)
     expect(replaceTileset(old, SETTINGS).ok).toBe(false)
   })
 

@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
@@ -96,7 +97,7 @@ beforeEach(() => {
   vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerFix: h.fix, agentWaiting: async () => null, onChanged: () => () => undefined, makerReadRoomDoodle: () => new Promise(() => undefined) }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
-  const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString(), [])
+  const spec = legacyStaticSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString())
   if (!spec.ok) throw new Error('invalid fixture')
   const steps: JobStep[] = ITEM_STEPS.map((s, i) => ({ ...s, state: i < 3 ? 'done' : i === 3 ? 'needs_review' : 'pending', attempt: 1, outputs: [], candidates: [], checks: [{ id: 'fits', ok: true, detail: '' }], message: null, cause: null, diagnosis: null, waiting: null,
     canConfirm: i === 3, canRedo: true, canPick: false, canFix: false, fixable: false }))
@@ -177,7 +178,7 @@ describe('final asset page historical-stage decisions', () => {
 })
 
 function showMap(): void {
-  const spec = newSpec('village', { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을' } }, new Date().toISOString(), [])
+  const spec = newSpec('village', { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을' } }, new Date().toISOString())
   if (!spec.ok) throw new Error('invalid map fixture')
   const steps = MAP_STEPS.map((step, index): JobStep => ({
     ...view.job.steps[0], ...step, state: index === 0 ? 'done' : index === 1 ? 'needs_review' : 'pending',

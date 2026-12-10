@@ -1,6 +1,6 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JobStep } from '../../src/shared/maker/job'
-import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS } from '../../src/shared/maker/steps'
 import type { MakerView } from '../../src/shared/types'
 
@@ -34,7 +34,7 @@ beforeEach(() => {
     addEventListener: (name: string, handler: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.push(handler) },
     removeEventListener: () => undefined
   })
-  const spec = newSpec('item', { kind: 'item', item: { size: 24, held: false } }, '2026-11-14T09:00:00Z', [])
+  const spec = legacyStaticSpec('item', { kind: 'item', item: { size: 24, held: false } }, '2026-11-14T09:00:00Z')
   if (!spec.ok) throw new Error('bad fixture')
   const steps: JobStep[] = ITEM_STEPS.map((s, i) => ({ ...s, state: i < 3 ? 'done' : i === 3 ? 'needs_review' : 'pending', attempt: 1, outputs: [], candidates: [], checks: [{ id: 'fits', ok: true, detail: '' }], message: null, cause: null, diagnosis: null, waiting: null,
     canConfirm: i === 3, canRedo: true, canPick: false, canFix: false, fixable: false }))

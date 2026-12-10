@@ -1,10 +1,10 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMakeStore } from '../../src/main/maker/store'
 import { createAsset, getMake, saveCriteria, sendToAgent } from '../../src/main/maker/usecases'
-import { newSpec } from '../../src/shared/maker/spec'
 import { makeDisplayName } from '../../src/main/maker/management'
 import { registerMakerIpc } from '../../src/main/maker/ipc'
 import type { MakerActionResult } from '../../src/shared/types'
@@ -24,7 +24,7 @@ const store = () => createMakeStore(ipc.game)
 const folder = (char = 'hero') => join(ipc.game, 'art/make', char)
 /** An old item draft from before M35c: the app no longer starts one, so its spec is written as it was. */
 const item = () => {
-  const spec = newSpec('hero', { kind: 'item', item: { size: 24, held: false } }, NOW, [])
+  const spec = legacyStaticSpec('hero', { kind: 'item', item: { size: 24, held: false } }, NOW)
   if (spec.ok) store().writeSpec('hero', spec.value)
   return spec
 }

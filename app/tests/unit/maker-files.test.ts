@@ -7,8 +7,6 @@ import {
   parseCandidatePreview,
   parseDecisions,
   parseManifest,
-  parsePreset,
-  parsePresetShape,
   parseSkeleton,
   parseSpec,
   parseStatus,
@@ -115,7 +113,6 @@ describe('parse*', () => {
 
   it('refuses what is not an object', () => {
     expect(parseDecisions([]).ok).toBe(false)
-    expect(parsePreset(null).ok).toBe(false)
   })
 
   it('round trips optional connection levels, retaining legacy checks and rejecting unknown levels', () => {
@@ -169,8 +166,6 @@ describe('parse*', () => {
     const bone = (name: string) => character.skeleton.bones.find((b) => b.name === name)!
     expect(character.skeleton.bones.every((b) => b.partOf === null)).toBe(true)
     expect([bone('torso').radius, bone('arm_near_up').radius, bone('weapon').radius]).toEqual([5.55, 1.67, 0])
-    const preset = parsePresetShape({ version: 1, name: 'old', label: '옛 뼈대', skeleton: { ...skeleton, bones: old } })
-    expect(preset.ok && preset.value.skeleton.bones[0].partOf).toBeNull()
   })
 
   it('refuses a radius or a partOf of the wrong type', () => {

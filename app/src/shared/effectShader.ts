@@ -38,15 +38,6 @@ export function effectMargin(effects: readonly AssetEffect[]): number {
   }, 0)
 }
 
-export function brightPixelCount(rgba: ArrayLike<number>, w: number, h: number, thresholdPct: number): number {
-  let count = 0
-  for (let i = 0; i < w * h * 4; i += 4) {
-    const brightness = 2126 * rgba[i] + 7152 * rgba[i + 1] + 722 * rgba[i + 2]
-    if (rgba[i + 3] > 0 && brightness > thresholdPct * 25500) count++
-  }
-  return count
-}
-
 // WebGL binds the sheet as a uniform and passes it through the effect chain.
 const args = 'sampler2D sheet, ivec4 frame, float t, vec2 p'
 const pass = 'sheet, frame, t, '

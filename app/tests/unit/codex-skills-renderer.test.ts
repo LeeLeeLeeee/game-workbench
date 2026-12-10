@@ -78,7 +78,7 @@ let changes: Set<(event: ChangedEvent) => void>, keys: Set<(event: KeyboardEvent
 const wb = {
   getExperiment: vi.fn(), listExperiments: vi.fn(), getSettings: vi.fn(), listPlayAssets: vi.fn(), listCharacters: vi.fn(),
   onChanged: vi.fn(), setExperimentVerdict: vi.fn(), applyExperimentAttempt: vi.fn(), adoptExperimentAttempt: vi.fn(), saveExperimentRequest: vi.fn(),
-  createExperiment: vi.fn(), saveSkill: vi.fn(), saveEffect: vi.fn(), importEffectSheet: vi.fn(), agentRunStop: vi.fn(),
+  createExperiment: vi.fn(), saveSkill: vi.fn(), agentRunStop: vi.fn(),
   getSound: vi.fn(), saveSound: vi.fn(), gymBugList: vi.fn(), gymBugSave: vi.fn(), onGymProgress: vi.fn(),
   // (2차 V2) 이펙트 한 장 holds its bake itself: the 화면 머리 has Godot용 시트 굽기.
   effectBakeStatus: vi.fn(), bakeEffect: vi.fn()
@@ -152,7 +152,7 @@ beforeEach(() => {
   wb.listPlayAssets.mockImplementation(async () => plays); wb.listCharacters.mockResolvedValue({ characters: [] })
   wb.onChanged.mockImplementation((listener: (event: ChangedEvent) => void) => { changes.add(listener); return () => changes.delete(listener) })
   wb.onGymProgress.mockReturnValue(() => undefined); wb.gymBugList.mockResolvedValue([])
-  for (const name of ['setExperimentVerdict', 'applyExperimentAttempt', 'adoptExperimentAttempt', 'saveExperimentRequest', 'createExperiment', 'saveSkill', 'saveEffect', 'agentRunStop'] as const) wb[name].mockResolvedValue({ ok: true, id: 'saved' })
+  for (const name of ['setExperimentVerdict', 'applyExperimentAttempt', 'adoptExperimentAttempt', 'saveExperimentRequest', 'createExperiment', 'saveSkill', 'agentRunStop'] as const) wb[name].mockResolvedValue({ ok: true, id: 'saved' })
   vi.stubGlobal('HTMLElement', ElementStub)
   vi.stubGlobal('document', { getElementById: () => ({ focus: vi.fn() }) })
   vi.stubGlobal('window', { wb, addEventListener: (name: string, listener: (e: KeyboardEvent) => void) => { if (name === 'keydown') keys.add(listener) },

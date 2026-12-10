@@ -1,10 +1,10 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { _electron as electron, expect, test, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import { newSpec } from '../../src/shared/maker/spec'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
@@ -21,7 +21,7 @@ function addMineTileset(game: string): void {
   const tileset: TilesetSettings = { tileSize: 16, view: 'side', layout: 16,
     upper: { source: 'words', description: TERRAIN_DESCRIPTION }, lower: { source: 'words', description: '갈색 바닥' } }
   const now = new Date().toISOString()
-  const spec = newSpec(name, { kind: 'tileset', tileset }, now, [])
+  const spec = legacyStaticSpec(name, { kind: 'tileset', tileset }, now)
   if (!spec.ok) throw new Error('invalid tileset fixture')
   writeFileSync(join(dir, 'spec.json'), JSON.stringify(spec.value))
   writeFileSync(join(dir, 'status.json'), JSON.stringify({ version: 1, char: name, updatedAt: now,

@@ -2,7 +2,7 @@ import { isWallSettings, wallCanvas, WALL_SETTINGS_MESSAGE, type WallSettings } 
 // CharacterSpec aggregate = spec.json (architecture §1-4). The 3D skeleton lives inside it and changes only through
 // replaceSkeleton; the side view the agent gets is computed from it (sideOf).
 import { ASSET_NAME, HEX_COLOR } from '../validators'
-import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type PresetFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
+import { CHARACTER_VIEWS, WEAPON_MODES, forSpec, isLegCount, isStyleRef, type CharacterSpecFile, type CharacterCameraView, type Criteria, type ItemSettings, type MustKeep, type ItemSpecFile, type PropSpecFile, type MaterialSpecFile, type TilesetSpecFile, type WallSpecFile, type MapSpecFile, type SpecByKind, type SpecFile, type SpecOptions } from './files'
 import { isMapSettings, mapSizeProblem, type MapSettings } from './map'
 import { isTilesetSettings, tilesetSampleCanvas, tilesetMaterialProblem, tilesetMaterialsReady, tilesetSizeProblem, type TilesetSettings } from './tileset'
 import { isMaterialSettings, type MaterialSettings } from './material'
@@ -12,7 +12,7 @@ import { projectSide, type SideSkeleton } from './projection'
 import { fail, ok, type Problem, type Result } from './result'
 import { attachWeapon, detachWeapon, validateSkeleton, type Skeleton } from './skeleton3d'
 import { wantsParts } from './steps'
-import { generateSkeletonAtHeight, templateById, type TemplateId } from './templates'
+import type { TemplateId } from './templates'
 
 export function canSwapWeapon(skeleton: Skeleton): boolean {
   return skeleton.body === 'biped' && skeleton.bones.some((bone) => bone.group === 'arm' && bone.side === 'near')
@@ -50,7 +50,7 @@ export interface StartByKind {
   wall: WallStart
   map: MapStart
 }
-/** Template/preset starts remain readable for older callers. New callers name the asset kind separately. */
+/** Includes older start shapes so the IPC boundary can reject them explicitly. */
 export type SpecStart = StartByKind[ReadyAssetKind] | CharacterStart
 export interface SetupByKind {
   character: { kind: 'character'; skeleton: Skeleton }
@@ -64,95 +64,26 @@ export interface SetupByKind {
 export type AssetSetup = SetupByKind[ReadyAssetKind]
 
 const NAME_PROBLEM: Problem = { field: 'char', message: '이름은 영어 소문자로 시작하고 소문자·숫자·밑줄(_)만 써서 2–32자로 짓습니다.' }
-const START_PROBLEM: Problem = { field: 'skeleton', message: '모르는 뼈대입니다.' }
 
 export const sideOf = (spec: CharacterSpec): SideSkeleton => projectSide(spec.skeleton)
 
-function startSkeleton(start: CharacterStart, presets: readonly PresetFile[], humanHeight?: number): Skeleton | null {
-  if (start.kind === 'template') return templateById(start.template) === null ? null : generateSkeletonAtHeight(start.template, humanHeight)
-  const preset = presets.find((p) => p.name === start.name)
-  if (preset === undefined) return null
-  return { ...preset.skeleton, from: { template: preset.skeleton.from.template, preset: preset.name } }
-}
-
-/** presets: the readable 내 뼈대, for a preset start. */
-export function newSpec(char: string, start: CharacterStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<CharacterSpec>
-export function newSpec(char: string, start: ItemStart, createdAt: string, presets: readonly PresetFile[]): Result<ItemSpec>
-export function newSpec(char: string, start: PropStart, createdAt: string, presets: readonly PresetFile[]): Result<PropSpec>
-export function newSpec(char: string, start: MaterialStart, createdAt: string, presets: readonly PresetFile[]): Result<MaterialSpec>
-export function newSpec(char: string, start: TilesetStart, createdAt: string, presets: readonly PresetFile[]): Result<TilesetSpec>
-export function newSpec(char: string, start: MapStart, createdAt: string, presets: readonly PresetFile[]): Result<MapSpec>
-export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<SpecFile>
-export function newSpec(char: string, start: SpecStart, createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<SpecFile> {
+export function newSpec(char: string, { map }: MapStart, createdAt: string): Result<MapSpec> {
   if (!ASSET_NAME.test(char)) return fail([NAME_PROBLEM])
-  const normalized = start.kind === 'template' || start.kind === 'preset' ? { kind: 'character' as const, start } : start
-  // The normalized discriminator selects the matching start shape.
-  const create = SPEC_STARTERS[normalized.kind] as (char: string, start: StartByKind[ReadyAssetKind], createdAt: string, presets: readonly PresetFile[], humanHeight?: number) => Result<SpecFile>
-  return create(char, normalized, createdAt, presets, humanHeight)
-}
-
-function characterSpec(char: string, { start }: StartByKind['character'], createdAt: string, presets: readonly PresetFile[], humanHeight?: number): Result<CharacterSpec> {
-  const skeleton = startSkeleton(start, presets, humanHeight)
-  if (skeleton === null) return fail([START_PROBLEM])
-  const { broken } = validateSkeleton(skeleton)
-  if (broken.length > 0) return fail(broken)
-  const [cols, rows] = projectSide(skeleton).canvas
+  if (!isMapSettings(map)) return fail([{ field: 'map', message: mapSizeProblem(map) ?? '맵 크기는 가로·세로 8–128칸으로 정하세요.' }])
+  const [cols, rows] = map.size
   return ok({
-    version: 1,
-    kind: 'character',
-    char,
-    createdAt,
-    skeleton,
-    criteria: defaultCriteria(cols, rows)
+    version: 1, kind: 'map', char, createdAt, map,
+    criteria: {
+      grid: { cols, rows },
+      palette: { file: null, colors: [] },
+      light: 'top-left',
+      outline: 'none',
+      artStyle: null,
+      description: map.description.trim(),
+      equipment: [],
+      mustKeep: []
+    }
   })
-}
-
-export const SPEC_STARTERS: { [K in ReadyAssetKind]: (char: string, start: StartByKind[K], createdAt: string, presets: readonly PresetFile[], humanHeight?: number) => Result<SpecByKind[K]> } = {
-  character: characterSpec,
-  item: (char, { item }, createdAt) => {
-    if (!ITEM_SIZES.includes(item.size) || typeof item.held !== 'boolean') return fail([{ field: 'item', message: '아이템 크기와 손에 드는지 정하세요.' }])
-    if (item.madeFor !== undefined && (!item.held || !isStyleRef(item.madeFor))) return fail([MADE_FOR_PROBLEM])
-    return ok({ version: 1, kind: 'item', char, createdAt, item, criteria: defaultCriteria(item.size, item.size) })
-  },
-  prop: (char, { prop }, createdAt) => {
-    if (!isPropSettings(prop)) return fail([{ field: 'prop', message: '차지하는 칸과 위쪽 여유를 정하세요.' }])
-    const [cols, rows] = propCanvas(prop)
-    return ok({ version: 1, kind: 'prop', char, createdAt, prop, criteria: defaultCriteria(cols, rows) })
-  },
-  material: (char, { material }, createdAt) => {
-    if (!isMaterialSettings(material)) return fail([{ field: 'material', message: '반복 방향과 변형 수를 정하세요.' }])
-    const settings = material.variants > 1 ? { ...material, variantSource: 'swatch' as const } : material
-    return ok({ version: 1, kind: 'material', char, createdAt, material: settings, criteria: { ...defaultCriteria(material.tileSize * 2, material.tileSize * 2), outline: 'none' } })
-  },
-  tileset: (char, { tileset: settings }, createdAt) => {
-    if (!isTilesetSettings(settings)) return fail([{ field: 'tileset', message: tilesetSizeProblem(settings) ?? '두 재질과 경계 구성을 정하세요.' }])
-    const tileset: TilesetSettings = settings.layout === 47 ? { ...settings, variantPatch: true } : settings
-    const problem = tilesetMaterialProblem(tileset)
-    if (problem) return fail([{ field: 'tileset', message: problem }])
-    const [cols, rows] = tilesetSampleCanvas(tileset)
-    return ok({ version: 1, kind: 'tileset', char, createdAt, tileset, criteria: { ...defaultCriteria(cols, rows), outline: 'none' } })
-  },
-  wall: (char, { wall }, createdAt) => {
-    if (!isWallSettings(wall)) return fail([{ field: 'wall', message: WALL_SETTINGS_MESSAGE }])
-    return ok({ version: 1, kind: 'wall', char, createdAt, wall, criteria: { ...defaultCriteria(...wallCanvas(wall)), outline: 'none' } })
-  },
-  map: (char, { map }, createdAt) => {
-    if (!isMapSettings(map)) return fail([{ field: 'map', message: mapSizeProblem(map) ?? '맵 크기는 가로·세로 8–128칸으로 정하세요.' }])
-    return ok({ version: 1, kind: 'map', char, createdAt, map, criteria: { ...defaultCriteria(...map.size), outline: 'none', description: map.description.trim() } })
-  }
-}
-
-function defaultCriteria(cols: number, rows: number): Criteria {
-  return {
-    grid: { cols, rows },
-    palette: { file: null, colors: [] },
-    light: 'top-left',
-    outline: 'darkest',
-    artStyle: null,
-    description: '',
-    equipment: [],
-    mustKeep: []
-  }
 }
 
 export function replaceItem(spec: ItemSpec, item: ItemSettings): Result<ItemSpec> {
