@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AppConfig, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
+import type { AppConfig, AssetManifest, Attempt, InputPress, Judgments, RunVerdict } from '../../src/shared/types'
 
 const GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 // Playwright compiles specs to CommonJS, so __dirname (not import.meta) is available.
@@ -76,6 +76,12 @@ test.beforeAll(async () => {
   // A fresh copy needs one import for class_name scripts and textures.
   const imported = spawnSync(GODOT, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 120_000 })
   expect(imported.status).toBe(0)
+
+  // The example has five attack frames. Give the asset check a mismatch in its copy.
+  const manifestPath = join(game, 'assets', 'characters', 'knight', 'asset.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as AssetManifest
+  manifest.motions.attack.frameCount = 6
+  writeFileSync(manifestPath, JSON.stringify(manifest))
 
   const userData = join(root, 'userData')
   mkdirSync(userData)
