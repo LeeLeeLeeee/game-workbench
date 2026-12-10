@@ -12,6 +12,9 @@ const STATES: readonly { id: MakeListState; label: string }[] = [
   { id: 'ready', label: '문제 없음' }
 ]
 
+/** Effects and paths are made in aixel and sent to the game (M33, M35c); this list shows and attaches them. */
+const EFFECTS_IN_AIXEL = '이펙트와 경로는 aixel에서 만들어 보냅니다.'
+
 /** The list's sentences, moved off the screen into "?" (ux-redesign U0). */
 const HELP: ScreenHelp = {
   items: ['타격 시점과 연출을 정하고 시험합니다.', '스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.', '스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.',
@@ -22,10 +25,8 @@ const HELP: ScreenHelp = {
 }
 
 interface Props {
-  /** 새 이펙트 / 새 스킬. */
-  onNew: (kind: 'effect' | 'skill') => void
-  onDrawPath: () => void
-  drawingPath: boolean
+  /** 새 스킬. Effects and paths are made in aixel. */
+  onNew: () => void
   /** 자유 실험, a hit-feel trial on any registered actors without a skill file. */
   onFree?: () => void
   notice: string | null
@@ -44,7 +45,7 @@ interface Props {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
+export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -65,12 +66,11 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
   const clear = (): void => { setQuery(''); setKind('all'); setState('all') }
 
   return (
-    <main aria-label="스킬·이펙트 목록" className="asset-library" inert={drawingPath}>
+    <main aria-label="스킬·이펙트 목록" className="asset-library">
       <ScreenHeader title="스킬·이펙트" meta={plays ? `스킬 ${plays.skills.length} · 이펙트 ${plays.effects.length}` : undefined}
         actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}
-          <Button onClick={onDrawPath}>새 경로로 칼 베기</Button>
-          <Button icon={<Icon name="plus" size={14} />} onClick={() => onNew('effect')}>새 이펙트</Button></>}
-        more={more} primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={() => onNew('skill')}>새 스킬</Button>} />
+          <span className="caption">{EFFECTS_IN_AIXEL}</span></>}
+        more={more} primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 스킬</Button>} />
       <div className="al-workspace">
       <aside className="al-sidebar" aria-label="작업별 에셋">
         <button type="button" className="side-row" aria-current={state === 'all' ? 'true' : undefined} onClick={() => setState('all')}>전체 <span>{total}</span></button>
@@ -126,7 +126,7 @@ export function AssetLibrary({ onNew, onDrawPath, drawingPath, notice, onOpenSet
         </>}
         {count === 0 && <div className="al-empty">
           <p>{filtered ? '조건에 맞는 스킬·이펙트가 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
-          {!filtered && <p className="caption">새 이펙트나 새 스킬을 만드세요.</p>}
+          {!filtered && <p className="caption">새 스킬을 만드세요. {EFFECTS_IN_AIXEL}</p>}
           {filtered && <Button variant="text" onClick={clear}>조건 지우기</Button>}
         </div>}
       </div>

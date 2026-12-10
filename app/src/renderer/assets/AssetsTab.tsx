@@ -1,7 +1,7 @@
 import { AssetRoleSelect } from './AssetRoleSelect'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isAssetFps } from '../../shared/assetsStatus'
-import { DIRECTION_LABELS, characterMotionSummary, directionPicture, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
+import { DIRECTION_LABELS, characterMotionSummary, directionReference, isBasePicture, missingMotionDirectionsNotice } from '../../shared/animation'
 import type { CharacterListView, CharacterView, MotionView, WeaponItem } from '../../shared/types'
 import { errorText, isEditableTarget, positiveInt } from '../input'
 import { AixelNewVersionLink, useAixelNotices } from './aixel/entry'

@@ -5,7 +5,7 @@ import { deliveryOf, type Delivery } from '../../shared/arena'
 import { SKILL_GAME_NAME, type SkillNamesRead } from '../../shared/skillNames'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type FrameBox } from '../../shared/combat'
 import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOTICE, type SkillPathLink, type SkillPathLinkEntry } from '../../shared/paths'
-import { pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathEditor'
+import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
 import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
@@ -181,7 +181,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [detailHost, setDetailHost] = useState<HTMLElement | null>(null)
   /** 확정 from the header failed (RefinePanel): shown in the side panel's notice, wherever the person is (rule 4). */
   const [confirmProblem, setConfirmProblem] = useState('')
-  /** 이펙트 원본 편집 · 소리 보기: the effect or sound open in a panel over this sheet. */
+  /** 이펙트 원본 보기 · 소리 보기: the effect or sound open in a panel over this sheet. */
   const [openEffect, setOpenEffect] = useState<string | null>(null)
   const [openSound, setOpenSound] = useState<string | null>(null)
   const [previewAudio, setPreviewAudio] = useState<{ soundOffset?: number; volume?: number }>({})
@@ -649,11 +649,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <ul>{confirmReverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
   </> : undefined
   const overlay = <>
-    {/* 이펙트 원본 편집 (2026-11-17): the effect's own sheet over this one, so the stage stays in view. Its saves come back to
+    {/* 이펙트 원본 보기 (2026-11-17, read-only since M35c): the effect's own sheet over this one, so the stage stays in view. Its saves come back to
         this stage the way they did after the effect page: the file watcher reloads the effect list this sheet plays. */}
-    {openEffect !== null && <FloatingPanel id="skill-effect-editor" title={`이펙트 원본 편집 · ${effectEntry?.effect?.name ?? openEffect}`} onClose={() => setOpenEffect(null)}
+    {openEffect !== null && <FloatingPanel id="skill-effect-editor" title={`이펙트 원본 보기 · ${effectEntry?.effect?.name ?? openEffect}`} onClose={() => setOpenEffect(null)}
       size={{ width: 600, height: Math.min(820, window.innerHeight - 152), y: 128 }}>
-      {effectEntry ? <EffectSheet key={effectEntry.id} gameId={gameId} entry={effectEntry} characters={characters} embedded onDuplicated={setOpenEffect} onDeleted={() => setOpenEffect(null)} />
+      {effectEntry ? <EffectSheet key={effectEntry.id} gameId={gameId} entry={effectEntry} characters={characters} embedded onDeleted={() => setOpenEffect(null)} />
         : <p className="sk-meta" role="status"><Spinner />이펙트를 불러오는 중… 파일이 지워졌다면 이 창을 닫으세요.</p>}
     </FloatingPanel>}
     {openSound !== null && <FloatingPanel id="skill-sound-detail" title={`소리 상세 · ${plays.sounds?.find((item) => item.id === openSound)?.sound?.name ?? openSound}`} onClose={() => setOpenSound(null)}
@@ -787,6 +787,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
             {Array.from({ length: frames }, (_, frame) => <option key={frame} value={frame}>{frame + 1}번</option>)}
           </select></label>}
         </div>
+        {!selected && <p className="caption">{PATH_IN_AIXEL}</p>}
         {(problem || readProblem || listingProblem || listing.problems[0]) &&
           <p className="caption" role="status">{problem || readProblem || listingProblem || listing.problems[0]}</p>}
         {usingCopy && <p className="caption" role="status">원본 없음 · 저장된 사본</p>}

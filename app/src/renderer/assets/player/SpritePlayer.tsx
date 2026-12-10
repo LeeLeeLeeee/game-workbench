@@ -1,6 +1,6 @@
 // 재생 on a registered character (Asset-Sheet.dc.html): the stage (the motion, the 핵심 자세 or 기준 그림 beside it, and
 // 실제 크기), one frame row (a thin band of play times over the frame pictures), and the 보기 줄 and 읽는 줄 around it.
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 import { DIRECTION_LABELS, directionPicture, isBasePicture } from '../../../shared/animation'
 import { directionView } from '../../../shared/maker/directions'
 import type { MotionView, PixelPos } from '../../../shared/types'

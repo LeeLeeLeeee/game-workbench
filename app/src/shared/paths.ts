@@ -6,13 +6,6 @@ export const PATH_MAX_POINTS = 1024
 export const PATH_MAX_MS = 10_000
 export const PATH_VIEWS = ['side', 'quarter', 'top-down'] as const
 export const PATH_ANCHORS = ['actorFeet', 'canvasCenter'] as const
-export const PATH_EXAMPLES = {
-  weaponTip: { meaning: '무기 끝이 지나는 길', anchor: 'actorFeet' },
-  effectShape: { meaning: '이펙트의 모양', anchor: 'canvasCenter' },
-  projectile: { meaning: '투사체가 날아가는 길', anchor: 'actorFeet' },
-  bodyMotion: { meaning: '몸이 움직이는 길', anchor: 'actorFeet' }
-} as const
-export type PathPreset = keyof typeof PATH_EXAMPLES
 export type PathView = typeof PATH_VIEWS[number]
 export type PathAnchor = typeof PATH_ANCHORS[number]
 
@@ -33,6 +26,8 @@ const head = {
   view: z.enum(PATH_VIEWS),
   meaning: z.string().refine((value) => value === normalizeMeaning(value) && value.length > 0 && [...value].length <= 300,
     '선의 뜻을 1–300자로 적어 주세요.'),
+  // Paths are drawn in aixel (M33e): weaponTip, effectShape, projectile. `bodyMotion` (몸이 움직이는 길) is no longer
+  // offered (M35c) but an old revision that names it still reads.
   preset: z.enum(['weaponTip', 'effectShape', 'projectile', 'bodyMotion']).optional(),
   anchor: z.enum(PATH_ANCHORS),
   backdrop: z.strictObject({ width: size, height: size, characterId: z.string().min(1).optional(), heightPx: size.optional() })
@@ -118,20 +113,10 @@ export function placePathPoint(point: PathPoint, path: PathRevision, placement: 
   return { x: left ? -x : x, y: point.y * scale + placement.offsetY }
 }
 
-/** Mirror a pixel column around the integer boundary before column 0. */
-export function pathPixelColumn(x: number, left: boolean): number {
-  const column = Math.floor(x + 0.5)
-  return left ? -column - 1 : column
-}
-
 export const PATH_VIEW_NOTICE = '전투 시점과 제작 시점이 모두 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.'
 
 export function pathGameView(combatView: CombatView | undefined, productionView: PathView): PathView {
   return combatView === 'top' ? 'top-down' : productionView
-}
-
-export function pathApplies(gameView: PathView, path: Pick<PathRevision, 'view'>): boolean {
-  return gameView === 'side' && path.view === gameView
 }
 
 export function pathPointAt(points: readonly TimedPoint[], tMs: number): PathPoint {
@@ -149,79 +134,4 @@ export function pathPointAt(points: readonly TimedPoint[], tMs: number): PathPoi
   const b = points[hi]
   const fraction = (tMs - a.tMs) / (b.tMs - a.tMs)
   return { x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction }
-}
-
-export function reversePath(points: readonly TimedPoint[]): TimedPoint[] {
-  const duration = points.at(-1)?.tMs ?? 0
-  return [...points].reverse().map((p) => ({ ...p, tMs: duration - p.tMs }))
-}
-
-/** Change the clock without changing the stroke. A very short clock may need fewer samples. */
-export function retimePath(points: TimedPoint[], duration: number): TimedPoint[] {
-  const original = points.at(-1)?.tMs ?? 0
-  if (!original || original === duration) return points
-  if (duration < points.length - 1) {
-    return Array.from({ length: duration + 1 }, (_, tMs) => {
-      const { x, y } = pathPointAt(points, tMs / duration * original)
-      return { x, y, tMs }
-    })
-  }
-  let previous = -1
-  return points.map((point, index) => {
-    const lastAllowed = duration - (points.length - 1 - index)
-    const tMs = Math.min(lastAllowed, Math.max(previous + 1, Math.round(point.tMs / original * duration)))
-    previous = tMs
-    return { ...point, tMs }
-  })
-}
-
-const positions = (points: readonly PathPoint[]): number => new Set(points.map(({ x, y }) => x + ',' + y)).size
-
-/**
- * A clock so short that the retimed stroke folds into one point though the drawn one moves (a there-and-back line keeps
- * only its two ends): the shortest longer clock that keeps it moving. Null when `duration` keeps it moving.
- */
-export function retimeFolds(points: TimedPoint[], duration: number): number | null {
-  if (positions(points) < 2 || positions(retimePath(points, duration)) >= 2) return null
-  let longer = duration + 1
-  // Ends by points.length - 1 ms at the latest, where every drawn point keeps its own millisecond.
-  while (positions(retimePath(points, longer)) < 2) longer++
-  return longer
-}
-
-/** Retain the first sample in millisecond 0 and the latest sample in each later millisecond. */
-export function simplifyStroke(samples: readonly TimedPoint[]): PathResult<TimedPoint[]> {
-  const points: TimedPoint[] = []
-  for (const sample of samples) {
-    const last = points.at(-1)
-    if (last?.tMs === sample.tMs) {
-      if (last.tMs !== 0) points[points.length - 1] = sample
-    } else points.push(sample)
-  }
-  if (points.length < 2 || points.every((p) => p.x === points[0].x && p.y === points[0].y))
-    return { ok: false, message: '서로 다른 위치에 닿도록 한 획을 다시 그려 주세요.' }
-  if (points.at(-1)!.tMs > PATH_MAX_MS)
-    return { ok: false, message: '경로는 10초 이내로 다시 그려 주세요.' }
-
-  // Douglas–Peucker split, with distance measured at the sample's original time.
-  const keep = new Set([0, points.length - 1])
-  const remaining = [[0, points.length - 1]]
-  while (remaining.length) {
-    const [start, end] = remaining.pop()!
-    const segment = [points[start], points[end]]
-    let distance = 0.25
-    let split = -1
-    for (let i = start + 1; i < end; i++) {
-      const p = points[i]
-      const q = pathPointAt(segment, p.tMs)
-      const error = (p.x - q.x) ** 2 + (p.y - q.y) ** 2
-      if (error > distance) { distance = error; split = i }
-    }
-    if (split < 0) continue
-    keep.add(split)
-    if (keep.size > PATH_MAX_POINTS)
-      return { ok: false, message: '경로에 점이 너무 많습니다. 한 획을 더 단순하게 그려 주세요.' }
-    remaining.push([start, split], [split, end])
-  }
-  return { ok: true, value: points.filter((_, i) => keep.has(i)) }
 }
