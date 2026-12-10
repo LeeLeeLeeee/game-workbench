@@ -205,18 +205,15 @@ describe('normal maps beside motion PNGs', () => {
     writeFileSync(file, PNG.sync.write(png))
   }
 
-  it('without _n.png: no normal maps, no 노멀맵 row, no note', () => {
-    expect(listCharacters(game).normalMaps).toBe(false)
+  it('without _n.png: no 노멀맵 row', () => {
     const walk = getCharacter(game, 'knight')?.motions[1]
     expect(walk?.light).toBeNull()
-    expect(walk?.noNormalNote).toBeNull()
     expect(walk?.checks.map((c) => c.id)).toEqual(['size', 'frameCount', 'palette', 'transparency'])
   })
 
   it('pairs walk_n.png with walk.png: not a motion, a 노멀맵 row, a data URL from getCharacter only', () => {
     writeNormal(knight('walk_n.png'), 8)
     writePng(knight('walk_albedo.png'), 8, [48, 64, 80])
-    expect(listCharacters(game).normalMaps).toBe(true)
     const motions = getCharacter(game, 'knight')?.motions ?? []
     expect(motions.map((m) => m.name)).toEqual(['idle', 'walk', 'attack'])
     const walk = motions[1]
@@ -226,15 +223,12 @@ describe('normal maps beside motion PNGs', () => {
     expect(walk.checks.at(-1)).toMatchObject({ id: 'normal', status: 'warn' })
     expect(walk.autoBadge).toEqual({ text: '다시 확인', tier: 'review' })
     expect(walk.normalIssuePixels).toEqual([])
-    expect(walk.noNormalNote).toBeNull()
-    expect(motions[0].noNormalNote).toBe('idle_n.png가 없습니다.')
     expect(motions[0].light).toBeNull()
   })
 
   it('keeps a motion whose name ends in _n when no base PNG exists', () => {
     writePng(knight('turn_n.png'), 2, [48, 64, 80])
     expect(getCharacter(game, 'knight')?.motions.map((m) => m.name)).toContain('turn_n')
-    expect(listCharacters(game).normalMaps).toBe(false)
   })
 
   it('compares names without case and fails a normal map of another size', () => {
@@ -250,7 +244,6 @@ describe('normal maps beside motion PNGs', () => {
     const walk = getCharacter(game, 'knight')?.motions.find((m) => m.name === 'walk')
     expect(walk?.checks.at(-1)).toMatchObject({ id: 'normal', status: 'fail', detail: '파일을 읽을 수 없음' })
     expect(walk?.light).toBeNull()
-    expect(walk?.noNormalNote).toBeNull()
     expect(walk?.normalIssuePixels).toEqual([])
   })
 })

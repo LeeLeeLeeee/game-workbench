@@ -15,12 +15,10 @@ import { NewRoomForm, RoomEditor, type RoomAssetRequest } from './maker/RoomEdit
 import { useSheetBitmap } from './sprite'
 import { AutoChecks, visibleAssetChecks } from './player/AutoChecks'
 import { NONE, highlightPixels, type Highlight } from './player/highlight'
-import { LightCard } from './player/LightCard'
 import { PaletteCard } from './player/PaletteCard'
 import { PlayerReadBar, PlayerViewBar, SpriteStage, characterMotionLabel, compareOptions, scaleOptions, type Compare } from './player/SpritePlayer'
 import { EquipmentPanel, useEquipment } from './equipment/EquipmentPanel'
 import { ItemCombatCard } from './equipment/ItemCombatCard'
-import { useNormalLighting } from './player/useNormalLighting'
 import { effectKindsFor, effectTargetFile, effectTargetKey } from '../../shared/assetEffects'
 import { selectShaderEffects } from '../../shared/effectShader'
 import { EffectClockRead, EffectReadout, EffectSpriteStage, EffectStaticStage, EffectViewControls, ViewTabs } from './effects/EffectStage'
@@ -31,10 +29,6 @@ import { materialStatus } from './effects/materialStatus'
 import { EffectPanel, MaterialBox } from './effects/EffectPanel'
 import './assets.css'
 import './asset-sheet.css'
-
-function isLightHandle(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.dataset.lightHandle !== undefined
-}
 
 /** A frame cell or the 재생 button: parts of the player, which leave Space to it (2차 V1 decision). */
 function playerControl(target: EventTarget | null): boolean {
@@ -145,7 +139,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   if (error) return frame(<p role="alert">{error}</p>)
   if (!list || !character || character.name !== selected) return frame(<p className="caption" role="status"><Spinner />에셋을 불러오는 중…</p>, selected ?? '에셋')
   return <AssetSheet key={JSON.stringify([gameId, character.name])} gameId={gameId} character={character} weapons={weapons}
-    registeredAssets={list.characters} normalMaps={list.normalMaps ?? false} initialLocation={initialLocation ?? null}
+    registeredAssets={list.characters} initialLocation={initialLocation ?? null}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} />
@@ -163,11 +157,10 @@ const SHEET_HELP = [
   '쓴 색을 누르면 그림에서 그 색이 쓰인 자리를 표시합니다. 비교 팔레트에 없는 색은 점선으로 보이고 ‘팔레트 밖’으로 셉니다.',
   '게임 팔레트와 비교는 알려 주기만 하고 검사 실패로 치지 않습니다.'
 ]
-/** The effects tab's keys: no L there (the effects sit on the drawn shading). */
-const EFFECT_KEYS_HELP = 'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다.'
+const KEYS_HELP = 'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다.'
 const PLAYER_HELP = [
   '프레임 줄 위의 가는 띠는 프레임마다 재생 시간의 비율입니다. 프레임 그림을 누르면 그 프레임에서 멈춥니다.',
-  'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다. 노멀맵이 있으면 L로 빛 계산을 켜고 끕니다.'
+  KEYS_HELP
 ]
 /** The effects tab's sentences (design-notes "?에 넣을 글"). */
 const EFFECT_HELP = [
@@ -188,9 +181,9 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: gameNormalMaps, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onAixelImport }: {
+function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onAixelImport }: {
   registrationMigrated?: boolean
-  gameId: string; character: CharacterView; normalMaps: boolean; initialLocation: AssetLocation | null
+  gameId: string; character: CharacterView; initialLocation: AssetLocation | null
   weapons: WeaponItem[] | null
   registeredAssets: CharacterListView['characters']
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
@@ -208,7 +201,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const [effectRoom, setEffectRoom] = useState({ width: 0, height: 0 })
-  const [sideTab, setSideTab] = useState<'checks' | 'light' | 'equipment'>('checks')
+  const [sideTab, setSideTab] = useState<'checks' | 'equipment'>('checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
@@ -263,9 +256,6 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const bitmap = useSheetBitmap(motion?.sheet.image ?? null)
   const pixels = useMemo(() => (motion ? highlightPixels(highlight, motion, bitmap) : NONE), [highlight, motion, bitmap])
   const frameOutline = useMemo(() => pixels.filter((p) => p.frame === shown + 1), [pixels, shown])
-  const normalMaps = isCharacter && gameNormalMaps
-  const lighting = useNormalLighting({ gameId, motion, bitmap, shown, normalMaps, frameOutline })
-  const { lit, litFrame, lightsShown } = lighting
   const hasEquipment = supportsEquipment(character)
   const equipment = useEquipment(gameId, hasEquipment ? character.name : null, weapons, motion, shown,
     (name, hand) => onCharacter((view) => patchMotion(view, name, (entry) => ({ ...entry, hand }))))
@@ -328,7 +318,6 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
   const playerKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
   playerKey.current = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || isEditableTarget(e.target)) return
-    if (e.code.startsWith('Arrow') && isLightHandle(e.target)) return
     if (document.querySelector('section.help') !== null) return
     switch (e.code) {
       case 'ArrowUp':
@@ -351,11 +340,6 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
         if (!isCharacter || count < 2) return
         step(e.code === 'ArrowLeft' ? -1 : 1)
         break
-      case 'KeyL':
-        // The effects tab works on the drawn shading (lead decision 8).
-        if (!normalMaps || effectsTab) return
-        if (!e.repeat) lighting.setView(lit ? 'drawn' : 'light')
-        break
       default:
         return
     }
@@ -374,7 +358,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
     materialTarget === null ? '' : JSON.stringify(effects.list(materialTarget)), () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
   const madeAt = material.view?.madeAt ?? null
   const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab
-    ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], EFFECT_KEYS_HELP] : [])]
+    ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], KEYS_HELP] : [])]
     : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP)] }), [isCharacter, effectsTab, madeAt])
 
   // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and stops where it is when paused
@@ -440,7 +424,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
       // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
-        entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, normalMaps && !entry.light ? '노멀맵 없음' : null, fx > 0 ? `효과 ${fx}` : null,
+        entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
       const rowLabel = isCharacter ? characterMotionLabel(entry) : entry.name
       const row = <button key={entry.name} type="button" className="as-row" aria-current={missing === null && entry.name === motion?.name ? 'true' : undefined}
@@ -571,42 +555,31 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, normalMaps: 
 
   const staticView: StaticView | null = isCharacter ? null : { ...staticState, kind, motion, presentation: character.presentation }
   const view = staticView ? <>{tabs}<StaticViewBar view={staticView} /></>
-    : <>{tabs}<PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale}
-      light={normalMaps ? { lit, onView: lighting.setView } : null} /></>
+    : <>{tabs}<PlayerViewBar compares={compares} compare={shownCompare} onCompare={setCompare} scales={scales} scale={shownScale} onScale={setScale} /></>
   const stage = staticView ? <StaticStage view={staticView} pixels={pixels} />
     : <SpriteStage asset={{ characterName: character.name, motion, reference, bitmap }} frame={shown} scale={shownScale} compare={shownCompare} onRoom={setRoom}
       pad={equipment.pad} held={equipment.held}
       handPoint={sideTab === 'equipment' && equipment.editing ? equipment.hand?.at : undefined}
       onHandPick={sideTab === 'equipment' && equipment.editing ? equipment.pick : undefined}
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}
-      lighting={{
-        stageImage: litFrame ?? bitmap,
-        stageFrame: litFrame ? 0 : shown,
-        lights: lightsShown ? lighting.state : null,
-        onLightSelect: lighting.select,
-        onLightMove: (index, x, y) => lighting.patch(index, { x, y })
-      }}
-      overlay={{ stageOutline: lighting.stageOutline, highlight }} />
+      overlay={{ stageOutline: frameOutline, highlight }} />
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
     : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
   const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
     <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
-    {isCharacter && !motion.light && !isBasePicture(motion.name) && !directionPicture(motion) &&
-      <p className="caption">{motion.name}_n.png(노멀맵)를 넣으면 빛 계산이 켜집니다.</p>}
     <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}
   </div>
-  const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : sideTab === 'light' && normalMaps ? 'light' : 'checks'
+  const activeSide = sideTab === 'equipment' && hasEquipment ? 'equipment' : 'checks'
   const side = activeSide === 'equipment'
     ? <EquipmentPanel equipment={equipment} registeredAssets={registeredAssets} frame={shown} count={count} onEdit={() => { setPlaying(false); equipment.start() }} />
-    : activeSide === 'light' ? <div className="review-side as-side"><LightCard motion={motion} lighting={lighting} /></div> : checksSide
-  const sideHead = normalMaps || hasEquipment ? <>
+    : checksSide
+  const sideHead = hasEquipment ? <>
     <button type="button" className="view-tab" aria-pressed={activeSide === 'checks'} onClick={() => setSideTab('checks')}>검사·색</button>
-    {normalMaps && <button type="button" className="view-tab" aria-pressed={activeSide === 'light'} onClick={() => setSideTab('light')}>빛</button>}
     {hasEquipment && <button type="button" className="view-tab" aria-pressed={activeSide === 'equipment'} onClick={() => setSideTab('equipment')}>장비</button>}
   </> : undefined
   return <ReviewListContext.Provider value={listColumn}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assetAutoBadge, assetJudgmentBadge, characterBadge, checkBadge, noNormalNote, normalCheck, type NormalFacts } from '../../src/shared/assetsStatus'
+import { assetAutoBadge, assetJudgmentBadge, characterBadge, checkBadge, normalCheck, type NormalFacts } from '../../src/shared/assetsStatus'
 import {
   formatSeconds,
   formatSigned,
@@ -234,7 +234,6 @@ describe('asset statuses', () => {
       status: 'warn',
       detail: '가장자리 안쪽 24% (프레임 4)'
     })
-    expect(noNormalNote('attack')).toBe('attack_n.png가 없습니다.')
   })
 })
 

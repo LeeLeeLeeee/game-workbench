@@ -175,8 +175,6 @@ export interface CharacterListView {
   characterDir: string | null
   dirExists: boolean
   characters: CharacterRow[]
-  /** Some motion of the game has a `<motion>_n.png`. false → no 노멀맵 column, light card or L hint. */
-  normalMaps: boolean
 }
 
 export interface MotionView {
@@ -214,8 +212,6 @@ export interface MotionView {
   light: { normal: string; normalFile: string } | null
   /** Pixels to outline when the 노멀맵 row fails or says 다시 확인 (like offPixels). */
   normalIssuePixels: PixelPos[]
-  /** No `_n.png` for this motion while the game has normal maps: `attack_n.png가 없습니다.`; null otherwise. */
-  noNormalNote: string | null
 }
 
 export interface CharacterView {
