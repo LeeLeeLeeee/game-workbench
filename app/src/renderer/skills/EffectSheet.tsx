@@ -117,7 +117,8 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </>
   const problemLine = entry.problem && <p className="sk-problem">{entry.problem}</p>
 
-  const addonNotice = <PlayAddonUpdate gameId={gameId} feature="effects" inline />
+  // M38: a layer effect (layers/ sheets) asks for the add-on that plays add blending and timed loops.
+  const addonNotice = <PlayAddonUpdate gameId={gameId} feature={layered ? 'effectLayers' : 'effects'} inline />
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
     <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">이펙트{entry.aixelManaged ? ' · aixel에서 관리' : ''} · 층 {layers.length}개 · 쓰는 스킬 {entry.usedBy.length}개</p><div className="screen-head-notice">{addonNotice}</div></div></header>
     <div className="sk-body">

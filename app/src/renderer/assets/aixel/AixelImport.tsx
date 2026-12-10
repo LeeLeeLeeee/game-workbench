@@ -9,6 +9,7 @@ import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
   character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
@@ -701,6 +702,8 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
           </section>}
 
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
+          {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
+          {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" featureOnly />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}

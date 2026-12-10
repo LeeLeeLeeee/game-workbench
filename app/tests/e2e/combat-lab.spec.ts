@@ -391,6 +391,8 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByText(/캐릭터 뒤 · 3초 · 더하기/)).toBeVisible()
   await expect(effect.getByText('시트 없음')).toHaveCount(0)
+  // M38 E6: a layer effect asks for the add-on that plays add blending and timed loops (this game has none yet).
+  await expect(effect.getByText('레이어 이펙트를 게임에서 쓰려면 실행 애드온이 필요합니다.')).toBeVisible()
   await expect(effect.getByText(/^수명 3360ms/)).toBeVisible()
   await effect.getByRole('button', { name: '굽기', exact: true }).click()
   const bake = effect.getByRole('region', { name: '굽기' })
