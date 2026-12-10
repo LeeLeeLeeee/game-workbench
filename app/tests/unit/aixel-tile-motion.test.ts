@@ -133,5 +133,6 @@ it('gives the room every cut and hashes the motion strips the same way in both m
   rmSync(join(game, dir, 'motion/lower.png'))
   const still = roomResources(game, { ...settings, tilesets: [name] }, map, [])
   expect(still.tiles[name].motion).toBeUndefined()
-  expect(still.warnings).toEqual(['『강가 타일셋』 물결 그림을 읽지 못해 멈춘 채로 보입니다.'])
+  expect(still.warnings).toEqual([])
+  expect(still.tiles[name].motionProblem).toBe('『강가 타일셋』 물결 그림을 읽지 못해 멈춘 채로 보입니다.')
 })

@@ -143,7 +143,7 @@ export function roomResources(game: string, settings: MapSettings,
       const lowerBytes = meta.layout === 47 ? readFileSync(file(from, 'lower.png')) : null
       const lowerImage = lowerBytes ? PNG.sync.read(lowerBytes) : images[0]
       if (lowerImage.width !== w || lowerImage.height !== h) throw new Error()
-      const bytes = [metadata, atlasBytes]
+      const bytes: Buffer[] = [metadata, atlasBytes]
       if (lowerBytes) bytes.push(lowerBytes)
       const ids = registered ? readRegisteredTileMaterials(registrationJson(game, join(registered, REGISTRATION_MARKER))) : null
       const aixelPair = ids ? {

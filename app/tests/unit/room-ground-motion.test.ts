@@ -144,7 +144,9 @@ it.each(['unused', 'linked'] as const)('publishes with a missing strip when the 
   expect(room.tiles[name].motionProblem).toContain('물결 그림을 읽지 못해')
   publish(room.revision)
   const map = JSON.parse(readFileSync(join(registeredRoomPath(game, 'lake_room'), 'map.json'), 'utf8'))
-  expect(readMapOutput(map, settings)?.ground).not.toHaveProperty('motion')
+  const output = readMapOutput(map, settings)
+  expect(output).toMatchObject({ version: 2, ground: { file: 'map-ground.png' } })
+  expect(output).not.toHaveProperty('ground.motion')
 })
 
 it('bakes the water strip into the Godot scene and makes a new scene when the tileset motion changes', () => {
