@@ -201,6 +201,65 @@ def finished_tileset(d, name, layout=16, upper="grass", lower="dirt"):
     resource["lowerImage"].save(path / "lower.png")
 
 
+
+def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(map_dir):
+    name = "ground"
+    settings(map_dir, {**SETTINGS, "view": "top-down", "tilesets": [name]})
+    finished_tileset(map_dir, name)
+    maker = map_dir.parent / name
+    meta = read(maker / "tileset.json")
+    meta.update(view="top-down", materials={"upper": "asset:grass", "lower": "asset:dirt"})
+    spec = read(maker / "spec.json")
+    spec["tileset"]["view"] = "top-down"
+    status.write_json_atomic(maker / "spec.json", spec)
+    status.write_json_atomic(maker / "tileset.json", meta)
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    ground = map_dir / "map-ground.png"
+    output = map_dir / "map.json"
+    still_ground, still_output = ground.read_bytes(), output.read_bytes()
+
+    registered = map_dir.parents[2] / "assets/characters" / name
+    registered.parent.mkdir(parents=True)
+    maker.rename(registered)
+    motion_dir = registered / "motion"
+    motion_dir.mkdir()
+    for part in ("tiles", "lower"):
+        first = Image.open(registered / (part + ".png")).convert("RGBA")
+        sheet = Image.new("RGBA", (first.width, first.height * 4))
+        sheet.paste(first, (0, 0))
+        for k in range(1, 4):
+            layer = np.array(first)
+            layer[:, :, 1][layer[:, :, 3] > 0] += k
+            sheet.paste(Image.fromarray(layer), (0, first.height * k))
+        sheet.save(motion_dir / (part + ".png"))
+    motion = {"version": 1, "side": "lower", "cuts": 4, "durations": [80, 100, 120, 140],
+              "files": {"tiles": "motion/tiles.png", "lower": "motion/lower.png"}}
+    status.write_json_atomic(registered / "tileset.json", {**meta, "motion": motion})
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, no_props=True) == 0
+
+    baked = map_dir / "map-ground-motion.png"
+    map_output = read(output)
+    assert ground.read_bytes() == still_ground
+    assert map_output["ground"]["motion"]["groups"][0]["durations"] == motion["durations"]
+    with Image.open(baked) as atlas:
+        assert atlas.mode == "RGBA" and atlas.width == 64
+    files = ("tileset.json", "tiles.png", "motion/tiles.png", "motion/lower.png")
+    assert map_output["materialRevisions"]["tilesets"] == {
+        name: map_tool.material_revision([status.sha256(registered / file) for file in files])
+    }
+    assert read(map_dir / "05-map/placement.json")["ground"] == map_output["ground"]
+    assert any(entry["file"] == baked.name for entry in status.read_status(map_dir)["steps"]["05-map"]["outputs"])
+
+    status.write_json_atomic(registered / "tileset.json", meta)
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert ground.read_bytes() == still_ground
+    assert output.read_bytes() == still_output
+    assert not baked.exists()
+
+
 def finished_prop(d, view="side"):
     from prop_geometry import canvas, default_placement
     path = d.parent / "tree"
