@@ -114,7 +114,8 @@ test('stdio MCP lists the allowlisted tools and reports a missing app as a recov
   const listed = await client.listTools()
   expect(listed.tools.map((tool) => tool.name).sort()).toEqual([...MCP_TOOL_NAMES].sort())
   expect(listed.tools.map((tool) => tool.name).filter((name) => /adopt|apply|register|exec|eval|shell/.test(name))).toEqual([])
-  expect(JSON.stringify(listed.tools.find((tool) => tool.name === 'save_effect')?.inputSchema)).toContain('"maximum":2000')
+  expect(listed.tools.map((tool) => tool.name)).not.toContain('save_effect')
+  expect(JSON.stringify(listed.tools.find((tool) => tool.name === 'bake_effect')?.inputSchema)).toContain('"maximum":1000')
   expect(client.getInstructions()).toContain('채택·스킬 반영·에셋 등록은 사용자가 앱에서')
 
   const offline = await call('workbench_status')
@@ -146,15 +147,15 @@ test('stdio MCP lists the allowlisted tools and reports a missing app as a recov
   expect(await post({}, '/v1/eval')).toBe(404)
 })
 
-test('effects and skills are saved through the app’s own rules', async () => {
-  const ring = await call('save_effect', { gameId: 'sprite-lab', effect: { name: '주황 충격파', style: 'ring', params: { color: '#ff8a2a', lifeMs: 240, startRadius: 2, endRadius: 18, thickness: 2, squash: 80 } } })
-  expect(ring.isError).toBe(false)
-  expect(get(ring.json, 'id')).toBe('ring-1')
-  const bad = await call('save_effect', { gameId: 'sprite-lab', effect: { name: '틀림', style: 'ring', params: { color: '#ff8a2a', lifeMs: 99999, startRadius: 2, endRadius: 18, thickness: 2, squash: 80 } } })
-  expect(bad.isError).toBe(true)
-  expect(readdirSync(join(game, 'assets/effects'))).toEqual(['ring-1'])
-  const dust = await call('save_effect', { gameId: 'sprite-lab', effect: { name: '착지 먼지', style: 'dust', params: { color: '#c4bcb0', lifeMs: 420, count: 6, spread: 18, rise: 6, size: 2 } } })
-  expect(get(dust.json, 'id')).toBe('dust-1')
+test('skills are saved through the app’s own rules, using effects sent from aixel', async () => {
+  // Effects are made in aixel (M35c); these files stand in for two it sent.
+  for (const [id, effect] of [
+    ['ring-1', { name: '주황 충격파', style: 'ring', params: { color: '#ff8a2a', lifeMs: 240, startRadius: 2, endRadius: 18, thickness: 2, squash: 80 } }],
+    ['dust-1', { name: '착지 먼지', style: 'dust', params: { color: '#c4bcb0', lifeMs: 420, count: 6, spread: 18, rise: 6, size: 2 } }]
+  ] as const) {
+    mkdirSync(join(game, 'assets/effects', id), { recursive: true })
+    writeFileSync(join(game, 'assets/effects', id, 'effect.json'), JSON.stringify({ version: 1, id, description: '', ...effect }))
+  }
 
   const skill = { name: '용암 내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
     hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],

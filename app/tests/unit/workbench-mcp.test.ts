@@ -10,6 +10,7 @@ import { callApp } from '../../src/mcp/bridgeClient'
 import { MCP_NOT_SUPPORTED, MCP_TOOL_NAMES, type McpToolName } from '../../src/shared/mcpCatalog'
 import { PARAM_SCHEMAS, parseToolArgs, TOOL_ARGS, TOOL_TEXT } from '../../src/shared/mcpSchemas'
 import { PARAM_SPECS, parseEffect, parseSkill, TEMPLATES } from '../../src/shared/playAssets'
+import { createEffect } from '../../src/main/assets/playAssets'
 import type { AppControlCommand, AppControlReply, ScreenState } from '../../src/shared/types'
 
 const REPO = join(__dirname, '..', '..', '..')
@@ -17,14 +18,11 @@ const CHARS = join(REPO, 'examples/sprite-lab/assets/characters')
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 describe('one tool list', () => {
-  it.each([
-    ['save_effect', 'effect', parseEffect],
-    ['save_skill', 'skill', parseSkill]
-  ] as const)('%s documents a valid v2 example', (tool, field, parseFile) => {
-    const example = JSON.parse(TOOL_TEXT[tool].description.split('\n예시 ')[1]) as Record<string, unknown>
+  it('save_skill documents a valid v2 example', () => {
+    const example = JSON.parse(TOOL_TEXT.save_skill.description.split('\n예시 ')[1]) as Record<string, unknown>
     expect(example).toMatchObject({ version: 2 })
-    expect(parseToolArgs(tool, { gameId: 'g1', [field]: example })).toMatchObject({ ok: true })
-    expect(parseFile({ id: 'new', ...example })).toMatchObject({ ok: true })
+    expect(parseToolArgs('save_skill', { gameId: 'g1', skill: example })).toMatchObject({ ok: true })
+    expect(parseSkill({ id: 'new', ...example })).toMatchObject({ ok: true })
   })
 
   it('the schemas, the README and the ranges come from the same catalog', () => {
@@ -116,6 +114,12 @@ describe('tool handler', () => {
     return outcome.result as Record<string, unknown>
   }
   const ring = { name: '고리', style: 'ring', params: { color: '#ff8a2a', lifeMs: 220, startRadius: 2, endRadius: 14, thickness: 1, squash: 80 } }
+  // Effects come from aixel (M35c); this stands in for one it sent.
+  const addRing = (): void => {
+    const parsed = parseEffect({ version: 1, ...ring, id: 'new' })
+    if (!parsed.ok) throw new Error(parsed.problems.join(' · '))
+    expect(createEffect(game, parsed.value)).toEqual({ ok: true, id: 'ring-1' })
+  }
   const skill = { name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5, hitboxes: [{ id: 'attack', from: 3, to: 5, group: 1, box: { x: 8, y: -40, width: 24, height: 28 } }],
     combat: { ...DEFAULT_COMBAT, delivery: { kind: 'melee' } },
     damage: 1, cooldownMs: 600, staging: { hitstop: 70, flash: 90, knockback: 8, shake: 2, shakeMs: 160, screenFlash: 0, soundOffset: 0, volume: 60 },
@@ -138,23 +142,17 @@ describe('tool handler', () => {
   it('checks arguments, games and the app’s file rules before writing anything', async () => {
     expect(await run('list_characters', { gameId: 'g1', extra: 1 })).toMatchObject({ ok: false, code: 'bad-arguments' })
     expect(await run('list_characters', { gameId: 'nope' })).toMatchObject({ ok: false, code: 'unknown-game' })
-    expect(await run('save_effect', { gameId: 'g1', effect: { ...ring, params: { ...ring.params, lifeMs: 99999 } } })).toMatchObject({ ok: false, code: 'bad-arguments' })
-    expect(await run('save_effect', { gameId: 'g1', effect: { ...ring, params: { ...ring.params, startRadius: 20, endRadius: 10 } } })).toMatchObject({ ok: false, code: 'invalid' })
     expect(existsSync(join(game, 'assets/effects'))).toBe(false)
-    expect(result(await run('save_effect', { gameId: 'g1', effect: ring })).id).toBe('ring-1')
+    addRing()
     expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, effects: [{ effect: 'gone-1', at: 'hit', when: 'hit', attach: 'contact' }] } })).toMatchObject({ ok: false, code: 'invalid' })
     expect(result(await run('save_skill', { gameId: 'g1', skill })).id).toBe('skill-1')
-    // The user is editing ring-1 in the app: no silent overwrite.
-    unsaved = ['effect:ring-1 이펙트 ‘고리’ 저장 안 한 변경']
-    expect(await run('save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } })).toMatchObject({ ok: false, code: 'user-editing' })
+    // The user is editing skill-1 in the app: no silent overwrite.
+    unsaved = ['skill:skill-1 스킬 ‘내려찍기’ 저장 안 한 변경']
+    expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } })).toMatchObject({ ok: false, code: 'user-editing' })
     unsaved = []
-    // A style change must still fit the skills that reference it (a trail cannot sit on the contact point).
-    const trail = { id: 'ring-1', name: '잔상', style: 'trail', params: TEMPLATES.trail.params }
-    expect(await run('save_effect', { gameId: 'g1', effect: trail })).toMatchObject({ ok: false, code: 'breaks-skills' })
-    expect(result(await run('save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } })).created).toBe(false)
   })
 
-  it('round-trips a smooth sheet from list_effects_skills through save_effect', async () => {
+  it('lists a smooth sheet definition as its file has it', async () => {
     const dir = join(game, 'assets/effects/swipe')
     mkdirSync(dir, { recursive: true })
     const sheet = { file: 'sheet.png', frameWidth: 2048, frameHeight: 16, frameCount: 1, durations: [40],
@@ -167,14 +165,10 @@ describe('tool handler', () => {
     const list = result(await run('list_effects_skills', { gameId: 'g1' }))
     const definition = (list.effects as { definition: typeof effect }[])[0].definition
     expect(definition.layers[0].sheet).toEqual(sheet)
-    expect(result(await run('save_effect', { gameId: 'g1', effect: definition }))).toMatchObject({ id: 'swipe', created: false })
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ layers: [{ sheet }] })
-    expect(await run('save_effect', { gameId: 'g1', effect: { ...definition, layers: [{ ...layer, sheet: { ...sheet, display: 'pixel', resolution: 1 } }] } }))
-      .toMatchObject({ ok: false, code: 'invalid' })
   })
 
   it('attempt results go through gym.py once, after the app’s own checks; nothing adopts', async () => {
-    result(await run('save_effect', { gameId: 'g1', effect: ring }))
+    addRing()
     result(await run('save_skill', { gameId: 'g1', skill }))
     const created = result(await run('create_experiment', { gameId: 'g1', name: 'Slam', skillId: 'skill-1', target: { name: 'bat_cave' }, request: { want: '묵직하게' } }))
     const base = { gameId: 'g1', experimentId: String(created.experimentId), attemptId: 'a1' }
@@ -187,6 +181,9 @@ describe('tool handler', () => {
     const broken = { ...bundle, skill: { ...bundle.skill, effects: [{ effect: 'nope-1', at: 'hit', when: 'hit', attach: 'contact' }] } }
     expect(await run('save_attempt_result', { ...base, summary: 'x', bundle: broken })).toMatchObject({ ok: false, code: 'invalid' })
     expect(await run('save_attempt_result', { ...base, summary: 'x', bundle: { ...bundle, skill: { ...bundle.skill, character: 'bat_cave', motion: 'idle' } } })).toMatchObject({ ok: false, code: 'changed-actor' })
+    // Experiments change skill values only (M35c): an effect that differs from the start input is refused.
+    const louder = (bundle.effects as Record<string, unknown>[]).map((effect) => ({ ...effect, name: '바뀐 고리' }))
+    expect(await run('save_attempt_result', { ...base, summary: 'x', bundle: { ...bundle, effects: louder } })).toMatchObject({ ok: false, code: 'changed-effects' })
     expect(existsSync(join(attemptDir, 'result.json'))).toBe(false)
     expect(existsSync(join(attemptDir, 'work'))).toBe(false)
     const saved = result(await run('save_attempt_result', { ...base, summary: '정지 길게', changes: [{ animFrame: 5, text: '정지 140ms' }], bundle: { ...bundle, skill: { ...bundle.skill, staging: { ...(bundle.skill.staging as object), hitstop: 140 } } } }))
@@ -206,7 +203,7 @@ describe('tool handler', () => {
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'sound.json'), JSON.stringify({ version: 1, id: 'sound-1', name: '타격', file: 'source.wav', loop: false }))
     writeFileSync(join(dir, 'source.wav'), Buffer.from('RIFF0000WAVE'))
-    result(await run('save_effect', { gameId: 'g1', effect: ring }))
+    addRing()
     const sounds = [{ sound: 'sound-1', at: 'hit', when: 'hit', frame: 0, volume: 100 }]
     result(await run('save_skill', { gameId: 'g1', skill: { ...skill, sounds } }))
     result(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1' } }))
@@ -225,29 +222,27 @@ describe('tool handler', () => {
     expect(saved().sounds).toEqual([])
   })
 
-  it('when the screen cannot be read, existing effects and skills are not overwritten; reads and new files still work', async () => {
-    result(await run('save_effect', { gameId: 'g1', effect: ring }))
+  it('when the screen cannot be read, existing skills are not overwritten; reads and new files still work', async () => {
+    addRing()
     result(await run('save_skill', { gameId: 'g1', skill }))
     const files = [join(game, 'assets/effects/ring-1/effect.json'), join(game, 'assets/skills/skill-1/skill.json')]
     const before = files.map((file) => readFileSync(file, 'utf8'))
     rendererReply = { ok: false, code: 'timeout', message: '앱 화면이 제때 응답하지 않았습니다.' }
-    const effect = await run('save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } })
-    expect(effect).toMatchObject({ ok: false, code: 'screen-unknown' })
-    expect(effect.ok ? '' : effect.hint).toContain('새 이펙트 만들기와 조회는 지금도')
-    expect(await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } })).toMatchObject({ ok: false, code: 'screen-unknown' })
+    const overwrite = await run('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } })
+    expect(overwrite).toMatchObject({ ok: false, code: 'screen-unknown' })
+    expect(overwrite.ok ? '' : overwrite.hint).toContain('새 스킬 만들기와 조회는 지금도')
     expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before)
-    expect(result(await run('save_effect', { gameId: 'g1', effect: { ...ring, name: '새 고리' } })).id).toBe('ring-2')
     expect(result(await run('save_skill', { gameId: 'g1', skill: { ...skill, name: '새 스킬' } })).id).toBe('skill-2')
-    expect(result(await run('list_effects_skills', { gameId: 'g1' })).effects).toHaveLength(2)
+    expect(result(await run('list_effects_skills', { gameId: 'g1' })).skills).toHaveLength(2)
     expect(result(await run('workbench_status', {})).screenProblem).toContain('제때')
     // A renderer that throws instead of answering does not let the overwrite through either.
     const throwing = createToolHandler({ ...deps(), renderer: async () => { throw new Error('창이 사라짐') } })
-    expect(await throwing('save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } })).toMatchObject({ ok: false, code: 'internal' })
+    expect(await throwing('save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } })).toMatchObject({ ok: false, code: 'internal' })
     expect(files.map((file) => readFileSync(file, 'utf8'))).toEqual(before)
   })
 
   it('through the bridge, calls run one at a time: each window capture shows its own target, parallel saves keep one whole result, a failed call does not block the rest', async () => {
-    result(await run('save_effect', { gameId: 'g1', effect: ring }))
+    addRing()
     result(await run('save_skill', { gameId: 'g1', skill }))
     const created = result(await run('create_experiment', { gameId: 'g1', name: 'Slam', skillId: 'skill-1', target: { name: 'bat_cave' }, request: { want: '묵직하게' } }))
     const base = { gameId: 'g1', experimentId: String(created.experimentId) }
@@ -286,7 +281,7 @@ describe('tool handler', () => {
       const save = (summary: string, hitstop: number): Promise<unknown> => callApp(options, 'save_attempt_result', { ...base, attemptId: 'a2', summary, bundle: { ...bundle, skill: { ...bundle.skill, staging: { ...bundle.skill.staging, hitstop } } } })
       const outcomes = await Promise.all([
         window('a1', 'result', 'contact'), save('정지 111', 111), window('a1', 'input', 'start'),
-        callApp(options, 'save_effect', { gameId: 'g1', effect: { ...ring, id: 'ring-1', name: '바뀐 고리' } }),
+        callApp(options, 'save_skill', { gameId: 'g1', skill: { ...skill, id: 'skill-1', damage: 2 } }),
         save('정지 177', 177), window('a1', 'result', 'end')
       ]) as ToolOutcome[]
       const [contact, first, start, failed, second, end] = outcomes
@@ -294,7 +289,7 @@ describe('tool handler', () => {
       expect([contact, start, end].map(picture)).toEqual(['창 a1 result contact', '창 a1 input start', '창 a1 result end'])
       // The call that failed (renderer gone) is answered as a failure, wrote nothing, and the calls queued after it ran.
       expect(failed).toMatchObject({ ok: false, code: 'internal' })
-      expect(JSON.parse(readFileSync(join(game, 'assets/effects/ring-1/effect.json'), 'utf8')).name).toBe('고리')
+      expect(JSON.parse(readFileSync(join(game, 'assets/skills/skill-1/skill.json'), 'utf8')).damage).toBe(1)
       const saves = [first, second]
       expect(saves.filter((outcome) => outcome.ok)).toHaveLength(1)
       expect(saves.filter((outcome) => !outcome.ok).map((outcome) => outcome.ok ? '' : outcome.code)).toEqual(['already-saved'])

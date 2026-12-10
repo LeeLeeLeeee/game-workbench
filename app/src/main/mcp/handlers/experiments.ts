@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { ATTEMPT_LABEL, EXPERIMENT_LABEL, parseBundle } from '../../../shared/experiments'
+import { ATTEMPT_LABEL, changedEffects, EXPERIMENT_LABEL, parseBundle } from '../../../shared/experiments'
 import { bundleOf, effectDefinition, preserveSkillSounds, skillDefinition } from '../../../shared/playAssets'
 import { skillSoundIds } from '../../../shared/skillFeedback'
 import type { AppControlReply, AttemptView, StageTarget } from '../../../shared/types'
@@ -195,6 +195,8 @@ export function experimentsHandlers(deps: OpsDeps): Pick<Handlers, 'list_experim
       if (result.skill.character !== start.bundle.skill.character || result.skill.motion !== start.bundle.skill.motion) {
         throw new Refusal('changed-actor', `캐릭터·동작은 시작 입력(${start.bundle.skill.character} ${start.bundle.skill.motion})과 같아야 합니다.`, '이번 버전은 그림·모션을 유지한 채 연출만 고칩니다.')
       }
+      const changedEffect = changedEffects(start.bundle.effects, result.effects)
+      if (changedEffect) throw new Refusal('changed-effects', changedEffect, '이펙트 정의는 input.bundle 그대로 두고 스킬 값만 고쳐 다시 호출하세요.')
       const problems = skillProblems(result.skill, motionFrames(game.path), new Map(result.effects.map((effect) => [effect.id, effect])))
       const knownSounds = new Set(listSounds(game.path).filter((entry) => entry.sound && !entry.problem).map((entry) => entry.id))
       problems.push(...skillSoundIds(result.skill).filter((id) => !knownSounds.has(id)).map((id) => `소리 파일이 없습니다: ${id}`))

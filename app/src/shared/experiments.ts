@@ -5,7 +5,7 @@
  * result.json inside one attempt folder. Pure helpers only.
  */
 import playRules from './rules/playRules.json'
-import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillEffectIds, type PlayBundle } from './playAssets'
+import { canonical, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, sameValue, skillEffectIds, type EffectFile, type PlayBundle } from './playAssets'
 import type { GymFailure, WiringCheck, WiringInput, WiringStart } from './contracts/gym'
 import type { CombatScene } from './combat'
 
@@ -162,7 +162,11 @@ export function checkResult(input: AttemptInput, value: unknown): { result: Atte
     const parsed = parseBundle(value.bundle)
     if ('problem' in parsed) return { problem: `결과 묶음을 읽을 수 없습니다: ${parsed.problem}` }
     bundle = parsed.bundle
-    if (input.staging) bundle.skill = preserveSkillSounds(bundle.skill, input.staging.bundle.skill)
+    if (input.staging) {
+      bundle.skill = preserveSkillSounds(bundle.skill, input.staging.bundle.skill)
+      const changed = changedEffects(input.staging.bundle.effects, bundle.effects)
+      if (changed) return { problem: changed }
+    }
   }
   const scene = input.kind === 'wiring' ? value.scene : undefined
   if (input.kind === 'wiring' && (!validWiringScene(scene) || typeof value.savedAt !== 'string' || !Number.isFinite(Date.parse(value.savedAt)))) {
@@ -170,6 +174,18 @@ export function checkResult(input: AttemptInput, value: unknown): { result: Atte
   }
   return { result: { version: 1, experiment: input.experiment, attempt: input.attempt, inputHash: input.inputHash, summary: value.summary, changes, bundle, files,
     ...(typeof scene === 'string' ? { scene } : {}), savedAt: typeof value.savedAt === 'string' ? value.savedAt : '' } }
+}
+
+/**
+ * Staging experiments change skill values only (M35c): every effect of a result is the one its attempt started with.
+ * Effects are made and changed in aixel. Returns why a result is refused, or null.
+ */
+export function changedEffects(start: readonly EffectFile[], result: readonly EffectFile[]): string | null {
+  const changed = result.filter((effect) => {
+    const before = start.find((item) => item.id === effect.id)
+    return !before || !sameValue(before, effect)
+  }).map((effect) => effect.id)
+  return changed.length ? `실험에서는 이펙트 정의를 바꾸지 않습니다. 시작 입력과 다른 이펙트: ${changed.join(', ')}. 이펙트는 aixel에서 고칩니다.` : null
 }
 
 export function parseBundle(value: unknown): { bundle: PlayBundle } | { problem: string } {

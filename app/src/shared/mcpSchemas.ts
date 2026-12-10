@@ -6,7 +6,7 @@
 import { z } from 'zod'
 import { DEFAULT_COMBAT } from './combat'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from './display'
-import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, newEffectLayer, PARAM_SPECS, PLAY_ID, STAGING_SPECS, STYLE_LABEL, TEMPLATES, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
+import { EFFECT_EVENTS, EFFECT_PALETTES, HEX, PARAM_SPECS, PLAY_ID, STAGING_SPECS, type NumSpec, type ProceduralStyle, type SkillStaging } from './playAssets'
 import type { McpToolName } from './mcpCatalog'
 import { ATTACH_MODES, DELIVERY_KINDS, PLAY_LIMITS, PROCEDURAL_STYLES } from './rules/playRules'
 import playRules from './rules/playRules.json'
@@ -70,8 +70,6 @@ const sheet = z.object({
 const name = (max: number): z.ZodString => z.string().trim().min(1).max(max)
 const head = { name: name(40).describe('표시 이름. 바꿔도 ID는 그대로'), description: z.string().max(300).default('') }
 
-const singleEffectInput = z.discriminatedUnion('style',
-  proceduralSchemas((style) => z.object({ id: assetId('저장할 기존 이펙트').optional(), ...head, style: z.literal(style), params: params[style] })))
 
 const curve = (value: z.ZodNumber) => z.array(z.strictObject({ t: z.number().min(0).max(1), value })).length(3)
 const layerFields = {
@@ -89,7 +87,6 @@ const layers = z.array(z.discriminatedUnion('style', [
   z.strictObject({ ...layerFields, style: z.literal('sheet'), sheet })
 ])).min(1)
 const layeredEffectFields = { version: z.literal(2), ...head, layers }
-const effectInput = z.union([z.strictObject({ ...layeredEffectFields, id: assetId('저장할 기존 이펙트').optional() }), singleEffectInput])
 
 const singleEffectDef = z.discriminatedUnion('style', [
   ...proceduralSchemas((style) => z.object({ version: z.literal(1).optional(), id: assetId('이펙트'), ...head, style: z.literal(style), params: params[style] })),
@@ -189,7 +186,6 @@ const skillChecks = z.strictObject({
   unavailable: z.array(z.record(z.string(), z.unknown())).max(100).optional()
 })
 
-const effectExample = JSON.stringify({ version: 2, name: STYLE_LABEL.ring, layers: [newEffectLayer('layer-1', TEMPLATES.ring)] })
 const skillExample = JSON.stringify({
   version: 2, name: '내려찍기', character: 'slime_lava', motion: 'attack', activeStart: 3, hitFrame: 4, activeEnd: 5,
   // Touches a target straight ahead in a side view (from 14px above the feet) and a top view (centred on the aim line).
@@ -203,7 +199,6 @@ export const TOOL_ARGS = {
   workbench_status: z.strictObject({}),
   list_characters: z.strictObject({ gameId }),
   list_effects_skills: z.strictObject({ gameId }),
-  save_effect: z.strictObject({ gameId, effect: effectInput }),
   bake_effect: z.strictObject({
     gameId, effectId: assetId('이펙트'), seed: z.number().int().min(0).max(0xffffffff),
     sampleMs: z.number().int().min(1).max(1000),
@@ -267,7 +262,6 @@ export const TOOL_TEXT: Record<McpToolName, { description: string; destructive: 
   workbench_status: { description: '실행 중인 Workbench 앱과의 연결을 확인합니다. 등록 게임 ID·이름, 지금 앱 화면, 저장하지 않은 사용자 편집이 있는지를 돌려줍니다. 다른 도구의 gameId는 여기서 얻습니다.', destructive: false },
   list_characters: { description: '등록 캐릭터(name·displayName)와 동작별 프레임 크기·수·프레임 시간(ms)·프레임 의도(애니 1부터)를 돌려줍니다. 그림 데이터는 넣지 않습니다.', destructive: false },
   list_effects_skills: { description: '이펙트·스킬의 전체 정의(파일 형식), 읽기 문제, 없는 참조, 캐릭터 기준 검사 결과, 이펙트를 쓰는 스킬을 돌려줍니다.', destructive: false },
-  save_effect: { description: `이펙트 v2의 층과 곡선, 색 띠를 저장합니다. id를 생략하면 만들고, 기존 v2의 id를 주면 그 정의를 바꿉니다. 옛 형식은 다른 ID의 복제본에서 고칠 수 있습니다. 같은 이펙트를 사용자가 편집 중이면 거절합니다. 프레임 이미지 층은 기존 sheet.png를 쓰며, PNG는 앱에서 가져옵니다. sheet.display는 pixel 또는 smooth이며 생략하면 pixel입니다. sheet.resolution은 게임 1px당 시트 px이며 생략하면 1입니다. pixel은 해상도 1과 프레임 한 변 최대 1024px, smooth는 해상도 1–16과 최대 4096px을 허용합니다. 색 띠의 팔레트 index는 0부터 셉니다.\n예시 ${effectExample}`, destructive: true },
   save_skill: { description: `v2 스킬을 저장합니다. id가 없으면 새로 만들고, 있으면 그 스킬 파일을 고칩니다. 캐릭터·동작이 있어야 하고 프레임은 그 동작의 프레임 수 안이어야 하며, 참조한 이펙트가 있어야 합니다. 프레임 번호는 파일 형식(0부터)입니다.\n예시 ${skillExample}`, destructive: true },
   propose_skill_boxes: { description: '등록 스킬의 프레임마다 공격 범위·맞는 범위·바닥점을 제안합니다. 부위를 생략하면 기본 부위를 씁니다. 부위 리그가 없으면 프레임 차이로 제안합니다. 파일은 쓰지 않습니다.', destructive: false },
   propose_skill_cases: { description: '등록 스킬과 피격자의 배치·기대값을 제안합니다. intent에 원하는 판정 조건을 적을 수 있습니다. 제안은 스킬 화면에 표시됩니다.', destructive: false },
@@ -282,7 +276,7 @@ export const TOOL_TEXT: Record<McpToolName, { description: string; destructive: 
   request_attempt: { description: '원하는 결과·현재 문제·유지할 부분으로 새 시도를 만듭니다. fromAttempt를 주면 그 시도의 결과(없으면 입력)와 피드백을 이어받습니다. 이전 시도의 요청·결과·판정은 바뀌지 않습니다.', destructive: false },
   get_attempt: { description: '한 시도의 요청, 이어받은 피드백, 시작 묶음(input.bundle, 파일 형식)과 조건(피격자·맞음/빗나감·시드), 결과 묶음, 상태, 채택이 막힌 이유, 시도 폴더를 돌려줍니다.', destructive: false },
   mark_attempt: { description: '시도를 작업 중(working) 또는 실패(failed, reason 필수)로 기록합니다. tools/gym/gym.py start·fail을 그대로 실행하며 결과가 저장된 시도는 바꾸지 않습니다.', destructive: false },
-  save_attempt_result: { description: '고친 묶음을 그 시도의 결과로 저장합니다. 먼저 앱의 검사(값 범위·참조·캐릭터 프레임·캐릭터와 동작이 시작 입력과 같은지)를 통과해야 하고, 통과하면 tools/gym/gym.py result로 한 번만 씁니다. 이미 결과가 있는 시도는 덮어쓰지 않습니다(고치려면 request_attempt로 새 시도). 저장 뒤 상태는 검토 대기이며 채택은 사용자가 앱에서 합니다.', destructive: false },
+  save_attempt_result: { description: '고친 묶음을 그 시도의 결과로 저장합니다. 고칠 수 있는 것은 스킬 값뿐입니다. 먼저 앱의 검사(값 범위·참조·캐릭터 프레임·캐릭터와 동작, 이펙트 정의가 시작 입력과 같은지)를 통과해야 하고, 통과하면 tools/gym/gym.py result로 한 번만 씁니다. 이미 결과가 있는 시도는 덮어쓰지 않습니다(고치려면 request_attempt로 새 시도). 저장 뒤 상태는 검토 대기이며 채택은 사용자가 앱에서 합니다.', destructive: false },
   add_feedback: { description: '시도에 피드백을 남깁니다. animFrame(애니 1부터)·timeMs를 주면 그 시점에 연결됩니다. 앱에는 AI 피드백으로 표시되고 다음 시도(request_attempt의 fromAttempt)에 넘어갑니다.', destructive: false },
   open_attempt: { description: '실행 중인 앱에 그 게임의 Gym 실험 화면을 열고 시도를 보여줍니다(사용자가 저장하지 않은 편집 중이면 화면을 바꾸지 않고 거절). 표시된 시도·재생 상태·타임라인(프레임 시작 ms, 맞는 순간, 이펙트 시간)을 돌려줍니다.', destructive: false },
   control_playback: { description: '앱에 열린 시도 무대의 재생을 제어하고 실제 적용된 상태를 돌려줍니다. action(play/pause), loop, speed(0.25/0.5/1), timeMs 또는 animFrame(애니 1부터)으로 이동합니다. 이동하면 일시정지 상태가 됩니다(action=play를 같이 주면 그 위치부터 재생).', destructive: false },
