@@ -364,12 +364,8 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
     const problems = validateSkillReferences(game, parsed.value)
     if (problems.length) return { ok: false, message: problems.join(' · ') }
     const mappedBody = readSkillNames(game).table.projectileEffects?.[skill.id]
-    const previousBody = previous ? deliveryOf(previous)?.bodyEffect : undefined
     const body = deliveryOf(parsed.value)?.bodyEffect
     const baked = body && body !== mappedBody && hasCurrentEffectBake(game, readEffect(game, body))
-    if (body && body !== previousBody && body !== mappedBody && !baked) {
-      return { ok: false, message: '날아가는 그림으로 쓸 이펙트를 먼저 구우세요.' }
-    }
     const nextBody = baked || body === mappedBody ? body : undefined
     const before = nextBody !== mappedBody ? readJson(file) : null
     if (before && 'problem' in before) return { ok: false, message: before.problem }

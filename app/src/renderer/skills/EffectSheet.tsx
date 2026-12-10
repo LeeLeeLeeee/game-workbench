@@ -345,14 +345,12 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) },
     ...(entry.aseprite ? [{ label: 'Aseprite로 열기', onSelect: () => void window.wb.openEffectAseprite(gameId, draft.id) }] : [])
   ]
-  const bakeButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} disabled={!bake.canBake} onClick={() => { setTab('bake'); bake.bake() }}>Godot용 시트 굽기</Button>
   const status: ScreenStatus = !canEdit ? { word: '옛 형식', rest: '다음: 복제해서 편집 · 이 파일은 고칠 수 없음' }
     : problems.length > 0 ? { word: `고칠 값 ${problems.length}`, rest: problems[0] }
-      : { word: bake.state, rest: bake.state === '지금 값과 같음' ? saveText(save) || undefined : bake.canBake ? '다음: Godot용 시트 굽기' : saveText(save) || undefined }
+      : { word: bake.state, rest: saveText(save) || undefined }
   const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: () => onClose?.() }} title={draft.name} status={status} notice={addonNotice}
     meta={`이펙트${entry.aixelManaged ? ' · aixel에서 관리' : ''} · 층 ${layers.length}개 · 쓰는 스킬 ${entry.usedBy.length}개`} more={more}
-    actions={!canEdit ? bakeButton(false) : undefined}
-    primary={canEdit ? bakeButton(true) : <Button variant="primary" onClick={duplicate}>복제해서 편집</Button>} />
+    primary={canEdit ? undefined : <Button variant="primary" onClick={duplicate}>복제해서 편집</Button>} />
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {EFFECT_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={tab === item.id}
       disabled={item.id === 'values' && !canEdit} title={item.id === 'values' && !canEdit ? '옛 형식은 복제해서 편집하면 고칠 수 있습니다' : undefined}
@@ -384,7 +382,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
         <div className="as-fold-body">{allValues}</div>
       </details>
     </div>}
-    <div className="sk-tab" hidden={tab !== 'bake'}><section aria-label="굽기" className="review-section"><EffectBakeBody bake={bake} button={false} /></section></div>
+    <div className="sk-tab" hidden={tab !== 'bake'}><section aria-label="굽기" className="review-section"><EffectBakeBody bake={bake} /></section></div>
     <div className="sk-tab" hidden={tab !== 'agent'}><section aria-label="에이전트와 다듬기" className="review-section">
       <h2 className="side-panel-title">이 이펙트를 쓰는 스킬</h2>
       {entry.usedBy.length ? <ul className="sk-links">{entry.usedBy.map((used) => <li key={used.id}><Button variant="text" onClick={() => onOpenSkill?.(used.id)}>{used.name} 스킬 화면 열기</Button></li>)}</ul>
@@ -392,6 +390,6 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     </section></div>
   </div>
   return <ReviewLayout rootLabel="이펙트 화면" label="이펙트 무대" head={head} view={parts.view} stage={parts.stage} read={parts.read} under={parts.under}
-    sideHead={sideHead} side={side} notice={notice || bake.error ? <>{notice && <p>{notice}</p>}
-      {bake.failure && <p>굽기 실패: {bake.failure}</p>}{bake.readError && <p>굽기 기록을 읽을 수 없음: {bake.readError}</p>}</> : undefined} />
+    sideHead={sideHead} side={side} notice={notice || bake.readError ? <>{notice && <p>{notice}</p>}
+      {bake.readError && <p>굽기 기록을 읽을 수 없음: {bake.readError}</p>}</> : undefined} />
 }

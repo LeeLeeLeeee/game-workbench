@@ -249,7 +249,12 @@ it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   const dir = join(game, 'assets/effects', id)
   expect(existsSync(join(dir, 'effect.json'))).toBe(state === 'complete')
   expect(recoverAixelImports(game)).toEqual([])
-  if (state === 'complete') expect(readEffect(game, id)).toMatchObject({ aixelManaged: true, effect: { id, version: 2 } })
+  expect(existsSync(join(dir, 'baked/latest.json'))).toBe(state === 'complete')
+  if (state === 'complete') {
+    expect(readEffect(game, id)).toMatchObject({ aixelManaged: true, effect: { id, version: 2, layers: [{ follow: 'anchor' }] } })
+    const { sourceHash } = read(join(dir, 'baked/latest.json'))
+    expect(read(join(dir, 'baked', sourceHash, 'manifest.json')).layers).toMatchObject([{ loop: true }])
+  }
 })
 
 it('requires consent to resize other effect layers and preserves their game settings when updating', () => {
