@@ -3092,8 +3092,11 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   const watched = [placementPath(game, wallRoom), join(game, 'generated/rooms', wallRoom, '1/room.tscn'),
     ...['asset.json', 'map.json', 'map-ground.png', 'map-preview.png'].map((file) => join(registeredRoomPath(game, wallRoom), file))]
   const before = watched.map(sha256File)
-  const ground = appBoard().locator('canvas.room-bitmap').nth(1)
-  const pixels = () => ground.evaluate((canvas: HTMLCanvasElement) => [getComputedStyle(canvas).opacity, canvas.toDataURL()])
+  const floor = appBoard().locator('.room-floor')
+  const pixels = async () => [
+    await floor.evaluate((element) => getComputedStyle(element).opacity),
+    await floor.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL()),
+  ]
   const defaultPixels = await pixels()
   await openLayers()
   await expect(layerDock().locator('summary')).toHaveText('레이어')
