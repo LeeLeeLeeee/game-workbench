@@ -32,12 +32,13 @@ export function addonBackupNote(backup: string): string {
 const featureAddons = {
   effects: { missing: (state: PlayAddonState) => state.old.includes('baked_effects.gd'), subject: '매끄러운 이펙트', particle: '를' },
   pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' },
-  propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' }
+  propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
+  effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' }
 }
 
 function oldNote(state: PlayAddonState, legacyOutside: boolean, feature?: keyof typeof featureAddons): string {
   const subjects = Object.entries(featureAddons)
-    .filter(([key, { missing }]) => (key !== 'propLayers' || feature === key) && missing(state))
+    .filter(([key, { missing }]) => (key !== 'propLayers' && key !== 'effectLayers' || feature === key) && missing(state))
     .map(([, { subject, particle }]) => ({ subject, particle }))
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   const last = subjects.pop()
