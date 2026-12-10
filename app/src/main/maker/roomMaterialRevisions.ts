@@ -8,7 +8,7 @@ import { aixelMaker, aixelUuid } from '../assets/aixelIdentity'
 import { readAssetInfo } from '../assets/layout'
 import { readRegistration } from '../assets/registrationState'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
-import { readTilesetMotion, readTilesetVariants } from '../../shared/maker/tileset'
+import { readTilesetMotion, readTilesetVariants, type TilesetMotion } from '../../shared/maker/tileset'
 import { usedWallNames } from '../../shared/maker/roomWalls'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { registeredDirectory } from '../assets/registeredDirectory'
@@ -25,17 +25,24 @@ type Material = RoomMaterialChange
 
 export const hashRoomMaterial = (...files: Buffer[]): string => sha256(JSON.stringify(files.map(sha256)))
 
-/** M41 contract 6-4: the picture files after tileset.json in a tileset material hash, in this order. null = unreadable variants. */
-export function tilesetHashPictures(meta: Record<string, unknown>): string[] | null {
+/** M41 contract 6-4: still pictures in hash order. null = unreadable variants. */
+function tilesetHashPictures(meta: Record<string, unknown>): string[] | null {
   const images = meta.layout === 47 ? ['tiles.png', 'lower.png'] : ['tiles.png']
   if ('variants' in meta) {
     const variants = readTilesetVariants(meta.variants)
     if (!variants) return null
     images.push(variants.file)
   }
-  const motion = readTilesetMotion(meta)
-  if (motion) images.push(motion.files.tiles, motion.files.lower, ...(motion.files.variants ? [motion.files.variants] : []))
   return images
+}
+
+// Keep the static hash usable if an optional strip is missing. Hash the strips together when they can all be read.
+export function readTilesetMotionPictures({ files }: TilesetMotion, read: (file: string) => Buffer): Buffer[] | null {
+  try {
+    return [files.tiles, files.lower, ...(files.variants ? [files.variants] : [])].map(read)
+  } catch {
+    return null
+  }
 }
 
 export function roomTilesetSource(game: string, name: string, finished: boolean): string | null {
@@ -113,7 +120,9 @@ function revision(game: string, { kind, name }: Material): string | null {
     if (!isRecord(meta)) return null
     const images = kind === 'wall' ? ['walls.png', 'walls-low.png'] : tilesetHashPictures(meta)
     if (!images) return null
-    return hashRoomMaterial(data, ...images.map((image) => readFileSync(file(image))))
+    const read = (name: string) => readFileSync(file(name))
+    const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined
+    return hashRoomMaterial(data, ...images.map(read), ...(motion ? readTilesetMotionPictures(motion, read) ?? [] : []))
   } catch {
     return null
   }

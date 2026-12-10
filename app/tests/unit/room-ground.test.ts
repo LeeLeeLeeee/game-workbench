@@ -7,7 +7,7 @@ import { expect, it } from 'vitest'
 import { renderGroundMotion } from '../../src/shared/maker/groundMotion'
 import { unprojectHeight } from '../../src/shared/maker/heightGeometry'
 import { DESIGN_BACKGROUND_ID, mapCanvas, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
-import { compositeRoomImage, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
+import { compositeRoomImage, hasDesignBackground, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { chooseTilesetVariant, diamondPixel, tileEntries, tilesetMasks, type TilesetLayout, type TilesetSettings } from '../../src/shared/maker/tileset'
 
 import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
@@ -191,7 +191,7 @@ it('mixes consecutive seeds into independent 16×12 patterns', () => {
   }
 })
 
-it('renders registered pixels when maker and registered tilesets differ', () => {
+it('renders the same registered pixels in TypeScript and Python when the maker tileset differs', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-tiles-files-'))
   try {
     copyRoomExample(resolve('.'), game)
@@ -229,7 +229,7 @@ it('renders registered pixels when maker and registered tilesets differ', () => 
     }
     const drawn = renderRoomGround(settings, { terrains, terrain }, [{ ...ts, upper, lower }])
     expect(ts.lowerImage.data[(y * settings.tileSize + x) * 4]).toBe(registered.data[pixel * 4])
-    expect(Buffer.from(drawn.image.data)).not.toEqual(Buffer.from(ground, 'base64'))
+    expect(Buffer.from(drawn.image.data)).toEqual(Buffer.from(ground, 'base64'))
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
@@ -322,16 +322,16 @@ function pythonGroundMotion(room: string, settings: MapSettings, map: Parameters
     'from PIL import Image',
     'from map import resources',
     'from map_geometry import render_ground_motion, ground_motion_png',
-    'settings, room, paving = json.load(sys.stdin)',
+    'settings, room, paving, color_blocks = json.load(sys.stdin)',
     '_, sets, _, _ = resources(Path(sys.argv[1]), settings, record_revisions=True)',
     'materials = {"paving": Image.frombytes("RGBA", (16, 16), base64.b64decode(paving))} if paving else None',
     'start = time.perf_counter()',
-    'atlas, motion = render_ground_motion(settings, room, sets, materials=materials)',
+    'atlas, motion = render_ground_motion(settings, room, sets, materials=materials, color_blocks=color_blocks)',
     'ms = (time.perf_counter() - start) * 1000',
     'print(json.dumps([base64.b64encode(ground_motion_png(atlas)).decode(), json.dumps(motion, separators=(",", ":")),',
     '                  [tileset["revision"] for tileset in sets], ms]))'
   ].join('\n'), dir], {
-    input: JSON.stringify([settings, map, paving && Buffer.from(paving.data).toString('base64')]),
+    input: JSON.stringify([settings, map, paving && Buffer.from(paving.data).toString('base64'), !hasDesignBackground(map.pictures)]),
     env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', timeout: 30_000, maxBuffer: 8 * 1024 * 1024
   })
   return JSON.parse(result) as [string, string, string[], number]
@@ -363,7 +363,13 @@ it('bakes registered 16 and 47 tiles with identical TypeScript and Python atlase
     expect(baked.image.width).toBe(8 * w)
     expect(renderGroundMotion(motionSettings, map, sets.map(({ motion, ...set }) => set), materials)).toBeNull()
     const design = { id: DESIGN_BACKGROUND_ID, layer: 'back' } as NonNullable<MapV3['pictures']>[number]
-    expect(renderGroundMotion(motionSettings, { ...map, pictures: [design] }, sets, materials)).toBeNull()
+    const withBackdrop = { ...map, pictures: [design] }
+    const backdropGround = renderRoomGround(motionSettings, withBackdrop, sets, undefined, materials).image
+    const animatedBackdrop = renderGroundMotion(motionSettings, withBackdrop, sets, materials, backdropGround)
+    expect(animatedBackdrop?.motion.groups.map(({ tileset }) => tileset)).toEqual(['brook', 'lake'])
+    const [backdropPng, backdropMotion] = pythonGroundMotion(room, motionSettings, withBackdrop, materials.paving)
+    expect(Buffer.from(backdropPng, 'base64')).toEqual(png(animatedBackdrop!.image))
+    expect(backdropMotion).toBe(JSON.stringify(animatedBackdrop!.motion))
 
     const clipped = new Set<string>()
     const occupied = new Set<number>()

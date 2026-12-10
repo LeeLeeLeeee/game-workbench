@@ -122,7 +122,7 @@ def registered_tile_materials(root, name, meta):
     pair = meta.get("materials")
     if isinstance(pair, dict) and all(isinstance(pair.get(side), str) and pair[side] for side in ("upper", "lower")):
         return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}
-    raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+    return None
 
 
 def cut_tiles(atlas, masks, w, h):
@@ -140,19 +140,19 @@ def cut_variants(strip, variants, w, h):
     return result
 
 
-def tileset_motion(name, motion, variants, masks, w, h, images, read_image):
+def tileset_motion(name, motion, variants, masks, w, h, images, read_images):
     files = {"tiles": "motion/tiles.png", "lower": "motion/lower.png"}
     if variants:
         files["variants"] = "motion/variants.png"
-    if (not isinstance(motion, dict) or motion.get("version") != 1 or motion.get("side") not in ("upper", "lower")
+    if (not isinstance(motion, dict) or motion.keys() - {"version", "side", "cuts", "durations", "files"}
+            or type(motion.get("version")) is not int or motion["version"] != 1 or motion.get("side") not in ("upper", "lower")
             or type(motion.get("cuts")) is not int or motion["cuts"] not in (4, 8, 16)
             or not isinstance(motion.get("durations"), list) or len(motion["durations"]) != motion["cuts"]
             or any(type(ms) is not int or not 20 <= ms <= 10000 for ms in motion["durations"])
             or motion.get("files") != files):
         raise ValueError(f"{name}: 타일셋 물결 컷 수와 시간을 확인하세요.")
     frames = {}
-    for part, file in files.items():
-        image = read_image(name, file)
+    for part, image in zip(files, read_images(files.values())):
         width, height = images[part].size
         if image.size != (width, height * motion["cuts"]):
             raise ValueError(f"{name}: 타일셋 물결 그림 크기가 다릅니다.")
@@ -177,17 +177,29 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
         if not path.is_file():
             raise ValueError(f"{name}이 없어 이 맵을 이어 만들 수 없습니다. 같은 이름으로 다시 만들어 완성하거나 새 맵을 만드세요.")
         return path
+    def record_tile(path, data):
+        source = os.path.relpath(path, d)
+        inputs.append(source)
+        if tile_hashes is not None or record_revisions:
+            digest = hashlib.sha256(data).hexdigest()
+            if tile_hashes is not None:
+                tile_hashes[source] = digest
+            if record_revisions:
+                digests.append(digest)
+
     def tile_image(name, file):
-        path = read_tile(name, file)
-        if tile_hashes is None and not record_revisions:
-            return Image.open(path).convert("RGBA")
+        path = tile_path(name, file)
         data = path.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        if tile_hashes is not None:
-            tile_hashes[inputs[-1]] = digest
-        if record_revisions:
-            digests.append(digest)
+        record_tile(path, data)
         return Image.open(io.BytesIO(data)).convert("RGBA")
+
+    def motion_images(files):
+        # Record the optional strips as one group, in the same order as the editor.
+        paths = [tile_path(name, file) for file in files]
+        payloads = [path.read_bytes() for path in paths]
+        for path, data in zip(paths, payloads):
+            record_tile(path, data)
+        return [Image.open(io.BytesIO(data)).convert("RGBA") for data in payloads]
 
     def available(name, kind, states=("done",)):
         spec = read_layout(read(name, "spec.json"), name)
@@ -197,19 +209,19 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             raise ValueError(f"{name}을 다시 완성한 뒤 다시 요청하세요.")
         return spec
     for name in s["tilesets"]:
-        root = registered_root(d) if not (d.parent / name).is_dir() else None
+        root = registered_root(d)
+        if not registered_file(root, name, "tileset.json").is_file():
+            root = None
 
-        def read_tile(name, file):
-            if root is None:
-                return read(name, file)
-            path = registered_file(root, name, file)
+        def tile_path(name, file):
+            path = d.parent / name / file if root is None else registered_file(root, name, file)
             if not path.is_file():
-                raise ValueError(f"{name}: 등록 타일셋의 {file}을 읽을 수 없습니다.")
-            inputs.append(os.path.relpath(path, d))
+                raise ValueError(f"{name}: 타일셋의 {file}을 읽을 수 없습니다.")
             return path
 
         ts = available(name, "tileset", ("done", "needs_review")).get("tileset") if root is None else None
-        metadata = read_tile(name, "tileset.json")
+        metadata = tile_path(name, "tileset.json")
+        inputs.append(os.path.relpath(metadata, d))
         digests = []
         if record_revisions:
             data = metadata.read_bytes()
@@ -244,6 +256,13 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
         if lower.size != (w, h):
             raise ValueError(f"{name}: 바탕 타일 크기가 다릅니다.")
         registered = registered_tile_materials(root, name, meta) if root is not None else None
+        if root is not None and registered is None:
+            if "materials" in meta or not (d.parent / name).is_dir():
+                raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+            maker = available(name, "tileset").get("tileset")
+            if not valid_tileset_settings(maker):
+                raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
+            ts = {**ts, "upper": maker["upper"], "lower": maker["lower"]}
         ids = {}
         for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
             if registered is not None:
@@ -273,7 +292,10 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             loaded["variants"] = cut_variants(strip, variants, w, h)
             images["variants"] = strip
         if "motion" in meta:
-            loaded["motion"] = tileset_motion(name, meta["motion"], variants, masks, w, h, images, tile_image)
+            try:
+                loaded["motion"] = tileset_motion(name, meta["motion"], variants, masks, w, h, images, motion_images)
+            except (OSError, ValueError, Image.DecompressionBombError):
+                print(f"{name}: 물결 그림을 읽지 못해 정지 그림으로 계속합니다.", file=sys.stderr)
         if record_revisions:
             loaded["revision"] = material_revision(digests)
         sets.append(loaded)

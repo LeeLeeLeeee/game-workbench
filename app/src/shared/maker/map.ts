@@ -363,8 +363,9 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
   const problem = unsupportedMapVersion(map)
   if (problem) throw new Error(problem)
   const size = mapCanvas(map)
-  // A resize leaves the old blocks outside the new canvas; the next save bakes them again.
-  const motion = map.version !== 1 && map.ground.motion && map.ground.size.join() === size.join() ? map.ground.motion : undefined
+  // Resizing or unlinking can leave the old bake out of bounds or referring to a removed tileset.
+  const motion = map.version !== 1 && map.ground.motion && map.ground.size.join() === size.join()
+    ? readMapGroundMotion(map.ground.motion, map, map.tilesets.map(({ name }) => name)) : undefined
   const ground = { file: 'map-ground.png' as const, size, ...(motion ? { motion } : {}) }
   if (map.version === 3 && !readMapHeight(map, map)) throw new Error('방의 높이 배치 형식을 읽을 수 없습니다.')
   const output: EditableMap = map.version !== 1 ? { ...map, ground } : {

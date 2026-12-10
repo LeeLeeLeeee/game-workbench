@@ -27,7 +27,7 @@ const sameRow = (a: Uint32Array, b: Uint32Array): boolean => a.every((pixel, i) 
 export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: readonly NamedTiles[],
   materials?: Readonly<Record<string, RoomImage>>, base?: RoomImage): { image: RoomImage; motion: GroundMotion } | null {
   const animated = sets.filter((set) => set.motion).sort((a, b) => terrainOrder(a.name, b.name))
-  if (!animated.length || hasDesignBackground(map.pictures)) return null
+  if (!animated.length || (settings.view === 'side' && hasDesignBackground(map.pictures))) return null
   const used = new Map<RoomTiles, [number, number, number, number]>()
   const hiddenPixels = new Map<RoomImage, Uint32Array>()
   const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels }).image

@@ -202,6 +202,24 @@ def finished_tileset(d, name, layout=16, upper="grass", lower="dirt"):
 
 
 
+def install_motion(registered, meta):
+    motion_dir = registered / "motion"
+    motion_dir.mkdir()
+    for part in ("tiles", "lower"):
+        first = Image.open(registered / (part + ".png")).convert("RGBA")
+        sheet = Image.new("RGBA", (first.width, first.height * 4))
+        sheet.paste(first, (0, 0))
+        for k in range(1, 4):
+            layer = np.array(first)
+            layer[:, :, 1][layer[:, :, 3] > 0] += k
+            sheet.paste(Image.fromarray(layer), (0, first.height * k))
+        sheet.save(motion_dir / (part + ".png"))
+    motion = {"version": 1, "side": "lower", "cuts": 4, "durations": [80, 100, 120, 140],
+              "files": {"tiles": "motion/tiles.png", "lower": "motion/lower.png"}}
+    status.write_json_atomic(registered / "tileset.json", {**meta, "motion": motion})
+    return motion
+
+
 def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(map_dir):
     name = "ground"
     settings(map_dir, {**SETTINGS, "view": "top-down", "tilesets": [name]})
@@ -222,20 +240,7 @@ def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(ma
     registered = map_dir.parents[2] / "assets/characters" / name
     registered.parent.mkdir(parents=True)
     maker.rename(registered)
-    motion_dir = registered / "motion"
-    motion_dir.mkdir()
-    for part in ("tiles", "lower"):
-        first = Image.open(registered / (part + ".png")).convert("RGBA")
-        sheet = Image.new("RGBA", (first.width, first.height * 4))
-        sheet.paste(first, (0, 0))
-        for k in range(1, 4):
-            layer = np.array(first)
-            layer[:, :, 1][layer[:, :, 3] > 0] += k
-            sheet.paste(Image.fromarray(layer), (0, first.height * k))
-        sheet.save(motion_dir / (part + ".png"))
-    motion = {"version": 1, "side": "lower", "cuts": 4, "durations": [80, 100, 120, 140],
-              "files": {"tiles": "motion/tiles.png", "lower": "motion/lower.png"}}
-    status.write_json_atomic(registered / "tileset.json", {**meta, "motion": motion})
+    motion = install_motion(registered, meta)
     decide(map_dir, "redo")
     assert map_tool.run(map_dir, no_props=True) == 0
 
@@ -258,6 +263,61 @@ def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(ma
     assert ground.read_bytes() == still_ground
     assert output.read_bytes() == still_output
     assert not baked.exists()
+
+
+@pytest.mark.parametrize("damage", ["missing", "corrupt"])
+def test_bakes_static_ground_when_a_linked_motion_strip_is_unreadable(map_dir, damage):
+    settings(map_dir, {**SETTINGS, "view": "top-down", "tilesets": ["water"]})
+    finished_tileset(map_dir, "water")
+    registered = map_dir.parents[2] / "assets/characters/water"
+    registered.parent.mkdir(parents=True)
+    (map_dir.parent / "water").rename(registered)
+    meta = read(registered / "tileset.json")
+    meta.update(view="top-down", materials={"upper": "asset:grass", "lower": "asset:dirt"})
+    install_motion(registered, meta)
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    still = (map_dir / "map-ground.png").read_bytes()
+    strip = registered / "motion/lower.png"
+    if damage == "missing":
+        strip.unlink()
+    else:
+        strip.write_bytes(b"broken PNG")
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert (map_dir / "map-ground.png").read_bytes() == still
+    assert "motion" not in read(map_dir / "map.json")["ground"]
+    assert not (map_dir / "map-ground-motion.png").exists()
+
+
+def test_mixed_room_records_the_hand_edited_registered_tileset_hash(map_dir):
+    settings(map_dir, {**SETTINGS, "view": "top-down", "tilesets": ["ground", "water"]})
+    finished_tileset(map_dir, "ground")
+    finished_tileset(map_dir, "water", lower="water")
+    root = map_dir.parents[2] / "assets/characters"
+    for name in ("ground", "water"):
+        maker = map_dir.parent / name
+        registered = root / name
+        spec = read(maker / "spec.json")
+        spec["tileset"]["view"] = "top-down"
+        status.write_json_atomic(maker / "spec.json", spec)
+        meta = read(maker / "tileset.json")
+        meta.update(view="top-down", materials={"upper": "asset:grass", "lower": "asset:" + ("dirt" if name == "ground" else "water")})
+        status.write_json_atomic(maker / "tileset.json", meta)
+        shutil.copytree(maker, registered)
+        if name == "water":
+            install_motion(registered, meta)
+            shutil.rmtree(maker)
+        else:
+            with Image.open(registered / "tiles.png") as image:
+                image.putpixel((0, 0), (9, 8, 7, 255))
+                image.save(registered / "tiles.png")
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    hashes = read(map_dir / "map.json")["materialRevisions"]["tilesets"]
+    assert hashes["ground"] == map_tool.material_revision([
+        status.sha256(root / "ground" / file) for file in ("tileset.json", "tiles.png")
+    ])
 
 
 def finished_prop(d, view="side"):

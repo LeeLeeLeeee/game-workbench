@@ -8,7 +8,7 @@ import { createRoom, makeRoomScene, openRoom, publishRoom, saveRoom } from '../.
 import { mapTileHeight, readMapOutput, writeMapOutput, type MapGroundMotion, type MapSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { motionStrip, tileJson } from '../fixtures/aixel-tiles'
-import { copyRoomExample, floor, lava, legacyRoom, registeredRoomPath, roomTiles } from '../fixtures/rooms'
+import { copyRoomExample, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
 vi.mock('../../src/main/config', async (original) => ({
@@ -108,6 +108,43 @@ it('puts map-ground-motion.png into the game only while the room moves and remov
   expect(existsSync(join(registered, 'map-ground-motion.png'))).toBe(false)
   expect(existsSync(join(maker, 'map-ground-motion.png'))).toBe(false)
   expect(readV2(game, 'art/make/lake_room', 'lake_room')?.files).not.toHaveProperty(['map-ground-motion.png'])
+})
+
+it('saves a CLI-baked room after unlinking its moving tileset', () => {
+  const { settings } = confirmedRoom()
+  const file = placementPath(game, 'lake_room')
+  const work = readPlacement(game, 'lake_room')
+  writeFileSync(file, tileJson({ ...work, ground: { ...work.ground, motion: fixedMotion(settings, roomTiles) } }))
+  const room = openRoom(game, 'lake_room')
+  expect(room.placement.ground.motion).toBeDefined()
+  const edited = writeMapOutput({ ...room.placement, tilesets: [] }, {})
+  const saved = saveRoom(game, 'lake_room', randomUUID(), room.revision, { ...edited, unusedTilesets: [roomTiles] }, false)
+  expect(saved).toMatchObject({ ok: true })
+  expect(readPlacement(game, 'lake_room')).toMatchObject({ tilesets: [], unusedTilesets: [roomTiles] })
+  expect(readPlacement(game, 'lake_room').ground.motion).toBeUndefined()
+})
+
+it.each(['unused', 'linked'] as const)('publishes with a missing strip when the moving tileset is %s', (use) => {
+  const { settings } = confirmedRoom()
+  const name = use === 'linked' ? roomTiles : 'unused_tiles'
+  const folder = registeredRoomPath(game, name)
+  mkdirSync(join(folder, 'motion'), { recursive: true })
+  const source = registeredRoomPath(game, roomTiles)
+  const still = readFileSync(join(source, 'tiles.png'))
+  const meta = JSON.parse(readFileSync(join(source, 'tileset.json'), 'utf8'))
+  writeFileSync(join(folder, 'tiles.png'), still)
+  writeFileSync(join(folder, 'motion/tiles.png'), motionStrip(still, 4))
+  writeFileSync(join(folder, 'tileset.json'), tileJson({ ...meta, motion: {
+    version: 1, side: 'lower', cuts: 4, durations: [400, 400, 400, 400],
+    files: { tiles: 'motion/tiles.png', lower: 'motion/lower.png' }
+  } }))
+  const room = openRoom(game, 'lake_room')
+  expect(room.tiles[name]).toBeDefined()
+  expect(room.tiles[name].motion).toBeUndefined()
+  expect(room.tiles[name].motionProblem).toContain('물결 그림을 읽지 못해')
+  publish(room.revision)
+  const map = JSON.parse(readFileSync(join(registeredRoomPath(game, 'lake_room'), 'map.json'), 'utf8'))
+  expect(readMapOutput(map, settings)?.ground).not.toHaveProperty('motion')
 })
 
 it('bakes the water strip into the Godot scene and makes a new scene when the tileset motion changes', () => {

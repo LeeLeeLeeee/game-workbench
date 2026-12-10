@@ -81,7 +81,7 @@ export interface RoomSnapshot {
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
   legacyGameDifference?: string
-  tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean; motion?: RoomTilesMotion }>
+  tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean; motion?: RoomTilesMotion; motionProblem?: string }>
   materials?: Record<string, RoomImage>
   unlinked: string[]
   tilesetReviews: string[]

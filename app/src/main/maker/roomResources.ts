@@ -17,7 +17,7 @@ import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import type { RegisteredMapMaterialReader } from './ports'
-import { hashRoomMaterial, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { hashRoomMaterial, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
 
 const materialId = (m: TilesetMaterial): string => m.source === 'asset' ? `asset:${m.name}` : `words:${m.description.trim()}`
@@ -179,15 +179,17 @@ export function roomResources(game: string, settings: MapSettings,
         bytes.push(stripBytes)
       }
       const motion = readTilesetMotion(raw)
-      if (motion) {
-        const files = [motion.files.tiles, motion.files.lower, ...(motion.files.variants ? [motion.files.variants] : [])]
+      const strips = motion && readTilesetMotionPictures(motion, (path) => readFileSync(file(from, path)))
+      if (motion && strips) {
+        bytes.push(...strips)
         try {
-          const strips = files.map((path) => readFileSync(file(from, path)))
-          bytes.push(...strips)
           decoded.motion = tilesetMotionCuts(motion.durations, strips.map((strip) => PNG.sync.read(strip)), decoded, meta.tiles, w, h)
         } catch {
-          warnings.push(`『${decoded.displayName ?? name}』 물결 그림을 읽지 못해 멈춘 채로 보입니다.`)
+          // The still pictures remain usable.
         }
+      }
+      if (motion !== undefined && !decoded.motion) {
+        decoded.motionProblem = `『${decoded.displayName ?? name}』 물결 그림을 읽지 못해 멈춘 채로 보입니다.`
       }
       tiles[name] = decoded
       materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)

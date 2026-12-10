@@ -2027,7 +2027,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         : '주인공 시작이 없습니다 · 막지는 않고, 통행은 출구에서 갈 수 있는 칸으로 셉니다'}
     </> : <span className="room-reason">알릴 것이 없습니다</span>}
   </>
-  const hasInfo = initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || hasCodeHandoff || keptPropCount > 0 ||
+  const motionProblems = map.tilesets.flatMap(({ name }) => {
+    const problem = initial.tiles[name]?.motionProblem
+    return problem ? [{ name, problem }] : []
+  })
+  const hasInfo = motionProblems.length > 0 || initial.warnings.length > 0 || initial.tilesetReviews.length > 0 || hasCodeHandoff || keptPropCount > 0 ||
     !!initial.recoveryArchive || (!showOriginal && !!initial.originalPreview) || materialChanges.length > 0
   const toggle = (label: string, on: boolean, change: (next: boolean) => void, disabled = false) =>
     <Button className="room-toggle" aria-pressed={on} disabled={disabled} onClick={() => change(!on)}>{label} {on ? '켬' : '끔'}</Button>
@@ -2752,6 +2756,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
           {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
           {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          {motionProblems.map(({ name, problem }) => <p key={name}>{problem}</p>)}
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}
       </aside>

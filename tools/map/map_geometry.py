@@ -645,14 +645,14 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
     from PIL import Image
 
     animated = sorted((ts for ts in sets if "motion" in ts), key=lambda ts: ts["name"])
-    if not animated or not color_blocks:
+    if not animated or (s["view"] == "side" and not color_blocks):
         return None
     if hidden_pixels is None:
         hidden_pixels = {}
     args = (s, layout["terrain"], layout["terrains"], sets, layout.get("seed", 1))
     if used is None or base is None:
         used = {}
-        base, _, _ = render_ground(*args, materials=materials, used=used, hidden_pixels=hidden_pixels)
+        base, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, used=used, hidden_pixels=hidden_pixels)
     ground = np.asarray(base)
     w, h = tile_size(s)
     motion = {"version": 1, "file": "map-ground-motion.png", "block": [w, h], "groups": []}
@@ -671,7 +671,8 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
         opaque = first[:, :, 3] == 255
         changed = np.zeros(first.shape[:2], dtype=bool)
         for cut in cuts[1:]:
-            image, _, _ = render_ground(*args, materials=materials, bounds=bounds, cut=(ts, cut), hidden_pixels=hidden_pixels)
+            image, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, bounds=bounds,
+                                        cut=(ts, cut), hidden_pixels=hidden_pixels)
             frame = np.asarray(image)
             changed |= np.any(frame != first, axis=2)
             opaque &= frame[:, :, 3] == 255
