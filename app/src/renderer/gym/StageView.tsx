@@ -17,7 +17,7 @@ import {
 import type { PreviewResult } from '../../shared/skillFeedback'
 import { feedbackProfile, feedbackSounds, feedbackWindows } from '../skills/feedbackPlay'
 import type { Playhead } from './playback'
-import { useBitmaps, useSheetInfo } from './stageAssets'
+import { useOwnedBitmaps, useSheetInfo } from './stageAssets'
 import { useStageControl } from './stageControl'
 import { usePaintLoop } from './stageLoop'
 import { activeWindows, type Live } from './stagePaint'
@@ -189,7 +189,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const reactionDurations = useMemo(() => reactionMotion ? motionDurations({ ...reactionMotion, frameCount: reactionMotion.sheet.frameCount }) : null, [reactionMotion])
   const aInfo = useSheetInfo(aBitmap, aMotion)
   const tInfo = useSheetInfo(tBitmap, tMotion)
-  const bitmaps = useBitmaps(play?.sheets ?? EMPTY_SHEETS)
+  const bitmaps = useOwnedBitmaps(play?.sheets ?? EMPTY_SHEETS)
   const aFacesLeft = attacker?.facesLeft ?? false
   const tFacesLeft = target?.facesLeft ?? false
 

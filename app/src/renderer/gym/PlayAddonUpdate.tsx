@@ -32,19 +32,22 @@ export function addonBackupNote(backup: string): string {
 const featureAddons = {
   effects: { missing: (state: PlayAddonState) => state.old.includes('baked_effects.gd'), subject: '매끄러운 이펙트', particle: '를' },
   pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' },
-  propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' }
+  propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
+  effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를',
+    note: '갱신 전에 게임을 Godot에서 실행하면 더하기는 보통 섞기로, 정한 시간은 시전 동안으로 보입니다.' }
 }
 
 function oldNote(state: PlayAddonState, legacyOutside: boolean, feature?: keyof typeof featureAddons): string {
   const subjects = Object.entries(featureAddons)
-    .filter(([key, { missing }]) => (key !== 'propLayers' || feature === key) && missing(state))
+    .filter(([key, { missing }]) => (key !== 'propLayers' && key !== 'effectLayers' || feature === key) && missing(state))
     .map(([, { subject, particle }]) => ({ subject, particle }))
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   const last = subjects.pop()
   if (!last) return '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.'
   const features = [...subjects.map(({ subject }) => subject), `${last.subject}${last.particle}`]
     .join(legacyOutside ? ', ' : '와 ')
-  const reasons = `${features} 게임에서 쓰려면 새 실행 애드온이 필요합니다.`
+  const featureNote = feature ? (featureAddons[feature] as { note?: string }).note : undefined
+  const reasons = `${features} 게임에서 쓰려면 새 실행 애드온이 필요합니다.${featureNote && featureAddons[feature!].missing(state) ? ` ${featureNote}` : ''}`
   return legacyOutside ? `${reasons} 애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.` : reasons
 }
 

@@ -64,6 +64,7 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   const hurtboxes = reacting ? reacting.hurtboxes : current.hurtboxes
   const base = baseAt(tl, t)
   const active = activeWindows(current.windows, t)
+  const castEnd = tl.durations.reduce((total, ms) => total + ms, 0)
   const pointAt = (attach: EffectAttach, time: number): { x: number; y: number } => {
     const at = sceneAt(current.input, time)
     if (attach === 'ground' && current.play?.skill.anchors?.ground?.length) {
@@ -85,7 +86,8 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   const layered = (c: CanvasRenderingContext2D, w: PlayWindow, pass: 'behind' | 'front'): void => {
     const offset = { x: w.ref.offsetX, y: w.ref.offsetY }
     drawEffect(c, w.effect, base - w.startBase, anchors(w), { seed: sd * 1009 + w.index, scale: w.ref.scale, flip: false,
-      targetColors: current.sparks, sheet: current.bitmaps.get(w.effect.id) ?? null, pass, untilEnd: w.endBase - w.startBase, palettes: current.palettes,
+      targetColors: current.sparks, sheets: current.bitmaps, pass, untilEnd: w.endBase - w.startBase,
+      castEnd: castEnd - w.startBase, palettes: current.palettes,
       // 호출 기준 사건: 0ms 호출이면 시전, 맞는 순간에는 접촉이면 맞음·아니면 빗나감. 호출보다 앞선 사건은 넘기지 않는다.
       events: [...(w.startBase === 0 ? [{ id: 'cast', kind: 'cast' as const, time: 0 }] : []),
         ...(tl.hitBase >= w.startBase ? [{ id: tl.contact ? 'hit' : 'miss', kind: tl.contact ? 'hit' as const : 'miss' as const, time: tl.hitBase - w.startBase }] : [])],

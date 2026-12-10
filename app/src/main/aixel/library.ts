@@ -10,7 +10,7 @@ import type {
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
-import { parseEffect, readSheet } from '../../shared/playAssets'
+import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../shared/playAssets'
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
@@ -219,8 +219,14 @@ function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefine
 /** The bundle's base picture (`기준그림.png`, first frame), for the list card. */
 function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] {
   if (bundle.kind === 'effect') {
-    const json = readJson(join(bundle.folder, 'effect.json'))
-    return bundle.files['sheet.png'] && isRecord(json) ? effectThumbnail(bundle.folder, json.sheet) : null
+    const raw = readJson(join(bundle.folder, 'effect.json'))
+    if (bundle.files['sheet.png'] && isRecord(raw) && isRecord(raw.sheet)) {
+      const problems: string[] = []
+      const { frameWidth, frameHeight, frameCount } = readSheet(raw.sheet, problems)
+      return problems.length ? null : { path: join(bundle.folder, 'sheet.png'), frameWidth, frameHeight, frameCount }
+    }
+    const effect = parseEffect(raw)
+    return effect.ok ? effectThumbnail(bundle.folder, effect.value, (file) => !!bundle.files[file]) : null
   }
   if (bundle.kind !== 'character') {
     const name = isAixelTileKind(bundle.kind) ? tilePicture(bundle.kind) : bundle.kind + '.png'
@@ -236,11 +242,12 @@ function bundleThumbnail(bundle: LibraryBundle): AixelLibraryEntry['thumbnail'] 
 
 const staticThumbnail = (folder: string, name: string) => ({ path: join(folder, name), frameWidth: 0, frameHeight: 0, frameCount: 1 })
 
-function effectThumbnail(folder: string, raw: unknown): AixelLibraryEntry['thumbnail'] {
-  if (!isRecord(raw)) return null
-  const problems: string[] = []
-  const { frameWidth, frameHeight, frameCount } = readSheet(raw, problems)
-  return problems.length ? null : { path: join(folder, 'sheet.png'), frameWidth, frameHeight, frameCount }
+function effectThumbnail(folder: string, effect: EffectFile, hasFile: (file: string) => boolean): AixelLibraryEntry['thumbnail'] {
+  const sheets = effectLayers(effect).filter(layer => layer.style === 'sheet').filter(layer => hasFile(layer.sheet.file))
+  const first = sheets.find(layer => layer.id === 'aixel') ?? sheets.find(layer => !layer.hidden) ?? sheets[0]
+  if (!first) return null
+  const { file, frameWidth, frameHeight, frameCount } = first.sheet
+  return { path: join(folder, file), frameWidth, frameHeight, frameCount }
 }
 
 export interface LibraryReadOptions {
@@ -323,12 +330,7 @@ export function folderSummary(folder: string): AixelFolderSummary {
       colors: isRecord(raw.palette) && Array.isArray(raw.palette.colors) ? raw.palette.colors.length : 0 }
   }
   const effect = parseEffect(readJson(join(folder, 'effect.json')))
-  if (effect.ok && existsSync(join(folder, 'sheet.png'))) {
-    const parsed = effect.value
-    const layer = parsed.version === 2 ? parsed.layers.find(layer => layer.id === 'aixel' && layer.style === 'sheet') ??
-      parsed.layers.find(layer => layer.style === 'sheet') : parsed
-    return { base: layer?.style === 'sheet' ? effectThumbnail(folder, layer.sheet) : null, motions: [], colors: 0 }
-  }
+  if (effect.ok) return { base: effectThumbnail(folder, effect.value, (file) => existsSync(join(folder, file))), motions: [], colors: 0 }
   const motions = isRecord(raw) && isRecord(raw.motions) ? Object.entries(raw.motions).flatMap(([name, motion]) =>
     isRecord(motion) && typeof motion.frameCount === 'number' ? [{ name, frames: motion.frameCount, motion }] : []) : []
   const base = motions.find((m) => m.name === '기준그림')?.motion

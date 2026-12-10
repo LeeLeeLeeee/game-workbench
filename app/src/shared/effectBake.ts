@@ -16,6 +16,8 @@ export interface BakedEffectLayer {
   durations: number[]
   anchor: { x: number; y: number }
   loop: boolean
+  lasts?: import('./play/types').EffectLasts
+  blend?: 'add'
   display?: 'smooth'
   resolution?: number
 }

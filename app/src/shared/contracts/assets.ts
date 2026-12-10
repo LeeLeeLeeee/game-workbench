@@ -271,6 +271,8 @@ export interface EffectEntry {
   /** Why the file cannot be used (unreadable JSON, out-of-range value, sheet size); shown, never auto-fixed. */
   problem: string | null
   sheetImage: string | null
+  layerImages?: Record<string, string>
+  layerImageHashes?: Record<string, string>
   /** `assets/effects/<id>/sheet.aseprite` when such a source exists. */
   aseprite: string | null
   baked?: boolean

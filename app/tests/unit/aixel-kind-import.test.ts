@@ -19,7 +19,7 @@ import { sha256 } from '../../src/main/infra/jsonStore'
 import { roomResources } from '../../src/main/maker/roomResources'
 import { RoomPalette } from '../../src/renderer/assets/maker/RoomPlacementPanel'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
-import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
+import { materialLife, newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import character from '../fixtures/aixel-bundle/export.json'
 
@@ -524,11 +524,11 @@ it('validates and bakes the individual members of a skill picture bundle', () =>
   }
   const members: [string, Record<string, Buffer>][] = [
     [cast, { 'effect.json': data({ sheet: sheet(12, 1) }), 'sheet.png': image(12, 12) }],
-    [travel, { 'effect.json': data(effect) }]
+    [travel, { 'effect.json': data({ ...effect, layers: [...layers, effectSheetLayer('glow')] }), 'layers/glow.png': image(4, 2) }]
   ]
   const hashes = (files: Record<string, Buffer>) => Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha256(bytes)]))
   for (const [id, files] of members) {
-    files['asset.json'] = data({ version: 1, kind: 'effect' })
+    files['asset.json'] = data({ version: 1, kind: 'effect', ...(id === travel && { palette }) })
     const child = 'effects/' + id + '/'
     outputs[child + 'export.json'] = data({
       version: 2, libraryId: character.libraryId, assetId: id, exportVersion: 1, kind: 'effect', name: id,
@@ -557,12 +557,119 @@ it('validates and bakes the individual members of a skill picture bundle', () =>
     { phases: { cast: castId, travel: travelId, hit: castId, end: null } }
   ] })
   const dir = join(game, 'assets/effects', travelId)
-  expect(read(join(dir, 'effect.json'))).toEqual({ ...effect, id: travelId })
+  expect(read(join(dir, 'effect.json'))).toEqual({ ...effect, id: travelId, layers: [...layers, effectSheetLayer('glow')] })
   const pointer = read(join(dir, 'baked/latest.json'))
-  expect(pointer.nativeValues).toBe(true)
+  expect(pointer).toMatchObject({ nativeValues: true, layerFileHashes: { 'layers/glow.png': sha256(image(4, 2)) } })
   expect(read(join(dir, 'baked', pointer.sourceHash, 'manifest.json')).layers).toMatchObject([
-    { id: 'body', loop: true }, { id: 'tail', loop: true }
+    { id: 'body', loop: true }, { id: 'tail', loop: true }, { id: 'glow', loop: true }
   ])
   expect(existsSync(join(game, 'assets/effects', castId, 'baked/latest.json'))).toBe(true)
   expect(planAixelImport(bundle, game).status).toBe('same')
+})
+
+const effectSheetLayer = (id: string, shade = false) => ({
+  ...newEffectLayer(id, { style: 'sheet', sheet: { file: `layers/${id}.png` as const, frameWidth: 2, frameHeight: 2,
+    frameCount: 2, durations: [40, 60], loop: !shade, anchor: { x: -4, y: 7 } } }),
+  lasts: shade ? 'once' as const : { ms: 270 }, ...(shade && { blend: 'add' as const })
+})
+const layerEffect = { version: 2, id: 'circle', name: '원 문양', layers: [effectSheetLayer('rune'), effectSheetLayer('glow', true)] }
+const layerEffectFiles = { 'effect.json': data(layerEffect), 'layers/rune.png': image(4, 2), 'layers/glow.png': image(4, 2, 99) }
+const valueEffectFiles = { 'effect.json': data({ ...layerEffect, layers: [newEffectLayer('ring', TEMPLATES.ring)] }) }
+
+it('installs each sheet, bakes one cycle at its own anchor and invalidates when just a PNG changes', () => {
+  publish('effect', 1, layerEffectFiles)
+  expect(apply()).toMatchObject({ status: 'installed', received: ['effect.json', 'layers/rune.png', 'layers/glow.png'] })
+  const id = aixelEffectName(assetId)
+  const dir = join(game, 'assets/effects', id)
+  const first = read(join(dir, 'baked/latest.json'))
+  expect(first).toMatchObject({ nativeValues: true, layerFileHashes: {
+    'layers/rune.png': sha256(layerEffectFiles['layers/rune.png']), 'layers/glow.png': sha256(layerEffectFiles['layers/glow.png'])
+  } })
+  const manifest = read(join(dir, 'baked', first.sourceHash, 'manifest.json'))
+  expect(manifest.layers).toMatchObject([
+    { id: 'rune', frameCount: 2, cellWidth: 2, cellHeight: 2, anchor: { x: -4, y: 7 }, durations: [40, 60], lasts: { ms: 270 }, loop: true },
+    { id: 'glow', lasts: 'once', blend: 'add', loop: false }
+  ])
+  expect(PNG.sync.read(readFileSync(join(dir, manifest.layers[1].png))).data[0]).toBe(99)
+  const entry = listPlayAssets(game).effects[0]
+  expect(entry).toMatchObject({ id, baked: true, layerImages: {
+    'layers/rune.png': expect.stringMatching(/^data:image\/png/), 'layers/glow.png': expect.stringMatching(/^data:image\/png/)
+  } })
+  expect(materialLife(layerEffect.layers[0], 10)).toBe(300)
+  expect(materialLife({ ...layerEffect.layers[0], lasts: 'cast' }, 101)).toBe(200)
+  expect(materialLife(layerEffect.layers[1], 901)).toBe(100)
+
+  publish('effect', 2, { ...layerEffectFiles, 'layers/glow.png': image(4, 2, 111) })
+  expect(apply()).toMatchObject({ status: 'updated' })
+  const second = read(join(dir, 'baked/latest.json'))
+  expect(second.sourceHash).not.toBe(first.sourceHash)
+  const updated = listPlayAssets(game).effects[0]
+  expect(updated.layerImageHashes).toEqual({ ...entry.layerImageHashes, 'layers/glow.png': sha256(image(4, 2, 111)) })
+  expect(updated.layerImageHashes?.['layers/glow.png']).not.toBe(entry.layerImageHashes?.['layers/glow.png'])
+  writeFileSync(join(dir, 'layers/glow.png'), image(4, 2, 123))
+  expect(listPlayAssets(game).effects[0].baked).toBe(false)
+})
+
+it('keeps the edited definition and sheets together by default and backs them up on replacement', () => {
+  publish('effect', 1, valueEffectFiles)
+  expect(apply().status).toBe('installed')
+  publish('effect', 2, layerEffectFiles)
+  expect(apply().status).toBe('updated')
+  const id = aixelEffectName(assetId)
+  const dir = join(game, 'assets/effects', id)
+  const effectPath = join(dir, 'effect.json')
+  const edited = data({ ...layerEffect, id, name: '게임에서 수정' })
+  writeFileSync(effectPath, edited)
+  writeFileSync(join(dir, 'layers/game-notes.png'), image(2, 2))
+  const next = { ...layerEffectFiles, 'layers/rune.png': image(4, 2, 77) }
+  publish('effect', 3, next)
+  const choice = 'file:effect.json'
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ id: choice, effectLayers: true,
+    related: ['effect.json', 'layers/glow.png', 'layers/rune.png'] }])
+  expect(apply()).toMatchObject({ status: 'updated', received: [] })
+  expect(readFileSync(effectPath)).toEqual(edited)
+  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(layerEffectFiles['layers/rune.png'])
+  publish('effect', 4, next)
+  expect(apply({ [choice]: { kind: 'file', pick: 'take-bundle' } }).status).toBe('updated')
+  expect(read(effectPath).name).toBe(layerEffect.name)
+  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(next['layers/rune.png'])
+  const { registrationId, transactionId, files } = read(join(game, registrationRecordPath(aixelMaker(assetId))))
+  expect(Object.keys(files).sort()).toEqual(['effect.json', 'layers/glow.png', 'layers/rune.png'])
+  const originals = join(game, registrationWorkPath(registrationId, transactionId), 'originals')
+  expect(readdirSync(originals).some(file => readFileSync(join(originals, file)).equals(edited))).toBe(true)
+
+  publish('effect', 5, valueEffectFiles)
+  expect(apply().status).toBe('updated')
+  expect(readdirSync(join(dir, 'layers'))).toEqual(['game-notes.png'])
+  expect(read(join(game, registrationRecordPath(aixelMaker(assetId)))).files).toEqual({})
+})
+
+it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
+  'recovers a layers to values update interrupted at %s', (checkpoint, state) => {
+    publish('effect', 1, layerEffectFiles)
+    expect(apply().status).toBe('installed')
+    publish('effect', 2, valueEffectFiles)
+    expect(() => importAixelBundle(bundle, game, point => {
+      if (point === checkpoint) throw new Error('interrupted')
+    })).toThrow('interrupted')
+    expect(recoverAixelImports(game)).toEqual([{ assetId, state }])
+    const id = aixelEffectName(assetId)
+    const dir = join(game, 'assets/effects', id)
+    expect(existsSync(join(dir, 'layers/rune.png'))).toBe(state === 'restored')
+    expect(readEffect(game, id).problem).toBeNull()
+  }
+)
+
+it('blocks a wrong-sized, wrong-path or palette-free layered sheet', () => {
+  const first = layerEffect.layers[0]
+  for (const outputs of [
+    { ...layerEffectFiles, 'layers/rune.png': image(5, 2) },
+    { ...layerEffectFiles, 'asset.json': data({ version: 1, kind: 'effect' }) },
+    { ...layerEffectFiles, 'effect.json': data({ ...layerEffect, layers: [
+      { ...first, style: 'sheet', sheet: { ...('sheet' in first ? first.sheet : {}), file: 'layers/../rune.png' } }
+    ] }) }
+  ]) {
+    publish('effect', 1, outputs)
+    expect(planAixelImport(bundle, game).status).toBe('blocked')
+  }
 })

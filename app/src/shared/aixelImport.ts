@@ -189,6 +189,7 @@ export type AixelImportChoice =
       pixels: AixelPixelCounts | null
       related?: string[]
       propLayers?: { firstCutEdited: boolean }
+      effectLayers?: true
       keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */

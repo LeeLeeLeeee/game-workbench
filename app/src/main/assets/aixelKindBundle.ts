@@ -57,8 +57,21 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     if (madeFor !== undefined) throw new Error('자세를 맞춘 캐릭터는 아이템에만 적으세요.')
     const result = parseEffect(json)
     if (!result.ok) throw new Error(result.problems.join(' · '))
-    if (result.value.version !== 2 || result.value.layers.some(layer => layer.style === 'sheet')) throw new Error('값 이펙트는 값 층만 담습니다.')
-    return { kind, mode: 'values' as const, effect: result.value, inputs: new Map([[metadata, bytes]]), palette, detail: '이펙트 값 층 ' + result.value.layers.length + '개' }
+    if (result.value.version !== 2) throw new Error('이펙트 층 문서는 v2여야 합니다.')
+    const sheets = result.value.layers.flatMap(layer => layer.style === 'sheet' ? [layer.sheet] : [])
+    const inputs = new Map([[metadata, bytes]])
+    if (!sheets.length) return { kind, mode: 'values' as const, effect: result.value, inputs, palette,
+      detail: '이펙트 값 층 ' + result.value.layers.length + '개' }
+    if (sheets.some(sheet => sheet.file === 'sheet.png')) throw new Error('레이어 이펙트의 시트는 layers/<id>.png에만 넣으세요.')
+    if (!palette) throw new Error('레이어 이펙트 묶음에는 제작 팔레트가 필요합니다.')
+    for (const sheet of sheets) {
+      const png = read(sheet.file)
+      const { width, height } = readImage(png, sheet.file)
+      if (width > 16384 || !sheetFits(sheet, width, height)) throw new Error(`${sheet.file}의 PNG 크기와 프레임 정보를 확인하세요.`)
+      inputs.set(sheet.file, png)
+    }
+    return { kind, mode: 'layers' as const, effect: result.value, inputs, palette,
+      detail: '레이어 이펙트 · ' + result.value.layers.length + '층' }
   }
   const png = read(image)
   const { width, height } = readImage(png, image)

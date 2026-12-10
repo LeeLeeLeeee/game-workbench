@@ -105,7 +105,7 @@ export interface OrbParams { color: string; core: string; lifeMs: number; radius
 /** 투사체 꼬리: 나아가는 방향 뒤로 끌리는 줄. 끝으로 갈수록 옅어진다. */
 export interface StreakParams { color: string; lifeMs: number; length: number; thickness: number; fade: number }
 export interface SheetSpec extends DisplaySpec {
-  file: 'sheet.png'
+  file: 'sheet.png' | `layers/${string}.png`
   frameWidth: number; frameHeight: number; frameCount: number
   durations: number[]
   loop: boolean
@@ -137,10 +137,13 @@ export type EffectColor = string | { palette: EffectPalette; index: number }
 export type EffectPalettes = Partial<Record<EffectPalette, readonly string[]>>
 export interface CurvePoint { t: number; value: number }
 export interface ColorStop { t: number; color: EffectColor }
+export type EffectLasts = 'once' | 'cast' | { ms: number }
 export type EffectLayer = EffectBody & {
   id: string; trigger: EffectTrigger; delayMs: number; attach?: EffectAttach; follow: 'world' | 'anchor'
   order: number; offsetX: number; offsetY: number; scale: number
   hidden?: boolean
+  lasts?: EffectLasts
+  blend?: 'add'
   curves?: { size?: CurvePoint[]; opacity?: CurvePoint[] }; colorRamp?: ColorStop[]
 }
 export type EffectHeader = { id: string; name: string; description: string; pathSource?: PathSource; seed?: number }

@@ -12,11 +12,11 @@ import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
 import { Button } from '../ui'
 import { Playhead, usePlayhead } from './playback'
-import { useBitmaps } from './stageAssets'
+import { useBitmaps, useOwnedBitmaps } from './stageAssets'
 import { sprite } from './effectsDraw'
-import { decodeImage, drawEffect, type EffectDrawOptions } from './playDraw'
+import { drawEffect, type EffectDrawOptions } from './playDraw'
 import { CombatEvents, CombatHpGraph } from './ValueGraph'
-import { attachedEffectEvents, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
+import { attachedEffectEvents, combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView, type CombatOverlay } from './combatPlayback'
 
 /**
  * A replay's parts for a review frame (스킬·피격 실험, V4): the view toggles (보기 줄), the picture (stage), play (읽는 줄)
@@ -76,7 +76,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const keys = useRef(new Set<string>()), aim = useRef(arena.aim), inputs = useRef<ArenaInput[]>([])
   const [live, setLive] = useState(false), [, setLiveTick] = useState(0), [showBoxes, setBoxes] = useState(true)
   const boxes = showBoxes && !onLookFrames
-  const [effectImages, setEffectImages] = useState<ReadonlyMap<string, ImageBitmap>>(new Map())
+  const effectImages = useOwnedBitmaps(effectSheets)
   const [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false)
   const settings = useRef({ speed, loop }); settings.current = { speed, loop }
   const time = usePlayhead(playhead)
@@ -110,14 +110,6 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     playhead.seek(0)
   }
   const stopRef = useRef(stop); stopRef.current = stop
-  useEffect(() => {
-    let alive = true; const loaded: ImageBitmap[] = []
-    void Promise.all([...effectSheets].map(async ([id, src]) => { const image = await decodeImage(src); if (image) loaded.push(image); return [id, image] as const })).then((items) => {
-      if (alive) setEffectImages(new Map(items.flatMap(([id, image]) => image ? [[id, image]] : [])))
-      else loaded.forEach((image) => image.close())
-    })
-    return () => { alive = false; loaded.forEach((image) => image.close()) }
-  }, [effectSheets])
   useEffect(() => {
     if (onLookFrames) return
     let raf = 0, last = 0, budget = 0
@@ -233,6 +225,8 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         projectile: pose.shots.find((shot) => shot.id === shotId), frame: frameAt(pose.clock ?? at - pose.castAt, durations) }
     }
     const attackDuration = durations.reduce((a, b) => a + b, 0)
+    const castMs = Math.max(skill.cooldownMs, attackDuration + c.recoveryMs)
+    const castLog = live ? log ?? [] : replay.at(-1)?.eventsV2 ?? []
     const idleDurations = idle ? durationsOf(idle) : [100]
     const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
     const trail = (at: number) => {
@@ -254,14 +248,15 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         const effect = bundle.effects.find((entry) => entry.id === ref.effect)
         if (!effect) continue
         const options = { seed: 42 + i, scale: ref.scale, targetColors: palettes.target ?? [],
-          sheet: effectImages.get(effect.id) ?? null, pass, palettes }
+          sheets: effectImages, pass, palettes }
         if (log) {
           for (const { event, origin } of entries) {
             const base = origin ?? (effect.version === 2 ? event.anchors.attacker : null)
             if (!base) { missingAnchor = true; continue }
             const layers = effect.version === 2 ? { ...combatLayerOptions(skill, ref, event, log, layerSample),
               trailAt: (age: number) => trail(event.time + age) } : {}
-            drawEffect(ctx, effect, state.time - event.time, base, { ...options, facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: arena.durationMs - event.time, ...layers })
+            drawEffect(ctx, effect, state.time - event.time, base, { ...options, facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: arena.durationMs - event.time,
+              castEnd: combatCastEnd(event, castLog, castMs), ...layers })
           }
         } else for (const event of state.events) {
           if (!(event.kind === 'cast' && ref.at === 'start' || (event.kind === 'hit' || event.kind === 'block') && ref.at === 'hit')) continue
@@ -272,7 +267,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
           const pose = poseAt(event.time)
           const facingX = (pose.facing?.x ?? pose.aimX - pose.x) < 0 ? -1 : 1
           drawEffect(ctx, effect, state.time - event.time, { x: event.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : event.y) + ref.offsetY },
-            { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
+            { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, castEnd: pose.castAt + castMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
         }
       }
     }
@@ -290,7 +285,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
           const layers = body.version === 2 && spawn && log ? { ...combatLayerOptions(skill, null, spawn, log, (at, id) => layerSample(at, id, shot.id)),
             trailAt: (age: number) => trail(shot.born + age) } : {}
           drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [],
-            sheet: effectImages.get(body.id) ?? null, pass, palettes, untilEnd: d.lifetimeMs, ...layers })
+            sheets: effectImages, projectileBody: true, pass, palettes, untilEnd: d.lifetimeMs, ...layers })
         } else if (pass === 'front') {
           ctx.beginPath(); ctx.arc(shot.x, shot.y, d.radius, 0, Math.PI * 2)
           ctx.fillStyle = '#d4d4d5'; ctx.fill()

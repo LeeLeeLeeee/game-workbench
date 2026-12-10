@@ -1,3 +1,5 @@
+import { aixelEffectName } from '../../src/main/assets/aixelBundle'
+import { publishLayeredEffect } from './fixtures/aixel-effect'
 import { skillDefinition, withDelivery } from '../../src/shared/playAssets'
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -358,4 +360,62 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
   await lab.getByRole('button', { name: '무기 든 공격 불러오기' }).click()
   await expect(lab.getByText('들고 있는 무기: 광부 곡괭이')).toBeVisible()
   await expect.poll(weaponPixels).toBeLessThan(0)
+})
+
+test('an imported layered effect finishes its last cycle after the cast in the combat preview', async () => {
+  const assetId = '08a9595a-82d5-43ed-82bd-58b22429a443'
+  const libraryId = 'e7d65456-669b-40a2-82ea-fee7852eae21'
+  const library = join(root, 'library')
+  publishLayeredEffect(library, libraryId, assetId)
+  mkdirSync(join(library, 'profiles'))
+  writeFileSync(join(library, 'library.json'), JSON.stringify({
+    schemaVersion: 1, libraryId, name: '이펙트 작업실', createdAt: new Date().toISOString()
+  }))
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="sprite-lab"\n')
+  const id = aixelEffectName(assetId)
+  const skillPath = join(game, 'assets/skills/skill-1/skill.json')
+  const skill = JSON.parse(readFileSync(skillPath, 'utf8')) as PlayBundle['skill']
+  writeFileSync(skillPath, JSON.stringify({ ...skill, effects: [
+    { effect: id, at: 'start', frame: 0, when: 'always', attach: 'attacker', offsetX: 0, offsetY: -28, scale: 1, flip: false }
+  ] }))
+  await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, library)
+  await page.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
+  await page.getByRole('button', { name: '라이브러리 고르기' }).click()
+  await expect(page.getByRole('heading', { name: '불기둥' })).toBeVisible()
+  await expect(page.getByText('레이어 이펙트 · 2층', { exact: false })).toBeVisible()
+  await page.getByRole('button', { name: '가져오기', exact: true }).click()
+  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  const menu = page.getByRole('navigation', { name: '주 메뉴' })
+  await menu.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /^불기둥/ }).click()
+  const effect = page.getByRole('region', { name: '이펙트 화면' })
+  await expect(effect.getByText(/캐릭터 뒤 · 3초 · 더하기/)).toBeVisible()
+  await expect(effect.getByText('시트 없음')).toHaveCount(0)
+  // M38 E6: a layer effect asks for the add-on that plays add blending and timed loops (this game has none yet).
+  await expect(effect.getByText('레이어 이펙트를 게임에서 쓰려면 실행 애드온이 필요합니다.')).toBeVisible()
+  await expect(effect.getByText(/^수명 3360ms/)).toBeVisible()
+  await effect.getByRole('button', { name: '굽기', exact: true }).click()
+  const bake = effect.getByRole('region', { name: '굽기' })
+  await expect(bake.getByRole('status')).toHaveText('지금 값과 같음')
+  await expect(bake.getByRole('listitem')).toHaveCount(2)
+  await menu.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
+  await page.getByRole('button', { name: /기사 돌진/ }).first().click()
+  const sheet = page.getByRole('region', { name: '스킬 화면' })
+  await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
+  await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
+  const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
+  const clock = lab.getByRole('slider', { name: '스킬 시점' })
+  await expect(clock).toHaveAttribute('max', '3360')
+  const litPixels = () => lab.getByRole('img', { name: '공격자와 피격자 · 스킬 판정' }).evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+    let count = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] >= 240 && pixels[i + 1] < 180 && pixels[i + 2] >= 242) count++
+    }
+    return count
+  })
+  await seek(lab, 3359)
+  await expect.poll(litPixels).toBeGreaterThan(0)
+  await seek(lab, 3360)
+  await expect.poll(litPixels).toBe(0)
 })

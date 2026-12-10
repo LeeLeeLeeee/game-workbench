@@ -1,3 +1,4 @@
+import { effectImageSources } from '../gym/playDraw'
 import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
@@ -216,7 +217,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }, [fileVersion]) // reacts to the file only
 
   const effects = useMemo(() => new Map(plays.effects.flatMap((item) => item.effect ? [[item.id, item.effect] as const] : [])), [plays])
-  const sheets = useMemo(() => new Map(plays.effects.flatMap((item) => item.sheetImage ? [[item.id, item.sheetImage] as const] : [])), [plays])
+  const sheets = useMemo(() => new Map(plays.effects.flatMap(effectImageSources)), [plays])
   const attempt = currentAttempt(experiment.view, focus?.attempt ?? null)
   /** 지난 결과 비교: a past result shown against the current values, read only (from the history). */
   const [past, setPast] = useState<{ experiment: string; attempt: string } | null>(null)
@@ -517,7 +518,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : null }
   const godotButton = <Button variant={confirmState ? 'ghost' : 'primary'} disabled={godot.disabled} title={godot.reason ?? undefined}
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
-  const addonNotice = <div hidden={view === 'godot' && !mcpAttempt && showsPreparation}><PlayAddonUpdate gameId={gameId} feature="effects" inline /></div>
+  // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
+  const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
+  const addonNotice = <div hidden={view === 'godot' && !mcpAttempt && showsPreparation}><PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : 'effects'} inline /></div>
   const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
     meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} notice={addonNotice} more={more}
     actions={confirmState ? godotButton : undefined}

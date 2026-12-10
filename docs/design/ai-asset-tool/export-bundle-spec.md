@@ -93,6 +93,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 | 소품 | `prop.png`, `prop.json`. 레이어 소품은 `layers/layers.json`, `layers/<id>.png` 추가 | 05 마무리 |
 | 프레임 이펙트 | `sheet.png`, `effect.json` | 05 마무리 |
 | 값 이펙트 | `effect.json` | 고른 확정판의 층 문서 |
+| 레이어 이펙트 (M38) | `effect.json`, `layers/<id>.png`. 제작 팔레트 필수 | 레이어 편집 |
 
 - `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
@@ -101,6 +102,22 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 - 레이어 시트는 한 줄에 `columns`칸씩 왼쪽부터 채웁니다. 시트 가로는 `cellWidth × columns`, 세로는 `cellHeight × ceil(frameCount ÷ columns)`이며 각 변은 1024px 이하입니다. 남은 칸은 투명하게 둡니다. 레이어마다 컷 수는 1~64장이고 `durations`에 컷마다 20~60000ms를 적습니다. Godot은 레이어마다 이 시간으로 반복합니다. `export.json.files`에는 목록과 시트의 SHA-256을 모두 적습니다.
 - 프레임 이펙트의 `effect.json`에는 `sheet`를 둡니다. `sheet`에 `file: "sheet.png"`, `frameWidth`, `frameHeight`, `frameCount`, `durations`(프레임 순서의 밀리초 배열), `loop`, `anchor: { x, y }`를 기록합니다. PNG는 프레임을 왼쪽부터 순서대로 한 줄에 넣습니다. 선택 항목인 `display`는 `"pixel"` 또는 `"smooth"`입니다. 기본값은 `"pixel"`이며, 반투명이나 부드러운 경계가 있는 2D 이펙트는 `"smooth"`를 씁니다. 가져올 때 해당 층의 표시 방식은 묶음이 정합니다. 이펙트 이름, 설명, 다른 층과 스킬 연결은 게임이 관리합니다.
 - 값 이펙트의 `effect.json`에는 `version: 2` 층 문서 전체를 넣습니다. Workbench가 층의 앞뒤, 따라감, 숨김, 그리기 경로, 색과 시드를 읽어 Godot용 시트를 굽습니다.
+
+### 레이어 이펙트 (M38)
+
+aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니다. 여기에는 Workbench가 지킬 꼴만 적습니다.
+
+- 레이어 이펙트의 `effect.json`은 값 이펙트와 같은 `version: 2` 층 문서입니다. aixel이 구운 레이어는 시트 층(`style: "sheet"`)이고 `sheet.file`이 `layers/<층 id>.png`입니다. 한 번 터지는 값 레이어는 값 층 그대로 들어 있고 Workbench가 굽습니다. `sheet.png`는 넣지 않으며, 한 이펙트에 `sheet.png` 층과 `layers/` 층을 섞으면 거절합니다.
+- `layers/` 시트 층이 하나라도 있으면 Workbench는 이 묶음을 갈래 `layers`로 읽습니다. 없으면 지금처럼 값 이펙트(`values`)입니다.
+- 시트 PNG는 칸을 가로 한 줄로 놓습니다(`frameWidth × frameCount`, `frameHeight`). 칸 한 변은 1024px 이하, 컷은 1~64장입니다. 층 id와 파일 이름이 같아야 합니다.
+- `layers/` 시트의 `sheet.anchor`는 칸 밖도 허용합니다(−1024~2048). 모든 레이어가 같은 붙는 점에 놓이게 하려는 것입니다.
+- 새 칸 `lasts`는 시트 층에만 씁니다: `"once"`, `"cast"`, `{ "ms": 100~60000 }`. 수명은 `한 바퀴 L = durations 합`일 때 `once` = `L`, `cast` = `max(1, 올림(시전 남은 시간 ÷ L)) × L`, `{ ms }` = `올림(ms ÷ L) × L`입니다. 예: 시전 800ms, 한 바퀴 480ms → 960ms. `sheet.loop`은 `once`면 false, 아니면 true입니다.
+- 새 칸 `blend`는 시트 층과 값 층 모두에 쓸 수 있고 값은 `"add"`뿐입니다. 없으면 보통 섞기입니다.
+- `order`가 0 미만이면 공격자 뒤, 1 이상이면 앞입니다. aixel은 0을 쓰지 않습니다. 시트 층의 `trigger`는 `"inherit"`, `offsetX`, `offsetY`는 0, `scale`은 1입니다.
+- 층 id는 지금 `idPattern`을 지킵니다. aixel은 시트 층에 레이어 id(`^[a-z][a-z0-9-]{0,31}$`)를, 값 층에 `<레이어 id>-<안 층 id>`를 다듬은 id를 씁니다.
+- `export.json.files`에는 `asset.json`, `effect.json`과 모든 `layers/*.png`의 SHA-256을 적습니다.
+- 새 칸은 모두 선택이므로 `sheet.png` 하나인 옛 이펙트와 값 이펙트는 읽기, 굽기 해시, 구운 칸 크기가 바뀌지 않습니다.
+- 스킬 그림 묶음의 `effects/<UUID>/`에도 레이어 이펙트 묶음을 그대로 넣습니다.
 
 스킬 그림 묶음의 `kind`는 `effect-set`입니다. `asset.json`에는 종류와 버전 1을, `set.json`에는 버전 1과 `phases`를 기록합니다. `phases`의 `cast`, `travel`, `hit`, `end`에 aixel 이펙트 UUID를 쓰고, 비운 칸에는 `null`을 씁니다. `effects/<UUID>/`에는 해당 이펙트의 전체 묶음을 넣습니다. 바깥 `export.json.files`에 안쪽 묶음의 `export.json`과 에셋 파일까지 모두 기록합니다. Workbench는 안쪽 이펙트를 설치하고 게임 ID를 `assets/effect-sets/<ID>/set.json`에 기록합니다.
 

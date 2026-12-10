@@ -82,6 +82,13 @@
 
 레이어 소품은 첫 컷, `prop.json`, 레이어 목록과 모든 시트를 한 트랜잭션에서 설치합니다. 새 판을 받으면 이전에 설치한 시트 중 새 목록에서 빠진 것만 지웁니다. 게임에서 고친 첫 컷은 트랜잭션의 원본 보관 위치에 남깁니다.
 
+레이어 이펙트(M38, 갈래 `layers`)는 값 이펙트 설치 길(`buildValueEffectPlan`, `persistValueEffect`)로 설치합니다. 스킬 그림 묶음 속 레이어 이펙트도 같습니다. 규칙은 aixel 약속 `docs/contracts/m38-effect-layers.md` 6-1, 6-2절이 기준입니다.
+
+- 게임에서 `effect.json`을 고쳤으면 값 이펙트처럼 `file` 하나(`file:effect.json`)를 냅니다. 답은 `effect.json`과 `layers/*.png` 한 묶음에 걸립니다. `keep-game`(기본값)은 설치한 판을 통째로 두고, `take-bundle`은 둘 다 새 판으로 바꿉니다. 새 `effect.json`과 옛 레이어 그림이 섞인 상태는 만들지 않습니다. 바꿀 때 게임이 고친 `effect.json`은 트랜잭션의 원본 보관 위치에 남깁니다.
+- 설치 기록 `record.files`에 `effect.json`과 모든 `layers/*.png`를 적습니다. 값 이펙트는 지금처럼 비워 둡니다.
+- 지난 기록에 있고 새 판에 없는 `layers/*.png`는 지웁니다. 새 판이 값 이펙트(`values`)로 바뀌어도 같은 규칙이라 옛 레이어 파일이 남지 않습니다. 게임이 `layers/`에 따로 넣은 파일은 지우지 않습니다.
+- 굽기 결과 `baked/latest.json`에 `layerFileHashes`와 `nativeValues: true`를 적습니다. 레이어 그림만 바뀐 판도 다시 굽습니다.
+
 `status: 'blocked'` 계획(낮은 판, 같은 판의 다른 내용, 다른 라이브러리의 같은 ID, 읽을 수 없는 묶음)은 `why`를 그대로 보이고 가져오기 버튼을 끕니다.
 
 명령 줄 `aixel-import.js`도 같은 두 함수를 씁니다. 필수로 고를 것이 있으면 목록을 JSON으로 보이고 멈춥니다. 그 외에는 기본값을 적용합니다.

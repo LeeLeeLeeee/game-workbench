@@ -17,7 +17,7 @@ import { OUTPUT_CONTRACT_VERSION, registrationBytes, registrationPath, safeRegis
 import { REGISTRATION_MARKER, registrationRecordPath, validHash, type RegistrationV2 } from './registrationState'
 import { executeRegistration, registrationJsonBytes, type RegistrationCheckpoint, type RegistrationWrite } from './registrationTransaction'
 
-type KindBundle = Exclude<Extract<AixelBundle, { kind: 'item' | 'prop' | 'effect' }>, { mode: 'values' }>
+type KindBundle = Exclude<Extract<AixelBundle, { kind: 'item' | 'prop' | 'effect' }>, { mode: 'values' | 'layers' }>
 const settingsPath = '.workbench/settings.json'
 const poseChoice = 'item-poses'
 const targetChoice = 'item-made-for'

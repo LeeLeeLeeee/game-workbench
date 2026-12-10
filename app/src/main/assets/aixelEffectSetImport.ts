@@ -33,7 +33,7 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
   if (version === source.exportVersion && previous?.bundleHash !== bundle.hash) throw new Error('같은 판의 묶음 내용이 달라요.')
   const members = [...bundle.members.entries()].map(([id, member]) => {
     const { effect, folder: childFolder } = member
-    if (effect.mode === 'values') return { id, kind: 'values' as const, context: buildValueEffectPlan(childFolder, game, effect) }
+    if (effect.mode !== 'sheet') return { id, kind: 'values' as const, context: buildValueEffectPlan(childFolder, game, effect) }
     return { id, kind: 'sheet' as const, context: buildKindPlan(childFolder, game, effect) }
   })
   const summary = AIXEL_SET_PHASES.flatMap(phase => {

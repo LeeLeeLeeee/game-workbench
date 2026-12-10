@@ -59,6 +59,13 @@ it.each([
   expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', old: ['map.gd'] })
 })
 
+it('M38: reads layer effect support from workbench_play.gd', () => {
+  expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: true })
+  const main = join(addon, 'workbench_play.gd')
+  writeFileSync(main, readFileSync(main, 'utf8').replace(/^const EFFECT_LAYER_API := .*\n/m, ''))
+  expect(readPlayAddon(game, source)).toMatchObject({ effectLayers: false, propLayers: true, old: ['workbench_play.gd'] })
+})
+
 it('replaces an add-on from an earlier app version, keeping the whole old folder in the game', () => {
   const old = firstVersion('map.gd')
   expect(old).not.toMatch(/^const LIGHT_API/m)

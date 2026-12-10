@@ -1,4 +1,5 @@
-import { effectLayers, materialLife, sheetFrameAt, type EffectBody, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes } from '../../shared/playAssets'
+import { effectLayers, materialLife, sheetFrameAt, type EffectLasts, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
+import type { EffectEntry } from '../../shared/types'
 import { sprite, type ActorSprite } from './effectsDraw'
 import { dataUrlToBlob } from '../assets/sprite'
 import { displayRect } from '../../shared/display'
@@ -21,19 +22,41 @@ export interface EffectDrawOptions {
   layerFlip?: (event: EffectDrawEvent | null) => boolean
   /** The hit character's vivid colours, for sparks with colorSource `target`. */
   targetColors: readonly string[]
-  sheet: ImageBitmap | null
+  sheet?: ImageBitmap | null
+  sheets?: ReadonlyMap<string, ImageBitmap>
+  projectileBody?: boolean
   palettes?: EffectPalettes
   pass?: 'behind' | 'front'
   /** Events in this cast since invocation, including any event that invoked the effect. */
   events?: readonly EffectDrawEvent[]
   /** Last moment in this invocation's window at which a looping sheet may play. */
   untilEnd?: number
+  /** For authored cast-length sheets, separately from the legacy effect window. */
+  castEnd?: number
   /** Resolve the layer's attach point at the requested time, using the last known point if it disappeared. */
   layerOrigin?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint | null
   /** Transform the raw layer offset into a world displacement. Defaults to facingX, or the sign implied by flip. */
   layerOffset?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint
   /** Attacker pose at time relative to invocation, in world pixels from the scaled frame's top left. */
   trailAt?: (time: number) => { actor: ActorSprite; frame: number; x: number; y: number; flip: boolean; scale?: number } | null
+}
+
+export function effectSheetKey(id: string, file = 'sheet.png'): string {
+  return file === 'sheet.png' ? `e:${id}` : `e:${id}:${file}`
+}
+
+export function effectImageSources({ id, sheetImage, layerImages }: Pick<EffectEntry, 'id' | 'sheetImage' | 'layerImages'>): [string, string][] {
+  const sources: [string, string][] = sheetImage ? [[effectSheetKey(id), sheetImage]] : []
+  for (const [file, src] of Object.entries(layerImages ?? {})) sources.push([effectSheetKey(id, file), src])
+  return sources
+}
+
+/** Farthest sheet edges from its attach point, including authored offset and size curves. */
+export function layerSheetRect(layer: EffectLayer & { sheet: SheetSpec }, scale: number) {
+  const { sheet, curves, offsetX: x, offsetY: y } = layer
+  const largest = Math.max(1, ...(curves?.size?.map(key => key.value) ?? []))
+  return displayRect({ width: sheet.frameWidth, height: sheet.frameHeight, anchor: sheet.anchor, resolution: sheet.resolution },
+    { x, y }, scale * layer.scale * largest)
 }
 
 const rgba = (hex: string, alpha: number): string => {
@@ -59,8 +82,12 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       if (event) seen.add(event.id)
       const start = (event?.time ?? 0) + layer.delayMs
       const since = age - start
-      const life = materialLife(layer, Math.max(0, (o.untilEnd ?? 0) - start))
-      if (since < 0 || (since >= life && (layer.style !== 'sheet' || !layer.sheet.loop || o.untilEnd !== undefined))) continue
+      const body = o.projectileBody && layer.style === 'sheet' && layer.sheet.file !== 'sheet.png'
+      const lasts = body ? 'cast' : layer.lasts
+      const end = lasts === 'cast' ? o.castEnd ?? o.untilEnd : o.untilEnd
+      const life = materialLife({ ...layer, lasts }, (end ?? 0) - start)
+      const ambientLoop = lasts === undefined && layer.style === 'sheet' && layer.sheet.loop && end === undefined
+      if (since < 0 || (since >= life && !ambientLoop)) continue
       const sample = layer.follow === 'anchor' ? age : start
       const point = o.layerOrigin ? o.layerOrigin(layer, event, sample) : origin
       if (!point) continue
@@ -70,13 +97,25 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       const scale = o.scale * style.scale
       const { alpha, color } = style
       const flip = o.layerFlip?.(event) ?? o.flip
-      if (Number.isFinite(scale) && scale > 0 && alpha !== 0) drawMaterial(ctx, layer, since, at, { ...o, scale, flip, seed: effect.seed ?? o.seed }, start, color, alpha, offset)
+      if (!Number.isFinite(scale) || scale <= 0 || alpha === 0) continue
+      const bitmap = layer.style === 'sheet' ? o.sheets?.get(effectSheetKey(effect.id, layer.sheet.file)) ??
+        (layer.sheet.file === 'sheet.png' ? o.sheet : undefined) : undefined
+      const additive = layer.blend === 'add'
+      if (additive) {
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+      }
+      try {
+        drawMaterial(ctx, layer, since, at, { ...o, scale, flip, seed: effect.seed ?? o.seed }, bitmap, lasts, start, color, alpha, offset)
+      } finally {
+        if (additive) ctx.restore()
+      }
     }
   }
 }
 
-function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectBody, age: number, origin: EffectPoint, o: EffectDrawOptions,
-  start: number, color: string | undefined, alpha: number | undefined, offset: EffectPoint): void {
+function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectLayer, age: number, origin: EffectPoint, o: EffectDrawOptions,
+  bitmap: ImageBitmap | null | undefined, lasts: EffectLasts | undefined, start: number, color: string | undefined, alpha: number | undefined, offset: EffectPoint): void {
   if (effect.style === 'trail' && o.trailAt) {
     const p = effect.params
     const tint = Number.parseInt((color ?? p.tint).slice(1), 16)
@@ -95,17 +134,16 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectBody, age: nu
         alpha ?? (p.alpha / 100) * (1 - (j - 1) / p.count), `${tint >> 16},${(tint >> 8) & 255},${tint & 255}`)
       ctx.restore()
     }
-  } else if (effect.style === 'sheet' && o.sheet) {
+  } else if (effect.style === 'sheet') {
+    if (!bitmap) return
     const { sheet } = effect
-    const total = sheet.durations.reduce((sum, ms) => sum + ms, 0)
-    if (!sheet.loop && age >= total) return
-    const frame = sheetFrameAt(sheet, age)
+    const frame = sheetFrameAt(sheet, age, lasts)
     const { frameWidth: width, frameHeight: height, anchor, resolution } = sheet
     const dst = displayRect({ width, height, anchor, resolution }, origin, o.scale, o.flip)
     ctx.save()
     if (alpha !== undefined) ctx.globalAlpha *= alpha
     if (sheet.display === 'smooth') {
-      drawSmooth(ctx, o.sheet, { x: frame * width, y: 0, width, height }, dst, o.flip)
+      drawSmooth(ctx, bitmap, { x: frame * width, y: 0, width, height }, dst, o.flip)
       ctx.restore()
       return
     }
@@ -114,7 +152,7 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectBody, age: nu
       ctx.translate(Math.round(x + w), Math.round(y))
       ctx.scale(-1, 1)
     } else ctx.translate(Math.round(x), Math.round(y))
-    ctx.drawImage(o.sheet, frame * width, 0, width, height, 0, 0, w, h)
+    ctx.drawImage(bitmap, frame * width, 0, width, height, 0, 0, w, h)
     ctx.restore()
   } else {
     paintMaterial(effect, age, origin, o.scale, o.seed, o.flip, o.targetColors, color, alpha, (x, y, width, height, ink, opacity) => {

@@ -9,6 +9,7 @@ import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
+import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
   character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
@@ -118,40 +119,42 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
 }) {
   const file = plan.files.find((f) => f.path === choice.path)
   const v = `v${plan.source.exportVersion}`
-  const pick = answer?.kind === 'file' ? answer.pick : choice.propLayers ? 'keep-game' : null
-  const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
+  const grouped = choice.propLayers || choice.effectLayers
+  const pick = answer?.kind === 'file' ? answer.pick : grouped ? 'keep-game' : null
+  const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림' : choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
   const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
   const noun = wallPair ? '벽 그림 두 장' : choice.related?.length ? '그림과 정보' : file?.images ? '그림' : '파일'
   const message = choice.propLayers
     ? (choice.propLayers.firstCutEdited ? '게임에서 첫 컷을 고쳤습니다. 소품 판을 통째로 고르세요.' : '게임에서 소품 정보나 레이어를 고쳤습니다. 소품 판을 통째로 고르세요.')
+    : choice.effectLayers ? '게임에서 이펙트 정보나 레이어 그림을 고쳤습니다. 어느 판을 쓸지 고르세요.'
     : wallPair ? '높은 벽과 낮은 벽 그림을 함께 고르세요.'
     : remove ? '게임에서 고친 변형 그림이 새 판에서 빠졌습니다.'
     : choice.related?.length ? '크기와 정보가 서로 맞도록 함께 고르세요.'
     : file?.state === 'game-changed' ? `게임에서 고친 파일입니다 · aixel ${v}의 파일과 다릅니다`
     : `게임에서도 고쳤고 aixel ${v}에서도 바뀐 파일입니다 · 한쪽만 쓸 수 있습니다`
-  const nextLabel = choice.propLayers ? '묶음 판으로 바꾸기' : remove ? '변형 그림 지우기' : '새 판으로 바꾸기'
-  const keepBody = choice.propLayers ? '게임의 첫 컷, 소품 정보와 레이어를 그대로 둡니다.' : remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
+  const nextLabel = grouped ? '묶음 판으로 바꾸기' : remove ? '변형 그림 지우기' : '새 판으로 바꾸기'
+  const keepBody = choice.propLayers ? '게임의 첫 컷, 소품 정보와 레이어를 그대로 둡니다.' : choice.effectLayers ? '게임의 이펙트 정보와 레이어 그림을 그대로 둡니다.' : remove ? '변형 그림을 남기려면 변형을 적은 tileset.json도 지켜야 합니다.'
     : `지금 게임 ${noun}을 그대로 둡니다. ${v}에서 고친 것은 들어오지 않습니다.`
-  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
+  const nextBody = choice.propLayers ? `첫 컷, 소품 정보와 레이어를 모두 aixel ${v} 묶음에 맞춥니다.` : choice.effectLayers ? `고친 파일을 백업하고 이펙트 정보와 레이어 그림을 aixel ${v} 것으로 바꿉니다.` : remove ? '게임에서 고친 variants.png를 지웁니다.'
     : choice.pixels && !wallPair ? `게임에서 고친 ${choice.pixels.game}칸은 ${v}의 것으로 덮입니다.`
     : `aixel ${v} ${noun}(으)로 바꿉니다. 게임에서 고친 것은 덮입니다.`
-  const pictures = (wallPair ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
+  const pictures = (wallPair || choice.effectLayers ? plan.files.filter(f => f.path === choice.path || choice.related?.includes(f.path)) : [file])
     .filter((file): file is AixelFileCompare => !!file?.images)
   return <section className="ai-card" aria-label={`${n}. ${label}`}>
     <header><span className="ai-num">{n}</span><b>{label}</b><span className="ai-sub">{message}</span>
       <span className={pick ? 'ai-state' : 'ai-state ai-warn'}>{pick ? `고름 · ${pick === 'keep-game' ? '게임 것 지키기' : nextLabel}` : '아직 안 고름'}</span></header>
     <div className="ai-file">
-      {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : undefined} />}
+      {pictures[0] && <FilePictures gameId={gameId} plan={plan} file={pictures[0]} label={wallPair ? '높은 벽' : choice.effectLayers ? pictures[0].path : undefined} />}
       <div className="ai-options" style={pictures.length ? { gridColumn: 3 } : undefined}>
         <span className="ai-sub">어느 쪽 ${noun}을 쓸지 고르세요</span>
         <Option title="게임 것 지키기" body={choice.keepGameDisabledReason ?? keepBody} disabled={!!choice.keepGameDisabledReason} on={pick === 'keep-game'} onPick={() => onAnswer({ kind: 'file', pick: 'keep-game' })} />
         <Option title={nextLabel} body={nextBody} on={pick === 'take-bundle'} onPick={() => onAnswer({ kind: 'file', pick: 'take-bundle' })} />
       </div>
     </div>
-    {pictures[1] && <div className="ai-file">
-      <FilePictures gameId={gameId} plan={plan} file={pictures[1]} label="낮은 벽" />
-    </div>}
+    {pictures.slice(1).map(picture => <div className="ai-file" key={picture.path}>
+      <FilePictures gameId={gameId} plan={plan} file={picture} label={wallPair ? '낮은 벽' : picture.path} />
+    </div>)}
   </section>
 }
 
@@ -423,7 +426,7 @@ function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio }: {
 }
 
 function choiceDone(choice: AixelImportChoice, answer: AixelImportAnswer | undefined): boolean {
-  if (!answer && choice.kind === 'file' && choice.propLayers) return true
+  if (!answer && choice.kind === 'file' && (choice.propLayers || choice.effectLayers)) return true
   if (!answer || !answerAllowed(choice, answer)) return false
   if (answer.kind === 'lost-frames' && answer.pick === 'move' && choice.kind === 'lost-frames') return choice.values.every((value) => answer.moves[value.id] !== undefined)
   return true
@@ -639,7 +642,7 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
 
   const left = plan?.choices.filter(choice => !skipChoice(choice, answers) && !choiceDone(choice, answers[choice.id])).length ?? 0
   const asks = plan?.choices.filter((c): c is AskChoice => c.kind === 'removed-motion' || c.kind === 'removed-direction' || c.kind === 'hand') ?? []
-  const keepingProp = plan?.choices.some(choice => choice.kind === 'file' && choice.propLayers && answers[choice.id]?.pick !== 'take-bundle')
+  const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
   const v = plan ? `v${plan.source.exportVersion}` : ''
@@ -699,6 +702,8 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
           </section>}
 
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
+          {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
+          {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" featureOnly />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
@@ -755,11 +760,11 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
       {imported ? <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>
           {!failed && (left > 0 || nameMissing) && <span className="ai-warn">{nameMissing ? '이름을 적어야 가져올 수 있습니다' : `고를 것이 ${left}개 남았습니다`}</span>}
-          {!failed && !keepingProp && left === 0 && !nameMissing && plan.status === 'update' && plan.choices.length > 0 && <span className="ai-sub">누르면 고른 대로 설치합니다</span>}
+          {!failed && !keepingGame && left === 0 && !nameMissing && plan.status === 'update' && plan.choices.length > 0 && <span className="ai-sub">누르면 고른 대로 설치합니다</span>}
           {!planFits && <span className="ai-sub">목록과 묶음의 판이 달라 다시 읽고 있습니다</span>}
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋을 설치하고 있습니다</span>}
           <button type="button" className="ai-go" disabled={installing || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install()}>
-            {busy === plan.source.assetId ? '설치하는 중…' : failed ? '다시 시도' : plan.status === 'first-install' ? '가져오기' : keepingProp ? '게임 판 유지' : `${v} 가져오기`}</button>
+            {busy === plan.source.assetId ? '설치하는 중…' : failed ? '다시 시도' : plan.status === 'first-install' ? '가져오기' : keepingGame ? '게임 판 유지' : `${v} 가져오기`}</button>
         </>}
     </footer>}
   </div>
