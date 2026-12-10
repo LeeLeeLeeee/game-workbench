@@ -220,7 +220,8 @@ def install_motion(registered, meta):
     return motion
 
 
-def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(map_dir):
+@pytest.mark.parametrize("design_background", [False, True], ids=["plain", "design-background"])
+def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(map_dir, design_background):
     name = "ground"
     settings(map_dir, {**SETTINGS, "view": "top-down", "tilesets": [name]})
     finished_tileset(map_dir, name)
@@ -232,6 +233,13 @@ def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(ma
     status.write_json_atomic(maker / "spec.json", spec)
     status.write_json_atomic(maker / "tileset.json", meta)
     base(map_dir)
+    if design_background:
+        prepare_pixel_design(map_dir)
+        status.write_json_atomic(map_dir / "02-pixel/terrain.json", {
+            "version": 1, "classifiedTileset": name, "designBackground": True,
+            "terrains": [{**terrain, "id": f"asset:{terrain['id']}"} for terrain in TERRAINS],
+            "terrain": [["asset:dirt"] * 8 for _ in range(8)],
+        })
     assert map_tool.run(map_dir, no_props=True) == 0
     ground = map_dir / "map-ground.png"
     output = map_dir / "map.json"
@@ -247,6 +255,8 @@ def test_registered_motion_bakes_and_cleans_up_without_changing_the_still_map(ma
     baked = map_dir / "map-ground-motion.png"
     map_output = read(output)
     assert ground.read_bytes() == still_ground
+    if design_background:
+        assert map_output["pictures"][0]["id"] == "design-background"
     assert map_output["ground"]["motion"]["groups"][0]["durations"] == motion["durations"]
     with Image.open(baked) as atlas:
         assert atlas.mode == "RGBA" and atlas.width == 64
