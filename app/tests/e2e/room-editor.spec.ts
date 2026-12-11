@@ -181,6 +181,80 @@ async function openLegacy() {
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
 
+for (const view of ['quarter', 'top-down', 'side'] as const) {
+  test(`composition guides fit the ${view} room without editing it`, async () => {
+    const name = view === 'quarter' ? legacyRoom : sentDoodleRoom
+    const viewport: Point = view === 'quarter' ? [480, 270] : view === 'side' ? [224, 112] : [224, 270]
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n[display]\n' +
+      `window/size/viewport_width=${viewport[0]}\nwindow/size/viewport_height=${viewport[1]}\n`)
+    if (view === 'quarter') await openLegacy()
+    else {
+      createRoomWithSentDoodle(game, view)
+      await openSentDoodleRoom()
+    }
+
+    const files = [placementPath(game, name), join(registeredRoomPath(game, name), 'map.json')]
+    const snapshot = () => files.map(file => existsSync(file) ? sha256File(file) : null)
+    const before = snapshot()
+    const board = (await appBoard().boundingBox())!
+    const mode = (label: string) => room().getByRole('group', { name: '구도', exact: true })
+      .getByRole('button', { name: label, exact: true })
+    const frame = () => appBoard().locator('.room-viewport')
+    const guide = () => frame().locator('svg')
+    const geometry = async () => guide().locator('line').evaluateAll(lines => lines.map(line => {
+      const svg = line.closest('svg')!.getBoundingClientRect()
+      const bounds = line.getBoundingClientRect()
+      return bounds.width === 0 ? (bounds.x - svg.x) / svg.width : (bounds.y - svg.y) / svg.height
+    }).sort((a, b) => a - b))
+
+    await expect(mode('끔')).toHaveAttribute('aria-pressed', 'true', { timeout: 4000 })
+    await expect(frame()).toHaveCount(0)
+    for (const [label, fraction] of [['삼등분', 1 / 3], ['황금비', (3 - Math.sqrt(5)) / 2]] as const) {
+      await mode(label).click()
+      await expect(mode(label)).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide()).toBeVisible()
+      await expect(guide()).toHaveCSS('pointer-events', 'none')
+      const width = Math.min(board.width, viewport[0]), height = Math.min(board.height, viewport[1])
+      expect(await frame().boundingBox()).toEqual({ x: board.x + (board.width - width) / 2,
+        y: board.y + (board.height - height) / 2, width, height })
+      expect(await appBoard().boundingBox()).toEqual(board)
+      const divisions = await geometry()
+      expect(divisions).toHaveLength(4)
+      for (const [index, position] of divisions.entries()) expect(position).toBeCloseTo(index < 2 ? fraction : 1 - fraction, 3)
+    }
+    expect(snapshot()).toEqual(before)
+
+    if (view === 'quarter') {
+      const [x, y] = await placementDragPoint(oldSettings, [1, 1])
+      await page.mouse.click(x, y - 4)
+      await expect(picked().locator('.room-picked-name')).toHaveText('draft_cave_rock')
+      await dragPlacement(oldSettings, [1, 1], [2, 2])
+      await expect.poll(() => readPlacement(game, name).props[0]).toMatchObject({ x: 2, y: 2 })
+      expect(readPlacement(game, name)).not.toHaveProperty('composition')
+      expect(sha256File(files[1])).toBe(before[1])
+      await restart()
+      await list()
+      await openLegacy()
+      await expect(mode('황금비')).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide()).toBeVisible()
+      await openLayers()
+      await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'true')
+      await expect(layerButton('게임 화면')).toBeDisabled()
+      await closeMore()
+    }
+    await mode('끔').click()
+    await expect(frame()).toHaveCount(0)
+    if (view === 'quarter') {
+      await openLayers()
+      await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'false')
+      await layerButton('게임 화면').click()
+      await closeMore()
+      await expect(frame()).toBeVisible()
+      await expect(guide()).toHaveCount(0)
+    }
+  })
+}
+
 test('a copied game shows its assets alongside unreadable migration records', async () => {
   expect(createRoom(game, legacyRoom, 'draft', [8, 8])).toEqual({ ok: true })
   expect(createRoom(game, legacyRoom, 'migrating', [8, 8])).toEqual({ ok: true })

@@ -45,6 +45,9 @@ const ROOM_HELP: ScreenHelp = {
 }
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
+const compositionModes = [['off', '끔'], ['thirds', '삼등분'], ['golden', '황금비']] as const
+type Composition = typeof compositionModes[number][0]
+const compositionKey = 'wb.room.composition'
 const noEdges: [Point, Point][] = []
 const noCells: Point[] = []
 const noLights: readonly RoomLight[] = []
@@ -436,6 +439,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [grid, setGrid] = useState(true)
   const [sizeView, setSizeView] = useState(false)
   const [nameTags, setNameTags] = useState(true)
+  const [composition, setComposition] = useState<Composition>(() => {
+    try {
+      const saved = window.localStorage.getItem(compositionKey)
+      if (saved === 'thirds' || saved === 'golden') return saved
+    } catch { /* A view preference can fall back to the default without storage. */ }
+    return 'off'
+  })
+  function chooseComposition(next: Composition) {
+    setComposition(next)
+    try { window.localStorage.setItem(compositionKey, next) } catch { /* Keep the choice for the open room. */ }
+  }
   const [comparing, setComparing] = useState(false)
   const [versions, setVersions] = useState<RoomVersions>(() => initial.versions ?? { versions: [], next: 1 })
   /** The room of the version in the game, read when the 넣기 window opens, to say what changes there. */
@@ -1587,6 +1601,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const drafts = [...new Set([...(failure?.draft ? [failure.draft] : []), ...initial.drafts])]
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
+  const showComposition = composition !== 'off'
+  const viewportWidth = showComposition ? Math.min(width, initial.viewport[0]) : initial.viewport[0]
+  const viewportHeight = showComposition ? Math.min(height, initial.viewport[1]) : initial.viewport[1]
+  const division = composition === 'golden' ? (3 - Math.sqrt(5)) / 2 : 1 / 3
 
   const newestVersion = versions.versions.at(0)
   /** The saved version the working room still is: saving, Godot and the game all speak of this number. */
@@ -2107,7 +2125,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <RoomLayers layers={layers} onChange={(next) => {
               if (next.pass.visible !== layers.pass.visible) passToggled.current = true
               setLayers(next)
-            }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} />
+            }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
             {wallFallbacks.length > 0 && <>
               <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>블록 조각으로 대신 그린 벽 {wallFallbacks.length}칸</Button>
               <p className="room-reason">벽 세트에 연결 모양이 없는 칸을 방에 표시합니다. 그대로 두어도 됩니다.</p>
@@ -2261,6 +2279,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('크기 보기', sizeView, setSizeView)}
       {toggle('이름표', nameTags, setNameTags)}
       {toggle('움직임 보기', showMotion, setShowMotion)}
+      <span className="room-bar-label">구도</span>
+      <div role="group" aria-label="구도" className="room-seg">
+        {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
+          onClick={() => chooseComposition(mode)}>{label}</Button>)}
+      </div>
       {hasMotionTiles && <span className="room-reason room-motion-status" role="status">
         {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
       </span>}
@@ -2508,10 +2531,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     }} />}
                   </div>
                 })}
-                {layers.viewport.visible && <span className="room-viewport" style={{
-                  left: (width - initial.viewport[0]) * zoom / 2, top: (height - initial.viewport[1]) * zoom / 2,
-                  width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom
-                }} />}
                 {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={cell} zoom={zoom}
                   className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
                 {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
@@ -2553,6 +2572,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     event.preventDefault()
                     dropAsset(mapPoint(event))
                   }} />
+                {(layers.viewport.visible || showComposition) && <span className="room-viewport" aria-hidden="true" style={{
+                  left: (width - viewportWidth) * zoom / 2, top: (height - viewportHeight) * zoom / 2,
+                  width: viewportWidth * zoom, height: viewportHeight * zoom
+                }}>
+                  {showComposition && <svg className="room-composition-guide">
+                    {[division, 1 - division].map((fraction) => {
+                      const position = `${fraction * 100}%`
+                      return <g key={fraction}>
+                        <line x1={position} x2={position} y1="0" y2="100%" />
+                        <line x1="0" x2="100%" y1={position} y2={position} />
+                      </g>
+                    })}
+                  </svg>}
+                </span>}
                 {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
                   stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
                     const image = pictureSources[picture.id]?.image
