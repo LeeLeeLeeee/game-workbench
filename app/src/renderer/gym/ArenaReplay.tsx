@@ -293,6 +293,27 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         if (shot.kind !== 'area' && pass === 'front' && boxes && !state.attackShapes && annotations) drawCombatShapes(annotations, [{ kind: 'circle', x: shot.x, y: shot.y, radius: d.radius }], 'attack', undefined, overlay)
       }
     }
+    const hpLabels: { text: string; left: number; top: number; right: number }[] = []
+    const addHpLabel = (text: string, x: number, y: number) => {
+      if (!annotations) return
+      if (!map) { label(text, x, y, -12, 27); return }
+      const anchor = overlay.point({ x, y })
+      annotations.save()
+      annotations.font = '11px Inter, sans-serif'
+      const textWidth = annotations.measureText(text).width
+      annotations.restore()
+      const left = Math.max(2, Math.min(anchor.x - 12, width - 2 - textWidth))
+      const right = left + textWidth
+      const preferred = Math.max(13, Math.min(anchor.y + 27, height - 3))
+      const overlaps = (top: number) => hpLabels.some((other) => Math.abs(other.top - top) < 14 &&
+        left < other.right + 4 && right + 4 > other.left)
+      let top = preferred
+      for (let offset = 14; overlaps(top) && offset <= height; offset += 14) {
+        if (preferred - offset >= 13 && !overlaps(preferred - offset)) { top = preferred - offset; break }
+        if (preferred + offset <= height - 3 && !overlaps(preferred + offset)) { top = preferred + offset; break }
+      }
+      hpLabels.push({ text, left, right, top })
+    }
     drawShots('behind')
     drawEffects('behind')
     for (const t of [...state.targets].sort((a, b) => a.y - b.y)) {
@@ -307,7 +328,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       actor(targetImages.get(motion?.name ?? '') ?? targetImage, motion, x, y, clock, (t.facing?.x ?? -1) < 0, flash, hp ? 1 : 0.2)
       if (!annotations) continue
       drawCombatCross(annotations, { x, y }, '', overlay)
-      label(`${t.id} · HP ${hp}`, x, y, -12, 27)
+      addHpLabel(`${t.id} · HP ${hp}`, x, y)
     }
     const castClock = state.clock ?? state.time - state.castAt
     const casting = castClock < attackDuration
@@ -325,6 +346,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     if (annotations && (d.kind === 'area' || d.kind === 'projectile' || live)) drawCombatCross(annotations, { x: state.aimX, y: state.aimY }, '조준점', overlay)
     drawEffects('front')
     if (!annotations) return true
+    for (const hp of hpLabels) combatLabel(annotations, hp.text, hp.left, hp.top, width)
     if (missingAnchor) combatLabel(annotations, '기준점을 찾을 수 없는 이펙트가 있습니다.', 7, height - 7, width)
     if (!inspect) for (const event of state.events) {
       const age = state.time - event.time

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import type { BadgeView, EffectEntry, MakeListState, PlayAssetList, SkillEntry } from '../../shared/types'
-import { STYLE_LABEL } from '../../shared/playAssets'
+import type { BadgeView, CharacterRow, EffectEntry, MakeListState, PlayAssetList, SkillEntry, SpriteSheet } from '../../shared/types'
+import { skillEffectIds, STYLE_LABEL } from '../../shared/playAssets'
 import { skillEffectsSummary } from '../skills/skillRange'
+import { FrameCanvas, fitScale, useSheetBitmap } from './sprite'
 import { EffectThumb } from './play/EffectThumb'
 import { Badge, Button, HelpSlot, Icon, ScreenHeader, useScreenHelp, type MoreItem, type ScreenHelp } from '../ui'
 import './asset-library.css'
@@ -35,6 +36,7 @@ interface Props {
   onOpenSettings: () => void
   /** Effect and skill assets (assets/effects, assets/skills); separate from the image-making kinds. */
   plays: PlayAssetList | null
+  characters: CharacterRow[]
   onEffect: (id: string) => void
   onSkill: (id: string) => void
   /**
@@ -45,7 +47,7 @@ interface Props {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
+export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -58,7 +60,8 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
     name.toLocaleLowerCase().includes(search) && (kind === 'all' || kind === entryKind) && (state === 'all' || state === playState(entry))
   const visibleEffects = (plays?.effects ?? []).filter((entry) => playMatch('effect', `${entry.id} ${entry.effect?.name ?? ''}`, entry))
   const visibleSkills = (plays?.skills ?? []).filter((entry) => playMatch('skill', `${entry.id} ${entry.skill?.name ?? ''}`, entry))
-  const effectNames = new Map(plays?.effects.map((entry) => [entry.id, entry.effect?.name]))
+  const effects = new Map(plays?.effects.map((entry) => [entry.id, entry]))
+  const characterThumbs = new Map(characters.map((row) => [row.name, row.thumb]))
   const all = [...(plays?.effects ?? []), ...(plays?.skills ?? [])]
   const count = visibleEffects.length + visibleSkills.length
   const total = all.length
@@ -106,10 +109,13 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
             {visibleSkills.map((entry) => {
               // A card without a problem has no badge: its kind is already on it.
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
+              const thumb = entry.skill && skillEffectIds(entry.skill).map((id) => effects.get(id)).find((item) => item?.effect)
+              const sheet = entry.skill && characterThumbs.get(entry.skill.character)
               return <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effectNames.get(id))} · ${entry.skill.description || `${entry.skill.character} ${entry.skill.motion}`}` : entry.problem ?? ''}
+                subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)} · ${entry.skill.description || `${entry.skill.character} ${entry.skill.motion}`}` : entry.problem ?? ''}
                 gameNames={entry.gameNames?.join(', ') ?? ''}
-                thumb={<span className="al-placeholder">스</span>} />
+                thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
+                  : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
             })}
           </div>}
         </>}
@@ -135,6 +141,11 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, onEffect, o
       </div>
     </main>
   )
+}
+
+function SkillCharacterThumb({ sheet }: { sheet: SpriteSheet }) {
+  const bitmap = useSheetBitmap(sheet.image)
+  return <FrameCanvas bitmap={bitmap} sheet={sheet} frame={0} scale={fitScale(sheet, 116)} />
 }
 
 function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames }: {

@@ -7,9 +7,9 @@ export function thumbSheetScale({ frameWidth, frameHeight, resolution = 1 }: She
   return Math.min(1, 50 / (Math.max(frameWidth, frameHeight) / resolution))
 }
 
-/** A still of the effect at about a third of its life, drawn by the same code the Gym uses. */
-export function EffectThumb({ effect, sheet, layerImages, size = 116 }: {
-  effect: EffectFile; sheet: string | null; layerImages?: Record<string, string>; size?: number
+/** An effect still or one playback, drawn by the same code the Gym uses. */
+export function EffectThumb({ effect, sheet, layerImages, size = 116, animate = false, transparent = false }: {
+  effect: EffectFile; sheet: string | null; layerImages?: Record<string, string>; size?: number; animate?: boolean; transparent?: boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const effectId = effect.id
@@ -25,22 +25,11 @@ export function EffectThumb({ effect, sheet, layerImages, size = 116 }: {
     ctx.canvas.height = world * scale * dpr
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0)
     ctx.imageSmoothingEnabled = false
-    ctx.fillStyle = '#0b0f15'
-    ctx.fillRect(0, 0, world, world)
-    ctx.fillStyle = '#2b323d'
-    ctx.fillRect(0, 46, world, 1)
     const castEnd = 600
-    const layered = effectLayers(effect).filter(layer => layer.style === 'sheet').filter(layer => layer.sheet.file !== 'sheet.png' && !layer.hidden)
-    const age = layered.length ? Math.min(...layered.map(layer => layer.delayMs)) : effectLife(effect, castEnd) * 0.35
-    if (effect.style === 'trail' && !layered.length) {
-      for (let k = 3; k >= 1; k--) {
-        ctx.fillStyle = `rgba(200,210,255,${0.12 * (4 - k)})`
-        ctx.fillRect(14 + (3 - k) * 7, 22, 10, 24)
-      }
-      ctx.fillStyle = '#d4d4d5'
-      ctx.fillRect(36, 22, 10, 24)
-      return
-    }
+    const layers = effectLayers(effect).filter((layer) => !layer.hidden)
+    const layered = layers.filter(layer => layer.style === 'sheet').filter(layer => layer.sheet.file !== 'sheet.png')
+    const life = effectLife(effect, castEnd)
+    const still = layered.length ? Math.min(...layered.map(layer => layer.delayMs)) : life * 0.35
     let fit = effect.style === 'sheet' ? thumbSheetScale(effect.sheet) : 1
     const origin = { x: 29, y: effect.style === 'dust' && !layered.length ? 46 : 28 }
     if (layered.length) {
@@ -50,7 +39,38 @@ export function EffectThumb({ effect, sheet, layerImages, size = 116 }: {
         fit = Math.min(fit, 25 / Math.max(-rect.x, rect.x + rect.width, -rect.y, rect.y + rect.height))
       }
     }
-    drawEffect(ctx, effect, age, origin, { seed: 7, scale: fit, flip: false, targetColors: [], sheets: bitmaps, castEnd })
-  }, [effect, bitmaps, size])
+    const paint = (age: number) => {
+      ctx.clearRect(0, 0, world, world)
+      if (!transparent) {
+        ctx.fillStyle = '#0b0f15'
+        ctx.fillRect(0, 0, world, world)
+        ctx.fillStyle = '#2b323d'
+        ctx.fillRect(0, 46, world, 1)
+      }
+      if (effect.style === 'trail' && !layered.length) {
+        const x = animate ? Math.min(36, 14 + 36 * age / life) : 36
+        for (let k = 3; k >= 1; k--) {
+          ctx.fillStyle = `rgba(200,210,255,${0.12 * (4 - k)})`
+          ctx.fillRect(Math.max(4, x - k * 7 - 1), 22, 10, 24)
+        }
+        ctx.fillStyle = '#d4d4d5'
+        ctx.fillRect(x, 22, 10, 24)
+        return
+      }
+      drawEffect(ctx, effect, age, origin, { seed: 7, scale: fit, flip: false, targetColors: [], sheets: bitmaps, castEnd })
+    }
+    paint(still)
+    if (!animate || life <= 0) return
+    const start = performance.now()
+    const length = Math.min(life, 1500)
+    const first = Math.min(...layers.map((layer) => layer.delayMs), life)
+    let frame = requestAnimationFrame(function play(now) {
+      const elapsed = now - start
+      if (elapsed >= length) { paint(still); return }
+      paint(first + (life - first) * elapsed / length)
+      frame = requestAnimationFrame(play)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [effect, bitmaps, size, animate, transparent])
   return <canvas ref={ref} style={{ width: Math.floor(size / 58) * 58, height: Math.floor(size / 58) * 58, imageRendering: 'pixelated' }} aria-hidden="true" />
 }

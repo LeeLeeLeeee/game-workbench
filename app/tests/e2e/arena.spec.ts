@@ -54,6 +54,32 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   const tab = (name: string): Promise<void> => lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
   await expect(lab.getByLabel('맵 전투 스킬')).toHaveValue('lava-bolt')
   const replay = lab.locator('.arena-replay'), readout = lab.locator('.combat-readout'), read = lab.locator('.read-bar')
+  await tab('맵과 장애물')
+  const map = lab.getByLabel('평면 전투 맵')
+  const oldMap = await map.inputValue()
+  await map.selectOption('draft_cave_arena')
+  await tab('대상')
+  const coordinate = async (name: string) => Number(await lab.getByRole('spinbutton', { name, exact: true }).inputValue())
+  const [ax, ay, bx, by] = await Promise.all(['A X', 'A Y', 'B X', 'B Y'].map(coordinate))
+  await number(lab, 'B X', ax + 4)
+  const labels = await page.evaluateHandle(() => {
+    const original = CanvasRenderingContext2D.prototype.fillText
+    const baselines: Record<string, number> = {}
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
+      if (this.canvas.classList.contains('arena-stage-overlay') && /^[AB] · HP /.test(text)) baselines[text[0]] = y
+      if (maxWidth === undefined) original.call(this, text, x, y)
+      else original.call(this, text, x, y, maxWidth)
+    }
+    return { baselines, restore: () => { CanvasRenderingContext2D.prototype.fillText = original } }
+  })
+  await number(lab, 'B Y', ay)
+  await expect.poll(() => labels.evaluate(({ baselines }) => Math.abs(baselines.A - baselines.B))).toBeGreaterThanOrEqual(14)
+  await labels.evaluate(({ restore }) => restore())
+  await labels.dispose()
+  await number(lab, 'B X', bx)
+  await number(lab, 'B Y', by)
+  await tab('맵과 장애물')
+  await map.selectOption(oldMap)
   await seek(lab, 1300)
   await expect(readout).toContainText('A · HP 48 · 1회 접촉')
   await expect(readout).toContainText('B · HP 60 · 0회 접촉')

@@ -78,8 +78,8 @@ export interface RoomPublishAction {
   onClick: () => void
 }
 
-/** The 「Godot에서 해 보기」 row under the room. Its three columns keep their size in every state. */
-export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, publish, publishNote, onTry, onMark }: {
+/** The 「Godot에서 해 보기」 row under the room. */
+export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, onTry, onMark }: {
   versions: RoomVersions
   current: RoomVersionEntry | undefined
   changes: number
@@ -92,7 +92,9 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   disabledReason?: string
   problem?: string
   alerts: ReactNode
+  playerStartAlert?: ReactNode
   publish?: RoomPublishAction
+  approvalPending: boolean
   /** Shown in place of the button when no version waits to go in. */
   publishNote: string
   onTry: () => void
@@ -109,7 +111,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
         : check?.sceneOpenedAt ? `저장한 방 ${current.version}판 · 장면 열었음 · 직접 해 본 결과를 남겨 주세요`
           : `저장한 방 ${current.version}판 · 아직 Godot에서 안 봤습니다`
   const last = versions.versions.find((entry) => entry.check?.tried && entry.version !== current?.version)
-  const okFirst = tried?.result === 'ok'
+  const publishFirst = tried?.result === 'ok' && publish && !publish.disabled
   const canMark = !!current && !!check?.sceneOpenedAt && !working
   return <section className="room-godot" aria-label="Godot에서 해 보기">
     <div className="room-godot-title">
@@ -119,6 +121,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
     <div className="room-godot-status">
       <p className="room-godot-headline" role="status" title={headline}>{headline}</p>
       <div className="room-godot-line">{alerts}</div>
+      {playerStartAlert}
       {problem && <p className="room-godot-line" role="alert"><span className="room-chip" data-warn>문제</span> {problem}</p>}
       {!problem && !canMark && <p className="room-godot-line room-reason">장면을 열면 직접 해 본 결과를 여기서 남깁니다</p>}
       {canMark && memo === null && <p className="room-godot-line">
@@ -141,14 +144,15 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
         : tried ? '다른 판에는 직접 해 본 기록이 없습니다.' : '직접 해 본 기록이 아직 없습니다.'}</p>
     </div>
     <div className="room-godot-actions">
-      <Button variant={okFirst && publish ? undefined : 'primary'} disabled={disabled || !!working} onClick={onTry}>
+      <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined} disabled={disabled || !!working} onClick={onTry}>
         {check?.sceneOpenedAt ? 'Godot에서 다시 해 보기' : 'Godot에서 해 보기'}
       </Button>
       {publish ? <>
-        <Button variant={okFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
+        <Button variant={!approvalPending && publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
           aria-describedby={publish.describedBy} onClick={publish.onClick}>{publish.label}</Button>
         {(publish.reason || (disabled && disabledReason)) && <p className="room-reason">{publish.reason || disabledReason}</p>}
       </> : <p className="room-reason">{disabled && disabledReason ? disabledReason : publishNote}</p>}
     </div>
+    <p className="room-reason room-godot-description">판으로 저장하면 작업을 기록합니다. Godot에서 해 보면 그 판을 검사할 수 있고, 게임에 넣으면 게임이 그 판을 씁니다.</p>
   </section>
 }
