@@ -1,10 +1,11 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
@@ -76,6 +77,39 @@ it('registers the basis PNG with provenance, installed hashes and its list entry
     { name: shortName, title: fixture.name, kind: 'character', detail: '기준 그림', hasPictures: true, aixelManaged: true }
   ])
   expect(getCharacter(game, shortName)).toMatchObject({ ...fixture.rig, motions: [{ sheet: { ...layout.motions.기준그림 } }] })
+})
+
+it('imports in a copied game while honoring its own migration reservations', () => {
+  const planId = '00000000-0000-0000-0000-000000000001'
+  const planDir = `.workbench/aixel-migrations/${planId}`
+  const pending = {
+    version: 1, planId, createdAt: '2026-12-01T00:00:00.000Z', source: { root: realpathSync(game) },
+    entries: [{ assetId: fixture.assetId, status: { state: 'pending' },
+      source: { destination: { mode: 'registered', registeredDir: destination, makerDir: null } } }]
+  }
+  const originalPlan = JSON.stringify(pending)
+  mkdirSync(join(game, planDir), { recursive: true })
+  writeFileSync(join(game, planDir, 'plan.json'), originalPlan)
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: migrationBusyText })
+
+  const copy = join(root, 'copied game')
+  cpSync(game, copy, { recursive: true })
+  game = copy
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install' })
+  const damagedDir = join(game, '.workbench/aixel-migrations/00000000-0000-0000-0000-000000000002')
+  mkdirSync(damagedDir)
+  writeFileSync(join(damagedDir, 'plan.json'), '{')
+  const importPlan = planAixelImport(bundle, game)
+  expect(importPlan.status).toBe('first-install')
+
+  const localPlan = join(game, planDir, 'plan.json')
+  writeFileSync(localPlan, JSON.stringify({ ...pending, source: { root: realpathSync(game) } }))
+  expect(apply(importPlan)).toMatchObject({ status: 'failed', why: expect.stringContaining(migrationBusyText) })
+  expect(existsSync(join(game, destination))).toBe(false)
+  writeFileSync(localPlan, originalPlan)
+  expect(apply(importPlan)).toMatchObject({ status: 'installed', dir: destination })
+  expect(readFileSync(localPlan, 'utf8')).toBe(originalPlan)
+  expect(readFileSync(join(damagedDir, 'plan.json'), 'utf8')).toBe('{')
 })
 
 it('installs part positions with their sheet and uses them in proposals until the PNG is replaced', () => {

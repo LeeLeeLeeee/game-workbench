@@ -133,7 +133,8 @@ export async function withMigrationLock<T>(root: string, action: () => Promise<T
   }
 }
 
-export function migrationReservation(root: string, target: { maker?: string; dir?: string; assetId?: string }, plans = migrationPlans(root)) {
+/** Reservations come from readable plans for the current game. */
+export function migrationReservation(root: string, target: { maker?: string; dir?: string; assetId?: string }, plans = migrationPlans(root, () => undefined)) {
   const matches = (a: string | undefined, b: string | null) => Boolean(a && b && a.normalize('NFC') === b.normalize('NFC'))
   return plans.some(plan => plan.entries.some(entry => {
     if (!activeMigration(entry) && !entry.registration && !entry.ownership) return false
