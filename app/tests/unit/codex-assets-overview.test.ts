@@ -1,3 +1,4 @@
+import { legacyCharacterSpec, legacyStaticSpec } from '../fixtures/maker'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -33,7 +34,7 @@ const { todoList } = createTodo(defaultTargets(), productionProgress)
 
 const NOW = '2026-11-15T00:00:00Z', OLD = '2026-11-14T23:59:00Z'
 const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex')
-const starts: Record<ReadyAssetKind, SpecStart> = {
+const starts: { [K in ReadyAssetKind]: Extract<SpecStart, { kind: K }> } = {
   character: { kind: 'character', start: { kind: 'template', template: 'human' } },
   item: { kind: 'item', item: { size: 24, held: false } },
   prop: { kind: 'prop', prop: { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false } },
@@ -45,7 +46,9 @@ const starts: Record<ReadyAssetKind, SpecStart> = {
 let game = ''
 const dir = (name: string) => join(game, 'art/make', name)
 function fixture(name: string, kind: ReadyAssetKind = 'map', at: StepId = '01-design', state: StepRecord['state'] = 'needs_review'): void {
-  const result = newSpec(name, starts[kind], OLD, [])
+  const result = kind === 'character'
+    ? { ok: true as const, value: legacyCharacterSpec(name, OLD) }
+    : kind === 'map' ? newSpec(name, starts.map, OLD) : legacyStaticSpec(name, starts[kind], OLD)
   if (!result.ok) throw new Error(JSON.stringify(result.problems))
   result.value.criteria.description = '물약'; result.value.criteria.palette.colors = ['#304050']
   mkdirSync(join(dir(name), 'requests'), { recursive: true })

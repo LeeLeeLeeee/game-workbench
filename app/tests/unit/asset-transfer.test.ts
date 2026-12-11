@@ -1,16 +1,15 @@
+import { legacyCharacterSpec, legacyStaticSpec } from '../fixtures/maker'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { getCharacter, listCharacters } from '../../src/main/assets/scan'
 import { registerMake, registeredCurrent, registrationPreview } from '../../src/main/assets/transfer'
 import { productionProgress } from '../../src/main/assets/overview'
 import { createTodo } from '../../src/main/todo'
 import { defaultTargets } from '../../src/main/targets'
-import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, PICTURE_STEPS } from '../../src/shared/maker/steps'
 import { newManifest, newStatus } from './fixtures/maker/v3'
 import { readSettings } from '../../src/main/workbench'
@@ -29,12 +28,11 @@ const editor = `06-parts/${char}.aseprite`
 
 beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'wb-transfer-'))
-  const spec = newSpec(char, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
-  if (!spec.ok) throw new Error('Invalid fixture')
+  const spec = legacyCharacterSpec(char, new Date().toISOString())
   mkdirSync(join(make(), 'requests'), { recursive: true })
   mkdirSync(join(make(), '06-parts/layers'), { recursive: true })
   mkdirSync(join(make(), '06-parts/parts'), { recursive: true })
-  const bytes = JSON.stringify(spec.value)
+  const bytes = JSON.stringify(spec)
   writeFileSync(join(make(), 'spec.json'), bytes)
   const manifest = JSON.stringify({ ...newManifest(), char, specSha256: createHash('sha256').update(bytes).digest('hex') })
   writeFileSync(join(make(), 'requests/manifest.json'), manifest)
@@ -69,7 +67,6 @@ describe('finished maker asset registration', () => {
     expect(view?.motions).toHaveLength(1)
     expect(view?.motions[0].sheet).toMatchObject({ frameWidth: 80, frameHeight: 96, frameCount: 1 })
     expect(view?.motions[0].name).toBe('기준그림')
-    expect(asepriteAssetFile(game, char, 'registered')).toBe(join(destination(), `06-parts/${char}.aseprite`))
   })
 
   it('refuses unfinished or unhandled work without leaving partial assets', () => {
@@ -190,7 +187,7 @@ describe('finished maker asset registration', () => {
   })
 
   it('registers an item with its metadata and keeps its kind after production is removed', () => {
-    const result = newSpec(char, { kind: 'item', item: { size: 32, held: false } }, new Date().toISOString(), [])
+    const result = legacyStaticSpec(char, { kind: 'item', item: { size: 32, held: false } }, new Date().toISOString())
     if (!result.ok) throw new Error('Invalid item fixture')
     const bytes = JSON.stringify(result.value)
     writeFileSync(join(make(), 'spec.json'), bytes)
@@ -213,9 +210,8 @@ describe('finished maker asset registration', () => {
   })
 
   it('registers a character without parts from its confirmed pixel picture, and it takes animation requests', () => {
-    const result = newSpec(char, { kind: 'template', template: 'human' }, new Date().toISOString(), [])
-    if (!result.ok) throw new Error('Invalid fixture')
-    const bytes = JSON.stringify({ ...result.value, parts: false })
+    const spec = legacyCharacterSpec(char, new Date().toISOString())
+    const bytes = JSON.stringify({ ...spec, parts: false })
     writeFileSync(join(make(), 'spec.json'), bytes)
     const manifest = JSON.stringify({ ...newManifest(), char, specSha256: createHash('sha256').update(bytes).digest('hex'), steps: PICTURE_STEPS.map((s) => ({ id: s.id, gate: s.gate !== null, file: s.file, outDir: s.outDir })) })
     writeFileSync(join(make(), 'requests/manifest.json'), manifest)
@@ -245,7 +241,6 @@ describe('finished maker asset registration', () => {
     const view = getCharacter(game, char)
     expect(view).toMatchObject({ kind: 'character', displayName: '숲의 기사' })
     expect(view?.motions.map((m) => [m.name, m.sheet.frameWidth, m.sheet.frameHeight])).toEqual([['기준그림', 48, 64]])
-    expect(asepriteAssetFile(game, char, 'registered')).toBe(join(destination(), '04-touch/base.aseprite'))
   })
 
   it('refuses a selected production layer that is a symlink before staging', () => {

@@ -172,11 +172,6 @@ export interface MakerApi extends RoomDoodleApi {
   makerFinish(gameId: string, char: string, metadata?: AssetRegistrationMetadata): Promise<MakerActionResult>
   /** Kind-specific setup through one channel. Refused once the agent started. */
   makerSaveSetup(gameId: string, char: string, setup: AssetSetup): Promise<MakerActionResult>
-  /** The whole 3D skeleton: parse + validateSkeleton (broken) again, replaceSkeleton → spec.json. Refused once the agent started. */
-  /**
-   * 뼈대 고치기 after the start: the new skeleton → spec.json, skeleton.json, skeleton-ref.png and requests again, then a
-   * redo of the design that carries the new spec.json's hash. Refused while an agent works on the asset or a decision waits.
-   */
   /** The changed 기준 fields over the spec.json read in the same call, then setCriteria. Refused once the agent started. */
   makerSaveCriteria(gameId: string, char: string, patch: CriteriaPatch): Promise<MakerActionResult>
   /**

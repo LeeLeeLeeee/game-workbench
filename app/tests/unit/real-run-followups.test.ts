@@ -35,7 +35,7 @@ const target = (char: string): AgentTarget => ({ kind: 'make', gameId: 'g', char
 
 /** A room made up to `at` (done before it), as the agent leaves it (todo-review.test.ts). */
 function maker(name: string, at: StepId, state: StepRecord['state'], updatedAt: string): void {
-  const spec = newSpec(name, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, updatedAt, [])
+  const spec = newSpec(name, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, updatedAt)
   if (!spec.ok) throw new Error('bad fixture')
   const dir = join(game, 'art/make', name)
   mkdirSync(join(dir, 'requests'), { recursive: true })

@@ -251,30 +251,6 @@ export function requestRedo(job: MakeJob, step: StepId, reason: string, at: stri
   return decide(job, step, 'redo', { reason: trimmed, choice: null, at, ...(discardPlacement && { discardPlacement }), ...(resumeTouch && { resumeTouch }), ...(markup && { markup }) })
 }
 
-/**
- * Why the skeleton cannot be changed after the start now; null = it can (뼈대 고치기, 2026-11-22). The change starts
- * again from the design, so it waits for a running step and for a decision the agent has not handled; any state of the
- * first step will do, a finished character too (its animations were made on the old skeleton).
- */
-export function skeletonChangeRefusal(job: Pick<MakeJob, 'kind' | 'started' | 'broken' | 'steps'>): string | null {
-  if (job.kind !== 'character') return '캐릭터만 뼈대를 고칠 수 있습니다.'
-  if (!job.started) return '아직 시작하지 않았습니다. ‘뼈대 편집’에서 바로 고치면 됩니다.'
-  if (job.broken !== null) return job.broken
-  if (job.steps.some((s) => s.state === 'running')) return '에이전트가 작업하는 중입니다. 끝나거나 멈춘 뒤 뼈대를 고칩니다.'
-  if (job.steps.some((s) => s.waiting !== null)) return '저장한 결정이 아직 처리되지 않았습니다. 에이전트가 이어서 하면 처리됩니다.'
-  return null
-}
-
-/** The skeleton changed after the start: a redo of the first step that carries the new spec.json's hash. */
-export function requestSkeletonChange(job: MakeJob, reason: string, at: string, specSha256: string): Result<DecisionsFile> {
-  const why = skeletonChangeRefusal(job)
-  if (why !== null) return fail([{ field: 'skeleton', message: why }])
-  const first = job.steps[0]
-  return ok(appendDecision({ version: 1, char: job.char, decisions: job.decisions }, {
-    step: first.id, kind: 'redo', reason: reason.trim() || '뼈대를 고쳤습니다.', choice: null, at, skeletonChange: { specSha256 }
-  }))
-}
-
 export function designReadyForRejectedPick(job: MakeJob): boolean {
   const [design, ...later] = job.steps
   return job.broken === null && design?.id === '01-design' &&

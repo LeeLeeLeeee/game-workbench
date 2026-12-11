@@ -33,7 +33,7 @@ function run(target: AgentTarget, state: AgentRunView['state'], denied: string[]
 }
 
 function maker(name: string, at: StepId = '01-design', state: StepRecord['state'] = 'needs_review', updatedAt = OLD): StatusFile {
-  const spec = newSpec(name, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, OLD, [])
+  const spec = newSpec(name, { kind: 'map', map: { view: 'side', size: [16, 12], tileSize: 16, description: '동굴', tilesets: [], props: [] } }, OLD)
   if (!spec.ok) throw new Error('bad fixture')
   spec.value.criteria.palette.colors = ['#304050']
   const dir = makerDir(name)

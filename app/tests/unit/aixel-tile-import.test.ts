@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
-import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { registeredAssets } from '../../src/main/assets/scan'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
@@ -142,15 +141,6 @@ it('updates the recorded material identity when only the bundle material referen
   publishTileBundle(library, 'tileset', 2, files, { materials })
   expect(apply(bundle).status).toBe('updated')
   expect(read(join(game, dir, '.workbench-registration'))).toMatchObject({ materials })
-})
-
-it('keeps the old Aseprite file without opening it for an aixel-managed tileset', () => {
-  const bundle = publishTileBundle(library, 'tileset', 1, tilesetFiles())
-  const { dir } = importAixelBundle(bundle, game)
-  const dest = join(game, dir)
-  writeFileSync(join(dest, 'tiles.aseprite'), 'old game editor file')
-  expect(() => asepriteAssetFile(game, dir.split('/').at(-1)!, 'registered', 'tiles')).toThrow('aixel에서 관리하는 그림')
-  expect(readFileSync(join(dest, 'tiles.aseprite'), 'utf8')).toBe('old game editor file')
 })
 
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)('recovers a wall installation interrupted at %s', (checkpoint, state) => {

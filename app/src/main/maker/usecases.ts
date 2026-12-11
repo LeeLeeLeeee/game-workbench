@@ -8,7 +8,6 @@ import type { TouchPatchRect } from '../../shared/contracts/maker'
 import type { MarkupRef } from '../../shared/markup'
 import {
   emptyDecisions,
-  forSpec,
   isFixEdits,
   parseCandidatePreview,
   parseChecks,
@@ -30,14 +29,14 @@ import {
   type SpecOptions
 } from '../../shared/maker/files'
 import * as Job from '../../shared/maker/job'
-import { applyBoneOps, fixProblem, jointBoneOps, jointKeys, readRigParts } from '../../shared/maker/review'
+import { applyBoneOps, jointBoneOps } from '../../shared/maker/review'
 import { DEFAULT_TILE_SIZE, kindOf, singlePixelArt, type CameraView, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { buildManifest, buildRequests, mustKeepText } from '../../shared/maker/mapRequests'
 import type { Problem, Result } from '../../shared/maker/result'
 import { mustKeepProblem, newSpec, replaceItem, replaceMaterial, replaceTileset, replaceWall, replaceMap, replaceProp, replaceSkeleton, sendProblems, setCriteria, setOptions, sideOf, specFacts, type AssetSetup, type SpecStart } from '../../shared/maker/spec'
-import { finishedPropSettings, isPropFix, propFixProblem, type PropSettings } from '../../shared/maker/prop'
-import { isMaterialFix, materialEdges, readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
-import { isTilesetFix, type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
+import { type PropSettings } from '../../shared/maker/prop'
+import { readMaterialOutput, type MaterialSettings } from '../../shared/maker/material'
+import { type FinishedMaterial, type TilesetSettings } from '../../shared/maker/tileset'
 import type { WallSettings } from '../../shared/maker/wall'
 import { isMapFix, MAP_ASSET_FIELDS, mapAssetChoices, mapFixProblem, readMapOutput, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { currentStage, makerStages } from '../../shared/maker/stages'
@@ -104,7 +103,7 @@ function specOrNull(store: Pick<MakeAssetRepo, 'readSpec'>, char: string): SpecF
 
 // ───────────────────────── 뼈대 · 기준 ─────────────────────────
 
-/** `options`: 부위로 움직일 캐릭터, 보는 방향 and 그림체 참고 to write with it (saveOptions); left out = none written. */
+/** Create a room draft using the game settings and the requested options. */
 export function createAsset(
   store: AssetSources & Pick<MakeAssetRepo, 'writeSpec'> & Pick<MakeLibraryRepo, 'readGame'> & Pick<StyleRefPort, 'listStyleRefs'>,
   char: string,
@@ -120,7 +119,7 @@ export function createAsset(
     // Only rooms are made here (M35c); characters, items, props, materials, tilesets and walls are made in aixel.
     if (!('kind' in start) || start.kind !== 'map') return refuse([{ field: 'kind', message: '이 앱에서는 방을 만듭니다.' }])
     const game = getGameMake(store)
-    const spec = newSpec(char, { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }, now, [])
+    const spec = newSpec(char, { ...start, map: { ...start.map, tileSize: game.tileSize ?? 16, view: game.view } }, now)
     if (!spec.ok) return spec
     const optioned = setOptions(spec.value, options)
     if (!optioned.ok) return optioned
@@ -587,7 +586,8 @@ export function requestFix(
     if (!isFixEdits(step, edits)) return { ok: false, problems: [{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }] }
     const spec = store.readSpec(char)
     if (spec === null) return { ok: false, problems: [MISSING] }
-    const problem = forSpec(spec, FIX_PROBLEMS)(store, edits)
+    if (spec.kind !== 'map' || !isMapFix(edits)) return { ok: false, problems: [{ field: 'edits', message: '맵의 칸이나 프롭을 표시하세요.' }] }
+    const problem = mapFixProblem(spec.map, readMapOutput(store.readJson(char, 'map.json'), spec.map), edits)
     if (problem !== null) return { ok: false, problems: [{ field: 'edits', message: problem }] }
     return Job.requestFix(job, step, edits, reason, now)
   })
@@ -601,30 +601,6 @@ function currentSide(side: SideSkeleton, decisions: readonly Decision[]): SideSk
   const since = decisions.slice(decisions.findLastIndex((d) => d.skeletonChange !== undefined) + 1)
   const after = applyBoneOps(side, jointBoneOps(since))
   return typeof after === 'string' ? side : after
-}
-
-const FIX_PROBLEMS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => (store: Pick<MakeAssetRepo, 'readDecisions' | 'readJson'>, edits: FixEdits) => string | null } = {
-  character: (spec) => (store, edits) => {
-    if (!('joints' in edits) && !('cells' in edits) && !('moves' in edits)) return '캐릭터의 수정 위치가 아닙니다.'
-    const current = currentSide(sideOf(spec), store.readDecisions(spec.char).decisions)
-    const sk = 'joints' in edits && edits.bones !== undefined ? applyBoneOps(current, edits.bones) : current
-    if (typeof sk === 'string') return sk
-    if (spec.weapon === 'item' && sk.bones.some((bone) => bone.group === 'weapon')) return '바꿔 끼우는 무기에는 무기 뼈를 붙이지 않습니다.'
-    return fixProblem(edits, sk.canvas, jointKeys(sk), readRigParts(store.readJson(spec.char, '06-parts/rig.json')) ?? [])
-  },
-  item: (spec) => (_store, edits) => {
-    if ('poses' in edits) {
-      return spec.item.madeFor && Object.values(edits.poses).every((point) => point?.every((n) => n >= 0 && n < spec.item.size))
-        ? null : '잡는 점을 각 자세 그림 안에 놓아 주세요.'
-    }
-    if (!spec.item.held || !('grip' in edits)) return '손에 드는 아이템만 잡는 점을 고칠 수 있습니다.'
-    return edits.grip.every((n) => n >= 0 && n < spec.item.size) ? null : '잡는 점을 그림 안에 놓아 주세요.'
-  },
-  prop: (spec) => (store, edits) => isPropFix(edits) ? propFixProblem(finishedPropSettings(spec.prop, store.readJson(spec.char, 'prop.json')), edits) : '프롭의 기준점과 영역을 표시하세요.',
-  material: (spec) => (_store, edits) => isMaterialFix(edits) && edits.edges.every((edge) => materialEdges(spec.material.repeat).includes(edge)) ? null : '반복 방향에 맞는 이음새를 표시하세요.',
-  map: (spec) => (store, edits) => isMapFix(edits) ? mapFixProblem(spec.map, readMapOutput(store.readJson(spec.char, 'map.json'), spec.map), edits) : '맵의 칸이나 프롭을 표시하세요.',
-  tileset: (spec) => (_store, edits) => isTilesetFix(edits, spec.tileset) ? null : '그림 안의 타일을 표시하세요.',
-  wall: () => () => '픽셀 그림을 다시 요청해 벽 조각을 고치세요.'
 }
 
 export function pickCandidate(store: MakeDecisionWriter & Pick<MakeAssetRepo, 'readJson' | 'listFiles'>, char: string, step: StepId, choice: string, now: string, fromRejected?: true, write?: (file: DecisionsFile) => void): MakerActionResult {

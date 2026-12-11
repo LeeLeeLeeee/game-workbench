@@ -56,7 +56,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     props: step === '05-map' && !options.registeredProp ? ['cart'] : [], description: '방 배치 낙서 시험'
   }
   const now = new Date().toISOString()
-  const start = newSpec(CHAR, { kind: 'map', map: settings }, now, [])
+  const start = newSpec(CHAR, { kind: 'map', map: settings }, now)
   if (!start.ok) throw new Error(JSON.stringify(start.problems))
   const spec = { ...start.value, criteria: { ...start.value.criteria, palette: { file: null, colors: ['#205020', '#805030'] } } }
   const specText = JSON.stringify(spec)

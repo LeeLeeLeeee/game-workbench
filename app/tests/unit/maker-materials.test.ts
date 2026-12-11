@@ -1,17 +1,18 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type MaterialSpecFile } from '../../src/shared/maker/files'
 import { ASSET_KINDS } from '../../src/shared/maker/kinds'
 import { isMaterialFix, isMaterialSettings, materialEdges, readMaterialOutput, type MaterialOutput, type MaterialSettings } from '../../src/shared/maker/material'
-import { newSpec, replaceMaterial, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { replaceMaterial, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'stone_floor'
 const SETTINGS: MaterialSettings = { tileSize: 16, repeat: 'both', variants: 3 }
 
 function materialSpec(material: MaterialSettings = SETTINGS): MaterialSpecFile {
-  const result = newSpec(CHAR, { kind: 'material', material }, NOW, [])
+  const result = legacyStaticSpec(CHAR, { kind: 'material', material }, NOW)
   if (!result.ok) throw new Error('material spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'A worn stone floor', mustKeep: [{ text: 'small cracks', color: null }], palette: { file: null, colors: ['#101010', '#808080'] }, artStyle: null } }
 }

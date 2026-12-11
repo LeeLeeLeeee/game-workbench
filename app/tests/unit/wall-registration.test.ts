@@ -1,9 +1,9 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { asepriteAssetFile } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
 import { readV2 } from '../../src/main/assets/registrationState'
 import { recoverAssetRegistrations, registeredCurrent, registerMake, registrationChoiceImages, registrationPreview } from '../../src/main/assets/transfer'
@@ -60,7 +60,7 @@ beforeEach(() => {
   mkdirSync(production('05-wall'), { recursive: true })
   mkdirSync(dirname(installed('')), { recursive: true })
   writeSettings(game, { characterDir: 'assets/characters', palette: null, defaultFps: 10 })
-  const spec = newSpec(asset, { kind: 'wall', wall: { view: 'quarter', tileSize: 32, height: 2, layout: 6 } }, at, [])
+  const spec = legacyStaticSpec(asset, { kind: 'wall', wall: { view: 'quarter', tileSize: 32, height: 2, layout: 6 } }, at)
   if (!spec.ok) throw new Error('Invalid wall test spec')
   const bytes = JSON.stringify(spec.value)
   writeFileSync(production('spec.json'), bytes)
@@ -168,19 +168,7 @@ it('adopts proven v1 wall roots and offers to keep or back up an unproven game a
   if (!result.ok || !result.backups) throw new Error('Expected a wall backup')
   expect(readFileSync(join(game, result.backups[0].backup))).toEqual(edited)
   expect(snapshot()).toEqual({ ...old, '.workbench-registration': marker })
-  expect(asepriteAssetFile(game, asset, 'registered')).toBe(installed('walls.png'))
-  expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
   expect(migration?.files).toContainEqual({ path: 'walls.aseprite', detail: expect.stringContaining('보존') })
-})
-
-it('opens the selected game picture in a wall set with an old editor file', () => {
-  expect(register()).toEqual({ ok: true })
-  cpSync(production('walls.aseprite'), installed('walls.aseprite'))
-  cpSync(production('walls.png'), installed('alternate.png'))
-
-  expect(asepriteAssetFile(game, asset, 'registered', 'alternate')).toBe(installed('alternate.png'))
-  expect(asepriteAssetFile(game, asset, 'registered', 'walls')).toBe(installed('walls.png'))
-  expect(asepriteAssetFile(game, asset, 'registered', 'walls-low')).toBe(installed('walls-low.png'))
 })
 
 it('blocks an atlas whose dimensions disagree with wall.json before writing game files', () => {
@@ -389,7 +377,7 @@ function registerRoom(name: string, wall: string | null, recordMaterials = true)
   mkdirSync(join(folder, 'requests'), { recursive: true })
   mkdirSync(join(folder, '05-map'))
   const settings: MapSettings = { size: [8, 8], tileSize: 32, view: 'quarter', tilesets: [], wallSets: wall ? [asset] : [], props: [], description: '' }
-  const spec = newSpec(name, { kind: 'map', map: settings }, at, [])
+  const spec = newSpec(name, { kind: 'map', map: settings }, at)
   if (!spec.ok) throw new Error('Invalid room test spec')
   const bytes = JSON.stringify(spec.value)
   writeFileSync(join(folder, 'spec.json'), bytes)

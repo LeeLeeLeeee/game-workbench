@@ -11,11 +11,10 @@ import type { MapMaterialBlocker, RoomMaterialChange, RoomSnapshot } from '../ma
 import type { RoomDoodleAttachment, RoomDoodleSummary } from '../maker/roomDoodle'
 import type { Problem } from '../maker/result'
 import type { StepId } from '../maker/steps'
-import type { ReferenceFigure } from '../maker/stickFigure'
 
 // ───────────────────────── View models: asset maker (새 에셋, art/make/<char>/) ─────────────────────────
 // Domain types (spec, skeleton, job, requests) come from shared/maker; the renderer also calls the skeleton3d edits,
-// projectSide, referencePixels and buildRequests directly for live previews. Everything that touches files goes over IPC.
+// File access goes through IPC.
 
 /** A maker action: ok, or problems with the field to mark and a Korean sentence to show. */
 /**
@@ -267,7 +266,6 @@ export type CharacterMakerView = MakerView & { spec: CharacterSpecFile }
 
 export interface MakerRequestsView {
   requests: RequestSet
-  reference?: ReferenceFigure
   referenceImage?: string
   sketchImage?: string
   roomDoodle?: { attachment: RoomDoodleAttachment; layoutImage: string }

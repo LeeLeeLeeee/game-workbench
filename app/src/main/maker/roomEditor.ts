@@ -220,7 +220,7 @@ function statusRecord(dir: string, name: string, now: string): StatusFile {
 function createRoomWork(game: string, files: RoomFiles, name: string, settings: MapSettings, placement: RoomPlacement, displayName?: string,
   pictures: { file: string; bytes: Buffer }[] = []) {
   const now = new Date().toISOString()
-  const spec = newSpec(name, { kind: 'map', map: settings }, now, [])
+  const spec = newSpec(name, { kind: 'map', map: settings }, now)
   if (!spec.ok) throw new Error(spec.problems.map((problem) => problem.message).join(' '))
   const target = resolveInside(game, files.maker)
   const parent = dirname(target)

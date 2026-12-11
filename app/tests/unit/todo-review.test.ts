@@ -32,7 +32,7 @@ afterEach(() => rmSync(game, { recursive: true, force: true }))
 function maker(step: StepId, state: StepRecord['state'], at = OLD, change?: (record: StepRecord) => void) {
   const spec = newSpec(CHAR, { kind: 'map', map: {
     size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: 'Cave'
-  } }, OLD, [])
+  } }, OLD)
   if (!spec.ok) throw new Error(JSON.stringify(spec.problems))
   spec.value.criteria.description = 'Cave'
   spec.value.criteria.palette.colors = ['#304050']

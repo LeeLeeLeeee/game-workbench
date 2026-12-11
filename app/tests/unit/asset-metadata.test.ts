@@ -1,3 +1,4 @@
+import { legacyCharacterSpec } from '../fixtures/maker'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readPresentation, readProductionPalette } from '../../src/main/assets/metadata'
 import { getCharacter } from '../../src/main/assets/scan'
 import { writeSettings } from '../../src/main/workbench'
-import { newSpec } from '../../src/shared/maker/spec'
 
 let game = ''
 let dir = ''
@@ -38,10 +38,9 @@ describe('registered production palette', () => {
   it('uses a legacy request only while its recorded spec hash matches', () => {
     const source = join(game, 'art/make/test_hero')
     mkdirSync(join(source, 'requests'), { recursive: true })
-    const spec = newSpec('test_hero', { kind: 'template', template: 'human' }, new Date().toISOString(), [])
-    if (!spec.ok) throw new Error('Invalid fixture')
-    spec.value.criteria.palette = palette
-    const bytes = JSON.stringify(spec.value)
+    const spec = legacyCharacterSpec('test_hero', new Date().toISOString())
+    spec.criteria.palette = palette
+    const bytes = JSON.stringify(spec)
     writeFileSync(join(source, 'spec.json'), bytes)
     writeFileSync(join(source, 'requests/manifest.json'), JSON.stringify({ specSha256: createHash('sha256').update(bytes).digest('hex') }))
     expect(readProductionPalette(game, dir, 'test_hero')?.palette).toEqual(palette)

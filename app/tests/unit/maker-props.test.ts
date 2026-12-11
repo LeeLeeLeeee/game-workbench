@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,15 +8,15 @@ import { createMakeStore } from '../../src/main/maker/store'
 import { getGameMake, saveGameMake, type MakeStore } from '../../src/main/maker/usecases'
 import { parseDecisions, parseGameMake, parseSpec, type PropSpecFile } from '../../src/shared/maker/files'
 import { ASSET_KINDS, DEFAULT_TILE_SIZE } from '../../src/shared/maker/kinds'
-import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propDiamond, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
-import { newSpec, replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
+import { defaultPropPlacement, finishedPropSettings, isPropFix, isPropLight, isPropSettings, propCanvas, propFixProblem, type PropSettings } from '../../src/shared/maker/prop'
+import { replaceProp, sendProblems, setCriteria } from '../../src/shared/maker/spec'
 
 const NOW = '2026-11-05T12:00:00.000Z'
 const CHAR = 'oak_tree'
 const SETTINGS: PropSettings = { footprint: [1, 1], tileSize: 16, heightAllowance: 2, shadow: false }
 
 function propSpec(prop: PropSettings = SETTINGS): PropSpecFile {
-  const result = newSpec(CHAR, { kind: 'prop', prop }, NOW, [])
+  const result = legacyStaticSpec(CHAR, { kind: 'prop', prop }, NOW)
   if (!result.ok) throw new Error('prop spec')
   return { ...result.value, criteria: { ...result.value.criteria, description: 'A small oak tree', mustKeep: [{ text: 'red leaves', color: '#a03030' }], palette: { file: null, colors: ['#101010', '#a03030'] }, artStyle: null } }
 }
@@ -65,32 +66,18 @@ describe('prop geometry and specs', () => {
     for (const fix of [{}, { anchor: [1.5, 2] }, { collision: { x: 0, y: 32, width: 16, height: 16, more: true } }, { grip: [1, 2] }]) expect(isPropFix(fix)).toBe(false)
   })
 
-  it.each([[1, 8], [8, 1], [2, 3], [1, 1]])('fits a 2:1 diamond for footprint %j', (cols, rows) => {
-    const prop: PropSettings = { ...SETTINGS, footprint: [cols, rows] }
-    const [w, h] = propCanvas(prop)
-    const diamond = propDiamond(prop)
-    expect(diamond.every(([x, y]) => x >= 1 && x <= w - 1 && y >= prop.heightAllowance * 16 && y <= h - 1)).toBe(true)
-    for (let i = 0; i < 4; i++) {
-      const [a, b] = [diamond[i], diamond[(i + 1) % 4]]
-      expect(Math.abs(a[0] - b[0]) / Math.abs(a[1] - b[1])).toBeCloseTo(2)
-    }
-  })
-
   it.each([[1, 8, 16], [8, 1, 16], [2, 3, 24], [2, 1, 9]])('keeps quarter tiles at true scale in both languages (%j)', (cols, rows, tile) => {
     const settings: PropSettings = { ...SETTINGS, footprint: [cols, rows], tileSize: tile, view: 'quarter' }
     const width = (cols + rows) * tile / 2
     const groundHeight = (cols + rows) * tile / 4
     expect(propCanvas(settings)).toEqual([Math.ceil(width), Math.ceil(groundHeight + 2 * tile)])
-    const diamond = propDiamond(settings)
-    expect(Math.max(...diamond.map(([x]) => x)) - Math.min(...diamond.map(([x]) => x))).toBe(width)
-    expect(Math.max(...diamond.map(([, y]) => y)) - Math.min(...diamond.map(([, y]) => y))).toBe(groundHeight)
     expect(defaultPropPlacement(settings).collision).toEqual({ x: 0, y: 2 * tile, width: Math.ceil(width), height: Math.ceil(groundHeight) })
-    const python = spawnSync('python3', ['-c', 'import json,sys,prop_geometry as p; s=json.load(sys.stdin); print(json.dumps([p.canvas(s),p.diamond(s),p.default_placement(s)]))'], {
+    const python = spawnSync('python3', ['-c', 'import json,sys,prop_geometry as p; s=json.load(sys.stdin); print(json.dumps([p.canvas(s),p.default_placement(s)]))'], {
       timeout: 30_000, killSignal: 'SIGKILL',
       cwd: join(__dirname, '../../../tools/map'), input: JSON.stringify(settings), encoding: 'utf8'
     })
     expect(python.status, python.stderr).toBe(0)
-    expect(JSON.parse(python.stdout)).toEqual([propCanvas(settings), diamond, defaultPropPlacement(settings)])
+    expect(JSON.parse(python.stdout)).toEqual([propCanvas(settings), defaultPropPlacement(settings)])
   })
 
   it('preserves the creation view when resizing, including the legacy formula', () => {

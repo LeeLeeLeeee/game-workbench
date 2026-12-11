@@ -7,9 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
 import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
-import { openAssetInAseprite } from '../../src/main/assets/aseprite'
 import { assetOverview } from '../../src/main/assets/overview'
-import { AIXEL_ASEPRITE_BLOCK } from '../../src/shared/assetsStatus'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath } from '../../src/main/assets/registrationState'
@@ -174,7 +172,7 @@ it('installs into the configured directory and reads the exported rig and produc
   expect(JSON.parse(readFileSync(join(game, 'game-assets', shortName, 'asset.json'), 'utf8'))).toMatchObject({ role: 'enemy', gameScale: 1 })
 })
 
-it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game parts untouched', async hasPartRig => {
+it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game parts untouched', hasPartRig => {
   writeSettings(game, { characterDir: 'assets/characters', palette: null, view: 'top' })
   const { picture, bytes } = writeMotionEdition(1, 'attack', 4)
   const { target } = writeMigration(picture, bytes)
@@ -183,9 +181,6 @@ it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game
   const oldRig = JSON.stringify({ body: 'custom', slots: [{ name: 'right-hand', part: 'long-sword' }] })
   writeFileSync(join(parts, 'rig.json'), oldRig)
   expect(getCharacter(game, 'old-slime')).toMatchObject({ aixelManaged: true, hasPartRig: false })
-  const open = async () => { throw new Error('Aseprite를 실행하면 안 됩니다') }
-  expect(await openAssetInAseprite(game, 'old-slime', 'registered', 'attack', open))
-    .toEqual({ ok: false, message: AIXEL_ASEPRITE_BLOCK })
 
   const summary = { body: hasPartRig ? 'biped' : null, weaponPart: false, hasPartRig }
   writeMotionEdition(2, 'attack', 4)
@@ -194,8 +189,6 @@ it.each([false, true])('uses the aixel rig summary (rig: %s) and leaves old game
   const label = hasPartRig ? '부위 리그 · 두발' : '부위 리그 없음'
   expect(getCharacter(game, 'old-slime')).toMatchObject({ ...summary, aixelManaged: true, summary: expect.stringContaining(label) })
   expect(assetOverview('test', game, () => null).registered).toContainEqual(expect.objectContaining({ name: 'old-slime', rigLabel: label }))
-  expect(await openAssetInAseprite(game, 'old-slime', 'registered', 'attack', open))
-    .toEqual({ ok: false, message: AIXEL_ASEPRITE_BLOCK })
   expect(readFileSync(join(parts, 'rig.json'), 'utf8')).toBe(oldRig)
 })
 

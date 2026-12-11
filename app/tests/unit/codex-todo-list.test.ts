@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,7 +17,6 @@ import { writeSettings } from '../../src/main/workbench'
 import { agentTargetKey, type AgentRunView, type AgentTarget } from '../../src/shared/agents'
 import type { AttemptInput, ExperimentFile } from '../../src/shared/experiments'
 import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
-import { newSpec } from '../../src/shared/maker/spec'
 import { ITEM_STEPS, type StepId } from '../../src/shared/maker/steps'
 import { newManifest } from './fixtures/maker/v3'
 import { emptyAseprite } from '../fixtures/aseprite'
@@ -38,7 +38,7 @@ function run(target: AgentTarget, state: AgentRunView['state'], denied: string[]
 }
 
 function maker(name: string, at: StepId = '04-touch', state: StepRecord['state'] = 'needs_review', updatedAt = OLD): StatusFile {
-  const spec = newSpec(name, { kind: 'item', item: { size: 24, held: false } }, OLD, [])
+  const spec = legacyStaticSpec(name, { kind: 'item', item: { size: 24, held: false } }, OLD)
   if (!spec.ok) throw new Error('bad fixture')
   spec.value.criteria.description = '빨간 물약'
   spec.value.criteria.palette.colors = ['#304050']

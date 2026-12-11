@@ -1,4 +1,5 @@
 // CharacterSpec rules: newSpec, setCriteria, sendProblems (architecture §1-4, §6-1).
+import { legacyCharacterSpec, legacyStaticSpec } from '../fixtures/maker'
 import { describe, expect, it } from 'vitest'
 import { parseSpec, type Criteria } from '../../src/shared/maker/files'
 import type { Result } from '../../src/shared/maker/result'
@@ -11,12 +12,12 @@ function value<T>(r: Result<T>): T {
   return r.value
 }
 
-const goblin = (): CharacterSpec => value(newSpec('goblin_sword', { kind: 'template', template: 'small' }, AT, []))
+const goblin = (): CharacterSpec => legacyCharacterSpec('goblin_sword', AT, 'small')
 const criteria = (patch: Partial<Criteria>): Criteria => ({ ...goblin().criteria, ...patch })
 
 describe('newSpec', () => {
   it.each(['Goblin', 'g', '_presets', '1goblin', 'goblin-sword', 'a'.repeat(33)])('refuses the name %s', (name) => {
-    const r = newSpec(name, { kind: 'template', template: 'human' }, AT, [])
+    const r = newSpec(name, { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '방' } }, AT)
     expect(r.ok ? null : r.problems[0].field).toBe('char')
   })
 })
@@ -73,7 +74,7 @@ describe('mustKeep with a colour', () => {
     expect(mustKeepProblem(withKeep([{ text: 'eyes', color: null }]))?.field).toBe('criteria.mustKeep')
     expect(mustKeepProblem(withKeep([{ text: 'eyes', color: '#ff0000' }]))?.field).toBe('criteria.mustKeep')
     expect(mustKeepProblem(withKeep([{ text: 'tusk', color: null }, { text: 'eyes', color: '#e8c45a' }]))).toBeNull()
-    const item = value(newSpec('red_gem', { kind: 'item', item: { size: 16, held: false } }, AT, []))
+    const item = value(legacyStaticSpec('red_gem', { kind: 'item', item: { size: 16, held: false } }, AT))
     expect(mustKeepProblem(item)).toBeNull()
   })
 

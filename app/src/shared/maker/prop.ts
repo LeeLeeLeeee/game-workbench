@@ -1,7 +1,6 @@
 // Prop coordinates are canvas-edge coordinates: the bottom edge is y = canvas height.
 import { CAMERA_VIEW_IDS, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
-import type { ReferenceFigure, RefPixel } from './stickFigure'
 import lightRules from './roomLightRules.json'
 
 export const PROP_LAYER_API = 1
@@ -113,52 +112,4 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): Finis
   if (!isPropLight(output.light)) return rest
   const { color, range } = propLightPresets(output.light)
   return { ...rest, light: { color: color ?? light?.color ?? 'warm', range: range ?? output.light.radius } }
-}
-
-/** True-scale 2:1 footprint for new quarter props; preserve the fitted guide for old rectangular canvases. */
-export function propDiamond(prop: PropSettings): Point[] {
-  const [width, height] = propCanvas(prop)
-  const [cols, rows] = prop.footprint
-  if (prop.view === 'quarter') {
-    const unit = prop.tileSize / 2
-    const x = (width - (cols + rows) * unit) / 2 + rows * unit
-    const y = height - (cols + rows) * unit / 2
-    return [[x, y], [x + cols * unit, y + cols * unit / 2], [x + (cols - rows) * unit, height], [x - rows * unit, y + rows * unit / 2]]
-  }
-  const unit = Math.min((width - 2) / (cols + rows), (rows * prop.tileSize - 2) * 2 / (cols + rows))
-  const x = (width - (cols + rows) * unit) / 2 + rows * unit
-  const y = height - 1 - (cols + rows) * unit / 2
-  return [[x, y], [x + cols * unit, y + cols * unit / 2], [x + (cols - rows) * unit, height - 1], [x - rows * unit, y + rows * unit / 2]]
-}
-
-/** Shared by the setup preview and the PNG attached to 01; no DOM or PNG dependency. */
-export function propReference(prop: PropSettings, view: CameraView): ReferenceFigure {
-  const [width, height] = propCanvas(prop)
-  const pixels = new Map<string, RefPixel>()
-  const line = (a: Point, b: Point, tone: RefPixel['tone']): void => {
-    let [x, y] = a.map(Math.round)
-    const [endX, endY] = b.map(Math.round)
-    const dx = Math.abs(endX - x), dy = -Math.abs(endY - y)
-    const sx = x < endX ? 1 : -1, sy = y < endY ? 1 : -1
-    let error = dx + dy
-    for (;;) {
-      if (x >= 0 && x < width && y >= 0 && y < height) pixels.set(`${x},${y}`, { x, y, tone })
-      if (x === endX && y === endY) break
-      const twice = error * 2
-      if (twice >= dy) { error += dy; x += sx }
-      if (twice <= dx) { error += dx; y += sy }
-    }
-  }
-  const top = prop.heightAllowance * prop.tileSize
-  for (let x = 0; x < width; x += prop.tileSize) line([x, top], [x, height - 1], 'flesh_near')
-  for (let y = top; y < height; y += prop.tileSize) line([0, y], [width - 1, y], 'flesh_near')
-  if ((prop.view ?? view) === 'quarter') {
-    const diamond = propDiamond(prop)
-    diamond.forEach((point, i) => line(point, diamond[(i + 1) % 4], 'weapon'))
-  } else {
-    const box: Point[] = [[0, top], [width - 1, top], [width - 1, height - 1], [0, height - 1]]
-    box.forEach((point, i) => line(point, box[(i + 1) % 4], 'weapon'))
-  }
-  line([0, height - 1], [width - 1, height - 1], 'joint')
-  return { width, height, pixels: [...pixels.values()].sort((a, b) => a.y - b.y || a.x - b.x) }
 }

@@ -3,7 +3,6 @@ import { ASSET_NAME, isRecord } from '../validators'
 import rules from './tilesetRules.json'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
-import type { ReferenceFigure } from './stickFigure'
 
 export type TilesetLayout = 16 | 47
 /**
@@ -155,25 +154,11 @@ export function tilesetCanvas(settings: TilesetSettings): Point {
   const [w, h] = tileDimensions(settings)
   return settings.view === 'quarter' ? [Math.ceil((cols + rows) * w / 2), Math.ceil((cols + rows) * h / 2)] : [cols * w, rows * h]
 }
-export function tilesetPatchPosition(settings: TilesetSettings, x: number, y: number): Point {
-  const [width] = tilesetCanvas(settings)
-  const [w, h] = tileDimensions(settings)
-  const size = rules.variants.patchSize
-  return settings.view === 'quarter'
-    ? [width + w + Math.round((x - y + size - 1) * w / 2), Math.round((x + y) * h / 2)]
-    : [width + w + x * w, y * h]
-}
 export function tilesetSampleCanvas(settings: TilesetSettings): Point {
   const [width, height] = tilesetCanvas(settings)
   if (!settings.variantPatch) return [width, height]
   const [w, h] = tileDimensions(settings)
   return [width + (rules.variants.patchSize + 1) * w, Math.max(height, rules.variants.patchSize * h)]
-}
-export const tilesetScale = (settings: TilesetSettings): number => Math.max(1, Math.min(16, Math.floor(Math.sqrt(1_572_864 / tilesetSampleCanvas(settings).reduce((a, b) => a * b, 1)))))
-export function tilePosition(settings: TilesetSettings, x: number, y: number): Point {
-  const [, rows] = islandSize(settings.layout)
-  const [w, h] = tileDimensions(settings)
-  return settings.view === 'quarter' ? [Math.round((x - y + rows - 1) * w / 2), Math.round((x + y) * h / 2)] : [x * w, y * h]
 }
 export const diamondPixel = (x: number, y: number, w: number, h: number): boolean => Math.abs((x + 0.5) * 2 / w - 1) + Math.abs((y + 0.5) * 2 / h - 1) <= 1
 
@@ -187,49 +172,6 @@ export function tileEntries(settings: TilesetSettings): TileEntry[] {
     }
     throw new Error('참조 섬에 필요한 경계가 없습니다.')
   })
-}
-
-/** A neutral upper/lower island guide. Grid lines are guides only, never part of generated art. */
-export function tilesetReference(settings: TilesetSettings): ReferenceFigure {
-  const [width, height] = tilesetSampleCanvas(settings)
-  const [w, h] = tileDimensions(settings)
-  const [cols, rows] = islandSize(settings.layout)
-  const pixels = new Map<number, ReferenceFigure['pixels'][number]>()
-  for (let gy = 0; gy < rows; gy++) {
-    for (let gx = 0; gx < cols; gx++) {
-      const mask = maskAt(settings.layout, gx, gy)
-      const [px, py] = tilePosition(settings, gx, gy)
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          if (settings.view === 'quarter' && !diamondPixel(x, y, w, h)) continue
-          const u = settings.view === 'quarter' ? (x + 0.5) / w + (y + 0.5) / h - 0.5 : (x + 0.5) / w
-          const v = settings.view === 'quarter' ? (y + 0.5) / h - (x + 0.5) / w + 0.5 : (y + 0.5) / h
-          const dx = u < 0.25 ? -1 : u > 0.75 ? 1 : 0
-          const dy = v < 0.25 ? -1 : v > 0.75 ? 1 : 0
-          const upper = settings.layout === 16
-            ? ((mask! & 1 ? (1 - u) * (1 - v) : 0) + (mask! & 2 ? u * (1 - v) : 0) + (mask! & 4 ? u * v : 0) + (mask! & 8 ? (1 - u) * v : 0)) >= 0.5
-            : mask !== null && (dx === 0 && dy === 0 || rules.neighbors.some((bit) => bit.dx === dx && bit.dy === dy && (mask & bit.bit)))
-          const grid = settings.view === 'quarter' ? Math.min(u, v, 1 - u, 1 - v) <= 0.5 / h : x === 0 || y === 0
-          const tone = grid ? 'bone_near' : upper ? 'weapon' : 'flesh_near'
-          pixels.set((py + y) * width + px + x, { x: px + x, y: py + y, tone })
-        }
-      }
-    }
-  }
-  if (settings.variantPatch) {
-    for (let gy = 0; gy < rules.variants.patchSize; gy++) {
-      for (let gx = 0; gx < rules.variants.patchSize; gx++) {
-        const [px, py] = tilesetPatchPosition(settings, gx, gy)
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            if (settings.view === 'quarter' && !diamondPixel(x, y, w, h)) continue
-            pixels.set((py + y) * width + px + x, { x: px + x, y: py + y, tone: 'weapon' })
-          }
-        }
-      }
-    }
-  }
-  return { width, height, pixels: [...pixels.values()].sort((a, b) => a.y - b.y || a.x - b.x) }
 }
 
 export function validTilesetWeights(weights: unknown, count: number): weights is number[] {

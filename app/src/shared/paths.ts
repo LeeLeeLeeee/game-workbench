@@ -9,7 +9,7 @@ export const PATH_ANCHORS = ['actorFeet', 'canvasCenter'] as const
 export type PathView = typeof PATH_VIEWS[number]
 export type PathAnchor = typeof PATH_ANCHORS[number]
 
-export function normalizeMeaning(value: string): string {
+function normalizeMeaning(value: string): string {
   return value.replace(/\r\n|[\r\n\u2028\u2029]/g, ' ').replace(/\p{Cc}/gu, '').trim()
 }
 
@@ -49,8 +49,6 @@ export type TimedPath = Extract<PathRevision, { kind: 'timed' }>
 export type PathPoint = z.infer<typeof point>
 export type TimedPoint = z.infer<typeof timedPoint>
 export type PathRef = Pick<PathRevision, 'id' | 'revision'>
-export type PathSaveBase = PathRef & { latestRevision?: number }
-export type PathDraft = Omit<TimedPath, 'version' | 'id' | 'revision' | 'createdAt'>
 export type PathResult<T> = { ok: true; value: T } | { ok: false; message: string }
 export type PathSnapshot = { path: PathRevision; sha256: string }
 export type PathListing = { revisions: (PathRef & { name: string })[]; problems: string[] }

@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -43,8 +44,8 @@ function fixture(root: string) {
     tileSize: 16, view: map.view, layout: 16,
     upper: { source: 'words', description: '풀' }, lower: { source: 'words', description: '흙' }
   }
-  const mapSpec = newSpec(ROOM, { kind: 'map', map }, at, [])
-  const kitSpec = newSpec(KIT, { kind: 'tileset', tileset: tileSettings }, at, [])
+  const mapSpec = newSpec(ROOM, { kind: 'map', map }, at)
+  const kitSpec = legacyStaticSpec(KIT, { kind: 'tileset', tileset: tileSettings }, at)
   if (!mapSpec.ok || !kitSpec.ok) throw new Error('Invalid terrain fixture')
   const spec = { ...mapSpec.value, criteria: {
     ...mapSpec.value.criteria, palette: { file: null, colors: ['#205020', '#6a326a'] }

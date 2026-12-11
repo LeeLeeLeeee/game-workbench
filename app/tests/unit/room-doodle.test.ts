@@ -64,7 +64,7 @@ describe('room doodle v1', () => {
   })
 
   it('keeps old map specs readable and declares both dedicated invoke channels', () => {
-    const spec = newSpec('test_room', { kind: 'map', map: settings }, '2026-12-03', [])
+    const spec = newSpec('test_room', { kind: 'map', map: settings }, '2026-12-03')
     if (!spec.ok) throw new Error('map fixture')
     const ref = { revision: 2, sha256 }
     expect(parseSpec(spec.value)).toEqual(spec)

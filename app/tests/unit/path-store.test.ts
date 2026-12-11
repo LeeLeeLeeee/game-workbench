@@ -2,15 +2,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { getPath, getSkillPathLink, savePath, saveSkillPathLink } from '../../src/main/assets/pathStore'
+import { getPath, getSkillPathLink, saveSkillPathLink } from '../../src/main/assets/pathStore'
 import { deleteSkill } from '../../src/main/assets/playAssets'
-import { DEFAULT_PATH_PLACEMENT, pathValue, type PathDraft } from '../../src/shared/paths'
+import { DEFAULT_PATH_PLACEMENT, pathValue, type TimedPath } from '../../src/shared/paths'
+import { writePathFixture } from '../fixtures/paths'
 
 let game: string
 beforeEach(() => { game = mkdtempSync(join(tmpdir(), 'wb-paths-')) })
 afterEach(() => rmSync(game, { recursive: true, force: true }))
 
-const draft: PathDraft = {
+const path: TimedPath = {
+  version: 1, id: 'test-path', revision: 1, createdAt: '2026-12-11T00:00:00.000Z',
   name: '반달', meaning: '무기 끝이 가는 길', view: 'side', anchor: 'actorFeet', kind: 'timed',
   backdrop: { width: 96, height: 80 }, points: [{ x: 4, y: -42, tMs: 0 }, { x: 17, y: -2, tMs: 180 }]
 }
@@ -18,7 +20,7 @@ const folder = () => join(game, 'art/make/.paths')
 
 describe('skill path links', () => {
   it('keeps the chosen name, time and coordinates through a new revision, external edits and deletion', () => {
-    const original = pathValue(savePath(game, null, draft))
+    const original = writePathFixture(game, path)
     const edit = { ref: original.path, sha256: original.sha256, startFrame: 1, placement: DEFAULT_PATH_PLACEMENT }
     const skillFile = join(game, 'assets/skills/slash/skill.json')
     mkdirSync(join(game, 'assets/skills/slash'), { recursive: true })
@@ -26,7 +28,7 @@ describe('skill path links', () => {
     expect(pathValue(getSkillPathLink(game, 'slash'))).toBeNull()
     const link = pathValue(saveSkillPathLink(game, 'slash', edit))
     expect(link).toMatchObject({ original: true, link: { ...original, version: 1, startFrame: 1 } })
-    pathValue(savePath(game, original.path, { ...draft, name: '새 이름' }))
+    writePathFixture(game, { ...path, revision: 2, name: '새 이름' })
     expect(pathValue(getSkillPathLink(game, 'slash'))).toEqual(link)
     const file = join(folder(), original.path.id, 'v1.json')
     writeFileSync(file, JSON.stringify({ ...original.path, name: '밖에서 바꾼 이름' }))
@@ -40,10 +42,10 @@ describe('skill path links', () => {
   })
 
   it('rejects escaped skill IDs, symlink sidecars and incompatible paths', () => {
-    const original = pathValue(savePath(game, null, draft))
+    const original = writePathFixture(game, path)
     const edit = { ref: original.path, sha256: original.sha256, startFrame: 0, placement: DEFAULT_PATH_PLACEMENT }
     expect(saveSkillPathLink(game, '../outside', edit).ok).toBe(false)
-    const top = pathValue(savePath(game, null, { ...draft, view: 'top-down' }))
+    const top = writePathFixture(game, { ...path, id: 'top-path', view: 'top-down' })
     expect(saveSkillPathLink(game, 'slash', { ...edit, ref: top.path, sha256: top.sha256 }).ok).toBe(false)
     expect(saveSkillPathLink(game, 'slash', { ...edit, startFrame: -1 }).ok).toBe(false)
     mkdirSync(join(folder(), '.skill-links'), { recursive: true })
@@ -62,7 +64,7 @@ describe('path application', () => {
   })
 
   function saveSnapshot() {
-    return pathValue(savePath(game, null, draft))
+    return writePathFixture(game, path)
   }
 
   it.each(['quarter', 'top-down'])('refuses to apply side paths with a %s production view', (view) => {

@@ -1,3 +1,4 @@
+import { legacyStaticSpec } from '../fixtures/maker'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -26,7 +27,7 @@ const CHAR = 'forest_map'
 const SETTINGS: MapSettings = { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '마을을 잇는 숲길' }
 const TILESET: TilesetSettings = { tileSize: 16, view: 'side', layout: 16, upper: { source: 'words', description: '푸른 풀' }, lower: { source: 'words', description: '갈색 흙' } }
 function spec(settings = SETTINGS): MapSpecFile {
-  const result = newSpec(CHAR, { kind: 'map', map: settings }, NOW, [])
+  const result = newSpec(CHAR, { kind: 'map', map: settings }, NOW)
   if (!result.ok) throw new Error('map fixture')
   return { ...result.value, criteria: { ...result.value.criteria, palette: { file: null, colors: ['#205020', '#805030'] } } }
 }
@@ -477,7 +478,7 @@ describe('map resources and saved decisions', () => {
   })
 
   function finished(name: string, kind: 'tileset' | 'prop'): void {
-    const s = kind === 'tileset' ? newSpec(name, { kind, tileset: TILESET }, NOW, []) : newSpec(name, { kind, prop: { tileSize: 16, view: 'side', footprint: [1, 1], heightAllowance: 1, shadow: false } }, NOW, [])
+    const s = kind === 'tileset' ? legacyStaticSpec(name, { kind, tileset: TILESET }, NOW) : legacyStaticSpec(name, { kind, prop: { tileSize: 16, view: 'side', footprint: [1, 1], heightAllowance: 1, shadow: false } }, NOW)
     if (!s.ok) throw new Error('resource fixture')
     store.writeSpec(name, { ...s.value, criteria: { ...s.value.criteria, description: kind === 'tileset' ? '숲길' : '둥근 나무' } })
     const status = reviewed()
