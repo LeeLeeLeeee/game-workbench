@@ -319,7 +319,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const play: StagePlay = { skill: shown.skill, effects: new Map(shown.effects.map((effect) => [effect.id, effect])), sheets }
   const draftMotion = views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null
   const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations({ durations: m.durations, fps: m.fps, frameCount: m.sheet.frameCount }) : null
-  const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion }
+  const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale }
   const mapScene = conditions?.combat?.arena ? conditions.combat : mapPreviewScene(shown.skill, mapName || null, aView, tView, combatView)
   const way = wayOf(draft)
   const changes = proposal ? bundleDiff(current, proposal) : []
@@ -430,8 +430,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setFocusTarget((was) => ({ field, nonce: (was?.nonce ?? 0) + 1 }))
   }
   const stageView = (under?: (timeline: ReactNode, result: PreviewResult) => ReactNode) => <StageView playhead={playhead}
-    cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false, item, gameId } : null,
-      target: tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft } : null,
+    cast={{ attacker: aMotion ? { title: attacker, motion: aMotion, facesLeft: conditions?.attackerFacesLeft ?? false, item, gameId, scale: aView?.gameScale } : null,
+      target: tMotion ? { title: tView?.displayName ?? shownStage.target, motion: tMotion, facesLeft: shownStage.facesLeft, scale: tView?.gameScale } : null,
       waiting, hitFrame: Math.min(shown.skill.hitFrame, (aMotion?.sheet.frameCount ?? 1) - 1), targetGap: gap, view: combatView }}
     show={{ scene: shownStage.scene, result: shownResult, seed: conditions?.seed ?? SEED, profile: stagingToProfile({ ...shown.skill.staging, ...previewAudio }), play,
       seekKey: `${shown.skill.character}|${shown.skill.motion}|${shown.skill.hitFrame}`, showHitbox: true,
@@ -693,7 +693,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
         {mcpReplay}
         {!mcpAttempt && view === 'app' && stageView(underTabs)}
-        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} item={item} gameId={gameId} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
+        {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} attackerScale={views[draft.character]?.gameScale} item={item} gameId={gameId} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
         {!mcpAttempt && view === 'godot' && godotView}
         {!mcpAttempt && view === 'map' && mapView}
       </div>} />

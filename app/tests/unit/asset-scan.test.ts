@@ -125,3 +125,11 @@ it('opens a character from the default registration directory when characterDir 
   makeAsset('characters/hero', 'character')
   expect(getCharacter(h.root, 'hero')?.motions.map((motion) => motion.name)).toEqual(['idle'])
 })
+
+it('W56c: gives the character view its game scale so previews draw it the size the game does', () => {
+  makeAsset('rat', 'character')
+  writeFileSync(join(h.root, 'assets/rat/asset.json'), JSON.stringify({ version: 1, kind: 'character', gameScale: 4 / 9 }))
+  makeAsset('hero', 'character')
+  expect(getCharacter(h.root, 'rat')?.gameScale).toBe(4 / 9)
+  expect(getCharacter(h.root, 'hero')?.gameScale).toBeUndefined()
+})

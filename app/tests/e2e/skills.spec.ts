@@ -789,7 +789,7 @@ test('S2 review: a side-view area draws its radius on both canvases and refreshe
       if (label.includes('연출 미리보기')) this.canvas.dataset.drawnRadius = radius.toFixed(2)
       if (label.includes('공격 범위 편집 무대')) {
         const bar = this.canvas.closest('.fx-stage-card')?.querySelector('.fx-stage-bar')
-        const scale = Number(bar?.textContent?.match(/(\d+)배/)?.[1])
+        const scale = Number(bar?.textContent?.match(/([\d.]+)배/)?.[1])
         this.canvas.dataset.drawnRadius = (radius / scale).toFixed(2)
       }
       original.call(this, x, y, radius, start, end, counterclockwise)
@@ -1656,4 +1656,25 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   ])
   expect(read<SkillFile>(skillFile).anchors).toEqual(anchors)
   expect(read<{ motions: { attack: { hurtboxes: unknown } } }>(manifest).motions.attack.hurtboxes).toEqual(hurtboxes)
+})
+
+test('W56c: the preview and 공격 범위 draw the target at its game scale and keep the stage inside its box', async () => {
+  const bat = join(game, 'assets/characters/bat_cave/asset.json')
+  writeFileSync(bat, JSON.stringify({ ...read<object>(bat), gameScale: 0.5 }))
+  await menu('할 일').click()
+  await menu('스킬·이펙트').click()
+  await page.getByRole('button', { name: /용암 폭발/ }).first().click()
+  await sheet().getByRole('combobox', { name: '피격자' }).selectOption('bat_cave')
+  const card = sheet().locator('.fx-stage-card').first()
+  await expect(card.locator('.fx-cast')).toContainText(/피격자 \S+ .* · 게임 배율 0\.5배/)
+  await expect(card.locator('.fx-cast')).not.toContainText(/공격자 \S+ [^→]*게임 배율/)
+  await expect(card.locator('.fx-stage-bar')).toContainText(/화면 [\d.]+배/)
+  const fits = async (): Promise<boolean> => card.locator('.fx-stage').evaluate((stage) => {
+    const canvas = stage.querySelector('canvas')
+    return !!canvas && canvas.getBoundingClientRect().width <= stage.getBoundingClientRect().width + 0.5
+  })
+  expect(await fits()).toBe(true)
+  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  await expect(sheet().locator('.fx-stage-bar').first()).toContainText(/화면 [\d.]+배/)
+  expect(await fits()).toBe(true)
 })

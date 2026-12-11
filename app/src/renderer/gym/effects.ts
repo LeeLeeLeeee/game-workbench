@@ -408,6 +408,13 @@ export interface ActorShape {
   facesLeft: boolean
 }
 
+/** The shape at the character's game scale: frame and bounds in world pixels, as the game draws it. */
+export function shapeAtScale(shape: ActorShape, k: number): ActorShape {
+  if (k === 1) return shape
+  const b = shape.box
+  return { ...shape, width: shape.width * k, height: shape.height * k, box: b && { x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k, y1: b.y1 * k } }
+}
+
 export interface StageLayout {
   width: number
   height: number
@@ -429,20 +436,20 @@ const KNOCK_ROOM = 40
 /**
  * Preview placement (not a game path): both frames stand on one floor, the attacker faces right and moves in
  * so its hit-frame front edge overlaps the target's front edge by a few pixels; a miss stops short.
- * Every frame keeps its own size.
+ * Every frame keeps its own size (world pixels: a scaled frame may be fractional; the floor and width stay whole).
  */
 export function layoutStage(attacker: ActorShape, target: ActorShape): StageLayout {
   const aFlip = attacker.facesLeft
   const tFlip = !target.facesLeft
   const hb = mirror(attacker.box, attacker.width, attacker.height, aFlip)
   const tb = mirror(target.box, target.width, target.height, tFlip)
-  const floor = TOP + Math.max(attacker.height, target.height)
+  const floor = TOP + Math.ceil(Math.max(attacker.height, target.height))
   const ay = floor - attacker.height
   const ty = floor - target.height
   const start = MARGIN + MISS_GAP + OVERLAP
   const hit = start + APPROACH
   const tx = Math.max(hit + hb.x1 - OVERLAP - tb.x0, MARGIN)
-  const width = Math.max(tx + target.width, tx + tb.x1 + KNOCK_ROOM, hit + attacker.width) + MARGIN
+  const width = Math.ceil(Math.max(tx + target.width, tx + tb.x1 + KNOCK_ROOM, hit + attacker.width)) + MARGIN
   const lo = Math.max(ay + hb.y0, ty + tb.y0)
   const hi = Math.min(ay + hb.y1, ty + tb.y1)
   return {

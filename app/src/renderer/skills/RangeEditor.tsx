@@ -3,6 +3,7 @@ import type { CombatBox, CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxToFeet, drawnAtBodyHeight, hurtBoxToFeet, type AttackBox, type SkillFile } from '../../shared/playAssets'
 import type { MotionView, WeaponItem } from '../../shared/types'
 import { useSheetBitmap } from '../assets/sprite'
+import { formatGameScale } from '../assets/assetScale'
 import { Button, Spinner } from '../ui'
 import { AgentBoxButton, AgentBoxOverlay } from './AgentBoxProposal'
 import {
@@ -13,7 +14,7 @@ import { firstHitFrame, radiusJudgement, radiusPreview, type RadiusCircle } from
 import { drawCombatShapes } from '../gym/combatPlayback'
 import { deliveryOf } from '../../shared/arena'
 import { motionDurations } from '../gym/effects'
-import { sprite } from '../gym/effectsDraw'
+import { sprite, spriteSize } from '../gym/effectsDraw'
 import { actorSprite, useHeldWeapon } from '../gym/heldWeapon'
 
 // S2 공격 범위: 그림 위에서 프레임별 공격 상자, 피격자의 맞는 범위, 바닥점을 고친다. 공격 = 흰 실선, 맞는 범위 = pearl 실선,
@@ -35,7 +36,8 @@ export interface RangeState {
 }
 export const initialRange = (skill: SkillFile): RangeState => ({ frame: skill.hitFrame, tool: 'attack', selected: null, onion: true, hurt: {}, note: '' })
 
-export interface RangeTarget { character: string; title: string; motion: MotionView | null }
+/** `scale`: the target's game scale (CharacterView.gameScale); its picture is drawn that size, its boxes are not. */
+export interface RangeTarget { character: string; title: string; motion: MotionView | null; scale?: number }
 export const hurtKey = (target: RangeTarget): string => `${target.character}/${target.motion?.name ?? ''}`
 /** The unsaved hurt-box edit when it belongs to this target, else null. */
 export const hurtEdit = (target: RangeTarget, state: RangeState): FrameBox[] | null => state.hurt[hurtKey(target)] ?? null
@@ -77,27 +79,28 @@ export function hurtList(target: RangeTarget, state: RangeState, view: CombatVie
 interface Layout { width: number; height: number; floor: number; ax: number; tx: number }
 /**
  * `above` and `below`: how far boxes reach over and under the feet line (a top view's floor boxes reach both ways), so the
- * stage keeps room for them beside the pictures (W8-H1 review P3-3).
+ * stage keeps room for them beside the pictures (W8-H1 review P3-3). `aScale` and `tScale`: the pictures' game scales.
  */
-function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle: RadiusCircle | null | undefined, item: WeaponItem | null): Layout {
-  const half = a.sheet.frameWidth / 2
+function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle: RadiusCircle | null | undefined, item: WeaponItem | null,
+  aScale: number, tScale: number): Layout {
+  const half = a.sheet.frameWidth * aScale / 2
   let left = half, right = half
   if (item && a.hand) {
     for (const hand of a.hand.frames) {
       if (!hand) continue
       const [gx, gy] = item.poseSet.poses[hand.pose].grip
-      const x = hand.at[0] - gx - half
-      const y = hand.at[1] - gy - a.sheet.frameHeight
+      const x = (hand.at[0] - gx) * aScale - half
+      const y = (hand.at[1] - gy - a.sheet.frameHeight) * aScale
       left = Math.max(left, -x)
-      right = Math.max(right, x + item.size)
+      right = Math.max(right, x + item.size * aScale)
       above = Math.max(above, -y)
-      below = Math.max(below, y + item.size)
+      below = Math.max(below, y + item.size * aScale)
     }
   }
-  const h = Math.max(a.sheet.frameHeight, t?.sheet.frameHeight ?? 0, Math.ceil(above), circle ? Math.ceil(circle.radius - circle.y) : 0)
+  const h = Math.ceil(Math.max(a.sheet.frameHeight * aScale, (t?.sheet.frameHeight ?? 0) * tScale, above, circle ? circle.radius - circle.y : 0))
   const ax = MARGIN + Math.max(Math.ceil(left), circle ? Math.ceil(circle.radius - circle.x) : 0)
   const tx = ax + distance
-  const width = Math.max(ax + Math.ceil(right), tx + Math.ceil((t?.sheet.frameWidth ?? 0) / 2),
+  const width = Math.max(ax + Math.ceil(right), tx + Math.ceil((t?.sheet.frameWidth ?? 0) * tScale / 2),
     circle ? ax + Math.ceil(circle.x + circle.radius) : 0) + MARGIN
   if (circle) below = Math.max(below, circle.y + circle.radius)
   return { width, height: h + Math.max(BAND, Math.ceil(below) + 6) + 6, floor: h + 6, ax, tx }
@@ -107,8 +110,8 @@ type Drag = { kind: 'box'; id: string; mode: 'move' | 'resize' | 'new'; x: numbe
   { kind: 'hurt'; id: string; mode: 'move' | 'resize'; x: number; y: number; start: CombatBox }
 
 /** 공격 범위 보기 (무대 열). */
-export function RangeView({ skill, set, attacker, item, gameId, target, state, setState, gap, view = 'side' }: {
-  skill: SkillFile; set: Patch; attacker: MotionView | null; item: WeaponItem | null; gameId: string
+export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameId, target, state, setState, gap, view = 'side' }: {
+  skill: SkillFile; set: Patch; attacker: MotionView | null; attackerScale?: number; item: WeaponItem | null; gameId: string
   target: RangeTarget; state: RangeState; setState: (next: RangeState) => void; gap: number | null; view?: CombatView
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -137,8 +140,11 @@ export function RangeView({ skill, set, attacker, item, gameId, target, state, s
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
   const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
   const downs = [...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : b.box.y + b.box.height)]
-  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle, item) : null
-  const scale = lay ? Math.max(1, Math.min(6, Math.floor(Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height)))) : 1
+  const targetScale = target.scale ?? 1
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle, item, attackerScale, targetScale) : null
+  // Whole steps up to 6; a stage wider than its box shrinks to fit instead of being cut at both ends.
+  const fit = lay ? Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height) : 1
+  const scale = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.1, fit)
 
   useLayoutEffect(() => {
     const element = wrapRef.current
@@ -171,8 +177,9 @@ export function RangeView({ skill, set, attacker, item, gameId, target, state, s
     ctx.fillStyle = '#1a202a'; ctx.fillRect(0, top ? 0 : lay.floor * s, lay.width * s, (top ? lay.height : lay.height - lay.floor) * s)
     ctx.fillStyle = '#2b323d'; ctx.fillRect(0, lay.floor * s, lay.width * s, 1)
     if (aImage) {
-      const actor = actorSprite(aImage, attacker, weapon)
-      const x = lay.ax - actor.frameWidth / 2, y = lay.floor - actor.frameHeight
+      const actor = actorSprite(aImage, attacker, weapon, attackerScale)
+      const size = spriteSize(actor)
+      const x = lay.ax - size.width / 2, y = lay.floor - size.height
       ctx.save()
       ctx.scale(s, s)
       if (state.onion && frame > 0) sprite(ctx, actor, frame - 1, x, y, false, 0, 0.3)
@@ -181,9 +188,9 @@ export function RangeView({ skill, set, attacker, item, gameId, target, state, s
     }
     const tm = target.motion
     if (tImage && tm) {
-      const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight
-      ctx.save(); ctx.translate((lay.tx + w / 2) * s, 0); ctx.scale(-1, 1)
-      ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - h) * s, w * s, h * s)
+      const w = tm.sheet.frameWidth, h = tm.sheet.frameHeight, dw = w * targetScale, dh = h * targetScale
+      ctx.save(); ctx.translate((lay.tx + dw / 2) * s, 0); ctx.scale(-1, 1)
+      ctx.drawImage(tImage, 0, 0, w, h, 0, (lay.floor - dh) * s, dw * s, dh * s)
       ctx.restore()
     }
     const rect = (r: CombatBox, color: string, label: string, below: boolean, right: boolean, alpha = 1): void => {
@@ -320,7 +327,7 @@ export function RangeView({ skill, set, attacker, item, gameId, target, state, s
           : <span><b>{attacker.name} {frame + 1}번</b> · {attacker.durations?.[frame] ?? Math.round(1000 / attacker.fps)}ms · 판정 {isActive(skill, frame) ? '켜짐' : '꺼짐'}</span>}
         <span className="fx-grow" />
         {top && <span>위보기 · 발밑 바닥 자리, 화면 아래가 겨눈 쪽 오른편</span>}
-        <span>{scale}배</span>
+        <span>화면 {formatGameScale(scale)}</span>
         <label className="fx-check"><input type="checkbox" checked={state.onion} onChange={(event) => setState({ ...state, onion: event.target.checked })} />앞 프레임 겹쳐 보기</label>
       </div>
       <div className="fx-stage" ref={wrapRef}>

@@ -144,8 +144,8 @@ export function useEffectPreview({ effect, sheet, layerImages, palettes, attacke
   </>
   const stage = preview === 'actors' ? stagePlay && attacker && motion && target && targetMotion
     ? <div className="fx-effect-viewport"><StageView playhead={playhead}
-        cast={{ attacker: { title: attacker.displayName ?? attacker.name, motion, facesLeft: false },
-          target: { title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true }, waiting: null, hitFrame: stagePlay.skill.hitFrame }}
+        cast={{ attacker: { title: attacker.displayName ?? attacker.name, motion, facesLeft: false, scale: attacker.gameScale },
+          target: { title: target.displayName ?? target.name, motion: targetMotion, facesLeft: true, scale: target.gameScale }, waiting: null, hitFrame: stagePlay.skill.hitFrame }}
         show={{ scene, seed: 1, profile: stagingToProfile(stagePlay.skill.staging), play: stagePlay, palettes, seekKey: skillId + scene }}
         sound={{ on: false, onSound: () => undefined }}
         extras={{ slot: null }} /></div>

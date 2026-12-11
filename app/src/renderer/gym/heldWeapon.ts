@@ -28,7 +28,7 @@ export function useHeldWeapon(gameId: string | undefined, item: WeaponItem | nul
   return useMemo(() => bitmap && poseSet ? { bitmap, poseSet } : undefined, [bitmap, poseSet])
 }
 
-export function actorSprite(bitmap: ImageBitmap, motion: MotionView, weapon?: Omit<NonNullable<ActorSprite['held']>, 'hand'>): ActorSprite {
+export function actorSprite(bitmap: ImageBitmap, motion: MotionView, weapon?: Omit<NonNullable<ActorSprite['held']>, 'hand'>, scale = 1): ActorSprite {
   const { frameWidth, frameHeight } = motion.sheet
-  return { bitmap, frameWidth, frameHeight, held: weapon && motion.hand ? { ...weapon, hand: motion.hand } : undefined }
+  return { bitmap, frameWidth, frameHeight, held: weapon && motion.hand ? { ...weapon, hand: motion.hand } : undefined, ...(scale !== 1 ? { scale } : {}) }
 }

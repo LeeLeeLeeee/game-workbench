@@ -7,11 +7,12 @@ import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
 import { Spinner } from '../ui'
+import { formatGameScale } from '../assets/assetScale'
 import { ignoreKey } from './keys'
 import { controlTarget } from '../ui/decisionKeys'
 import {
   activeEvents, baseAt, buildTimeline, effectWindows, frameAt, frozenAt, keepTime,
-  layoutStage, motionDurations, phaseOf, resumeFrom, sceneAt, unionBox,
+  layoutStage, motionDurations, phaseOf, resumeFrom, sceneAt, shapeAtScale, unionBox,
   type EffectProfile, type Scene, type SceneInput, type StageLayout, type Timeline
 } from './effects'
 import type { PreviewResult } from '../../shared/skillFeedback'
@@ -71,7 +72,8 @@ const subscribeResize = (listener: () => void): (() => void) => {
   return () => window.removeEventListener('resize', listener)
 }
 
-export interface StageActor { title: string; motion: MotionView; facesLeft: boolean; item?: WeaponItem | null; gameId?: string }
+/** `scale`: the character's game scale (CharacterView.gameScale): its picture is drawn that size, as in the game; boxes and effects are not. */
+export interface StageActor { title: string; motion: MotionView; facesLeft: boolean; item?: WeaponItem | null; gameId?: string; scale?: number }
 
 /** A skill to play: its timing, phases, hitbox and effect references with the definitions and sheet images they use. */
 export interface StagePlay {
@@ -145,6 +147,9 @@ export interface StageTimelineContext {
   windows: PlayWindow[]; sounds: SoundWindow[]; phase: (frame: number) => string; onSeek: (t: number) => void; onFrame: (frame: number) => void
 }
 
+/** ` · 게임 배율 0.44배` after a frame size; nothing at 1. */
+export const scaleNote = (scale: number): string => scale === 1 ? '' : ` · 게임 배율 ${formatGameScale(scale)}`
+
 const effectFree = (profile: EffectProfile): EffectProfile => ({ ...profile, particles: 0, ring: false, trail: false, dust: false })
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 
@@ -192,6 +197,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const bitmaps = useOwnedBitmaps(play?.sheets ?? EMPTY_SHEETS)
   const aFacesLeft = attacker?.facesLeft ?? false
   const tFacesLeft = target?.facesLeft ?? false
+  const aScale = attacker?.scale ?? 1
+  const tScale = target?.scale ?? 1
 
   const durations = useMemo(() => aMotion ? motionDurations({ durations: aMotion.durations, fps: aMotion.fps, frameCount: aMotion.sheet.frameCount }) : null, [aMotion])
   const targetDurations = useMemo(() => tMotion ? motionDurations({ durations: tMotion.durations, fps: tMotion.fps, frameCount: tMotion.sheet.frameCount }) : null, [tMotion])
@@ -208,12 +215,12 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   const placed = useMemo(() => {
     if (!aMotion || !tMotion || !aInfo || !tInfo) return { layout: null, apart: null, circle: null }
     const base = layoutStage(
-      { width: aMotion.sheet.frameWidth, height: aMotion.sheet.frameHeight, box: aInfo.bounds[hitFrame] ?? null, facesLeft: aFacesLeft },
-      { width: tMotion.sheet.frameWidth, height: tMotion.sheet.frameHeight, box: unionBox(tInfo.bounds), facesLeft: tFacesLeft })
+      shapeAtScale({ width: aMotion.sheet.frameWidth, height: aMotion.sheet.frameHeight, box: aInfo.bounds[hitFrame] ?? null, facesLeft: aFacesLeft }, aScale),
+      shapeAtScale({ width: tMotion.sheet.frameWidth, height: tMotion.sheet.frameHeight, box: unionBox(tInfo.bounds), facesLeft: tFacesLeft }, tScale))
     if (radius) return { ...placeRadius(base, radius.distance, radius.circle, radius.contact), apart: null }
     const fitted = skill ? placeTarget(base, skill, hitFrame, tMotion.hurtboxes) : { layout: base, apart: null }
     return targetGap == null ? { ...fitted, circle: null } : { layout: atGap(fitted.layout, targetGap), apart: null, circle: null }
-  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, skill, targetGap, radius])
+  }, [aMotion, tMotion, aInfo, tInfo, hitFrame, aFacesLeft, tFacesLeft, aScale, tScale, skill, targetGap, radius])
   const { layout, circle } = placed
   const radiusView = radius ? view : undefined
   const contact = scene === 'hit'
@@ -254,7 +261,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
 
   const room = extras.under ? Math.max(48, stageHeight - 4) : Math.max(200, viewportHeight * 0.42)
   const fit = Math.min(stageWidth / (layout?.width ?? 1), room / (layout?.height ?? 1))
-  const scale = Math.max(1, Math.min(6, Math.floor(fit)))
+  // Whole steps up to 6; a stage wider or taller than its box shrinks to fit instead of being cut at both ends.
+  const scale = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.1, fit)
 
   useLayoutEffect(() => {
     const element = stageRef.current
@@ -295,10 +303,10 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       input, windows, play, drawPathGuide: pathGuidePaint(input, show.pathGuide), bitmaps, reduced, scale, speed, loop: playbackLoop,
       soundOn: sound.on, alternate: extras.alternate ?? false, showHitbox: show.showHitbox ?? false, hurtboxes: tMotion.hurtboxes, palettes: show.palettes, radiusView, circle,
       sounds, attachedAudio: sound.attachedAudio, attachedOn: sound.attachedOn ?? false,
-      attacker: actorSprite(aBitmap, aMotion, weapon),
-      target: { bitmap: tBitmap, frameWidth: tMotion.sheet.frameWidth, frameHeight: tMotion.sheet.frameHeight },
+      attacker: actorSprite(aBitmap, aMotion, weapon, aScale),
+      target: actorSprite(tBitmap, tMotion, undefined, tScale),
       reaction: reactionBitmap && reactionMotion && reactionDurations ? {
-        sprite: { bitmap: reactionBitmap, frameWidth: reactionMotion.sheet.frameWidth, frameHeight: reactionMotion.sheet.frameHeight },
+        sprite: actorSprite(reactionBitmap, reactionMotion, undefined, tScale),
         durations: reactionDurations, hold: reactionHold, hurtboxes: reactionMotion.hurtboxes
       } : undefined,
       sparks: tInfo.sparks,
@@ -310,7 +318,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       return `${frameAt(tl, t)}|${frozenAt(tl, t) ? 1 : 0}|${activeEvents(tl, profile, t).join(',')}|${names}|${t <= 0 || t >= tl.total - 0.5 ? 1 : 0}`
     }
     playhead.request()
-  }, [tl, layout, aBitmap, tBitmap, weapon, aMotion, tMotion, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, playbackLoop, reactionBitmap, reactionMotion, reactionDurations, reactionHold,
+  }, [tl, layout, aBitmap, tBitmap, weapon, aMotion, tMotion, aScale, tScale, tInfo, targetDurations, profile, scene, seed, windows, play, bitmaps, reduced, scale, speed, playbackLoop, reactionBitmap, reactionMotion, reactionDurations, reactionHold,
     sound.on, extras.alternate, show.showHitbox, show.pathGuide, show.palettes, radiusView, circle, sounds, sound.attachedAudio, sound.attachedOn, playhead])
 
   // One rAF loop: moves the clock while playing, paints, then stops when paused (no idle redraws).
@@ -376,12 +384,12 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
   return <>
     <section className={`fx-stage-card${under ? ' fx-stage-fill' : ''}`} aria-label="무대" data-stage={stageId}>
       <div className="fx-stage-bar">
-        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}</span>
+        <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{aMotion && scaleNote(aScale)}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}{tMotion && scaleNote(tScale)}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
         {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}
         {!under && <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>}
-        {layout && <span>{scale}배</span>}
+        {layout && <span>화면 {formatGameScale(scale)}</span>}
       </div>
       <div className="fx-stage" ref={stageRef}>
         <canvas ref={canvasRef} role="img" aria-label={`공격자 ${aTitle}, 피격자 ${tTitle} 연출 미리보기`}
@@ -393,8 +401,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
       </div>
       {show.pathGuide && <p className="caption tr-path-meaning">경로 참고선 · {show.pathGuide.path.meaning}</p>}
       {!under && <div className="fx-cast-row">
-        <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}`}</span>
-        <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}`}</span>
+        <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}${scaleNote(aScale)}`}</span>
+        <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}${scaleNote(tScale)}`}</span>
       </div>}
       {tl && !under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} loopDisabled={reactionHold} onSpeed={setSpeed} onLoop={setLoop}
         onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}

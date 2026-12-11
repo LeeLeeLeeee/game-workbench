@@ -350,6 +350,7 @@ export function getCharacter(gamePath: string, character: string): CharacterView
     name: character,
     displayName: info.displayName,
     role: info.role,
+    ...(info.gameScale !== undefined ? { gameScale: info.gameScale } : {}),
     kind,
     ...(kind === 'map' ? { hasRoomWork: existsSync(join(gamePath, 'art/make', character, '05-map/placement.json')) ||
       (existsSync(join(gamePath, 'art/make', character, 'registered.json')) &&

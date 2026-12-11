@@ -1,6 +1,6 @@
 import { effectLayers, materialLife, sheetFrameAt, type EffectLasts, type EffectEventKind, type EffectFile, type EffectLayer, type EffectPalettes, type SheetSpec } from '../../shared/playAssets'
 import type { EffectEntry } from '../../shared/types'
-import { sprite, type ActorSprite } from './effectsDraw'
+import { sprite, spriteSize, type ActorSprite } from './effectsDraw'
 import { dataUrlToBlob } from '../assets/sprite'
 import { displayRect } from '../../shared/display'
 import { drawSmooth } from './drawSmooth'
@@ -128,9 +128,10 @@ function drawMaterial(ctx: CanvasRenderingContext2D, effect: EffectLayer, age: n
       const x = pose.x + offset.x
       const y = pose.y + offset.y
       const actorScale = pose.scale ?? 1
-      ctx.translate(x + pose.actor.frameWidth * actorScale / 2, y + pose.actor.frameHeight * actorScale)
+      const size = spriteSize(pose.actor)
+      ctx.translate(x + size.width * actorScale / 2, y + size.height * actorScale)
       ctx.scale(o.scale * actorScale, o.scale * actorScale)
-      sprite(ctx, pose.actor, pose.frame, -pose.actor.frameWidth / 2, -pose.actor.frameHeight, pose.flip, color ? 1 : p.tintAmount / 100,
+      sprite(ctx, pose.actor, pose.frame, -size.width / 2, -size.height, pose.flip, color ? 1 : p.tintAmount / 100,
         alpha ?? (p.alpha / 100) * (1 - (j - 1) / p.count), `${tint >> 16},${(tint >> 8) & 255},${tint & 255}`)
       ctx.restore()
     }

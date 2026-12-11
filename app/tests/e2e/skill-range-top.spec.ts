@@ -87,7 +87,7 @@ test('a quarter-view projectile shows its judged radius on the floor in both vie
       const label = this.canvas.getAttribute('aria-label') ?? ''
       if (label.includes('연출 미리보기') || label.includes('공격 범위 편집 무대')) {
         const bar = this.canvas.closest('.fx-stage-card')?.querySelector('.fx-stage-bar')
-        const scale = label.includes('공격 범위 편집 무대') ? Number(bar?.textContent?.match(/(\d+)배/)?.[1]) : 1
+        const scale = label.includes('공격 범위 편집 무대') ? Number(bar?.textContent?.match(/([\d.]+)배/)?.[1]) : 1
         this.canvas.dataset.drawnRadius = (radius / scale).toFixed(2)
       }
       original.call(this, x, y, radius, start, end, counterclockwise)
@@ -188,7 +188,7 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   // 26px apart; the bat's 72px picture over the feet line.
   await sheet().getByRole('group', { name: '도구' }).getByRole('button', { name: '맞는 범위', exact: true }).click()
   const stage = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
-  const scale = Number((await sheet().locator('.fx-stage-bar').textContent())?.match(/(\d+)배/)?.[1])
+  const scale = Number((await sheet().locator('.fx-stage-bar').textContent())?.match(/([\d.]+)배/)?.[1])
   const at = await stage.boundingBox()
   if (!at || !scale) throw new Error('stage not laid out')
   await page.mouse.move(at.x + 74 * scale, at.y + 78 * scale)

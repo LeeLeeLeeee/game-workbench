@@ -7,6 +7,14 @@ export interface ActorSprite {
   frameWidth: number
   frameHeight: number
   held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hand: MotionHand }
+  /** The character's game scale (asset.json gameScale): drawn this many world pixels per sheet pixel; absent means 1. */
+  scale?: number
+}
+
+/** The frame's size in world pixels, at the character's game scale. */
+export function spriteSize(s: ActorSprite): { width: number; height: number } {
+  const k = s.scale ?? 1
+  return { width: s.frameWidth * k, height: s.frameHeight * k }
 }
 
 export interface StageDraw {
@@ -26,7 +34,7 @@ export interface StageDraw {
 
 let tint: OffscreenCanvas | null = null
 
-/** One frame; `flash` 0–1 tints it with `color` (white = hit flash). */
+/** One frame with its top-left at (x, y), at the sprite's game scale; `flash` 0–1 tints it with `color` (white = hit flash). */
 export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: number, x: number, y: number, flip: boolean, flash: number, alpha = 1, color = '255,255,255'): void {
   const { frameWidth: w, frameHeight: h, held } = s
   const hand = held?.hand.frames[frame]
@@ -64,12 +72,16 @@ export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: num
       sx = 0
     }
   }
+  const k = s.scale ?? 1
   ctx.save()
   ctx.globalAlpha = alpha
   if (flip) {
-    ctx.translate(x + w, y)
-    ctx.scale(-1, 1)
-  } else ctx.translate(x, y)
+    ctx.translate(x + w * k, y)
+    ctx.scale(-k, k)
+  } else {
+    ctx.translate(x, y)
+    ctx.scale(k, k)
+  }
   if (source === s.bitmap) ctx.drawImage(source, sx, 0, w, h, 0, 0, w, h)
   else ctx.drawImage(source, sx, 0, width, height, left, top, width, height)
   ctx.restore()

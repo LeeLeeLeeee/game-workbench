@@ -231,6 +231,8 @@ export interface MotionView {
 
 export interface CharacterView {
   role?: AssetRole
+  /** asset.json `gameScale`: how big the game draws the character (rooms place it at this scale); absent means 1. */
+  gameScale?: number
   hasRoomWork?: boolean
   aixelManaged?: true
   aixelAssetId?: string

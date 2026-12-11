@@ -4,7 +4,7 @@ import type { CombatView, FrameBox } from '../../shared/combat'
 import { attackBoxes, type EffectAttach, type EffectPalettes, type PlayWindow, type SoundWindow } from '../../shared/playAssets'
 import type { SoundAudio } from '../assets/sound/useSoundAudio'
 import { attackerX, baseAt, frameAt, frameAtBase, sceneAt, type SceneInput } from './effects'
-import { drawStage, sprite, type ActorSprite } from './effectsDraw'
+import { drawStage, sprite, spriteSize, type ActorSprite } from './effectsDraw'
 import { drawEffect } from './playDraw'
 import { drawCombatShapes } from './combatPlayback'
 import { defaultHurtbox, facingBack } from '../skills/skillRange'
@@ -53,12 +53,13 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   const reacting = tl.contact && reaction && age >= 0 &&
     (reaction.hold || age < reaction.durations.reduce((total, ms) => total + ms, 0)) ? reaction : undefined
   const target = reacting?.sprite ?? current.target
+  const reactionSize = spriteSize(target)
   const targetPose = reacting ? {
-    ...lay.target, width: target.frameWidth, height: target.frameHeight,
-    y: lay.target.y + lay.target.height - target.frameHeight
+    ...lay.target, width: reactionSize.width, height: reactionSize.height,
+    y: lay.target.y + lay.target.height - reactionSize.height
   } : lay.target
   const targetFrame = reacting ? {
-    ...frame.target, x: frame.target.x + Math.round((lay.target.width - target.frameWidth) / 2),
+    ...frame.target, x: frame.target.x + Math.round((lay.target.width - reactionSize.width) / 2),
     frame: frameAtBase(reacting.durations, age)
   } : frame.target
   const hurtboxes = reacting ? reacting.hurtboxes : current.hurtboxes

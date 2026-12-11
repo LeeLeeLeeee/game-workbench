@@ -218,8 +218,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
       layout={(parts) => layout({ view: <>{choices}{weaponLabel}{parts.view}</>, stage: <div key={stageKey} className="sk-stage-col combat-stage-col">{parts.stage}</div>, read: parts.read, under: under(parts.events, '사건') })} />
     // As on 자유 실험 (FX-Lab): the timeline's legend is in its tab bar, the sentence it replaces in "?".
     return layout({ view: choices, stage: <div key={stageKey} className="sk-stage-col sk-stage-app fx-lab-stage"><StageView playhead={playhead}
-      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId } : null,
-        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId, scale: aView?.gameScale } : null,
+        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft, scale: tView?.gameScale } : null,
         waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
       show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,
         seekKey: `${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`, showHitbox: true }}
@@ -247,8 +247,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
     {weaponLabel}
     {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} item={item} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead}
-      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId } : null,
-        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft } : null,
+      cast={{ attacker: aMotion && bundle ? { title: aView?.displayName ?? bundle.skill.character, motion: aMotion, facesLeft: conditions.attackerFacesLeft, item, gameId, scale: aView?.gameScale } : null,
+        target: tMotion ? { title: tView?.displayName ?? conditions.target.name, motion: tMotion, facesLeft: conditions.target.facesLeft, scale: tView?.gameScale } : null,
         waiting: missing, hitFrame: bundle?.skill.hitFrame ?? 0 }}
       show={{ scene: conditions.scene, seed: conditions.seed, profile: stagingToProfile(bundle?.skill.staging ?? input.bundle.skill.staging), play,
         seekKey: `${bundle?.skill.character}|${bundle?.skill.motion}|${bundle?.skill.hitFrame}`, showHitbox: true }}
