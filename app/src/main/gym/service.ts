@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/
 import { join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
 import { gymCodeHash } from './codeHash'
+import { NO_GODOT } from '../../shared/contracts/gym'
 import type { GymFrameCapture, LogicAgentRun } from '../../shared/gymAgent'
 import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/gymStatus'
 import type { GymInputRunResult } from '../../shared/gymInput'
@@ -68,7 +69,6 @@ function fail(error: unknown): Extract<ActionResult, { ok: false }> {
   return { ok: false, message: errorMessage(error) }
 }
 
-const NO_GODOT = 'Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.'
 
 /** The game's Godot executable when it exists on disk. */
 function godotOf(game: GymGame): string | null {

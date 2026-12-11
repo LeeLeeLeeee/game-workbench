@@ -128,6 +128,8 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await expect(page.getByText('방에 처음 놓을 때는 역할이 「보스」입니다.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  // 1-5: the next step for a character is the room.
+  await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toBeVisible()
   await shot('4-2c-imported')
 })
 
@@ -188,6 +190,8 @@ test('installs an effect, then asks before resizing a layer sharing its sheet', 
   await shot('m6a-effect-first')
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  // 1-5: an effect goes on a skill next.
+  await expect(page.getByRole('button', { name: '스킬에 붙이기', exact: true })).toBeVisible()
   const path = join(game, 'assets/effects', aixelEffectName(id), 'effect.json')
   const effect = JSON.parse(readFileSync(path, 'utf8'))
   expect(effect.version).toBe(2)

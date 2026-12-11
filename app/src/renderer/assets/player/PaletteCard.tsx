@@ -14,6 +14,12 @@ interface PaletteCardProps {
   onOpenSettings: (tab?: 'palette') => void
 }
 
+/** 1-8: a production palette without a file is still a palette (「제작 팔레트 24색」), not 「팔레트 없음」. */
+export function paletteCaption(character: Pick<CharacterView, 'paletteName' | 'paletteSource' | 'paletteSwatches'>): string {
+  if (character.paletteName) return character.paletteName
+  return character.paletteSource === 'production' ? `제작 팔레트 ${character.paletteSwatches.length}색` : '팔레트 없음'
+}
+
 export function PaletteCard({ character, motion, highlight, onHighlight, onOpenSettings }: PaletteCardProps) {
   const offColors = new Map(motion.offPalette.map((c) => [c.hex, c]))
   const selectedColor = highlight?.kind === 'color' ? motion.colors.find((c) => c.hex === highlight.hex) : undefined
@@ -25,7 +31,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
   const off = motion.offPalette.length
   return <section aria-label="팔레트" className="review-section as-palette">
       <div className="as-section-head"><h2 className="side-panel-title">쓴 색 {motion.colors.length}</h2>
-        <span className="caption">{character.paletteName ?? '팔레트 없음'}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 점선 = 팔레트 밖 ${off}` : ''}</span></div>
+        <span className="caption">{paletteCaption(character)}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 점선 = 팔레트 밖 ${off}` : ''}</span></div>
       <div className="swatches">
         {motion.colors.map((c) => {
           const outside = offColors.get(c.hex)

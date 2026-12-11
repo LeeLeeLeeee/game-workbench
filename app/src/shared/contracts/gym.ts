@@ -152,6 +152,9 @@ export interface RunMeta {
 /** 새 항목: `created` once the scene files exist; `message` also when they exist but the editor did not open. */
 export type NewItemResult = { ok: true; message: string | null } | { ok: false; message: string }
 
+/** Why a gym action could not start Godot; the new-scene form offers 「Godot 실행 파일 고르기」 next to it (1-3). */
+export const NO_GODOT = 'Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.'
+
 // ───────────────────────── View models: gym tab ─────────────────────────
 
 /** Machine kind of a gym list status (for counts); the badge text is in GymListRow.badge. */

@@ -52,6 +52,27 @@ const withObject = (word: string): string => {
   return `${word}${code % 28 === 0 ? '를' : '을'}`
 }
 
+/**
+ * The left list: entries with this game's profile first, an effect a listed 스킬 그림 묶음 carries right under that set
+ * (1-6), then entries made without a profile under their own heading (1-2). `row: null` is that heading.
+ */
+export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry | null; group?: 'no-profile' }[] {
+  const listed = new Set(rows.map((row) => row.source.assetId))
+  const child = (row: AixelLibraryEntry): boolean => !!row.partOf && listed.has(row.partOf.assetId)
+  const out: { row: AixelLibraryEntry | null; group?: 'no-profile' }[] = []
+  const add = (list: AixelLibraryEntry[]): void => {
+    for (const row of list.filter((row) => !child(row))) {
+      out.push({ row })
+      for (const inner of rows.filter((other) => other.partOf?.assetId === row.source.assetId)) out.push({ row: inner })
+    }
+  }
+  add(rows.filter((row) => row.profile !== null))
+  const none = rows.filter((row) => row.profile === null)
+  if (none.length) out.push({ row: null, group: 'no-profile' })
+  add(none)
+  return out
+}
+
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const v = `aixel v${entry.source.exportVersion}`
   if (!entry.installed) return { versions: `${v} · 게임에 없음`, note: entry.kind === 'character' ? '가져오면 방의 「놓을 것」에 나옵니다' : '가져오면 게임 폴더에 들어갑니다' }
@@ -450,12 +471,15 @@ export interface AixelImportProps {
   from: { label: string; back: string; onBack: () => void }
   /** Opens this asset first (aixel assetId). */
   focus?: string | null
+  /** 1-5: where an imported asset is used next, the 방 list or the skill library. */
+  onRooms?: () => void
+  onSkills?: () => void
 }
 
 type ValueField = keyof AixelGameValues
 const FIELD_LABEL: Record<ValueField, string> = { displayName: '이름', role: '역할', gameScale: '게임 배율' }
 
-export function AixelImport({ gameId, from, focus }: AixelImportProps) {
+export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImportProps) {
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -672,14 +696,16 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
         <span className="ai-sub">{counts.all}개 · 새 판 {counts.newer} · 새로 {counts.new} · 같은 판 {counts.same}</span>
         <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} {counts[f.id]}</button>)}</div>
         <ul>
-          {rows.map((row) => {
+          {listOrder(rows).map(({ row, group }) => {
+            if (!row) return <li key={`group:${group}`} className="ai-group"><b>프로필 기록 없이 만든 것</b><span className="ai-sub">aixel에서 게임 프로필을 고르지 않고 만들어, 이 게임 시점과 칸 크기에 맞는지 모릅니다</span></li>
             const line = rowLine(row)
             const on = row.source.assetId === selected
-            return <li key={row.source.assetId}><button type="button" aria-current={on ? 'true' : undefined} onClick={() => setSelected(row.source.assetId)}>
+            const inSet = row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)
+            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} onClick={() => setSelected(row.source.assetId)}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">
                 <span><b>{row.installed?.displayName ?? row.name}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
-                <span className="ai-sub">{line.versions}</span><span className="ai-sub">{line.note}</span>
+                <span className="ai-sub">{line.versions}</span><span className="ai-sub">{row.partOf && !row.installed ? `「${row.partOf.name}」 묶음을 가져오면 함께 들어갑니다` : line.note}</span>
               </span>
               <span className="ai-seeing">{on ? '보는 중' : ''}</span>
             </button></li>
@@ -687,7 +713,11 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
           {rows.length === 0 && <li className="ai-sub ai-none">여기에 해당하는 것이 없습니다.</li>}
         </ul>
         <footer>
-          {view.otherProfiles > 0 && <><b>다른 게임 프로필로 만든 것 {view.otherProfiles}개는 넣지 않았습니다</b><span className="ai-sub">라이브러리를 같이 쓰는 다른 게임 것이라 시점이나 칸 크기가 다릅니다.</span></>}
+          {view.otherProfiles.length > 0 && <details className="ai-others">
+            <summary><b>다른 게임 프로필로 만든 것 {view.otherProfiles.length}개는 넣지 않았습니다</b></summary>
+            <span className="ai-sub">라이브러리를 같이 쓰는 다른 게임 것이라 시점이나 칸 크기가 다릅니다. 이 게임에 쓰려면 aixel에서 이 게임 프로필로 다시 만듭니다.</span>
+            <ul>{view.otherProfiles.map((other) => <li key={other.assetId}>{other.name} <span className="ai-sub">{KIND_LABEL[other.kind]} · {other.profile} 프로필</span></li>)}</ul>
+          </details>}
           {view.gameOnly.count > 0 && <><b>게임에만 있는 것 {view.gameOnly.count}개 · {view.gameOnly.names.slice(0, 3).join(', ')}{view.gameOnly.count > 3 ? ' 외' : ''}</b><span className="ai-sub">예전에 game-workbench에서 등록한 것이라 aixel에는 없습니다. 방에서는 그대로 씁니다.</span></>}
         </footer>
       </aside>
@@ -769,7 +799,15 @@ export function AixelImport({ gameId, from, focus }: AixelImportProps) {
                   : plan.status === 'blocked' ? <><b>가져올 수 없습니다</b><span className="ai-sub">{plan.why}</span></>
                     : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
       </div>
-      {imported ? <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
+      {imported ? (() => {
+        // 1-5: the next step for what was imported; opened from a room, going back already places it there.
+        const effect = plan.kind === 'effect' || plan.kind === 'effect-set'
+        const fromRoom = from.back.startsWith('방')
+        const next = effect ? onSkills && { label: '스킬에 붙이기', go: onSkills } : !fromRoom && onRooms ? { label: '방에 놓기', go: onRooms } : undefined
+        return next ? <><button type="button" className="ai-small" onClick={from.onBack}>{from.back}</button>
+          <button type="button" className="ai-go" onClick={next.go}>{next.label}</button></>
+          : <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>
+      })()
         : plan.status !== 'same' && result?.status !== 'already-installed' && <>
           {!failed && (left > 0 || nameMissing) && <span className="ai-warn">{nameMissing ? '이름을 적어야 가져올 수 있습니다' : `고를 것이 ${left}개 남았습니다`}</span>}
           {!failed && !keepingGame && left === 0 && !nameMissing && plan.status === 'update' && plan.choices.length > 0 && <span className="ai-sub">누르면 고른 대로 설치합니다</span>}

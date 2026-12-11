@@ -16,6 +16,7 @@
   gap: 6px;
   padding: 4px 12px 8px;
 }
+.gym-new-actions { display: flex; align-items: center; gap: 8px; }
 
 /* ── Header ── */
 

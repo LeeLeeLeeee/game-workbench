@@ -16,10 +16,10 @@ const SECTIONS = ['내 차례', '작업 중', '실행 기다림', '문제 있음
 const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetKind[] }[] = [
   { id: 'character', label: '캐릭터', kinds: ['character'] },
   { id: 'item', label: '아이템', kinds: ['item'] },
-  { id: 'prop', label: '프롭', kinds: ['prop'] },
+  { id: 'prop', label: '소품', kinds: ['prop'] },
   { id: 'surface', label: '재질·타일셋', kinds: ['material', 'tileset'] },
   { id: 'wall', label: '벽 세트', kinds: ['wall'] },
-  { id: 'map', label: '맵', kinds: ['map'] }
+  { id: 'map', label: '방', kinds: ['map'] }
 ]
 const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.', '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.'], topic: 'make' }
 const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) => k.id === kind)?.label ?? '종류 모름'
@@ -119,11 +119,13 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
   const [migration, setMigration] = useState(false)
   if (migration) return <MigrationScreen key={gameId} gameId={gameId} onBack={() => setMigration(false)} />
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
+  // 3-12: only when a made asset (not a room) is still waiting to move to aixel.
+  const toMove = makes.some((row) => row.state !== 'moved' && row.kind !== 'map')
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<><Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
+      actions={<>{toMove && <Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button>}<GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
       primary={onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} primary />} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">

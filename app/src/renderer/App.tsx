@@ -1,5 +1,5 @@
 import { queuePositionLabel } from '../shared/agents'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { readTab, type AddGameResult, type AppStateView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
@@ -230,18 +230,19 @@ export function App() {
       <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
-          {MENU.map((item) => (
-            <button key={item.id} type="button" className="tab" aria-current={game && tab === item.id && (item.id !== 'assets' || !roomMenuActive) ? 'page' : undefined} disabled={!game}
+          {/* 3-12: 방 right after 에셋, the way a first game is made; 로직 검사 and 정리 last. */}
+          {MENU.map((item) => <Fragment key={item.id}>
+            <button type="button" className="tab" aria-current={game && tab === item.id && (item.id !== 'assets' || !roomMenuActive) ? 'page' : undefined} disabled={!game}
               onClick={() => game && leaveNewAsset(() => go(game.id, item.id))}>
               {item.label}
               {item.id === 'todo' && reviewCount > 0 && <span className="tab-count" aria-label={`내가 확인할 것 ${reviewCount}건`}>{reviewCount}</span>}
             </button>
-          ))}
-          <button type="button" className="tab" aria-current={roomMenuActive ? 'page' : undefined} disabled={!game}
-            onClick={() => game && leaveNewAsset(() => {
-              go(game.id, 'assets')
-              setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
-            })}>방</button>
+            {item.id === 'assets' && <button type="button" className="tab" aria-current={roomMenuActive ? 'page' : undefined} disabled={!game}
+              onClick={() => game && leaveNewAsset(() => {
+                go(game.id, 'assets')
+                setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
+              })}>방</button>}
+          </Fragment>)}
         </nav>
         <div className="topbar-actions">
           {!game && (
@@ -263,7 +264,6 @@ export function App() {
                 detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
               })), { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />
           </div>}
-          <Button disabled={!game} aria-describedby={game ? undefined : hintId} icon={<Icon name="plus" size={14} />} onClick={() => game && leaveNewAsset(() => toAssets(null, null, Date.now()))}>새로 만들기</Button>
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}
             // Pressed with Enter or Space (no pointer): the focus goes into the help.
             onClick={(e) => help.toggle(e.detail === 0)}
@@ -291,7 +291,7 @@ export function App() {
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
-          onGym={(location) => toSkills('effects', null, location)}
+          onGym={(location) => toSkills('effects', null, location)} onSkills={() => toSkills('library', null)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}

@@ -14,6 +14,8 @@ const PROJECTILE_PICTURE_API := 1
 # M38: baked_effects.gd plays layers/ sheets with lasts and blend (m38-effect-layers.md 6-4); the app reads this marker.
 const EFFECT_LAYER_API := 1
 const DEFAULT_HURTBOX := {"x":-12,"y":-30,"width":24,"height":30}
+# The idle motion by name: aixel keeps the name the person typed (대기). Same list as app/src/shared/motionUse.ts.
+const IDLE_NAMES := ["idle", "대기", "서 있기", "서있기"]
 
 @export_enum("side", "top") var view := "side"
 @export_flags_2d_physics var terrain_mask := 1
@@ -110,7 +112,7 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 	var fps: float = options.get("fps", 10.0)
 	var motion_fps: Dictionary = options.get("motionFps", {})
 	var motions: Dictionary = asset.get("motions", {})
-	var idle: String = options.get("motion", "idle" if motions.has("idle") else "" if motions.is_empty() else motions.keys()[0])
+	var idle: String = options.get("motion", idle_motion(motions))
 	_assets[id] = {"asset":asset,"fps":fps,"motionFps":motion_fps}
 	var position := actor.global_position
 	_positions[actor] = position
@@ -131,6 +133,11 @@ func add_target(id: String, actor: Node2D, character_asset: String, hp: int, opt
 	_targets[id] = {"node":actor,"data":target,"motion":idle}
 	state.targets.append(target)
 	return true
+
+static func idle_motion(motions: Dictionary) -> String:
+	for name in motions:
+		if String(name).strip_edges().to_lower() in IDLE_NAMES: return name
+	return "" if motions.is_empty() else motions.keys()[0]
 
 func remove_target(id: String):
 	if not _targets.has(id): return

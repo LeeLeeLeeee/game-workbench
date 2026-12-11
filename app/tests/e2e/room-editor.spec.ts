@@ -3094,7 +3094,7 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   await confirmPublish().click()
   const review = room().getByRole('region', { name: '등록 미리보기' })
   await expect(review).toContainText('방 밝기와 빛 내는 프롭을 그릴 수 없습니다')
-  await expect(review).toContainText('애드온이 옛 판입니다: map.gd')
+  await expect(review).toContainText('바꿀 파일 1개map.gd')
   await review.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   expect(readFileSync(loader, 'utf8')).toBe(readFileSync(join(source, 'map.gd'), 'utf8'))

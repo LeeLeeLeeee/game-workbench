@@ -131,8 +131,13 @@ function sceneStatus(connection?: GymPlayConnection): string {
 export function GameConnectionSettings({ gameId }: { gameId: string }) {
   const data = usePlayConnection(gameId)
   const [runtimeError, setRuntimeError] = useState<string>()
-  const [runtime] = usePlayAddon(gameId, setRuntimeError)
-  const { state: gym, error: gymError } = useGymAddon(gameId)
+  const runtimeAddon = usePlayAddon(gameId, setRuntimeError)
+  const [runtime] = runtimeAddon
+  const gymAddon = useGymAddon(gameId)
+  const { state: gym, error: gymError } = gymAddon
+  const gymOld = !!gym?.installed && gym.old.length > 0
+  const runtimeOld = !!runtime?.installed && runtime.old.length > 0
+  const problem = data?.error || data?.connection?.problem
   const gymEnabled = data?.connection?.gym.enabled
   const gymStatus = gymEnabled ? '켜짐' : gym?.installed ? '파일만 있음 · 꺼짐' : '없음'
   const status = (state: PlayAddonState | null | undefined, installed: string, error?: string): string => {
@@ -145,7 +150,13 @@ export function GameConnectionSettings({ gameId }: { gameId: string }) {
     <div className="sk-row"><strong>로직 검사 애드온</strong><span>{status(gym, gymStatus, gymError)}</span></div>
     <div className="sk-row"><strong>실행 애드온</strong><span>{status(runtime, runtime?.installed ? '넣음' : '없음', runtimeError)}</span></div>
     <div className="sk-row"><strong>내 게임 전투 장면</strong><span>{sceneStatus(data?.connection)}</span></div>
-    {(data?.error || data?.connection?.problem) && <p className="caption">{data?.error || data?.connection?.problem}</p>}
+    {/* 1-9: an old add-on's Godot error is said in one line, with the update right here; the raw error stays folded. */}
+    {problem && (gymOld || runtimeOld ? <>
+      <p className="caption">애드온이 옛 판이라 게임의 전투 장면을 읽지 못했습니다. 아래에서 앱 것으로 바꾸면 다시 읽습니다.</p>
+      <details className="caption"><summary>Godot이 낸 오류</summary>{problem}</details>
+    </> : <p className="caption">{problem}</p>)}
+    {gymOld && <GymAddonCard gameId={gameId} addon={gymAddon} mode="old" />}
+    {runtimeOld && <PlayAddonUpdate gameId={gameId} addon={runtimeAddon} />}
     {data?.connection?.legacyWired && !data.connection.verified && <p className="caption">예전에 「이었음」으로 표시한 장면입니다. 이제는 내 게임에서 검사 1건이 통과해야 연결됨으로 봅니다.</p>}
   </section>
 }
