@@ -12,10 +12,11 @@ import { aixelMaterialId, materialLabel, readRegisteredTileMaterials } from '../
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
-import { registeredAssets } from '../assets/scan'
+import { registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
+import { listMapAssets } from './mapAssetSources'
 import type { RegisteredMapMaterialReader } from './ports'
 import { hashRoomMaterial, readTilesetMotionPictures, roomMaterialDisplayName, roomPropNames, roomPropSource, roomTerrainMaterialNames, roomTilesetSource, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { createMakeStore } from './store'
@@ -26,6 +27,29 @@ const unknownMaterial = { source: 'words', description: '' } as const
 function roomMaterialSettings(raw: unknown) {
   if (!isRecord(raw) || raw.version !== 1 || !isMaterialSettings(raw)) return null
   return { tileSize: raw.tileSize, variants: raw.variants }
+}
+
+/**
+ * What a new room may use: maker resources and registered ones, aixel tilesets, wall sets and props included. The map tool
+ * reads registered tilesets, walls and props from their registered folders (tools/map/map.py resources).
+ */
+export function roomMaterialChoices(game: string): MapAssets {
+  const make = createMakeStore(game)
+  const assets = listMapAssets(make)
+  const named = <T extends { name: string; displayName: string }>(choices: T[], kind: 'tileset' | 'wall' | 'prop'): T[] =>
+    choices.map((choice) => {
+      if (choice.displayName !== choice.name) return choice
+      const asset = registeredAsset(game, choice.name)
+      if (asset?.kind !== kind) return choice
+      const displayName = readAssetInfo(asset.dir).displayName
+      return displayName ? { ...choice, displayName } : choice
+    })
+  return {
+    tilesets: named(assets.tilesets, 'tileset'),
+    wallSets: named(assets.wallSets ?? [], 'wall'),
+    props: named(assets.props, 'prop'),
+    materials: listRegisteredRoomMaterials(game, make),
+  }
 }
 
 export function listRegisteredRoomMaterials(game: string, store: RegisteredMapMaterialReader): NonNullable<MapAssets['materials']> {

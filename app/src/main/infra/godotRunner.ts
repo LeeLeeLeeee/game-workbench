@@ -5,7 +5,9 @@ import { join } from 'node:path'
 const roomPreviews = new Map<string, ChildProcess>()
 
 /** Run a saved room scene and replace the preview this app last started for the game. */
-export function playGodotScene(executable: string, gamePath: string, scene: string): Promise<void> {
+export async function playGodotScene(executable: string, gamePath: string, scene: string): Promise<void> {
+  // A new game has no .godot yet: without the first import the gym autoload cannot find GymJudge and GymItem.
+  await ensureGodotImported(executable, gamePath)
   const child = spawn(executable, ['--path', gamePath, '--scene', scene], { stdio: 'ignore', detached: true })
   return new Promise((resolve, reject) => {
     child.once('spawn', () => {

@@ -535,6 +535,23 @@ def test_registered_tileset_colour_map_can_be_confirmed_through_game_path_alias(
     assert status.prepare(room)["next"] == "05-map"
 
 
+def test_aixel_tileset_without_maker_folder_gives_its_library_terrains(map_dir):
+    # A new room may pick an aixel tileset: it lives only in the registered folder, its terrains named by the aixel materials.
+    name = "aixel_grass_lake"
+    finished_tileset(map_dir, name)
+    registered = map_dir.parents[2] / "assets/characters" / name
+    registered.parent.mkdir(parents=True)
+    (map_dir.parent / name).rename(registered)
+    library, grass = "012389a0-6062-4fbb-a738-7aadc4ce8c7f", "ad400538-b5e9-4633-be97-b4635181de25"
+    status.write_json_atomic(registered / ".workbench-registration", {
+        "version": 1, "kind": "tileset", "source": {"type": "asset-tool", "libraryId": library, "assetId": grass, "exportVersion": 1},
+        "materials": {"upper": {"source": "asset", "assetId": grass, "name": "풀밭"}, "lower": {"source": "words", "description": "호수"}}})
+    terrains, sets, _, inputs = map_tool.resources(map_dir, {**SETTINGS, "tilesets": [name]})
+    assert [(t["id"], t["name"]) for t in terrains] == [(f"aixel:{library}/{grass}", "풀밭"), ("words:호수", "호수")]
+    assert [(ts["name"], ts["upper"], ts["lower"]) for ts in sets] == [(name, f"aixel:{library}/{grass}", "words:호수")]
+    assert any(file.endswith(f"/{name}/tileset.json") for file in inputs)
+
+
 def test_colour_map_waits_for_confirmation(map_dir):
     status.prepare(map_dir)
     (map_dir / "01-design").mkdir()

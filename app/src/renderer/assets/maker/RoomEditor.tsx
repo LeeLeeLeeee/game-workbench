@@ -1502,6 +1502,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return
       }
       setVersions(await window.wb.makerRoomCheck(gameId, name, result.version, { opened: true }))
+      if (result.mainSceneSet) setNotice('이 방을 게임의 기본 장면으로 정했습니다. Godot에서 ▶를 눌러도 이 방이 열립니다.')
     } catch (error) {
       setNotice(errorText(error))
     } finally {

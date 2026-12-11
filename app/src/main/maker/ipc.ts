@@ -21,7 +21,7 @@ import { productionSettings } from '../productionFiles'
 import { makeRunCommands } from './commands'
 import { defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile } from './palette'
 import { roomReadOnlyReason } from './roomEditor'
-import { listRegisteredRoomMaterials } from './roomResources'
+import { roomMaterialChoices } from './roomResources'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
@@ -33,8 +33,7 @@ import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
 import { withRegistrationLock } from '../assets/registrationTransaction'
-import { registeredAsset, registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
-import { readAssetInfo } from '../assets/layout'
+import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
 import {
@@ -74,26 +73,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return fn(...args)
     })
   }
-  handle('makerMapAssets', (gameId) => {
-    const game = getGame(gameId).path
-    const make = createMakeStore(game)
-    // Python map generation reads the maker folders for these choices.
-    const assets = listMapAssets(make, make.listChars())
-    const named = <T extends { name: string; displayName: string }>(choices: T[], kind: 'tileset' | 'wall' | 'prop'): T[] =>
-      choices.map((choice) => {
-        if (choice.displayName !== choice.name) return choice
-        const asset = registeredAsset(game, choice.name)
-        if (asset?.kind !== kind) return choice
-        const displayName = readAssetInfo(asset.dir).displayName
-        return displayName ? { ...choice, displayName } : choice
-      })
-    return {
-      tilesets: named(assets.tilesets, 'tileset'),
-      wallSets: named(assets.wallSets ?? [], 'wall'),
-      props: named(assets.props, 'prop'),
-      materials: listRegisteredRoomMaterials(game, make),
-    }
-  })
+  handle('makerMapAssets', (gameId) => roomMaterialChoices(getGame(gameId).path))
   handle('makerGet', (gameId, char) => {
     const make = store(gameId)
     const view = getMake(make, char, now())

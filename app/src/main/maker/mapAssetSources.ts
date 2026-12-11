@@ -166,41 +166,72 @@ export function readAssetDisplayName(store: Pick<MapAssetSources, 'readJson'>, n
   return isRecord(raw) && typeof raw.name === 'string' && raw.name.trim() ? raw.name : name
 }
 
-function installedMapAsset(store: MapAssetSources, name: string) {
+function registeredFiles(store: MapAssetSources, name: string) {
   const read = (file: string) => store.readRegisteredMapMaterial?.(name, file)
   const json = (file: string): unknown => {
     const bytes = read(file)
     return bytes ? JSON.parse(bytes.toString('utf8')) as unknown : null
   }
-  const marker = json(REGISTRATION_MARKER)
-  if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source) || marker.source.type !== 'asset-tool') return null
-  if (marker.kind !== 'tileset' && marker.kind !== 'wall') return null
-  const layout = json('asset.json')
-  const displayName = isRecord(layout) && typeof layout.displayName === 'string' && layout.displayName.trim() ? layout.displayName : name
   const image = (file: string) => {
     const bytes = read(file)
     return bytes ? PNG.sync.read(bytes) : null
   }
+  return { json, image }
+}
+
+/** An installed aixel tileset's settings, material names and pure tiles, read as map.py reads it. */
+function installedTileset(store: MapAssetSources, name: string, marker: Record<string, unknown>) {
+  const { json, image } = registeredFiles(store, name)
+  const ids = readRegisteredTileMaterials(marker)
+  const raw = json('tileset.json')
+  const settings = tileSettings(raw)
+  const output = settings && readTilesetOutput(raw, settings)
+  if (!ids || !settings || !output || !tilesetImagesMatch(output, image)) return null
+  const pure = pureTiles(name, settings, image, part => ({
+    id: aixelMaterialId(ids.libraryId, ids.materials[part]), name: materialLabel(ids.materials[part])
+  }))
+  return { settings, upperName: materialLabel(ids.materials.upper), lowerName: materialLabel(ids.materials.lower), pure }
+}
+
+function installedMarker(store: MapAssetSources, name: string): Record<string, unknown> | null {
+  const marker = registeredFiles(store, name).json(REGISTRATION_MARKER)
+  if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source) || marker.source.type !== 'asset-tool') return null
+  return marker.kind === 'tileset' || marker.kind === 'wall' ? marker : null
+}
+
+function installedMapAsset(store: MapAssetSources, name: string) {
+  const marker = installedMarker(store, name)
+  if (!marker) return null
+  const { json, image } = registeredFiles(store, name)
+  const layout = json('asset.json')
+  const displayName = isRecord(layout) && typeof layout.displayName === 'string' && layout.displayName.trim() ? layout.displayName : name
   if (marker.kind === 'wall') {
     const wall = mapWallChoice(json('wall.json'), image)
     if (!wall) return null
     const { tileSize, view, atlas, pieceHeight } = wall
     return { wall: { name, displayName, description: displayName, tileSize, view, image: pngThumbnail(atlas, tileSize, pieceHeight).image } }
   }
-  const ids = readRegisteredTileMaterials(marker)
-  const raw = json('tileset.json')
-  const settings = tileSettings(raw)
-  const output = settings && readTilesetOutput(raw, settings)
-  if (!ids || !settings || !output || !tilesetImagesMatch(output, image)) return null
-  const [upperName, lowerName] = [materialLabel(ids.materials.upper), materialLabel(ids.materials.lower)]
-  const pure = pureTiles(name, settings, image, part => ({
-    id: aixelMaterialId(ids.libraryId, ids.materials[part]), name: materialLabel(ids.materials[part])
-  }))
+  const tileset = installedTileset(store, name, marker)
+  if (!tileset) return null
+  const { settings, upperName, lowerName, pure } = tileset
   const { tile } = pure[0]
   return { tileset: { name, displayName, description: displayName, settings: {
     ...settings, upper: { source: 'words' as const, description: upperName }, lower: { source: 'words' as const, description: lowerName }
   }, upperName, lowerName, upperDescription: upperName, lowerDescription: lowerName,
     terrains: pure.map(entry => entry.terrain), image: pngThumbnail(tile, tile.width, tile.height).image } }
+}
+
+/** One pure tile per terrain of these tilesets, maker or installed from aixel, first tileset first (terrain-ref.png). */
+export function mapTerrainTiles(store: MapAssetSources, names: readonly string[]): { terrain: MapTerrain; tile: PNG }[] {
+  const tiles = new Map<string, { terrain: MapTerrain; tile: PNG }>()
+  for (const name of names) {
+    const marker = installedMarker(store, name)
+    const spec = marker ? null : store.readSpec(name)
+    const pure = marker?.kind === 'tileset' ? installedTileset(store, name, marker)?.pure ?? []
+      : spec?.kind === 'tileset' ? mapPureTiles(store, name, spec.tileset) : []
+    for (const entry of pure) if (!tiles.has(entry.terrain.id)) tiles.set(entry.terrain.id, entry)
+  }
+  return [...tiles.values()]
 }
 
 /**
