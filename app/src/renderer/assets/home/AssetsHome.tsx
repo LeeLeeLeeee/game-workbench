@@ -22,6 +22,13 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'map', label: '방', kinds: ['map'] }
 ]
 const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.', '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.'], topic: 'make' }
+/**
+ * 3-12: 「aixel 일괄 이전」 shows only when something is left to move: a made asset not yet moved, or a registered one
+ * aixel does not manage (the survey reads every registered folder, made here or by hand). Rooms stay in game-workbench.
+ */
+export function hasMigrationWork(makes: readonly Pick<MakeOverviewRow, 'state' | 'kind'>[], registered: readonly Pick<RegisteredOverviewRow, 'aixelManaged' | 'kind'>[]): boolean {
+  return makes.some((row) => row.state !== 'moved' && row.kind !== 'map') || registered.some((row) => !row.aixelManaged && row.kind !== 'map')
+}
 const kindLabel = (kind: ReadyAssetKind | null): string => ASSET_KINDS.find((k) => k.id === kind)?.label ?? '종류 모름'
 
 /** The list's search, kind chip and last opened card, kept by the 에셋 menu: going back finds them as they were. */
@@ -119,8 +126,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
   const [migration, setMigration] = useState(false)
   if (migration) return <MigrationScreen key={gameId} gameId={gameId} onBack={() => setMigration(false)} />
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
-  // 3-12: only when a made asset (not a room) is still waiting to move to aixel.
-  const toMove = makes.some((row) => row.state !== 'moved' && row.kind !== 'map')
+  const toMove = hasMigrationWork(makes, registered)
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
