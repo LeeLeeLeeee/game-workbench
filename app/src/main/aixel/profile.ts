@@ -105,8 +105,10 @@ const KEEP_VERSIONS = 2
  * Writes `<library>/profiles/<gameId>.json` and its reference PNGs. The version goes up only when the content or a
  * picture changed. Each version's pictures go into their own folder `<gameId>/v<version>/` first; the JSON that points
  * at them replaces the old one in one step afterwards, so the JSON on disk always names pictures that exist.
+ * `name` is the game's name for aixel's lists. It is not part of the content: a new name alone rewrites the JSON at the
+ * same version, and a call without one keeps the name already written.
  */
-export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined): AixelProfileWrite {
+export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined, name?: string): AixelProfileWrite {
   if (!library) return { status: 'no-library' }
   try {
     const info = readLibraryInfo(library)
@@ -119,7 +121,13 @@ export function writeProfile(gamePath: string, gameId: string, library: string |
     try { previous = JSON.parse(readFileSync(path, 'utf8')) } catch { previous = undefined }
     const previousVersion = isRecord(previous) && typeof previous.version === 'number' && Number.isSafeInteger(previous.version) ? previous.version : 0
     const print = fingerprint(profile, hashes)
-    if (isRecord(previous) && previous.fingerprint === print && previousVersion > 0) return { status: 'unchanged', path, version: previousVersion }
+    const kept = isRecord(previous) && typeof previous.name === 'string' ? previous.name : undefined
+    const gameName = name?.trim() || kept
+    if (isRecord(previous) && previous.fingerprint === print && previousVersion > 0) {
+      if (gameName === kept) return { status: 'unchanged', path, version: previousVersion }
+      writeJsonAtomic(path, { ...previous, name: gameName })
+      return { status: 'written', path, version: previousVersion }
+    }
 
     const version = previousVersion + 1
     const folder = join(profiles, gameId, `v${version}`)
@@ -135,7 +143,7 @@ export function writeProfile(gamePath: string, gameId: string, library: string |
     renameSync(fresh, folder)
     const place = (file: string): string => `${gameId}/v${version}/${file}`
     writeJsonAtomic(path, {
-      ...profile, version, fingerprint: print, writtenAt: new Date().toISOString(),
+      ...profile, ...(gameName ? { name: gameName } : {}), version, fingerprint: print, writtenAt: new Date().toISOString(),
       characters: profile.characters.map((entry) => ({ ...entry, file: place(entry.file) })),
       items: profile.items.map((entry) => ({ ...entry, file: place(entry.file) }))
     })

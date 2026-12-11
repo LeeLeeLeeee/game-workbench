@@ -99,7 +99,7 @@ export function registerAixelIpc(ctx: MainContext): void {
     const info = readLibraryInfo(folder)
     if ('why' in info) return { problem: info.why }
     const next = setGameAixel(gameId, { aixelLibrary: folder })
-    if (next.aixelProfileAuto !== false) writeProfile(next.path, next.id, folder)
+    if (next.aixelProfileAuto !== false) writeProfile(next.path, next.id, folder, next.displayName ?? next.name)
     ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return { library: folder }
   })
@@ -138,7 +138,7 @@ export function registerAixelIpc(ctx: MainContext): void {
   })
   handle('aixelWriteProfile', (gameId) => {
     const game = getGame(gameId)
-    return writeProfile(game.path, game.id, game.aixelLibrary)
+    return writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
   })
   handle('aixelPalettes', (gameId) => {
     const game = getGame(gameId)
@@ -182,7 +182,7 @@ export function registerAixelIpc(ctx: MainContext): void {
       timers.delete(gameId)
       const game = loadConfig().games.find((entry) => entry.id === gameId)
       if (!game?.aixelLibrary || game.aixelProfileAuto === false) return
-      const result = writeProfile(game.path, game.id, game.aixelLibrary)
+      const result = writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
       if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
     }, PROFILE_DEBOUNCE_MS))
   }

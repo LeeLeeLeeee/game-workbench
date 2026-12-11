@@ -197,6 +197,19 @@ describe('writeProfile', () => {
     expect(profile()).toMatchObject({ referenceHeight: 32 })
   })
 
+  it('M42: writes the game name for aixel lists; a new name alone keeps the version, a call without a name keeps it', () => {
+    const profile = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8')) as Record<string, unknown>
+    expect(writeProfile(game, 'g', library, '잉걸 광부')).toMatchObject({ status: 'written', version: 1 })
+    expect(profile()).toMatchObject({ gameId: 'g', name: '잉걸 광부', version: 1 })
+    expect(writeProfile(game, 'g', library, '잉걸 광부')).toMatchObject({ status: 'unchanged', version: 1 })
+    expect(writeProfile(game, 'g', library, '잉걸 광산')).toMatchObject({ status: 'written', version: 1 })
+    expect(profile()).toMatchObject({ name: '잉걸 광산', version: 1 })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 1 })
+    json(join(game, '.workbench/settings.json'), { characterDir: 'assets/characters', palette: null, view: 'top' })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
+    expect(profile()).toMatchObject({ name: '잉걸 광산', version: 2, view: 'top' })
+  })
+
   it('writes the profile with reference pictures in a folder per version and raises the version only when something changed', () => {
     const knight = join(game, 'assets/characters/knight')
     mkdirSync(knight, { recursive: true })

@@ -401,6 +401,8 @@ export type AixelPaletteUse =
 export interface AixelGameProfile {
   schemaVersion: 1
   gameId: string
+  /** The game's name as the app shows it, so aixel lists it instead of the uuid ID (선택 칸, M42). */
+  name?: string
   version: number
   view: 'side' | 'top'
   tileSize: { width: number; height: number } | null
