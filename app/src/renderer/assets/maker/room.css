@@ -1,6 +1,5 @@
 .room-screen { min-width: 0; }
 .room-screen .view-bar { overflow-x: auto; }
-.room-screen .view-bar > .room-reason.room-motion-status { flex: 0 0 8em; }
 .room-screen select, .room-create input {
   color: var(--pearl);
   background: var(--charcoal);
@@ -26,15 +25,14 @@
 .room-conflicts ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .room-conflicts li { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--graphite); }
 .room-recovery-archive { overflow-wrap: anywhere; }
-.room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.room-terrain { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
 .room-terrain-motion { grid-column: 1 / -1; }
-.room-terrain button { overflow: hidden; text-overflow: ellipsis; }
-.room-terrain button { justify-content: flex-start; }
-.room-terrain-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-terrain button { height: auto; min-height: 28px; justify-content: flex-start; text-align: left; }
+.room-terrain-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .room-terrain .room-terrain-side {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr);
-  grid-template-rows: 13px 12px;
+  grid-template-rows: minmax(13px, auto) 12px;
   align-content: center;
   gap: 0 4px;
   padding-inline: 6px;

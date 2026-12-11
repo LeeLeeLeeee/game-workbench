@@ -33,6 +33,8 @@
   gap: 6px;
 }
 
+.settings-load { display: flex; align-items: center; gap: 8px; margin: 18px 0; }
+
 .settings-grid {
   margin: 18px 0;
   display: grid;

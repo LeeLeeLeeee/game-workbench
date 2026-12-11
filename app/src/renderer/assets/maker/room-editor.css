@@ -167,4 +167,7 @@
 .room-publish-rows dt { color: var(--fog); }
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
 .room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
-.room-read-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-screen .read-bar > .room-read-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.room-read-hint > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-motion-status { flex: 0 0 auto; max-width: 100%; }
+.room-motion-status:empty { display: none; }

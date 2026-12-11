@@ -68,7 +68,7 @@ export interface SheetLayout {
 }
 
 export const ASSET_ROLES = {
-  player: '주인공', enemy: '적', boss: '보스', prop: '프롭', item: '아이템',
+  player: '주인공', enemy: '적', boss: '보스', prop: '소품', item: '아이템',
 } as const
 
 export type AssetRole = keyof typeof ASSET_ROLES

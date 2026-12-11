@@ -40,7 +40,7 @@ it('includes registered roles, character gameScale, placed items and the scale r
   const lines = gameCodeHandoff(game).split('\n')
   const assetLine = (name: string) => lines.find(line => line.startsWith(`- ${name} ·`))
   expect(assetLine('knight')).toContain('· 적 · res://assets/characters/knight · 게임 크기 1.5배 (gameScale)')
-  expect(assetLine('boulder')).toContain('· 프롭 · res://assets/characters/boulder')
+  expect(assetLine('boulder')).toContain('· 소품 · 소품 · res://assets/characters/boulder')
   expect(assetLine('potion')).toContain('· 아이템 · res://assets/characters/potion')
   expect(lines.filter(line => line.startsWith('- ') && line.includes('(gameScale)'))).toEqual([assetLine('knight')])
   expect(lines).toContain(`  아이템 배치 ${JSON.stringify([item])}`)

@@ -60,24 +60,39 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await map.selectOption('draft_cave_arena')
   await tab('대상')
   const coordinate = async (name: string) => Number(await lab.getByRole('spinbutton', { name, exact: true }).inputValue())
-  const [ax, ay, bx, by] = await Promise.all(['A X', 'A Y', 'B X', 'B Y'].map(coordinate))
+  const [ax, ay, bx, by, cx, cy] = await Promise.all(['A X', 'A Y', 'B X', 'B Y', 'C X', 'C Y'].map(coordinate))
   await number(lab, 'B X', ax + 4)
   const labels = await page.evaluateHandle(() => {
     const original = CanvasRenderingContext2D.prototype.fillText
-    const baselines: Record<string, number> = {}
+    const positions: Record<string, { x: number; y: number; right: number }> = {}
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y, maxWidth) {
-      if (this.canvas.classList.contains('arena-stage-overlay') && /^[AB] · HP /.test(text)) baselines[text[0]] = y
+      if (this.canvas.classList.contains('arena-stage-overlay') && /^[AB] · HP /.test(text)) {
+        positions[text[0]] = { x, y, right: x + this.measureText(text).width }
+      }
       if (maxWidth === undefined) original.call(this, text, x, y)
       else original.call(this, text, x, y, maxWidth)
     }
-    return { baselines, restore: () => { CanvasRenderingContext2D.prototype.fillText = original } }
+    return { positions, restore: () => { CanvasRenderingContext2D.prototype.fillText = original } }
   })
   await number(lab, 'B Y', ay)
-  await expect.poll(() => labels.evaluate(({ baselines }) => Math.abs(baselines.A - baselines.B))).toBeGreaterThanOrEqual(14)
+  await expect.poll(() => labels.evaluate(({ positions }) => Math.abs(positions.A.y - positions.B.y))).toBeGreaterThanOrEqual(14)
+  const cX = ax + 10, cY = ay + 26
+  await number(lab, 'C X', cX)
+  await number(lab, 'C Y', cY)
+  const overlay = replay.locator('.arena-stage-overlay')
+  const [sx, sy] = await overlay.evaluate(canvas => [canvas.clientWidth / 320, canvas.clientHeight / 208])
+  // Slime Lava frames are 72 × 64, drawn at half size with their feet on the target point.
+  await expect.poll(() => labels.evaluate(({ positions }, { cX, cY, sx, sy }) => {
+    const a = positions.A
+    return a.right <= (cX - 18) * sx || a.x >= (cX + 18) * sx ||
+      a.y + 3 <= (cY - 32) * sy || a.y - 11 >= cY * sy
+  }, { cX, cY, sx, sy })).toBe(true)
   await labels.evaluate(({ restore }) => restore())
   await labels.dispose()
   await number(lab, 'B X', bx)
   await number(lab, 'B Y', by)
+  await number(lab, 'C X', cx)
+  await number(lab, 'C Y', cy)
   await tab('맵과 장애물')
   await map.selectOption(oldMap)
   await seek(lab, 1300)

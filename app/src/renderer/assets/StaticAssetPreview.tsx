@@ -5,7 +5,7 @@ import { mapCellPosition, mapTileHeight, type MapSettings } from '../../shared/m
 import { Button } from '../ui'
 
 /**
- * A static asset (프롭, 재질, 타일셋, 맵) on the registered-asset screen (Asset-Static.dc.html): the whole image, no frames.
+ * A static asset (소품, 재질, 타일셋, 방) on the registered-asset screen (Asset-Static.dc.html): the whole image, no frames.
  * The toggles sit in the 보기 줄, the numbers in the 읽는 줄 and a map's props in the side panel.
  */
 /** The toggles the 보기 줄 changes, kept across the asset's images. */
@@ -111,7 +111,7 @@ export function StaticReadBar({ view, pixels }: { view: StaticView; pixels: Pixe
   const more = pixels.length > 12000 ? <span className="secondary">붉은 칸 최대 12,000픽셀 표시</span> : null
   if (material) return <><b>{material.tileSize}px 타일</b><span className="secondary read-shrink">{material.repeat === 'both' ? '가로·세로' : material.repeat === 'horizontal' ? '가로' : '세로'} 반복 · 이음새 {material.seams.flat().filter((s) => !s.ok).length}곳 확인 필요</span>{more}</>
   if (tileset) return <><b>타일 {tileset.tiles.length}개</b><span className="secondary read-shrink">이웃 경계 {tileset.pairs}쌍 · 불일치 {tileset.mismatches.length}곳</span>{more}</>
-  if (map) return <><b>{map.size.join('×')}칸</b><span className="secondary read-shrink">프롭 {map.props.length}개 · 타일셋 누락 {map.missingTilesets.length}쌍 · 세 지형이 만나는 곳 {map.junctions}곳</span>{more}</>
+  if (map) return <><b>{map.size.join('×')}칸</b><span className="secondary read-shrink">소품 {map.props.length}개 · 타일셋 누락 {map.missingTilesets.length}쌍 · 세 지형이 만나는 곳 {map.junctions}곳</span>{more}</>
   if (prop) return <><b>바닥 기준점 ({prop.anchor.join(', ')})</b><span className="secondary">{sheet.sheetWidth}×{sheet.sheetHeight}</span>{more}</>
   return <><b>{sheet.sheetWidth}×{sheet.sheetHeight}</b>{!view.presentation && view.kind !== 'item' && <span className="secondary read-shrink">배치 정보 파일 없음 · 그림 전체만 보임</span>}{more}</>
 }
@@ -120,8 +120,8 @@ export function StaticReadBar({ view, pixels }: { view: StaticView; pixels: Pixe
 export function StaticProps({ view }: { view: StaticView }) {
   const { map } = parts(view)
   if (!map || map.props.length === 0) return null
-  return <section aria-label="프롭" className="review-section">
-    <div className="as-section-head"><h2 className="side-panel-title">프롭 {map.props.length}</h2><span className="caption">칸 (x, y)</span></div>
+  return <section aria-label="소품" className="review-section">
+    <div className="as-section-head"><h2 className="side-panel-title">소품 {map.props.length}</h2><span className="caption">칸 (x, y)</span></div>
     <ol className="as-props">{map.props.map((p, i) => <li key={i}><span>{p.name}</span><span className="secondary">({p.x}, {p.y})</span></li>)}</ol>
   </section>
 }
@@ -130,6 +130,6 @@ export function StaticProps({ view }: { view: StaticView }) {
 export const STATIC_HELP = [
   '붉은 칸은 고른 검사나 색이 쓰인 자리입니다.',
   '타일셋의 숫자는 타일 번호입니다.',
-  '맵은 배치 초안입니다. Godot 씬에는 직접 배치하세요.',
-  '프롭의 민트색 십자는 바닥 기준점(게임에서 이 프롭을 놓는 자리), 주황 영역은 부딪히는 영역입니다.'
+  '방은 배치 초안입니다. Godot 씬에는 직접 배치하세요.',
+  '소품의 민트색 십자는 바닥 기준점(게임에서 이 소품을 놓는 자리), 주황 영역은 부딪히는 영역입니다.'
 ]

@@ -303,7 +303,7 @@ export function App() {
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
-        <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id}
+        <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} gameName={game.name}
           activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
