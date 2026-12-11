@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
   AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult,
   AixelLibraryEntry, AixelNotices
@@ -120,23 +120,66 @@ function Thumb({ gameId, entry, stamp }: { gameId: string; entry: AixelLibraryEn
   return <Frame sheet={sheet} box={64} />
 }
 
-/** M53: a value effect or a 스킬 그림 묶음 drawn like the asset list draws effects, in the same 64px box. */
+/**
+ * Effect thumbnails read their sheets one row at a time, so an import plan asked meanwhile waits behind one row at
+ * most (M53 review: 24 big 스킬 그림 묶음 held a plan back for seconds).
+ */
+let thumbTurn: Promise<unknown> = Promise.resolve()
+/** An import plan being read, and a moment after it to draw it: thumbnail turns wait for it. */
+let planShown: Promise<unknown> = Promise.resolve()
+function inTurn<T>(load: () => Promise<T>): Promise<T> {
+  const next = thumbTurn.then(async () => {
+    for (let waited = planShown; ; waited = planShown) {
+      await waited
+      if (waited === planShown) break
+    }
+    return load()
+  })
+  thumbTurn = next.catch(() => undefined)
+  return next
+}
+function holdThumbs(plan: Promise<unknown>): void {
+  planShown = Promise.all([planShown, plan.catch(() => undefined)]).then(() => new Promise((done) => setTimeout(done, 100)))
+}
+
+/** True once the element has come into view, and from then on. */
+function useSeen(ref: RefObject<Element | null>): boolean {
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const node = ref.current
+    if (!node || seen) return
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) setSeen(true) })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [ref, seen])
+  return seen
+}
+
+/**
+ * M53: a value effect or a 스킬 그림 묶음 drawn like the asset list draws effects, in the same 64px box. Its sheets are
+ * read only once the row is in view, in turn with the other rows.
+ */
 function EffectRowThumb({ gameId, effect, stamp }: { gameId: string; effect: NonNullable<AixelLibraryEntry['effect']>; stamp: string }) {
   const [images, setImages] = useState<{ sheet: string | null; layers: Record<string, string> } | null>(null)
+  const box = useRef<HTMLSpanElement>(null)
+  const seen = useSeen(box)
   const key = Object.entries(effect.sheets).flat().join('|')
   useEffect(() => {
+    if (!seen) return
     let live = true
     const whole = (path: string) => window.wb.aixelImage(gameId, { path, frameWidth: 0, frameHeight: 0, frameCount: 1 }, false).catch(() => null)
-    void Promise.all(Object.entries(effect.sheets).map(async ([file, path]) => [file, (await whole(path))?.image ?? null] as const)).then((loaded) => {
-      if (!live) return
+    void inTurn(() => live
+      ? Promise.all(Object.entries(effect.sheets).map(async ([file, path]) => [file, (await whole(path))?.image ?? null] as const))
+      : Promise.resolve(null)).then((loaded) => {
+      if (!live || !loaded) return
       const layers: Record<string, string> = {}
       for (const [file, image] of loaded) if (image && file !== 'sheet.png') layers[file] = image
       setImages({ sheet: loaded.find(([file]) => file === 'sheet.png')?.[1] ?? null, layers })
     })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the key covers the sheet paths
-  }, [gameId, key, stamp])
-  return <span className="ai-frame ai-effect-thumb" style={{ width: 64, height: 64 }}>
+  }, [gameId, key, stamp, seen])
+  return <span ref={box} className="ai-frame ai-effect-thumb" style={{ width: 64, height: 64 }}>
     {images && <EffectThumb effect={effect.file} sheet={images.sheet} layerImages={images.layers} size={58} transparent />}
   </span>
 }
@@ -601,7 +644,9 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     const ticket = ++planTicket.current
     const fresh = (): boolean => ticket === planTicket.current && shown.current === assetId
     try {
-      const next = await window.wb.aixelPlan(gameId, bundle)
+      const asked = window.wb.aixelPlan(gameId, bundle)
+      holdThumbs(asked)
+      const next = await asked
       if (!fresh()) return
       const before = last.current
       setPlan(next)
