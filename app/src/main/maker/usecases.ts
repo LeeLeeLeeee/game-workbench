@@ -44,7 +44,7 @@ import type { StepId } from '../../shared/maker/steps'
 import { WEAPON_POSES } from '../../shared/weapon'
 import type { SideSkeleton } from '../../shared/maker/projection'
 import type { MakerActionResult, MakerDiagnosis, MakerRequestsView, MakerView, NewAssetDefaults, SpriteSheet, StyleRefOption, TouchReview } from '../../shared/types'
-import { listMapAssets, mapOutputMaterialBlockers, mapPureTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
+import { listMapAssets, mapOutputMaterialBlockers, mapTerrainTiles, readAssetDisplayName, type MapAssetSources, type MapMaterialSources } from './mapAssetSources'
 import type { MakeAssetRepo, MakeLibraryRepo, MakeMediaPort, RoomDoodleFiles, StyleRefPort } from './ports'
 import {
   canEditRoomDoodle, prepareRoomDoodle, readRoomDoodle, readRoomDoodleRequestFiles, resizeRoomDoodleForRequest, roomDoodleJson, roomDoodleProblem, ROOM_DOODLE_MAP_SPEC,
@@ -407,18 +407,13 @@ const requestCamera = (store: Pick<MakeLibraryRepo, 'readGame'>, spec: SpecFile)
 const requestTileSize = (store: Pick<MakeLibraryRepo, 'readGame'>): number => getGameMake(store).tileSize ?? DEFAULT_TILE_SIZE
 
 /** terrain-ref.png: one pure tile per terrain of the room's tilesets, side by side. */
-function writeTerrainReference(store: RequestReferenceWriter, spec: SpecByKind['map']): void {
-  const tiles = new Map<string, PNG>()
-  for (const name of spec.map.tilesets) {
-    const source = store.readSpec(name)
-    if (source?.kind !== 'tileset') continue
-    for (const { terrain, tile } of mapPureTiles(store, name, source.tileset)) if (!tiles.has(terrain.id)) tiles.set(terrain.id, tile)
-  }
-  if (!tiles.size) return
-  const [first] = tiles.values()
-  const strip = new PNG({ width: first.width * tiles.size, height: first.height })
+function writeTerrainReference(store: RequestReferenceWriter & MapAssetSources, spec: SpecByKind['map']): void {
+  const tiles = mapTerrainTiles(store, spec.map.tilesets).map(({ tile }) => tile)
+  if (!tiles.length) return
+  const [first] = tiles
+  const strip = new PNG({ width: first.width * tiles.length, height: first.height })
   let x = 0
-  for (const tile of tiles.values()) { PNG.bitblt(tile, strip, 0, 0, tile.width, tile.height, x, 0); x += tile.width }
+  for (const tile of tiles) { PNG.bitblt(tile, strip, 0, 0, tile.width, tile.height, x, 0); x += tile.width }
   store.writeTileReferences(spec.char, [{ file: 'terrain-ref.png', image: `data:image/png;base64,${PNG.sync.write(strip).toString('base64')}` }], 4)
 }
 

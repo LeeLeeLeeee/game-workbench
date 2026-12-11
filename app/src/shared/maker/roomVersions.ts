@@ -34,7 +34,11 @@ export interface RoomVersions {
 }
 
 export type RoomVersionSave = { ok: true; versions: RoomVersions } | { ok: false; message: string }
-export type RoomVersionTry = { ok: true; scene: RoomScene; version: number; versions: RoomVersions } | { ok: false; message: string }
+export type RoomVersionTry = {
+  ok: true; scene: RoomScene; version: number; versions: RoomVersions
+  /** The game had no main scene: this room's scene became it (Godot's ▶ opens it). */
+  mainSceneSet?: true
+} | { ok: false; message: string }
 export type RoomCheckMark = { opened: true } | { tried: 'ok' } | { tried: 'problem'; note: string }
 
 export const roomVersionsFolder = (room: string): string => `art/make/${room}/room-versions`

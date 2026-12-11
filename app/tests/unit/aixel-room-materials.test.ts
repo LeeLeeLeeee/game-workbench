@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -6,8 +6,11 @@ import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { OUTPUT_CONTRACT_VERSION, REGISTRATION_MARKER } from '../../src/main/assets/registrationOutput'
 import { listMapAssets, mapMaterialBlockers } from '../../src/main/maker/mapAssetSources'
 import { captureRoomMaterialRevisions, changedRoomMaterials, installedRoomMaterialChanges, usedRoomMaterialRevisions, verifyRoomOutputMaterials } from '../../src/main/maker/roomMaterialRevisions'
-import { listRegisteredRoomMaterials, roomResources } from '../../src/main/maker/roomResources'
+import { listRegisteredRoomMaterials, roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
 import { createMakeStore } from '../../src/main/maker/store'
+import { sendToAgent } from '../../src/main/maker/usecases'
+import { newSpec } from '../../src/shared/maker/spec'
+import { PNG } from 'pngjs'
 import { writeMapOutput, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { roomDoodleTerrains } from '../../src/shared/maker/roomDoodle'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
@@ -151,4 +154,28 @@ it('keeps an adopted tileset connected to the terrain IDs saved in an existing r
   expect(room.inferred).toContainEqual(oldPair)
   expect(listMapAssets(createMakeStore(game)).tilesets.find(tile => tile.name === 'native_tiles'))
     .toMatchObject({ terrains: [expect.objectContaining({ id: stoneId }), expect.objectContaining({ id: 'words:물' })] })
+})
+
+it('offers installed aixel tilesets, wall sets and props to a new room, and draws their pure tiles for the concept', () => {
+  installRoomTiles()
+  const crate = join(game, 'assets/characters/wood_crate')
+  mkdirSync(crate, { recursive: true })
+  writeFileSync(join(crate, 'asset.json'), tileJson({ version: 1, kind: 'prop', displayName: '나무 상자', motions: {} }))
+  writeFileSync(join(crate, 'prop.json'), tileJson({ footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 } }))
+  writeFileSync(join(crate, 'wood_crate.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
+  const choices = roomMaterialChoices(game)
+  expect(choices.tilesets.map(({ name, displayName }) => ({ name, displayName }))).toEqual(
+    expect.arrayContaining([{ name: 'river', displayName: '강가' }, { name: 'path', displayName: '오솔길' }]))
+  expect(choices.wallSets).toEqual([expect.objectContaining({ name: 'stone_wall', displayName: '돌담' })])
+  expect(choices.props).toEqual([expect.objectContaining({ name: 'wood_crate', displayName: '나무 상자', view: null })])
+
+  const store = createMakeStore(game)
+  const started = newSpec('lake_room', { kind: 'map', map: { ...settings, tilesets: ['river'], wallSets: [], props: ['wood_crate'], description: '강가의 방' } }, '2026-12-11T00:00:00.000Z')
+  if (!started.ok) throw new Error('map fixture')
+  store.writeSpec('lake_room', { ...started.value, criteria: { ...started.value.criteria, palette: { file: null, colors: ['#205020', '#805030'] } } })
+  expect(sendToAgent(store, 'lake_room', '2026-12-11T00:00:00.000Z')).toMatchObject({ ok: true })
+  const reference = join(game, 'art/make/lake_room/terrain-ref.png')
+  expect(existsSync(reference)).toBe(true)
+  // Two terrains (stone and water), one 16×8 pure tile each, written 4× like maker tilesets.
+  expect(PNG.sync.read(readFileSync(reference))).toMatchObject({ width: 2 * 16 * 4, height: 8 * 4 })
 })

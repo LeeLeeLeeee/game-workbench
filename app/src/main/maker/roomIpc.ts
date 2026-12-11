@@ -9,6 +9,7 @@ import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
+import { adoptRoomMainScene } from './roomMainScene'
 import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
@@ -59,8 +60,11 @@ export function registerRoomIpc(ctx: MainContext): void {
   handle('makerRoomScene', (gameId, room, revision) =>
     makeRoomScene(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
   handle('makerRoomVersionSave', (gameId, room, revision) => saveRoomVersion(getGame(gameId).path, room, revision))
-  handle('makerRoomVersionTry', (gameId, room, revision) =>
-    tryRoomVersion(getGame(gameId).path, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play')))
+  handle('makerRoomVersionTry', (gameId, room, revision) => {
+    const game = getGame(gameId).path
+    const result = tryRoomVersion(game, room, revision, join(dirname(app.getAppPath()), 'godot/addons/workbench_play'))
+    return result.ok && adoptRoomMainScene(game, `res://${result.scene.path}`) ? { ...result, mainSceneSet: true as const } : result
+  })
   handle('makerRoomVersionRead', (gameId, room, version) => readRoomVersionPlacement(getGame(gameId).path, room, version))
   handle('makerRoomCheck', (gameId, room, version, mark) => {
     const versions = noteRoomCheck(getGame(gameId).path, room, version, mark)
