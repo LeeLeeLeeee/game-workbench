@@ -284,9 +284,9 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
               setPicked(refs.length)
               setAdding('')
             }}>이펙트 붙이기</Button></div>
-          {preview?.effect && <div role="group" aria-label="고른 이펙트 미리 보기">
-            <EffectThumb effect={preview.effect} sheet={preview.sheetImage} layerImages={preview.layerImages} size={58} animate />
-          </div>}
+          <div className="pa-effect-picker-preview" role="group" aria-label="고른 이펙트 미리 보기" aria-hidden={!preview?.effect || undefined}>
+            {preview?.effect && <EffectThumb effect={preview.effect} sheet={preview.sheetImage} layerImages={preview.layerImages} size={58} animate />}
+          </div>
           </div>
           <ol className="pa-refs">{refs.map((item, index) => {
             const effect = effects.get(item.effect)

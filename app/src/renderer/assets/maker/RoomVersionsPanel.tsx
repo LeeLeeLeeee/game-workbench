@@ -79,7 +79,7 @@ export interface RoomPublishAction {
 }
 
 /** The 「Godot에서 해 보기」 row under the room. */
-export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, publishNote, onTry, onMark }: {
+export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, onTry, onMark }: {
   versions: RoomVersions
   current: RoomVersionEntry | undefined
   changes: number
@@ -94,6 +94,7 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   alerts: ReactNode
   playerStartAlert?: ReactNode
   publish?: RoomPublishAction
+  approvalPending: boolean
   /** Shown in place of the button when no version waits to go in. */
   publishNote: string
   onTry: () => void
@@ -143,11 +144,11 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
         : tried ? '다른 판에는 직접 해 본 기록이 없습니다.' : '직접 해 본 기록이 아직 없습니다.'}</p>
     </div>
     <div className="room-godot-actions">
-      <Button variant={publishFirst ? undefined : 'primary'} disabled={disabled || !!working} onClick={onTry}>
+      <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined} disabled={disabled || !!working} onClick={onTry}>
         {check?.sceneOpenedAt ? 'Godot에서 다시 해 보기' : 'Godot에서 해 보기'}
       </Button>
       {publish ? <>
-        <Button variant={publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
+        <Button variant={!approvalPending && publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
           aria-describedby={publish.describedBy} onClick={publish.onClick}>{publish.label}</Button>
         {(publish.reason || (disabled && disabledReason)) && <p className="room-reason">{publish.reason || disabledReason}</p>}
       </> : <p className="room-reason">{disabled && disabledReason ? disabledReason : publishNote}</p>}

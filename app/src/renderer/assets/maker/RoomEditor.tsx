@@ -2718,7 +2718,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
           working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving} disabledReason={lockReason}
           problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
-          publish={publishAction}
+          publish={publishAction} approvalPending={!!(registrationReview?.approval || registration?.fileChoices)}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>

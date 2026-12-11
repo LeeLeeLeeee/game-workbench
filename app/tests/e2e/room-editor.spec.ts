@@ -1135,6 +1135,35 @@ test('opens the latest layout from a republish conflict', async () => {
   expect(map.props).toContainEqual(expect.objectContaining({ name: 'test_prop', x: 2, y: 2 }))
 })
 
+test('highlights only the approval when a room registration needs repair', async () => {
+  copyWallRoom(appDir, game, true)
+  const name = 'room_needing_repair'
+  expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
+  expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+  const installedMap = join(registeredRoomPath(game, name), 'map.json')
+  rmSync(installedMap)
+
+  await restart()
+  await card('make', name).or(card('registered', name)).click()
+  const roomTab = page.getByRole('tab', { name: '방 편집', exact: true })
+  await expect(roomTab.or(roomCanvas()).first()).toBeVisible()
+  if (await roomTab.isVisible()) await roomTab.click()
+  const tryButton = godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })
+  const orange = 'rgb(255, 175, 98)'
+  await expect(tryButton).toHaveCSS('background-color', orange)
+  await republish().click()
+  await republishDialog().getByRole('button', { name: '확인하고 다시 넣기' }).click()
+  const preview = room().getByRole('region', { name: '등록 미리보기' })
+  const approve = preview.getByRole('button', { name: '누락 파일 복구', exact: true })
+  await expect(approve).toHaveCSS('background-color', orange)
+  await expect(tryButton).toBeEnabled()
+  await expect(tryButton).not.toHaveCSS('background-color', orange, { timeout: 1000 })
+  await approve.click()
+  await expect.poll(() => existsSync(installedMap)).toBe(true)
+  await expect(approve).toHaveCount(0)
+  await expect(tryButton).toHaveCSS('background-color', orange)
+})
+
 test('keeps or backs up a room map edited in the game before republishing', async () => {
   copyWallRoom(appDir, game, true)
   const name = 'edited_game_room'
@@ -1183,6 +1212,8 @@ test('keeps or backs up a room map edited in the game before republishing', asyn
   await expect(approve).toBeDisabled()
   expect([...gameFiles, record].map(path => readFileSync(path))).toEqual(installedBefore)
   await choice.selectOption('keep')
+  await expect(approve).toHaveCSS('background-color', 'rgb(255, 175, 98)')
+  await expect(godotRow().locator('.btn-primary')).toHaveCount(0, { timeout: 1000 })
   await approve.click()
   await expect(preview).toHaveCount(0)
   expect(readFileSync(mapPath, 'utf8')).toBe(editedBytes)
