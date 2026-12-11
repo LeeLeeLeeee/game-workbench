@@ -55,6 +55,8 @@ export interface LibraryBundle {
   exportedAt: string | null
   profile: { gameId: string; version: number } | null
   files: Record<string, string>
+  /** A 스킬 그림 묶음's inner effect ids (`effects/<UUID>/export.json`); empty for other kinds. */
+  contains: string[]
 }
 
 /** Published bundles under `exports/`; hidden temp folders and unreadable ones are skipped. */
@@ -73,6 +75,7 @@ export function readBundles(library: string): LibraryBundle[] {
     bundles.push({
       source: { type: 'asset-tool', libraryId: raw.libraryId, assetId: raw.assetId, exportVersion: raw.exportVersion },
       name: raw.name.trim(), kind: raw.kind, folder, exportedAt, files,
+      contains: raw.kind === 'effect-set' ? Object.keys(files).flatMap((path) => /^effects\/([^/]+)\/export\.json$/.exec(path)?.[1] ?? []) : [],
       profile: isRecord(profile) && text(profile.gameId) && edition(profile.version) ? { gameId: profile.gameId, version: profile.version } : null
     })
   }
@@ -267,11 +270,14 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const byId = new Map(installed.map((entry) => [entry.source.assetId, entry]))
   const bundles = readBundles(library)
   const mine = bundles.filter((bundle) => bundle.profile === null || bundle.profile.gameId === options.gameId)
+  const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
   const entries = mine.map((bundle): AixelLibraryEntry => {
     const found = byId.get(bundle.source.assetId)
+    const partOf = bundle.kind === 'effect' ? sets.get(bundle.source.assetId) : undefined
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail: bundleThumbnail(bundle), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
+      ...(partOf && { partOf }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }
@@ -283,9 +289,17 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   return {
     state: 'ready', library, libraryName: info.name, libraryId: info.libraryId, readAt: (options.readAt ?? new Date()).toISOString(),
     profile: isRecord(profile) && edition(profile.version) ? { gameId: options.gameId, version: profile.version, summary: profileSummary(profile) } : null,
-    entries, otherProfiles: bundles.length - mine.length, gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
+    entries, otherProfiles: bundles.filter((bundle) => !mine.includes(bundle)).map((bundle) => ({
+      assetId: bundle.source.assetId, name: bundle.name, kind: bundle.kind, profile: profileName(library, bundle.profile?.gameId ?? '')
+    })), gameOnly: { count: names.length, names }, recovered: options.recovered ?? [],
     rolledBack: options.rolledBack ?? [], reference: referenceCharacter(game.path, installed, profile)
   }
+}
+
+/** The game name a profile carries (M42), or its ID. */
+function profileName(library: string, gameId: string): string {
+  const profile = readJson(join(library, 'profiles', `${gameId}.json`))
+  return isRecord(profile) && text(profile.name) ? profile.name : gameId
 }
 
 const CAMERA_LABEL: Record<string, string> = { side: '옆 시점', 'top-down': '위 시점', quarter: '쿼터뷰', top: '위 시점' }

@@ -61,6 +61,8 @@ v2 묶음은 동작마다 `cutIds`에 컷의 고정 ID를 PNG의 왼쪽부터 �
 - 컷을 고치거나 자리를 옮겨도 ID는 그대로입니다. 새로 넣은 컷은 새 ID를 받고, 지운 컷의 ID는 다음 판에 나오지 않습니다.
 - `version`이 `2`인데 동작 하나라도 `cutIds`가 없거나 맞지 않으면 Workbench는 그 묶음을 가져오지 않습니다.
 
+동작의 쓰임(대기, 걷기, 공격)은 묶음에 따로 싣지 않고 동작 이름으로 정합니다. aixel은 사람이 지은 이름을 그대로 보내므로, Workbench와 실행 애드온은 `idle`·`대기`·`서 있기`를 대기로, `walk`·`걷기`를 걷기로, `attack`·`공격`을 공격으로 봅니다. 대소문자는 가리지 않고, 방향 동작은 `of`의 이름을 따릅니다. 옛 묶음의 영어 이름도 그대로 맞습니다.
+
 Workbench는 설치할 때 `.workbench/aixel-imports/<assetId>/registered-v2.json`에 두 가지를 동작 이름별로 남깁니다.
 
 - `aixelBundleCutIds`: 이번 묶음의 `cutIds`.

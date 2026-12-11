@@ -141,9 +141,22 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   ].filter(Boolean).join('\n')
   const label = state.installed ? '실행 애드온이 옛 판입니다.' : needsFeature || '게임에 실행 애드온이 없습니다.'
   const summary = message || (edited ? `${label} 게임에서 고친 파일도 바뀝니다.` : label)
+  // 3-13: what changes in the game first; the file names only behind 「바꿀 파일」.
+  const lead = [
+    state.installed ? `${label} ${oldNote(state, legacyOutside, features)}` : '게임에 실행 애드온이 없습니다.',
+    outsideInstallNote,
+    needsFeature,
+    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.` : '',
+    state.installed ? '바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.' : ''
+  ].filter(Boolean).join('\n')
   return <div className="play-addon-update" data-inline={inline || undefined}>
-    {(inline || !compact || edited) && <p role={inline && message ? 'alert' : undefined} className="caption gym-play-reason"
-      title={inline ? [details, message].filter(Boolean).join(' ') : undefined}>{inline ? summary : details}</p>}
+    {inline ? <p role={message ? 'alert' : undefined} className="caption gym-play-reason" title={[details, message].filter(Boolean).join(' ')}>{summary}</p>
+      : (!compact || edited) && <>
+        <p className="caption gym-play-reason">{lead}</p>
+        {state.installed && state.old.length > 0 && <details className="caption play-addon-files">
+          <summary>바꿀 파일 {state.old.length}개</summary>{state.old.join(', ')}
+        </details>}
+      </>}
     <Button variant={inline ? 'text' : undefined} disabled={busy} onClick={() => void update()}>{state.installed ? '앱 것으로 바꾸기' : installLabel ?? '앱의 애드온 넣기'}</Button>
     {!inline && message && <p role="alert" className="caption gym-play-reason">{message}</p>}
   </div>

@@ -21,13 +21,13 @@ export type AssetsRoute =
   | { view: 'aixel-import'; focus: string | null; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memory, leaveGuard }: {
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard }: {
   leaveGuard?: NewAssetLeaveGuard
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
   /** `palette`: the settings window opens on its 게임 팔레트 tab (PaletteCard's 게임 팔레트 설정). */
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onSkills?: () => void
 }) {
   const home = (): void => onRoute({ view: 'home' })
   const rooms = (): void => onRoute({ view: 'rooms' })
@@ -50,7 +50,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
     onAdvanced={(draft) => onRoute({ view: 'new', draft: draft ?? null, roomList: true })} />
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string): void =>
     onRoute({ view: 'aixel-import', focus, returnTo: route, fromLabel, backLabel: backTo })
-  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus}
+  if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus} onRooms={rooms} onSkills={onSkills}
     from={{ label: route.fromLabel, back: route.backLabel, onBack: () => onRoute(route.returnTo) }} />
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} godotImportRequired={route.godotImportRequired} onBack={home} />
   if (route.view === 'new') {

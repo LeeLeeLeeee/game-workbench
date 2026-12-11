@@ -100,10 +100,10 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
 
   const content: Record<TopicId, ReactNode> = {
     start: <>
-      <p className="guide-lead">위 메뉴는 할 일 · 에셋 · 스킬·이펙트 · 로직 검사 · 정리입니다. 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 크게 봅니다.</p>
-      <Screen name="library" description="위 메뉴, 게임 선택, 새로 만들기 버튼과 에셋 카드 위치" />
+      <p className="guide-lead">위 메뉴는 할 일 · 에셋 · 방 · 스킬·이펙트 · 로직 검사 · 정리입니다. 게임을 고르고 에셋 카드를 여세요. 화면 아래 번호를 누르면 그 부분을 크게 봅니다.</p>
+      <Screen name="library" description="위 메뉴, 게임 선택과 에셋 카드 위치" />
       <div className="guide-routes" aria-label="하고 싶은 작업">
-        <button type="button" onClick={() => setTopic('make')}><b>aixel에서 그림 만들기</b><span>aixel에서 게임에 보내기 → 새로 만들기 → 가져오기</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('make')}><b>aixel에서 그림 만들기</b><span>aixel에서 게임에 보내기 → 에셋 → aixel에서 가져오기</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>에셋 → 캐릭터 카드 → 동작 · 프레임이 하는 일</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>스킬·이펙트 → 새 이펙트 → 새 스킬</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('gym')}><b>타격감 다듬기</b><span>스킬 화면 → 에이전트와 다듬기 → 확정</span><span aria-hidden="true">→</span></button>
@@ -113,7 +113,7 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
     make: <>
       <p className="guide-lead">캐릭터, 동작, 아이템과 방에 넣을 재료는 aixel에서 만듭니다. aixel에서 그림을 확정하고 게임에 보낸 뒤, 이 앱에서 가져오세요.</p>
       <Walkthrough steps={[
-        { title: '게임에 가져오기', screen: 'aixel-import', action: '게임을 고르고 위 “새로 만들기”를 누르세요. 처음에는 “라이브러리 고르기”로 aixel 폴더를 연결합니다.', result: '라이브러리에서 에셋을 고르면 설치할 판과 게임에서 바뀔 값이 보입니다. 같은 에셋의 다음 판은 기존 등록 위치에 적용됩니다.' }
+        { title: '게임에 가져오기', screen: 'aixel-import', action: '게임을 고르고 에셋 화면의 “aixel에서 가져오기”를 누르세요. 처음에는 “라이브러리 고르기”로 aixel 폴더를 연결합니다.', result: '라이브러리에서 에셋을 고르면 설치할 판과 게임에서 바뀔 값이 보입니다. 같은 에셋의 다음 판은 기존 등록 위치에 적용됩니다.' }
       ]} />
     </>,
     room: <>

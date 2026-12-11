@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GymItemView, GymListRow, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
+import { NO_GODOT } from '../../shared/contracts/gym'
 import { errorText } from '../input'
 import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, type MoreItem, type ScreenStatus } from '../ui'
 import { GymItemPage, type GymItemTab } from './GymItemPage'
@@ -156,7 +157,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const [gymRevision, setGymRevision] = useState(0)
   const [fixedChecking, setFixedChecking] = useState(false)
   /** Created, but the editor did not open (e.g. no Godot path yet). */
-  const [createdNotice, setCreatedNotice] = useState<string | null>(null)
+  const [createdNotice, setCreatedNotice] = useState<{ name: string; notice: string } | null>(null)
   const addon = useGymAddon(gameId)
   const runAllPending = useRef(false)
   const listReq = useRef(0)
@@ -283,9 +284,18 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     refreshRef.current()
   }
 
+  // 1-3: pick Godot right where it is missing, then open the scene just made.
+  const pickGodot = async (name: string): Promise<void> => {
+    const state = await window.wb.getState()
+    const picked = await window.wb.pickGodotPath(state.godotPath === null ? null : gameId)
+    if (!picked) return
+    const opened = await window.wb.openGodotEditor(gameId, `res://gym/${name}.tscn`)
+    setCreatedNotice(opened.ok ? null : { name, notice: opened.message })
+  }
+
   const created = (name: string, notice: string | null): void => {
     setCreating(false)
-    setCreatedNotice(notice)
+    setCreatedNotice(notice === null ? null : { name, notice })
     select(name)
     refreshRef.current()
   }
@@ -345,7 +355,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     })}
     {list.addonPresent && <Button variant="text" icon={<Icon name="plus" />} onClick={() => setCreating(true)} aria-expanded={creating}>새 검사 장면</Button>}
     {creating && <NewItemForm gameId={gameId} onDone={created} onCancel={() => setCreating(false)} />}
-    {createdNotice && <p className="caption gym-runall" role="alert">{createdNotice}</p>}
+    {createdNotice && <p className="caption gym-runall" role="alert">{createdNotice.notice}
+      {createdNotice.notice === NO_GODOT && <Button onClick={() => void pickGodot(createdNotice.name)}>Godot 실행 파일 고르기</Button>}</p>}
     <span className="logic-list-gap" />
     {list.addonPresent && list.items.length > 0 && <div className="logic-list-foot">
       <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length} · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}</span>
@@ -441,8 +452,10 @@ function NewItemForm({
           if (e.key === 'Escape') onCancel()
         }}
       />
-      <span className="caption">
-        <Keycap>Enter</Keycap> 만들기 · <Keycap>Esc</Keycap> 취소
+      <span className="caption">영문, 숫자, _만 씁니다 · 예: jump_test</span>
+      <span className="gym-new-actions">
+        <Button disabled={!name.trim() || busy} onClick={() => void submit()}>만들기</Button>
+        <span className="caption"><Keycap>Enter</Keycap> 만들기 · <Keycap>Esc</Keycap> 취소</span>
       </span>
       {message && (
         <span className="caption" role="alert">

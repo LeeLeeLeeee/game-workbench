@@ -382,6 +382,25 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
             </select>
             {genreNotice && <p className="field-help" role="status">{genreNotice}</p>}
           </div>
+          {/* 1-3: Godot and the aixel library are what a first run needs; they stay out of 「자세히」. */}
+          <div className="field">
+            <label htmlFor={`${id}-godot`} className="field-label">
+              Godot 실행 파일
+            </label>
+            <div className="path-row">
+              <input
+                id={`${id}-godot`}
+                type="text"
+                className="input mono"
+                value={godotPath}
+                  onChange={(e) => setGodotPath(e.target.value)}
+                onBlur={commitGodotPath}
+              />
+              <Button onClick={() => void pickGodotPath()}>파일 고르기</Button>
+            </div>
+          </div>
+
+          <AixelSettings gameId={gameId} />
           <details className="wide">
             <summary>자세히</summary>
             <div className="settings-grid">
@@ -421,23 +440,6 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
           </form>
 
           <div aria-hidden="true" className="settings-divider" />
-
-          <div className="field">
-            <label htmlFor={`${id}-godot`} className="field-label">
-              Godot 실행 파일
-            </label>
-            <div className="path-row">
-              <input
-                id={`${id}-godot`}
-                type="text"
-                className="input mono"
-                value={godotPath}
-                  onChange={(e) => setGodotPath(e.target.value)}
-                onBlur={commitGodotPath}
-              />
-              <Button onClick={() => void pickGodotPath()}>파일 고르기</Button>
-            </div>
-          </div>
 
           <div className="field">
             <label htmlFor={`${id}-chars`} className="field-label">
@@ -507,7 +509,6 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
               </div>
             </div>
           </>}
-          <AixelSettings gameId={gameId} />
           <div className="field wide">
             <div className="settings-agents">
               {confirmRemove ? <>

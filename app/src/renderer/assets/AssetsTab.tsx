@@ -8,6 +8,7 @@ import { AixelNewVersionLink, AixelOpenButton, useAixelNotices } from './aixel/e
 import { Button, Keycap, ReviewLayout, ReviewListContext, ScreenHeader, Spinner, useNarrow, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
 import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
+import { combatMotionLine } from '../../shared/motionUse'
 import { RenameDialog } from './maker/MakerActions'
 import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
@@ -379,8 +380,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const canRemake = mapPicture && registered?.mapDesign
   const remakeButton = onMake && canRemake
     ? <Button onClick={() => onMake(character.name)}>디자인부터 다시 만들기</Button> : null
+  // 1-8: the status already says 「aixel에서 관리」; the ID moved to 「…」 so the name keeps its room.
   const aixelGuide = !isMap && (character.aixelManaged ? <>
-    <span className="caption">aixel에서 손질한 뒤 게임에 보내고 가져오세요.{character.aixelAssetId && <> · aixel ID <code>{character.aixelAssetId}</code></>}</span>
     {character.aixelAssetId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: character.aixelAssetId }} />}
     {onAixelImport && character.aixelAssetId && <Button onClick={() => onAixelImport(character.aixelAssetId ?? null)}>aixel에서 가져오기</Button>}
   </> : <span className="caption">그림이나 동작을 고치려면 먼저 aixel로 이전하세요.</span>)
@@ -391,6 +392,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     { label: '이름 변경', onSelect: () => setRenaming(true) },
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
   ]
+  const aixelId = character.aixelAssetId
+  if (aixelId) more.push({ label: 'aixel ID 복사', onSelect: () => void navigator.clipboard.writeText(aixelId) })
   if (isCharacter && motion) more.push({ label: '검사 장면에서 시험', onSelect: () => onGym({ name: character.name, motion: motion.name, frame: shown }) })
   const back = { label: backLabel, onClick: onLibrary }
   const tabs = effectKinds.length > 0 || isMap
@@ -461,10 +464,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
     : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
-  const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy')
-    ? (['idle', 'walk', 'attack'] as const).map((name, index) =>
-      `${['대기', '걷기', '공격'][index]} ${motions.some(motion => motion.name === name || motion.of === name) ? '있음' : '없음'}`)
-    : []
+  const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy') ? combatMotionLine(motions) : ''
   const head = (headerStatus = status, primary?: ReactNode): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
     status={(mapGuide ?? usage) ? { ...headerStatus, wrap: true, rest: <>{headerStatus.rest} · <span>{mapGuide ?? usage}</span></> } : headerStatus} more={more}
@@ -482,7 +482,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       {aixelGuide}{createRoomButton}
       {(isCharacter || kind === 'prop' || kind === 'item') && <AssetRoleSelect key={`role:${character.name}`} gameId={gameId} name={character.name} role={character.role}
         onSaved={role => onCharacter(view => view?.name === character.name ? { ...view, role } : view)} />}
-      {!!combatMotions.length && <span className="caption">게임이 쓰는 동작 · {combatMotions.join(', ')}</span>}
+      {combatMotions && <span className="caption">게임이 쓰는 동작 · {combatMotions}</span>}
     </>}
 
 
