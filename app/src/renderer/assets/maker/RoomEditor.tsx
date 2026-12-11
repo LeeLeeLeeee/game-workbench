@@ -6,13 +6,13 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFootprints, roomFrame, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -21,7 +21,7 @@ import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
-import { RoomLayeredProp } from './RoomLayeredProp'
+import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
 import { roomChangeCount, sameRoomVersion, type RoomCheckMark, type RoomVersions } from '../../../shared/maker/roomVersions'
@@ -45,13 +45,22 @@ const ROOM_HELP: ScreenHelp = {
 }
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
+const compositionModes = [['off', '끔'], ['thirds', '삼등분'], ['golden', '황금비']] as const
+type Composition = typeof compositionModes[number][0]
+const compositionKey = 'wb.room.composition'
 const noEdges: [Point, Point][] = []
 const noCells: Point[] = []
+const noLights: readonly RoomLight[] = []
 type CellScope = 'cell' | 'terrain'
 type RoomTool = 'terrain' | 'pass' | 'place' | 'exit' | 'wall' | 'height' | 'picture'
 const roomOrigin: Point = [0, 0]
 const cellLabel = (cell: Point) => `(${cell.join(', ')})`
 const sameItem = (a: RoomItem | null, b: RoomItem | null) => a?.kind === b?.kind && a?.index === b?.index
+
+function placementBox(sprite: ReturnType<typeof roomSprites>[number], layers?: ReadonlyMap<number, StageBox>): StageBox {
+  const bounds = sprite.kind === 'prop' ? layers?.get(sprite.index) : undefined
+  return bounds ? { ...bounds, x: sprite.x + bounds.x, y: sprite.y + bounds.y } : sprite
+}
 
 function spaceActorLabels(overlay: HTMLDivElement) {
   const labels = [...overlay.querySelectorAll<HTMLElement>('[data-actor-label]')]
@@ -430,6 +439,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [grid, setGrid] = useState(true)
   const [sizeView, setSizeView] = useState(false)
   const [nameTags, setNameTags] = useState(true)
+  const [composition, setComposition] = useState<Composition>(() => {
+    try {
+      const saved = window.localStorage.getItem(compositionKey)
+      if (saved === 'thirds' || saved === 'golden') return saved
+    } catch { /* A view preference can fall back to the default without storage. */ }
+    return 'off'
+  })
+  function chooseComposition(next: Composition) {
+    setComposition(next)
+    try { window.localStorage.setItem(compositionKey, next) } catch { /* Keep the choice for the open room. */ }
+  }
   const [comparing, setComparing] = useState(false)
   const [versions, setVersions] = useState<RoomVersions>(() => initial.versions ?? { versions: [], next: 1 })
   /** The room of the version in the game, read when the 넣기 window opens, to say what changes there. */
@@ -1009,10 +1029,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const sprite = ordered[i]
       const { kind } = sprite
       const movable = kind === 'actor' || kind === 'prop' || kind === 'item'
-      if (!layerOpacity(kind) || (!movable && stageMap.version !== 3) || at[0] < sprite.x || at[1] < sprite.y) continue
+      if (!layerOpacity(kind) || (!movable && stageMap.version !== 3)) continue
+      const layered = showMotion && kind === 'prop' && !!sprite.prop.layers
+      const box = placementBox(sprite, layered ? layeredBounds : undefined)
+      const dx = Math.floor(at[0] - box.x), dy = Math.floor(at[1] - box.y)
+      if (dx < 0 || dy < 0 || dx >= box.width || dy >= box.height) continue
+      if (layered) {
+        const canvas = boardRef.current?.querySelector<HTMLCanvasElement>(`[data-room-prop="${sprite.index}"]`)
+        if (canvas?.getContext('2d')?.getImageData(dx, dy, 1, 1).data[3]) return { kind, index: sprite.index }
+        continue
+      }
       const { image } = sprite.prop
-      const dx = Math.floor(at[0] - sprite.x), dy = Math.floor(at[1] - sprite.y)
-      if (dx >= sprite.width || dy >= sprite.height) continue
       const x = roomSpriteSample(dx, image.width, sprite.width)
       const y = roomSpriteSample(dy, image.height, sprite.height)
       if (image.data[(y * image.width + x) * 4 + 3]) {
@@ -1574,6 +1601,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const drafts = [...new Set([...(failure?.draft ? [failure.draft] : []), ...initial.drafts])]
   const recovery = initial.recovery
   const [width, height] = ground.image.width > 0 ? [ground.image.width, ground.image.height] : mapCanvas(settings)
+  const showComposition = composition !== 'off'
+  const viewportWidth = showComposition ? Math.min(width, initial.viewport[0]) : initial.viewport[0]
+  const viewportHeight = showComposition ? Math.min(height, initial.viewport[1]) : initial.viewport[1]
+  const division = composition === 'golden' ? (3 - Math.sqrt(5)) / 2 : 1 / 3
 
   const newestVersion = versions.versions.at(0)
   /** The saved version the working room still is: saving, Godot and the game all speak of this number. */
@@ -1633,13 +1664,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites, initial.items),
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, openExits, wallSprites])
   const unreachable = reachability?.cells
-  const frame = useMemo(() => roomFrame(background, visual, initial.props, displayed, initial.wallSets, unreachable, hatchOpacity),
-    [background, visual, initial.props, displayed, initial.wallSets, unreachable, hatchOpacity])
+  const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
+  // Keep the water's shadow mask and lighting at their saved positions until the placement is dropped.
+  const holdFloor = moving && animateGround
+  const floorMap = holdFloor ? stageMap : visual
+  const floorSprites = holdFloor ? sprites : displayed
+  const floor = useMemo(() => roomFloorFrame(background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity),
+    [background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity])
+  const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
+  const frame = { ground: floor.ground, sprites: frameSprites }
   const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
-  const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(frame.sprites) : [], [map.view, frame.sprites])
+  const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(floorSprites) : noLights, [map.view, floorSprites])
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
-  const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
   useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const outsideMap = useMemo(() => ({
@@ -1714,7 +1751,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 
   const canInspectPlacement = tool === 'place' && !asset && !inspectingDoodle && !showOriginal
   const syncPlacementHover = useEffectEvent(refreshPlacementHover)
-  useLayoutEffect(() => { syncPlacementHover() }, [stageView, map])
+  useLayoutEffect(() => { syncPlacementHover() }, [stageView, map, showMotion])
+  const layeredBounds = useMemo(() => new Map(sprites.flatMap(({ kind, prop, index, width, height }) => kind === 'prop' && prop.layers
+    ? [[index, roomLayeredPropBounds(prop.layers, width, height, prop.image)] as const] : [])), [sprites])
   const hoverSprite = canInspectPlacement && !drag && hoverItem && !sameItem(hoverItem, item)
     ? sprites.find((sprite) => sprite.kind === hoverItem.kind && sprite.index === hoverItem.index) : undefined
   const pickedSprite = canInspectPlacement && !moving && selectedSprite && layerOpacity(selectedSprite.kind) > 0 ? selectedSprite : null
@@ -1723,15 +1762,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   })
   const visibleBox = (box: StageBox) => box.x < stageView.width && box.x + box.width > 0 &&
     box.y < stageView.height && box.y + box.height > 0
-  const itemBox = pickedSprite && stageBox(pickedSprite.x, pickedSprite.y, pickedSprite.width, pickedSprite.height)
-  const hoverBox = hoverSprite && layerOpacity(hoverSprite.kind) > 0 &&
-    stageBox(hoverSprite.x, hoverSprite.y, hoverSprite.width, hoverSprite.height)
-  const hitPadding = useMemo(() => ({
-    top: Math.max(0, ...sprites.map((sprite) => -sprite.y - above)),
-    left: Math.ceil(Math.max(0, ...sprites.map((sprite) => -sprite.x))),
-    right: Math.ceil(Math.max(0, ...sprites.map((sprite) => sprite.x + sprite.width - width))),
-    bottom: Math.ceil(Math.max(0, ...sprites.map((sprite) => sprite.y + sprite.height - height)))
-  }), [sprites, above, width, height])
+  const placementStageBox = (sprite: typeof sprites[number]) => {
+    const { x, y, width, height } = placementBox(sprite, showMotion ? layeredBounds : undefined)
+    return stageBox(x, y, width, height)
+  }
+  const itemBox = pickedSprite && placementStageBox(pickedSprite)
+  const hoverBox = hoverSprite && layerOpacity(hoverSprite.kind) > 0 && placementStageBox(hoverSprite)
+  const hitPadding = useMemo(() => {
+    const boxes = sprites.map((sprite) => placementBox(sprite, layeredBounds))
+    return {
+      top: Math.max(0, ...boxes.map((box) => -box.y - above)),
+      left: Math.ceil(Math.max(0, ...boxes.map((box) => -box.x))),
+      right: Math.ceil(Math.max(0, ...boxes.map((box) => box.x + box.width - width))),
+      bottom: Math.ceil(Math.max(0, ...boxes.map((box) => box.y + box.height - height)))
+    }
+  }, [sprites, layeredBounds, above, width, height])
 
   function cellInfo(cell: Point | null) {
     if (!canInspectPlacement || !cell) return null
@@ -1778,7 +1823,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {frame.sprites.map(({ kind, index, x, y, prop, width, height }, i) => {
         const key = `${kind}:${index}`, at = shift(x, y), opacity = layerOpacity(kind)
         return kind === 'prop' && prop.layers
-          ? <RoomLayeredProp key={key} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
+          ? <RoomLayeredProp key={key} index={index} layers={prop.layers} fallback={spriteImages[i]} sourceWidth={prop.image.width}
               sourceHeight={prop.image.height} clock={motionClock} playing={showMotion} x={x} y={y} at={at} zoom={zoom}
               opacity={opacity} lights={stageLights} brightness={brightness} lighting={lighting} />
           : <RoomBitmap key={key} image={spriteImages[i]} zoom={zoom} opacity={opacity} at={at} size={[width, height]} />
@@ -2080,7 +2125,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             <RoomLayers layers={layers} onChange={(next) => {
               if (next.pass.visible !== layers.pass.visible) passToggled.current = true
               setLayers(next)
-            }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} />
+            }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
             {wallFallbacks.length > 0 && <>
               <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>블록 조각으로 대신 그린 벽 {wallFallbacks.length}칸</Button>
               <p className="room-reason">벽 세트에 연결 모양이 없는 칸을 방에 표시합니다. 그대로 두어도 됩니다.</p>
@@ -2234,6 +2279,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('크기 보기', sizeView, setSizeView)}
       {toggle('이름표', nameTags, setNameTags)}
       {toggle('움직임 보기', showMotion, setShowMotion)}
+      <span className="room-bar-label">구도</span>
+      <div role="group" aria-label="구도" className="room-seg">
+        {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
+          onClick={() => chooseComposition(mode)}>{label}</Button>)}
+      </div>
       {hasMotionTiles && <span className="room-reason room-motion-status" role="status">
         {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
       </span>}
@@ -2481,10 +2531,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     }} />}
                   </div>
                 })}
-                {layers.viewport.visible && <span className="room-viewport" style={{
-                  left: (width - initial.viewport[0]) * zoom / 2, top: (height - initial.viewport[1]) * zoom / 2,
-                  width: initial.viewport[0] * zoom, height: initial.viewport[1] * zoom
-                }} />}
                 {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={cell} zoom={zoom}
                   className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
                 {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
@@ -2526,6 +2572,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     event.preventDefault()
                     dropAsset(mapPoint(event))
                   }} />
+                {(layers.viewport.visible || showComposition) && <span className="room-viewport" aria-hidden="true" style={{
+                  left: (width - viewportWidth) * zoom / 2, top: (height - viewportHeight) * zoom / 2,
+                  width: viewportWidth * zoom, height: viewportHeight * zoom
+                }}>
+                  {showComposition && <svg className="room-composition-guide">
+                    {[division, 1 - division].map((fraction) => {
+                      const position = `${fraction * 100}%`
+                      return <g key={fraction}>
+                        <line x1={position} x2={position} y1="0" y2="100%" />
+                        <line x1="0" x2="100%" y1={position} y2={position} />
+                      </g>
+                    })}
+                  </svg>}
+                </span>}
                 {!inspectingDoodle && tool === 'picture' && (['back', 'front'] as const).flatMap((layer) =>
                   stagePictures.filter((picture) => picture.layer === layer && layerOpacity(layer) > 0).map((picture) => {
                     const image = pictureSources[picture.id]?.image

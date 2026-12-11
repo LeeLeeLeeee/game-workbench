@@ -181,6 +181,80 @@ async function openLegacy() {
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
 
+for (const view of ['quarter', 'top-down', 'side'] as const) {
+  test(`composition guides fit the ${view} room without editing it`, async () => {
+    const name = view === 'quarter' ? legacyRoom : sentDoodleRoom
+    const viewport: Point = view === 'quarter' ? [480, 270] : view === 'side' ? [224, 112] : [224, 270]
+    writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Room editor"\n[display]\n' +
+      `window/size/viewport_width=${viewport[0]}\nwindow/size/viewport_height=${viewport[1]}\n`)
+    if (view === 'quarter') await openLegacy()
+    else {
+      createRoomWithSentDoodle(game, view)
+      await openSentDoodleRoom()
+    }
+
+    const files = [placementPath(game, name), join(registeredRoomPath(game, name), 'map.json')]
+    const snapshot = () => files.map(file => existsSync(file) ? sha256File(file) : null)
+    const before = snapshot()
+    const board = (await appBoard().boundingBox())!
+    const mode = (label: string) => room().getByRole('group', { name: '구도', exact: true })
+      .getByRole('button', { name: label, exact: true })
+    const frame = () => appBoard().locator('.room-viewport')
+    const guide = () => frame().locator('svg')
+    const geometry = async () => guide().locator('line').evaluateAll(lines => lines.map(line => {
+      const svg = line.closest('svg')!.getBoundingClientRect()
+      const bounds = line.getBoundingClientRect()
+      return bounds.width === 0 ? (bounds.x - svg.x) / svg.width : (bounds.y - svg.y) / svg.height
+    }).sort((a, b) => a - b))
+
+    await expect(mode('끔')).toHaveAttribute('aria-pressed', 'true', { timeout: 4000 })
+    await expect(frame()).toHaveCount(0)
+    for (const [label, fraction] of [['삼등분', 1 / 3], ['황금비', (3 - Math.sqrt(5)) / 2]] as const) {
+      await mode(label).click()
+      await expect(mode(label)).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide()).toBeVisible()
+      await expect(guide()).toHaveCSS('pointer-events', 'none')
+      const width = Math.min(board.width, viewport[0]), height = Math.min(board.height, viewport[1])
+      expect(await frame().boundingBox()).toEqual({ x: board.x + (board.width - width) / 2,
+        y: board.y + (board.height - height) / 2, width, height })
+      expect(await appBoard().boundingBox()).toEqual(board)
+      const divisions = await geometry()
+      expect(divisions).toHaveLength(4)
+      for (const [index, position] of divisions.entries()) expect(position).toBeCloseTo(index < 2 ? fraction : 1 - fraction, 3)
+    }
+    expect(snapshot()).toEqual(before)
+
+    if (view === 'quarter') {
+      const [x, y] = await placementDragPoint(oldSettings, [1, 1])
+      await page.mouse.click(x, y - 4)
+      await expect(picked().locator('.room-picked-name')).toHaveText('draft_cave_rock')
+      await dragPlacement(oldSettings, [1, 1], [2, 2])
+      await expect.poll(() => readPlacement(game, name).props[0]).toMatchObject({ x: 2, y: 2 })
+      expect(readPlacement(game, name)).not.toHaveProperty('composition')
+      expect(sha256File(files[1])).toBe(before[1])
+      await restart()
+      await list()
+      await openLegacy()
+      await expect(mode('황금비')).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide()).toBeVisible()
+      await openLayers()
+      await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'true')
+      await expect(layerButton('게임 화면')).toBeDisabled()
+      await closeMore()
+    }
+    await mode('끔').click()
+    await expect(frame()).toHaveCount(0)
+    if (view === 'quarter') {
+      await openLayers()
+      await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'false')
+      await layerButton('게임 화면').click()
+      await closeMore()
+      await expect(frame()).toBeVisible()
+      await expect(guide()).toHaveCount(0)
+    }
+  })
+}
+
 test('a copied game shows its assets alongside unreadable migration records', async () => {
   expect(createRoom(game, legacyRoom, 'draft', [8, 8])).toEqual({ ok: true })
   expect(createRoom(game, legacyRoom, 'migrating', [8, 8])).toEqual({ ok: true })
@@ -3518,19 +3592,28 @@ test('plays layered room props, keeps their baked picture on pause, and saves a 
   const meta = join(prop, 'prop.json')
   writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), layers: 1 }))
   const baked = PNG.sync.read(readFileSync(join(prop, name + '.png')))
+  const behind = new PNG({ width: baked.width, height: baked.height })
+  behind.data.set([255, 255, 255, 255])
+  writeFileSync(join(registeredRoomPath(game, 'extra_rock'), 'extra_rock.png'), PNG.sync.write(behind))
+  const registered = registeredRoomPath(game, legacyRoom)
+  for (const file of ['map.json', '05-map/placement.json']) {
+    const path = join(registered, file)
+    const map = JSON.parse(readFileSync(path, 'utf8')) as MapOutput
+    writeFileSync(path, JSON.stringify({ ...map, props: [{ name: 'extra_rock', x: 1, y: 1, offset: [-1, 0] }, ...map.props] }))
+  }
   mkdirSync(join(prop, 'layers'))
   const sheet = (name: string, colors: number[][]) => {
     const image = new PNG({ width: colors.length, height: 1 })
     image.data.set(colors.flat())
     writeFileSync(join(prop, 'layers', name + '.png'), PNG.sync.write(image))
   }
-  sheet('water', [[20, 40, 60, 255], [120, 40, 60, 255]])
-  sheet('spray', [[12, 0, 4, 255], [24, 0, 8, 255]])
-  const layer = { cellWidth: 1, cellHeight: 1, frameCount: 2, columns: 2, x: -1, y: 0 }
+  sheet('water', [[20, 40, 60, 255], [120, 40, 60, 255], [0, 0, 0, 0]])
+  sheet('spray', [[12, 0, 4, 255], [24, 0, 8, 255], [0, 0, 0, 0]])
+  const layer = { cellWidth: 1, cellHeight: 1, frameCount: 3, columns: 3, x: -1, y: 0 }
   const manifest = join(prop, 'layers/layers.json')
   writeFileSync(manifest, JSON.stringify({ version: 1, canvas: { width: baked.width, height: baked.height }, layers: [
-    { ...layer, id: 'spray', name: '물방울', file: 'layers/spray.png', durations: [60, 100], blend: 'add', order: 1 },
-    { ...layer, id: 'water', name: '물줄기', file: 'layers/water.png', durations: [90, 110], blend: 'normal', order: 0 }
+    { ...layer, id: 'spray', name: '물방울', file: 'layers/spray.png', durations: [60, 140, 100], blend: 'add', order: 1 },
+    { ...layer, id: 'water', name: '물줄기', file: 'layers/water.png', durations: [90, 110, 100], blend: 'normal', order: 0 }
   ] }))
 
   const start = Date.UTC(2026, 0, 1)
@@ -3553,6 +3636,17 @@ test('plays layered room props, keeps their baked picture on pause, and saves a 
   await page.clock.runFor(32)
   expect(await pixel()).toEqual([144, 40, 68, 255])
   expect(await picture()).not.toBe(first)
+  await roomButton('놓기').click()
+  const selected = picked().locator('.room-picked-name')
+  const animatedPixel = await canvas.boundingBox()
+  if (!animatedPixel) throw new Error('The layered prop is missing')
+  const clickLayer = () => page.mouse.click(animatedPixel.x + 0.5, animatedPixel.y + 0.5)
+  await clickLayer()
+  await expect(selected).toHaveText(name, { timeout: 3000 })
+  await page.clock.runFor(112)
+  expect(await pixel()).toEqual([0, 0, 0, 0])
+  await clickLayer()
+  await expect(selected).toHaveText('extra_rock')
   await motion.click()
   await expect(motion).toHaveText('움직임 보기 끔')
   const bakedPixels = await canvas.evaluate((node: HTMLCanvasElement) => {
@@ -3568,11 +3662,13 @@ test('plays layered room props, keeps their baked picture on pause, and saves a 
   await page.clock.runFor(300)
   expect(await picture()).toBe(paused)
   expect(await geometry()).toEqual(before)
+  await clickLayer()
+  await expect(selected).toHaveText('extra_rock')
 
   await page.clock.resume()
-  await roomButton('놓기').click()
-  const propButton = roomButton(name + ' · 칸 (1, 1)')
-  await propButton.click()
+  const [x, y] = await placementDragPoint(oldSettings, [1, 1])
+  await page.mouse.click(x, y - 4)
+  await expect(selected).toHaveText(name)
   await dragPlacement(oldSettings, [1, 1], [2, 2])
   await expect.poll(() => readPlacement(game, legacyRoom).props.some((entry) => entry.name === name && entry.x === 2 && entry.y === 2)).toBe(true)
 
@@ -3989,7 +4085,7 @@ test('keeps the pass check reachable after an earlier version was tried and the 
   await expect(publish()).toBeEnabled()
 })
 
-test('plays ground motion under room lights and rebakes it after the terrain stroke', async () => {
+test('plays ground motion under room lights, reuses it during a drag, and rebakes it after a terrain stroke', async () => {
   const rock = 'draft_cave_rock'
   const material = 'draft_cave_stone'
   const loader = join(game, 'addons/workbench_play/map.gd')
@@ -4024,8 +4120,8 @@ test('plays ground motion under room lights and rebakes it after the terrain str
         tiles: { ...result.tiles, [tileset]: { ...cuts[0], upper, lower, layout: 16, motion: { durations: [200, 200, 200, 200], cuts } } },
         props: { ...result.props, [rock]: { ...prop, animated: true,
           light: { color: '#ffffff', radius: 32, at: [prop.anchor[0] + 40, prop.anchor[1]] }, layers: [
-          { sheet: { width: 1, height: 1, data: new Uint8Array(4) }, durations: [100],
-            cellWidth: 1, cellHeight: 1, columns: 1, x: 0, y: 0, blend: 'normal' }
+          { sheet: prop.image, durations: [100], cellWidth: prop.image.width,
+            cellHeight: prop.image.height, columns: 1, x: 0, y: 0, blend: 'normal' }
         ] } }
       }
     })
@@ -4077,6 +4173,39 @@ test('plays ground motion under room lights and rebakes it after the terrain str
   expect(await staticFloor.evaluate((node: HTMLCanvasElement) => node.toDataURL())).toBe(first.staticPicture)
   await toggle.click()
   await expect(overlay).toBeVisible()
+  const strips = await page.evaluateHandle(() => {
+    const ctx = CanvasRenderingContext2D.prototype
+    const original = ctx.putImageData
+    let count = 0
+    ctx.putImageData = function (this: CanvasRenderingContext2D, ...args: [ImageData, number, number] | Parameters<typeof original>) {
+      if (args[0].width === 64 && args[0].height === 8) count++
+      Reflect.apply(original, this, args)
+    }
+    return { count: () => count, restore: () => { ctx.putImageData = original } }
+  })
+  await roomButton('놓기').click()
+  const [fromX, fromY] = await placementDragPoint(oldSettings, [1, 1])
+  const targets = await Promise.all(([2, 3, 4, 5] as const).map(x => placementDragPoint(oldSettings, [x, 2])))
+  await page.mouse.move(fromX, fromY - 4)
+  const started = performance.now()
+  await page.mouse.down()
+  for (let sample = 0; sample < 10; sample++) {
+    for (const [x, y] of targets) {
+      await page.mouse.move(x, y - 4)
+      await page.evaluate(() => document.body.getBoundingClientRect().width)
+    }
+  }
+  const elapsed = performance.now() - started
+  await expect(room().getByText(/끄는 중 · 칸/)).toBeVisible()
+  const duringDrag = await picture()
+  await page.clock.runFor(210)
+  expect(await picture()).not.toBe(duringDrag)
+  const dragStrips = await strips.evaluate((probe) => probe.count())
+  if (process.env.M46_BENCHMARK) console.log(`40 drag moves: ${elapsed.toFixed(1)} ms, ${dragStrips} ground-motion strips`)
+  await page.mouse.up()
+  expect(dragStrips).toBe(0)
+  expect(await strips.evaluate((probe) => probe.count())).toBeGreaterThan(dragStrips)
+  await expect.poll(() => readPlacement(game, legacyRoom).props[0]).toMatchObject({ x: 5, y: 2 })
 
   await roomButton('지형').click()
   await expect(room().getByText('움직임 있음', { exact: true })).toHaveCount(2)
@@ -4090,6 +4219,7 @@ test('plays ground motion under room lights and rebakes it after the terrain str
   await roomButton('재질 연결 끊기').click()
   await page.clock.runFor(32)
   await expect(overlay).toBeVisible()
+  const beforeStroke = await strips.evaluate((probe) => probe.count())
   await lavaBrush().click()
   await page.mouse.move(...await cell(oldSettings, [4, 4]))
   const boardBeforeStroke = await appBoard().boundingBox()
@@ -4102,6 +4232,9 @@ test('plays ground motion under room lights and rebakes it after the terrain str
   await expect(room().getByText('물결 다시 굽는 중', { exact: true })).toBeVisible()
   await page.clock.runFor(32)
   await expect(overlay).toBeVisible()
+  expect(await strips.evaluate((probe) => probe.count())).toBeGreaterThan(beforeStroke)
+  await strips.evaluate((probe) => probe.restore())
+  await strips.dispose()
   await page.clock.resume()
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[4].slice(4, 6)).toEqual([lava, lava])
 })

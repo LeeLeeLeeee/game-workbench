@@ -26,9 +26,21 @@ function layerGeometry(layer: RoomPropLayer, scaleX: number, scaleY: number) {
   const x = Math.round(layer.x * scaleX), y = Math.round(layer.y * scaleY)
   const width = Math.max(1, Math.round((layer.x + layer.cellWidth) * scaleX) - x)
   const height = Math.max(1, Math.round((layer.y + layer.cellHeight) * scaleY) - y)
-  let end = 0
-  const ends = layer.durations.map((duration) => end += duration)
-  return { ...layer, x, y, width, height, ends }
+  return { x, y, width, height }
+}
+
+function layerBounds(geometry: ReturnType<typeof layerGeometry>[], width: number, height: number) {
+  const x = Math.min(0, ...geometry.map((layer) => layer.x))
+  const y = Math.min(0, ...geometry.map((layer) => layer.y))
+  return {
+    x, y,
+    width: Math.max(width, ...geometry.map((layer) => layer.x + layer.width)) - x,
+    height: Math.max(height, ...geometry.map((layer) => layer.y + layer.height)) - y
+  }
+}
+
+export function roomLayeredPropBounds(layers: RoomPropLayer[], width: number, height: number, source: RoomImage) {
+  return layerBounds(layers.map((layer) => layerGeometry(layer, width / source.width, height / source.height)), width, height)
 }
 
 function layerCut(layer: RoomPropLayer, left: number, top: number): RoomImage {
@@ -41,20 +53,21 @@ function layerCut(layer: RoomPropLayer, left: number, top: number): RoomImage {
   return cut
 }
 
-export function RoomLayeredProp({ layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
+export function RoomLayeredProp({ index, layers, fallback, sourceWidth, sourceHeight, clock, playing, x, y, at, zoom,
   opacity, lights, brightness, lighting }: {
-  layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
+  index: number; layers: RoomPropLayer[]; fallback: RoomImage; sourceWidth: number; sourceHeight: number
   clock: EffectClock; playing: boolean; x: number; y: number; at: Point; zoom: number
   opacity: number; lights: readonly RoomLight[]; brightness: number; lighting: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const scaleX = fallback.width / sourceWidth, scaleY = fallback.height / sourceHeight
-  const geometry = useMemo(() => layers.map((layer) => layerGeometry(layer, scaleX, scaleY)), [layers, scaleX, scaleY])
+  const geometry = useMemo(() => layers.map((layer) => {
+    let end = 0
+    const ends = layer.durations.map((duration) => end += duration)
+    return { ...layer, ...layerGeometry(layer, scaleX, scaleY), ends }
+  }), [layers, scaleX, scaleY])
   // Keep the same footprint on screen when switching between the baked picture and layers that extend past it.
-  const left = Math.min(0, ...geometry.map((layer) => layer.x))
-  const top = Math.min(0, ...geometry.map((layer) => layer.y))
-  const width = Math.max(fallback.width, ...geometry.map((layer) => layer.x + layer.width)) - left
-  const height = Math.max(fallback.height, ...geometry.map((layer) => layer.y + layer.height)) - top
+  const { x: left, y: top, width, height } = layerBounds(geometry, fallback.width, fallback.height)
 
   useLayoutEffect(() => {
     const context = canvas.current?.getContext('2d')
@@ -101,6 +114,6 @@ export function RoomLayeredProp({ layers, fallback, sourceWidth, sourceHeight, c
     if (geometry.some(({ ends }) => ends.length > 1)) return clock.subscribe(draw)
   }, [geometry, fallback, playing, opacity, clock, x, y, lights, brightness, lighting, left, top, width, height])
 
-  return <canvas ref={canvas} aria-hidden="true" width={width} height={height} className="room-bitmap room-layered-prop"
+  return <canvas ref={canvas} aria-hidden="true" width={width} height={height} className="room-bitmap room-layered-prop" data-room-prop={index}
     style={{ opacity, width: width * zoom, height: height * zoom, left: (at[0] + left) * zoom, top: (at[1] + top) * zoom }} />
 }

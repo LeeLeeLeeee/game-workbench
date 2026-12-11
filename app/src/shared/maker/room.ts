@@ -315,16 +315,26 @@ function hatchUnreachableFloor(ground: RoomImage, map: RoomPlacement, cells: rea
   return { ...ground, data }
 }
 
-export function roomFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
+export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
   sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
   // Raised tops and stair treads sample this floor image before placements are drawn.
   const shaded = hatchUnreachableFloor(shadeRoomGround(ground, map, props, sprites), map, unreachable, hatchOpacity)
-  if (map.version !== 3) return { ground: shaded, sprites }
+  if (map.version !== 3) return { ground: shaded, raised: null }
   const frame = roomHeightImages(shaded, map, walls)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
     ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
   }))
-  return { ground: frame.ground, sprites: [...sprites, ...raised].sort((a, b) => a.layer - b.layer || a.sortY - b.sortY || a.order - b.order) }
+  return { ground: frame.ground, raised }
+}
+
+export function roomFrameSprites(sprites: ReturnType<typeof roomSprites>, raised: ReturnType<typeof roomSprites> | null) {
+  return raised ? [...sprites, ...raised].sort((a, b) => a.layer - b.layer || a.sortY - b.sortY || a.order - b.order) : sprites
+}
+
+export function roomFrame(ground: RoomImage, map: RoomPlacement, props: RoomSnapshot['props'],
+  sprites: ReturnType<typeof roomSprites>, walls: RoomWallSets, unreachable: readonly Point[] = [], hatchOpacity = 1) {
+  const floor = roomFloorFrame(ground, map, props, sprites, walls, unreachable, hatchOpacity)
+  return { ground: floor.ground, sprites: roomFrameSprites(sprites, floor.raised) }
 }
 
 export function roomPreview(ground: RoomImage, sprites: ReturnType<typeof roomSprites>) {

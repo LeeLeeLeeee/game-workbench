@@ -33,8 +33,8 @@ export function defaultRoomLayers(pass: boolean): RoomLayersState {
   }
 }
 
-export function RoomLayers({ layers, onChange, view, hasHeight, baked }: {
-  layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; view: RoomPlacement['view']; hasHeight: boolean; baked: boolean
+export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceViewport }: {
+  layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; view: RoomPlacement['view']; hasHeight: boolean; baked: boolean; forceViewport: boolean
 }) {
   const shownGroups = groups.map(({ label, layers }) => ({
     label, rows: layers.filter(([id]) =>
@@ -49,8 +49,10 @@ export function RoomLayers({ layers, onChange, view, hasHeight, baked }: {
       {shownGroups.map(({ label, rows }) => <fieldset key={label}>
         <legend>{label}</legend>
         {rows.map(([id, name, toggleOnly]) => {
-          const { visible, opacity } = layers[id]
-          const disabled = isRoomLayerLocked(id, baked)
+          const viewportRequired = id === 'viewport' && forceViewport
+          const { opacity } = layers[id]
+          const visible = layers[id].visible || viewportRequired
+          const disabled = isRoomLayerLocked(id, baked) || viewportRequired
           return <div className="room-layer" key={id}>
             <button type="button" aria-label={name} aria-pressed={visible} disabled={disabled}
               onClick={() => onChange({ ...layers, [id]: { visible: !visible, opacity } })}>
