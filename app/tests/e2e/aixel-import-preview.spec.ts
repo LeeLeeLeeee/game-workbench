@@ -53,12 +53,15 @@ test.beforeAll(async () => {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null }))
   mkdirSync(join(library, 'exports'), { recursive: true })
   writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: LIBRARY_ID, name: '미리 보기 작업실', createdAt: new Date().toISOString() }))
+  mkdirSync(join(library, 'profiles'))
+  writeFileSync(join(library, 'profiles', 'sprite-lab.json'), JSON.stringify({ gameId: 'sprite-lab', referenceHeight: 57 }))
 
   const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
   const motions = ['기준그림', 'idle', 'walk']
   const asset = data({ version: 1, kind: 'character', motions: Object.fromEntries(motions.map((name) => [name, layout.motions[name]])) })
   publish(join(library, 'exports', CHARACTER), {
     version: 1, assetId: CHARACTER, kind: 'character', name: '용암 주술사',
+    profile: { gameId: 'sprite-lab', version: 1 },
     motions: Object.fromEntries(motions.map((name, i) => [name, { motionId: `0000000${i}-1111-4111-8111-111111111111` }]))
   }, { 'asset.json': asset, ...Object.fromEntries(motions.map((name) => [`${name}.png`, readFileSync(join(SOURCE, `${name}.png`))])) })
 
@@ -107,6 +110,8 @@ const painted = (row: Locator): Promise<number> => row.locator('canvas').evaluat
 test('M53 plays a character bundle\'s motions before install, without moving the screen or installing', async () => {
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   await page.getByRole('button', { name: /용암 주술사/ }).click()
+  await expect(page.locator('.ai-scale')).toContainText('0.89배')
+  await expect(page.getByText(/용암 주술사 · 게임 배율 0\.89배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
   await expect(player.getByRole('button', { name: 'idle 8컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.getByRole('button', { name: 'walk 8컷' })).toBeVisible()

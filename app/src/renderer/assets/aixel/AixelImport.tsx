@@ -10,6 +10,7 @@ import { answerAllowed, carryAnswers } from './carry'
 import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
+import { formatGameScale } from '../assetScale'
 import { EffectThumb } from '../play/EffectThumb'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
@@ -491,9 +492,9 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, ro
         <span className="ai-sub">{values.role === null ? '처음 놓을 때 정해진 역할이 없습니다.' : `방에 처음 놓을 때는 역할이 「${roleLabel(values.role)}」입니다.`} {roleClearOff && values.role !== null ? ROLE_CLEAR_OFF : '놓은 뒤 방 편집기에서 바꿀 수 있습니다.'}</span></div>
       <div className="ai-value"><span className="ai-sub">게임 배율</span>
         <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
-          <span>{values.gameScale}배</span>
+          <span>{formatGameScale(values.gameScale)}</span>
           <button type="button" aria-label="배율 늘리기" onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 })}>+</button></div>
-        <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote ?? '크기는 여기서 정한 게임 배율로 모든 방에 놓입니다.'}</span></div>
+        <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote ?? '방에 새로 놓을 때 이 배율을 씁니다.'}</span></div>
     </div>
   </section>
 }
@@ -562,7 +563,7 @@ function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio }: {
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
     {base !== null && <div className="ai-stage-line" style={{ bottom: FLOOR + base * zoom }}><span>기준 키 {base}px</span></div>}
     {ref && sprite(theirs, ref.gameScale, '28%', `${ref.name} · 키 ${theirShown ?? '?'}px`)}
-    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${scale}배${shown !== null ? ` · 키 ${shown}px` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
+    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · 키 ${shown}px` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
   </div>
 }
 
@@ -906,10 +907,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           : result?.status === 'kept-installed' ? <b role="status">{result.kept[0]}</b>
           : result?.status === 'stale' ? <><b>가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다</b><span className="ai-sub">{result.why} · 남은 고를 것을 확인하고 다시 누르세요</span></>
             : imported ? <><b>가져왔습니다{from.label.includes('방') && plan.kind !== 'effect' && plan.kind !== 'effect-set' ? ` · ${from.back.replace(/으로 돌아가기$/, '')}으로 돌아가면 「놓을 것」에서 고를 수 있습니다` : ''}</b>{plan.kind === 'character' && <span className="ai-sub">역할과 게임 배율은 그대로입니다</span>}</>
-              : plan.status === 'same' || result?.status === 'already-installed' ? <><b>aixel과 같은 판입니다 · 가져올 것이 없습니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>
+              : plan.status === 'same' || result?.status === 'already-installed' ? <><b>aixel과 같은 판입니다 · 가져올 것이 없습니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 게임 배율 {formatGameScale(plan.gameKeeps.gameScale)}</span>}</>
                 : plan.status === 'first-install' ? <><b>{plan.kind === 'effect-set' ? '스킬에서 「묶음 붙이기」로 고를 수 있습니다' : plan.kind === 'effect' ? '가져오면 스킬·이펙트 목록에 나옵니다' : plan.kind === 'character' ? '가져오면 방 편집기의 「놓을 것 · 캐릭터」에 나옵니다' : '가져오면 에셋 목록에 나옵니다'}</b>{plan.kind === 'character' && <span className="ai-sub">그림은 게임 폴더에 들어갑니다 · 이름, 역할, 게임 배율은 가져온 뒤에도 여기서 바꿀 수 있습니다</span>}</>
                   : plan.status === 'blocked' ? <><b>가져올 수 없습니다</b><span className="ai-sub">{plan.why}</span></>
-                    : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {plan.gameKeeps.gameScale}배</span>}</>}
+                    : <><b>게임에서 정한 값은 그대로 둡니다</b>{plan.gameKeeps && <span className="ai-sub">이름 「{plan.gameKeeps.displayName}」 · 역할 {roleLabel(plan.gameKeeps.role)} · 게임 배율 {formatGameScale(plan.gameKeeps.gameScale)}</span>}</>}
       </div>
       {imported ? (() => {
         // 1-5: the next step for what was imported; opened from a room, going back already places it there.

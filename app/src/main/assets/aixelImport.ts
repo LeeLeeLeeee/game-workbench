@@ -259,6 +259,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       profileHash = fileHash(bytes)
     } catch { /* A missing profile leaves the source picture at its original size. */ }
   }
+  const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -271,7 +272,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       colors: bundle.palette?.colors.length ?? 0 },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
-    suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: isGameScale(referenceHeight) ? referenceHeight / height : 1 }
+    suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: isGameScale(referenceHeight) ? referenceHeight / height * bodyHeightRatio : 1 }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
     ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))].sort((a, b) => a.path.localeCompare(b.path))

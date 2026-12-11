@@ -77,6 +77,25 @@ it('registers the basis PNG with provenance, installed hashes and its list entry
   expect(getCharacter(game, shortName)).toMatchObject({ ...fixture.rig, motions: [{ sheet: { ...layout.motions.기준그림 } }] })
 })
 
+it.each([
+  ['biped', 57 / 64],
+  ['quadruped', 57 / 128],
+  [null, 57 / 64]
+] as const)('suggests and saves the first scale for body %s', (body, gameScale) => {
+  const library = join(root, 'library')
+  bundle = join(library, 'exports', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  mkdirSync(join(library, 'profiles'))
+  const gameId = 'size-reference'
+  writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, referenceHeight: 57 }))
+  writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId, version: 1 } })
+
+  const plan = planAixelImport(bundle, game)
+  expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale } })
+  expect(apply(plan)).toMatchObject({ status: 'installed' })
+  expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))).toMatchObject({ gameScale })
+})
+
 it('imports in a copied game while honoring its own migration reservations', () => {
   const planId = '00000000-0000-0000-0000-000000000001'
   const planDir = `.workbench/aixel-migrations/${planId}`

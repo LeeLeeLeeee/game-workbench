@@ -4,6 +4,7 @@ import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
 import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
+import { formatGameScale } from '../assetScale'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
@@ -171,7 +172,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         <dt>크기</dt>
         <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기를 읽을 수 없음'}</dd>
         <dt>배치 배율</dt>
-        <dd><strong>{actor.scale}배</strong> <span className="room-tool-hint">가져오기에서 정한 게임 배율</span></dd>
+        <dd><strong>{formatGameScale(actor.scale)}</strong> <span className="room-tool-hint">가져오기에서 정한 게임 배율</span></dd>
       </>}
       {prop && <>
         <dt>배치 배율</dt>
