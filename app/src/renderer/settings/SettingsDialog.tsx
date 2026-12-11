@@ -101,6 +101,7 @@ interface SettingsDialogProps {
   /** Opened from 게임 팔레트 설정 (an asset's palette card): its 게임 팔레트 tab first. */
   focusPalette?: boolean
   gameId: string
+  gameName: string
   activeAgentTargets: AgentTarget[]
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
@@ -109,7 +110,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentTargets, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, activeAgentTargets, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -124,6 +125,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   const [nameDraft, setNameDraft] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [gameBusy, setGameBusy] = useState(false)
+  const [loadProblem, setLoadProblem] = useState<string | null>(null)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
   const [genreNotice, setGenreNotice] = useState('')
   const activeJobs = activeAgentTargets.map((target) => {
@@ -167,7 +169,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
   }, [gameId])
 
   useEffect(() => {
-    void load()
+    void load().catch((error: unknown) => setLoadProblem(errorText(error)))
   }, [load])
 
   useEffect(() => {
@@ -342,7 +344,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
         <div className="settings-title">
           <div className="eyebrow">게임 설정</div>
           <h2 id={`${id}-title`} className="h-section">
-            {view?.name}
+            {view?.name ?? gameName}
           </h2>
         </div>
         <div className="settings-head-actions">
@@ -356,6 +358,10 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, activeAgentT
       {help && <section className="settings-help" aria-label="설정 도움말">
         <ul id={`${id}-desc`}>{SETTINGS_HELP.map((line) => <li key={line}>{line}</li>)}</ul>
       </section>}
+
+      {!help && !view && (loadProblem !== null
+        ? <p className="settings-load" role="alert">게임 설정을 불러오지 못했습니다. {loadProblem}</p>
+        : <p className="settings-load caption" role="status"><Spinner />게임 설정을 불러오는 중…</p>)}
 
       {view && form && (
         <div className="settings-grid" hidden={help || tab !== 'game'} inert={gameBusy}>

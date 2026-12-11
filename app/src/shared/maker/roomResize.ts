@@ -12,7 +12,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출구' | '프롭' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '벽' | '높이' | '출구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -160,7 +160,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     const anchorStays = keeps(cell)
     if (!anchorStays && !(survives(entry.x, width, room.size[0], horizontal) &&
         survives(entry.y, height, room.size[1], vertical))) {
-      remove('프롭', cell, propName(entry.name))
+      remove('소품', cell, propName(entry.name))
       return []
     }
     const before = overlap(entry.x, width, room.size[0]) * overlap(entry.y, height, room.size[1])

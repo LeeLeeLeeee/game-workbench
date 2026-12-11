@@ -56,11 +56,13 @@ test('shows repeated materials, tile indices, map placements and prop collision 
   const cases = [
     ['draft_cave_stone', '재질', '반복 보기'],
     ['draft_cave_tiles', '타일셋', '타일 16개'],
-    ['draft_cave_arena', '맵', '프롭 4개'],
-    ['draft_cave_rock', '프롭', '바닥 기준점']
+    ['draft_cave_arena', '방', '소품 4개'],
+    ['draft_cave_rock', '소품', '바닥 기준점']
   ] as const
   for (const [name, kind, expected] of cases) {
-    await page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`).click()
+    const card = page.getByRole('main', { name: '에셋 목록' }).locator(`[data-card="registered:${name}"]`)
+    await expect(card.locator('.ah-meta')).toContainText(kind)
+    await card.click()
     const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
     const preview = screen.getByRole('region', { name: `${kind} 미리보기` })
     await expect(preview).toBeVisible()
@@ -72,14 +74,17 @@ test('shows repeated materials, tile indices, map placements and prop collision 
       await expect.poll(() => preview.evaluate((el) => Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight))).toBeLessThanOrEqual(1)
       await page.screenshot({ path: testInfo.outputPath(`${name}-${width}.png`) })
     }
-    if (kind === '맵') await expect(screen.getByRole('region', { name: '프롭' }).locator('li')).toHaveCount(4)
+    if (kind === '방') await expect(screen.getByRole('region', { name: '소품' }).locator('li')).toHaveCount(4)
     if (kind === '타일셋') {
       await expect(screen.locator('.screen-head').getByText('자동 검사 모두 통과')).toBeVisible()
       const checks = screen.getByRole('region', { name: '자동 검사' })
       await expect(checks.getByText('크기', { exact: true })).toHaveCount(0)
       await expect(checks.getByText('프레임 수', { exact: true })).toHaveCount(0)
     }
-    if (kind === '프롭') await expect(preview.locator('.static-collision')).toHaveCount(1)
+    if (kind === '소품') {
+      await expect(preview.locator('.static-collision')).toHaveCount(1)
+      await expect(screen.getByLabel('게임에서 쓰는 역할').locator('option[value="prop"]')).toHaveText('소품')
+    }
     if (kind === '재질') {
       await expect(preview.locator('pattern')).toHaveCount(1)
       await screen.getByRole('button', { name: '반복 보기', exact: true }).click()

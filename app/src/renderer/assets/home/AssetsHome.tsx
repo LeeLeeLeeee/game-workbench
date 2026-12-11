@@ -21,7 +21,10 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'wall', label: '벽 세트', kinds: ['wall'] },
   { id: 'map', label: '방', kinds: ['map'] }
 ]
-const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.', '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.'], topic: 'make' }
+const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
+const HELP_WITH_MIGRATION: ScreenHelp = {
+  ...HELP, items: [...HELP.items, '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.']
+}
 /**
  * 3-12: 「aixel 일괄 이전」 shows only when something is left to move: a made asset not yet moved, or a registered one
  * aixel does not manage (the survey reads every registered folder, made here or by hand). Rooms stay in game-workbench.
@@ -83,7 +86,8 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
   onAixelImport?: (focus: string | null) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
-  useScreenHelp(HELP)
+  const toMove = hasMigrationWork(overview?.makes ?? [], overview?.registered ?? [])
+  useScreenHelp(toMove ? HELP_WITH_MIGRATION : HELP)
   const [own] = useState<ListMemory>({ query: '', filter: 'all', card: null })
   const saved = memory ?? own
   const [query, setQueryState] = useState(saved.query)
@@ -126,7 +130,6 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
   const [migration, setMigration] = useState(false)
   if (migration) return <MigrationScreen key={gameId} gameId={gameId} onBack={() => setMigration(false)} />
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
-  const toMove = hasMigrationWork(makes, registered)
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">

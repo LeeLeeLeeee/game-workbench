@@ -18,11 +18,11 @@ export interface KindCard {
 export const ASSET_KINDS = [
   { id: 'character', label: '캐릭터', examples: '고블린, 기사, 동물', ready: true },
   { id: 'item', label: '아이템', examples: '칼, 물약, 열쇠', ready: true },
-  { id: 'prop', label: '프롭', examples: '나무, 돌, 상자, 집', ready: true },
+  { id: 'prop', label: '소품', examples: '나무, 돌, 상자, 집', ready: true },
   { id: 'material', label: '재질', examples: '철판, 천, 풀, 돌바닥', ready: true },
   { id: 'tileset', label: '타일셋', examples: '풀↔흙 경계, 벽', ready: true },
   { id: 'wall', label: '벽 세트', examples: '석벽, 목재 벽, 서가 벽', ready: true },
-  { id: 'map', label: '맵', examples: '마을, 숲', ready: true }
+  { id: 'map', label: '방', examples: '마을, 숲', ready: true }
 ] as const satisfies readonly KindCard[]
 
 export type ReadyAssetKind = Extract<(typeof ASSET_KINDS)[number], { ready: true }>['id']

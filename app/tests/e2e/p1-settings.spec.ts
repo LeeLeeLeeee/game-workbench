@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -38,6 +39,27 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await app?.close()
   if (root) rmSync(root, { recursive: true, force: true })
+})
+
+test('shows the game name and loading status while settings are being read', async () => {
+  await app.evaluate(({ ipcMain }, channel) => {
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const get = handlers.get(channel)!
+    const ready = new Promise<void>(resolve => ipcMain.once('test:settings-ready', () => resolve()))
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (...args) => { await ready; return get(...args) })
+  }, IPC.getSettings)
+  const settings = page.getByRole('dialog')
+  try {
+    await page.getByRole('button', { name: '게임 설정', exact: true }).click()
+    await expect(settings.getByRole('status')).toHaveText('게임 설정을 불러오는 중…')
+    await expect(settings.getByRole('heading', { name: 'P1' })).toBeVisible()
+  } finally {
+    await app.evaluate(({ ipcMain }) => { ipcMain.emit('test:settings-ready') })
+  }
+  await expect(settings.getByLabel('Godot 실행 파일')).toBeVisible()
+  await expect(settings.getByText('게임 설정을 불러오는 중…')).toHaveCount(0)
 })
 
 // 1-3: Godot and the aixel library show without opening 「자세히」. 1-9: an old add-on has 「앱 것으로 바꾸기」 next to it.

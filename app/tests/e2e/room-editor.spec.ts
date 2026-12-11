@@ -287,6 +287,34 @@ test('a copied game shows its assets alongside unreadable migration records', as
   await expect(assets.getByRole('status').filter({ hasText: malformed })).toContainText('이전 기록을 읽을 수 없습니다.')
 })
 
+test('lists room props as 소품 in the layers menu', async () => {
+  await openLegacy()
+  await openLayers()
+  await expect(layerButton('소품')).toBeVisible()
+  await expect(layerDock().getByRole('slider', { name: '소품 불투명도' })).toBeVisible()
+})
+
+test('keeps the selected unnamed color brush visible', async () => {
+  const file = join(registeredRoomPath(game, legacyRoom), 'map.json')
+  const original = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
+  const before = original.terrains.length
+  original.terrains.push(
+    { id: 'color:112233', name: '112233', color: '#112233', pass: 'walk' },
+    { id: 'color:223344', name: '223344', color: '#223344', pass: 'walk' },
+  )
+  writeFileSync(file, JSON.stringify(original))
+  await openLegacy()
+  await roomButton('지형').click()
+  const unnamed = room().locator('.room-unnamed-terrain')
+  await unnamed.locator('summary').click()
+  const brush = roomButton(`색 ${before + 1}`)
+  await brush.click()
+  await unnamed.locator('summary').click()
+  await expect(brush).toBeVisible()
+  await expect(brush).toHaveAttribute('aria-pressed', 'true')
+  await expect(unnamed.getByRole('button', { name: `색 ${before + 2}`, includeHidden: true })).toBeHidden()
+})
+
 test('Godot launches the room directly and replaces its previous preview on retry', async () => {
   const executable = join(root, 'godot')
   const log = join(game, 'preview-command.txt')
@@ -985,6 +1013,10 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await choose('새 지형 타일셋').selectOption(roomTiles)
   await roomButton('타일셋으로 새 지형').click()
   await expect.poll(() => readPlacement(game, blank).tilesets[0]?.name).toBe(roomTiles)
+  const terrainNames = room().locator('.room-terrain-name').filter({ hasText: / · (위|아래) 지형$/ })
+  await expect(terrainNames).toHaveCount(2)
+  await expect.poll(() => terrainNames.evaluateAll(labels => labels.every(label =>
+    label.scrollWidth <= label.clientWidth && label.scrollHeight <= label.clientHeight))).toBe(true)
   const added = readPlacement(game, blank)
   const { upper, lower } = added.tilesets[0]
   expect(added.terrains.filter(({ id }) => id === upper || id === lower).map(({ label }) => label)).toEqual([
@@ -4222,7 +4254,8 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   const addonPrompt = room().getByText(/움직이는 소품, 움직이는 바닥을 게임에서 쓰려면/)
   await page.clock.runFor(32)
   await expect(overlay).toBeVisible()
-  await expect(room().getByText('물결 준비됨', { exact: true })).toBeVisible()
+  await expect(room().locator('.read-bar').getByText('물결 준비됨', { exact: true })).toBeVisible()
+  await expect(room().locator('.view-bar').getByText('물결 준비됨', { exact: true })).toHaveCount(0)
   await expect(addonPrompt).toBeVisible()
   const first = await overlay.evaluate((node: HTMLCanvasElement) => {
     const { width, height } = node

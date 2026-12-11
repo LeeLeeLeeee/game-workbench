@@ -38,20 +38,32 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
     const overview = await page.evaluate(() => window.wb.assetOverview('example'))
     expect(overview.makes.some((row) => row.char === char)).toBe(false)
     const help = page.getByRole('button', { name: '이 화면 도움말', exact: true })
+    const helpPanel = page.getByRole('region', { name: '이 화면 도움말' })
+    const migration = page.getByRole('button', { name: 'aixel 일괄 이전', exact: true })
+    const showOverview = async (next: AssetOverview) => {
+      await app!.evaluate(({ BrowserWindow, ipcMain }, { channel, next }) => {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, () => next)
+        BrowserWindow.getAllWindows()[0].setContentSize(1280, 800)
+      }, { channel: IPC.assetOverview, next })
+      await page.reload()
+      await expect(page.getByRole('main', { name: '에셋 목록' })).toBeVisible()
+    }
+    await showOverview({ ...overview, makes: [], registered: [] })
+    await expect(migration).toHaveCount(0)
     await help.click()
-    await expect(page.getByRole('region', { name: '이 화면 도움말' })).toContainText('아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.')
-    await help.click()
+    await expect(helpPanel).toContainText('같은 에셋은 한 번만 보입니다.')
+    await expect(helpPanel).not.toContainText('aixel 일괄 이전')
     // Open a legacy route via a stale list row. The detail screen still reads the real item through makerGet.
     const stale: AssetOverview = { ...overview, makes: [...overview.makes, {
       char, title: char, kind: 'item', state: 'draft', stage: null, task: '요청을 아직 저장하지 않았습니다',
       updatedAt: '2026-11-05T12:00:00.000Z', inGame: false, queued: null
     }] }
-    await app.evaluate(({ BrowserWindow, ipcMain }, { channel, stale }) => {
-      ipcMain.removeHandler(channel)
-      ipcMain.handle(channel, () => stale)
-      BrowserWindow.getAllWindows()[0].setContentSize(1280, 800)
-    }, { channel: IPC.assetOverview, stale })
-    await page.reload()
+    await showOverview(stale)
+    await expect(migration).toBeVisible()
+    await help.click()
+    await expect(helpPanel).toContainText('아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.')
+    await help.click()
     await page.locator('[data-card="make:iron_sword"]').click()
     const detail = page.getByRole('region', { name: '에셋 한 장' })
     await expect(detail.getByText('이어서 만들려면 먼저 aixel로 이전하세요.')).toBeVisible()

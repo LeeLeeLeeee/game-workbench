@@ -1943,7 +1943,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const gameDifference = registered && !published ? initial.legacyGameDifference : undefined
   const placementKind = asset?.kind ?? item?.kind
   const activeLayer = tool === 'place'
-    ? placementKind === 'actor' || placementKind === 'item' ? ['actor', '캐릭터·아이템'] as const : ['prop', '프롭'] as const
+    ? placementKind === 'actor' || placementKind === 'item' ? ['actor', '캐릭터·아이템'] as const : ['prop', '소품'] as const
     : tool === 'picture' ? selectedPicture?.layer === 'front' ? ['front', '방 그림 앞'] as const : ['back', '방 그림 뒤'] as const
     : tool === 'terrain' ? ['ground', '지형 바닥'] as const
       : tool === 'height' ? ['height', '높은 바닥·계단'] as const
@@ -2321,10 +2321,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
       </div>
-      {hasMotionTiles && <span className="room-reason room-motion-status" role="status">
-        {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
-      </span>}
-      {designGround && motionTerrains.size > 0 && <span className="room-reason">손으로 그린 바닥을 쓰는 방이라 물이 멈춘 채입니다</span>}
       <span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
@@ -2520,7 +2516,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   </>}
                 </div>}
               </div>
-              if (entry.id.startsWith('color:') && !entry.label && entry.id !== footing?.id &&
+              if (entry.id.startsWith('color:') && !entry.label && entry.id !== terrain && entry.id !== footing?.id &&
                 !map.tilesets.some(({ upper, lower }) => entry.id === upper || entry.id === lower)) unnamed.push(row)
               else named.push(row)
             }
@@ -2899,7 +2895,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           : cursor && terrainName ? <>칸 {cellLabel(cursor)} · <span title={terrainName}>{terrainShortName}</span> · {hoverPass && passMarks[hoverPass]}</>
           : '칸 좌표 · 지형 · 통행'}
       </span>
-      <span id={stageHintId} className="read-shrink room-read-hint">{inspectingDoodle ? '칸을 누르거나 방향키로 이동한 뒤 Enter를 눌러 보낸 표시를 확인하세요.' : stageInstruction()}</span>
+      <div className="room-read-hint">
+        {designGround && motionTerrains.size > 0
+          ? <span className="room-motion-status" role="status">손으로 그린 바닥을 쓰는 방이라 물이 멈춘 채입니다</span>
+          : hasMotionTiles && <span className="room-motion-status" role="status">
+            {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
+          </span>}
+        <span id={stageHintId}>{inspectingDoodle ? '칸을 누르거나 방향키로 이동한 뒤 Enter를 눌러 보낸 표시를 확인하세요.' : stageInstruction()}</span>
+      </div>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어가 숨겨져 있습니다.</span>}
       {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 자리의 바닥은 ‘평면으로 보기’에서 볼 수 있습니다.</span>}

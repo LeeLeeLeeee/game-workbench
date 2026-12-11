@@ -178,7 +178,7 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await expect.poll(() => effectsFile('draft_cave_arena').targets['map-preview.png']?.[0]?.kind).toBe('fog')
   await expect(screen.getByText(/오른쪽으로 \d+px 흘러감/)).toBeVisible()
   // The map starts without 원본 beside it; 비교 원본 adds it.
-  const preview = screen.getByRole('region', { name: '맵 미리보기' })
+  const preview = screen.getByRole('region', { name: '방 미리보기' })
   await expect(preview.locator('figure')).toHaveCount(1)
   await screen.getByRole('group', { name: '비교' }).getByRole('button', { name: '원본' }).click()
   await expect(preview.locator('figure')).toHaveCount(2)
@@ -191,7 +191,7 @@ test('a map adds fog and glow on its whole picture with its own clock; a prop co
   await open('draft_cave_rock')
   await screen.getByRole('tab', { name: '효과' }).click()
   await side.getByRole('button', { name: '떨기', exact: true }).click()
-  await expect(screen.getByRole('region', { name: '프롭 미리보기' }).locator('figure')).toHaveCount(2)
+  await expect(screen.getByRole('region', { name: '소품 미리보기' }).locator('figure')).toHaveCount(2)
   await expect.poll(() => effectsFile('draft_cave_rock').targets['draft_cave_rock.png']?.[0]?.kind).toBe('shake')
   await back()
 

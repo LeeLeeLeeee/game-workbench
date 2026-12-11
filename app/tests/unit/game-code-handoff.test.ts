@@ -40,11 +40,20 @@ it('includes registered roles, character gameScale, placed items and the scale r
   const lines = gameCodeHandoff(game).split('\n')
   const assetLine = (name: string) => lines.find(line => line.startsWith(`- ${name} ·`))
   expect(assetLine('knight')).toContain('· 적 · res://assets/characters/knight · 게임 크기 1.5배 (gameScale)')
-  expect(assetLine('boulder')).toContain('· 프롭 · res://assets/characters/boulder')
+  expect(assetLine('boulder')).toContain('· 소품 · 소품 · res://assets/characters/boulder')
   expect(assetLine('potion')).toContain('· 아이템 · res://assets/characters/potion')
   expect(lines.filter(line => line.startsWith('- ') && line.includes('(gameScale)'))).toEqual([assetLine('knight')])
   expect(lines).toContain(`  아이템 배치 ${JSON.stringify([item])}`)
   expect(lines).toContain('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
+})
+
+it('labels placed props as 소품 in the code handoff', () => {
+  const file = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
+  const original = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
+  const props = [{ name: 'boulder', x: 2, y: 3 }]
+  writeFileSync(file, JSON.stringify({ ...writeMapOutput(original, {}), props }))
+
+  expect(gameCodeHandoff(game).split('\n')).toContain(`  소품 배치 ${JSON.stringify(props)}`)
 })
 
 it('only includes the game screen line when the game has a screen setting', () => {

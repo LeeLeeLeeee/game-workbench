@@ -227,7 +227,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
 
 const actorTags = [
   ['', '안 정함'], ['player', '주인공 시작'], ['enemy', '적'], ['boss', '보스'], ['treasure', '보물'],
-  ['spawn', '등장 위치'], ['prop', '프롭'], ['item', '아이템']
+  ['spawn', '등장 위치'], ['prop', '소품'], ['item', '아이템']
 ] as const
 
 export function roomActorTagName(tag: string): string {
