@@ -318,7 +318,7 @@ test('keeps the selected unnamed color brush visible', async () => {
 test('Godot launches the room directly and replaces its previous preview on retry', async () => {
   const executable = join(root, 'godot')
   const log = join(game, 'preview-command.txt')
-  writeFileSync(executable, '#!/bin/sh\nprintf \'%s\\n\' "$$" "$@" >> "$2/preview-command.txt"\nexec sleep 90\n', { mode: 0o755 })
+  writeFileSync(executable, '#!/bin/sh\nif [ "$4" = --import ]; then mkdir -p "$3/.godot"; exit 0; fi\nprintf \'%s\\n\' "$$" "$@" >> "$2/preview-command.txt"\nexec sleep 90\n', { mode: 0o755 })
   await page.evaluate(path => window.wb.setGodotPath('room', path), executable)
   await openLegacy()
   const lines = () => existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\n') : []
