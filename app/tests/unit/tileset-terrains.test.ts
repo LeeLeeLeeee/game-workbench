@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import type { MapSettings } from '../../src/shared/maker/map'
+import type { RoomPlacement, RoomSnapshot } from '../../src/shared/maker/room'
+import { renderRoomGround, roomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
+import { tilesetMasks } from '../../src/shared/maker/tileset'
+import { addTilesetTerrains } from '../../src/shared/maker/tilesetTerrains'
+
+const GRASS = 'aixel:lib/11111111-1111-4111-8111-111111111111'
+const LAKE = 'aixel:lib/22222222-2222-4222-8222-222222222222'
+const STONE = 'aixel:lib/33333333-3333-4333-8333-333333333333'
+const NAMES: Record<string, string> = { [GRASS]: '풀밭', [LAKE]: '호수', [STONE]: '돌바닥' }
+
+function tileset(upper: string, lower: string, displayName: string): RoomSnapshot['tiles'][string] {
+  const solid = (blue: number) => {
+    const image = roomImage(8, 8)
+    for (let i = 0; i < image.data.length; i += 4) image.data.set([40, 120, blue, 255], i)
+    return image
+  }
+  return {
+    layout: 16, upper, lower, displayName, lowerImage: solid(0),
+    tiles: Object.fromEntries(tilesetMasks(16).map((mask) => [mask, solid(mask)])),
+    ...(upper.startsWith('aixel:') && { materialNames: { upper: NAMES[upper], lower: NAMES[lower] } })
+  }
+}
+
+const tiles: RoomSnapshot['tiles'] = {
+  'grass-lake': tileset(GRASS, LAKE, '풀밭-호수'),
+  'grass-stone': tileset(GRASS, STONE, '풀밭-돌바닥'),
+  'stone-lake': tileset(STONE, LAKE, '돌바닥-호수'),
+  'lake-grass': tileset(LAKE, GRASS, '호수-풀밭'),
+  mud: tileset('words:진흙', 'words:물', '진흙-물')
+}
+
+const room = (): RoomPlacement => ({
+  terrain: Array.from({ length: 8 }, () => Array<string>(8).fill('color:0')),
+  terrains: [{ id: 'color:0', name: '바탕', color: '#000000', pass: 'walk' }], tilesets: []
+}) as unknown as RoomPlacement
+
+function add(current: RoomPlacement, name: string) {
+  const result = addTilesetTerrains(current, name, tiles)
+  if (!result || 'problem' in result) throw new Error(result ? result.problem : 'no result')
+  return result
+}
+
+describe('M54 타일셋으로 새 지형: 같은 재질의 지형을 함께 쓴다', () => {
+  it('풀밭–호수 다음 풀밭–돌바닥은 풀밭 지형을 함께 쓰고, 칠해도 막힌 칸이 없다', () => {
+    const first = add(room(), 'grass-lake')
+    expect(first.placement.terrains.slice(1).map(({ id, name }) => [id, name])).toEqual([[GRASS, '풀밭'], [LAKE, '호수']])
+    expect(first).toMatchObject({ brush: GRASS, status: null })
+    const second = add(first.placement, 'grass-stone')
+    expect(second.placement.terrains.map(({ id }) => id)).toEqual(['color:0', GRASS, LAKE, STONE])
+    expect(second.placement.tilesets).toEqual([{ name: 'grass-lake', upper: GRASS, lower: LAKE }, { name: 'grass-stone', upper: GRASS, lower: STONE }])
+    expect(second.status).toBe('「풀밭」 지형을 함께 씁니다.')
+    expect(second.brush).toBe(STONE)
+    // Grass everywhere, a lake and a stone patch apart: every boundary is grass–lake or grass–stone.
+    const terrain = Array.from({ length: 8 }, () => Array<string>(8).fill(GRASS))
+    terrain[1][1] = terrain[1][2] = LAKE
+    terrain[5][5] = terrain[6][5] = STONE
+    const settings: MapSettings = { size: [8, 8], tileSize: 8, view: 'top-down', tilesets: [], props: [], description: '' }
+    const sets: RoomTiles[] = second.placement.tilesets.map((link) => ({ ...tiles[link.name], upper: link.upper, lower: link.lower }))
+    const ground = renderRoomGround(settings, { terrain, terrains: second.placement.terrains }, sets)
+    expect(ground.missingTilesets ?? []).toEqual([])
+    expect(ground.junctions).toBe(0)
+  })
+
+  it('두 쪽 모두 있는 지형이면 새 지형 없이 둘을 알리고 붓은 위 지형', () => {
+    const both = add(add(add(room(), 'grass-lake').placement, 'grass-stone').placement, 'stone-lake')
+    expect(both.placement.terrains).toHaveLength(4)
+    expect(both.placement.tilesets.at(-1)).toEqual({ name: 'stone-lake', upper: STONE, lower: LAKE })
+    expect(both.status).toBe('「돌바닥」, 「호수」 지형을 함께 씁니다.')
+    expect(both.brush).toBe(STONE)
+  })
+
+  it('같은 두 지형을 잇는 타일셋이 있으면 연결하지 않고 까닭을 말한다', () => {
+    const first = add(room(), 'grass-lake')
+    expect(addTilesetTerrains(first.placement, 'lake-grass', tiles)).toEqual({
+      problem: '「풀밭-호수」 타일셋이 이미 「호수」, 「풀밭」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.'
+    })
+  })
+
+  it('예전 지형 id로 이어 둔 타일셋도 aixel 재질이 같으면 그 지형을 함께 쓴다', () => {
+    // A room painted before M54: its tileset links keep the registered-asset terrain ids.
+    const yard = { ...tileset('asset:stone', 'asset:wall', '마당'), aixelMaterials: { upper: STONE, lower: 'aixel:lib/44444444-4444-4444-8444-444444444444' } }
+    const old: RoomPlacement = { ...room(), terrains: [...room().terrains,
+      { id: 'asset:stone', name: '돌바닥', color: '#555555', pass: 'walk' }, { id: 'asset:wall', name: '벽', color: '#222222', pass: 'block' }],
+    tilesets: [{ name: 'yard', upper: 'asset:stone', lower: 'asset:wall' }] }
+    const result = addTilesetTerrains(old, 'grass-stone', { ...tiles, yard })
+    if (!result || 'problem' in result) throw new Error('no result')
+    expect(result.placement.terrains.map(({ id }) => id)).toEqual(['color:0', 'asset:stone', 'asset:wall', GRASS])
+    expect(result.placement.tilesets.at(-1)).toEqual({ name: 'grass-stone', upper: GRASS, lower: 'asset:stone' })
+    expect(result.status).toBe('「돌바닥」 지형을 함께 씁니다.')
+  })
+
+  it('말로 설명한 재질은 지금처럼 타일셋마다 새 지형을 만든다', () => {
+    const first = add(room(), 'mud')
+    expect(first.placement.terrains.slice(1).map(({ id, name }) => [id, name]))
+      .toEqual([['tileset:mud:upper', '진흙-물 · 위 지형'], ['tileset:mud:lower', '진흙-물 · 아래 지형']])
+    expect(first.status).toBeNull()
+  })
+})

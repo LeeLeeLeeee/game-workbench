@@ -8,7 +8,7 @@ import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint } from '../../sh
 import type { RoomSnapshot, RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
-import { aixelMaterialId, readRegisteredTileMaterials } from '../assets/aixelTileBundle'
+import { aixelMaterialId, materialLabel, readRegisteredTileMaterials } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
@@ -159,6 +159,8 @@ export function roomResources(game: string, settings: MapSettings,
         pairs.find(pair => pair && terrainIds.has(pair.upper) && terrainIds.has(pair.lower)) ?? aixelPair ?? legacyPair
       const decoded: (typeof tiles)[string] = {
         displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
+        ...(aixelPair && { aixelMaterials: aixelPair }),
+        ...(ids && { materialNames: { upper: materialLabel(ids.materials.upper), lower: materialLabel(ids.materials.lower) } }),
         layout: meta.layout, upper: pair?.upper ?? '', lower: pair?.lower ?? '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
       }

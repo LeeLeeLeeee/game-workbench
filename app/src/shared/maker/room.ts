@@ -81,7 +81,14 @@ export interface RoomSnapshot {
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
   legacyGameDifference?: string
-  tiles: Record<string, RoomTiles & { displayName?: string; hasProduction?: boolean; motion?: RoomTilesMotion; motionProblem?: string }>
+  /**
+   * M54: `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older
+   * terrain pair; `materialNames` are their names, for the terrains made from them.
+   */
+  tiles: Record<string, RoomTiles & {
+    displayName?: string; hasProduction?: boolean; motion?: RoomTilesMotion; motionProblem?: string
+    aixelMaterials?: { upper: string; lower: string }; materialNames?: { upper: string; lower: string }
+  }>
   materials?: Record<string, RoomImage>
   unlinked: string[]
   tilesetReviews: string[]

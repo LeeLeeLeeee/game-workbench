@@ -6,6 +6,7 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
+import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
@@ -2424,26 +2425,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </> : tool === 'terrain' ? <>
           <h2>칠할 지형</h2>
           <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked} onAdd={(name) => {
-            const current = latest.current
-            const tiles = initial.tiles[name]
-            if (!tiles || current.tilesets.some((link) => link.name === name)) return
-            const title = trimMapTerrainLabel(tiles.displayName ?? '') || name
-            const additions = (['upper', 'lower'] as const).map((side) => {
-              const stem = `tileset:${name}:${side}`
-              let id = stem
-              for (let suffix = 2; current.terrains.some((entry) => entry.id === id); suffix++) id = `${stem}:${suffix}`
-              const image = side === 'upper' ? tiles.tiles[tiles.layout === 47 ? 255 : 15] : tiles.lowerImage
-              const color = image?.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255) ?? -1
-              const suffix = side === 'upper' ? ' · 위 지형' : ' · 아래 지형'
-              const label = trimMapTerrainLabel([...title].slice(0, MAP_TERRAIN_LABEL_MAX - suffix.length).join('')) + suffix
-              return { id, name: title + suffix, label, pass: 'walk' as const,
-                color: color < 0 ? '#7f8a86' : '#' + Array.from(image.data.slice(color - 3, color), (channel) => channel.toString(16).padStart(2, '0')).join('') }
-            })
-            const [upper, lower] = additions.map(({ id }) => id)
-            const added = edit({ ...current, terrains: [...current.terrains, ...additions],
-              tilesets: [...current.tilesets, { name, upper, lower }],
-              unusedTilesets: current.unusedTilesets?.filter((tile) => tile !== name) }, false, remember)
-            if (added) setTerrain(upper)
+            // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
+            const result = addTilesetTerrains(latest.current, name, initial.tiles)
+            if (!result) return
+            if ('problem' in result) return setNotice(result.problem)
+            if (!edit(result.placement, false, remember)) return
+            setTerrain(result.brush)
+            if (result.status) setNotice(result.status)
           }} />
           {(() => {
             const index = map.terrains.findIndex((entry) => entry.id === terrain)
