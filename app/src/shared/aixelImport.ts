@@ -3,6 +3,7 @@
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId } from './contracts/assets'
+import type { EffectFile } from './playAssets'
 
 // ───────────────────────── Shared pieces ─────────────────────────
 
@@ -67,6 +68,11 @@ export interface AixelLibraryEntry {
   bundle: string
   exportedAt: string | null
   thumbnail: AixelImageRef | null
+  /**
+   * M53: a value or layer effect with no sheet picture, or a 스킬 그림 묶음's effect, drawn in the list the way the
+   * asset list draws effects. `sheets` maps the effect's sheet file names to absolute paths in the bundle.
+   */
+  effect?: { file: EffectFile; sheets: Record<string, string> }
   status: AixelEntryStatus
   /** Korean sentence when status is older or blocked, e.g. 다른 라이브러리에서 들인 같은 ID. */
   blockedWhy: string | null
@@ -283,7 +289,8 @@ export interface AixelImportPlan {
   /** What the bundle brings (4-2 line under the picture). */
   bundleSummary: {
     base: AixelImageRef | null
-    motions: { name: string; frames: number }[]
+    /** A character bundle's motions carry their sheet and play times (M53 재생 before install). */
+    motions: { name: string; frames: number; sheet?: AixelImageRef; durations?: number[] }[]
     colors: number
     detail?: string
   }

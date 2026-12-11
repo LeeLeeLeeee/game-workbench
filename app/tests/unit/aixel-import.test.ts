@@ -1045,3 +1045,12 @@ it.each([false, true])('keeps game references when the single rest picture gets 
   expect(getCharacter(game, shortName)).toMatchObject({ body: hasPartRig ? 'biped' : null, hasPartRig })
   expect(existsSync(join(game, destination, '06-parts'))).toBe(false)
 })
+
+it('M53: a character plan carries each motion sheet with its play times; planning installs nothing', () => {
+  writeMotionEdition(1, 'attack', 4)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.bundleSummary.motions).toContainEqual({ name: 'attack', frames: 4, durations: [75, 75, 75, 75],
+    sheet: { path: join(realpathSync(bundle), 'attack.png'), frameWidth: 2, frameHeight: 2, frameCount: 4 } })
+  expect(existsSync(join(game, destination))).toBe(false)
+  expect(existsSync(join(game, '.workbench/aixel-imports'))).toBe(false)
+})
