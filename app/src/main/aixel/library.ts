@@ -253,6 +253,33 @@ function effectThumbnail(folder: string, effect: EffectFile, hasFile: (file: str
   return { path: join(folder, file), frameWidth, frameHeight, frameCount }
 }
 
+/** The phase whose effect stands for a 스킬 그림 묶음 in the list: the hit first. */
+const SET_PICTURE_ORDER = ['hit', 'cast', 'travel', 'end'] as const
+
+/**
+ * M53: an effect the list draws with the asset list's effect thumbnail, for an effect bundle with no sheet picture
+ * (value layers) and for a 스킬 그림 묶음 (its hit effect, else the first phase it fills).
+ */
+function bundleEffect(bundle: LibraryBundle): AixelLibraryEntry['effect'] | null {
+  let folder = bundle.folder
+  if (bundle.kind === 'effect-set') {
+    const set = readJson(join(bundle.folder, 'set.json'))
+    const phases = isRecord(set) && isRecord(set.phases) ? set.phases : {}
+    const id = SET_PICTURE_ORDER.map((phase) => phases[phase]).find((value): value is string => uuid(value) && bundle.contains.includes(value))
+    if (!id) return null
+    folder = join(bundle.folder, 'effects', id)
+  } else if (bundle.kind !== 'effect') return null
+  const effect = parseEffect(readJson(join(folder, 'effect.json')))
+  if (!effect.ok) return null
+  const sheets: Record<string, string> = {}
+  for (const layer of effectLayers(effect.value)) {
+    if (layer.style !== 'sheet' || !safeRegistrationPath(layer.sheet.file)) continue
+    const path = join(folder, layer.sheet.file)
+    if (existsSync(path)) sheets[layer.sheet.file] = path
+  }
+  return { file: effect.value, sheets }
+}
+
 export interface LibraryReadOptions {
   /** This game's profile ID in the library. */
   gameId: string
@@ -274,9 +301,11 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const entries = mine.map((bundle): AixelLibraryEntry => {
     const found = byId.get(bundle.source.assetId)
     const partOf = bundle.kind === 'effect' ? sets.get(bundle.source.assetId) : undefined
+    const thumbnail = bundleThumbnail(bundle)
+    const effect = thumbnail ? null : bundleEffect(bundle)
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
-      thumbnail: bundleThumbnail(bundle), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
+      thumbnail, ...(effect && { effect }), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
       ...(partOf && { partOf }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null

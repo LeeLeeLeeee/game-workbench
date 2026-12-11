@@ -10,6 +10,7 @@ import { answerAllowed, carryAnswers } from './carry'
 import { AixelRecoveryNotice } from './entry'
 import './aixel-import.css'
 import { PlayAddonUpdate } from '../../gym/PlayAddonUpdate'
+import { EffectThumb } from '../play/EffectThumb'
 
 const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
   character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
@@ -115,7 +116,71 @@ function Frame({ sheet, index = 0, box, dim }: { sheet: SpriteSheet | null; inde
 
 function Thumb({ gameId, entry, stamp }: { gameId: string; entry: AixelLibraryEntry; stamp: string }) {
   const sheet = useImage(gameId, entry.thumbnail, true, stamp)
+  if (entry.effect) return <EffectRowThumb gameId={gameId} effect={entry.effect} stamp={stamp} />
   return <Frame sheet={sheet} box={64} />
+}
+
+/** M53: a value effect or a 스킬 그림 묶음 drawn like the asset list draws effects, in the same 64px box. */
+function EffectRowThumb({ gameId, effect, stamp }: { gameId: string; effect: NonNullable<AixelLibraryEntry['effect']>; stamp: string }) {
+  const [images, setImages] = useState<{ sheet: string | null; layers: Record<string, string> } | null>(null)
+  const key = Object.entries(effect.sheets).flat().join('|')
+  useEffect(() => {
+    let live = true
+    const whole = (path: string) => window.wb.aixelImage(gameId, { path, frameWidth: 0, frameHeight: 0, frameCount: 1 }, false).catch(() => null)
+    void Promise.all(Object.entries(effect.sheets).map(async ([file, path]) => [file, (await whole(path))?.image ?? null] as const)).then((loaded) => {
+      if (!live) return
+      const layers: Record<string, string> = {}
+      for (const [file, image] of loaded) if (image && file !== 'sheet.png') layers[file] = image
+      setImages({ sheet: loaded.find(([file]) => file === 'sheet.png')?.[1] ?? null, layers })
+    })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key covers the sheet paths
+  }, [gameId, key, stamp])
+  return <span className="ai-frame ai-effect-thumb" style={{ width: 64, height: 64 }}>
+    {images && <EffectThumb effect={effect.file} sheet={images.sheet} layerImages={images.layers} size={58} transparent />}
+  </span>
+}
+
+/** Fallback play time per frame when a motion has no durations (the asset list's 12 fps). */
+const DEFAULT_FRAME_MS = 83
+
+/**
+ * M53: the bundle's motions played from its own sheets before anything is installed. The stage box, the motion
+ * buttons and the frame line keep their size while playing and when another motion is picked.
+ */
+function MotionPlayer({ gameId, motions, version, stamp }: {
+  gameId: string; motions: AixelImportPlan['bundleSummary']['motions']; version: string; stamp: string
+}) {
+  const playable = motions.filter((motion) => motion.sheet && motion.frames > 1)
+  const [picked, setPicked] = useState<string | null>(null)
+  const motion = playable.find((m) => m.name === picked) ?? playable[0]
+  const sheet = useImage(gameId, motion?.sheet ?? null, false, stamp)
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  const frames = motion?.frames ?? 0
+  const ms = motion?.durations?.[frame] ?? DEFAULT_FRAME_MS
+  useEffect(() => {
+    if (!playing || frames < 2) return
+    const timer = setTimeout(() => setFrame((at) => (at + 1) % frames), ms)
+    return () => clearTimeout(timer)
+  }, [playing, frames, ms, frame])
+  if (!motion) return null
+  const pick = (name: string): void => { setPicked(name); setFrame(0) }
+  return <section className="ai-card ai-play" aria-label="동작 재생">
+    <header><b>동작 재생</b><span className="ai-sub">aixel {version} 묶음의 그림입니다 · 재생해도 게임에는 아무것도 들어가지 않습니다</span></header>
+    <div className="ai-play-body">
+      <Frame sheet={sheet} index={frame} box={144} />
+      <div className="ai-play-side">
+        <div className="ai-play-motions" role="group" aria-label="재생할 동작">
+          {playable.map((m) => <button key={m.name} type="button" aria-pressed={m.name === motion.name} onClick={() => pick(m.name)}>{m.name} {m.frames}컷</button>)}
+        </div>
+        <div className="ai-play-controls">
+          <button type="button" className="ai-small ai-play-toggle" onClick={() => setPlaying((on) => !on)}>{playing ? '멈춤' : '재생'}</button>
+          <span className="ai-sub ai-play-at" aria-live="off">{frame + 1} / {frames}컷 · {ms}ms · {playing ? '재생 중' : '멈춤'}</span>
+        </div>
+      </div>
+    </div>
+  </section>
 }
 
 /** Game picture on the left, new version on the right; the middle line slides (전후 비교는 가운데 선 밀기). */
@@ -749,6 +814,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
             picture={imported || plan.status === 'same' ? installedNow?.base ?? null : plan.bundleSummary.base}
             stamp={`${plan.planHash}:${result?.status ?? ''}`} detail={imported || plan.status === 'same' ? undefined : plan.bundleSummary.detail} />}
+          {plan.kind === 'character' && plan.status !== 'blocked' && <MotionPlayer key={plan.source.assetId} gameId={gameId}
+            motions={plan.bundleSummary.motions} version={v} stamp={plan.planHash} />}
           {!imported && plan.status === 'update' && plan.motions.some((motion) => motion.state === 'game-only') &&
             <p className="ai-sub">게임에서 더한 동작 그대로 · {plan.motions.filter((motion) => motion.state === 'game-only').map((motion) => motion.gameName).join(', ')}</p>}
           {!imported && plan.status === 'update' && plan.choices.map((choice) => {

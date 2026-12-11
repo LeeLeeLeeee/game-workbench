@@ -134,3 +134,13 @@
 .ai-list li.ai-group { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px 2px; font-size: 13px; }
 .ai-others summary { cursor: pointer; }
 .ai-others ul { gap: 2px; margin-top: 4px; }
+/* M53: the bundle's motions played before install; the stage and the lines keep their size while playing. */
+.ai-effect-thumb { background: var(--midnight); }
+.ai-play-body { display: flex; gap: 16px; align-items: flex-start; }
+.ai-play-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.ai-play-motions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-play-motions button { height: 28px; padding: 0 12px; border: 1px solid var(--iron); border-radius: var(--radius-pill); background: transparent; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ai-play-motions button[aria-pressed='true'] { background: var(--white); color: var(--obsidian) !important; border-color: var(--white); }
+.ai-play-controls { display: flex; align-items: center; gap: 12px; }
+.ai-play-toggle { width: 64px; }
+.ai-play-at { font-variant-numeric: tabular-nums; white-space: nowrap; }
