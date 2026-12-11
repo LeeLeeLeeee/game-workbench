@@ -206,7 +206,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         const start = overlay.point(b), end = overlay.point({ x: b.x + b.width, y: b.y + b.height })
         annotations.strokeStyle = '#d4d4d5'; annotations.lineWidth = 1
         annotations.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y)
-        label(b.kind === 'prop' ? '프롭' : '지형', b.x, b.y, 3, 13)
+        label(b.kind === 'prop' ? '소품' : '지형', b.x, b.y, 3, 13)
       }
     }
     type Bounds = { left: number; right: number; top: number; bottom: number }

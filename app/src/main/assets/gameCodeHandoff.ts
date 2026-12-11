@@ -35,7 +35,7 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
     '  heights[y][x]는 칸의 높이 단계(0–3)이고, heightStep은 한 단의 픽셀 높이입니다. heightFaces는 단과 계단 옆면에 쓰는 벽 세트 이름입니다.',
     '  stairs의 cell은 계단 칸, up은 오르는 방향(N은 북쪽, W는 서쪽)입니다. 계단은 낮은 쪽의 heights 값에서 up 쪽 가장자리까지 한 단 올라갑니다.',
   )
-  if (map.props.length) lines.push(`  프롭 배치 ${JSON.stringify(map.props)}`)
+  if (map.props.length) lines.push(`  소품 배치 ${JSON.stringify(map.props)}`)
   if (map.version !== 1) {
     if (map.actors.length) lines.push(`  캐릭터 배치와 꼬리표 ${JSON.stringify(map.actors)}`)
     if (map.actors.some(actor => actor.facing === 'left')) lines.push(

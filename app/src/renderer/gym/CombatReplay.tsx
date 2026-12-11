@@ -257,7 +257,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       }
       if (obstacle) {
         ctx.strokeStyle = '#d4d4d5'; ctx.strokeRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height)
-        combatLabel(ctx, '프롭', obstacle.x, obstacle.y + 8)
+        combatLabel(ctx, '소품', obstacle.x, obstacle.y + 8)
       }
     }
     ctx.restore()

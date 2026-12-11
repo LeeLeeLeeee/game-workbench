@@ -2539,7 +2539,7 @@ it('stretches a quarter room through the middle without duplicating placements',
   expect(grown.wallPieces[0][16]).toBe(2)
   const shrunk = resizeRoom(grown, [16, 12], { mode: 'middle' }, wallSets, { test_prop: [1, 1] })
   expect(shrunk.removed.has('벽')).toBe(true)
-  expect(shrunk.removed.has('프롭')).toBe(false)
+  expect(shrunk.removed.has('소품')).toBe(false)
   expect(shrunk.placement).toEqual({ ...original, passCheck: 'needed', resizeChanges: [stretch.change, shrunk.change] })
 })
 
@@ -2567,7 +2567,7 @@ it('lists cut placements and stairs with a cut landing, and keeps an outside pic
   expect(removed.get('출구')).toEqual(['east (5, 6)'])
   expect(removed.get('캐릭터')).toEqual(['guard (6, 5)'])
   expect(removed.get('방 그림')).toEqual(['near (6, 5)'])
-  expect(removed.get('프롭')).toEqual(['test_prop (5, 5)'])
+  expect(removed.get('소품')).toEqual(['test_prop (5, 5)'])
   expect(removed.get('지형 고침')).toEqual(['5, 5'])
   expect(removed.get('통행 고침')).toEqual(['6, 4'])
   expect(result.placement).toMatchObject({ version: 2, actors: [], props: [], exits: [], terrainEdits: [], passEdits: [],
@@ -2637,7 +2637,7 @@ it('blocks a new prop overhang and reports footprints cut in the middle', () => 
   const middle = resizeRoom(base, [10, 12], { mode: 'middle' }, wallSets, roomFootprints(props))
   expect(middle.placement.props).toMatchObject([base.props[1]])
   expect(middle.propsKept).toEqual(['test_prop (4, 2)'])
-  expect(middle.removed.get('프롭')).toEqual(['test_prop (9, 2)'])
+  expect(middle.removed.get('소품')).toEqual(['test_prop (9, 2)'])
   base.props = [{ name: 'test_prop', x: 15, y: 2 }]
   const otherAxis = resizeRoom(base, [16, 10], { mode: 'edge', anchor: [0, 0], terrain: base.terrain[0][0] }, wallSets, roomFootprints(props))
   expect(otherAxis.propsToMove).toEqual([])
@@ -2649,7 +2649,7 @@ it('blocks a new prop overhang and reports footprints cut in the middle', () => 
   const right = resizeRoom(wave11, [25, 8], { mode: 'edge', anchor: [0, 0], terrain: wave11.terrain[0][0] },
     wallSets, roomFootprints(props), () => '광석 수레')
   expect(right.propsToMove).toEqual([{ name: 'test_prop', cell: [24, 6] }])
-  expect(right.removed.has('프롭')).toBe(false)
+  expect(right.removed.has('소품')).toBe(false)
 })
 
 it('allows a mixed-axis resize when fewer cells of the same prop overhang', () => {

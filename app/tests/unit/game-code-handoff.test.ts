@@ -47,6 +47,15 @@ it('includes registered roles, character gameScale, placed items and the scale r
   expect(lines).toContain('방에 배치된 캐릭터는 배치의 scale을 그대로 최종 배율로 쓰고, 소환이나 스폰으로 새로 만드는 캐릭터는 gameScale을 쓰세요.')
 })
 
+it('labels placed props as 소품 in the code handoff', () => {
+  const file = join(registeredRoomPath(game.path, legacyRoom), 'map.json')
+  const original = JSON.parse(readFileSync(file, 'utf8')) as MapOutput
+  const props = [{ name: 'boulder', x: 2, y: 3 }]
+  writeFileSync(file, JSON.stringify({ ...writeMapOutput(original, {}), props }))
+
+  expect(gameCodeHandoff(game).split('\n')).toContain(`  소품 배치 ${JSON.stringify(props)}`)
+})
+
 it('only includes the game screen line when the game has a screen setting', () => {
   expect(gameCodeHandoff(game)).not.toContain('게임 내부 화면')
   expect(gameCodeHandoff({ ...game, screen: { width: 320, height: 180, scale: 3 } }))
