@@ -91,6 +91,19 @@ describe('M54 타일셋으로 새 지형: 같은 재질의 지형을 함께 쓴�
     expect(result.status).toBe('「돌바닥」 지형을 함께 씁니다.')
   })
 
+  it('「타일셋 연결」로 다른 재질 지형에 이어 둔 쪽은 따라가지 않고 새 지형을 만든다', () => {
+    const MUD = 'aixel:lib/55555555-5555-4555-8555-555555555555'
+    const withMud = { ...tiles, 'grass-mud': { ...tileset(GRASS, LAKE, '풀밭-진흙'), lower: MUD, materialNames: { upper: '풀밭', lower: '진흙' } } }
+    const seeded = add(room(), 'stone-lake').placement
+    // By hand: 돌바닥–호수 now paints 돌바닥 over the room's 바탕, and 풀밭–호수 paints 돌바닥 and 호수.
+    const linked: RoomPlacement = { ...seeded, tilesets: [{ ...seeded.tilesets[0], lower: 'color:0' }, { name: 'grass-lake', upper: STONE, lower: LAKE }] }
+    const result = addTilesetTerrains(linked, 'grass-mud', withMud)
+    if (!result || 'problem' in result) throw new Error('no result')
+    expect(result.placement.tilesets.at(-1)).toEqual({ name: 'grass-mud', upper: GRASS, lower: MUD })
+    expect(result.placement.terrains.map(({ id }) => id)).toEqual(['color:0', STONE, LAKE, GRASS, MUD])
+    expect(result.status).toBeNull()
+  })
+
   it('말로 설명한 재질은 지금처럼 타일셋마다 새 지형을 만든다', () => {
     const first = add(room(), 'mud')
     expect(first.placement.terrains.slice(1).map(({ id, name }) => [id, name]))

@@ -9,8 +9,9 @@ export type TilesetTerrainAdd = { placement: RoomPlacement; brush: string; statu
 /**
  * M54: a side made from an aixel material uses the room's terrain of that material when there is one, so grass–lake
  * and grass–stone share one grass and join when painted. That terrain is the one whose id is the material id, or the
- * side of an already linked tileset made from the same material (also when that link keeps an older terrain pair). Other sides get a new terrain as before; a new aixel
- * side takes the material id and the material's name.
+ * side of an already linked tileset made from the same material (also when that link keeps an older terrain pair), and
+ * only when no link puts that terrain on another material. Other sides get a new terrain as before; a new aixel side
+ * takes the material id and the material's name.
  */
 export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: RoomTileSets): TilesetTerrainAdd | null {
   const tile = tiles[name]
@@ -65,14 +66,35 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
 }
 
 function sameMaterialTerrain(current: RoomPlacement, tiles: RoomTileSets, material: string): MapTerrain | undefined {
-  const byId = current.terrains.find((entry) => entry.id === material)
+  // A terrain is reused only when every aixel material it stands for is this one: 「타일셋 연결」 can put any terrain on a
+  // side, so a link that names this material may point at the terrain of another material.
+  const only = (entry: MapTerrain | undefined): MapTerrain | undefined => {
+    if (!entry) return undefined
+    const materials = terrainMaterials(current, tiles, entry.id)
+    return materials.size === 1 && materials.has(material) ? entry : undefined
+  }
+  const byId = only(current.terrains.find((entry) => entry.id === material))
   if (byId) return byId
   for (const link of current.tilesets) {
     const other = tiles[link.name]
     const sides = other ? [other, other.aixelMaterials].filter((pair) => pair !== undefined) : []
     const id = sides.some((pair) => pair.upper === material) ? link.upper : sides.some((pair) => pair.lower === material) ? link.lower : null
-    const found = id ? current.terrains.find((entry) => entry.id === id) : undefined
+    const found = only(id ? current.terrains.find((entry) => entry.id === id) : undefined)
     if (found) return found
   }
   return undefined
+}
+
+/** The aixel materials a terrain stands for: its own id when that is a material, and every linked side it paints. */
+function terrainMaterials(current: RoomPlacement, tiles: RoomTileSets, id: string): Set<string> {
+  const materials = new Set<string>(id.startsWith('aixel:') ? [id] : [])
+  for (const link of current.tilesets) {
+    const other = tiles[link.name]
+    if (!other) continue
+    for (const side of ['upper', 'lower'] as const) {
+      if (link[side] !== id) continue
+      for (const name of [other[side], other.aixelMaterials?.[side]]) if (name?.startsWith('aixel:')) materials.add(name)
+    }
+  }
+  return materials
 }
