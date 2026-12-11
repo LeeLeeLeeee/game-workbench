@@ -1,4 +1,5 @@
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
@@ -34,13 +35,25 @@ const inside = (path: string, root: string | null | undefined): boolean => {
   }
 }
 
-function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean): SpriteSheet | null {
+/** Width and height from a PNG's header, without decoding the picture; null when the bytes are not a PNG. */
+function pngSize(bytes: Buffer): { width: number; height: number } | null {
+  if (bytes.length < 24 || bytes.toString('latin1', 12, 16) !== 'IHDR') return null
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
+}
+
+/**
+ * A picture read off the main process's turn. A whole sheet (frame 0×0, no thumbnail: the import list's effect sheets)
+ * takes its size from the header, so the main process does not decode it while an import plan waits (M53 review).
+ */
+async function sheet(path: string, frameWidth: number, frameHeight: number, frameCount: number, thumb: boolean): Promise<SpriteSheet | null> {
   try {
-    const bytes = readFileSync(path)
-    const png = PNG.sync.read(bytes)
+    const bytes = await readFile(path)
+    const whole = !thumb && frameWidth <= 0 && frameHeight <= 0 ? pngSize(bytes) : null
+    const decoded = whole ? null : PNG.sync.read(bytes)
+    const png = whole ?? decoded!
     const width = frameWidth > 0 ? Math.min(frameWidth, png.width) : png.width
     const height = frameHeight > 0 ? Math.min(frameHeight, png.height) : png.height
-    if (thumb) return pngThumbnail(png, width, height)
+    if (decoded && thumb) return pngThumbnail(decoded, width, height)
     return { image: `data:image/png;base64,${bytes.toString('base64')}`, sheetWidth: png.width, sheetHeight: png.height,
       frameWidth: width, frameHeight: height, frameCount: frameCount > 0 ? frameCount : Math.max(1, Math.floor(png.width / width)) }
   } catch {

@@ -7,6 +7,7 @@ import { describeRecovery, folderSummary, installedAixel, readLibraryView, readM
 import { writeProfile } from '../../src/main/aixel/profile'
 import { assetOverview } from '../../src/main/assets/overview'
 import { makeTarget } from '../../src/main/maker/agentTarget'
+import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -122,6 +123,37 @@ describe('readLibraryView: what is left out and what goes together (1-2, 1-6)', 
     if (view.state !== 'ready') throw new Error(view.state)
     const byId = Object.fromEntries(view.entries.map((entry) => [entry.source.assetId, entry.partOf]))
     expect(byId).toEqual({ [A]: { assetId: C, name: '마법진 내려찍기' }, [B]: undefined, [C]: undefined })
+  })
+})
+
+describe('readLibraryView: effect thumbnails (M53)', () => {
+  it('draws a value effect and a 스킬 그림 묶음 from their effect files; a sheet effect keeps its first frame', () => {
+    const value = { version: 2, id: 'orb', name: '구슬', description: '', seed: 3, layers: [newEffectLayer('body', TEMPLATES.orb)] }
+    const layered = { ...value, layers: [...value.layers, { ...newEffectLayer('glow', TEMPLATES.orb), style: 'sheet',
+      sheet: { file: 'layers/glow.png', frameWidth: 2, frameHeight: 2, frameCount: 2, durations: [100, 100], loop: true, anchor: { x: 1, y: 1 } } }] }
+    const effect = (folder: string, assetId: string, doc: unknown, extra: Record<string, unknown> = {}) => {
+      json(join(folder, 'effect.json'), doc)
+      json(join(folder, 'export.json'), { version: 2, libraryId: 'lib-1', assetId, exportVersion: 1, kind: 'effect', name: `이펙트 ${assetId.slice(0, 1)}`,
+        motions: {}, files: { 'effect.json': 'x', ...extra }, profile: null })
+    }
+    effect(join(library, 'exports', A), A, value)
+    effect(join(library, 'exports', B), B, { sheet: { file: 'sheet.png', frameWidth: 4, frameHeight: 4, frameCount: 1, durations: [100], loop: true, anchor: { x: 0, y: 0 } } }, { 'sheet.png': 'x' })
+    writeFileSync(join(library, 'exports', B, 'sheet.png'), png())
+    const set = join(library, 'exports', C)
+    effect(join(set, 'effects', D), D, layered)
+    mkdirSync(join(set, 'effects', D, 'layers'), { recursive: true })
+    writeFileSync(join(set, 'effects', D, 'layers/glow.png'), png())
+    json(join(set, 'set.json'), { version: 1, phases: { cast: null, travel: null, hit: D, end: null } })
+    json(join(set, 'export.json'), { version: 2, libraryId: 'lib-1', assetId: C, exportVersion: 1, kind: 'effect-set', name: '묶음', motions: {},
+      files: { 'asset.json': 'x', 'set.json': 'x', [`effects/${D}/export.json`]: 'x', [`effects/${D}/effect.json`]: 'x' }, profile: null })
+    const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'g' })
+    if (view.state !== 'ready') throw new Error(view.state)
+    const byId = Object.fromEntries(view.entries.map((entry) => [entry.source.assetId, entry]))
+    expect(byId[A]).toMatchObject({ thumbnail: null, effect: { file: { name: '구슬', layers: [{ id: 'body' }] }, sheets: {} } })
+    expect(byId[B].thumbnail).toMatchObject({ path: join(library, 'exports', B, 'sheet.png') })
+    expect(byId[B].effect).toBeUndefined()
+    expect(byId[C]).toMatchObject({ thumbnail: null, effect: { file: { layers: [{ id: 'body' }, { id: 'glow' }] },
+      sheets: { 'layers/glow.png': join(set, 'effects', D, 'layers/glow.png') } } })
   })
 })
 
