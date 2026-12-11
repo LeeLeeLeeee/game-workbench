@@ -6,7 +6,7 @@ import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../shared/m
 import type { TodoView } from '../../shared/todo'
 import { partRigLabel } from '../../shared/assetsStatus'
 import { installedAixel, readAixelRegistration } from '../aixel/library'
-import { readDraftOwnership } from '../aixel/migrationFiles'
+import { migrationPlans, readDraftOwnership } from '../aixel/migrationFiles'
 import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
@@ -48,7 +48,9 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const inGame = new Set(found.assets.map((asset) => asset.name))
     const installed = installedAixel(game, directoryEntries)
     const installedDirs = new Set(installed.map(({ dir }) => resolve(game, dir).normalize('NFC')))
-    const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs)
+    const migrationWarnings: { id: string; reason: string }[] = []
+    const plans = migrationPlans(game, (id, reason) => migrationWarnings.push({ id, reason }))
+    const entries = makeEntries(gameId, game, runOf, now, auto, queued, installedDirs, plans)
     const managed = new Set(found.assets.filter(({ name }) => found.characterDir !== null &&
       installedDirs.has(resolve(game, found.characterDir, name).normalize('NFC'))).map(({ name }) => name))
     // Registered from a make of this game: its make page opens from the asset (고쳐서 다시 만들기).
@@ -88,7 +90,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
         updatedAt: lock.migratedAt, inGame: false, queued: null })
     }
     const sounds = listSounds(game)
-    return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
+    return { gameId, makes, registered, ...(sounds.length ? { sounds } : {}),
+      ...(migrationWarnings.length ? { migrationWarnings } : {}), characterDir: found.characterDir, dirExists: found.dirExists }
   })
 }
 

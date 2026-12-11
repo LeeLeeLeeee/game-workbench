@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -152,7 +152,7 @@ async function tryInGodot(version: number) {
   await app!.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => ({ ok: true }))
-  }, IPC.openGodotEditor)
+  }, IPC.playGodotScene)
   await godotRow().getByRole('button', { name: /^Godot에서 (다시 )?해 보기$/ }).click()
   await expect(godotHeadline()).toHaveText(new RegExp(`^저장한 방 ${version}판 · 장면 열었음`))
 }
@@ -180,6 +180,59 @@ async function openLegacy() {
   await page.getByRole('tab', { name: '방 편집', exact: true }).click()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
 }
+
+test('a copied game shows its assets alongside unreadable migration records', async () => {
+  expect(createRoom(game, legacyRoom, 'draft', [8, 8])).toEqual({ ok: true })
+  expect(createRoom(game, legacyRoom, 'migrating', [8, 8])).toEqual({ ok: true })
+  const copied = randomUUID(), malformed = randomUUID(), local = randomUUID()
+  for (const [id, contents] of [
+    [copied, JSON.stringify({ version: 1, planId: copied, createdAt: '2026-12-08T00:00:00Z',
+      source: { root: join(root, 'original') }, entries: [] })],
+    [malformed, '{'],
+    [local, JSON.stringify({ version: 1, planId: local, createdAt: '2026-12-08T00:00:00Z',
+      source: { root: realpathSync(game) }, entries: [{ status: { state: 'pending' }, assetId: null,
+        source: { destination: { mode: 'draft', makerDir: 'art/make/migrating' } } }] })]
+  ]) {
+    const folder = join(game, '.workbench/aixel-migrations', id)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'plan.json'), contents)
+  }
+  await restart()
+
+  const assets = page.getByRole('main', { name: '에셋 목록' })
+  await expect(card('registered', legacyRoom)).toBeVisible()
+  await expect(card('make', 'draft')).toBeVisible()
+  await expect(card('make', 'migrating')).toHaveCount(0)
+  await expect(assets.getByRole('status').filter({ hasText: copied })).toContainText('다른 게임 폴더의 이전 기록입니다.')
+  await expect(assets.getByRole('status').filter({ hasText: malformed })).toContainText('이전 기록을 읽을 수 없습니다.')
+})
+
+test('Godot launches the room directly and replaces its previous preview on retry', async () => {
+  const executable = join(root, 'godot')
+  const log = join(game, 'preview-command.txt')
+  writeFileSync(executable, '#!/bin/sh\nprintf \'%s\\n\' "$$" "$@" >> "$2/preview-command.txt"\nexec sleep 90\n', { mode: 0o755 })
+  await page.evaluate(path => window.wb.setGodotPath('room', path), executable)
+  await openLegacy()
+  const lines = () => existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\n') : []
+  const scene = /^res:\/\/.*\.tscn$/
+  try {
+    await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+    await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene)])
+    const first = Number(lines()[0])
+    await godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true }).click()
+    await expect.poll(() => lines().slice(6)).toEqual(['--path', game, '--scene', lines()[4]])
+    expect(Number(lines()[5])).not.toBe(first)
+    await expect.poll(() => {
+      try { process.kill(first, 0); return true } catch { return false }
+    }).toBe(false)
+  } finally {
+    const commands = lines()
+    for (const pid of [Number(commands[0]), Number(commands[5])]) {
+      if (!(pid > 0)) continue
+      try { process.kill(pid, 'SIGTERM') } catch { /* The preview has already exited. */ }
+    }
+  }
+})
 
 for (const view of ['side', 'top-down'] as const) {
   test(`sent room doodle overlays the exact corners in a ${view} room without editing`, async () => {
@@ -1361,7 +1414,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
       await new Promise<void>((resolve) => { gate.finishOpeningGodot = resolve })
       return { ok: true }
     })
-  }, IPC.openGodotEditor)
+  }, IPC.playGodotScene)
   const tryButton = godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })
   await tryButton.click()
   await expect(godotHeadline()).toHaveText('Godot을 여는 중…')
@@ -3854,7 +3907,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await app!.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => ({ ok: false, message: 'Godot 실행 파일을 찾을 수 없습니다.' }))
-  }, IPC.openGodotEditor)
+  }, IPC.playGodotScene)
   await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
   await expect(godotRow().getByRole('alert')).toContainText('Godot 실행 파일을 찾을 수 없습니다.')
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 아직 Godot에서 안 봤습니다')

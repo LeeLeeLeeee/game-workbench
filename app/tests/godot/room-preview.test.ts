@@ -1,0 +1,47 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PNG } from 'pngjs'
+import { expect, it } from 'vitest'
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+
+it.skipIf(!existsSync(godot))('shows a wide side room at both window sizes and lets top-down players walk', () => {
+  const root = mkdtempSync(join(tmpdir(), 'wb-room-preview-'))
+  const writePng = (path: string, width: number, height: number) => {
+    const png = new PNG({ width, height, fill: true })
+    png.data.fill(255)
+    writeFileSync(join(root, path), PNG.sync.write(png))
+  }
+  try {
+    writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Room preview test"\n')
+    const addon = join(__dirname, '../../../godot/addons/workbench_play')
+    for (const file of ['map.gd', 'room_preview.gd']) copyFileSync(join(addon, file), join(root, file))
+    copyFileSync(join(__dirname, '../fixtures/room-preview.gd'), join(root, 'test.gd'))
+    writePng('actor.png', 16, 16)
+    for (const view of ['side', 'top-down']) {
+      mkdirSync(join(root, view))
+      writeFileSync(join(root, view, 'preview.tscn'), [
+        '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://room_preview.gd" id="1"]',
+        '', '[node name="Preview" type="Node2D"]', 'script = ExtResource("1")', ''
+      ].join('\n'))
+      writeFileSync(join(root, view, 'map.json'), JSON.stringify({
+        version: 2, size: [40, 6], view, tileSize: 32, pass: Array(6).fill('.'.repeat(40)),
+        ground: { file: 'ground.png', size: [1280, 192] },
+        actors: [{ asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 }],
+        actorAssets: { hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] } }
+      }))
+      writePng(`${view}/ground.png`, 1280, 192)
+    }
+    const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'],
+      { encoding: 'utf8', timeout: 20_000 })
+    const output = run.stdout + run.stderr
+    expect(run.status, output).toBe(0)
+    expect(run.stderr).not.toContain('SCRIPT ERROR')
+    expect(output).toContain('SIDE_ROOM [true,true]')
+    expect(output).toContain('TOP_DOWN_WALK true')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -59,6 +59,7 @@ export interface ConfigApi {
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
   openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
+  playGodotScene(gameId: string, scene: string): Promise<ActionResult>
   /** Reveal a path relative to the game folder in Finder. */
   revealInFinder(gameId: string, relPath: string): Promise<void>
   /** Reveal the add-on folder bundled with the app (gym 애드온이 없는 게임). */

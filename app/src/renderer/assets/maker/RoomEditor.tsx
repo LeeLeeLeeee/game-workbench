@@ -1467,7 +1467,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setVersions(result.versions)
       setMakingScene(false)
       setSceneOpening('Godot을 여는 중…')
-      const opened = await window.wb.openGodotEditor(gameId, `res://${result.scene.path}`)
+      const opened = await window.wb.playGodotScene(gameId, `res://${result.scene.path}`)
       if (!opened.ok) {
         setSceneOpenError(opened.message ?? 'Godot 장면을 열 수 없습니다.')
         return

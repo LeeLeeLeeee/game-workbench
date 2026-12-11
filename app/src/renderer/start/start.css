@@ -71,13 +71,6 @@
   gap: 8px;
 }
 
-.start-step-n {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  color: var(--fog);
-}
-
 .start-step-title {
   font-size: 14px;
   font-weight: 500;

@@ -1,6 +1,26 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+
+const roomPreviews = new Map<string, ChildProcess>()
+
+/** Run a saved room scene and replace the preview this app last started for the game. */
+export function playGodotScene(executable: string, gamePath: string, scene: string): Promise<void> {
+  const child = spawn(executable, ['--path', gamePath, '--scene', scene], { stdio: 'ignore', detached: true })
+  return new Promise((resolve, reject) => {
+    child.once('spawn', () => {
+      const previous = roomPreviews.get(gamePath)
+      roomPreviews.set(gamePath, child)
+      child.unref()
+      previous?.kill()
+      resolve()
+    })
+    child.once('exit', () => {
+      if (roomPreviews.get(gamePath) === child) roomPreviews.delete(gamePath)
+    })
+    child.once('error', reject)
+  })
+}
 
 // Godot without a window, for gym runs and arena / play-connection checks: one spawn, one way to time out and collect.
 

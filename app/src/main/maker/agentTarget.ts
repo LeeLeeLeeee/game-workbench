@@ -10,7 +10,8 @@ import { latestStepCompletion, makerRunOutcome } from '../../shared/makerRunOutc
 import { CHAR_NAME } from '../../shared/maker/spec'
 import type { TodoItem } from '../../shared/todo'
 import type { AgentTargetAdapter, QueuedMakeDecision } from '../agents/targetRegistry'
-import { assertMakerWritable, makerMigrationReason, migrationBusyText } from '../aixel/migrationFiles'
+import type { MigrationPlan } from '../../shared/migration'
+import { assertMakerWritable, migrationReservation } from '../aixel/migrationFiles'
 import { installedAixel, readManagedLock } from '../aixel/library'
 import { hasRoomRegistration, registrationPreview } from '../assets/transfer'
 import { withRegistrationDirectoryListing } from '../assets/registrationOutput'
@@ -67,8 +68,9 @@ function pendingContinuation(job: MakeJob, dir: string, lastRun: ReturnType<RunO
   return { decisionId: id, decisionAt: at, stepId: held.id, nextStepId: next.id }
 }
 
-function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf, installedDirs: ReadonlySet<string>): MakeEntry | null {
-  if (makerMigrationReason(game, `art/make/${char}`) === migrationBusyText) return null
+function makeEntry(gameId: string, game: string, store: MakeStore, char: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf,
+  installedDirs: ReadonlySet<string>, plans?: MigrationPlan[]): MakeEntry | null {
+  if (migrationReservation(game, { maker: `art/make/${char}` }, plans)) return null
   const lock = readManagedLock(game, char)
   if (lock && (!('registeredDir' in lock) || installedDirs.has(resolve(game, lock.registeredDir).normalize('NFC')))) return null
   const target: AgentTarget = { kind: 'make', gameId, char }
@@ -208,11 +210,11 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
 }
 
 export function makeEntries(gameId: string, game: string, runOf: RunOf, now: string, auto: boolean, queued: QueuedOf,
-  installedDirs?: ReadonlySet<string>): MakeEntry[] {
+  installedDirs?: ReadonlySet<string>, plans?: MigrationPlan[]): MakeEntry[] {
   return withRegistrationDirectoryListing(game, entries => {
     const managed = installedDirs ?? new Set(installedAixel(game, entries).map(({ dir }) => resolve(game, dir).normalize('NFC')))
     const store = createMakeStore(game, undefined, entries)
-    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed) ?? [])
+    return store.listChars().flatMap((char) => makeEntry(gameId, game, store, char, runOf, now, auto, queued, managed, plans) ?? [])
   })
 }
 

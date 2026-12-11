@@ -30,6 +30,7 @@ const config: ConfigApi = {
   saveSettings: invoke('saveSettings'),
   setGameGenre: invoke('setGameGenre'),
   openGodotEditor: invoke('openGodotEditor'),
+  playGodotScene: invoke('playGodotScene'),
   revealInFinder: invoke('revealInFinder'),
   revealAddon: invoke('revealAddon'),
   getMcpInfo: invoke('getMcpInfo'),
