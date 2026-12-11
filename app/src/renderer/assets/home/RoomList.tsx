@@ -7,7 +7,7 @@ import type { AssetOverview, MakeOverviewState, RoomOverview } from '../../../sh
 import { errorText } from '../../input'
 import { Button, ScreenHeader, Spinner } from '../../ui'
 import { useAssetOverview, useThumb } from './AssetsHome'
-import { assetId, suggestId } from './NewAsset'
+import { assetId, suggestId, type RoomFormSeed } from './NewAsset'
 import './rooms.css'
 
 const filters = ['내 차례', '작업 중', '문제', '할 일 없음'] as const
@@ -80,7 +80,7 @@ function requireOk(result: MakerActionResult): void {
 }
 
 function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
-  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (draft?: string) => void
+  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
   const [title, setTitle] = useState('')
@@ -174,12 +174,12 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
     {error && <p role="alert" className="room-list-problem">{error}</p>}
     {blocked && <p id={blockedId} className="caption">{blocked}</p>}
     <Button type="submit" variant="primary" disabled={busy || blocked !== null} aria-describedby={blocked ? blockedId : undefined}>{busy ? '요청 저장 중…' : '방 콘셉트 요청하기'}</Button>
-    <Button variant="text" disabled={busy} onClick={() => onAdvanced(created)}>자세히 정하기</Button>
+    <Button variant="text" disabled={busy} onClick={() => onAdvanced({ title, description, setup: { size: [Number(width), Number(height)], ...used } }, created)}>자세히 정하기</Button>
   </form>
 }
 
 export function RoomList({ gameId, onOpen, onAdvanced }: {
-  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (draft?: string) => void
+  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   const [filter, setFilter] = useState<Filter | null>(null)

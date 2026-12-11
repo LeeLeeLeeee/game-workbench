@@ -334,6 +334,12 @@ textarea.input {
   font-size: 13px;
 }
 
+:is(.room-list, .mk-room-review, .room-screen, .new-asset[aria-label="새 방 만들기"]) .btn-primary:not(:disabled) {
+  border-color: #ffaf62;
+  background: #ffaf62;
+  color: var(--obsidian);
+}
+
 .btn-primary .keycap {
   border-color: rgba(0, 0, 0, 0.45);
   color: var(--obsidian);
@@ -615,3 +621,8 @@ textarea.input {
 .placeholder {
   color: var(--fog);
 }
+
+.todo-waiting { width: min(100%, 460px); margin: auto; display: grid; gap: 12px; }
+.todo-waiting ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.todo-waiting li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; border-radius: 6px; background: var(--charcoal); }
+.todo-waiting li > div { display: grid; gap: 2px; }

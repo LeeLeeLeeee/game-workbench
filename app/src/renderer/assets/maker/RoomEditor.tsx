@@ -389,6 +389,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const selectedPicture = map.pictures?.find(({ id }) => id === activePicture)
   const stagePictures = useMemo(() => roomPictureOrder(map.pictures ?? [])
     .map((picture) => pictureMove?.id === picture.id ? { ...picture, at: pictureMove.at } : picture), [map.pictures, pictureMove])
+  const [choosePlayer, setChoosePlayer] = useState(false)
   const [terrain, setTerrain] = useState(initial.placement.terrains[0].id)
   const [pass, setPass] = useState<MapPass | 'default'>('block')
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
@@ -2051,6 +2052,30 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     urgentCard.current?.scrollIntoView({ block: 'nearest' })
     urgentCard.current?.focus()
   }}>알림 보기</Button>
+  const noPlayer = map.view !== 'side' && playerCount === 0
+  const playerStartAlert = noPlayer && <div className="room-godot-line room-player-start">
+    <span className="room-chip">알림</span>
+    <span>주인공 시작이 없습니다 · 통행은 출구에서 갈 수 있는 칸으로 셉니다</span>
+    {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
+      : choosePlayer ? <select className="input" autoFocus aria-label="주인공 시작 캐릭터" value="" disabled={locked}
+        onChange={(event) => {
+          if (!event.target.value) return
+          const index = Number(event.target.value)
+          const current = latest.current
+          if (!current.actors[index] || current.actors.some(({ tag }) => tag === 'player')) return
+          if (updatePlacement({ ...current, actors: current.actors.map((actor, i) => i === index ? { ...actor, tag: 'player' } : actor) })) {
+            setChoosePlayer(false)
+            selectItem({ kind: 'actor', index })
+          }
+        }}><option value="">놓인 캐릭터 고르기</option>
+        {map.actors.map((actor, index) => {
+          const cell = cellAt(actor.at)
+          return <option key={index} value={index}>
+            {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{cell && ` · 칸 ${cellLabel(cell)}`}
+          </option>
+        })}</select>
+        : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
+  </div>
   const alerts = <>
     {passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>
@@ -2066,11 +2091,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </> : hasUrgent ? <>
       <span className="room-chip" data-warn>알림</span> <span>급한 알림이 오른쪽 아래 「알림」에 있습니다</span>
       {showUrgent}
-    </> : map.view !== 'side' && playerCount !== 1 ? <>
-      <span className="room-chip">알림</span> {playerCount
-        ? `주인공 시작이 ${playerCount}곳입니다 · 막지는 않고, 통행은 ${playerCount}곳 모두를 출발점으로 셉니다`
-        : '주인공 시작이 없습니다 · 막지는 않고, 통행은 출구에서 갈 수 있는 칸으로 셉니다'}
-    </> : <span className="room-reason">알릴 것이 없습니다</span>}
+    </> : map.view !== 'side' && playerCount > 1 ? <>
+      <span className="room-chip">알림</span>
+      <span>주인공 시작이 {playerCount}곳입니다 · 막지는 않고, 통행은 {playerCount}곳 모두를 출발점으로 셉니다</span>
+    </> : !noPlayer && <span className="room-reason">알릴 것이 없습니다</span>}
   </>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem
@@ -2134,6 +2158,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {!scene && <p className="room-reason">「Godot에서 해 보기」를 누르면 장면이 생깁니다</p>}
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
+            {tabs && <div onClick={() => setMoreOpen(false)}>{tabs}</div>}
             <p className="room-reason">방이나 놓은 목록에서 Delete/Backspace 빼기 · ⌘/Ctrl+Z 되돌리기 · Shift를 함께 누르면 다시 하기 · 방에 초점을 두면 방향키와 Enter로 작업합니다</p>
           </div>
         </>}
@@ -2170,6 +2195,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <h2 className="h-card" id={publishTitleId}>{title ?? name}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
         <p className="caption" id={publishCopyId}>저장한 방 {publishTarget}판을 게임에 넣습니다. 넣은 뒤에도 방 편집에서 고쳐 다시 넣을 수 있습니다.</p>
         {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
+        {!publishTried && <Button onClick={() => {
+          publishDialog.current?.close()
+          void tryInGodot()
+        }}>이 판을 Godot에서 해 보기</Button>}
         <dl className="room-publish-rows">
           <dt>넣을 것</dt>
           <dd>{title ?? name} · 저장한 방 {publishTarget}판{currentVersion ? ` (${roomVersionDate(currentVersion.savedAt)})` : ''}</dd>
@@ -2257,7 +2286,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         onClick={resolveDuplicateExits}>선택한 출구 남기기</Button>
     </section>}
     <ViewBar>
-      {tabs}
       <span className="room-bar-label">도구</span>
       <div role="group" aria-label="방 편집 도구" className="room-seg">
         <Button variant="segment" aria-pressed={tool === 'place'} onClick={() => chooseTool('place')}>놓기</Button>
@@ -2277,8 +2305,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('격자', grid, setGrid)}
       {toggle('통행 보기', passOpacity > 0, showPass)}
       {toggle('크기 보기', sizeView, setSizeView)}
-      {toggle('이름표', nameTags, setNameTags)}
-      {toggle('움직임 보기', showMotion, setShowMotion)}
+      <div className="room-view-toggles">
+        {toggle('이름표', nameTags, setNameTags)}
+        {toggle('움직임 보기', showMotion, setShowMotion)}
+      </div>
+      <details className="room-view-menu">
+        <summary>더 보기</summary>
+        <div className="room-view-options">
+          {toggle('이름표', nameTags, setNameTags)}
+          {toggle('움직임 보기', showMotion, setShowMotion)}
+        </div>
+      </details>
       <span className="room-bar-label">구도</span>
       <div role="group" aria-label="구도" className="room-seg">
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
@@ -2390,6 +2427,28 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>칠할 지형</h2>
+          <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked} onAdd={(name) => {
+            const current = latest.current
+            const tiles = initial.tiles[name]
+            if (!tiles || current.tilesets.some((link) => link.name === name)) return
+            const title = trimMapTerrainLabel(tiles.displayName ?? '') || name
+            const additions = (['upper', 'lower'] as const).map((side) => {
+              const stem = `tileset:${name}:${side}`
+              let id = stem
+              for (let suffix = 2; current.terrains.some((entry) => entry.id === id); suffix++) id = `${stem}:${suffix}`
+              const image = side === 'upper' ? tiles.tiles[tiles.layout === 47 ? 255 : 15] : tiles.lowerImage
+              const color = image?.data.findIndex((alpha, index) => index % 4 === 3 && alpha === 255) ?? -1
+              const suffix = side === 'upper' ? ' · 위 지형' : ' · 아래 지형'
+              const label = trimMapTerrainLabel([...title].slice(0, MAP_TERRAIN_LABEL_MAX - suffix.length).join('')) + suffix
+              return { id, name: title + suffix, label, pass: 'walk' as const,
+                color: color < 0 ? '#7f8a86' : '#' + Array.from(image.data.slice(color - 3, color), (channel) => channel.toString(16).padStart(2, '0')).join('') }
+            })
+            const [upper, lower] = additions.map(({ id }) => id)
+            const added = edit({ ...current, terrains: [...current.terrains, ...additions],
+              tilesets: [...current.tilesets, { name, upper, lower }],
+              unusedTilesets: current.unusedTilesets?.filter((tile) => tile !== name) }, false, remember)
+            if (added) setTerrain(upper)
+          }} />
           {(() => {
             const index = map.terrains.findIndex((entry) => entry.id === terrain)
             const chosen = map.terrains[index]
@@ -2428,37 +2487,47 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div>
           })}
           {hasMotionTiles && map.view === 'quarter' && <p className="room-tool-hint">그늘 밑 물은 멈춤 · 높은 단 위 물은 멈춤</p>}
-          {map.terrains.map((entry, i) => {
-            const moving = motionTerrains.has(entry.id)
-            return <div className="room-terrain" key={entry.id}>
-              <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
-                aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
-                <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-                <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
-                {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
-              </Button>
-              <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
-                aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
-                onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
-                {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
-              </select>
-              {moving && <div className="room-terrain-motion">
-                <span className="room-tool-hint">움직임 있음</span>
-                {entry.material && <>
-                  <p className="room-tool-hint">반복 재질로 그리는 지형이라 물결이 나오지 않습니다</p>
-                  <p className="room-tool-hint">이 지형을 칠한 칸 {map.terrain.reduce((count, row) => count + row.filter(id => id === entry.id).length, 0)}개가 타일셋으로 다시 그려집니다</p>
-                  <Button variant="text" disabled={locked} onClick={() => {
-                    const current = latest.current
-                    edit({ ...current, terrains: current.terrains.map((item) => {
-                      if (item.id !== entry.id) return item
-                      const { material: _material, ...terrain } = item
-                      return terrain
-                    }) }, false, remember)
-                  }}>재질 연결 끊기</Button>
-                </>}
-              </div>}
-            </div>
-          })}
+          {(() => {
+            const named = []
+            const unnamed = []
+            for (const [i, entry] of map.terrains.entries()) {
+              const moving = motionTerrains.has(entry.id)
+              const row = <div className="room-terrain" key={entry.id}>
+                <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
+                  aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
+                  <span className="room-swatch" style={{ backgroundColor: entry.color }} />
+                  <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
+                  {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
+                </Button>
+                <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
+                  aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
+                  onChange={(event) => changeTerrainPass(entry.id, event.target.value as MapPass)}>
+                  {passOptions.map((option) => <option key={option} value={option}>{passLabels[option]}</option>)}
+                </select>
+                {moving && <div className="room-terrain-motion">
+                  <span className="room-tool-hint">움직임 있음</span>
+                  {entry.material && <>
+                    <p className="room-tool-hint">반복 재질로 그리는 지형이라 물결이 나오지 않습니다</p>
+                    <p className="room-tool-hint">이 지형을 칠한 칸 {map.terrain.reduce((count, row) => count + row.filter(id => id === entry.id).length, 0)}개가 타일셋으로 다시 그려집니다</p>
+                    <Button variant="text" disabled={locked} onClick={() => {
+                      const current = latest.current
+                      edit({ ...current, terrains: current.terrains.map((item) => {
+                        if (item.id !== entry.id) return item
+                        const { material: _material, ...terrain } = item
+                        return terrain
+                      }) }, false, remember)
+                    }}>재질 연결 끊기</Button>
+                  </>}
+                </div>}
+              </div>
+              if (entry.id.startsWith('color:') && !entry.label && entry.id !== footing?.id &&
+                !map.tilesets.some(({ upper, lower }) => entry.id === upper || entry.id === lower)) unnamed.push(row)
+              else named.push(row)
+            }
+            return <>{named}{unnamed.length > 0 && <details className="room-unnamed-terrain">
+              <summary>이름 없는 색 {unnamed.length}개</summary>{unnamed}
+            </details>}</>
+          })()}
           {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} onLink={(name, link) => {
             remember()
             const current = latest.current
@@ -2648,7 +2717,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <RoomGodotRow versions={versions} current={currentVersion} changes={changesSinceVersion}
           stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
           working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving} disabledReason={lockReason}
-          problem={sceneOpenError || undefined} alerts={alerts}
+          problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
           publish={publishAction}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
@@ -2889,6 +2958,22 @@ function TerrainLabelField({ label, placeholder, disabled, onSave }: {
         event.stopPropagation()
         setText(label ?? '')
       }} />
+  </div>
+}
+
+function NewTilesetTerrain({ tiles, room, disabled, onAdd }: {
+  tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onAdd: (name: string) => void
+}) {
+  const [selected, setSelected] = useState('')
+  const options = Object.keys(tiles).filter((name) => !room.tilesets.some((link) => link.name === name))
+  const name = options.includes(selected) ? selected : ''
+  if (!options.length) return null
+  return <div className="room-links">
+    <select aria-label="새 지형 타일셋" value={name} disabled={disabled} onChange={(event) => setSelected(event.target.value)}>
+      <option value="">타일셋 고르기</option>
+      {options.map((id) => <option key={id} value={id}>{tiles[id].displayName ?? id}</option>)}
+    </select>
+    <Button disabled={disabled || !name} onClick={() => { onAdd(name); setSelected('') }}>타일셋으로 새 지형</Button>
   </div>
 }
 

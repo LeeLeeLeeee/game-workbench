@@ -107,3 +107,14 @@
 .pa-attack-box { fill: none; stroke: var(--white); stroke-width: 2px; }
 .pa-target-boxes { fill: none; stroke: var(--fog); }
 .pa-foot { fill: none; stroke: var(--white); }
+
+.pa-effect-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pa-effect-picker .pa-row { flex: 1 1 160px; }
+.pa-effect-stage { position: relative; height: 158px; background: var(--midnight); border: 1px solid var(--graphite); border-radius: 6px; }
+.pa-effect-track { position: absolute; inset: 31px; }
+.pa-effect-anchor { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; transform: translate(-50%, -50%); }
+.pa-effect-anchor::before, .pa-effect-anchor::after { content: ''; position: absolute; background: var(--fog); }
+.pa-effect-anchor::before { inset: 5px 0 6px; }
+.pa-effect-anchor::after { inset: 0 5px 0 6px; }
+.pa-effect-handle { position: absolute; display: grid; padding: 0; transform: translate(-50%, -50%); border: 1px dashed var(--fog); border-radius: 4px; background: transparent; cursor: grab; touch-action: none; }
+.pa-effect-handle:active { cursor: grabbing; }

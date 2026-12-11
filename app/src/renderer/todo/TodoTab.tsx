@@ -179,7 +179,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
   gameId: string; todo: TodoView | null; refresh: () => void | Promise<void>; onOpenMake: (char: string) => void
   onOpenAsset: (location: AssetLocation) => void
   onLogic: (scene: string) => void; onPlayAsset: (location: PlayLocation) => void; onOpenSettings: () => void
-  /** Where an empty 할 일 points (Todo-Empty.dc.html): 에셋, 스킬·이펙트, 새 에셋. */
+  /** Where an empty 할 일 points: 에셋, 스킬·이펙트, aixel에서 가져오기. */
   go: { assets: () => void; skills: () => void; newAsset: () => void }
 }) {
   const [published, setPublished] = useState<TodoItem>()
@@ -189,6 +189,9 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
     const all = (todo?.items ?? []).filter((item) => item !== published)
     return TODO_GROUPS.flatMap((group) => all.filter((item) => item.group === group.id))
   }, [todo, gameId, published])
+  const autoContinue = useAutoContinue()
+  const waiting = items.flatMap((item) => item.group === 'idle' && item.target.kind === 'make'
+    ? [{ item, char: item.target.char }] : [])
   const targets = todo?.gameId === gameId ? todo.items.filter((item) => item.enqueueable).map((item) => item.target) : []
   const batch = useRunBatch(gameId, targets, refresh)
   const [completed, setReceipt] = useState<Receipt>()
@@ -286,10 +289,19 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
   return <ReviewListContext.Provider value={listColumn}>
     {completed ? <PublicationReceipt gameId={gameId} receipt={completed} next={items.find((item) => item.key === nextAfterPublication.current && item.group === 'review') ?? nextReview(items, null)}
       onNext={(item) => select(item.key)} onClose={() => { setReceipt(undefined); setSelected(null) }}
-      onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일" status={{ word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+      onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일"
+        status={waiting.length ? { word: '실행 기다림' } : { word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
-        primary={<Button variant="primary" onClick={go.newAsset}>새 에셋</Button>} />}>
-        <div className="todo-empty"><p className="caption">확인할 것 없음</p></div></TodoFrame>
+        primary={<Button variant="primary" onClick={go.newAsset}>aixel에서 가져오기</Button>} />}>
+        {waiting.length ? <section className="todo-waiting" aria-label="실행을 기다리는 제작 작업">
+          {!autoContinue && waiting.some(({ item }) => !item.queued) &&
+            <p className="caption">자동 실행이 꺼져 있습니다. 제작 화면에서 실행을 누르세요.</p>}
+          <ul>{waiting.map(({ item, char }) => <li key={item.key}>
+            <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
+            <Button onClick={() => onOpenMake(char)} aria-label={`${item.title} 제작 화면 열기`}>제작 화면 열기</Button>
+          </li>)}</ul>
+        </section> : <div className="todo-empty"><p className="caption">확인할 것 없음</p></div>}
+      </TodoFrame>
       : current.target.kind === 'make' ? current.group === 'notice'
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
           actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />

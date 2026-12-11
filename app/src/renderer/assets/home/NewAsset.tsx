@@ -124,11 +124,18 @@ function defaultsHint(from: NewAssetDefaults['from']): string {
 
 export type NewAssetLeaveGuard = RefObject<((leave: () => void) => void) | null>
 
-export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backLabel = '방 목록', onOpen }: {
+export interface RoomFormSeed {
+  title: string
+  description: string
+  setup: Pick<MapSettings, 'size' | 'tilesets' | 'wallSets' | 'props'>
+}
+
+export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
   alternative?: string
+  roomSeed?: RoomFormSeed
   onOpen: (char: string, notice?: string | null) => void
 }) {
   const id = useId()
@@ -137,12 +144,12 @@ export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backL
   /** The asset already made (a draft, or the form after a start that stopped before the request). */
   const [made, setMade] = useState<MakerView | null>(null)
   const [batch, setBatch] = useState(false)
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(roomSeed?.title ?? '')
   const [typedId, setChar] = useState<string | null>(null)
   const char = typedId ?? assetId(title)
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(roomSeed?.description ?? '')
   const [lines, setLines] = useState('')
-  const [map, setMap] = useState<MapSettings>({ size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' })
+  const [map, setMap] = useState<MapSettings>({ size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '', ...roomSeed?.setup })
   const [style, setStyle] = useState<Style>({ artStyle: null, palette: { file: null, colors: [] }, outline: 'darkest' })
   const [styleFrom, setStyleFrom] = useState<NewAssetDefaults['from']>()
   const [styleRef, setStyleRef] = useState<string | null>(null)
@@ -290,9 +297,16 @@ export function NewAsset({ gameId, draft, alternative, onBack, leaveGuard, backL
     window.wb.makerGet(gameId, draft).then((view) => {
       if (!alive || view === null) return
       adopt(view)
+      if (roomSeed && !view.job.started && view.spec.kind === 'map') {
+        setTitle(roomSeed.title)
+        setDescription(roomSeed.description)
+        setMap({ ...view.spec.map, ...roomSeed.setup })
+        edited.fields.add('description')
+        edited.fields.add('setup')
+      }
     }, (e: unknown) => { if (alive) setProblems([errorText(e)]) })
     return () => { alive = false }
-  }, [gameId, draft])
+  }, [gameId, draft, roomSeed])
 
   const adopt = (view: MakerView): void => {
     const spec = view.spec

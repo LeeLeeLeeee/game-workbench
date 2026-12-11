@@ -2,7 +2,7 @@ import { AssetsTab, type AssetLocation } from '../AssetsTab'
 import { RoomList } from './RoomList'
 import { AssetPage } from './AssetPage'
 import { AssetsHome, type ListMemory } from './AssetsHome'
-import { NewAsset, type NewAssetLeaveGuard } from './NewAsset'
+import { NewAsset, type NewAssetLeaveGuard, type RoomFormSeed } from './NewAsset'
 import type { RoomAssetRequest } from '../maker/RoomEditor'
 import { SoundPage } from '../sound/SoundPage'
 import { AixelImport } from '../aixel/AixelImport'
@@ -12,7 +12,7 @@ type RoomAssetContext = RoomAssetRequest & { registered: boolean }
 /** Where 에셋 is: the list, 새 에셋 (or a draft), one made asset, or a registered asset's player. */
 export type AssetsRoute =
   | { view: 'home' | 'rooms' }
-  | { view: 'new'; draft: string | null; alternative?: string; fromRoom?: RoomAssetContext; roomList?: true }
+  | { view: 'new'; draft: string | null; alternative?: string; roomSeed?: RoomFormSeed; fromRoom?: RoomAssetContext; roomList?: true }
   /** `notice`: what 새 에셋 has to say on arrival (e.g. why the agent did not start). */
   | { view: 'make'; char: string; notice?: string | null; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
   | { view: 'registered'; name: string; location: AssetLocation | null; completion?: 'migration'; fromRoom?: RoomAssetContext; initialRoomTool?: RoomAssetRequest['tool']; roomList?: true }
@@ -47,7 +47,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   if (route.view === 'rooms') return <RoomList key={gameId} gameId={gameId}
     onOpen={(row, notice) => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
       : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })}
-    onAdvanced={(draft) => onRoute({ view: 'new', draft: draft ?? null, roomList: true })} />
+    onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
   const aixelImport = (focus: string | null, fromLabel: string, backTo: string): void =>
     onRoute({ view: 'aixel-import', focus, returnTo: route, fromLabel, backLabel: backTo })
   if (route.view === 'aixel-import') return <AixelImport key={gameId} gameId={gameId} focus={route.focus}
@@ -55,7 +55,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, memo
   if (route.view === 'sound') return <SoundPage key={route.id} gameId={gameId} id={route.id} godotImportRequired={route.godotImportRequired} onBack={home} />
   if (route.view === 'new') {
     const alternative = route.alternative
-    return <NewAsset gameId={gameId} draft={route.draft} alternative={alternative}
+    return <NewAsset gameId={gameId} draft={route.draft} alternative={alternative} roomSeed={route.roomSeed}
       leaveGuard={leaveGuard} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
       onBack={alternative ? () => onRoute({ view: 'make', char: alternative, fromRoom, roomList }) : back}
       onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom, roomList })} />

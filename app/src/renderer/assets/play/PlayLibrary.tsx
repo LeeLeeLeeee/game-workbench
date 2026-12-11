@@ -156,7 +156,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       {importMessage && <p className="al-notice" role="status">{importMessage}</p>}
       {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
     </>}
-    plays={plays} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
+    plays={plays} characters={rows} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
     skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
     {preview && <dialog ref={confirm} className="al-skill-import" aria-label="게임 이름 가져오기"
       onCancel={(event) => { event.preventDefault(); if (!working) closeImport() }}>

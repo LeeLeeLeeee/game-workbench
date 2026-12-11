@@ -1,7 +1,7 @@
 import { AIXEL_SET_PHASES } from '../../../shared/aixelImport'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { RequestMotion } from '../AssetsTab'
-import type { CharacterRow, CharacterView, MotionView, PlayAssetList } from '../../../shared/types'
+import type { CharacterRow, CharacterView, MotionView, PlayAssetList, EffectEntry } from '../../../shared/types'
 import {
   allowedAttach, AT_LABEL, ATTACH_LABEL, defaultAttach, effectLayers, STAGING_SPECS, STYLE_LABEL, WHEN_LABEL,
   type EffectAt, type EffectAttach, type EffectFile, type EffectWhen, type SkillEffect, type SkillFile, type SkillSound
@@ -12,6 +12,7 @@ import { useFocusTarget, type FocusTarget } from '../../skills/focusTarget'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
 import { DEFAULT_COMBAT, type CombatSettings, type CombatView } from '../../../shared/combat'
 import { withDelivery } from '../../../shared/playAssets'
+import { EffectThumb } from './EffectThumb'
 
 // A skill's fields in 스킬 한 장's 모든 값 (Skill-Values.dc.html): one group each, opened in place in the side panel.
 
@@ -266,11 +267,13 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
   useEffect(() => { if (asked !== null) setPicked(asked) }, [focus?.nonce])
   useFocusTarget(focus, (field) => field.kind === 'effect', () => asked === null ? null : heads.current.get(asked))
   const [adding, setAdding] = useState('')
+  const preview = plays.effects.find((entry) => entry.id === adding)
   const setItem = (index: number, patch: Partial<SkillEffect>): void => onChange(refs.map((item, i) => i === index ? { ...item, ...patch } : item))
   const options = (count: number | null) => frameOptions(count, aMotion)
   return <>
         <section className="fx-panel" aria-label="이펙트 참조">
           <div className="fx-panel-head"><h2 className="h-card">이펙트 추가 및 편집</h2></div>
+          <div className="pa-effect-picker">
           <div className="pa-row"><select className="input" aria-label="추가할 이펙트" value={adding} onChange={(event) => setAdding(event.target.value)}>
             <option value="">이펙트 고르기</option>{plays.effects.filter((item) => item.effect).map((item) => <option key={item.id} value={item.id}>{item.effect?.name} · {item.effect ? STYLE_LABEL[item.effect.style] : ''}</option>)}</select>
             <Button disabled={!adding || refs.length >= 16} onClick={() => {
@@ -281,8 +284,13 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
               setPicked(refs.length)
               setAdding('')
             }}>이펙트 붙이기</Button></div>
+          {preview?.effect && <div role="group" aria-label="고른 이펙트 미리 보기">
+            <EffectThumb effect={preview.effect} sheet={preview.sheetImage} layerImages={preview.layerImages} size={58} animate />
+          </div>}
+          </div>
           <ol className="pa-refs">{refs.map((item, index) => {
             const effect = effects.get(item.effect)
+            const picture = plays.effects.find((entry) => entry.id === item.effect)
             const open = picked === index
             return <li key={index} className={`pa-ref${open ? ' open' : ''}`}>
               <button ref={(el) => { if (el) heads.current.set(index, el); else heads.current.delete(index) }} type="button" className="pa-ref-head" aria-expanded={open} onClick={() => setPicked(open ? -1 : index)}>
@@ -304,6 +312,7 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
                 </div>
                 {effect?.style !== 'trail' && <label className="xp-field"><span className="fx-lbl">붙는 위치</span><select className="input" aria-label={`항목 ${index + 1} 위치`} value={item.attach} onChange={(event) => setItem(index, { attach: event.target.value as EffectAttach })}>
                   {(['attacker', 'target', 'contact', 'ground'] as const).map((value) => <option key={value} value={value} disabled={effect ? !allowedAttach(effect.style).includes(value) : false}>{ATTACH_LABEL[value]}{effect && !allowedAttach(effect.style).includes(value) ? ' (이 종류는 안 됨)' : ''}</option>)}</select></label>}
+                {effect && <EffectPosition effect={effect} picture={picture} item={item} onChange={(position) => setItem(index, position)} />}
                 <div className="pa-quad">
                   <label className="xp-field"><span className="fx-lbl">위치 옮김 x (px)</span><NumberInput value={item.offsetX} min={-128} max={128} label={`이펙트 ${index + 1} 위치 옮김 x`} onCommit={(value) => setItem(index, { offsetX: value })} /></label>
                   <label className="xp-field"><span className="fx-lbl">위치 옮김 y (px)</span><NumberInput value={item.offsetY} min={-128} max={128} label={`이펙트 ${index + 1} 위치 옮김 y`} onCommit={(value) => setItem(index, { offsetY: value })} /></label>
@@ -317,6 +326,68 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
           })}</ol>
         </section>
   </>
+}
+
+type EffectOffset = Pick<SkillEffect, 'offsetX' | 'offsetY'>
+
+function EffectPosition({ effect, picture, item, onChange }: {
+  effect: EffectFile; picture?: EffectEntry; item: SkillEffect; onChange: (position: EffectOffset) => void
+}) {
+  const [preview, setPreview] = useState<EffectOffset | null>(null)
+  const track = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; x: number; y: number; start: EffectOffset } | null>(null)
+  const current = preview ?? item
+  const bound = (value: number) => Math.round(Math.max(-128, Math.min(128, value)))
+  const moved = (event: PointerEvent<HTMLButtonElement>) => {
+    const active = drag.current
+    const bounds = track.current?.getBoundingClientRect()
+    if (!active || active.id !== event.pointerId || !bounds?.width || !bounds.height) return null
+    return {
+      offsetX: bound(active.start.offsetX + (event.clientX - active.x) * 256 / bounds.width),
+      offsetY: bound(active.start.offsetY + (event.clientY - active.y) * 256 / bounds.height)
+    }
+  }
+  return <div>
+    <div className="pa-effect-stage">
+      <div ref={track} className="pa-effect-track">
+        <span className="pa-effect-anchor" aria-hidden="true" />
+        <button type="button" className="pa-effect-handle" aria-label="이펙트 위치 미리 보기"
+          style={{ left: `${50 + current.offsetX / 2.56}%`, top: `${50 + current.offsetY / 2.56}%` }}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || drag.current) return
+            event.currentTarget.setPointerCapture(event.pointerId)
+            drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: item }
+          }}
+          onPointerMove={(event) => {
+            const position = moved(event)
+            if (position) setPreview(position)
+          }}
+          onPointerUp={(event) => {
+            const position = moved(event)
+            if (!position) return
+            drag.current = null
+            setPreview(null)
+            if (position.offsetX !== item.offsetX || position.offsetY !== item.offsetY) onChange(position)
+          }}
+          onLostPointerCapture={(event) => {
+            if (drag.current?.id !== event.pointerId) return
+            drag.current = null
+            setPreview(null)
+          }}
+          onKeyDown={(event) => {
+            const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+            const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+            if (!dx && !dy) return
+            event.preventDefault()
+            event.stopPropagation()
+            onChange({ offsetX: bound(item.offsetX + dx), offsetY: bound(item.offsetY + dy) })
+          }}>
+          <EffectThumb effect={effect} sheet={picture?.sheetImage ?? null} layerImages={picture?.layerImages} size={58} transparent />
+        </button>
+      </div>
+    </div>
+    <p className="caption">이펙트를 끌거나 방향키로 옮기세요. 십자는 {ATTACH_LABEL[item.attach]}의 기준 위치입니다.</p>
+  </div>
 }
 
 /** Imported sounds share the effect placements' timing, without copying their definitions. */

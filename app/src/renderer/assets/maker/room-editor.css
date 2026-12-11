@@ -1,6 +1,19 @@
-/* 방 편집기 배치 (docs/design/map-screens 3-1~3-3). 초록은 주 버튼, 고른 것, 견주는 선에만 씁니다. 문제는 노랑 칩과 글자. */
+/* 방 편집기 배치 (docs/design/map-screens 3-1~3-3). 초록은 고른 것과 견주는 선에 씁니다. 문제는 노랑 칩과 글자. */
 .room-screen { --room-accent: #58c478; --room-warn: #f2c94c; }
-.room-screen .view-bar { gap: 8px; }
+.room-screen .view-bar:has(.room-view-menu) { overflow: visible; gap: 8px; height: auto; min-height: 40px; padding-block: 4px; flex-wrap: wrap; }
+.room-screen .view-bar .room-reason { max-width: 100%; }
+@media (max-width: 1350px) { .room-bar-gap { display: none; } }
+.room-view-menu { display: none; position: relative; }
+.room-view-toggles { display: flex; gap: 8px; }
+.room-view-menu summary { padding: 5px 8px; border: 1px solid var(--iron); border-radius: 6px; font-size: 12px; cursor: pointer; }
+.room-view-options {
+  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; display: grid; gap: 4px;
+  padding: 6px; border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal);
+}
+@media (max-width: 1120px) {
+  .room-view-toggles { display: none; }
+  .room-view-menu { display: block; }
+}
 .room-bar-label { color: var(--fog); font-size: 12px; flex: none; }
 .room-bar-gap { flex: 1; min-width: 8px; }
 .room-seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--iron); border-radius: 6px; }
@@ -61,8 +74,11 @@
 .room-problem-tag { position: absolute; transform: translateY(-100%); }
 .room-screen .stage-mark[data-selected] { border-color: var(--room-accent); }
 
-.room-compare { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; overflow: auto; background: var(--midnight); }
-.room-compare-box { position: relative; flex: none; margin: 24px; }
+.room-compare { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--midnight); }
+.room-compare-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px 12px; background: var(--charcoal); }
+.room-compare-controls label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.room-compare-scroll { display: flex; flex: 1; overflow: auto; padding: 24px; }
+.room-compare-box { position: relative; flex: none; margin: auto; }
 .room-compare-layer { position: absolute; inset: 0; }
 .room-compare-layer canvas { position: absolute; image-rendering: pixelated; }
 .room-compare-before { top: 0; left: 0; }
@@ -70,21 +86,31 @@
 .room-compare .mk-split-divider::before { background: var(--room-accent); }
 .room-compare .mk-split-divider > span { border-color: var(--room-accent); color: var(--room-accent); }
 
-/* Godot 줄: 세 칸의 너비와 줄 높이가 상태와 상관없이 같습니다. */
+/* 고정 높이는 알림이나 저장 상태가 바뀌어도 무대가 움직이지 않게 합니다. */
+.room-stage-column { container-type: inline-size; }
 .room-godot {
-  flex: none; display: grid; grid-template-columns: 132px minmax(0, 1fr) 232px; gap: 16px; align-items: start;
-  height: 136px; box-sizing: border-box; padding: 12px 16px; border-top: 1px solid var(--graphite); overflow: hidden;
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 30%); gap: 6px 16px; align-items: start; align-content: start;
+  height: min(200px, 40vh); box-sizing: border-box; padding: 10px 12px; border-top: 1px solid var(--graphite); overflow: auto;
 }
-.room-godot h2 { margin: 0 0 6px; font-size: 13px; }
-.room-godot-status { display: grid; grid-template-rows: 22px 28px 28px 20px; gap: 4px; min-width: 0; }
-.room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-godot-line { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; font-size: 12px; overflow: hidden; white-space: nowrap; }
-.room-godot-line > span:not(.room-chip) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.room-godot-line input { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }
-.room-godot-line button, .room-godot-actions button { flex: none; height: 26px; border-radius: 6px; }
-.room-godot-actions { display: grid; gap: 6px; align-content: start; }
-.room-godot-actions button { height: 30px; justify-content: center; }
-.room-screen .room-godot-actions .btn-primary, .room-screen .room-publish-dialog .btn-primary { background: var(--room-accent); border-color: var(--room-accent); color: #04140a; }
+.room-godot-title { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; grid-column: 1 / -1; }
+.room-godot h2 { margin: 0; font-size: 13px; }
+.room-godot-status { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; }
+.room-godot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; min-width: 0; font-size: 12px; }
+.room-godot-line:empty { display: none; }
+.room-godot-line > span:not(.room-chip) { flex: 1 1 15ch; }
+.room-godot-line input { flex: 1 1 12ch; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }
+.room-godot-line .input { max-width: 100%; min-width: 0; height: auto; }
+.room-godot-line button, .room-godot-actions button { flex: none; min-height: 26px; height: auto; border-radius: 6px; white-space: normal; }
+.room-godot-actions { display: grid; gap: 4px; align-content: start; }
+.room-godot-actions button { min-height: 30px; justify-content: center; }
+.room-godot-description { grid-column: 1 / -1; }
+@container (max-width: 560px) {
+  .room-godot { grid-template-columns: minmax(0, 1fr); height: min(270px, 46vh); }
+  .room-godot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+  .room-godot-actions button { flex: 0 1 auto; }
+}
+.room-unnamed-terrain summary { cursor: pointer; color: var(--fog); font-size: 12px; }
 
 .room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; }
 .room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
