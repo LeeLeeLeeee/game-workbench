@@ -76,11 +76,11 @@ export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry |
 }
 
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
-  const v = `aixel v${entry.source.exportVersion}`
+  const v = `aixel ${entry.source.exportVersion}판`
   if (!entry.installed) return { versions: `${v} · 게임에 없음`, note: entry.kind === 'character' ? '가져오면 방의 「놓을 것」에 나옵니다' : '가져오면 게임 폴더에 들어갑니다' }
-  const versions = `${v} · 게임 v${entry.installed.exportVersion}`
+  const versions = `${v} · 게임 ${entry.installed.exportVersion}판`
   if (entry.installed.pendingHandEdit && (entry.status === 'same' || entry.status === 'newer')) {
-    return { versions, note: '게임은 등록 PNG · aixel v1은 손질본' }
+    return { versions, note: '게임은 등록 PNG · aixel 1판은 손질본' }
   }
   if (entry.status === 'newer') return { versions, note: '새 판을 가져올 수 있습니다' }
   if (entry.status === 'same') return { versions, note: '같은 판' }
@@ -255,11 +255,11 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void; n: number
 }) {
   const file = plan.files.find((f) => f.path === choice.path)
-  const v = `v${plan.source.exportVersion}`
+  const v = `${plan.source.exportVersion}판`
   const tileMotion = choice.tileMotion
   const grouped = choice.propLayers || choice.effectLayers || tileMotion
   const pick = answer?.kind === 'file' ? answer.pick : grouped ? 'keep-game' : null
-  const gameV = `v${plan.installed?.exportVersion ?? '?'}`
+  const gameV = `${plan.installed?.exportVersion ?? '?'}판`
   const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림' : tileMotion ? '타일 그림과 물결' : choice.motion ?? [choice.path, ...(choice.related ?? [])].join(' · ')
   const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
@@ -363,7 +363,7 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer, n }: {
   gameId: string; plan: AixelImportPlan; choice: Extract<AixelImportChoice, { kind: 'lost-frames' }>
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void; n: number
 }) {
-  const v = `v${plan.source.exportVersion}`
+  const v = `${plan.source.exportVersion}판`
   const pair = plan.motions.find((m) => m.motionId === choice.motionId)
   const sheetFile = plan.files.find((f) => f.motion !== null && (f.motion === pair?.gameName || f.motion === choice.gameName) && f.images)
   // Old cuts come from the game's sheet; the cuts to move to come from the new version's sheet.
@@ -430,7 +430,7 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
   plan: AixelImportPlan; choices: AskChoice[]
   answers: Record<string, AixelImportAnswer>; onAnswer: (id: string, a: AixelImportAnswer) => void; n: number
 }) {
-  const v = `v${plan.source.exportVersion}`
+  const v = `${plan.source.exportVersion}판`
   const left = choices.filter((choice) => !answers[choice.id]).length
   const picked = choices.map((choice) => {
     const a = answers[choice.id]
@@ -906,7 +906,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const keepingGame = plan?.choices.some(choice => choice.kind === 'file' && (choice.propLayers || choice.effectLayers || choice.tileMotion) && answers[choice.id]?.pick !== 'take-bundle')
   const imported = result && (result.status === 'installed' || result.status === 'updated') ? result : null
   const failed = result?.status === 'failed' || result?.status === 'needs-choices' ? result : null
-  const v = plan ? `v${plan.source.exportVersion}` : ''
+  const v = plan ? `${plan.source.exportVersion}판` : ''
   const nameMissing = plan?.kind === 'character' && plan.status === 'first-install' && !values?.displayName.trim()
   const beforeInstall = plan?.status === 'first-install' && !imported
   const summary = beforeInstall ? plan?.bundleSummary ?? null : installedNow
@@ -973,13 +973,13 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             <h2>{plan.installed?.displayName ?? plan.name}</h2>{!imported && CHIP[entry.status] && <span className="ai-chip">{CHIP[entry.status]}</span>}<span className="ai-sub">{KIND_LABEL[plan.kind]}</span>
           </header>
           <p className="ai-sub ai-lead">{imported
-            ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel에서 ${v} 판을 처음 가져왔습니다 · 이제 게임에 있습니다`
+            ? imported.status === 'installed' ? `${day(new Date().toISOString())}에 aixel에서 ${v}을 처음 가져왔습니다 · 이제 게임에 있습니다`
               : `${day(new Date().toISOString())}에 aixel ${v}에서 가져왔습니다`
             : plan.status === 'first-install' ? `aixel ${v}${dated(plan.exportedAt, '내보냄')} · 게임에는 아직 없습니다`
               : plan.status === 'same' ? `게임과 aixel 모두 ${v}${entry.installed?.pendingHandEdit ? '' : ' · 같은 판입니다'}`
                 : plan.status === 'blocked' ? plan.why
                   : plan.installed?.exportVersion === plan.source.exportVersion ? `aixel ${v} · 빠졌던 자세를 가져올 수 있습니다${left ? ` · 남은 선택 ${left}개` : ''}`
-                    : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
+                    : `게임에는 ${plan.installed?.exportVersion}판${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             <GameValuesPanel values={values} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
@@ -1047,7 +1047,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     {entry && plan && planOf(plan, entry) && <footer className="ai-bar">
       {failed && <span className="ai-chip ai-chip-warn">문제</span>}
       <div className="ai-bar-text">
-        {failed ? <><b>{result?.status === 'failed' && !result.unchanged ? '설치가 중간에 멈췄습니다' : <>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` v${plan.installed.exportVersion} 그대로입니다` : ' 들어가지 않았습니다'}</>}</b>
+        {failed ? <><b>{result?.status === 'failed' && !result.unchanged ? '설치가 중간에 멈췄습니다' : <>설치하지 못했습니다 · 게임의 {plan.installed?.displayName ?? plan.name}{topic(plan.installed?.displayName ?? plan.name)}{plan.installed ? ` ${plan.installed.exportVersion}판 그대로입니다` : ' 들어가지 않았습니다'}</>}</b>
           <span className="ai-sub">까닭: {failed.why} · 고른 것은 그대로 남아 있으니 다시 시도하세요</span></>
           : result?.status === 'kept-installed' ? <b role="status">{result.kept[0]}</b>
           : result?.status === 'stale' ? <><b>가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다</b><span className="ai-sub">{result.why} · 남은 고를 것을 확인하고 다시 누르세요</span></>

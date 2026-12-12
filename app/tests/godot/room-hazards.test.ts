@@ -67,7 +67,8 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       version: 2, size: [24, 6], view: 'side', tileSize: 16, assetRoot: 'res://assets',
       pass: [...Array(3).fill('.'.repeat(24)), row3.join(''), ...Array(2).fill('#'.repeat(24))],
       ground: { file: 'map-ground.png', size: [384, 96] },
-      props: [{ name: 'door', x: 20, y: 3, pass: 'block' }],
+      // W60e: the door faces left, drawn mirrored about its anchor.
+      props: [{ name: 'door', x: 20, y: 3, pass: 'block', facing: 'left' }],
       actors: [{ asset: 'knight', at: [40, 64], tag: 'player', scale: 1, order: 0 }, { asset: 'slime_lava', at: [200, 16], tag: 'enemy', scale: 1, order: 1 }],
       actorAssets, exits: []
     }))
@@ -97,7 +98,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
     expect(result, output).not.toBeNull()
     expect(JSON.parse(result![1])).toEqual({
       hazard_walk: true, door: ['walk', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
-      shot_in_wall: true, shot_in_air: false,
+      shot_in_wall: true, shot_in_air: false, door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
       top_back: [72, 72], arrived: true, arrived_cell: [4, 4]
     })
   } finally {

@@ -58,7 +58,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
   return { styles, links }
 }
 
-export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
+/** facing 'left' (W60e): the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
+export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
 }
@@ -86,7 +87,8 @@ interface MapLayout {
   missingTilesets: { a: string; b: string }[]; junctions: number
   preview: { size: Point; origin: Point }
 }
-export interface RoomExitLink { room: string; exit: string; roomTitle?: string }
+/** exit is missing while the room is chosen but has no exit to arrive at yet; the first exit placed there takes it (W60e). */
+export interface RoomExitLink { room: string; exit?: string; roomTitle?: string }
 export interface MapExit {
   id: string
   cell: Point
@@ -298,7 +300,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
   if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean'))) return false
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
-    (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean'))) return false
+    (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
+    (p.facing === undefined || p.facing === 'left' || p.facing === 'right'))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
@@ -311,7 +314,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
-    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && typeof e.link.exit === 'string' && e.link.exit.length > 0 &&
+    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&
       (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false

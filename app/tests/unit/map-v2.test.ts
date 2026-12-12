@@ -53,6 +53,22 @@ describe('map.json v2', () => {
     expect(JSON.parse(python)).toEqual(written.pass)
   })
 
+  it('keeps a left-facing prop in TypeScript and Python and refuses other sides (W60e)', () => {
+    const facing = (side: unknown) => ({ ...v2, props: v2.props.map((prop, index) => index ? prop : { ...prop, facing: side }) })
+    expect(readMapOutput(facing('left'), s)).toEqual(facing('left'))
+    expect(readMapOutput(facing('up'), s)).toBeNull()
+    const python = execFileSync('python3', ['-c', [
+      'import json, sys',
+      'from map_geometry import valid_layout',
+      'm = json.load(sys.stdin)',
+      'print(json.dumps([valid_layout({**m, "props": ["rock"]}, {**m, "props": [{**m["props"][0], "facing": side}]}, {"floor"}) for side in ("left", "up")]))',
+    ].join('\n')], {
+      timeout: 30_000, killSignal: 'SIGKILL',
+      input: JSON.stringify(v2), env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
+    })
+    expect(JSON.parse(python)).toEqual([true, false])
+  })
+
   it('keeps a room brightness from 10 to 100 percent', () => {
     expect(readMapOutput({ ...v2, brightness: 40 }, s)).toEqual({ ...v2, brightness: 40 })
     for (const brightness of [5, 120, 2.5, '50']) expect(readMapOutput({ ...v2, brightness }, s)).toBeNull()
@@ -84,6 +100,13 @@ describe('map.json v2', () => {
     expect(readMapOutput({ ...v2, exits: [{ ...exit, opens: 'lever' }] }, s)).toBeNull()
     expect(readMapOutput({ ...v2, exits: [{ ...exit, switch: -1 }] }, s)).toBeNull()
     expect(readMapOutput({ ...v2, exits: [{ ...exit, switch: 1.5 }] }, s)).toBeNull()
+  })
+
+  // W60e: a link may name only the room until an exit there is chosen; an empty exit name is still refused.
+  it('reads an exit linked to a room without an arrival exit yet', () => {
+    const exit = { id: 'door', cell: [3, 0], link: { room: 'bell_hall', roomTitle: '종탑' } }
+    expect(readMapOutput({ ...v2, exits: [exit] }, s)).toMatchObject({ exits: [exit] })
+    expect(readMapOutput({ ...v2, exits: [{ ...exit, link: { ...exit.link, exit: '' } }] }, s)).toBeNull()
   })
 
   // W60g: the pass brush paints hazard cells ('!') in every view; both readers take them and write the same rows.

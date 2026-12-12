@@ -216,7 +216,7 @@ function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefine
   const to = bundle.source.exportVersion
   if (to > from) return { status: 'newer', blockedWhy: null }
   if (to === from) return { status: 'same', blockedWhy: null }
-  return { status: 'older', blockedWhy: `게임에 더 새 판(v${from})이 들어 있습니다.` }
+  return { status: 'older', blockedWhy: `게임에 더 새 판(${from}판)이 들어 있습니다.` }
 }
 
 /** The bundle's base picture (`기준그림.png`, first frame), for the list card. */

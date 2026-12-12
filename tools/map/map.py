@@ -512,7 +512,10 @@ def room_structure(d, s, layout, strokes, doors, height):
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
     declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
-    exits = {entry["id"]: entry for entry in layout.get("exits", [])} | doors
+    exits = {entry["id"]: entry for entry in layout.get("exits", [])}
+    # --exit sets the cell and frames; how a kept exit opens and where it leads stay (W60f review 6).
+    for name, door in doors.items():
+        exits[name] = door | {key: value for key, value in exits.get(name, {}).items() if key not in ("id", "cell", "frame", "openFrame")}
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):
         raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")

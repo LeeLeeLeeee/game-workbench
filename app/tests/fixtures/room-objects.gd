@@ -43,7 +43,7 @@ func _run() -> void:
 	var shade := room.get_node_or_null("Brightness") as CanvasModulate
 	var result := {
 		"hint": info.text.get_slice("\n", 0),
-		"problem": info.text.contains("출구 「back」의 스위치가 방에 없어 문을 열어 둡니다"),
+		"problem": info.text.contains("스위치가 방에 없어 「back」 문을 열어 둡니다"),
 		"lights": lights, "brightness": snappedf(shade.color.r, 0.01) if shade != null else 1.0,
 		"back_open": room.pass_at(Vector2i(0, 3)) == "walk",
 		"count": line.text if line != null else "",

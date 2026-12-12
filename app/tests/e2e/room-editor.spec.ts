@@ -2828,7 +2828,7 @@ test('shows the full display names of wall sets and both exit frames', async ({}
   await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
 })
 
-for (const [tool, importLabel] of [['출구', '문틀 프롭 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
+for (const [tool, importLabel] of [['출구', '문틀 소품 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
   test(`opens aixel import from the ${tool} tool and returns to the same room`, async () => {
     await openLegacy()
     await roomButton(tool).click()
@@ -2854,11 +2854,10 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomButton('벽 지우기')).toBeEnabled()
   await page.screenshot({ path: testInfo.outputPath('after-wall-disabled.png') })
   await roomButton('출구').click()
-  await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeDisabled()
-  await expect(room().getByText('문틀 없이도 출구를 놓을 수 있습니다.')).toBeVisible()
-  await expect(choose('닫힌 문틀')).toBeDisabled()
-  await expect(room().getByText(/문틀은 한 칸\(1×1\) 프롭으로 만듭니다/)).toBeVisible()
-  await expect(roomButton('문틀 프롭 가져오기')).toBeEnabled()
+  // No exit picked: no empty exit fields, only the way to bring in a frame (W60e).
+  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toHaveCount(0)
+  await expect(choose('닫힌 문틀')).toHaveCount(0)
+  await expect(roomButton('문틀 소품 가져오기')).toBeEnabled()
 
   copyWallRoom(appDir, game)
   await restart()
@@ -2886,10 +2885,11 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().press('Enter')
   await expectPlaced(['exit_1 · 출구 · 칸 (0, 0)', 'exit_2 · 출구 · 칸 (0, 1)'])
   await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
-  await expect(choose('닫힌 문틀').locator('optgroup[label="문틀 프롭"] option')).toHaveText(['gray_door', 'gray_door_open'])
+  await expect(room().getByText(/문틀은 바닥 한 칸을 차지하는 소품으로 만듭니다/)).toBeVisible()
+  await expect(choose('닫힌 문틀').locator('optgroup[label="방 출구 문틀"] option')).toHaveText(['gray_door', 'gray_door_open'])
   await choose('닫힌 문틀').selectOption('gray_door')
   await choose('열린 문틀').selectOption('gray_door_open')
-  await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeEnabled()
+  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toBeEnabled()
   await roomButton('출구 옮기기').press('Enter')
   await expect(roomCanvas()).toHaveAccessibleDescription(/출구를 옮길 빈 칸/)
   await roomCanvas().press('Escape')
@@ -2903,7 +2903,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }
   ])
-  await room().getByRole('checkbox', { name: '열린 모습' }).check()
+  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
   await page.screenshot({ path: testInfo.outputPath('after-exit.png') })
 })
 
@@ -2995,7 +2995,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   const scene = await godotCapture('door-closed', 'exit_1')
   // A door frame is a prop, so the player hidden in the doorway gets no silhouette.
   expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
-  await room().getByRole('checkbox', { name: '열린 모습' }).check()
+  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')
   await choose('열린 문틀').selectOption('')
@@ -3718,8 +3718,8 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
   await roomButton('놓기').click()
   const palette = room().getByRole('region', { name: '놓을 것' })
   await palette.getByRole('button', { name: /^소품 / }).click()
-  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText('1×1칸 자리 · 움직임 있음')
-  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText('1×1칸 자리')
+  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px · 움직임 있음/)
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px/)
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
   const warning = room().getByText('Godot에서는 지금 정지 그림으로 보입니다. 게임 애드온을 갱신하면 움직입니다.', { exact: true })
   await expect(warning).toBeVisible()

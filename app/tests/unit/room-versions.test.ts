@@ -206,6 +206,24 @@ it('makes a new version instead of reopening a scene edited in Godot or made wit
   expect(same.scene).toEqual(newer.scene)
 })
 
+it('saves a link to a room without exits and pairs it with the first exit placed there (W60e)', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+  }
+  const waiting = { id: 'east', cell: [31, 3] as [number, number], link: { room, roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [waiting])).toMatchObject({ ok: true })
+  expect(openRoom(game, sentDoodleRoom).placement.exits).toEqual([waiting])
+  expect(saveExits(room, [{ id: 'west', cell: [0, 3] }])).toMatchObject({ ok: true,
+    pairedLinks: [{ exit: 'west', link: { room: sentDoodleRoom, exit: 'east', roomTitle: expect.any(String) } }] })
+  expect(openRoom(game, sentDoodleRoom).placement.exits[0].link).toEqual({ room, exit: 'west', roomTitle: '새 방' })
+  // Only a link still waiting is paired: a second exit leaves the first pair alone.
+  expect(saveExits(room, [{ id: 'west', cell: [0, 3] }, { id: 'north', cell: [3, 0] }])).not.toHaveProperty('pairedLinks')
+})
+
 it('saves side exit links, fills an unused return exit, and lists only existing destinations', async () => {
   const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
   createRoomWithSentDoodle(game, 'side')

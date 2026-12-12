@@ -51,9 +51,9 @@ export function AixelRecoveryNotice({ recovered = [], rolledBack = [], onDismiss
   if (recovered.length === 0 && rolledBack.length === 0) return null
   return <div className="ai-recovered">
     <div className="ai-recovered-items" role="status">
-      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 v{r.exportVersion} 가져오기를 마저 끝냈습니다</b></span>)}
+      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 {r.exportVersion}판 가져오기를 마저 끝냈습니다</b></span>)}
       {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>설치 중 끊긴 「{r.displayName}」 가져오기를 되돌렸습니다</b>
-        <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 v${r.exportVersion} 그대로입니다`}</span></span>)}
+        <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임은 ${r.exportVersion}판 그대로입니다`}</span></span>)}
     </div>
     {onDismiss && <Button onClick={onDismiss}>복구 소식 닫기</Button>}
   </div>
@@ -83,11 +83,11 @@ export function AixelPaletteNotice({ gameId, notice, onDone }: { gameId: string;
   </div>
 }
 
-/** 「aixel 새 판 v3 · 가져오기에서 보기」 (Editor.src.html). */
+/** 「aixel 새 판(3판) · 가져오기에서 보기」 (Editor.src.html). */
 export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersion | undefined; onOpen: (assetId: string) => void }) {
   if (!notice) return null
   return <button type="button" className="aixel-new-link" onClick={(event) => { event.stopPropagation(); onOpen(notice.assetId) }}>
-    aixel 새 판 v{notice.latestVersion} · 가져오기에서 보기
+    aixel 새 판({notice.latestVersion}판) · 가져오기에서 보기
   </button>
 }
 
