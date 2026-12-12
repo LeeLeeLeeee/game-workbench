@@ -1,0 +1,65 @@
+extends SceneTree
+## W60g (tests/godot/room-hazards.test.ts): hazard cells, tall blocking props, enemies on the floor, shots in walls and
+## exits in a room seen from above.
+
+const HALL := "res://generated/rooms/hall/published.tscn"
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+func _at(node: Node2D) -> Array:
+	return [roundi(node.position.x), roundi(node.position.y)]
+
+func _run() -> void:
+	root.size = Vector2i(640, 360)
+	change_scene_to_file("res://rooms/side/room.tscn")
+	await scene_changed
+	await _frames(3)
+	var side := current_scene
+	var room: Node2D = side.get("room")
+	var hero := side.get("player") as Node2D
+	var result := {
+		"hazard_walk": room.pass_at(Vector2i(10, 3)) == "walk" and room.hazard_at(Vector2i(10, 3)),
+		"door": [room.pass_at(Vector2i(20, 0)), room.pass_at(Vector2i(20, 1)), room.pass_at(Vector2i(20, 2)), room.pass_at(Vector2i(20, 3))],
+	}
+	hero.position = Vector2(168, 64)
+	side.get("side_body").set("velocity", Vector2.ZERO)
+	await _frames(3)
+	result.side_back = _at(hero)
+	await _frames(60)
+	var fight: Node = side.get("fight")
+	result.enemy_feet = roundi(fight.get("enemies")[0].node.position.y)
+	var play: Node2D = fight.get("player_play")
+	result.shot_in_wall = play != null and play.blocked(200.0, 88.0, 4.0)
+	result.shot_in_air = play != null and play.blocked(200.0, 30.0, 4.0)
+
+	change_scene_to_file("res://rooms/top/room.tscn")
+	await scene_changed
+	await _frames(3)
+	var top := current_scene
+	var walker := top.get("player") as Node2D
+	walker.position = Vector2(40, 72)
+	await _frames(2)
+	result.top_back = _at(walker)
+	var up := InputEventKey.new()
+	up.physical_keycode = KEY_UP
+	up.pressed = true
+	Input.parse_input_event(up)
+	for i in 200:
+		await process_frame
+		if current_scene != null and current_scene != top and current_scene.scene_file_path == HALL:
+			break
+	up.pressed = false
+	Input.parse_input_event(up)
+	result.arrived = current_scene != null and current_scene.scene_file_path == HALL
+	if result.arrived:
+		await _frames(3)
+		var hall: Node2D = current_scene.get("room")
+		var cell: Vector2i = hall.cell_at(current_scene.get("player").position)
+		result.arrived_cell = [cell.x, cell.y]
+	print("ROOM_HAZARDS " + JSON.stringify(result))
+	quit()

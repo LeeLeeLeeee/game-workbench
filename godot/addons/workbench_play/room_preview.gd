@@ -5,6 +5,7 @@ const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
 const RoomLinks = preload("room_links.gd")
+const RoomObjects = preload("room_objects.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -29,6 +30,12 @@ var side_camera: Camera2D
 var controls := ""
 ## Side rooms: Z attack and enemies (side_fight.gd, W59c).
 var fight: SideFight
+## Pickups and switches (room_objects.gd, W60f).
+var objects: RoomObjects
+## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
+var links: RoomLinks
+## Rooms seen from above: where touching a hazard cell puts the player back (side rooms keep side_body.start).
+var walk_start := Vector2.ZERO
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
@@ -73,10 +80,9 @@ func _ready() -> void:
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
-	var room_links: RoomLinks
-	if room.view == "side":
-		room_links = RoomLinks.new()
-		room_links.add_arriving_player(data, get_tree(), scene_file_path)
+	var room_links := RoomLinks.new()
+	links = room_links
+	room_links.add_arriving_player(data, get_tree(), scene_file_path)
 	var player_order := 9223372036854775807
 	var player_file := ""
 	var placed: Array[Dictionary] = []
@@ -141,11 +147,19 @@ func _ready() -> void:
 		fight.start(self, data, placed)
 		if not fight.hint.is_empty():
 			controls += (" · " if not controls.is_empty() else "") + fight.hint
+	objects = RoomObjects.new()
+	objects.name = "RoomObjects"
+	add_child(objects)
+	objects.setup(self, room, data, placed)
+	if not objects.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + objects.hint
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)
 	if fight != null and not fight.problem.is_empty():
 		lines.append(fight.problem)
+	if not objects.problem.is_empty():
+		lines.append(objects.problem)
 	lines.append_array(room.problems)
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
@@ -172,6 +186,9 @@ func _ready() -> void:
 	if room_links != null:
 		add_child(room_links)
 		room_links.setup(self, room, data.get("exits", []), exit_label)
+	objects.attach(info_label, room_links)
+	if player != null:
+		walk_start = player.position
 	_process(0.0)
 
 func _process(delta: float) -> void:
@@ -197,7 +214,10 @@ func _process(delta: float) -> void:
 			break
 		player.position = next
 		remaining -= step
-	exit_label.text = room.exit_at(player.position)
+	if room.hazard_at(room.cell_at(player.position)):
+		player.position = walk_start
+	if links == null:
+		exit_label.text = room.exit_at(player.position)
 	if heights:
 		var lines: Array[String] = [_standing()]
 		if not stopped.is_empty():

@@ -48,7 +48,7 @@ import { getMake } from './usecases'
 
 const step = '05-map'
 /** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
-const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd']
+const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd']
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
 const draftsFolder = '.workbench/room-drafts'
 const conflict = '다른 창이나 파일에서 방이 바뀌었습니다. 최신 방을 다시 읽으세요.'
@@ -647,7 +647,7 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
     }, revision, layout, !edit && !draft && !layout)
     if ('editRequired' in opened) return opened
     const room = draft ? recoverRoomDraft(game, files, opened.room, draft, choice) : opened.room
-    return room.placement.view === 'side' ? { ...room, linkRooms: sideRoomLinkChoices(game, name) } : room
+    return { ...room, linkRooms: sideRoomLinkChoices(game, name) }
   })
 }
 
@@ -671,7 +671,7 @@ function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
       const files = roomFiles(game, name)
       const { work, made, inGame } = readRoomData(files)
       const raw = work ?? inGame ?? made
-      if (!isRecord(raw) || raw.view !== 'side') return []
+      if (!isRecord(raw)) return []
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
       return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id) }] : []
     } catch { return [] }
@@ -685,7 +685,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
   return inRoom(game, target, () => {
     const data = readRoomData(target)
     const raw = data.work ?? data.inGame ?? data.made
-    if (!isRecord(raw) || raw.view !== 'side') return false
+    if (!isRecord(raw)) return false
     if (data.work === undefined) openRoomLocked(game, target.name, target)
     const { placement } = workingPlacement(game, target.name, target)
     const destination = placement.exits.find(({ id }) => id === link.exit)
@@ -1009,7 +1009,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   }
   const matches = matchRoomProps(base.props, props)
   const position = ({ x, y }: MapProp): Point => [x, y]
-  const passLabels = { walk: '걸음', block: '막힘', platform: '발판' }
+  const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' }
   const describeProp = (prop: MapProp, other: MapProp | undefined) => [
     prop.name, `칸 ${position(prop).join(', ')}`,
     !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
@@ -1476,7 +1476,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       else rmSync(draftFile, { force: true })
       const returnLinks: { room: string; exit: string }[] = []
       let returnLinkProblem: string | undefined
-      if (next.view === 'side') for (const exit of next.exits) {
+      for (const exit of next.exits) {
         const link = exit.link
         if (!link || equal(link, previous.exits.find(({ id }) => id === exit.id)?.link)) continue
         try {
@@ -1564,7 +1564,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           const { resizeChanges: _confirmed, ...confirmed } = current
           writeJsonAtomic(files.placement, confirmed)
         })
-        if (scripts && data.view === 'side') {
+        if (scripts) {
           try {
             inRoom(game, files, () => writeInstalledSideScene(game, files, scripts, room.actors))
             prepareInstalledSideRooms(game, name, scripts)
@@ -1938,6 +1938,14 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
   }))
 }
 
+/** Item pictures placed from the 아이템 tab, for room_objects.gd: unreadable ones are left out (the editor already warns). */
+function roomItemAssets(map: Pick<RoomPlacement, 'items'>, items: RoomSnapshot['items']) {
+  return Object.fromEntries([...new Set((map.items ?? []).map(({ asset }) => asset))].flatMap((name) => {
+    const item = items?.[name]
+    return item?.file ? [[name, { file: `res://${item.file}`, size: [item.image.width, item.image.height], anchor: item.anchor }]] : []
+  }))
+}
+
 function installedSideScene(game: string, name: string): string {
   return resolveInside(game, join('generated/rooms', name, 'published.tscn'))
 }
@@ -1955,13 +1963,14 @@ function writeGeneratedFile(path: string, bytes: Buffer | string) {
 
 function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string, knownActors?: RoomSnapshot['actors']) {
   const raw = readJsonOptional(files.inGame('map.json'))
-  if (!isRecord(raw) || raw.view !== 'side' || raw.version === 1) return
+  if (!isRecord(raw) || raw.version === 1) return
   const settings = roomMapSettings(roomSettings(game, files.name, raw), raw)
   const map = readMapOutput(raw, settings)
-  if (!map || map.version !== 2) throw new Error('게임에 넣은 옆모습 방의 배치를 읽을 수 없습니다.')
+  if (!map || map.version === 1) throw new Error('게임에 넣은 방의 배치를 읽을 수 없습니다.')
   const actors = knownActors && map.actors.every(({ asset }) => Object.hasOwn(knownActors, asset))
     ? knownActors : roomResources(game, settings, map, []).actors
-  const data = { ...map, actorAssets: roomActorAssets(map, actors),
+  const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
+  const data = { ...map, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
   const runtime = 'generated/rooms/_runtime'
   for (const file of previewScripts) {
@@ -1978,7 +1987,7 @@ map_json = ${JSON.stringify(JSON.stringify(data))}
 `)
 }
 
-/** Give side rooms installed before links were introduced a scene from their installed map. */
+/** Give rooms installed before links were introduced (any view since W60g) a scene from their installed map. */
 function prepareInstalledSideRooms(game: string, current: string, scripts: string) {
   for (const { name, kind } of registeredAssets(game).assets) {
     if (kind !== 'map' || name === current) continue
@@ -1996,7 +2005,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
-      if (room.placement.view === 'side') prepareInstalledSideRooms(game, name, scripts)
+      prepareInstalledSideRooms(game, name, scripts)
       return { ok: true, scene: writeRoomScene(game, name, files, room, revision, scripts, () => nextRoomVersion(game, name)) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
@@ -2011,10 +2020,8 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
-      if (room.placement.view === 'side') {
-        if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
-        prepareInstalledSideRooms(game, name, scripts)
-      }
+      if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
+      prepareInstalledSideRooms(game, name, scripts)
       const { placement } = workingPlacement(game, name, files)
       const { versions, latest } = roomVersions(game, name, room.settings)
       const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined
@@ -2046,6 +2053,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
       }
       const actorAssets = roomActorAssets(map, room.actors)
+      const itemAssets = roomItemAssets(map, room.items)
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
@@ -2077,7 +2085,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         writePng(join(temp, 'map-ground.png'), ground)
         if (motion) writeFileSync(join(temp, MAP_GROUND_MOTION), groundMotionPng(motion.image))
         writePictureCopies(temp, pictures)
-        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, itemAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         writeFileSync(join(temp, 'map.gd'), loader)
         for (const file of previewScripts) {
           if (file !== 'map.gd') writeFileSync(join(temp, file), readFileSync(join(scripts, file)))

@@ -321,7 +321,7 @@ export function roomResources(game: string, settings: MapSettings,
       const from = registeredSource(name, 'item.json')
       if (!from) throw new Error()
       const image = png(from, `${name}.png`)
-      items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height],
+      items[name] = { image: pixels(image), anchor: [Math.floor(image.width / 2), image.height], file: join(from, `${name}.png`),
         displayName: readAssetInfo(dirname(file(from, 'item.json'))).displayName }
     } catch {
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)

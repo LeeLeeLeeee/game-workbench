@@ -13,7 +13,7 @@ import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -38,8 +38,8 @@ import './room.css'
 import './room-stage-tools.css'
 import './room-editor.css'
 
-const passLabels = { walk: '다닐 수 있음', block: '막힘', platform: '발판' } as const
-const passMarks = { '.': '다닐 수 있음', '#': '막힘', '=': '발판' } as const
+const passLabels = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' } as const
+const passMarks = { '.': '다닐 수 있음', '#': '막힘', '=': '발판', '!': '위험' } as const
 const ROOM_HELP: ScreenHelp = {
   topic: 'room',
   items: ['게임에서 이 방을 열도록 연결하는 방법은 전체 가이드의 방 연결 안내에서 볼 수 있습니다.']
@@ -618,6 +618,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
     [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
+  /** Cells (the brush and one picked cell) can also be hazards; a whole terrain cannot. */
+  const cellPassOptions: MapPass[] = [...passOptions, 'hazard']
   const duplicateExits = useMemo(() => duplicateExitCells(map.exits), [map.exits])
   const [exitsToKeep, setExitsToKeep] = useState<Record<string, string>>({})
   const hasDuplicateExits = duplicateExits.length > 0
@@ -1722,8 +1724,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
-  const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
-  const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(floorSprites) : noLights, [map.view, floorSprites])
+  const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100
+  const stageLights = useMemo(() => roomViewLit(map.view) ? roomLights(floorSprites, map.view) : noLights, [map.view, floorSprites])
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
   useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
@@ -1833,7 +1835,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const id = map.terrain[y]?.[x]
     const index = map.terrains.findIndex((entry) => entry.id === id)
     const pass = map.pass[y]?.[x]
-    if (index < 0 || (pass !== '.' && pass !== '#' && pass !== '=')) return null
+    if (index < 0 || (pass !== '.' && pass !== '#' && pass !== '=' && pass !== '!')) return null
     const terrain = map.terrains[index]
     const [left, top] = mapCellPosition(stageMap, x, y)
     return { cell, terrain, name: mapTerrainName(terrain, index), pass,
@@ -1918,12 +1920,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next.openFrame) delete next.openFrame
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
+    if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
     if ('link' in patch) setExitLinkNotice('')
     const doodleApplied = patch.id !== undefined && map.doodleApplied ? {
       ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
     } : map.doodleApplied
     updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry), doodleApplied })
   }
+
+  const switchChoices = map.props.map((prop, index) => ({ order: prop.order ?? index,
+    label: `${initial.props[prop.name]?.displayName ?? '소품'} · 칸 (${prop.x}, ${prop.y})` }))
 
   const needsPassCheck = !!map.passCheck
   const needsFooting = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
@@ -2179,13 +2185,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               setHover(null)
               setFlatView(next)
             })}
-            {map.view === 'quarter' && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+            {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
               const { brightness: _, ...rest } = map
               const value = Number(event.target.value)
               updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
             }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
               .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
-            {map.view === 'quarter' && brightness === 100 && stageLights.length > 0 &&
+            {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
               <p className="room-reason">빛은 방 밝기를 50% 안팎으로 낮추면 잘 보입니다</p>}
             {map.view === 'quarter' ? <p className="room-reason">{quarterDoodleNotice}</p> : doodleImport &&
               <Button aria-pressed={showDoodle} onClick={() => {
@@ -2592,9 +2598,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </> : tool === 'pass' && <>
           <h2>통행 붓</h2>
           {doodlePass && <p className="room-tool-hint">낙서 구멍 {cellLabel(doodlePass)}의 통행을 정한 뒤 칸을 칠하세요.</p>}
-          {passOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
+          {cellPassOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
             aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
+          {pass === 'hazard' && <p className="room-tool-hint">「위험」 칸은 지나갈 수 있지만, 해 보기에서 주인공이 닿으면 들어온 자리로 돌아갑니다.</p>}
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
@@ -2781,10 +2788,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
-              {map.view === 'side' ? <>
-                <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} disabled={locked} change={updateExit} />
-                {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
-              </> : <p className="room-tool-hint">이어질 방은 여기서 고르지 않습니다. 개발자가 게임 장면에서 출구 이름으로 잇습니다.</p>}
+              <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
+                disabled={locked} change={updateExit} />
+              {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">
                 <Button disabled={locked} aria-pressed={exitMode === 'move'}
                   onClick={() => setExitMode(exitMode === 'move' ? 'select' : 'move')}>출구 옮기기</Button>
@@ -2804,10 +2810,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   <dt>결과</dt>
                   <dd>{problemKeys.has(pickedCell.cell.join())
                     ? <><span className="room-chip" data-warn>문제</span> <strong>{reachability?.start}에서 갈 수 없음</strong></>
-                    : <strong>{pickedCell.pass === '#' ? '아무도 지나가지 못함' : pickedCell.pass === '=' ? '위에 올라설 수 있음' : '다닐 수 있음'}</strong>}</dd>
+                    : <strong>{pickedCell.pass === '#' ? '아무도 지나가지 못함' : pickedCell.pass === '=' ? '위에 올라설 수 있음' : pickedCell.pass === '!' ? '닿으면 들어온 자리로 돌아감' : '다닐 수 있음'}</strong>}</dd>
                   <dt>이 칸만</dt>
                   <dd><span className="room-seg" role="group" aria-label="이 칸의 통행">
-                    {passOptions.map((value) => <button key={value} type="button" disabled={locked}
+                    {cellPassOptions.map((value) => <button key={value} type="button" disabled={locked}
                       aria-pressed={cellScope === 'cell' && cellPass === value}
                       onClick={() => { setCellScope('cell'); changeCellPass(pickedCell.cell, value) }}>{passLabels[value]}</button>)}
                     <button type="button" disabled={locked} aria-pressed={cellScope === 'cell' && cellPass === 'default'}
@@ -3152,9 +3158,11 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
       : [])
     const labelCell = (cell: Point) => {
       const [x, y] = cell
-      const platform = !heightLabels && map.pass[y][x] === '='
+      const mark = map.pass[y][x]
+      // Platforms and hazards get a word on a chip; blocked cells a cross.
+      const platform = !heightLabels && (mark === '=' || mark === '!')
       const label = heightLabels ? `${heightLabels.version === 3 ? heightLevel(heightLabels, x, y) : 0}${arrows.get(cell.join()) ?? ''}` :
-        passOpacity && map.pass[y][x] !== '.' ? (platform ? '발판' : '×') : ''
+        passOpacity && mark !== '.' ? (mark === '=' ? '발판' : mark === '!' ? '위험' : '×') : ''
       if (!label) return
       const [cx, cy] = roomCellFoot(map, cell)
       const at = cy - heightCellRise(map, cell)
@@ -3162,7 +3170,7 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
       if (platform) {
         const labelWidth = Math.min(map.tileSize, ctx.measureText(label).width + 4)
         const labelHeight = Math.min(h, Math.max(9, h * 0.8))
-        ctx.fillStyle = '#32363f'
+        ctx.fillStyle = mark === '!' ? '#7a2c2c' : '#32363f'
         ctx.fillRect(cx - labelWidth / 2, at - labelHeight / 2, labelWidth, labelHeight)
       } else if (heightLabels || map.version === 3) {
         ctx.strokeStyle = '#1c1516'

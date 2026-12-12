@@ -4,6 +4,7 @@ extends Node2D
 ## one node per attacker skill, as README.md 「공격 시작과 피격 처리」 shows.
 
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
+const SideBody = preload("side_body.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const GROUP := "workbench_enemy"
@@ -118,6 +119,11 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.dir = -1.0 if enemy.left else 1.0
 		enemy.rest_until = 0.0
 		enemy.plays = []
+		# Enemies stand on the floor and fall like the hero (W60g); _walk moves them left and right.
+		enemy.body = SideBody.new()
+		enemy.body.player_input = false
+		add_child(enemy.body)
+		enemy.body.setup(room, enemy.node)
 		enemy.node.add_to_group(GROUP)
 		if player_play != null:
 			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
@@ -160,6 +166,9 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	# Side rooms' floor collision sits right under the feet, where knock-back and shots are tested; the walking below
 	# keeps characters on their floor instead.
 	play.terrain_mask = 0
+	# Shots (울림 탄) still end in the room's block cells and outside the room.
+	play.shot_test = func(x: float, y: float, _radius: float) -> bool:
+		return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)))) == "block"
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
 			{"view": "side", "sprite": fighter.sprite}):
 		play.queue_free()
@@ -212,7 +221,9 @@ func _physics_process(delta: float) -> void:
 		_settle(player, [player_play])
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
-		_think(enemy, delta)
+		enemy.body.step(delta, 0, false)
+		if enemy.body.on_floor:
+			_think(enemy, delta)
 	queue_redraw()
 
 func _think(enemy: Dictionary, delta: float) -> void:
@@ -266,7 +277,7 @@ func _patrol(enemy: Dictionary, delta: float) -> void:
 	_face(enemy, enemy.dir < 0)
 
 ## Moves along the floor the enemy stands on; false (and no move) at a wall or the floor's end.
-## W59a's side_body.gd brings gravity and platforms; until then enemies only walk left and right.
+## Gravity and landing come from the enemy's side_body.gd (W60g).
 func _walk(enemy: Dictionary, dx: float) -> bool:
 	if dx == 0.0:
 		return true
@@ -305,6 +316,7 @@ func _defeat(enemy: Dictionary) -> void:
 		player_play.remove_target(enemy.id)
 	for entry: Dictionary in enemy.plays:
 		entry.play.queue_free()
+	enemy.body.queue_free()
 	var fade := create_tween()
 	fade.tween_property(enemy.node, "modulate:a", 0.0, 0.25)
 	fade.tween_callback(enemy.node.queue_free)

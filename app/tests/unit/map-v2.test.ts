@@ -77,6 +77,24 @@ describe('map.json v2', () => {
     expect(pythonAccepts(JSON.stringify(map))).toBe(false)
   })
 
+  // W60f: an exit can wait for a switch, the placed prop with this order.
+  it('reads an exit opened by a switch prop and rejects other openings', () => {
+    const exit = { id: 'door', cell: [3, 0], opens: 'switch', switch: 2 }
+    expect(readMapOutput({ ...v2, exits: [exit] }, s)).toMatchObject({ exits: [exit] })
+    expect(readMapOutput({ ...v2, exits: [{ ...exit, opens: 'lever' }] }, s)).toBeNull()
+    expect(readMapOutput({ ...v2, exits: [{ ...exit, switch: -1 }] }, s)).toBeNull()
+    expect(readMapOutput({ ...v2, exits: [{ ...exit, switch: 1.5 }] }, s)).toBeNull()
+  })
+
+  // W60g: the pass brush paints hazard cells ('!') in every view; both readers take them and write the same rows.
+  it('writes hazard cells from the pass brush in both readers', () => {
+    const map = readMapOutput({ ...v2, passEdits: [...v2.passEdits, { x: 5, y: 0, pass: 'hazard' }] }, s)
+    expect(map).not.toBeNull()
+    const written = writeMapOutput(map!, {})
+    expect(written.pass[0][5]).toBe('!')
+    expect(pythonAccepts(JSON.stringify(written))).toBe(true)
+  })
+
   it('reads integral actor coordinates written with a decimal point in both readers', () => {
     const input = JSON.stringify({ ...v2, actors: [{ asset: 'hero', at: [12, 34], scale: 1, tag: 'player', order: 0 }] })
       .replace('[12,34]', '[12.0,34.0]')

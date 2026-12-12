@@ -19,6 +19,9 @@ const IDLE_NAMES := ["idle", "대기", "서 있기", "서있기"]
 
 @export_enum("side", "top") var view := "side"
 @export_flags_2d_physics var terrain_mask := 1
+## With terrain_mask 0: an optional (x, y, radius) -> bool test that ends a flying shot, such as a side room's block
+## cells (side_fight.gd, W60g). Pushes and dashes stay free.
+var shot_test: Callable
 @export var draw_judgment := false
 var skill: Dictionary
 var combat: Dictionary
@@ -438,6 +441,10 @@ func anim_frame(time: float, times: Array) -> int:
 	return times.size() - 1
 
 func blocked(x: float, y: float, radius: float) -> bool:
+	if terrain_mask == 0 and shot_test.is_valid(): return bool(shot_test.call(x, y, radius))
+	return _terrain_blocked(x, y, radius)
+
+func _terrain_blocked(x: float, y: float, radius: float) -> bool:
 	if terrain_mask == 0: return false
 	# Physics queries include touching edges. The map check requires overlap.
 	_terrain_shape.size = Vector2.ONE * maxf(0.0001, 2 * radius - 0.0002)
@@ -456,8 +463,8 @@ func move_body(body: Dictionary, dx: float, dy: float, radius: float):
 	if not actor is CharacterBody2D:
 		var steps := maxi(1, ceili(maxf(absf(dx), absf(dy)) / 2.0))
 		for i in steps:
-			if dx and not blocked(body.x + dx / steps, body.y, radius): body.x += dx / steps
-			if dy and not blocked(body.x, body.y + dy / steps, radius): body.y += dy / steps
+			if dx and not _terrain_blocked(body.x + dx / steps, body.y, radius): body.x += dx / steps
+			if dy and not _terrain_blocked(body.x, body.y + dy / steps, radius): body.y += dy / steps
 		actor.global_position = Vector2(body.x, body.y)
 		_positions[actor] = actor.global_position
 		return

@@ -2,7 +2,8 @@ extends Node2D
 ## Coordinates are local to the ground image. Actor origins are their feet.
 
 const ASSETS := "res://assets/characters/"
-const PASS_VALUES := {46: "walk", 35: "block", 61: "platform"}
+## "!" is a hazard cell (W60g): ground everyone walks on like ".", which hazard_at() names; play sends the player back.
+const PASS_VALUES := {46: "walk", 35: "block", 61: "platform", 33: "walk"}
 
 # Kept in sync with app/src/shared/maker/shadowRules.json by the shadow rule test.
 const SHADOW_STRENGTH := 96
@@ -263,7 +264,10 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_build_shadows(ground, data, options)
 		_build_walls(data)
 		_build_heights(data, ground)
+	if view == "quarter" or view == "side":
 		_build_brightness(data)
+	if view == "side":
+		_block_tall_props(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
 		_build_ledges(platform_thickness)
@@ -288,6 +292,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
 			_shadow_nodes.append(sprite)
+		if (view == "quarter" or view == "side") and sprite.texture != null:
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -464,6 +469,36 @@ func pass_at(cell: Vector2i) -> String:
 		return "block"
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
 
+## Side rooms (W60g): a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
+## prop's 「위쪽 여유」), so a tall door cannot be jumped over. Only plain walk cells change; exits stay passable.
+func _block_tall_props(data: Dictionary) -> void:
+	var exits := {}
+	for exit: Dictionary in data.get("exits", []):
+		exits[Vector2i(int(exit.cell[0]), int(exit.cell[1]))] = true
+	var rows: Array = _pass.duplicate()
+	for prop: Dictionary in data.get("props", []):
+		if prop.get("pass") != "block":
+			continue
+		var folder := _asset_root.path_join(str(prop.name))
+		var meta := _read(folder.path_join("prop.json"))
+		var texture := _texture(folder.path_join(str(prop.name) + ".png"))
+		if meta.is_empty() or texture == null:
+			continue
+		var footprint := Vector2i(_point(meta.get("footprint", [1, 1])))
+		var above := roundi(texture.get_height() / float(tile_size)) - footprint.y
+		for y in range(maxi(int(prop.y) - above, 0), int(prop.y)):
+			for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
+				if exits.has(Vector2i(x, y)) or rows[y].unicode_at(x) != 46:
+					continue
+				rows[y] = rows[y].substr(0, x) + "#" + rows[y].substr(x + 1)
+	_pass = rows
+
+## A hazard cell (pass "!"): walkable, but touching it in play sends the player back to where it came in.
+func hazard_at(cell: Vector2i) -> bool:
+	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
+		return false
+	return _pass[cell.y].unicode_at(cell.x) == 33
+
 func exit_at(at: Vector2) -> String:
 	var cell := cell_at(at)
 	for id in _exits:
@@ -491,7 +526,7 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		_room_nodes.erase(entry.light)
 		entry.light.queue_free()
 		entry.erase("light")
-	if view == "quarter":
+	if view == "quarter" or view == "side":
 		var light := _add_light(entry.sprite, meta.get("light"))
 		if light != null:
 			entry.light = light
@@ -693,7 +728,8 @@ func _build_brightness(data: Dictionary) -> void:
 	modulate.color = Color(_brightness, _brightness, _brightness)
 	_add_room_node(modulate)
 
-## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
+## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point: a flat ellipse in
+## quarter rooms, a circle in side rooms.
 func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
 		return null
@@ -717,7 +753,8 @@ func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	point.energy = LIGHT_ENERGY
 	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
 	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
-	point.scale = Vector2(1, LIGHT_FLATTEN)
+	# Quarter rooms lie on the floor (a flat ellipse); side rooms face the camera (a circle).
+	point.scale = Vector2(1, LIGHT_FLATTEN if view == "quarter" else 1.0)
 	_lights.append(point)
 	_add_room_node(point)
 	return point

@@ -13,7 +13,7 @@ export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'acto
 
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
-const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판' }
+const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' }
 const kindNames = { actor: '캐릭터', prop: '소품', item: '아이템' } as const
 
 export function RoomScale({ label, value, disabled, onChange }: {
@@ -179,7 +179,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         <dd><RoomScale label="이 방에서만" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} /></dd>
         <dt>통행</dt>
         <dd><span className="room-seg" role="group" aria-label="통행">
-          {(Object.keys(passes) as MapPass[]).filter((pass) => map.view === 'side' || pass !== 'platform')
+          {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
             .map((pass) => <button key={pass} type="button" disabled={disabled}
               aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
               onClick={() => setProp({ pass })}>{passes[pass]}</button>)}
@@ -300,8 +300,11 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
   </div>
 }
 
-export function RoomExitLinkFields({ exit, rooms, disabled, change }: {
-  exit: MapExit; rooms: RoomLinkRoom[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+/** A placed prop the player can use to open an exit: its order (map.gd's number) and how the editor names it. */
+export interface RoomSwitchChoice { order: number; label: string }
+
+export function RoomExitLinkFields({ exit, rooms, switches, disabled, change }: {
+  exit: MapExit; rooms: RoomLinkRoom[]; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
 }) {
   const [pendingRoom, setPendingRoom] = useState('')
   const linked = roomExitDestination(rooms, exit.link)
@@ -328,11 +331,28 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change }: {
     </label>
     <label className="room-material-select">열리는 때
       <select value={exit.opens ?? ''} disabled={disabled}
-        onChange={(event) => change({ opens: event.target.value === 'enemy-clear' ? 'enemy-clear' : undefined })}>
+        onChange={(event) => {
+          const opens = event.target.value
+          change(opens === 'switch' ? { opens, switch: exit.switch ?? (switches.length === 1 ? switches[0].order : undefined) }
+            : { opens: opens === 'enemy-clear' ? opens : undefined, switch: undefined })
+        }}>
         <option value="">늘 열림</option>
         <option value="enemy-clear">적을 다 잡으면</option>
+        <option value="switch">스위치를 누르면</option>
       </select>
     </label>
+    {exit.opens === 'switch' && (switches.length ? <>
+      <label className="room-material-select">스위치
+        <select value={exit.switch ?? ''} disabled={disabled}
+          onChange={(event) => change({ switch: event.target.value === '' ? undefined : Number(event.target.value) })}>
+          <option value="">소품 고르기</option>
+          {switches.map(({ order, label }) => <option key={order} value={order}>{label}</option>)}
+        </select>
+      </label>
+      {exit.switch === undefined ? <p className="room-tool-hint">스위치로 쓸 소품을 고르세요. 고르기 전에는 문이 닫힌 채로 있습니다.</p>
+        : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없습니다. 다시 고르세요.</p>
+        : <p className="room-tool-hint">해 보기에서 주인공이 이 소품 앞에서 ↑나 Z를 누르면 문이 열립니다.</p>}
+    </> : <p className="room-tool-hint">방에 놓은 소품이 없어 스위치를 고를 수 없습니다. 「놓기」로 레버 같은 소품을 먼저 놓으세요.</p>)}
     <p className="room-tool-hint">빈 도착 출구를 고르면 돌아오는 길도 잇습니다. 두 방을 게임에 넣으면 출구로 오갈 수 있습니다.</p>
   </div>
 }

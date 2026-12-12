@@ -112,18 +112,27 @@ export function roomOutsideFloor(stage: RoomImage, map: RoomShape, ground: RoomI
   return image
 }
 
-/** A light in room pixels: where it shines from, its color times its energy, and its radius. */
-export interface RoomLight { x: number; y: number; color: [number, number, number]; radius: number }
+/**
+ * A light in room pixels: where it shines from, its color times its energy, and its radius. flatten squeezes it upright:
+ * quarter rooms lie on the floor (rules.lightFlatten), side rooms face the camera (1, a circle), as map.gd's PointLight2D.
+ */
+export interface RoomLight { x: number; y: number; color: [number, number, number]; radius: number; flatten: number }
 type LitSprite = { kind: string; x: number; y: number; width: number; prop: { image: RoomImage; light?: PropLight } }
 
+/** map.gd darkens and lights quarter and side rooms; top-down rooms draw as they are. */
+export function roomViewLit(view: string): boolean {
+  return view === 'quarter' || view === 'side'
+}
+
 /** Lights of the placed light props and the door frames on show, at the same spot map.gd puts its PointLight2D. */
-export function roomLights(sprites: readonly LitSprite[]): RoomLight[] {
+export function roomLights(sprites: readonly LitSprite[], view = 'quarter'): RoomLight[] {
+  const flatten = view === 'quarter' ? rules.lightFlatten : 1
   return sprites.flatMap(({ kind, x, y, width, prop: { image, light } }) => {
     if ((kind !== 'prop' && kind !== 'exit') || !light) return []
     const scale = width / image.width
     const hex = Number.parseInt(light.color.slice(1), 16)
     const color = [hex >> 16, (hex >> 8) & 255, hex & 255].map((value) => value / 255 * rules.lightEnergy) as RoomLight['color']
-    return [{ x: x + light.at[0] * scale, y: y + light.at[1] * scale, color, radius: light.radius }]
+    return [{ x: x + light.at[0] * scale, y: y + light.at[1] * scale, color, radius: light.radius, flatten }]
   })
 }
 
@@ -131,7 +140,7 @@ export function roomLights(sprites: readonly LitSprite[]): RoomLight[] {
  * The room's brightness (CanvasModulate) and lights (PointLight2D without normal maps) over one picture drawn at
  * (left, top), as Godot computes it for each screen pixel (docs/asset-light-preview.md):
  * rgb = round(255 · clamp(C · (brightness + Σ color · energy · att))), att = round(255 · clamp(1 − d ÷ (radius − 0.5))) ÷ 255.
- * Lights are flattened to quarter-view ellipses: d = hypot(dx, dy ÷ lightFlatten). Each light only visits the pixels
+ * Quarter-view lights are flattened to ellipses: d = hypot(dx, dy ÷ flatten). Each light only visits the pixels
  * inside its ellipse's box, so a large room with a few lights stays cheap.
  */
 export function lightRoomImage(image: RoomImage, left: number, top: number, lights: readonly RoomLight[], brightness = 100): RoomImage {
@@ -142,9 +151,9 @@ export function lightRoomImage(image: RoomImage, left: number, top: number, ligh
   if (sum) for (const light of lights) {
     const reach = light.radius - 0.5
     const x0 = Math.max(0, Math.floor(light.x - reach - left)), x1 = Math.min(width, Math.ceil(light.x + reach - left) + 1)
-    const y0 = Math.max(0, Math.floor(light.y - reach * rules.lightFlatten - top)), y1 = Math.min(height, Math.ceil(light.y + reach * rules.lightFlatten - top) + 1)
+    const y0 = Math.max(0, Math.floor(light.y - reach * light.flatten - top)), y1 = Math.min(height, Math.ceil(light.y + reach * light.flatten - top) + 1)
     for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
-      const distance = Math.hypot(left + px + 0.5 - light.x, (top + py + 0.5 - light.y) / rules.lightFlatten)
+      const distance = Math.hypot(left + px + 0.5 - light.x, (top + py + 0.5 - light.y) / light.flatten)
       const att = Math.round(Math.min(1, Math.max(0, 1 - distance / reach)) * 255) / 255
       if (att === 0) continue
       const s = (py * width + px) * 3
@@ -236,8 +245,9 @@ export function roomLitPreview(shaded: RoomImage, ground: RoomImage, map: RoomSh
   const width = Math.max(shaded.width, ...sprites.map((p) => p.x + p.width)) - left
   const height = Math.max(shaded.height, ...sprites.map((p) => p.y + p.height)) - top
   const quarter = map.view === 'quarter'
-  const lights = quarter ? roomLights(sprites) : []
-  const brightness = quarter ? map.brightness ?? 100 : 100
+  const lit = roomViewLit(map.view)
+  const lights = lit ? roomLights(sprites, map.view) : []
+  const brightness = lit ? map.brightness ?? 100 : 100
   const pictures = roomPictureOrder(map.pictures ?? [])
   const back = pictures.some(({ layer, id }) => layer === 'back' && sources && Object.hasOwn(sources, id))
   let image = roomImage(width, height)
