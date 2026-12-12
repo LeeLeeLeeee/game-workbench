@@ -53,12 +53,14 @@ export function quietGodotLibrary(cacheDir = join(tmpdir(), 'workbench-quiet-god
 /**
  * The variables to add so every Godot started from here (and from its children) stays behind: only under
  * QUIET_WINDOW=1 on macOS, and only when the library could be built (else Godot comes to the front as before).
+ * macOS drops DYLD_* when a protected program runs (`#!/usr/bin/env`, /bin/sh), so a wrapper script that then
+ * starts Godot puts QUIET_GODOT_LIBRARY back into DYLD_INSERT_LIBRARIES.
  */
 export function quietGodotEnv(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, library: () => string | null = quietGodotLibrary): NodeJS.ProcessEnv {
   if (env.QUIET_WINDOW !== '1' || platform !== 'darwin') return {}
   const path = library()
   if (!path) return {}
   const inserted = env.DYLD_INSERT_LIBRARIES?.split(':').filter(Boolean) ?? []
-  if (inserted.includes(path)) return {}
-  return { DYLD_INSERT_LIBRARIES: [...inserted, path].join(':') }
+  if (inserted.includes(path)) return env.QUIET_GODOT_LIBRARY === path ? {} : { QUIET_GODOT_LIBRARY: path }
+  return { DYLD_INSERT_LIBRARIES: [...inserted, path].join(':'), QUIET_GODOT_LIBRARY: path }
 }
