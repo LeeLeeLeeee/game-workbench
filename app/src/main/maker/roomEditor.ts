@@ -1608,7 +1608,7 @@ function roomSceneAt(game: string, name: string, version: number): RoomScene | n
 }
 
 /** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
-const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd']
+const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd']
 
 /**
  * A scene folder is reused only as the app wrote it, with the preview scripts this app ships. A scene edited

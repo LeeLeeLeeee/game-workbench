@@ -3,6 +3,7 @@ extends Node2D
 
 const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
+const SideFight = preload("side_fight.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -20,7 +21,9 @@ var heights := false
 ## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
 var side_body: SideBody
 var side_camera: Camera2D
-var controls := "← → 이동 · Space 점프"
+var controls := ""
+## Side rooms: Z attack and enemies (side_fight.gd, W59c).
+var fight: SideFight
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
@@ -62,6 +65,7 @@ func _ready() -> void:
 		return
 	var player_order := 9223372036854775807
 	var player_file := ""
+	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
 	for mark: Dictionary in data.get("actors", []):
 		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
@@ -103,17 +107,31 @@ func _ready() -> void:
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
 			room.add_actor(sprite, order)
+		placed.append({"node": actor, "sprite": sprite, "mark": mark})
 		if mark.tag == "player" and (player == null or order < player_order):
 			player = actor
 			player_order = order
 			player_file = texture_path
-	info_label.text = "\n".join(room.problems)
 	if room.view == "side" and player != null:
 		side_body = SideBody.new()
 		side_body.speed = walk_speed
 		add_child(side_body)
 		side_body.setup(room, player, player as Sprite2D, player_file)
-		info_label.text = "\n".join([controls] + Array(room.problems))
+		controls = "← → 이동 · Space 점프"
+	if room.view == "side":
+		fight = SideFight.new()
+		fight.name = "SideFight"
+		add_child(fight)
+		fight.start(self, data, placed)
+		if not fight.hint.is_empty():
+			controls += (" · " if not controls.is_empty() else "") + fight.hint
+	var lines: Array[String] = []
+	if not controls.is_empty():
+		lines.append(controls)
+	if fight != null and not fight.problem.is_empty():
+		lines.append(fight.problem)
+	lines.append_array(room.problems)
+	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
 	if room.view == "quarter" and player != null and camera_mode != 0:

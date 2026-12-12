@@ -181,6 +181,8 @@ it('makes a new version instead of reopening a scene edited in Godot or made wit
   const opened = newRoom()
   const first = tryRoomVersion(game, room, opened.revision, scripts)
   if (!first.ok) throw new Error(first.message)
+  // W59c: the side room fight script goes beside room_preview.gd, which loads it.
+  expect(readFileSync(join(game, first.scene.path, '../side_fight.gd'), 'utf8')).toBe(readFileSync(join(scripts, 'side_fight.gd'), 'utf8'))
   // A scene the user changed in Godot is not the room any more: it keeps its number and the room gets a new one.
   const scene = join(game, first.scene.path)
   writeFileSync(scene, readFileSync(scene, 'utf8') + '\nwalk_speed = 120.0\n')
