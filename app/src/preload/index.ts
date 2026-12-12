@@ -28,6 +28,7 @@ const config: ConfigApi = {
   pickGamePath: invoke('pickGamePath'),
   getSettings: invoke('getSettings'),
   saveSettings: invoke('saveSettings'),
+  exportGame: invoke('exportGame'),
   setGameGenre: invoke('setGameGenre'),
   openGodotEditor: invoke('openGodotEditor'),
   playGodotScene: invoke('playGodotScene'),
@@ -215,6 +216,7 @@ const agents: AgentsApi = {
 
 const events: EventsApi = {
   onChanged: subscribe(EVENTS.changed),
+  onGameExportProgress: subscribe(EVENTS.gameExportProgress),
   onGymProgress: subscribe(EVENTS.gymProgress),
   onGymCombatProgress: subscribe(EVENTS.gymCombatProgress),
   onGymPlayEnded: subscribe(EVENTS.gymPlayEnded),

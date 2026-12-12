@@ -9,6 +9,7 @@ import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
+import type { GameExportApproval, GameExportProgress, GameExportResult } from '../gameExport'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { LabDraft } from '../lab'
@@ -55,12 +56,13 @@ export interface ConfigApi {
   getSettings(gameId: string): Promise<SettingsView>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
+  exportGame(gameId: string, approval?: GameExportApproval): Promise<GameExportResult>
 
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
   openGodotEditor(gameId: string, resPath?: string): Promise<ActionResult>
   playGodotScene(gameId: string, scene: string): Promise<ActionResult>
-  /** Reveal a path relative to the game folder in Finder. */
+  /** Reveal an absolute path, or a path relative to the game folder, in Finder. */
   revealInFinder(gameId: string, relPath: string): Promise<void>
   /** Reveal the add-on folder bundled with the app (gym 애드온이 없는 게임). */
   revealAddon(): Promise<void>
@@ -348,6 +350,7 @@ export interface AgentsApi {
 
 export interface EventsApi {
   onChanged(listener: (event: ChangedEvent) => void): () => void
+  onGameExportProgress(listener: (event: GameExportProgress) => void): () => void
   onGymProgress(listener: (event: GymProgressEvent) => void): () => void
   /** G1: per-case progress of gymCombatRun. Separate from onGymProgress, which the general gym detail consumes. */
   onGymCombatProgress(listener: (event: import('../combat').CombatProgressEvent) => void): () => void

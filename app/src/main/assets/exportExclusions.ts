@@ -25,21 +25,36 @@ async function optionalText(path: string) {
   }
 }
 
-function parsePresets(source: string) {
-  const presets: (Omit<ExportPresetExclusions, 'candidates'> & { section: string })[] = []
+interface GodotExportPreset extends Omit<ExportPresetExclusions, 'candidates'> {
+  section: string
+  includeFilter: string
+  exportPath: string
+  releaseTemplate: string
+}
+
+export function parseExportPresets(source: string): GodotExportPreset[] {
+  const presets: GodotExportPreset[] = []
   let current: (typeof presets)[number] | undefined
+  let options = false
   for (const line of source.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (trimmed.startsWith('[')) {
       const match = /^\[(preset\.\d+)\]$/.exec(trimmed)
-      current = match ? { section: match[1], name: match[1], platform: '', excludeFilter: '' } : undefined
-      if (current) presets.push(current)
+      const optionSection = /^\[(preset\.\d+)\.options\]$/.exec(trimmed)
+      options = optionSection !== null
+      current = optionSection ? presets.find((preset) => preset.section === optionSection[1]) : undefined
+      if (match) {
+        current = { section: match[1], name: match[1], platform: '', excludeFilter: '', includeFilter: '', exportPath: '', releaseTemplate: '' }
+        presets.push(current)
+      }
       continue
     }
     if (!current) continue
-    const field = /^(name|platform|exclude_filter)\s*=\s*("(?:\\.|[^"\\])*")\s*(?:;.*)?$/.exec(trimmed)
+    const pattern = options ? /^(custom_template\/release)\s*=\s*("(?:\\.|[^"\\])*")\s*(?:;.*)?$/ :
+      /^(name|platform|exclude_filter|include_filter|export_path)\s*=\s*("(?:\\.|[^"\\])*")\s*(?:;.*)?$/
+    const field = pattern.exec(trimmed)
     if (!field) {
-      if (/^exclude_filter\s*=/.test(trimmed)) throw new Error(current.section + '의 exclude_filter를 읽을 수 없습니다.')
+      if (!options && /^exclude_filter\s*=/.test(trimmed)) throw new Error(current.section + '의 exclude_filter를 읽을 수 없습니다.')
       continue
     }
     const value: unknown = JSON.parse(field[2])
@@ -47,6 +62,9 @@ function parsePresets(source: string) {
     if (field[1] === 'name') current.name = value
     if (field[1] === 'platform') current.platform = value
     if (field[1] === 'exclude_filter') current.excludeFilter = value
+    if (field[1] === 'include_filter') current.includeFilter = value
+    if (field[1] === 'export_path') current.exportPath = value
+    if (field[1] === 'custom_template/release') current.releaseTemplate = value
   }
   return presets
 }
@@ -171,7 +189,7 @@ export async function diagnoseExportExclusions(game: string): Promise<ExportExcl
   })
   if (!stat) return { presets: [] }
   if (!stat.isFile()) throw new Error('export_presets.cfg를 일반 파일로 읽을 수 없습니다.')
-  const presets = parsePresets(await optionalText(file) ?? '')
+  const presets = parseExportPresets(await optionalText(file) ?? '')
   if (presets.length === 0) return { presets: [] }
   const files = await legacyFilesFromRecords(game)
   const candidates = files.length ? await checkReferences(game, files) : []
