@@ -4,12 +4,13 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
 import { isRecord } from '../../shared/validators'
 import { toolEnv } from '../agents/executable'
+import { registeredAssets } from '../assets/scan'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
-import { adoptRoomMainScene } from './roomMainScene'
+import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
 import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
@@ -25,6 +26,8 @@ async function legacyPaintReader() {
     }
   }
 }
+
+const roomInGame = (game: string, room: string) => registeredAssets(game).assets.some(({ name, kind }) => name === room && kind === 'map')
 
 export function registerRoomIpc(ctx: MainContext): void {
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
@@ -72,6 +75,19 @@ export function registerRoomIpc(ctx: MainContext): void {
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return versions
   })
+  handle('makerRoomStart', (gameId, room) => {
+    const game = getGame(gameId).path
+    return roomStartState(game, room, roomInGame(game, room))
+  })
+  handle('makerRoomSetStart', (gameId, room, replaceChosen) => {
+    const game = getGame(gameId).path
+    const inGame = roomInGame(game, room)
+    const result = setGameStartRoom(game, room, inGame, replaceChosen)
+    if (!result.ok) return result
+    // The room list shows which room is the start room.
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return { ok: true as const, state: roomStartState(game, room, inGame) }
+  })
   handle('makerRoomAcknowledgeResize', (gameId, room, id) => acknowledgeRoomResize(getGame(gameId).path, room, id))
   handle('makerRoomPublish', async (gameId, room, revision, approval, afterAddonUpdate, version): Promise<RoomPublishResult> => {
     if (version !== undefined) {
@@ -91,6 +107,11 @@ export function registerRoomIpc(ctx: MainContext): void {
       // The room is in the game already: an unreadable version index only leaves 「게임에 든 판」 unwritten.
       try { recordRoomInGame(getGame(gameId).path, room, version) } catch { recorded = false }
       if (recorded && 'room' in result && result.room.versions) result.room.versions = { ...result.room.versions, inGame: version }
+    }
+    if ('room' in result) {
+      // A game starts in the published room, not in an older tried scene of it.
+      try { if (adoptPublishedRoomScene(getGame(gameId).path, room)) result.startRoomSet = true }
+      catch (error) { result.startRoomProblem = `게임 시작 장면을 이 방으로 바꾸지 못했습니다. ${error instanceof Error ? error.message : String(error)}` }
     }
     ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result

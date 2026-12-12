@@ -38,7 +38,11 @@ export interface RegistrationChoiceImages {
 
 export type RoomPublishApproval = { token: string; phase: 'existing' | 'prepared' }
 export type RoomPublishResult =
-  | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[] }
+  | { ok: true; room: RoomSnapshot; backups?: MakerRegistrationBackup[]
+    /** The game now starts in this room (its main scene became the room's published scene). */
+    startRoomSet?: true
+    /** The start room could not be moved to this room (an open Godot editor). */
+    startRoomProblem?: string }
   | { ok: true; reopenProblem: string }
   | { ok: false; message: string; revision?: string; registration?: MaterialRegistrationPreview; approval?: RoomPublishApproval
     conflict?: true; materialBlockers?: MapMaterialBlocker[]

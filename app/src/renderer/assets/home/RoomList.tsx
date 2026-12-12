@@ -62,11 +62,12 @@ function roomsOf(overview: AssetOverview): RoomRow[] {
 function RoomEntry({ gameId, row, onOpen }: { gameId: string; row: RoomRow; onOpen: () => void }) {
   const thumb = useThumb(gameId, row.registered ? 'registered' : 'make', row.name, row.version)
   const setup = row.room?.setup
+  const start = row.room?.start
   return <li>
     <button type="button" className="room-list-row" onClick={onOpen}>
       <span className="room-list-identity">
         <span className="room-list-thumb">{thumb && <img src={thumb.image} alt="" />}</span>
-        <span><strong>{row.title}</strong><span className="caption">{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}</span></span>
+        <span><strong>{row.title}</strong><span className="caption">{start && (start.tried ? `시작 방(${start.tried}판 해 보기 장면) · ` : '시작 방 · ')}{setup ? `${viewName(setup.view)} · ${setup.size.join('×')}칸` : '시점·크기 미기록'}</span></span>
       </span>
       <span>{row.stage}</span>
       <span><span className="room-list-chip" data-state={row.state}>{row.state}</span><span className="caption">{row.note}</span></span>

@@ -2072,6 +2072,37 @@ test('warns about missing footing when checking and publishing a side room witho
   await expect(republish()).not.toHaveAccessibleDescription(overridden)
 })
 
+test('a side room put in the game becomes the start room, named in its header, menu and the room list', async () => {
+  const name = 'side_start'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  map.terrain[7].fill('floor')
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+  await restart()
+  await card('make', name).click()
+  // Not in the game yet: the menu says why it cannot be the start room.
+  await openMore()
+  await expect(moreMenu().getByRole('button', { name: '게임 시작 방으로 정하기', exact: true })).toBeDisabled()
+  await expect(moreMenu().getByText('게임에 넣은 옆모습 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.', { exact: true })).toBeVisible()
+  await closeMore()
+
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  await expect(room().getByText('이 방을 게임 시작 방으로 정했습니다. Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다.', { exact: true })).toBeVisible()
+  expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
+  await expect(room().getByText(/^시작 방 · 옆모습/)).toBeVisible()
+  await openMore()
+  await expect(moreMenu().getByText('이 방이 게임 시작 방입니다', { exact: true })).toBeVisible()
+  await closeMore()
+
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
+  // createRoom titles the copy after its source.
+  const rows = page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row')
+  await expect(rows.filter({ hasText: '시작 방' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: '시작 방' })).toContainText('side_source 2시작 방 · 옆모습')
+})
+
 test('hides a side terrain in the editor, Godot review scene, and published ground', async () => {
   const name = 'side_hidden_terrain'
   createSideRoom(name)
