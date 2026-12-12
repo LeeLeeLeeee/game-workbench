@@ -90,17 +90,27 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       'map_json = ' + JSON.stringify(JSON.stringify({ ...top, pass: walls(false, 5), actors: [], actorAssets: {}, exits: [{ ...frames, id: 'south', cell: [4, 5] }] }))
     ]))
 
-    const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 90_000 })
-    const output = run.stdout + run.stderr
-    expect(run.status, output).toBe(0)
-    expect(run.stderr, output).not.toContain('SCRIPT ERROR')
-    const result = /ROOM_HAZARDS (\{.*\})/.exec(output)
-    expect(result, output).not.toBeNull()
-    expect(JSON.parse(result![1])).toEqual({
+    const play = (env: Record<string, string> = {}) => {
+      const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'],
+        { encoding: 'utf8', timeout: 90_000, env: { ...process.env, ...env } })
+      const output = run.stdout + run.stderr
+      expect(run.status, output).toBe(0)
+      expect(run.stderr, output).not.toContain('SCRIPT ERROR')
+      const result = /ROOM_HAZARDS (\{.*\})/.exec(output)
+      expect(result, output).not.toBeNull()
+      return JSON.parse(result![1])
+    }
+    expect(play()).toEqual({
       hazard_walk: true, door: ['walk', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
-      shot_in_wall: true, shot_in_air: false, door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
+      shot_in_wall: true, shot_in_air: false, shot_on_floor: false, fight_ready: true, side_safe: [152, 64],
+      top_safe_start: [72, 72], top_safe_near: [40, 56], door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
       top_back: [72, 72], arrived: true, arrived_cell: [4, 4]
     })
+
+    // W60g review 1: a game whose installed combat add-on predates shot_test still fights (shots pass walls as before).
+    const installed = join(root, 'addons/workbench_play/workbench_play.gd')
+    writeFileSync(installed, readFileSync(installed, 'utf8').split('\n').filter((line) => !line.includes('shot_test')).join('\n'))
+    expect(play({ ROOM_HAZARDS_SIDE_ONLY: '1' })).toMatchObject({ fight_ready: true, shot_in_wall: false })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

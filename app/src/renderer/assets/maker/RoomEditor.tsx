@@ -2814,7 +2814,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
-                disabled={locked} change={updateExit}
+                disabled={locked} change={updateExit} side={map.view === 'side'}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => onOpenMaterial(room)) : undefined} />
               {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">

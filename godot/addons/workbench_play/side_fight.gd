@@ -167,8 +167,11 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	# keeps characters on their floor instead.
 	play.terrain_mask = 0
 	# Shots (울림 탄) still end in the room's block cells and outside the room.
-	play.shot_test = func(x: float, y: float, _radius: float) -> bool:
-		return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)))) == "block"
+	# A shot made at the feet sits on the floor's top edge: like the feet, the edge counts as the cell above (review 2).
+	# A game's older combat add-on has no shot_test: its shots pass walls as they always did (review 1).
+	if "shot_test" in play:
+		play.shot_test = func(x: float, y: float, _radius: float) -> bool:
+			return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)) - Vector2(0, 0.001))) == "block"
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
 			{"view": "side", "sprite": fighter.sprite}):
 		play.queue_free()

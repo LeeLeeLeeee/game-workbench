@@ -188,7 +188,7 @@ func _ready() -> void:
 		room_links.setup(self, room, data.get("exits", []), exit_label)
 	objects.attach(info_label, room_links)
 	if player != null:
-		walk_start = player.position
+		walk_start = room.safe_spot(player.position, room.spot("player"))
 	_process(0.0)
 
 func _process(delta: float) -> void:

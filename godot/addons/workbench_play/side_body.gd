@@ -46,7 +46,7 @@ var _jump_was_down := false
 func setup(map: MapLoader, mover: Node2D, picture: Sprite2D = null, asset_file := "") -> void:
 	room = map
 	body = mover
-	start = mover.position
+	start = map.safe_spot(mover.position, map.spot("player"))
 	_picture = picture
 	process_priority = -1
 	if picture == null:

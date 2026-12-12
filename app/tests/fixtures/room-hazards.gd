@@ -14,6 +14,9 @@ func _frames(count: int) -> void:
 func _at(node: Node2D) -> Array:
 	return [roundi(node.position.x), roundi(node.position.y)]
 
+func _at_point(at: Vector2) -> Array:
+	return [roundi(at.x), roundi(at.y)]
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 	change_scene_to_file("res://rooms/side/room.tscn")
@@ -41,6 +44,15 @@ func _run() -> void:
 	var play: Node2D = fight.get("player_play")
 	result.shot_in_wall = play != null and play.blocked(200.0, 88.0, 4.0)
 	result.shot_in_air = play != null and play.blocked(200.0, 30.0, 4.0)
+	# W60g review 2: a shot made at the feet sits on the floor's top edge, which is not inside the floor.
+	result.shot_on_floor = play != null and play.blocked(200.0, 64.0, 4.0)
+	result.fight_ready = play != null
+	# W60g review 3: a return spot in a hazard moves to the nearest safe floor (here the start is the same hazard).
+	result.side_safe = _at_point(room.safe_spot(Vector2(168, 64), Vector2(168, 64)))
+	if OS.get_environment("ROOM_HAZARDS_SIDE_ONLY") == "1":
+		print("ROOM_HAZARDS " + JSON.stringify(result))
+		quit()
+		return
 
 	change_scene_to_file("res://rooms/top/room.tscn")
 	await scene_changed
@@ -50,6 +62,9 @@ func _run() -> void:
 	walker.position = Vector2(40, 72)
 	await _frames(2)
 	result.top_back = _at(walker)
+	var hazard: Vector2 = top.get("room").cell_center(Vector2i(2, 4))
+	result.top_safe_start = _at_point(top.get("room").safe_spot(hazard, Vector2(72, 72)))
+	result.top_safe_near = _at_point(top.get("room").safe_spot(hazard, hazard))
 	var up := InputEventKey.new()
 	up.physical_keycode = KEY_UP
 	up.pressed = true

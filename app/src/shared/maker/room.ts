@@ -71,6 +71,10 @@ export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 't
 
 export interface RoomLinkRoom { name: string; title: string; exits: string[] }
 
+/** What the editor shows for an exit (W60g review 7): a name the user typed, or 「출구 2」 by its place in the room for a
+ * name the editor gave (exit_2), as play text says 「문」 for those (room_links.gd door_name). */
+export const roomExitLabel = (id: string, index: number): string => /^exit_[0-9]+$/.test(id) ? `출구 ${index + 1}` : id
+
 export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
   return rooms.find(({ name, exits }) => name === link?.room && (link.exit === undefined || exits.includes(link.exit)))
 }

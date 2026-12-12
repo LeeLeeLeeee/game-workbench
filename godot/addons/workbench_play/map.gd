@@ -502,6 +502,28 @@ func hazard_at(cell: Vector2i) -> bool:
 		return false
 	return _pass[cell.y].unicode_at(cell.x) == 33
 
+## Where touching a hazard puts the player back (W60g review 3): at itself unless it stands in a hazard cell, else
+## fallback (the room's player start) when that is safe, else the nearest walkable cell without a hazard (in side rooms
+## one with floor under it). Feet on a cell's top edge count as the cell above, as exits do.
+func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
+	if not hazard_at(cell_at(at - Vector2(0, 0.001))):
+		return at
+	var start := cell_at(fallback - Vector2(0, 0.001))
+	if pass_at(start) == "walk" and not hazard_at(start):
+		return fallback
+	var best := at
+	var nearest := INF
+	for y in size.y:
+		for x in size.x:
+			var cell := Vector2i(x, y)
+			if pass_at(cell) != "walk" or hazard_at(cell) or (view == "side" and pass_at(cell + Vector2i(0, 1)) == "walk"):
+				continue
+			var spot := cell_center(cell) + (Vector2(0, tile_size / 2.0) if view == "side" else Vector2.ZERO)
+			if spot.distance_squared_to(at) < nearest:
+				nearest = spot.distance_squared_to(at)
+				best = spot
+	return best
+
 func exit_at(at: Vector2) -> String:
 	var cell := cell_at(at)
 	for id in _exits:
