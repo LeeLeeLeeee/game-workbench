@@ -1,7 +1,6 @@
 // M53 review: many big 스킬 그림 묶음 must not hold back the import list or another bundle's import plan. Effect row
 // thumbnails read their sheets only once the row is in view, one row at a time.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +8,7 @@ import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
 import { newEffectLayer } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -22,20 +22,8 @@ let root = ''
 let app: ElectronApplication
 let page: Page
 
-const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const data = (value: unknown): Buffer => Buffer.from(JSON.stringify(value))
 const setId = (n: number): string => '10000000-0000-4000-8000-' + String(n).padStart(12, '0')
-
-/** Writes `files` under `folder` and its export.json listing them. */
-function publish(folder: string, manifest: Record<string, unknown>, files: Record<string, Buffer>): void {
-  for (const [path, bytes] of Object.entries(files)) {
-    mkdirSync(join(folder, path, '..'), { recursive: true })
-    writeFileSync(join(folder, path), bytes)
-  }
-  writeFileSync(join(folder, 'export.json'), JSON.stringify({ version: 2, libraryId: LIBRARY_ID, exportVersion: 1, profile: null, motions: {},
-    rig: { body: null, weaponPart: false, hasPartRig: false }, ...manifest,
-    files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])) }))
-}
 
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), 'wb-aixel-bulk-'))
@@ -49,7 +37,7 @@ test.beforeAll(async () => {
 
   const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
   const motions = ['기준그림', 'idle', 'walk']
-  publish(join(library, 'exports', CHARACTER), {
+  publishAixelBundle(join(library, 'exports', CHARACTER), LIBRARY_ID, {
     version: 1, assetId: CHARACTER, kind: 'character', name: '용암 주술사',
     motions: Object.fromEntries(motions.map((name, i) => [name, { motionId: `0000000${i}-1111-4111-8111-111111111111` }]))
   }, {
@@ -79,8 +67,8 @@ test.beforeAll(async () => {
       ...Object.fromEntries(layers.map((layer) => [`layers/${layer.id}.png`, sheetPng])) }
     const folder = join(library, 'exports', setId(n))
     const subpath = `effects/${child}`
-    publish(join(folder, subpath), { assetId: child, kind: 'effect', name: '대형 그림' }, childFiles)
-    publish(folder, { assetId: setId(n), kind: 'effect-set', name: `대형 스킬 그림 ${n}` }, {
+    publishAixelBundle(join(folder, subpath), LIBRARY_ID, { assetId: child, kind: 'effect', name: '대형 그림' }, childFiles)
+    publishAixelBundle(folder, LIBRARY_ID, { assetId: setId(n), kind: 'effect-set', name: `대형 스킬 그림 ${n}` }, {
       'asset.json': data({ version: 1, kind: 'effect-set' }),
       'set.json': data({ version: 1, phases: { hit: child, cast: null, travel: null, end: null } }),
       [`${subpath}/export.json`]: readFileSync(join(folder, subpath, 'export.json')),

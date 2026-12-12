@@ -4,6 +4,7 @@ import { cpSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { registrationPath } from '../../src/main/assets/registrationOutput'
+import { copyPreparedFixture } from './fixture-tree'
 
 export const registrationGameMaterials = [
   ['ink-archive', 'archive_floor'],
@@ -33,11 +34,7 @@ export function missingRegistrationGame(...games: RegistrationGame[]) {
   return undefined
 }
 
-export function copyRegistrationSnapshot(
-  name: RegistrationGame, copy: string, paths = ['art/make', 'assets/characters']
-) {
-  const reason = missingRegistrationGame(name)
-  if (reason) throw new Error(reason)
+function unpackRegistrationSnapshot(name: RegistrationGame, copy: string, paths: string[]) {
   const git = ['-C', repository(name)]
   const full = paths.includes('.')
   const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
@@ -56,6 +53,16 @@ export function copyRegistrationSnapshot(
     writeFileSync(join(copy, maker, file), bytes)
   }
   cpSync(join(__dirname, 'registration-game/archive-tiles-registered.json'), join(copy, maker, 'registered.json'))
+}
+
+export function copyRegistrationSnapshot(
+  name: RegistrationGame, copy: string, paths = ['art/make', 'assets/characters']
+) {
+  const reason = missingRegistrationGame(name)
+  if (reason) throw new Error(reason)
+  const selected = paths.includes('.') ? ['.'] : [...paths].sort()
+  copyPreparedFixture(['registration', name, commits[name], selected], copy,
+    path => unpackRegistrationSnapshot(name, path, paths))
 }
 
 export function copyV1RegistrationGame(
