@@ -38,6 +38,11 @@ func _fit_info() -> void:
 func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	var available := get_viewport().get_visible_rect().size
 	var fit := minf(available.x / bounds.size.x, available.y / bounds.size.y)
+	if side_body == null:
+		# No player to follow yet: the whole room, at most 1×.
+		camera.zoom = Vector2.ONE * minf(fit, 1.0)
+		camera.force_update_scroll()
+		return
 	# A whole-number zoom that fills the window, so the camera never shows outside the room; it follows the player.
 	var fill := maxf(available.x / bounds.size.x, available.y / bounds.size.y)
 	camera.zoom = Vector2.ONE * maxf(ceilf(fill - 0.0001), 1.0)

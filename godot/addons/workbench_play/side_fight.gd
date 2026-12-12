@@ -380,6 +380,7 @@ func _settle(fighter: Dictionary, plays: Array) -> void:
 	fighter.sheet = ""
 	_face(fighter, left)
 	if is_same(fighter, player) and _body() != null:
+		_body().set("motion", "") # side_body.gd puts its motion sheet back on the next frame.
 		_body().set("animate", true)
 
 func _texture(path: String) -> Texture2D:

@@ -20,19 +20,21 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     for (const file of ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd']) copyFileSync(join(addon, file), join(root, file))
     copyFileSync(join(__dirname, '../fixtures/room-preview.gd'), join(root, 'test.gd'))
     writePng('actor.png', 16, 16)
-    for (const view of ['side', 'top-down']) {
-      mkdirSync(join(root, view))
-      writeFileSync(join(root, view, 'preview.tscn'), [
+    for (const folder of ['side', 'top-down', 'side-empty']) {
+      const view = folder === 'side-empty' ? 'side' : folder
+      mkdirSync(join(root, folder))
+      writeFileSync(join(root, folder, 'preview.tscn'), [
         '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://room_preview.gd" id="1"]',
         '', '[node name="Preview" type="Node2D"]', 'script = ExtResource("1")', ''
       ].join('\n'))
-      writeFileSync(join(root, view, 'map.json'), JSON.stringify({
+      writeFileSync(join(root, folder, 'map.json'), JSON.stringify({
         version: 2, size: [40, 6], view, tileSize: 32, pass: Array(6).fill('.'.repeat(40)),
         ground: { file: 'ground.png', size: [1280, 192] },
-        actors: [{ asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 }],
+        // A side room before its player is placed still shows the whole room (review W59a 3).
+        actors: folder === 'side-empty' ? [] : [{ asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 }],
         actorAssets: { hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] } }
       }))
-      writePng(`${view}/ground.png`, 1280, 192)
+      writePng(`${folder}/ground.png`, 1280, 192)
     }
     const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 20_000 })
@@ -40,6 +42,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     expect(run.status, output).toBe(0)
     expect(run.stderr).not.toContain('SCRIPT ERROR')
     expect(output).toContain('SIDE_ROOM [true,true]')
+    expect(output).toContain('SIDE_EMPTY [true,true]')
     expect(output).toContain('TOP_DOWN_WALK true')
   } finally {
     rmSync(root, { recursive: true, force: true })

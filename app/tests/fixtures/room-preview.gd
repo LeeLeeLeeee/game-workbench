@@ -21,6 +21,19 @@ func _run() -> void:
 	print("SIDE_ROOM " + JSON.stringify([before, _fits_room()]))
 	side.free()
 
+	# No player yet: the whole room fits the window, as before W59a.
+	var empty := load("res://side-empty/preview.tscn").instantiate() as Node2D
+	root.add_child(empty)
+	var whole: Array[bool] = []
+	for size in [Vector2i(640, 360), Vector2i(320, 180)]:
+		root.size = size
+		await process_frame
+		var canvas := root.get_canvas_transform()
+		var visible := root.get_visible_rect().grow(1.0)
+		whole.append(visible.has_point(canvas * Vector2.ZERO) and visible.has_point(canvas * Vector2(1280, 192)))
+	print("SIDE_EMPTY " + JSON.stringify(whole))
+	empty.free()
+
 	var top_down := load("res://top-down/preview.tscn").instantiate() as Node2D
 	root.add_child(top_down)
 	var player := top_down.get("player") as Node2D

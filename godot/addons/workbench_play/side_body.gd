@@ -154,12 +154,15 @@ func _face(side: int) -> void:
 	if _picture == null:
 		return
 	# Mirrored about the foot point, as the room editor's 「보는 쪽: 왼쪽」.
-	var width := _picture.region_rect.size.x if _picture.region_enabled else float(_picture.texture.get_width())
+	# One cut's width, also while the game shows a sheet with hframes (an attack).
+	var width := _picture.get_rect().size.x
 	_picture.flip_h = side < 0
 	_picture.offset.x = -_picture.offset.x - width
 
 func _read_motions(folder: String) -> void:
 	# Only this file and map.gd sit next to a room's preview scene, so asset.json is read here rather than by assets.gd.
+	if not FileAccess.file_exists(folder.path_join("asset.json")):
+		return
 	var asset: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("asset.json")))
 	if not asset is Dictionary or not asset.get("motions") is Dictionary:
 		return
