@@ -15,8 +15,7 @@ import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } 
 import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
-import { openEditor } from './gym/runner'
-import { playGodotScene } from './infra/godotRunner'
+import { openEditor, playGodotScene } from './infra/godotRunner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
@@ -542,7 +541,8 @@ export function registerConfigIpc(
     if (paletteChanged) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
 
-  handle('openGodotEditor', (gameId, resPath) => launchGodot(getGame(gameId), (godot, path) => openEditor(godot, path, resPath)))
+  const importWait = (gameId: string) => (waiting: boolean) => ctx.emit(EVENTS.godotImportWait, { gameId, waiting })
+  handle('openGodotEditor', (gameId, resPath) => launchGodot(getGame(gameId), (godot, path) => openEditor(godot, path, resPath, importWait(gameId))))
   handle('getGameExportState', getGameExportState)
   handle('cancelGameExport', cancelGameExport)
   handle('exportGame', (gameId, approval) => startGameExport(gameId, async (progress, signal) => {
@@ -561,7 +561,7 @@ export function registerConfigIpc(
       return result.canceled ? undefined : result.filePath
     }, progress, signal)
   }, (update) => ctx.emit(EVENTS.gameExportChanged, update)))
-  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene)))
+  handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene, importWait(gameId))))
 
   handle('revealInFinder', (gameId, relPath) => shell.showItemInFolder(resolve(getGame(gameId).path, relPath)))
 

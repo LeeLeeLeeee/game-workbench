@@ -6,6 +6,7 @@ const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
+const PlayerLife = preload("player_life.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -30,6 +31,8 @@ var side_camera: Camera2D
 var controls := ""
 ## Side rooms: Z attack and enemies (side_fight.gd, W59c).
 var fight: SideFight
+## The hero's health, falling and starting the room again, in every view (player_life.gd, W62a).
+var life: PlayerLife
 ## Pickups and switches (room_objects.gd, W60f).
 var objects: RoomObjects
 ## Exits that lead to other rooms, in every view (room_links.gd; side rooms W59b, rooms seen from above W60g).
@@ -140,6 +143,11 @@ func _ready() -> void:
 		add_child(side_body)
 		side_body.setup(room, player, player as Sprite2D, player_file)
 		controls = "← → 이동 · Space 점프"
+	if player != null:
+		life = PlayerLife.new()
+		life.name = "PlayerLife"
+		add_child(life)
+		life.setup(self, hud, player as Sprite2D if player is Sprite2D else player.get_child(0) as Sprite2D, player_file)
 	if room.view == "side":
 		fight = SideFight.new()
 		fight.name = "SideFight"
@@ -193,6 +201,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if player == null or exit_label == null:
+		return
+	if life != null and life.down:
 		return
 	if side_body != null:
 		# room_links.gd writes exit_label in side rooms.

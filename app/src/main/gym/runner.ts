@@ -131,15 +131,3 @@ export async function drawGymFrames(godot: string, args: Omit<GymArgs, 'mode' | 
   if (error || exit.code !== 0) return error?.line ?? (log.trim() || `Godot이 캡처를 마치지 못했습니다 · 종료 코드 ${exit.code}`)
   return null
 }
-
-/** `godot --path <game> -e [resPath]`, detached. Resolves once started; rejects when it could not start. */
-export function openEditor(godot: string, gamePath: string, resPath?: string): Promise<void> {
-  const child = spawn(godot, ['--path', gamePath, '-e', ...(resPath ? [resPath] : [])], { stdio: 'ignore', detached: true })
-  return new Promise((resolve, reject) => {
-    child.once('spawn', () => {
-      child.unref()
-      resolve()
-    })
-    child.once('error', reject)
-  })
-}

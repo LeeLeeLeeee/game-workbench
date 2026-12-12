@@ -905,6 +905,8 @@ export function executeRegistration(game: string, tx: RegistrationTransaction, c
   if (!tx.migration) applyDefaultRegistrationSettings(game, dir)
   releasePublications(game, work, journal)
   writeJournal(game, journalPath, { ...journal, state: 'complete' })
+  return { picturesChanged: journal.files.some(file =>
+    !file.gamePath && /\.png$/i.test(file.path) && file.before !== file.after) }
 }
 
 function fileVersion(game: string, path: string): FileVersion | undefined {

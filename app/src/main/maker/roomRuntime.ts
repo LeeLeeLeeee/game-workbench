@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { resolveInside } from '../infra/pathGuard'
 
 /** The scripts room_preview.gd can load from its own folder (W59). */
-export const previewScripts = ['map.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd', 'room_preview.gd']
+export const previewScripts = ['map.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd', 'room_preview.gd']
 export const installedRoomRuntime = 'generated/rooms/_runtime'
 
 export function writeGeneratedFile(path: string, bytes: Buffer | string): void {
