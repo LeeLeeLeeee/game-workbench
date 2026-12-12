@@ -259,8 +259,12 @@ function PictureComparison({ game, bundle, canCompare = true, box, gameIndex = 0
     </div>
     <div className="ai-compare-controls" style={{ visibility: canCompare ? undefined : 'hidden' }}>
       <div className="ai-compare-modes" role="group" aria-label="견주기 방식">
-        <button type="button" className="ai-small" aria-pressed={!overlay} onClick={() => setOverlay(false)}>밀어 보기</button>
-        <button type="button" className="ai-small" aria-pressed={overlay} onClick={() => setOverlay(true)}>겹쳐 보기</button>
+        <button type="button" className="ai-small" aria-pressed={!overlay} onClick={() => setOverlay(false)}>
+          밀어 보기<span className="ai-compare-mode-status" aria-hidden="true">보는 중</span>
+        </button>
+        <button type="button" className="ai-small" aria-pressed={overlay} onClick={() => setOverlay(true)}>
+          겹쳐 보기<span className="ai-compare-mode-status" aria-hidden="true">보는 중</span>
+        </button>
       </div>
       <label className="ai-compare-opacity" style={{ visibility: canCompare && overlay ? undefined : 'hidden' }}>새 판 불투명도
         <input type="range" min="0" max="100" value={opacity} onChange={(event) => setOpacity(event.currentTarget.valueAsNumber)} />

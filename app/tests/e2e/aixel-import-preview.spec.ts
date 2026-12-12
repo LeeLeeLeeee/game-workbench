@@ -209,6 +209,14 @@ test('compares installed and incoming character motions and scenery before apply
   const stage = player.locator('.ai-compare-stage')
   const apply = page.getByRole('button', { name: '2번째 보냄 가져오기' })
   const bounds = async () => [await player.boundingBox(), await stage.boundingBox(), await apply.boundingBox()]
+  const splitMode = compare.getByRole('button', { name: '밀어 보기' })
+  const overlayMode = compare.getByRole('button', { name: '겹쳐 보기' })
+  const splitStatus = splitMode.getByText('보는 중', { exact: true })
+  const overlayStatus = overlayMode.getByText('보는 중', { exact: true })
+  await expect(splitStatus).toBeVisible()
+  await expect(overlayStatus).toBeHidden()
+  const modeBounds = async () => [await splitMode.boundingBox(), await overlayMode.boundingBox()]
+  const beforeModes = await modeBounds()
   const before = await bounds()
   const divider = compare.getByRole('slider', { name: '비교 분할선' })
   await expect(divider).toHaveAttribute('aria-valuenow', '50')
@@ -221,7 +229,10 @@ test('compares installed and incoming character motions and scenery before apply
   await page.mouse.up()
   await expect(divider).toHaveAttribute('aria-valuenow', '30')
 
-  await compare.getByRole('button', { name: '겹쳐 보기' }).click()
+  await overlayMode.click()
+  await expect(splitStatus).toBeHidden()
+  await expect(overlayStatus).toBeVisible()
+  expect(await modeBounds()).toEqual(beforeModes)
   const opacity = compare.getByRole('slider', { name: '새 판 불투명도' })
   await expect(opacity).toHaveValue('50')
   await opacity.press('Home')

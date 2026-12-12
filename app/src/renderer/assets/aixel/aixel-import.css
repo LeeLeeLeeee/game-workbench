@@ -63,7 +63,10 @@
 .ai-left { left: 8px; } .ai-right { right: 8px; }
 .ai-compare-controls { display: grid; gap: 4px; margin-top: 6px; }
 .ai-compare-modes { display: flex; gap: 6px; }
+.ai-compare-modes .ai-small { height: auto; padding-block: 4px; }
 .ai-compare-modes button[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
+.ai-compare-mode-status { display: block; font-size: 11px; }
+.ai-compare-modes button[aria-pressed='false'] .ai-compare-mode-status { visibility: hidden; }
 .ai-compare-opacity { display: flex; align-items: center; gap: 6px; color: var(--pearl); font-size: 12px; }
 .ai-compare-opacity input { flex: 1; min-width: 0; margin: 0; }
 .ai-compare-opacity span { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
