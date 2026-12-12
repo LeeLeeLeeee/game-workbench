@@ -463,6 +463,34 @@ def check_classification_token(expected, current):
         raise status.Stop("디자인이나 타일셋이 바뀌었습니다. 결과를 다시 비교하세요.")
 
 
+def chosen_links(d, spec, data):
+    """W60d: the tilesets chosen for the room start linked to their own two terrains, so they are not chosen twice."""
+    s = spec["map"]
+    if not s.get("tilesets"):
+        return []
+    from map import resources
+    try:
+        _, sets, _, _ = resources(d, {**s, "props": []})
+    except (OSError, ValueError):
+        return []
+    ids = {terrain["id"] for terrain in data["terrains"]}
+    return [{k: entry[k] for k in ("name", "upper", "lower")} for entry in sets
+            if entry["upper"] in ids and entry["lower"] in ids and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])]
+
+
+def default_review_settings(d, spec, data):
+    s = spec["map"]
+    styles = suggested_styles(s, data)
+    links = chosen_links(d, spec, data)
+    if s["view"] == "side":
+        # Side rooms stand on the linked 땅 and see through its 하늘(빈 곳), as a confirmed relink does.
+        passes = {link[part]: passage for link in links for part, passage in (("upper", "block"), ("lower", "walk"))}
+        given = {terrain["id"] for terrain in data["terrains"] if "pass" in terrain}
+        styles = [{**style, "pass": passes[style["id"]]} if style["id"] in passes and style["id"] not in given else style
+                  for style in styles]
+    return {"styles": styles, "links": links}
+
+
 def review(d):
     with locked(d, "map-decisions"):
         _, spec, _, st, decisions = status.load(d)
@@ -472,7 +500,7 @@ def review(d):
             status.save(d, st)
         data = table(d, spec)
         result = {"terrain": data["terrain"], "terrains": data["terrains"], "revision": revision(d, rec, data)}
-        settings = data.get("terrainReviewSettings", {"styles": suggested_styles(spec["map"], data), "links": []})
+        settings = data.get("terrainReviewSettings") or default_review_settings(d, spec, data)
         if data.get("classifiedTileset"):
             linked = (link[part] for link in settings["links"] for part in ("upper", "lower"))
             result["terrains"] = used_terrains(data, linked)

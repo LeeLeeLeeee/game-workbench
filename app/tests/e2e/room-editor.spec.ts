@@ -327,7 +327,7 @@ test('Godot launches the room directly and replaces its previous preview on retr
     await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
     await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene)])
     const first = Number(lines()[0])
-    await godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true }).click()
+    await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
     await expect.poll(() => lines().slice(6)).toEqual(['--path', game, '--scene', lines()[4]])
     expect(Number(lines()[5])).not.toBe(first)
     await expect.poll(() => {
@@ -1610,7 +1610,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
     delete gate.finishOpeningGodot
   })
   await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면 열었음/)
-  await expect(godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true })).toBeEnabled()
+  await expect(godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)
   await openMore()
   await expect(moreMenu().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeEnabled()
@@ -2271,7 +2271,8 @@ test('copies the room connection instructions when the game lacks map support be
   await expect(copyInstructions(room())).toHaveCount(0)
   const installed = join(registeredRoomPath(game, name), 'map.json')
   const initial = readFileSync(installed)
-  rmSync(join(game, 'workbench-map.json'))
+  // W60d: a game with the app's add-on and no marker needs no handoff; this one says it reads no app room.
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
   const guidance = /이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요/
@@ -2315,6 +2316,10 @@ test('offers the left-facing character handoff in both room panels with map supp
   await placed().filter({ hasText: 'knight' }).click()
   await picked().getByRole('group', { name: '보는 쪽' }).getByRole('button', { name: '왼쪽', exact: true }).click()
   await expect.poll(() => readPlacement(game, name).actors[0]?.facing).toBe('left')
+  // W60d: the app's add-on turns characters itself; a game without it gets the handoff.
+  await expect(copy(info)).toHaveCount(0)
+  rmSync(join(game, 'addons/workbench_play'), { recursive: true })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await copy(info).click()
   await expect.poll(clipboardText).toContain('map.gd의 facings(tag)')
 
@@ -4141,6 +4146,8 @@ test('turns a character left, saves numbered versions and compares the newest wi
 
 test('keeps what was tried in Godot for each version and warns before putting in an untried or failed one', async () => {
   copyWallRoom(appDir, game, true)
+  // A game that says it reads no app room still gets the code-AI note (W60d: the add-on alone no longer asks for it).
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   const name = 'tried_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
   await restart()
@@ -4391,6 +4398,8 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
+  // The side column as it was before W60d (the code-AI note fills it); a short column still lets 「방에 놓은 것」 shrink.
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   await openLegacy()
   const fixed = () => Promise.all([appBoard(), godotRow(), room().getByRole('region', { name: '고른 것', exact: true }),
     room().getByRole('region', { name: '방에 놓은 것', exact: true }), room().getByRole('region', { name: '저장한 방', exact: true })]

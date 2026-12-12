@@ -87,6 +87,8 @@ export interface RoomSnapshot {
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
+  /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet). */
+  inGameDraft?: true
   legacyGameDifference?: string
   /**
    * M54: `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older

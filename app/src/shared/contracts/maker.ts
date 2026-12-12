@@ -294,6 +294,8 @@ export interface NewAssetDefaults {
   assetIds?: AssetIds
   characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]
+  /** W60d: the game screen in cells, the new room's starting size. */
+  roomSize?: [number, number]
 }
 export interface CharacterScalePreview {
   character: CharacterSizeReference

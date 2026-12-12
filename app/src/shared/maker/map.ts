@@ -210,6 +210,12 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
 }
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isRoomSize = (value: unknown): value is Point => point(value) && value.every((n) => n >= 8 && n <= 128)
+/** W60d: a new room starts one game screen big, in whole cells (side 384×216 at 16px → 24×14). Quarter rooms keep their own default. */
+export function screenRoomSize(view: CameraView, tileSize: number, screen: readonly [number, number]): Point | undefined {
+  if (view === 'quarter' || !(tileSize > 0)) return undefined
+  const cells = screen.map((pixels) => Math.min(128, Math.max(8, Math.ceil(pixels / tileSize))))
+  return [cells[0], cells[1]]
+}
 export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false

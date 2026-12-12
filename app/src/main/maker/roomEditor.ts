@@ -431,6 +431,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined })),
     inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround,
+    ...(inGameIsDraft(inGame, made) ? { inGameDraft: true as const } : {}),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
@@ -476,6 +477,13 @@ export function sameWorkingRoomPictures(game: string, name: string, map: RoomPla
 }
 
 /** Compare editable fields. Derived preview metadata can differ until export. */
+/** W60d: the game holds the layout draft 배치 초안 put in (a room format of this app), with nothing placed on it yet. */
+function inGameIsDraft(inGame: unknown, made: unknown): boolean {
+  const empty = (value: unknown) => value === undefined || (Array.isArray(value) && value.length === 0)
+  return isRecord(inGame) && (inGame.version === 2 || inGame.version === 3) && isDeepStrictEqual(inGame, made) &&
+    empty(inGame.actors) && empty(inGame.exits) && empty(inGame.items)
+}
+
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
@@ -1577,7 +1585,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
   }
 }
 
-function roomViewport(game: string): Point {
+/** The game's screen from project.godot; `fallback` (480×270 unless given) where the project does not set it. */
+export function roomViewport(game: string, fallback: Point = [480, 270]): Point {
   const file = resolveInside(game, 'project.godot')
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const display = text.match(/^\[display\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m)?.[1] ?? ''
@@ -1585,7 +1594,7 @@ function roomViewport(game: string): Point {
     const value = Number(display.match(new RegExp(`^window/size/viewport_${axis}\\s*=\\s*(\\d+)`, 'm'))?.[1])
     return value > 0 ? value : fallback
   }
-  return [dimension('width', 480), dimension('height', 270)]
+  return [dimension('width', fallback[0]), dimension('height', fallback[1])]
 }
 
 const sceneFingerprintFile = '.workbench-generated'

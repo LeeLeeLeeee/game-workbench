@@ -1427,6 +1427,24 @@ def test_review_ready_tileset_can_be_used_for_the_colour_table_and_map_draft(map
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
 
 
+def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
+    # W60d: the tileset chosen for a new room is not chosen again in the colour table; a side room over its concept
+    # stands on the linked ground and leaves the linked sky undrawn.
+    finished_tileset(map_dir, "ground")
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    prepare_pixel_design(map_dir)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert draft["settings"]["links"] == [{"name": "ground", "upper": "asset:grass", "lower": "asset:dirt"}]
+    passes = {style["id"]: style["pass"] for style in draft["settings"]["styles"]}
+    assert passes == {"asset:grass": "block", "asset:dirt": "walk"}
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    result = read(map_dir / "map.json")
+    assert any(p["id"] == "design-background" for p in result["pictures"])
+    assert {t["id"]: t.get("draw", True) for t in result["terrains"]} == {"asset:grass": True, "asset:dirt": False}
+
+
 def test_map_finish_cannot_bypass_app_confirmation(map_dir):
     base(map_dir)
     status.finish(map_dir, "02-pixel", "needs_review")
