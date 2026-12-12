@@ -13,7 +13,7 @@ import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
-import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
+import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
@@ -1713,8 +1713,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [background, floorMap, initial.props, floorSprites, initial.wallSets, unreachable, hatchOpacity])
   const frameSprites = useMemo(() => roomFrameSprites(displayed, floor.raised), [displayed, floor.raised])
   const frame = { ground: floor.ground, sprites: frameSprites }
-  const brightness = map.view === 'quarter' ? map.brightness ?? 100 : 100
-  const stageLights = useMemo(() => map.view === 'quarter' ? roomLights(floorSprites) : noLights, [map.view, floorSprites])
+  const brightness = roomViewLit(map.view) ? map.brightness ?? 100 : 100
+  const stageLights = useMemo(() => roomViewLit(map.view) ? roomLights(floorSprites, map.view) : noLights, [map.view, floorSprites])
   const animateProps = showMotion && layerOpacity('prop') > 0 &&
     frame.sprites.some(({ kind, prop }) => kind === 'prop' && prop.layers?.some(({ durations }) => durations.length > 1))
   useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
@@ -1909,12 +1909,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next.openFrame) delete next.openFrame
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
+    if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
     if ('link' in patch) setExitLinkNotice('')
     const doodleApplied = patch.id !== undefined && map.doodleApplied ? {
       ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
     } : map.doodleApplied
     updatePlacement({ ...map, exits: map.exits.map((entry) => entry === exit ? next : entry), doodleApplied })
   }
+
+  const switchChoices = map.props.map((prop, index) => ({ order: prop.order ?? index,
+    label: `${initial.props[prop.name]?.displayName ?? '소품'} · 칸 (${prop.x}, ${prop.y})` }))
 
   const needsPassCheck = !!map.passCheck
   const needsFooting = map.view === 'side' && !map.pass.some((row) => /[#=]/u.test(row))
@@ -2169,13 +2173,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               setHover(null)
               setFlatView(next)
             })}
-            {map.view === 'quarter' && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
+            {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
               const { brightness: _, ...rest } = map
               const value = Number(event.target.value)
               updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
             }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
               .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
-            {map.view === 'quarter' && brightness === 100 && stageLights.length > 0 &&
+            {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
               <p className="room-reason">빛은 방 밝기를 50% 안팎으로 낮추면 잘 보입니다</p>}
             {map.view === 'quarter' ? <p className="room-reason">{quarterDoodleNotice}</p> : doodleImport &&
               <Button aria-pressed={showDoodle} onClick={() => {
@@ -2768,7 +2772,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               {map.view === 'side' ? <>
-                <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} disabled={locked} change={updateExit} />
+                <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
+                  disabled={locked} change={updateExit} />
                 {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               </> : <p className="room-tool-hint">이어질 방은 여기서 고르지 않습니다. 개발자가 게임 장면에서 출구 이름으로 잇습니다.</p>}
               <div className="room-picked-actions">

@@ -18,6 +18,25 @@ it('keeps the copied Godot addon on the shared room light constants', () => {
   expect(constant('LIGHT_API')).toBe(ROOM_LIGHT_API)
 })
 
+// W60f: side rooms light their props too, as a circle (map.gd scales the PointLight2D by 1, not LIGHT_FLATTEN).
+it('lights a side room with circles and a quarter room with flat ellipses', () => {
+  const sprite = { kind: 'prop', x: 0, y: 0, width: 4, prop: { image: roomImage(4, 4), light: propLight({ color: 'white', range: 'small' }, [2, 2]) } }
+  const [side] = roomLights([sprite], 'side')
+  const [quarter] = roomLights([sprite])
+  expect(side.flatten).toBe(1)
+  expect(quarter.flatten).toBe(rules.lightFlatten)
+  const floor = roomImage(64, 64)
+  for (let i = 0; i < floor.data.length; i += 4) floor.data.set([100, 100, 100, 255], i)
+  const at = (image: typeof floor, x: number, y: number) => image.data[(y * 64 + x) * 4]
+  const circle = lightRoomImage(floor, 0, 0, [{ ...side, x: 32, y: 32 }], 50)
+  const ellipse = lightRoomImage(floor, 0, 0, [{ ...quarter, x: 32, y: 32 }], 50)
+  // 24 px below the light: as bright as 24 px beside it in a side room, darker in a quarter room.
+  expect(at(circle, 32, 56)).toBe(at(circle, 56, 32))
+  expect(at(ellipse, 32, 56)).toBeLessThan(at(ellipse, 56, 32))
+  expect(roomLitPreview(floor, floor, { view: 'side', size: [4, 4], tileSize: 16, brightness: 50 }, []).image.data[0]).toBe(50)
+  expect(roomLitPreview(floor, floor, { view: 'top-down', size: [4, 4], tileSize: 16, brightness: 50 }, []).image.data[0]).toBe(100)
+})
+
 it('dims a room and lights a flat ellipse around a light prop', () => {
   const floor = roomImage(64, 8)
   for (let i = 0; i < floor.data.length; i += 4) floor.data.set([200, 100, 40, 255], i)

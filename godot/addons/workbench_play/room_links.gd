@@ -10,6 +10,7 @@ var _host: Node2D
 var _room: MapLoader
 var _label: Label
 var _exits: Dictionary = {}
+## Closed exit id → what opens it ("enemy-clear" or "switch", see room_objects.gd).
 var _closed: Dictionary = {}
 var _fallback_player: Node2D
 var _mark: Dictionary
@@ -48,9 +49,9 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	process_priority = 1
 	for exit: Dictionary in exits:
 		_exits[exit.id] = exit
-		var gated: bool = exit.get("opens") == "enemy-clear"
-		if gated:
-			_closed[exit.id] = true
+		var opens: String = str(exit.get("opens", ""))
+		if opens == "enemy-clear" or opens == "switch":
+			_closed[exit.id] = opens
 			room.set_exit_blocked(exit.id, true)
 		else:
 			room.set_exit_open(exit.id, true)
@@ -67,6 +68,15 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	var side_body: Node = host.get("side_body") if "side_body" in host else null
 	if side_body != null:
 		side_body.set("start", mover.position)
+
+## Opens a closed exit now (all enemies down, or its switch used). Returns false when it was not closed.
+func open_exit(id: String) -> bool:
+	if not _closed.has(id):
+		return false
+	_closed.erase(id)
+	_room.set_exit_open(id, true)
+	_room.set_exit_blocked(id, false)
+	return true
 
 func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
@@ -89,10 +99,9 @@ func _process(_delta: float) -> void:
 	if _changing:
 		return
 	if get_tree().get_nodes_in_group(ENEMY).is_empty():
-		for id: String in _closed:
-			_room.set_exit_open(id, true)
-			_room.set_exit_blocked(id, false)
-		_closed.clear()
+		for id: String in _closed.keys():
+			if _closed[id] == "enemy-clear":
+				open_exit(id)
 	var mover := _player()
 	if not is_instance_valid(mover):
 		return

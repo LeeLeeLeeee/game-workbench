@@ -44,7 +44,7 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
   try {
     write('project.godot', '[application]\nconfig/name="Room links test"\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd']) {
+    for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd', 'room_objects.gd']) {
       if (existsSync(join(addon, file))) copyFileSync(join(addon, file), join(project, file))
     }
     copyFileSync(join(__dirname, '../fixtures/room-links.gd'), join(project, 'test.gd'))

@@ -46,7 +46,7 @@ import { getMake } from './usecases'
 
 const step = '05-map'
 /** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
-const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd']
+const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd']
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
 const draftsFolder = '.workbench/room-drafts'
 const conflict = '다른 창이나 파일에서 방이 바뀌었습니다. 최신 방을 다시 읽으세요.'
@@ -1824,6 +1824,14 @@ function roomActorAssets(map: Pick<RoomPlacement, 'actors'>, actors: RoomSnapsho
   }))
 }
 
+/** Item pictures placed from the 아이템 tab, for room_objects.gd: unreadable ones are left out (the editor already warns). */
+function roomItemAssets(map: Pick<RoomPlacement, 'items'>, items: RoomSnapshot['items']) {
+  return Object.fromEntries([...new Set((map.items ?? []).map(({ asset }) => asset))].flatMap((name) => {
+    const item = items?.[name]
+    return item?.file ? [[name, { file: `res://${item.file}`, size: [item.image.width, item.image.height], anchor: item.anchor }]] : []
+  }))
+}
+
 function installedSideScene(game: string, name: string): string {
   return resolveInside(game, join('generated/rooms', name, 'published.tscn'))
 }
@@ -1847,7 +1855,8 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   if (!map || map.version !== 2) throw new Error('게임에 넣은 옆모습 방의 배치를 읽을 수 없습니다.')
   const actors = knownActors && map.actors.every(({ asset }) => Object.hasOwn(knownActors, asset))
     ? knownActors : roomResources(game, settings, map, []).actors
-  const data = { ...map, actorAssets: roomActorAssets(map, actors),
+  const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
+  const data = { ...map, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
   const runtime = 'generated/rooms/_runtime'
   for (const file of previewScripts) {
@@ -1932,6 +1941,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
       }
       const actorAssets = roomActorAssets(map, room.actors)
+      const itemAssets = roomItemAssets(map, room.items)
       const assets = 'res://' + relative(game, dirname(registeredDirectory(game, name)))
       const sets = map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower }] : [])
       const original = registeredRoomGround(room.settings, room.placement, room.originalGround)
@@ -1963,7 +1973,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         writePng(join(temp, 'map-ground.png'), ground)
         if (motion) writeFileSync(join(temp, MAP_GROUND_MOTION), groundMotionPng(motion.image))
         writePictureCopies(temp, pictures)
-        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, itemAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         writeFileSync(join(temp, 'map.gd'), loader)
         for (const file of previewScripts) {
           if (file !== 'map.gd') writeFileSync(join(temp, file), readFileSync(join(scripts, file)))

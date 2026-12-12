@@ -24,7 +24,8 @@ export type RoomPlacement = EditableMap & {
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[] }
-export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string }
+/** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
+export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']

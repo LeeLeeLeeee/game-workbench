@@ -92,7 +92,10 @@ export interface MapExit {
   frame?: string
   openFrame?: string
   link?: RoomExitLink
-  opens?: 'enemy-clear'
+  /** When a closed side-room exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
+  opens?: 'enemy-clear' | 'switch'
+  /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
+  switch?: number
 }
 
 export interface MapV2 extends MapLayout {
@@ -299,7 +302,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
-    (e.opens === undefined || e.opens === 'enemy-clear') &&
+    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch') &&
+    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
     (e.link === undefined || (isRecord(e.link) && name(e.link.room) && typeof e.link.exit === 'string' && e.link.exit.length > 0 &&
       (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||

@@ -1,0 +1,181 @@
+extends Node
+## Play-test pickups and switches (W60f). room_preview.gd makes one, calls setup() with the placed characters and, once
+## the exits are set up, attach(); everything else runs here.
+## Pickups: characters whose role (tag) is "item" or "treasure", and pictures placed from the room editor's 아이템 tab
+## (map.json "items" with "itemAssets"), vanish when the player touches them. A line under the info lines counts them.
+## Switches: a side-room exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
+## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
+
+const MapLoader = preload("map.gd")
+const RoomLinks = preload("room_links.gd")
+const PICKUP_TAGS := ["item", "treasure"]
+const NOTICE_SECONDS := 2.0
+
+## Keys line addition, empty when the room has no switch.
+var hint := ""
+## Why a switch exit was left open, empty when nothing went wrong.
+var problem := ""
+
+var _host: Node2D
+var _room: MapLoader
+var _pickups: Array[Dictionary] = []
+var _total := 0
+var _taken := 0
+## {id: exit id, prop: Sprite2D}
+var _switches: Array[Dictionary] = []
+var _unswitched: Array[String] = []
+var _links: RoomLinks
+var _label: Label
+var _info: Label
+var _notice := ""
+var _notice_left := 0.0
+var _use_was_down := true
+
+## placed: {node, sprite, mark} for every placed character, as room_preview.gd collects them.
+func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array) -> void:
+	_host = host
+	_room = room
+	for entry: Dictionary in placed:
+		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
+			_pickups.append({"node": entry.node, "sprite": entry.sprite})
+	var item_assets: Dictionary = data.get("itemAssets", {})
+	for item: Dictionary in data.get("items", []):
+		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
+		if sprite != null:
+			room.add_actor(sprite, int(item.get("order", -1)))
+			_pickups.append({"node": sprite, "sprite": sprite})
+	_total = _pickups.size()
+	if room.view != "side":
+		return
+	var missing: Array[String] = []
+	for exit: Dictionary in data.get("exits", []):
+		if exit.get("opens") != "switch":
+			continue
+		var prop := _prop(int(exit.get("switch", -1)))
+		if prop == null:
+			_unswitched.append(exit.id)
+			missing.append("「%s」" % exit.id)
+		else:
+			_switches.append({"id": exit.id, "prop": prop})
+	if not _switches.is_empty():
+		hint = "스위치 앞에서 ↑ 또는 Z"
+	if not missing.is_empty():
+		problem = "출구 %s의 스위치가 방에 없어 문을 열어 둡니다" % ", ".join(missing)
+
+## After room_links.gd closed the gated exits: opens the ones without a switch and puts the count line under info.
+func attach(info: Label, links: RoomLinks) -> void:
+	_info = info
+	_links = links
+	if _links != null:
+		for id in _unswitched:
+			_links.open_exit(id)
+	if _total == 0 and _switches.is_empty():
+		return
+	_label = Label.new()
+	_label.name = "PickupLine"
+	info.get_parent().add_child(_label)
+	_show()
+
+func _item_sprite(item: Dictionary, asset: Dictionary) -> Sprite2D:
+	var path := str(asset.get("file", ""))
+	var at: Variant = item.get("at")
+	var anchor: Variant = asset.get("anchor")
+	if path.is_empty() or not at is Array or at.size() != 2 or not anchor is Array or anchor.size() != 2:
+		return null
+	var texture: Texture2D
+	if ResourceLoader.exists(path, "Texture2D"):
+		texture = load(path) as Texture2D
+	else:
+		var image := Image.load_from_file(path)
+		if not image.is_empty():
+			texture = ImageTexture.create_from_image(image)
+	if texture == null:
+		push_warning("Cannot read item: " + str(item.get("asset", "")))
+		return null
+	var sprite := Sprite2D.new()
+	sprite.name = str(item.get("asset", "Item"))
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.offset = -Vector2(float(anchor[0]), float(anchor[1]))
+	sprite.position = Vector2(float(at[0]), float(at[1]))
+	return sprite
+
+## The placed prop map.gd drew with this order (props are its children named Prop<index>).
+func _prop(order: int) -> Sprite2D:
+	if order < 0:
+		return null
+	for child in _room.get_children():
+		if child is Sprite2D and str(child.name).begins_with("Prop") and int(child.get_meta("map_order", -1)) == order:
+			return child
+	return null
+
+func _player_rect() -> Variant:
+	var player: Variant = _host.get("player") if is_instance_valid(_host) else null
+	if not player is Node2D or not is_instance_valid(player):
+		return null
+	# Heights rooms wrap the picture in a Node2D that keeps the ground point.
+	if player is Sprite2D:
+		return _rect(player)
+	for child in player.get_children():
+		if child is Sprite2D:
+			return _rect(child)
+	return _rect(player)
+
+func _rect(node: Node2D) -> Rect2:
+	if node is Sprite2D:
+		return node.get_global_transform() * (node as Sprite2D).get_rect()
+	return Rect2(node.global_position, Vector2.ZERO)
+
+func _physics_process(delta: float) -> void:
+	var rect: Variant = _player_rect()
+	var use_down := Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z)
+	var used := use_down and not _use_was_down
+	_use_was_down = use_down
+	if _notice_left > 0.0:
+		_notice_left -= delta
+		if _notice_left <= 0.0:
+			_notice = ""
+			_show()
+	if rect == null:
+		return
+	for pickup: Dictionary in _pickups.duplicate():
+		var sprite: Variant = pickup.sprite
+		if not is_instance_valid(sprite) or not rect.intersects(_rect(sprite)):
+			continue
+		_pickups.erase(pickup)
+		_taken += 1
+		var node: Node2D = pickup.node
+		var fade := create_tween()
+		fade.tween_property(node, "modulate:a", 0.0, 0.15)
+		fade.tween_callback(node.queue_free)
+		_show()
+	if not used or _links == null:
+		return
+	var reach := float(_room.tile_size) / 2.0
+	for entry: Dictionary in _switches.duplicate():
+		var prop: Sprite2D = entry.prop
+		if not is_instance_valid(prop) or not rect.intersects(_rect(prop).grow_individual(reach, 0, reach, 0)):
+			continue
+		_switches.erase(entry)
+		if _links.open_exit(entry.id):
+			prop.modulate = Color(1.6, 1.6, 1.6)
+			create_tween().tween_property(prop, "modulate", Color.WHITE, 0.3)
+			_notice = "스위치로 「%s」 문을 열었습니다" % entry.id
+			_notice_left = NOTICE_SECONDS
+			_show()
+
+func _show() -> void:
+	if _label == null:
+		return
+	var lines: Array[String] = []
+	if _total > 0:
+		lines.append("주운 것 %d/%d" % [_taken, _total])
+	if not _notice.is_empty():
+		lines.append(_notice)
+	_label.text = "\n".join(lines)
+
+func _process(_delta: float) -> void:
+	# The info label above changes height (wrapping, heights rooms rewrite it every frame): stay right under it.
+	if _label != null and is_instance_valid(_info):
+		var shown := _info.text.strip_edges()
+		_label.position = _info.position + Vector2(0, _info.get_combined_minimum_size().y if not shown.is_empty() else 0.0)

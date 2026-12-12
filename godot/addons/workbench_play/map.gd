@@ -263,6 +263,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_build_shadows(ground, data, options)
 		_build_walls(data)
 		_build_heights(data, ground)
+	if view == "quarter" or view == "side":
 		_build_brightness(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
@@ -288,6 +289,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
 			_shadow_nodes.append(sprite)
+		if (view == "quarter" or view == "side") and sprite.texture != null:
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -491,7 +493,7 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		_room_nodes.erase(entry.light)
 		entry.light.queue_free()
 		entry.erase("light")
-	if view == "quarter":
+	if view == "quarter" or view == "side":
 		var light := _add_light(entry.sprite, meta.get("light"))
 		if light != null:
 			entry.light = light
@@ -693,7 +695,8 @@ func _build_brightness(data: Dictionary) -> void:
 	modulate.color = Color(_brightness, _brightness, _brightness)
 	_add_room_node(modulate)
 
-## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
+## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point: a flat ellipse in
+## quarter rooms, a circle in side rooms.
 func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
 		return null
@@ -717,7 +720,8 @@ func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	point.energy = LIGHT_ENERGY
 	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
 	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
-	point.scale = Vector2(1, LIGHT_FLATTEN)
+	# Quarter rooms lie on the floor (a flat ellipse); side rooms face the camera (a circle).
+	point.scale = Vector2(1, LIGHT_FLATTEN if view == "quarter" else 1.0)
 	_lights.append(point)
 	_add_room_node(point)
 	return point

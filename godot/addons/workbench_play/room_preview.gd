@@ -5,6 +5,7 @@ const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
 const RoomLinks = preload("room_links.gd")
+const RoomObjects = preload("room_objects.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -29,6 +30,8 @@ var side_camera: Camera2D
 var controls := ""
 ## Side rooms: Z attack and enemies (side_fight.gd, W59c).
 var fight: SideFight
+## Pickups and switches (room_objects.gd, W60f).
+var objects: RoomObjects
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
@@ -141,11 +144,19 @@ func _ready() -> void:
 		fight.start(self, data, placed)
 		if not fight.hint.is_empty():
 			controls += (" · " if not controls.is_empty() else "") + fight.hint
+	objects = RoomObjects.new()
+	objects.name = "RoomObjects"
+	add_child(objects)
+	objects.setup(self, room, data, placed)
+	if not objects.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + objects.hint
 	var lines: Array[String] = []
 	if not controls.is_empty():
 		lines.append(controls)
 	if fight != null and not fight.problem.is_empty():
 		lines.append(fight.problem)
+	if not objects.problem.is_empty():
+		lines.append(objects.problem)
 	lines.append_array(room.problems)
 	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
@@ -172,6 +183,7 @@ func _ready() -> void:
 	if room_links != null:
 		add_child(room_links)
 		room_links.setup(self, room, data.get("exits", []), exit_label)
+	objects.attach(info_label, room_links)
 	_process(0.0)
 
 func _process(delta: float) -> void:
