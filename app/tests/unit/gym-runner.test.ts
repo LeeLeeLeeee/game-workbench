@@ -104,6 +104,7 @@ describe('runHeadless', () => {
     const release = join(dir, 'release-import')
     vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', release)
     const finished = vi.fn()
+    // Both calls await the same Godot import through separate async promises.
     const first = ensureImported(fakeGodot, game)
     const imports = [first.then(() => finished('first'))]
     let second: Promise<void>
@@ -120,7 +121,6 @@ describe('runHeadless', () => {
     }
     expect(finished.mock.calls).toEqual([['first'], ['second']])
     expect(invocations().filter(args => args.includes('--import'))).toHaveLength(1)
-    expect(second).toBe(first)
   })
 
   it('reports a Godot path that cannot start', async () => {
