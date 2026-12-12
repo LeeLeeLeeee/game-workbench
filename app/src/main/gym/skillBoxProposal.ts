@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { z } from 'zod'
 import { parseSkill, type SkillFile } from '../../shared/playAssets'
-import type { SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
+import type { SkillBoxFrame, SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
 import type { CombatBox } from '../../shared/combat'
 import type { MotionView } from '../../shared/contracts/assets'
 import { weaponItem } from '../assets/equipment'
@@ -56,14 +56,30 @@ function publishedRig(game: string, skill: SkillFile, pngHash: string, size: { f
 function registeredMotion(game: string, skill: SkillFile) {
   const parsed = parseSkill(skill)
   if (!parsed.ok) throw new Error(parsed.problems.join(' · '))
-  const motion = getCharacter(game, parsed.value.character)?.motions.find((m) => m.name === parsed.value.motion)
+  const character = getCharacter(game, parsed.value.character)
+  const motion = character?.motions.find((m) => m.name === parsed.value.motion)
   if (!motion) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   if (motion.sheet.frameCount > 256) throw new Error('256프레임 이하의 동작에서 상자를 제안할 수 있습니다.')
-  return { skill: parsed.value, motion }
+  return { skill: parsed.value, motion, scale: character?.gameScale ?? 1 }
+}
+
+/**
+ * W56c: boxes are found in the picture's own pixels around the feet; the game draws the character at its game scale but
+ * judges boxes in world pixels (Godot, 공격 범위), so they are scaled to cover the scaled picture.
+ */
+function scaledBox(box: CombatBox | null, k: number): CombatBox | null {
+  if (!box || k === 1) return box
+  const x = Math.floor(box.x * k) || 0, y = Math.floor(box.y * k) || 0
+  return { x, y, width: Math.max(1, Math.ceil((box.x + box.width) * k) - x), height: Math.max(1, Math.ceil((box.y + box.height) * k) - y) }
+}
+function scaledFrames(frames: SkillBoxFrame[], k: number): SkillBoxProposalResult {
+  return { ok: true, frames: k === 1 ? frames : frames.map(({ frame, attack, hurt, ground }) => ({
+    frame, attack: scaledBox(attack, k), hurt: scaledBox(hurt, k), ground: { ...ground, x: Math.round(ground.x * k) || 0, y: Math.round(ground.y * k) || 0 }
+  })) }
 }
 
 function source(game: string, skill: SkillFile) {
-  const { skill: parsed, motion } = registeredMotion(game, skill)
+  const { skill: parsed, motion, scale } = registeredMotion(game, skill)
   const file = assetFile(game, motion.file)
   if (!file) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   const png = readFileSync(file)
@@ -87,7 +103,7 @@ function source(game: string, skill: SkillFile) {
   const attackPart = weapon ?? (front.length ? 'front-tips' : limb ?? names[0] ?? '')
   const hurtPart = names.includes('torso') ? 'torso' : body ?? names[0] ?? ''
   const options: SkillBoxParts = { source: parts.length > 0 ? 'rig' : 'frames', parts, attackPart, hurtPart, currentHurtboxes: motion.hurtboxes ?? [] }
-  return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet }
+  return { png, partRig, rig: options.source === 'rig' ? rig : null, front, options, sheet: motion.sheet, scale }
 }
 
 export function skillBoxParts(game: string, skill: SkillFile): SkillBoxPartsResult {
@@ -120,7 +136,7 @@ function framePixels(png: PNG, frame: number, width: number, height: number, com
   return out
 }
 
-function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemName: string): SkillBoxProposalResult {
+function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemName: string, scale: number): SkillBoxProposalResult {
   const { hand, sheet } = motion
   if (!hand) throw new Error('이 동작에 무기를 붙일 손 정보가 없습니다.')
   const item = weaponItem(game, itemName)
@@ -140,16 +156,16 @@ function weaponBoxes(game: string, skill: SkillFile, motion: MotionView, itemNam
     }
     return { frame, attack, hurt: null, ground: { frame, x: 0, y: 0 } }
   })
-  return { ok: true, frames }
+  return scaledFrames(frames, scale)
 }
 
 export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }: SkillBoxProposalInput): SkillBoxProposalResult {
   try {
     if (typeof attackPart === 'object' && attackPart !== null) {
-      const { skill: parsed, motion } = registeredMotion(game, skill)
-      return weaponBoxes(game, parsed, motion, attackPart.item)
+      const { skill: parsed, motion, scale } = registeredMotion(game, skill)
+      return weaponBoxes(game, parsed, motion, attackPart.item, scale)
     }
-    const { png, partRig, rig, front, options, sheet } = source(game, skill)
+    const { png, partRig, rig, front, options, sheet, scale } = source(game, skill)
     const { frameWidth: width, frameHeight: height, frameCount: count } = sheet
     const attackId = attackPart ?? options.attackPart
     const hurtId = hurtPart ?? options.hurtPart
@@ -188,6 +204,6 @@ export function proposeSkillBoxes(game: string, { skill, attackPart, hurtPart }:
       const groundY = ground === undefined ? (hurt ? hurt.y + hurt.height : 0) : ground + 1 - height
       return { frame, attack, hurt, ground: { frame, x: attack ? Math.round(attack.x + attack.width / 2) : 0, y: groundY } }
     })
-    return { ok: true, frames }
+    return scaledFrames(frames, scale)
   } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) } }
 }

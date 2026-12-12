@@ -1678,3 +1678,43 @@ test('W56c: the preview and 공격 범위 draw the target at its game scale and 
   await expect(sheet().locator('.fx-stage-bar').first()).toContainText(/화면 [\d.]+배/)
   expect(await fits()).toBe(true)
 })
+
+test('W56c review 1: an attack box behind a scaled-down attacker stays on the 공격 범위 stage', async () => {
+  const writeJson = (file: string, value: object) => writeFileSync(file, JSON.stringify(value))
+  const hero = join(game, 'assets/characters/small-hero')
+  const skillDir = join(game, 'assets/skills/back-strike')
+  for (const dir of [hero, skillDir]) mkdirSync(dir)
+  writeJson(join(hero, 'asset.json'), { version: 1, kind: 'character', displayName: '작은 용사', gameScale: 0.444, motions: {
+    attack: { frameWidth: 72, frameHeight: 72, frameCount: 6, durations: [40, 50, 60, 70, 80, 90] }
+  } })
+  const animation = new PNG({ width: 432, height: 72 })
+  animation.data.fill(255)
+  writeFileSync(join(hero, 'attack.png'), PNG.sync.write(animation))
+  // 30 world pixels behind the feet: inside the 72px picture at 1×, past the 32px one at 0.444×.
+  writeJson(join(skillDir, 'skill.json'), skillDefinition({
+    ...newSkill('back-strike', '뒤 베기', 'small-hero', 'attack', 6, 1, 'melee'), activeEnd: 4,
+    hitboxes: [{ id: 'back', group: 1, from: 1, to: 1, box: { x: -30, y: -3, width: 2, height: 3 } }]
+  }))
+  // The white attack box outlines the stage draws, as screen x (canvas css pixels).
+  await page.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.strokeRect
+    CanvasRenderingContext2D.prototype.strokeRect = function (x, y, width, height) {
+      if (this.canvas.getAttribute('aria-label')?.startsWith('공격 범위 편집 무대') && this.strokeStyle === '#ffffff') {
+        this.canvas.dataset.attackLeft = String(x)
+        this.canvas.dataset.attackRight = String(x + width)
+      }
+      original.call(this, x, y, width, height)
+    }
+  })
+  await menu('스킬·이펙트').click()
+  await assetCard('뒤 베기').click()
+  await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
+  await sheet().getByRole('group', { name: '프레임' }).getByRole('button', { name: /^2번/ }).click()
+  const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
+  await expect.poll(() => range.evaluate((canvas: HTMLCanvasElement) => canvas.dataset.attackLeft ?? null)).not.toBeNull()
+  const drawn = await range.evaluate((canvas: HTMLCanvasElement) => ({
+    left: Number(canvas.dataset.attackLeft), right: Number(canvas.dataset.attackRight), width: canvas.getBoundingClientRect().width
+  }))
+  expect(drawn.left).toBeGreaterThanOrEqual(0)
+  expect(drawn.right).toBeLessThanOrEqual(drawn.width)
+})

@@ -77,14 +77,18 @@ export function hurtList(target: RangeTarget, state: RangeState, view: CombatVie
 }
 
 interface Layout { width: number; height: number; floor: number; ax: number; tx: number }
+/** Screen reach from a foot: `back`/`front` from the attacker's (left/right), `tBack`/`tFront` from the target's. */
+interface Reach { back: number; front: number; tBack: number; tFront: number }
 /**
  * `above` and `below`: how far boxes reach over and under the feet line (a top view's floor boxes reach both ways), so the
- * stage keeps room for them beside the pictures (W8-H1 review P3-3). `aScale` and `tScale`: the pictures' game scales.
+ * stage keeps room for them beside the pictures (W8-H1 review P3-3). `reach`: how far boxes reach behind and ahead of each
+ * foot, the attacker's attack boxes and the target's hurt boxes as drawn (W56c review 1: a scaled-down picture no longer
+ * covers them). `aScale` and `tScale`: the pictures' game scales.
  */
-function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, circle: RadiusCircle | null | undefined, item: WeaponItem | null,
+function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: number, below: number, reach: Reach, circle: RadiusCircle | null | undefined, item: WeaponItem | null,
   aScale: number, tScale: number): Layout {
   const half = a.sheet.frameWidth * aScale / 2
-  let left = half, right = half
+  let left = Math.max(half, reach.back), right = Math.max(half, reach.front)
   if (item && a.hand) {
     for (const hand of a.hand.frames) {
       if (!hand) continue
@@ -98,9 +102,9 @@ function layoutOf(a: MotionView, t: MotionView | null, distance: number, above: 
     }
   }
   const h = Math.ceil(Math.max(a.sheet.frameHeight * aScale, (t?.sheet.frameHeight ?? 0) * tScale, above, circle ? circle.radius - circle.y : 0))
-  const ax = MARGIN + Math.max(Math.ceil(left), circle ? Math.ceil(circle.radius - circle.x) : 0)
+  const ax = MARGIN + Math.max(Math.ceil(left), circle ? Math.ceil(circle.radius - circle.x) : 0, Math.ceil(reach.tBack - distance))
   const tx = ax + distance
-  const width = Math.max(ax + Math.ceil(right), tx + Math.ceil((t?.sheet.frameWidth ?? 0) * tScale / 2),
+  const width = Math.max(ax + Math.ceil(right), tx + Math.ceil(Math.max((t?.sheet.frameWidth ?? 0) * tScale / 2, reach.tFront)),
     circle ? ax + Math.ceil(circle.x + circle.radius) : 0) + MARGIN
   if (circle) below = Math.max(below, circle.y + circle.radius)
   return { width, height: h + Math.max(BAND, Math.ceil(below) + 6) + 6, floor: h + 6, ax, tx }
@@ -140,8 +144,13 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   // Screen extents from the feet line: attack boxes as drawn, hurt boxes turned round (up and down swap from above).
   const ups = [...boxes.map((b) => -b.box.y), ...hurtNow.map((b) => top ? b.box.y + b.box.height : -b.box.y)]
   const downs = [...boxes.map((b) => b.box.y + b.box.height), ...hurtNow.map((b) => top ? -b.box.y : b.box.y + b.box.height)]
+  const hurtTurned = hurtNow.map((b) => facingBack(b.box, 0, view))
+  const reach: Reach = {
+    back: Math.max(0, ...boxes.map((b) => -b.box.x)), front: Math.max(0, ...boxes.map((b) => b.box.x + b.box.width)),
+    tBack: Math.max(0, ...hurtTurned.map((b) => -b.x)), tFront: Math.max(0, ...hurtTurned.map((b) => b.x + b.width))
+  }
   const targetScale = target.scale ?? 1
-  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, circle, item, attackerScale, targetScale) : null
+  const lay = attacker ? layoutOf(attacker, target.motion, distance, Math.max(0, ...ups), top ? Math.max(0, ...downs) : 0, reach, circle, item, attackerScale, targetScale) : null
   // Whole steps up to 6; a stage wider than its box shrinks to fit instead of being cut at both ends.
   const fit = lay ? Math.min((width - 2) / lay.width, Math.max(180, viewport * 0.4) / lay.height) : 1
   const scale = fit >= 1 ? Math.min(6, Math.floor(fit)) : Math.max(0.1, fit)
