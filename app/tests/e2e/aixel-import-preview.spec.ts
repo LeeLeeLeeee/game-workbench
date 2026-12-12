@@ -5,8 +5,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PNG } from 'pngjs'
 import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { materialFiles, publishTileBundle, TILE_ASSETS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 
 const APP_DIR = join(__dirname, '..', '..')
 const SOURCE = join(APP_DIR, '..', 'examples', 'sprite-lab', 'assets', 'characters', 'lava_shaman')
@@ -16,6 +18,7 @@ const CHARACTER = '6a1f0c2e-3b7d-4e55-9a10-6c2b8d4e7f01'
 const VALUE = '7b2e1d3f-4c8e-4f66-8b21-7d3c9e5f8a12'
 const SET = '8c3f2e4a-5d9f-4a77-9c32-8e4dae6a9b23'
 const INNER = '9d4a3f5b-6eaa-4b88-8d43-9f5ebf7bac34'
+const PROP = 'af6a1e11-a431-4123-814d-fa99c86bd442'
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
@@ -41,6 +44,36 @@ function publish(folder: string, manifest: Record<string, unknown>, files: Recor
     files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])) }))
 }
 
+function publishCharacter(exportVersion: number): void {
+  const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
+  const motions = exportVersion === 1 ? ['기준그림', 'idle', 'walk'] : ['기준그림', 'idle', 'walk', 'attack']
+  const asset = data({ version: 1, kind: 'character', motions: Object.fromEntries(motions.map((name) => [name, layout.motions[name]])) })
+  const sheets = Object.fromEntries<Buffer>(motions.map((name) => [`${name}.png`, readFileSync(join(SOURCE, `${name}.png`))]))
+  if (exportVersion > 1) {
+    const idle = PNG.sync.read(sheets['idle.png'])
+    const firstOpaque = idle.data.findIndex((alpha, i) => i % 4 === 3 && alpha > 0)
+    idle.data[firstOpaque - 3] ^= 255
+    sheets['idle.png'] = PNG.sync.write(idle)
+  }
+  publish(join(library, 'exports', CHARACTER), {
+    version: 1, exportVersion, assetId: CHARACTER, kind: 'character', name: '용암 주술사',
+    profile: { gameId: 'sprite-lab', version: 1 },
+    motions: Object.fromEntries(motions.map((name, i) => [name, { motionId: `0000000${i}-1111-4111-8111-111111111111` }]))
+  }, { 'asset.json': asset, ...sheets })
+}
+
+function publishScenery(exportVersion: number): void {
+  const hue = (exportVersion - 1) * 50
+  publish(join(library, 'exports', PROP), { assetId: PROP, exportVersion, kind: 'prop', name: '작은 팻말' }, {
+    'asset.json': data({ version: 1, kind: 'prop' }),
+    'prop.json': data({ footprint: [2, 1], tileSize: 16, anchor: [16, 16],
+      collision: { x: 0, y: 8, width: 32, height: 8 }, light: { color: '#ffcc88', radius: 12, at: [16, 4] } }),
+    'prop.png': tileImage(32, 16, hue)
+  })
+  publishTileBundle(library, 'material', exportVersion, { ...materialFiles(), 'tiles.png': tileImage(48, 16, hue) }, { libraryId: LIBRARY_ID })
+  publishTileBundle(library, 'tileset', exportVersion, { ...tilesetFiles(), 'tiles.png': tileImage(128, 96, hue) }, { libraryId: LIBRARY_ID })
+}
+
 const valueEffect = (id: string, name: string) => ({ version: 2, id, name, description: '', seed: 5,
   layers: [{ ...newEffectLayer('body', TEMPLATES.orb), follow: 'anchor' }] })
 
@@ -56,14 +89,7 @@ test.beforeAll(async () => {
   mkdirSync(join(library, 'profiles'))
   writeFileSync(join(library, 'profiles', 'sprite-lab.json'), JSON.stringify({ gameId: 'sprite-lab', referenceHeight: 57 }))
 
-  const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
-  const motions = ['기준그림', 'idle', 'walk']
-  const asset = data({ version: 1, kind: 'character', motions: Object.fromEntries(motions.map((name) => [name, layout.motions[name]])) })
-  publish(join(library, 'exports', CHARACTER), {
-    version: 1, assetId: CHARACTER, kind: 'character', name: '용암 주술사',
-    profile: { gameId: 'sprite-lab', version: 1 },
-    motions: Object.fromEntries(motions.map((name, i) => [name, { motionId: `0000000${i}-1111-4111-8111-111111111111` }]))
-  }, { 'asset.json': asset, ...Object.fromEntries(motions.map((name) => [`${name}.png`, readFileSync(join(SOURCE, `${name}.png`))])) })
+  publishCharacter(1)
 
   publish(join(library, 'exports', VALUE), { assetId: VALUE, kind: 'effect', name: '푸른 구슬' },
     { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data(valueEffect('orb', '푸른 구슬')) })
@@ -92,6 +118,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1440, 960))
+  await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
 })
 
 test.afterAll(async () => {
@@ -108,11 +135,11 @@ const painted = (row: Locator): Promise<number> => row.locator('canvas').evaluat
 })
 
 test('M53 plays a character bundle\'s motions before install, without moving the screen or installing', async () => {
-  await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   await page.getByRole('button', { name: /용암 주술사/ }).click()
   await expect(page.locator('.ai-scale')).toContainText('1.19배')
   await expect(page.getByText(/용암 주술사 · 게임 배율 1\.19배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
+  await expect(player.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })).toHaveCount(0)
   await expect(player.getByRole('button', { name: 'idle 8컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.getByRole('button', { name: 'walk 8컷' })).toBeVisible()
   const at = player.locator('.ai-play-at')
@@ -147,5 +174,92 @@ test('M53 shows list thumbnails for a value effect and a 스킬 그림 묶음', 
     await expect.poll(() => painted(row)).toBeGreaterThan(0)
   }
   await shot('m53-effect-thumbs')
+})
+
+test('compares installed and incoming character motions and scenery before applying an update', async () => {
+  publishScenery(1)
+  const bundles = [CHARACTER, PROP, TILE_ASSETS.material.id, TILE_ASSETS.tileset.id].map(id => join(library, 'exports', id))
+  const installed = await page.evaluate(async (paths) => {
+    for (const bundle of paths) {
+      const plan = await window.wb.aixelPlan('sprite-lab', bundle)
+      const result = await window.wb.aixelApply('sprite-lab', {
+        bundle, planHash: plan.planHash, answers: {}, ...(plan.suggested ? { gameValues: plan.suggested } : {})
+      })
+      if (result.status !== 'installed') return { bundle, plan: plan.why, result }
+    }
+    return 'installed'
+  }, bundles)
+  expect(installed).toBe('installed')
+  publishCharacter(2)
+  publishScenery(2)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: /용암 주술사.*aixel 2번째 보냄 · 게임에 1번째 보냄/ }).click()
+
+  const compare = page.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })
+  const pictures = (group: Locator) => group.locator('.ai-compare-layer .ai-frame > span')
+  const expectDifferentPictures = async (group: Locator) => {
+    await expect(pictures(group)).toHaveCount(2)
+    const images = await pictures(group).evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage))
+    expect(images[0]).not.toBe(images[1])
+  }
+  await expectDifferentPictures(compare)
+  await expect(compare.getByText('게임에 든 것', { exact: true })).toBeVisible()
+  await expect(compare.getByText('새 판', { exact: true })).toBeVisible()
+  const player = page.getByRole('region', { name: '동작 재생' })
+  const stage = player.locator('.ai-compare-stage')
+  const apply = page.getByRole('button', { name: '2번째 보냄 가져오기' })
+  const bounds = async () => [await player.boundingBox(), await stage.boundingBox(), await apply.boundingBox()]
+  const splitMode = compare.getByRole('button', { name: '밀어 보기' })
+  const overlayMode = compare.getByRole('button', { name: '겹쳐 보기' })
+  const splitStatus = splitMode.getByText('보는 중', { exact: true })
+  const overlayStatus = overlayMode.getByText('보는 중', { exact: true })
+  await expect(splitStatus).toBeVisible()
+  await expect(overlayStatus).toBeHidden()
+  const modeBounds = async () => [await splitMode.boundingBox(), await overlayMode.boundingBox()]
+  const beforeModes = await modeBounds()
+  const before = await bounds()
+  const divider = compare.getByRole('slider', { name: '비교 분할선' })
+  await expect(divider).toHaveAttribute('aria-valuenow', '50')
+  const dividerBox = (await divider.boundingBox())!
+  const stageBox = (await stage.boundingBox())!
+  const y = dividerBox.y + dividerBox.height / 2
+  await page.mouse.move(dividerBox.x + dividerBox.width / 2, y)
+  await page.mouse.down()
+  await page.mouse.move(stageBox.x + stageBox.width * 0.3, y)
+  await page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '30')
+
+  await overlayMode.click()
+  await expect(splitStatus).toBeHidden()
+  await expect(overlayStatus).toBeVisible()
+  expect(await modeBounds()).toEqual(beforeModes)
+  const opacity = compare.getByRole('slider', { name: '새 판 불투명도' })
+  await expect(opacity).toHaveValue('50')
+  await opacity.press('Home')
+  await expect(compare.locator('.ai-compare-layer').last()).toHaveCSS('opacity', '0')
+  await opacity.press('End')
+  await expect(compare.locator('.ai-compare-layer').last()).toHaveCSS('opacity', '1')
+  const at = player.locator('.ai-play-at')
+  await expect(at).not.toHaveText((await at.textContent()) ?? '')
+  expect(await bounds()).toEqual(before)
+
+  await player.getByRole('button', { name: 'attack 8컷' }).click()
+  await expect(compare).toHaveCount(0)
+  await expect(stage.locator('.ai-frame > span')).toHaveCount(1)
+  expect(await bounds()).toEqual(before)
+  await player.getByRole('button', { name: 'walk 8컷' }).click()
+  await expect(pictures(compare)).toHaveCount(2)
+  await expect(compare.getByRole('button', { name: '겹쳐 보기' })).toHaveAttribute('aria-pressed', 'true')
+  expect(await bounds()).toEqual(before)
+
+  for (const name of ['작은 팻말', TILE_ASSETS.material.name, TILE_ASSETS.tileset.name]) {
+    await page.getByRole('button', { name: new RegExp(`${name}.*aixel 2번째 보냄 · 게임에 1번째 보냄`) }).click()
+    const preview = page.getByRole('region', { name: '그림 미리 보기' })
+    const comparison = preview.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })
+    await expectDifferentPictures(comparison)
+    await expect(comparison.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
+    await comparison.getByRole('button', { name: '겹쳐 보기' }).click()
+    await expect(comparison.getByRole('slider', { name: '새 판 불투명도' })).toHaveValue('50')
+  }
 })
 

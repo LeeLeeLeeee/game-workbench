@@ -1,5 +1,5 @@
 // Contract between the aixel import screen (M3-import-ui) and the merge core (M3-merge).
-// Explained in docs/design/ai-asset-tool/import-contract.md. Types only.
+// Explained in docs/design/ai-asset-tool/import-contract.md.
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId } from './contracts/assets'
@@ -16,6 +16,8 @@ export interface AixelSource {
   /** 1, 2, 3 … per asset. */
   exportVersion: number
 }
+
+export const aixelSendNumber = (version: number): string => `${version}번째 보냄`
 
 export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
 

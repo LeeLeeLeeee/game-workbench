@@ -1,4 +1,4 @@
-import { AIXEL_SET_PHASES, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
+import { AIXEL_SET_PHASES, aixelSendNumber, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
 import { effectSetRoot, readSet } from './aixelEffectSetStore'
@@ -29,7 +29,7 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
   }
   if (!previous && registrationPath(game, dir + '/set.json').stat) throw new Error('같은 ID의 스킬 그림 묶음이 이미 있습니다. ' + dir)
   const version = previous?.source.exportVersion ?? 0
-  if (version > source.exportVersion) throw new Error(`더 새 판(${version})이 이미 들어 있습니다.`)
+  if (version > source.exportVersion) throw new Error(`게임에 ${aixelSendNumber(version)} 묶음이 이미 들어 있습니다.`)
   if (version === source.exportVersion && previous?.bundleHash !== bundle.hash) throw new Error('같은 판의 묶음 내용이 달라요.')
   const members = [...bundle.members.entries()].map(([id, member]) => {
     const { effect, folder: childFolder } = member
