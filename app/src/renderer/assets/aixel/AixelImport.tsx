@@ -310,9 +310,9 @@ function FilePictures({ gameId, plan, file, label }: { gameId: string; plan: Aix
     <div className="ai-threes">
       {label && <b>{label}</b>}
       <span className="ai-sub">세 그림을 견준 결과{pixels ? ` · 둘 다 고친 칸 ${pixels.overlap}칸` : ''}</span>
-      <div className="ai-three"><Frame sheet={base} box={56} /><span><b>지난번 가져온 v{plan.installed?.exportVersion ?? '?'}</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
+      <div className="ai-three"><Frame sheet={base} box={56} /><span><b>지난번 가져온 {plan.installed?.exportVersion ?? '?'}판</b><br />{day(plan.installed?.importedAt ?? null)}에 가져온 그림입니다</span></div>
       <div className="ai-three"><Frame sheet={game} box={56} /><span><b>게임에 지금 있는 것</b><br />{!file.images?.game ? '그림 없음' : pixels ? `게임에서 ${pixels.game}칸 고침` : '지금 게임 그림'}</span></div>
-      <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel v{plan.source.exportVersion}</b><br />{!file.images?.bundle ? '새 판에 그림 없음' : pixels ? `지난 판에서 ${pixels.bundle}칸 고침` : '새 판 그림'}</span></div>
+      <div className="ai-three"><Frame sheet={bundle} box={56} /><span><b>aixel {plan.source.exportVersion}판</b><br />{!file.images?.bundle ? '새 판에 그림 없음' : pixels ? `지난 판에서 ${pixels.bundle}칸 고침` : '새 판 그림'}</span></div>
     </div>
   </>
 }
