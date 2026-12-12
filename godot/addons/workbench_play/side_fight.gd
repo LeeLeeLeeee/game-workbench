@@ -139,6 +139,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
 			play.hit_received.connect(_on_player_hit.bind(play))
 			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
+	if _life() != null:
+		_life().fell.connect(_let_go_of_hero)
 
 func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var mark: Dictionary = actor.mark
@@ -319,6 +321,15 @@ func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 func _life() -> Object:
 	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
 	return life if life is Object and is_instance_valid(life) else null
+
+## The hero just fell (W62a review 2): out of every enemy swing at once, so a push under way stops where it is and a
+## swing still going lands nothing more; the hero's own swing (a dash too) stops. The fresh room starts them again.
+func _let_go_of_hero() -> void:
+	for enemy in enemies:
+		for entry: Dictionary in enemy.plays:
+			entry.play.remove_target("player")
+	if player_play != null:
+		player_play.set_physics_process(false)
 
 ## True while the hero lies fallen.
 func _down() -> bool:

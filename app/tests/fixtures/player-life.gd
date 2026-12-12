@@ -3,6 +3,8 @@ extends SceneTree
 
 const SOURCE := "res://rooms/source/room.tscn"
 const BELL := "res://generated/rooms/bell/published.tscn"
+const YARD := "res://generated/rooms/yard/published.tscn"
+const ARRIVAL := &"workbench_room_arrival"
 
 var _fell := 0
 
@@ -29,6 +31,19 @@ func _fresh(old: Node, limit: int) -> Node:
 		await process_frame
 		if current_scene != old and current_scene != null and current_scene.get("player") != null:
 			await _frames(2)
+			return current_scene
+	return null
+
+func _spot(node: Node) -> Array:
+	var at: Vector2 = node.get("player").position
+	return [at.x, at.y]
+
+## Puts the hero on a door and waits for the room behind it.
+func _through(scene: Node, at: Vector2) -> Node:
+	scene.get("player").position = at
+	for i in 30:
+		await process_frame
+		if current_scene != scene and current_scene != null and current_scene.get("player") != null:
 			return current_scene
 	return null
 
@@ -92,17 +107,81 @@ func _run() -> void:
 	# Came in by a door: falling there starts again at that door, by itself after a while.
 	var hero := {"asset": "knight", "at": [0, 0], "tag": "player", "scale": 1, "order": 0}
 	var hero_asset := {"file": "res://assets/characters/knight/기준그림.png", "size": [80, 64], "anchor": [40, 64]}
-	set_meta(&"workbench_room_arrival", {"path": BELL, "exit": "west", "mark": hero, "asset": hero_asset})
+	set_meta(ARRIVAL, {"path": BELL, "exit": "west", "mark": hero, "asset": hero_asset})
 	change_scene_to_file(BELL)
 	await scene_changed
 	await _frames(2)
 	var bell := current_scene
-	var door: Vector2 = bell.get("player").position
-	result.arrived = door.x < 40.0
+	result.arrived = _spot(bell)
 	bell.get("player").position.x = 200.0
 	bell.get("life").hit(5)
 	var back := await _fresh(bell, 240)
 	result.door_restart = back != null
-	result.door_start = back != null and back.get("player").position.is_equal_approx(door)
+	result.door_start = _spot(back) if back != null else []
+	if back == null:
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+
+	# On through the bell's east door into the yard, where the shaman by the door hits the hero's last heart with a big
+	# push toward the open west door. The hero stays down where the hit found it, in the yard.
+	var yard := await _through(back, Vector2(376, 64))
+	result.yard = [yard != null and yard.scene_file_path == YARD, _spot(yard) if yard != null else [], has_meta(ARRIVAL)]
+	if yard == null:
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+	var yard_life = yard.get("life")
+	yard_life.hp = 1
+	for i in 300:
+		await physics_frame
+		if not is_instance_valid(yard_life) or yard_life.down:
+			break
+	if not is_instance_valid(yard_life):
+		result.pushed_down = "left the yard"
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+	var fell_at: Vector2 = yard.get("player").position
+	result.pushed_down = [yard_life.down, yard_life.hp]
+	await _frames(40)
+	var stayed := is_instance_valid(yard) and current_scene == yard
+	result.after_fall = [stayed, stayed and yard.get("player").position == fell_at, yard_life.hp if stayed else -1]
+	if not stayed:
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+	# By itself it starts again at the yard's west door: the bell's earlier arrival is not used.
+	var yard_again := await _fresh(yard, 240)
+	result.yard_again = _spot(yard_again) if yard_again != null else []
+	if yard_again == null:
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+
+	# Back through the yard's west door: the bell again, this time at its east door.
+	var east := await _through(yard_again, Vector2(8, 64))
+	result.bell_east = [east != null and east.scene_file_path == BELL, _spot(east) if east != null else [], has_meta(ARRIVAL)]
+	if east == null:
+		print("PLAYER_LIFE " + JSON.stringify(result))
+		quit()
+		return
+	# Down, then R, the timer and a direct call all at once: the room starts again once, at the east door.
+	var made := [0]
+	var count := func(node: Node) -> void:
+		if node.get_parent() == root and node.scene_file_path == BELL:
+			made[0] += 1
+	node_added.connect(count)
+	var east_life = east.get("life")
+	east_life.hit(5)
+	east_life._down_left = 0.0
+	_press(KEY_R, true)
+	east_life.restart()
+	var last := await _fresh(east, 30)
+	await _frames(30)
+	_press(KEY_R, false)
+	node_added.disconnect(count)
+	result.once = [made[0], last != null and current_scene == last, _spot(last) if last != null else [],
+		last.get("life").down if last != null else true]
 	print("PLAYER_LIFE " + JSON.stringify(result))
 	quit()

@@ -82,6 +82,11 @@ func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
 	return primary if is_instance_valid(primary) else _fallback_player
 
+## A fallen hero leaves by no exit (W62a review 2): player_life.gd starts this room again instead.
+func _hero_down() -> bool:
+	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
+	return life is Object and is_instance_valid(life) and life.get("down") == true
+
 func _exit_at(mover: Node2D) -> String:
 	# The origin is the feet, which can sit exactly on the next row's top edge.
 	return _room.exit_at(mover.position - Vector2(0, 0.001))
@@ -103,7 +108,7 @@ func _inside(id: String) -> Vector2:
 	return spot
 
 func _process(_delta: float) -> void:
-	if _changing:
+	if _changing or _hero_down():
 		return
 	if get_tree().get_nodes_in_group(ENEMY).is_empty():
 		for id: String in _closed.keys():
