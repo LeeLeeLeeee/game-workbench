@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
@@ -20,6 +20,8 @@ import { paletteChoices, writePaletteCopy } from './palettes'
 import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
 import { readSettings } from '../workbench'
+import { makeDir } from '../productionFiles'
+import { onGameWatched } from '../watch'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
 const PROFILE_DEBOUNCE_MS = 2000
@@ -182,16 +184,42 @@ export function registerAixelIpc(ctx: MainContext): void {
     return inside(folder, game.path) && folder !== resolve(game.path) ? folderSummary(folder) : null
   })
 
-  // Automatic profile refresh (5-5): game settings changed or the character folder changed (a new registration).
-  // The watcher reports both through ctx.emit, so the emit is wrapped here instead of touching each writer.
+  // Automatic profile refresh (5-5): game settings changed, the character folder changed (a new registration), or the
+  // maker settings art/make/_game.json changed (view, tile size, reference height; saved in the app or by hand).
+  // The watcher reports these through ctx.emit, so the emit is wrapped here instead of touching each writer.
   const timers = new Map<string, NodeJS.Timeout>()
+  /** _game.json as last seen per game: other art/make changes (every request and status) leave the profile alone. */
+  const makerGameStamps = new Map<string, string | null>()
+  const makerGameChanged = (gameId: string): boolean => {
+    const game = loadConfig().games.find((entry) => entry.id === gameId)
+    if (!game) return false
+    let stamp: string | null = null
+    try {
+      const stats = statSync(join(makeDir(game.path), '_game.json'))
+      stamp = `${stats.ino}:${stats.size}:${stats.mtimeMs}`
+    } catch {
+      stamp = null
+    }
+    const known = makerGameStamps.has(gameId)
+    const before = makerGameStamps.get(gameId)
+    makerGameStamps.set(gameId, stamp)
+    // Not seen yet this session: written once; an unchanged profile keeps its version.
+    return !known || before !== stamp
+  }
   const emit = ctx.emit.bind(ctx)
   ctx.emit = (channel, payload) => {
     emit(channel, payload)
     if (channel !== EVENTS.changed) return
     const changed = payload as { gameId: string | null; scope: string }
-    if (changed.gameId === null || (changed.scope !== 'settings' && changed.scope !== 'assets' && changed.scope !== 'games')) return
+    if (changed.gameId === null) return
     const gameId = changed.gameId
+    if (changed.scope === 'maker' ? !makerGameChanged(gameId) : changed.scope !== 'settings' && changed.scope !== 'assets' && changed.scope !== 'games') return
+    refreshSoon(gameId)
+  }
+  // A game opened: settings changed while the app was closed or another game was open (a hand-edited tile size) are
+  // caught up once. An unchanged profile keeps its version.
+  onGameWatched(refreshSoon)
+  function refreshSoon(gameId: string): void {
     clearTimeout(timers.get(gameId))
     timers.set(gameId, setTimeout(() => {
       timers.delete(gameId)

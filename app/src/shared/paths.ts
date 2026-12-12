@@ -117,7 +117,7 @@ export function pathPixelColumn(x: number, left: boolean): number {
   return left ? -column - 1 : column
 }
 
-export const PATH_VIEW_NOTICE ='전투 시점과 제작 시점이 모두 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.'
+export const PATH_VIEW_NOTICE ='제작 시점이 옆모습인 게임에서 옆모습 경로를 적용할 수 있습니다.'
 
 export function pathGameView(combatView: CombatView | undefined, productionView: PathView): PathView {
   return combatView === 'top' ? 'top-down' : productionView

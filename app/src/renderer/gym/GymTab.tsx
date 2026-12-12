@@ -38,7 +38,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   /** Workbench MCP asked to show an attempt: its experiment page with that replay. */
   experimentFocus: ExperimentFocus | null
   onLogic: (scene: string) => void
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: 'assetFolder') => void
 }) {
   const focused = experimentFocus && experimentFocus.gameId === gameId ? experimentFocus : null
   const [mode, setMode] = useState<SkillsMode>(focused ? 'experiments' : initialMode)

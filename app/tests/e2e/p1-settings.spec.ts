@@ -76,3 +76,15 @@ test('1-3, 1-9: 게임 설정은 Godot과 aixel 라이브러리 칸을 펼치지
   await expect(connection.locator('.sk-row').filter({ has: page.getByText('실행 애드온', { exact: true }) }).getByText('넣음', { exact: true })).toBeVisible()
   expect(readFileSync(join(game, 'addons/workbench_play/map.gd'), 'utf8')).toBe(readFileSync(join(PLAY, 'map.gd'), 'utf8'))
 })
+
+// W63a: the asset folder notice opens 게임 설정 with 「자세히」 open on the asset folder field.
+test('에셋 폴더 설정 단추는 게임 설정의 자세히를 펼치고 에셋 폴더 칸에 초점을 둔다', async () => {
+  mkdirSync(join(game, '.workbench'), { recursive: true })
+  writeFileSync(join(game, '.workbench', 'settings.json'), JSON.stringify({ characterDir: 'assets/missing', palette: null }))
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '에셋', exact: true }).click()
+  await page.getByRole('button', { name: '에셋 폴더 설정', exact: true }).click()
+  const folder = page.getByRole('dialog').getByLabel('에셋 폴더 (게임에 넣은 에셋이 있는 곳)')
+  await expect(folder).toBeVisible()
+  await expect(folder).toBeFocused()
+  await expect(folder).toHaveValue('assets/missing')
+})

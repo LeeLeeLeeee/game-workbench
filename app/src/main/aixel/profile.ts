@@ -1,13 +1,13 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { AixelGameProfile, AixelProfileWrite } from '../../shared/aixelImport'
-import { DEFAULT_TILE_SIZE, type CameraView } from '../../shared/maker/kinds'
+import { DEFAULT_TILE_SIZE, gameReferenceHeight, type CameraView } from '../../shared/maker/kinds'
 import { readAssetInfo } from '../assets/layout'
-import { readPalette, registeredCharacterScales } from '../assets/scan'
+import { readPalette } from '../assets/scan'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
-import { installedAixel, readLibraryInfo } from './library'
+import { readLibraryInfo } from './library'
 
 /** Workbench profiles include the exact camera preset as well as side/top. */
 export type WrittenProfile = AixelGameProfile & { camera: CameraView }
@@ -48,20 +48,6 @@ function references(gamePath: string): { characters: Reference[]; items: Referen
   return { characters, items }
 }
 
-function registeredReferenceHeight(gamePath: string, characterDir: string | null): number | null {
-  if (characterDir === null) return null
-  const newImports = new Set(installedAixel(gamePath).filter(({ base, migrated }) => base === 'import' && !migrated)
-    .map(({ dir }) => resolve(gamePath, dir).normalize('NFC')))
-  const heights = registeredCharacterScales(gamePath)
-    .filter(({ name }) => !newImports.has(resolve(gamePath, characterDir, name).normalize('NFC')))
-    .map(({ name, height }) => height * (readAssetInfo(resolve(gamePath, characterDir, name)).gameScale ?? 1))
-    .sort((a, b) => a - b)
-  if (heights.length === 0) return null
-  const first = Math.floor((heights.length - 1) / 2)
-  const second = Math.floor(heights.length / 2)
-  return Math.max(1, Math.round((heights[first] + heights[second]) / 2))
-}
-
 /**
  * What the game says now; `version` is filled by writeProfile. Picture paths are relative to the version folder
  * (`characters/<registered folder>.png`); writeProfile puts them under `<gameId>/v<version>/`.
@@ -88,7 +74,8 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Omit<
       palette: palette ? palette.map((color) => color.toLowerCase()) : null,
       ...(settings.aixelPalette ? { paletteRef: { ...settings.aixelPalette } } : {}),
       style: null,
-      referenceHeight: make.characterHeightRatio === undefined ? registeredReferenceHeight(gamePath, settings.characterDir) : Math.round(make.characterHeightRatio * tile),
+      // The same 사람 기준 키 the game settings show (aixel used its own 48px when this was null).
+      referenceHeight: gameReferenceHeight(make),
       characters: refs.characters.map((ref) => ({ name: ref.name, file: place('characters', ref) })),
       items: refs.items.map((ref) => ({ name: ref.name, file: place('items', ref), grip: ref.grip ?? { x: 0, y: 0 } }))
     }

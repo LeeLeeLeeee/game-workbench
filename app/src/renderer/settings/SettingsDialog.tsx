@@ -21,7 +21,6 @@ import './settings.css'
 interface Form {
   characterDir: string
   palette: string
-  view: NonNullable<GameSettings['view']>
 }
 
 
@@ -29,7 +28,6 @@ function toForm(settings: GameSettings): Form {
   return {
     characterDir: settings.characterDir ?? '',
     palette: settings.palette ?? '',
-    view: settings.view ?? 'side',
   }
 }
 
@@ -37,7 +35,6 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
   const settings: Partial<GameSettings> = {}
   if (patch.characterDir !== undefined) settings.characterDir = patch.characterDir.trim() || null
   if (patch.palette !== undefined) settings.palette = patch.palette.trim() || null
-  if (patch.view !== undefined) settings.view = patch.view
   return settings
 }
 
@@ -55,8 +52,6 @@ function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsV
   if (oldMake.characterHeightRatio !== newMake.characterHeightRatio || height(oldMake, oldTile) !== height(newMake, tile)) {
     changes.push(`기준 키 ${height(newMake, tile)}px`)
   }
-  const combat = after.settings.view ?? 'side'
-  if ((before.settings.view ?? 'side') !== combat) changes.push(`전투 시점 ${combat === 'top' ? '위보기' : '옆보기'}`)
   if (oldMake.view !== newMake.view) {
     const camera = CAMERA_VIEWS.find(view => view.id === newMake.view)
     if (camera) changes.push(`제작 시점 ${camera.label}`)
@@ -101,6 +96,8 @@ interface SettingsDialogProps {
   focusAgents?: boolean
   /** Opened from 게임 팔레트 설정 (an asset's palette card): its 게임 팔레트 tab first. */
   focusPalette?: boolean
+  /** Opened from an asset folder notice: 「자세히」 opens on the asset folder field. */
+  focusAssetFolder?: boolean
   gameId: string
   gameName: string
   activeAgentTargets: AgentTarget[]
@@ -112,7 +109,7 @@ interface SettingsDialogProps {
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -137,6 +134,9 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
   })
   const removeBlockId = activeJobs.length ? `${id}-remove-block` : undefined
   const [godotPath, setGodotPath] = useState('')
+  const moreRef = useRef<HTMLDetailsElement>(null)
+  const assetFolderRef = useRef<HTMLInputElement>(null)
+  const assetFolderShown = useRef(false)
   const savedGodotPath = useRef<string | null>(null)
   const unsaved = useRef<Partial<Form>>({})
   const save = useSaveQueue()
@@ -178,6 +178,15 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
+
+  // Once the fields are there: open 「자세히」 and put the cursor in the asset folder field.
+  const fieldsReady = view !== null && form !== null
+  useEffect(() => {
+    if (!focusAssetFolder || !fieldsReady || assetFolderShown.current || !moreRef.current) return
+    assetFolderShown.current = true
+    moreRef.current.open = true
+    assetFolderRef.current?.focus()
+  }, [focusAssetFolder, fieldsReady])
 
   const update = (patch: Partial<Form>): void => {
     if (!form) return
@@ -412,7 +421,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
 
           <GameExport key={gameId + ':' + view.path} gameId={gameId} />
           <AixelSettings gameId={gameId} />
-          <details className="wide">
+          <details ref={moreRef} className="wide">
             <summary>자세히</summary>
             <div className="settings-grid">
           {view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
@@ -457,6 +466,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
               에셋 폴더 (게임에 넣은 에셋이 있는 곳)
             </label>
             <input
+              ref={assetFolderRef}
               id={`${id}-chars`}
               type="text"
               className="input mono"
@@ -466,14 +476,6 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
           </div>
 
           <ExportExclusions key={view.path} gameId={gameId} />
-
-          <div className="field">
-            <label htmlFor={`${id}-view`} className="field-label">전투 시점</label>
-            <select id={`${id}-view`} className="input" value={form.view} onChange={(e) => update({ view: e.target.value === 'top' ? 'top' : 'side' })}>
-              <option value="side">옆보기</option>
-              <option value="top">위보기</option>
-            </select>
-          </div>
 
           {make && <>
             <div className="field">

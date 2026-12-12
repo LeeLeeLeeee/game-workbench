@@ -26,14 +26,14 @@ import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
 import { missingMapHeightRegistrationMessage, screenRoomSize } from '../../shared/maker/map'
-import { GAME_GENRES } from '../../shared/gameGenre'
+import { combatViewOf, GAME_GENRES } from '../../shared/gameGenre'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
-import { assetIdTaken, type AssetIds } from '../../shared/maker/kinds'
+import { assetIdTaken, type AssetIds, type CameraView } from '../../shared/maker/kinds'
 import { registeredDirectoryForWrite } from '../assets/registeredDirectory'
 import { registrationPath } from '../assets/registrationOutput'
 import { linkRegistration, searchRegistration } from '../assets/registrationSearch'
-import { withRegistrationLock } from '../assets/registrationTransaction'
+import { saveRegistrationSettings, withRegistrationLock } from '../assets/registrationTransaction'
 import { registeredAssetIds, registeredCharacterScales, registeredPropRooms } from '../assets/scan'
 import { registrationChoiceImages, registrationPreview, registerMake, restoreAssetRegistration } from '../assets/transfer'
 import { deleteMake, makeDisplayName, readMakeDisplayName, renameMake } from './management'
@@ -321,7 +321,16 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         roomViewport(path, screen ? [screen.width, screen.height] : genre ? [GAME_GENRES[genre].screen.width, GAME_GENRES[genre].screen.height] : undefined))
     }
   })
-  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(productionSettings(getGame(gameId).path), view, tileSize, heightRatio))
+  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => {
+    const game = getGame(gameId).path
+    const store = productionSettings(game)
+    let previous: CameraView | null
+    try { previous = getGameMake(store).view } catch { previous = null }
+    const result = saveGameMake(store, view, tileSize, heightRatio)
+    // A game keeps a 전투 시점 that differs from its production view until the user changes the production view.
+    if (result.ok && previous !== view) saveRegistrationSettings(game, { view: combatViewOf(view) })
+    return result
+  })
   handle('makerImage', (gameId, char, relPath, source) => {
     const make = store(gameId)
     if (source !== 'registered-prop') return readImage(make, char, relPath)

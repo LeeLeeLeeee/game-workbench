@@ -52,11 +52,13 @@ test('게임 설정 applies and persists genre presets while keeping registered 
     const tile = settings.getByLabel('한 칸 크기 (px)')
     const height = settings.getByLabel('캐릭터 기준 키')
     const camera = settings.getByLabel('제작 시점')
-    const combat = settings.getByLabel('전투 시점')
+    // W63a: 전투 시점 has no field; it follows the production view in settings.json.
+    const combat = () => (JSON.parse(readFileSync(join(game, '.workbench', 'settings.json'), 'utf8')) as { view?: string }).view
 
     await openSettings.click()
     await expect(genre).toHaveValue('')
     await details.click()
+    await expect(settings.getByLabel('전투 시점')).toHaveCount(0)
     const presets = [
       { label: '쿼터뷰 방 액션', id: 'quarter-action', camera: 'quarter', combat: 'top', tile: '32', height: '1.5', screen: '480 × 270px · 2배' },
       { label: '위에서 보는 방 슈터', id: 'top-shooter', camera: 'top-down', combat: 'top', tile: '16', height: '2', screen: '480 × 270px · 2배' },
@@ -66,7 +68,7 @@ test('게임 설정 applies and persists genre presets while keeping registered 
       await genre.selectOption({ label: preset.label })
       await expect(genre).toHaveValue(preset.id)
       await expect(camera).toHaveValue(preset.camera)
-      await expect(combat).toHaveValue(preset.combat)
+      await expect.poll(combat).toBe(preset.combat)
       await expect(tile).toHaveValue(preset.tile)
       await expect(height).toHaveValue(preset.height)
       await expect(settings.getByText(`게임 화면 ${preset.screen}`, { exact: true })).toBeVisible()
@@ -74,6 +76,12 @@ test('게임 설정 applies and persists genre presets while keeping registered 
     await closeSettings.click()
     await openSettings.click()
     await expect(genre).toHaveValue('side-action')
+    // Changing the production view by hand moves 전투 시점 with it.
+    await details.click()
+    await camera.selectOption('top-down')
+    await expect.poll(combat).toBe('top')
+    await camera.selectOption('side')
+    await expect.poll(combat).toBe('side')
     await closeSettings.click()
 
     const list = page.getByRole('main', { name: '에셋 목록' })

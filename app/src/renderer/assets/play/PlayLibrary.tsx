@@ -38,7 +38,7 @@ function SkillImportNotices({ gameId, imports, working, onRequest }: {
 /** 스킬·이펙트 › 목록: the effect and skill library, each opened as one sheet (스킬 한 장 · 이펙트 한 장, 2026-11-15). */
 export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenExperiment, onFree, onRequestMotion }: {
   gameId: string; initial: PlayOpen | null
-  onOpenSettings: () => void
+  onOpenSettings: (tab?: 'assetFolder') => void
   onRequestMotion: RequestMotion
   /** 스킬·피격 실험 for this skill (the full scene editor). */
   onCombat: (id: string) => void
@@ -145,7 +145,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const back = (): void => { setPlay(null); void loadPlays(); void loadNames() }
   const open = (next: { kind: 'effect' | 'skill'; id: string }): void => { setPlay(next); void loadPlays() }
 
-  if (play === null) return <><AssetLibrary notice={error} onOpenSettings={onOpenSettings} onNew={() => setPlay({ kind: 'skill', id: null })}
+  if (play === null) return <><AssetLibrary notice={error} onOpenAssetFolder={() => onOpenSettings('assetFolder')} onNew={() => setPlay({ kind: 'skill', id: null })}
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     skillNotice={<>
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
