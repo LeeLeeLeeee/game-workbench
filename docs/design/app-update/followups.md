@@ -561,3 +561,9 @@ W43-4 연결과 크기:
 - 출구 이름: 빈 이름(TS 「출구 「」」, Godot 「문」)과 끝 줄바꿈 `exit_1\n`(Godot만 자동 이름)은 원래부터 다름.
 - 지울 시험 넷은 사용자 승인(「전체 ㄱ」)으로 정리함(49061a91): room-height 모서리·짧은 이동 시험을 첫 방 시험에 합침, combat 두 시험을 한 Godot 실행으로(중간에 멈춰도 끝난 시나리오는 판정), aixel-import-ui 4-1d를 앞 설치 시험에 합침, room-doodle의 실패할 수 없는 확인 셋 뺌. 네 파일 Godot 실행 38 → 36회.
 - 단위 시험 일부는 Pillow·NumPy 없는 기본 Python에서 실패함(맵 쪽). `PATH="…/pyenv/versions/3.13.5/bin:$PATH"`로 돌림.
+
+## W61에서 넘긴 것 (2026-12-12)
+
+- W61a(2b7386de): 단위 시험이 Pillow·NumPy가 든 Python 3.10 이상을 스스로 찾음(WB_TEST_PYTHON → PATH → pyenv → Homebrew), 지정한 Python이 안 되면 경로를 알리고 멈춤. 작업 끝 단위 시험 전체(gym 제외): 2,160 통과, 실패 1(파일 감시 몰아쓰기 시험이 감시 시작 때 온 알림까지 셈 → d2443f16에서 고침), 약 5분.
+- aixel 소품 그림판 크기를 바꾼 새 판을 설치해도 Godot 가져오기 캐시(`.godot/imported`)는 옛 그림이라, 편집기를 거치지 않는 창 없는 Godot 실행(Gym 등)에서 소품이 옛 높이만큼 떠 보임. 「Godot에서 해 보기」는 편집기가 다시 가져와 맞음. 고친다면 설치 뒤 `reimportGodot`(`app/src/main/infra/godotRunner.ts`)를 부르되, 편집기가 열려 있을 때 같은 프로젝트를 동시에 가져오지 않게.
+- 시험 Python 찾기에서 남긴 것: PATH의 `python3`가 설정을 덧붙이는 감싸기면 그 설정이 빠짐, pyenv 후보를 폴더 이름순으로 고름(3.10 미만은 걸러짐).
