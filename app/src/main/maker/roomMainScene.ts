@@ -156,4 +156,4 @@ export function roomStartState(game: string, room: string, inGame: boolean): Roo
     ...(publishable ? {} : { blocked: startRoomBlocked }) }
 }
 
-export const startRoomBlocked = '게임에 넣은 옆모습 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.'
+export const startRoomBlocked = '게임에 넣은 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.'

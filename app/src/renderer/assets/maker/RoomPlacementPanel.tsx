@@ -310,11 +310,9 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
 /** A placed prop the player can use to open an exit: its order (map.gd's number) and how the editor names it. */
 export interface RoomSwitchChoice { order: number; label: string }
 
-export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, openRoom, side }: {
+export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, openRoom }: {
   exit: MapExit; rooms: RoomLinkRoom[]; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
   openRoom?: (room: RoomLinkRoom) => void
-  /** Only side rooms fight in play, so only they offer 「적을 다 잡으면」 (W60g review 6). */
-  side: boolean
 }) {
   // Choosing only the room saves too (W60e): the arrival exit can come later, even from an exit placed there afterwards.
   const destination = roomExitDestination(rooms, exit.link)
@@ -349,11 +347,11 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
             : { opens: opens === 'enemy-clear' ? opens : undefined, switch: undefined })
         }}>
         <option value="">늘 열림</option>
-        {(side || exit.opens === 'enemy-clear') && <option value="enemy-clear">적을 다 잡으면</option>}
+        {/* Every view fights in play since W62b (side rooms W59c). */}
+        <option value="enemy-clear">적을 다 잡으면</option>
         <option value="switch">스위치를 누르면</option>
       </select>
     </label>
-    {!side && exit.opens === 'enemy-clear' && <p className="room-tool-hint">이 시점에서는 적을 잡는 해 보기가 없어 문이 열린 채 시작합니다. 옆모습 방에서만 고를 수 있습니다.</p>}
     {exit.opens === 'switch' && (switches.length ? <>
       <label className="room-material-select">스위치
         <select value={exit.switch ?? ''} disabled={disabled}

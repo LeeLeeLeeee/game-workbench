@@ -2083,7 +2083,7 @@ test('a side room put in the game becomes the start room, named in its header, m
   // Not in the game yet: the menu says why it cannot be the start room.
   await openMore()
   await expect(moreMenu().getByRole('button', { name: '게임 시작 방으로 정하기', exact: true })).toBeDisabled()
-  await expect(moreMenu().getByText('게임에 넣은 옆모습 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.', { exact: true })).toBeVisible()
+  await expect(moreMenu().getByText('게임에 넣은 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.', { exact: true })).toBeVisible()
   await closeMore()
 
   await publish().click()

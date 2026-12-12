@@ -4,6 +4,7 @@ extends Node2D
 const MapLoader = preload("map.gd")
 const SideBody = preload("side_body.gd")
 const SideFight = preload("side_fight.gd")
+const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
@@ -29,7 +30,7 @@ var heights := false
 var side_body: SideBody
 var side_camera: Camera2D
 var controls := ""
-## Side rooms: Z attack and enemies (side_fight.gd, W59c).
+## Z attack and enemies: side_fight.gd in side rooms (W59c), top_fight.gd in the other views (W62b).
 var fight: SideFight
 ## The hero's health, falling and starting the room again, in every view (player_life.gd, W62a).
 var life: PlayerLife
@@ -148,13 +149,12 @@ func _ready() -> void:
 		life.name = "PlayerLife"
 		add_child(life)
 		life.setup(self, hud, player as Sprite2D if player is Sprite2D else player.get_child(0) as Sprite2D, player_file)
-	if room.view == "side":
-		fight = SideFight.new()
-		fight.name = "SideFight"
-		add_child(fight)
-		fight.start(self, data, placed)
-		if not fight.hint.is_empty():
-			controls += (" · " if not controls.is_empty() else "") + fight.hint
+	fight = SideFight.new() if room.view == "side" else TopFight.new()
+	fight.name = "SideFight" if room.view == "side" else "TopFight"
+	add_child(fight)
+	fight.start(self, data, placed)
+	if not fight.hint.is_empty():
+		controls += (" · " if not controls.is_empty() else "") + fight.hint
 	objects = RoomObjects.new()
 	objects.name = "RoomObjects"
 	add_child(objects)
@@ -232,6 +232,8 @@ func _process(delta: float) -> void:
 		var lines: Array[String] = [_standing()]
 		if not stopped.is_empty():
 			lines[0] += " · 막힘: " + BLOCKED[stopped]
+		if not controls.is_empty():
+			lines.push_front(controls) # The keys stay the first line (W62b: Z 공격 in rooms with heights too).
 		lines.append_array(room.problems)
 		info_label.text = "\n".join(lines)
 

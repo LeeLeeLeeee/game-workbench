@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
+const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 // W60f: a dark side room lights its torch, the hero picks up a 「보물」 character and an item placed from the 아이템 tab,
 // and a 「스위치를 누르면」 exit opens with Z at its lever; an exit whose switch is gone stays open with a note.
