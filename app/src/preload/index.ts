@@ -219,6 +219,7 @@ const agents: AgentsApi = {
 const events: EventsApi = {
   onChanged: subscribe(EVENTS.changed),
   onAixelGodotImportFailed: subscribe(EVENTS.aixelGodotImportFailed),
+  onGodotImportWait: subscribe(EVENTS.godotImportWait),
   onGameExportChanged: subscribe(EVENTS.gameExportChanged),
   onGymProgress: subscribe(EVENTS.gymProgress),
   onGymCombatProgress: subscribe(EVENTS.gymCombatProgress),

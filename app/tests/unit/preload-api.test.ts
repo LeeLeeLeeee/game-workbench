@@ -35,4 +35,6 @@ it('exposes the same invoke and event methods under the domain and flat names', 
   expect(ipcRenderer.removeListener).toHaveBeenCalledWith(channel, listener)
   api.events.onGameExportChanged(vi.fn())
   expect(ipcRenderer.on).toHaveBeenLastCalledWith('wb:game-export-changed', expect.any(Function))
+  api.events.onGodotImportWait(vi.fn())
+  expect(ipcRenderer.on).toHaveBeenLastCalledWith('wb:godot-import-wait', expect.any(Function))
 })

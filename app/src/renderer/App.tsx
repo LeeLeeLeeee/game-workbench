@@ -139,6 +139,13 @@ export function App() {
   useEffect(() => window.wb.onAixelGodotImportFailed(({ gameId, message }) => {
     setGodotImportProblems((current) => ({ ...current, [gameId]: message }))
   }), [])
+  const [godotImportWaits, setGodotImportWaits] = useState<Record<string, number>>({})
+  useEffect(() => window.wb.onGodotImportWait(({ gameId, waiting }) => {
+    setGodotImportWaits((current) => ({ ...current, [gameId]: Math.max(0, (current[gameId] ?? 0) + (waiting ? 1 : -1)) }))
+  }), [])
+  const godotImportNotice = game && godotImportWaits[game.id] > 0
+    ? <p role="status" className="shell-notice shell-import-wait">새 그림을 Godot에 가져오는 중입니다</p>
+    : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const onRequestMotion = (character: string, motion: string): void => {
     const toAsset = (): void => {
@@ -290,6 +297,7 @@ export function App() {
       </header>
 
       <TodoContext.Provider value={todo}><div className="body">
+        {!settingsOpen && godotImportNotice}
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
         {game && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
           <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
@@ -317,7 +325,8 @@ export function App() {
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} gameName={game.name}
-          activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
+          activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
+          onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )

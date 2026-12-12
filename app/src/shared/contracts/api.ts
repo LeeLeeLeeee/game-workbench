@@ -353,6 +353,7 @@ export interface AgentsApi {
 export interface EventsApi {
   onChanged(listener: (event: ChangedEvent) => void): () => void
   onAixelGodotImportFailed(listener: (event: { gameId: string; message: string }) => void): () => void
+  onGodotImportWait(listener: (event: { gameId: string; waiting: boolean }) => void): () => void
   onGameExportChanged(listener: (event: GameExportUpdate) => void): () => void
   onGymProgress(listener: (event: GymProgressEvent) => void): () => void
   /** G1: per-case progress of gymCombatRun. Separate from onGymProgress, which the general gym detail consumes. */
