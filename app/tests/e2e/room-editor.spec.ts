@@ -3027,9 +3027,12 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   const [red, green, blue] = rgba(shut, ...doorPixel)
   expect(red).toBeGreaterThan(green)
   expect(green).toBeGreaterThan(blue)
-  const scene = await godotCapture('door-closed', 'exit_1')
-  // A door frame is a prop, so the player hidden in the doorway gets no silhouette.
-  expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
+  // Play text calls an exit the editor named exit_1 plain 「문」 (room_links.gd door_name, W60f review 8).
+  const scene = await godotCapture('door-closed', '문')
+  // An exit with no condition starts open in play in every view (W60g), so the doorway shows the player as it is.
+  // A door frame is a prop: no silhouette covers the player through it or tints the frame in front of it.
+  expect(rgba(scene, ...doorPixel)).toEqual(wallActorColor)
+  expect(rgba(scene, 146, 55)).toEqual([238, 183, 77, 255])
   await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')
