@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../../src/shared/agents'
@@ -8,7 +8,11 @@ import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
 
 const h = vi.hoisted(() => ({ dir: '', failRename: false }))
 vi.mock('electron', () => ({
-  app: { getPath: () => h.dir }, dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+  app: { getPath: () => h.dir, getAppPath: () => resolve('.') },
+  dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+}))
+vi.mock('../../src/main/infra/godotRunner', async (original) => ({
+  ...await original<typeof import('../../src/main/infra/godotRunner')>(), openEditor: vi.fn(), playGodotScene: vi.fn()
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
@@ -86,6 +90,55 @@ async function register() {
   }
   return { ...config, gamesChanged, invoke }
 }
+
+it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
+  const runtime = join(game.path, 'generated/rooms/_runtime')
+  mkdirSync(runtime, { recursive: true })
+  const preview = join(runtime, 'room_preview.gd')
+  const edited = '# my preview\n'
+  writeFileSync(preview, edited)
+  writeFileSync(game.godotPath, '')
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { openEditor, playGodotScene } = await import('../../src/main/infra/godotRunner')
+  const { onRoomRuntimeBackup } = await import('../../src/main/maker/roomRuntime')
+  const notice = vi.fn((directory: string, files: string[]) => {
+    expect(directory.startsWith(join(game.path, '.workbench/room-runtime-backups') + '/')).toBe(true)
+    expect(files).toEqual(['room_preview.gd'])
+    expect(readFileSync(join(directory, 'room_preview.gd'), 'utf8')).toBe(edited)
+    expect(readFileSync(preview, 'utf8')).toBe(edited)
+  })
+  onRoomRuntimeBackup(notice)
+  const launch = vi.mocked(method === 'openGodotEditor' ? openEditor : playGodotScene)
+  launch.mockImplementationOnce(async () => {
+    expect(notice).toHaveBeenCalledOnce()
+    expect(readFileSync(preview)).toEqual(readFileSync(resolve('../godot/addons/workbench_play/room_preview.gd')))
+  })
+  const { invoke } = await register()
+  const scene = 'res://generated/rooms/bell/1/room.tscn'
+  expect(await invoke(method, game.id, scene)).toEqual({ ok: true })
+  expect(launch).toHaveBeenCalledWith(game.godotPath, game.path, scene, expect.any(Function))
+})
+
+it('does not replace hand edits or launch Godot when their backup cannot be written', async () => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
+  const runtime = join(game.path, 'generated/rooms/_runtime')
+  mkdirSync(runtime, { recursive: true })
+  mkdirSync(join(game.path, '.workbench'))
+  writeFileSync(join(game.path, '.workbench/room-runtime-backups'), '')
+  const preview = join(runtime, 'room_preview.gd')
+  writeFileSync(preview, '# my preview\n')
+  writeFileSync(game.godotPath, '')
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { openEditor } = await import('../../src/main/infra/godotRunner')
+  const { invoke } = await register()
+  expect(await invoke('openGodotEditor', game.id)).toMatchObject({
+    ok: false, message: expect.stringContaining('직접 고친 방 실행 파일을 보관하지 못했습니다.')
+  })
+  expect(openEditor).not.toHaveBeenCalled()
+  expect(readdirSync(runtime)).toEqual(['room_preview.gd'])
+  expect(readFileSync(preview, 'utf8')).toBe('# my preview\n')
+})
 
 it('keeps the game path, name and watched folders if the settings backup fails', async () => {
   const game = { id: 'mine', path: join(h.dir, 'old'), name: 'Old' }

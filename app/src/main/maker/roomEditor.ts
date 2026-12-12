@@ -39,6 +39,7 @@ import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropName
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
+import { installedRoomRuntime, previewScripts, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
@@ -47,8 +48,6 @@ import { getGameMake, productionSettings } from '../productionFiles'
 import { getMake } from './usecases'
 
 const step = '05-map'
-/** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
-const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
 const draftsFolder = '.workbench/room-drafts'
 const conflict = '다른 창이나 파일에서 방이 바뀌었습니다. 최신 방을 다시 읽으세요.'
@@ -1981,17 +1980,6 @@ function installedSideScene(game: string, name: string): string {
   return resolveInside(game, join('generated/rooms', name, 'published.tscn'))
 }
 
-function writeGeneratedFile(path: string, bytes: Buffer | string) {
-  const content = typeof bytes === 'string' ? Buffer.from(bytes) : bytes
-  if (existsSync(path) && readFileSync(path).equals(content)) return
-  mkdirSync(dirname(path), { recursive: true })
-  const temporary = `${path}.${randomUUID()}.tmp`
-  try {
-    writeFileSync(temporary, content, { flag: 'wx' })
-    renameSync(temporary, path)
-  } finally { rmSync(temporary, { force: true }) }
-}
-
 function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string, knownActors?: RoomSnapshot['actors']) {
   const raw = readJsonOptional(files.inGame('map.json'))
   if (!isRecord(raw) || raw.version === 1) return
@@ -2003,13 +1991,10 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
   const data = { ...map, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
-  const runtime = 'generated/rooms/_runtime'
-  for (const file of previewScripts) {
-    writeGeneratedFile(resolveInside(game, join(runtime, file)), readFileSync(join(scripts, file)))
-  }
+  writeInstalledRoomRuntime(game, scripts)
   writeGeneratedFile(installedSideScene(game, files.name), `[gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://${runtime}/room_preview.gd" id="1"]
+[ext_resource type="Script" path="res://${installedRoomRuntime}/room_preview.gd" id="1"]
 
 [node name="Room" type="Node2D"]
 script = ExtResource("1")

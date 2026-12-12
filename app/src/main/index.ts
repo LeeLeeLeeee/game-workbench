@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, type MessageBoxSyncOptions } from 'electron'
+import { app, BrowserWindow, dialog, type MessageBoxOptions, type MessageBoxSyncOptions } from 'electron'
 import { dirname, join } from 'node:path'
 import { registerAgentIpc } from './agents/ipc'
 import { createAgentOrchestrator } from './agents/orchestrator'
@@ -13,6 +13,7 @@ import { registerGymIpc } from './gym/ipc'
 import { enableGym } from './gym/playConnection'
 import { registerMakerIpc } from './maker/ipc'
 import { registerRoomIpc } from './maker/roomIpc'
+import { onRoomRuntimeBackup } from './maker/roomRuntime'
 import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
@@ -132,6 +133,17 @@ app.whenReady().then(() => {
     else void stop()
   })
   process.on('exit', () => agents.killAll())
+  onRoomRuntimeBackup((directory, files) => {
+    const options: MessageBoxOptions = {
+      type: 'info',
+      title: '직접 고친 방 실행 파일',
+      message: '직접 고친 방 실행 파일의 원본을 보관했습니다.',
+      detail: `${files.join(', ')}\n\n보관 폴더\n${directory}`
+    }
+    const win = ctx.getWindow()
+    const notice = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)
+    void notice.catch((error: unknown) => console.warn('방 실행 파일 보관 안내를 열지 못했습니다.', error))
+  })
   startWatchers(ctx)
   registerConfigIpc(ctx, agents, (games) => {
     watchGame(games.find((game) => game.id === openGameId) ?? null)
