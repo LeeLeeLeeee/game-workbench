@@ -127,7 +127,7 @@ export type EffectBody =
 
 export type EffectAt = 'start' | 'frame' | 'hit'
 export type EffectWhen = 'always' | 'hit'
-export type EffectAttach = 'attacker' | 'target' | 'contact' | 'ground'
+export type EffectAttach = 'attacker' | 'target' | 'contact' | 'ground' | 'weapon'
 export const EFFECT_EVENTS = ['cast', 'hit', 'block', 'kill', 'miss'] as const
 export const EFFECT_PALETTES = ['game', 'attacker', 'target'] as const
 export type EffectEventKind = typeof EFFECT_EVENTS[number]

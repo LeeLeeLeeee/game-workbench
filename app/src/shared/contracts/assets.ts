@@ -39,6 +39,7 @@ export interface KeyPoseLayout {
 export interface MotionPartRig {
   version: 1
   groundY?: number
+  weapon?: { partId: string; tipId: string }
   frames: { parts: {
     id: string
     name: string
@@ -204,6 +205,7 @@ export interface MotionView {
   fps: number
   durations?: number[]
   hand?: MotionHand
+  partRig?: MotionPartRig
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean

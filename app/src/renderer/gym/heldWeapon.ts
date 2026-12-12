@@ -30,5 +30,5 @@ export function useHeldWeapon(gameId: string | undefined, item: WeaponItem | nul
 
 export function actorSprite(bitmap: ImageBitmap, motion: MotionView, weapon?: Omit<NonNullable<ActorSprite['held']>, 'hand'>, scale = 1): ActorSprite {
   const { frameWidth, frameHeight } = motion.sheet
-  return { bitmap, frameWidth, frameHeight, held: weapon && motion.hand ? { ...weapon, hand: motion.hand } : undefined, ...(scale !== 1 ? { scale } : {}) }
+  return { bitmap, frameWidth, frameHeight, partRig: motion.partRig, held: weapon && motion.hand ? { ...weapon, hand: motion.hand } : undefined, ...(scale !== 1 ? { scale } : {}) }
 }

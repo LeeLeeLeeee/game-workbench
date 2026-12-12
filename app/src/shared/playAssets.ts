@@ -18,6 +18,7 @@ import type {
 import { ATTACH_MODES, EFFECT_STYLES, PLAY_LIMITS } from './rules/playRules'
 import { feedbackEffectIds, feedbackIssues, readFeedbackFields } from './skillFeedback'
 import { FieldReader, HEX_COLOR as HEX, isRecord, PLAY_ID } from './validators'
+import { effectAttach } from './weapon'
 
 export { attackBoxes } from './play/combatPrimitives'
 export { EFFECT_EVENTS, EFFECT_PALETTES } from './play/types'
@@ -156,14 +157,14 @@ export const TEMPLATES: { [S in ProceduralStyle]: Extract<EffectBody, { style: S
   streak: { style: 'streak', params: { color: '#f4b56c', lifeMs: 1600, length: 14, thickness: 2, fade: 80 } }
 }
 
-export const ATTACH_LABEL: Record<EffectAttach, string> = { attacker: '공격자', target: '피격자', contact: '접촉점', ground: '바닥(접촉 아래)' }
+export const ATTACH_LABEL: Record<EffectAttach, string> = { attacker: '공격자', target: '피격자', contact: '접촉점', ground: '바닥(접촉 아래)', weapon: '무기 끝' }
 export const AT_LABEL: Record<EffectAt, string> = { start: '동작 시작', frame: '선택 프레임', hit: '맞는 순간' }
 export const WHEN_LABEL: Record<EffectWhen, string> = { always: '항상', hit: '맞았을 때' }
 
 /** Which attach points make sense for a style; trails need the attacker's drawing, dust stands on a floor. */
 export function allowedAttach(style: EffectStyle): EffectAttach[] {
   if (style === 'trail') return ['attacker']
-  if (style === 'dust') return ['attacker', 'target', 'ground']
+  if (style === 'dust') return ['attacker', 'target', 'ground', 'weapon']
   return [...ATTACH_MODES]
 }
 
@@ -577,7 +578,7 @@ export function skillIssues(skill: SkillFile, frameCount: number | null, effects
     const effect = effects.get(item.effect)
     if (!effect) { issues.push(`${name}: '${item.effect}' 이펙트가 없습니다`); return }
     for (const layer of effectLayers(effect)) {
-      const attach = layer.attach ?? item.attach
+      const attach = effectAttach(layer.attach, item.attach)
       if (!allowedAttach(layer.style).includes(attach)) issues.push(`${name}(${effect.name}): ${STYLE_LABEL[layer.style]}은 ${ATTACH_LABEL[attach]}에 붙일 수 없습니다`)
     }
     if (item.at === 'frame' && frameCount !== null && item.frame >= frameCount) issues.push(`${name}(${effect.name}): 프레임 ${item.frame + 1}이 동작에 없습니다`)

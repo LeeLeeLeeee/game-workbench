@@ -10,6 +10,7 @@ import { drawCombatShapes } from './combatPlayback'
 import { defaultHurtbox, facingBack } from '../skills/skillRange'
 import type { RadiusCircle } from '../skills/skillSweep'
 import type { StagePlay } from './StageView'
+import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 
 /** What the paint loop reads: the latest render's inputs, kept outside React. */
 export interface Live {
@@ -67,6 +68,14 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
   const active = activeWindows(current.windows, t)
   const castEnd = tl.durations.reduce((total, ms) => total + ms, 0)
   const pointAt = (attach: EffectAttach, time: number): { x: number; y: number } => {
+    if (attach === 'weapon') {
+      const sample = Math.min(time, tl.motionEnd - 0.001)
+      const at = sceneAt(current.input, sample)
+      return weaponTipPosition(current.attacker.partRig, frameAt(tl, sample), {
+        x: at.attacker.x, y: lay.attacker.y, width: current.attacker.frameWidth,
+        scale: current.attacker.scale ?? 1, flip: lay.attacker.flip
+      }) ?? { x: at.attacker.x + lay.attacker.width / 2, y: lay.floor }
+    }
     const at = sceneAt(current.input, time)
     if (attach === 'ground' && current.play?.skill.anchors?.ground?.length) {
       // 동작의 바닥점(anchors.ground): 그 시각 공격자 그림에 걸린 키, 없으면 아래 기본값.
@@ -93,12 +102,15 @@ export function drawLive(ctx: CanvasRenderingContext2D, current: Live, t: number
       events: [...(w.startBase === 0 ? [{ id: 'cast', kind: 'cast' as const, time: 0 }] : []),
         ...(tl.hitBase >= w.startBase ? [{ id: tl.contact ? 'hit' : 'miss', kind: tl.contact ? 'hit' as const : 'miss' as const, time: tl.hitBase - w.startBase }] : [])],
       layerOrigin: (layer, _event, time) => {
-        const attach = layer.attach ?? w.ref.attach
+        const attach = effectAttach(layer.attach, w.ref.attach)
         // 빈 바닥(접촉 없음)에서는 v2 층의 피격자·닿은 점이 없다.
         if (!tl.contact && w.effect.version === 2 && (attach === 'target' || attach === 'contact')) return null
-        const p = pointAt(attach, w.t0 + time)
+        const sampleBase = w.startBase + time
+        const sampleTime = sampleBase >= tl.hitBase ? sampleBase + tl.hitstop : sampleBase
+        const p = pointAt(attach, attach === 'weapon' ? sampleTime : w.t0 + time)
         return { x: p.x + offset.x, y: p.y + offset.y }
       },
+      layerFollows: layer => effectAttach(layer.attach, w.ref.attach) === 'weapon',
       trailAt: (time) => {
         const at = w.startBase + time
         return { actor: current.attacker, frame: frameAtBase(tl.durations, at), x: attackerX(lay, sc, at, tl.hitBase), y: lay.attacker.y, flip: lay.attacker.flip }

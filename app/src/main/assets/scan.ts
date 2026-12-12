@@ -244,6 +244,9 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
     hand: isMotionHand(layout.hand, analysis.frameCount, analysis.frameWidth, analysis.frameHeight) ? layout.hand : undefined,
+    partRig: layout.partRig && layout.partRigSheetSha256 === createHash('sha256').update(bytes).digest('hex') &&
+      layout.frameWidth === analysis.frameWidth && layout.frameHeight === analysis.frameHeight && layout.frameCount === analysis.frameCount
+      ? layout.partRig : undefined,
     loop: layout.loop,
     frameIntents: layout.frameIntents?.length === analysis.frameCount ? layout.frameIntents : undefined,
     keyPoses: normalImage && layout.frameCount === analysis.frameCount ? readKeyPoses(dirname(file), layout) : undefined,

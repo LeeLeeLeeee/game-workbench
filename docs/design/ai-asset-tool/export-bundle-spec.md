@@ -152,6 +152,20 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 | 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png`, 움직이는 타일셋의 `motion/*` | `app/src/main/assets/registrationOutput.ts:305` |
 | 벽 세트 | `walls.png`, `walls-low.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313` |
 
+캐릭터 동작에 무기 부위가 있으면 `asset.json`의 동작별 `partRig.weapon`이 부위 ID와 끝 ID를 가리킵니다. 끝 좌표는 각 컷의 `parts[].tips`에 넣습니다.
+
+```json
+{
+  "version": 1,
+  "weapon": { "partId": "sword", "tipId": "weapon" },
+  "frames": [
+    { "parts": [{ "id": "sword", "name": "검", "box": { "x": 2, "y": 4, "width": 8, "height": 16 }, "tips": { "weapon": [4, 5] } }] }
+  ]
+}
+```
+
+좌표는 각 동작 컷의 왼쪽 위를 원점으로 하는 정수 픽셀이며, 무기 끝이 컷 밖이면 그 컷의 끝만 생략합니다. `partId`는 `frames[].parts[]`의 ID여야 합니다. Workbench는 동작 시트와 `partRig`를 함께 설치하고 시트 해시를 기록합니다. 가져올 때 해시가 맞지 않는 리그는 저장하지 않고, 캐릭터를 읽을 때는 화면에 표시하지 않습니다. Godot은 저장된 리그를 신뢰하고 스프라이트의 컷 수와 크기를 확인합니다. 가져오기 밖에서 PNG를 같은 크기로 직접 바꾸면 Godot이 예전 리그를 사용할 수 있습니다.
+
 Workbench는 `displayName`, `role`, `gameScale`, 타격 영역, 반응, 스킬·소리 연결을 관리합니다. aixel에서 가져온 에셋은 목록에 `export.json.rig`의 리그 정보를 표시합니다. 기존 등록은 `06-parts/rig.json`에서 같은 값을 읽습니다. (`app/src/main/assets/scan.ts:375`)
 
 ## Workbench에서 가져오기

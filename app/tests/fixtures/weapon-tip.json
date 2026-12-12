@@ -1,0 +1,15 @@
+{
+  "frameWidth": 72,
+  "frameHeight": 64,
+  "durations": [120, 140, 80, 180],
+  "partRig": {
+    "version": 1,
+    "weapon": { "partId": "sword", "tipId": "weapon" },
+    "frames": [
+      { "parts": [{ "id": "sword", "name": "검", "box": { "x": 1, "y": 1, "width": 8, "height": 12 } }] },
+      { "parts": [{ "id": "sword", "name": "검", "box": { "x": 1, "y": 1, "width": 8, "height": 12 }, "tips": { "weapon": [8, 13] } }] },
+      { "parts": [{ "id": "sword", "name": "검", "box": { "x": 1, "y": 1, "width": 8, "height": 12 }, "tips": { "weapon": [17, 56] } }] },
+      { "parts": [{ "id": "sword", "name": "검", "box": { "x": 1, "y": 1, "width": 8, "height": 12 } }] }
+    ]
+  }
+}

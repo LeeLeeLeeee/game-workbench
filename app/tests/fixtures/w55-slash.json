@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "id": "aixel-4it1som21e8ptpsdnh4k4hjpij",
+  "name": "검 베기",
+  "description": "",
+  "layers": [
+    {
+      "style": "slash",
+      "params": {
+        "color": "#ffffff",
+        "lifeMs": 220,
+        "radius": 20,
+        "thickness": 3,
+        "fromDeg": -70,
+        "toDeg": 70,
+        "sweep": 40,
+        "squash": 100
+      },
+      "id": "layer-1",
+      "trigger": "inherit",
+      "delayMs": 0,
+      "follow": "world",
+      "order": 0,
+      "offsetX": 0,
+      "offsetY": 0,
+      "scale": 1
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 import { isRecord } from './validators'
+import type { MotionPartRig } from './contracts/assets'
+import type { EffectAttach } from './play/types'
 
 export const WEAPON_POSES = ['held', 'raised', 'swing_a', 'swing_b'] as const
 export type WeaponPose = typeof WEAPON_POSES[number]
@@ -9,6 +11,31 @@ export const WEAPON_POSE_ANGLES: Readonly<Record<WeaponPose, number>> = {
 }
 
 export type WeaponPoint = [number, number]
+
+/** The most recent tip in this motion, with no carry-over from another cast. */
+export function weaponTip(rig: MotionPartRig | undefined, frame: number): WeaponPoint | null {
+  if (!rig?.weapon) return null
+  const { partId, tipId } = rig.weapon
+  for (let index = Math.min(frame, rig.frames.length - 1); index >= 0; index--) {
+    const point = rig.frames[index].parts.find(part => part.id === partId)?.tips?.[tipId]
+    if (point) return point
+  }
+  return null
+}
+
+/** Pixel center in the same world-space rectangle as the drawn character. */
+export function weaponTipPosition(rig: MotionPartRig | undefined, frame: number,
+  sprite: { x: number; y: number; width: number; scale: number; flip: boolean }): { x: number; y: number } | null {
+  const point = weaponTip(rig, frame)
+  if (!point) return null
+  return { x: sprite.x + (sprite.flip ? sprite.width - point[0] - 0.5 : point[0] + 0.5) * sprite.scale,
+    y: sprite.y + (point[1] + 0.5) * sprite.scale }
+}
+
+export function effectAttach(layer: EffectAttach | undefined, selected: EffectAttach): EffectAttach {
+  if (selected === 'weapon' && (layer === undefined || layer === 'attacker')) return 'weapon'
+  return layer ?? selected
+}
 export interface WeaponPoseCell {
   cell: number
   grip: WeaponPoint

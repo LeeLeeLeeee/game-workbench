@@ -48,7 +48,7 @@ static func motion(asset: Dictionary, name: String, fps: float) -> Dictionary:
 	if times.is_empty() or times.any(func(ms): return not (ms is float or ms is int) or ms <= 0):
 		return {}
 	var result := {"durations": times}
-	for key in ["loop", "hurtboxes"]:
+	for key in ["loop", "hurtboxes", "frameWidth", "frameHeight", "frameCount", "partRig"]:
 		if entry.has(key): result[key] = entry[key]
 	return result
 
