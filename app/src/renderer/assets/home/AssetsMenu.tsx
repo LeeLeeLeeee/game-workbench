@@ -21,8 +21,10 @@ export type AssetsRoute =
   | { view: 'aixel-import'; focus: string | null; returnTo: AssetsRoute; fromLabel: string; backLabel: string }
 
 /** 에셋 (2026-11-14): 에셋 목록 → 에셋 한 장 · 새 에셋 · 등록 에셋. */
-export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard }: {
+export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSkills, memory, leaveGuard, onRoomShown }: {
   leaveGuard?: NewAssetLeaveGuard
+  /** W60d: a registered room opened outside the room list (the app reopened on it). */
+  onRoomShown?: () => void
   gameId: string; route: AssetsRoute; onRoute: (route: AssetsRoute) => void
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
@@ -66,7 +68,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
     onEdit={() => onRoute({ view: 'new', draft: route.char, fromRoom, roomList })} onRegistered={(name, completion) => onRoute({ view: 'registered', name, location: null, completion, fromRoom, roomList })} />
   if (route.view === 'registered') return <AssetsTab gameId={gameId} initialCharacter={route.name} initialLocation={route.location} registrationMigrated={route.completion === 'migration'}
     onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={back} backLabel={backLabel} initialRoomTool={route.initialRoomTool} onNewRoomAsset={newRoomAsset} onMake={(char, registered) => registered ? openMaterial(char, true) : onRoute({ view: 'make', char, fromRoom, roomList })}
-    onAixelImport={(focus) => aixelImport(focus, '등록 화면에서 열었습니다', '에셋으로 돌아가기')} />
+    onAixelImport={(focus) => aixelImport(focus, '등록 화면에서 열었습니다', '에셋으로 돌아가기')} onRoomShown={roomList ? undefined : onRoomShown} />
   return <AssetsHome gameId={gameId} onMake={(char) => onRoute({ view: 'make', char })}
     onDraft={(char) => onRoute({ view: 'new', draft: char })} onRegistered={(name) => onRoute({ view: 'registered', name, location: null })} onSound={(id, godotImportRequired) => onRoute({ view: 'sound', id, godotImportRequired })} onOpenSettings={onOpenSettings} memory={memory}
     onAixelImport={(focus) => aixelImport(focus, '에셋 목록에서 열었습니다', '에셋 목록으로 돌아가기')} />

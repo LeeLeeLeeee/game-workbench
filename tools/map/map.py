@@ -790,6 +790,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     scene_sets.append({**tileset, **manual[name]})
                 elif name not in links or name not in prior_links:
                     scene_sets.append(tileset)
+            if s["view"] == "side" and design_back:
+                # W60d: a side room shown over its concept leaves the newly linked 하늘(빈 곳) undrawn, so the concept shows.
+                fresh = {ts["lower"] for ts in scene_sets if ts["name"] in links and links[ts["name"]] != prior_links.get(ts["name"])}
+                fresh |= {ts["lower"] for ts in scene_sets if not old_terrains}
+                for terrain in layers:
+                    if terrain["id"] in fresh and "draw" not in old_terrains.get(terrain["id"], {}):
+                        terrain["draw"] = False
             materials, material_inputs = registered_materials(d, s, layers)
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"

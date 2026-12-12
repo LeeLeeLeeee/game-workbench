@@ -55,6 +55,8 @@ interface AssetsTabProps {
   onMake?: (char: string, registered?: boolean) => void
   /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
   onAixelImport?: (assetId: string | null) => void
+  /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
+  onRoomShown?: () => void
 }
 
 function pickCharacter(list: CharacterListView, wanted: string | null): string | null {
@@ -73,7 +75,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onRoomShown }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -131,6 +133,8 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
   useEffect(() => {
     if (selected) void window.wb.setLast({ gameId, tab: 'assets', item: selected })
   }, [gameId, selected])
+  const shownRoom = character?.kind === 'map' && character.name === selected
+  useEffect(() => { if (shownRoom) onRoomShown?.() }, [shownRoom, onRoomShown])
 
   const frame = (children: ReactNode, title = '에셋'): ReactNode => <div className="review-screen" role="region" aria-label="게임에 넣은 에셋">
     <ScreenHeader back={{ label: backLabel, onClick: onLibrary }} title={title} />

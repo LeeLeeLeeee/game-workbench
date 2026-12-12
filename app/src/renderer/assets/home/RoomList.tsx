@@ -21,11 +21,15 @@ const stageName = (stage: string | null): string => {
   return stage ?? '방 콘셉트'
 }
 const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
-const labelForCheck = (check?: RoomPlayCheck | null): string => {
-  if (!check) return '아직 없음'
-  if (check.tried?.result === 'ok') return `${check.version}판 · 직접 해 봄, 문제 없음`
-  if (check.tried?.result === 'problem') return `${check.version}판 · 문제 있음${check.tried.note ? ` · ${check.tried.note}` : ''}`
-  return `${check.version}판 · 장면만 열었음`
+const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !check?.sceneOpenedAt ? '아직 안 해 봄'
+  : check.tried?.result === 'ok' ? '직접 해 봄, 문제 없음'
+    : check.tried?.result === 'problem' ? `문제 있음${check.tried.note ? ` · ${check.tried.note}` : ''}` : '장면만 열었음'
+/** 「Godot에서 확인한 판」: the version in the game when it is not the last one tried (W60d), else the last one tried. */
+export const labelForRoom = (room?: RoomOverview): string => {
+  const check = room?.check
+  const inGame = room?.inGame
+  if (inGame && inGame.version !== check?.version) return `게임 ${inGame.version}판 · ${checkWords(inGame.check)}`
+  return check ? `${check.version}판 · ${checkWords(check)}` : '아직 없음'
 }
 
 interface RoomRow {
@@ -71,7 +75,7 @@ function RoomEntry({ gameId, row, onOpen }: { gameId: string; row: RoomRow; onOp
       </span>
       <span>{row.stage}</span>
       <span><span className="room-list-chip" data-state={row.state}>{row.state}</span><span className="caption">{row.note}</span></span>
-      <span className="caption">{labelForCheck(row.room?.check)}</span>
+      <span className="caption">{labelForRoom(row.room)}</span>
     </button>
   </li>
 }
@@ -85,10 +89,12 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
   const [title, setTitle] = useState('')
-  const [width, setWidth] = useState('32')
-  const [height, setHeight] = useState('24')
+  // W60d: untouched size fields follow the game screen (null until the person types).
+  const [typedWidth, setWidth] = useState<string | null>(null)
+  const [typedHeight, setHeight] = useState<string | null>(null)
   const [description, setDescription] = useState('')
-  const [used, setUsed] = useState<Pick<MapSettings, 'tilesets' | 'wallSets' | 'props'>>({ tilesets: [], wallSets: [], props: [] })
+  // W60d: tilesets stay null until picked, so a game with one fitting tileset starts with it in use.
+  const [picked, setUsed] = useState<Pick<MapSettings, 'wallSets' | 'props'> & { tilesets: string[] | null }>({ tilesets: null, wallSets: [], props: [] })
   const [created, setCreated] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -111,11 +117,16 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
     return () => { alive = false; off() }
   }, [gameId])
   const defaults = data?.defaults
+  const width = typedWidth ?? String(defaults?.roomSize?.[0] ?? 32)
+  const height = typedHeight ?? String(defaults?.roomSize?.[1] ?? 24)
   const setup: MapSettings | null = defaults ? {
     view: defaults.view, tileSize: defaults.tileSize, size: [Number(width), Number(height)], description: description.trim(),
     tilesets: [], props: [],
   } : null
   const choices = data && setup ? mapAssetChoices(data.assets, setup) : null
+  const used: Pick<MapSettings, 'tilesets' | 'wallSets' | 'props'> = {
+    ...picked, tilesets: picked.tilesets ?? (choices?.tilesets.length === 1 ? [choices.tilesets[0].name] : [])
+  }
   const blocked = !setup || !defaults ? '게임 설정을 읽는 중입니다.'
     : !title.trim() ? '방 이름을 적으세요.'
     : !isRoomSize(setup.size) ? '가로와 세로를 각각 8–128칸으로 정하세요.'
@@ -166,7 +177,7 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
         {choices[key].map((asset) => {
           const added = used[key]?.includes(asset.name) ?? false
           return <button key={asset.name} type="button" className="room-list-choice" aria-pressed={added} onClick={() => setUsed((current) => {
-            const names = current[key] ?? []
+            const names = used[key] ?? []
             return { ...current, [key]: added ? names.filter((name) => name !== asset.name) : [...names, asset.name] }
           })}>{key === 'props' ? '소품' : label} · {asset.displayName} · <span>{added ? '씀' : '안 씀'}</span></button>
         })}

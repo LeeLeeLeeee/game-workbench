@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { readMapCompatibility } from '../../src/main/maker/mapCompatibility'
+import { readMapCompatibility, writeMapCompatibility } from '../../src/main/maker/mapCompatibility'
 import { mapCompatibilityWarning } from '../../src/shared/maker/mapCompatibility'
 
 const games: string[] = []
@@ -39,4 +39,23 @@ it.each(['{', '{"version":2,"maps":[3]}', '{"version":1,"maps":[2,"3"]}'])('expl
   expect(compatibility.maps).toEqual([])
   expect(mapCompatibilityWarning(3, compatibility)).toContain('workbench-map.json')
   expect(mapCompatibilityWarning(1, compatibility)).toBeUndefined()
+})
+
+it('reads a game with the app add-on and no marker as opening the app rooms (W60d)', () => {
+  const game = gameWithMarker()
+  mkdirSync(join(game, 'addons/workbench_play'), { recursive: true })
+  writeFileSync(join(game, 'addons/workbench_play/map.gd'), '')
+  const compatibility = readMapCompatibility(game)
+  expect(compatibility).toEqual({ maps: [], missing: true, roomLoader: true })
+  expect(mapCompatibilityWarning(2, compatibility)).toBeUndefined()
+  expect(mapCompatibilityWarning(3, compatibility)).toBeUndefined()
+})
+
+it('marks a new game once and keeps a marker the game already has (W60d)', () => {
+  const game = gameWithMarker()
+  expect(writeMapCompatibility(game)).toBe(true)
+  expect(JSON.parse(readFileSync(join(game, 'workbench-map.json'), 'utf8'))).toEqual({ version: 1, maps: [2, 3] })
+  const own = gameWithMarker('{"version":1,"maps":[2]}')
+  expect(writeMapCompatibility(own)).toBe(false)
+  expect(readFileSync(join(own, 'workbench-map.json'), 'utf8')).toBe('{"version":1,"maps":[2]}')
 })

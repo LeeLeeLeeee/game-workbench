@@ -657,6 +657,14 @@ function registerNewRoom() {
   return registeredRoomPath(game, 'new_room')
 }
 
+it('marks a room whose game copy is still the layout draft with nothing placed (W60d)', () => {
+  const registered = registerNewRoom()
+  expect(openRoom(game, 'new_room').inGameDraft).toBe(true)
+  const file = join(registered, 'map.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), exits: [{ id: 'door', cell: [1, 1] }] }))
+  expect(openRoom(game, 'new_room').inGameDraft).toBeUndefined()
+})
+
 it.each(['legacy', 'unrecorded'])('refreshes a %s room preview when only the outside floor changes', (previous) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const script = readFileSync(loader, 'utf8')

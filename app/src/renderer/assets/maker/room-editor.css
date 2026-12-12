@@ -112,7 +112,7 @@
 }
 .room-unnamed-terrain summary { cursor: pointer; color: var(--fog); font-size: 12px; }
 
-.room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; }
+.room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
 .room-card h2 small { margin-left: 6px; color: var(--fog); font-size: 12px; font-weight: 400; }
 /* 급한 알림은 위, 알아 둘 것은 맨 아래. 가운데 세 칸은 높이가 정해져 있고 창이 낮으면 오른쪽 줄을 굴립니다. */

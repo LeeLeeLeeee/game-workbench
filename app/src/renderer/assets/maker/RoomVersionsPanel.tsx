@@ -79,7 +79,7 @@ export interface RoomPublishAction {
 }
 
 /** The 「Godot에서 해 보기」 row under the room. */
-export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, onTry, onMark }: {
+export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, startRoom, onTry, onMark }: {
   versions: RoomVersions
   current: RoomVersionEntry | undefined
   changes: number
@@ -97,6 +97,8 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   approvalPending: boolean
   /** Shown in place of the button when no version waits to go in. */
   publishNote: string
+  /** W60d: 「게임 시작 방으로 정하기」 and its note, beside putting the room in the game. */
+  startRoom?: ReactNode
   onTry: () => void
   onMark: (mark: RoomCheckMark) => void
 }) {
@@ -145,13 +147,14 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
     </div>
     <div className="room-godot-actions">
       <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined} disabled={disabled || !!working} onClick={onTry}>
-        {check?.sceneOpenedAt ? 'Godot에서 다시 해 보기' : 'Godot에서 해 보기'}
+        Godot에서 해 보기
       </Button>
       {publish ? <>
         <Button variant={!approvalPending && publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
           aria-describedby={publish.describedBy} onClick={publish.onClick}>{publish.label}</Button>
         {(publish.reason || (disabled && disabledReason)) && <p className="room-reason">{publish.reason || disabledReason}</p>}
       </> : <p className="room-reason">{disabled && disabledReason ? disabledReason : publishNote}</p>}
+      {startRoom}
     </div>
     <p className="room-reason room-godot-description">판으로 저장하면 작업을 기록합니다. Godot에서 해 보면 그 판을 검사할 수 있고, 게임에 넣으면 게임이 그 판을 씁니다.</p>
   </section>

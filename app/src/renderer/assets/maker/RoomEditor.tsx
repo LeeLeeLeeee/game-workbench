@@ -510,6 +510,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [registered, setRegistered] = useState(initial.registered)
   const [startRoom, setStartRoom] = useState<RoomStartState | null>(null)
   const [startRead, setStartRead] = useState(0)
+  /** W60d: start-room news is said beside the start-room button, not among the urgent notes. */
+  const [startNotice, setStartNotice] = useState('')
   useEffect(() => {
     let alive = true
     window.wb.makerRoomStart(gameId, name).then((state) => { if (alive) setStartRoom(state) }, () => { if (alive) setStartRoom(null) })
@@ -1519,7 +1521,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       }
       setVersions(await window.wb.makerRoomCheck(gameId, name, result.version, { opened: true }))
       setStartRead((count) => count + 1)
-      if (result.mainSceneSet) setNotice('게임에 시작 장면이 없어 이 방을 시작 장면으로 정했습니다. Godot에서 ▶를 눌러도 이 방이 열립니다.')
+      if (result.mainSceneSet) setStartNotice('게임에 시작 장면이 없어 이 방을 시작 장면으로 정했습니다. Godot에서 ▶를 눌러도 이 방이 열립니다.')
     } catch (error) {
       setNotice(errorText(error))
     } finally {
@@ -1530,11 +1532,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   async function chooseStartRoom(replaceChosen = false): Promise<void> {
     setMoreOpen(false)
     setNotice('')
+    setStartNotice('')
     try {
       const result = await window.wb.makerRoomSetStart(gameId, name, replaceChosen)
       if (result.ok) {
         setStartRoom(result.state)
-        setNotice(startRoomNotice)
+        setStartNotice(startRoomNotice)
         return
       }
       if (result.chosen === undefined || replaceChosen) {
@@ -1548,26 +1551,32 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     try { setVersions(await window.wb.makerRoomCheck(gameId, name, version, mark)) }
     catch (error) { setNotice(errorText(error)) }
   }
-  async function askPublish() {
-    let view = versions
-    if (!currentVersion) {
-      const saved = await saveVersion()
-      if (!saved) return
-      view = saved
+  /** W60d: the version is saved when the room goes in, not when the dialog opens (취소 leaves no new version). */
+  async function publishSaved(): Promise<void> {
+    const version = currentVersion?.version ?? (await saveVersion())?.versions.at(0)?.version
+    if (version !== undefined) await publish(undefined, false, version)
+  }
+  function askPublish() {
+    // W60d: the game holds only the layout draft 배치 초안 put in and this version was tried without a problem, so
+    // putting the placed room in asks nothing again. Anything the dialog would warn about still opens it.
+    if (initial.inGameDraft && versions.inGame === undefined && currentVersion?.check?.tried?.result === 'ok' &&
+      !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
+      void publishSaved()
+      return
     }
     setPublishBase(null)
-    const inGame = view.inGame
-    if (inGame !== undefined && inGame !== view.versions.at(0)?.version) {
+    const inGame = versions.inGame
+    if (inGame !== undefined && inGame !== currentVersion?.version) {
       void window.wb.makerRoomVersionRead(gameId, name, inGame).then(setPublishBase, () => setPublishBase(null))
     }
     publishDialog.current?.showModal()
   }
-  async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false) {
+  async function publish(approval?: RoomPublishApproval, afterAddonUpdate = false, version = currentVersion?.version) {
     if (save.current.running || save.current.blocked) return
     setPublishing(true)
     setNotice('')
     try {
-      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate, currentVersion?.version)
+      const result = await window.wb.makerRoomPublish(gameId, name, save.current.revision, approval, afterAddonUpdate, version)
       if (!result.ok) {
         if (result.revision) save.current.revision = result.revision
         setRegistrationReview(result)
@@ -1609,7 +1618,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setJustPublished(registered ? 'again' : 'new')
         setStartRead((count) => count + 1)
         if (result.startRoomProblem) setNotice(result.startRoomProblem)
-        else if (result.startRoomSet) setNotice(startRoomNotice)
+        else if (result.startRoomSet) setStartNotice(startRoomNotice)
       } else {
         save.current.blocked = true
         setRegistered(true)
@@ -1964,7 +1973,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : compatibilityWarning
   /** Beside the code handoff: the height problem, or why workbench-map.json could not be read. */
   const compatibilityLine = heightRegistrationProblem ? compatibilityNotice : compatibility.problem
-  const hasCodeHandoff = !!compatibilityNotice || map.actors.some(actor => actor.facing === 'left')
+  // W60d: the app's add-on opens rooms, facing included, so a game with it needs no code handoff for facing.
+  const hasCodeHandoff = !!compatibilityNotice || (!compatibility.roomLoader && map.actors.some(actor => actor.facing === 'left'))
   useScreenHelp(ROOM_HELP)
   const materialsId = useId()
   const requiredMaterials = roomMapMaterials(initial.settings, map)
@@ -2015,7 +2025,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     disabled: locked || saving || acknowledgingResize || !!publishBlocked, reason: publishBlocked || undefined,
     describedBy: [heightRegistrationProblem && compatibilityId, passNotice && passHintId,
       materialIssues.length > 0 && materialsId, !heightRegistrationProblem && compatibilityNotice && compatibilityId].filter(Boolean).join(' ') || undefined,
-    onClick: () => void askPublish()
+    onClick: askPublish
   }
   const publishTried = currentVersion?.check?.tried
   const publishCaution = publishTried?.result === 'problem'
@@ -2236,10 +2246,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         event.preventDefault()
         if (heightRegistrationProblem) return
         publishDialog.current?.close()
-        void publish()
+        void publishSaved()
       }}>
         <h2 className="h-card" id={publishTitleId}>{title ?? name}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
-        <p className="caption" id={publishCopyId}>저장한 방 {publishTarget}판을 게임에 넣습니다. 넣은 뒤에도 방 편집에서 고쳐 다시 넣을 수 있습니다.</p>
+        <p className="caption" id={publishCopyId}>{currentVersion ? `저장한 방 ${publishTarget}판을` : `지금 방을 ${publishTarget}판으로 저장하고`} 게임에 넣습니다. 넣은 뒤에도 방 편집에서 고쳐 다시 넣을 수 있습니다.</p>
         {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
         {!publishTried && <Button onClick={() => {
           publishDialog.current?.close()
@@ -2247,7 +2257,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         }}>이 판을 Godot에서 해 보기</Button>}
         <dl className="room-publish-rows">
           <dt>넣을 것</dt>
-          <dd>{title ?? name} · 저장한 방 {publishTarget}판{currentVersion ? ` (${roomVersionDate(currentVersion.savedAt)})` : ''}</dd>
+          <dd>{title ?? name} · {currentVersion ? `저장한 방 ${publishTarget}판 (${roomVersionDate(currentVersion.savedAt)})` : `지금 방 · 넣을 때 ${publishTarget}판으로 저장`}</dd>
           <dt>게임에서 바뀌는 것</dt>
           <dd>{!registered ? '이 방을 게임에 처음 넣습니다'
             : versions.inGame === undefined ? '지금 게임에 든 방을 바꿉니다 · 판 번호를 매기기 전에 넣은 방입니다'
@@ -2749,6 +2759,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
           publish={publishAction} approvalPending={!!(registrationReview?.approval || registration?.fileChoices)}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
+          startRoom={map.view !== 'side' ? undefined : startRoom?.start ? <p className="room-reason" role="status">{startNotice || '이 방이 게임 시작 방입니다'}</p> : startRoom && <>
+            <Button disabled={!!startRoom.blocked || locked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
+            <p className="room-reason" role="status">{startNotice || (startRoom.blocked ?? 'Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다')}</p>
+          </>}
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>
       <aside className="room-side" aria-label="방 정보">

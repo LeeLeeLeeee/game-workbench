@@ -10,7 +10,8 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   onReclassify?: (tileset: string) => void
 }) {
   const [assets, setAssets] = useState<MapAssets | null>(null)
-  const [kit, setKit] = useState('')
+  // W60d: the room's own tileset, linked when the colour table opened, starts chosen.
+  const [kit, setKit] = useState(() => (draft.links.find(({ name }) => map.tilesets.includes(name)) ?? draft.links[0])?.name ?? '')
   useEffect(() => {
     let active = true
     void window.wb.makerMapAssets(gameId).then((loaded) => {

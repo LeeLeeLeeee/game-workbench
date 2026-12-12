@@ -17,6 +17,9 @@ const appDir = join(__dirname, '../..')
 const compatibility = /코드 AI에게 보내세요\.$/
 const notice = '제작본이 게임보다 새로움 · 게임에 다시 넣으세요'
 
+/** W60d: the fixture game holds the app's add-on, so only a marker without map versions asks for the code AI. */
+const readsNoAppRooms = (game: string) => writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
+
 const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<ElectronApplication['firstWindow']> } }>({
   room: async ({}, use) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-map-notice-e2e-'))
@@ -67,6 +70,7 @@ function copyRoomMaterials(game: string) {
 
 roomTest('explains legacy registration migration and points to room editing', async ({ room: { game, start } }) => {
   copyRoomMaterials(game)
+  readsNoAppRooms(game)
   const installed = join(registeredRoomPath(game, legacyRoom), 'map.json')
   const before = readFileSync(installed)
   const page = await start()
@@ -185,6 +189,7 @@ roomTest('shows the unconfirmed material beside map confirmation and opens the m
 
 roomTest('refreshes the map format notice in an open Todo decision when the window regains focus', async ({ room: { game, start } }) => {
   copyFinishedRoomTiles(appDir, game)
+  readsNoAppRooms(game)
   prepareRevisedRoom(game, 'needs_review')
   const page = await start()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /draft_cave_arena/ }).click()
@@ -244,6 +249,7 @@ roomTest('shows the malformed map marker beside disabled registration for a fini
 
 roomTest('refuses republishing from an open Todo decision when a material returns to review', async ({ room: { game, start } }) => {
   copyFinishedRoomTiles(appDir, game)
+  readsNoAppRooms(game)
   const migration = registrationPreview(game, legacyRoom)
   expect(migration?.state).toBe('migrate')
   expect(registerMake(game, legacyRoom, { approval: migration?.approval })).toEqual({ ok: true })
