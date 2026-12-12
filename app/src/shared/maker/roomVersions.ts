@@ -39,6 +39,16 @@ export type RoomVersionTry = {
   /** The game had no main scene: this room's scene became it (Godot's ▶ opens it). */
   mainSceneSet?: true
 } | { ok: false; message: string }
+/** 게임 시작 방: the game's main scene (Godot's ▶, the exported game) is this room. */
+export interface RoomStartState {
+  /** The game starts in this room's published scene. */
+  start: boolean
+  /** The game starts in an older 「Godot에서 해 보기」 scene of this room: its version. */
+  tried?: number
+  /** Why 「게임 시작 방으로 정하기」 cannot be used for this room. */
+  blocked?: string
+}
+export type RoomStartSet = { ok: true; state: RoomStartState } | { ok: false; message: string; chosen?: string }
 export type RoomCheckMark = { opened: true } | { tried: 'ok' } | { tried: 'problem'; note: string }
 
 export const roomVersionsFolder = (room: string): string => `art/make/${room}/room-versions`

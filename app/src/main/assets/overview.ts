@@ -11,6 +11,7 @@ import { readJsonOptional } from '../infra/jsonStore'
 import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
 import { makeEntries } from '../maker/agentTarget'
+import { gameStartRoom } from '../maker/roomMainScene'
 import { readMakeDisplayName } from '../maker/management'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
@@ -28,6 +29,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
   return withRegistrationDirectoryListing(game, directoryEntries => {
     const found = registeredAssets(game)
     const makeStore = createMakeStore(game, undefined, directoryEntries)
+    const startRoom = gameStartRoom(game)
     const room = (name: string, registered: boolean): RoomOverview => {
       let setup: RoomOverview['setup'] = null
       let check: RoomOverview['check'] = null
@@ -43,7 +45,8 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
         const file = resolveInside(game, roomChecksPath(name), { label: 'Godot에서 확인한 판 기록' })
         check = latestRoomCheck(parseRoomChecks(readJsonOptional(file)))
       } catch { /* A damaged record leaves the room visible without a recorded check. */ }
-      return { setup, check }
+      if (startRoom?.room !== name) return { setup, check }
+      return { setup, check, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
     }
     const inGame = new Set(found.assets.map((asset) => asset.name))
     const installed = installedAixel(game, directoryEntries)

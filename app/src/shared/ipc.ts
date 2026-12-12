@@ -109,6 +109,8 @@ export const IPC = {
   makerRoomVersionTry: 'wb:maker-room-version-try',
   makerRoomVersionRead: 'wb:maker-room-version-read',
   makerRoomCheck: 'wb:maker-room-check',
+  makerRoomStart: 'wb:maker-room-start',
+  makerRoomSetStart: 'wb:maker-room-set-start',
   makerDefaults: 'wb:maker-defaults',
   makerGet: 'wb:maker-get',
   makerReadRoomDoodle: 'wb:maker-read-room-doodle',

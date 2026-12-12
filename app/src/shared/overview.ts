@@ -24,6 +24,8 @@ export const MAKE_OVERVIEW_STATES: readonly { id: MakeOverviewState; label: stri
 export interface RoomOverview {
   setup: Pick<MapSettings, 'view' | 'size'> | null
   check: RoomPlayCheck | null
+  /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
+  start?: { tried?: number }
 }
 
 export interface MakeOverviewRow {

@@ -98,6 +98,8 @@ const maker: MakerApi = {
   makerRoomVersionTry: invoke('makerRoomVersionTry'),
   makerRoomVersionRead: invoke('makerRoomVersionRead'),
   makerRoomCheck: invoke('makerRoomCheck'),
+  makerRoomStart: invoke('makerRoomStart'),
+  makerRoomSetStart: invoke('makerRoomSetStart'),
   makerGet: invoke('makerGet'),
   makerCreate: invoke('makerCreate'),
   makerRename: invoke('makerRename'),

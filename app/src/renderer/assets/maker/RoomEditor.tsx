@@ -25,7 +25,7 @@ import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
-import { roomChangeCount, sameRoomVersion, type RoomCheckMark, type RoomVersions } from '../../../shared/maker/roomVersions'
+import { roomChangeCount, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
@@ -44,6 +44,7 @@ const ROOM_HELP: ScreenHelp = {
   topic: 'room',
   items: ['게임에서 이 방을 열도록 연결하는 방법은 전체 가이드의 방 연결 안내에서 볼 수 있습니다.']
 }
+const startRoomNotice = '이 방을 게임 시작 방으로 정했습니다. Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다.'
 const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const compositionModes = [['off', '끔'], ['thirds', '삼등분'], ['golden', '황금비']] as const
@@ -507,6 +508,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [justPublished, setJustPublished] = useState<'new' | 'again' | null>(null)
   const [addonNote, setAddonNote] = useState('')
   const [registered, setRegistered] = useState(initial.registered)
+  const [startRoom, setStartRoom] = useState<RoomStartState | null>(null)
+  const [startRead, setStartRead] = useState(0)
+  useEffect(() => {
+    let alive = true
+    window.wb.makerRoomStart(gameId, name).then((state) => { if (alive) setStartRoom(state) }, () => { if (alive) setStartRoom(null) })
+    return () => { alive = false }
+  }, [gameId, name, startRead])
   const [creatingRoom, setCreatingRoom] = useState(false)
   const [resizingRoom, setResizingRoom] = useState(false)
   const [keptPropCount, setKeptPropCount] = useState(0)
@@ -1510,13 +1518,31 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         return
       }
       setVersions(await window.wb.makerRoomCheck(gameId, name, result.version, { opened: true }))
-      if (result.mainSceneSet) setNotice('이 방을 게임의 기본 장면으로 정했습니다. Godot에서 ▶를 눌러도 이 방이 열립니다.')
+      setStartRead((count) => count + 1)
+      if (result.mainSceneSet) setNotice('게임에 시작 장면이 없어 이 방을 시작 장면으로 정했습니다. Godot에서 ▶를 눌러도 이 방이 열립니다.')
     } catch (error) {
       setNotice(errorText(error))
     } finally {
       setMakingScene(false)
       setSceneOpening('')
     }
+  }
+  async function chooseStartRoom(replaceChosen = false): Promise<void> {
+    setMoreOpen(false)
+    setNotice('')
+    try {
+      const result = await window.wb.makerRoomSetStart(gameId, name, replaceChosen)
+      if (result.ok) {
+        setStartRoom(result.state)
+        setNotice(startRoomNotice)
+        return
+      }
+      if (result.chosen === undefined || replaceChosen) {
+        setNotice(result.message)
+        return
+      }
+      if (window.confirm(`게임 시작 장면을 직접 정해 두었습니다(${result.chosen}). 이 방으로 바꿀까요?`)) await chooseStartRoom(true)
+    } catch (error) { setNotice(errorText(error)) }
   }
   async function markTried(version: number, mark: RoomCheckMark) {
     try { setVersions(await window.wb.makerRoomCheck(gameId, name, version, mark)) }
@@ -1581,6 +1607,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         setOutsideSincePublish(false)
         setRegistered(room.registered)
         setJustPublished(registered ? 'again' : 'new')
+        setStartRead((count) => count + 1)
+        if (result.startRoomProblem) setNotice(result.startRoomProblem)
+        else if (result.startRoomSet) setNotice(startRoomNotice)
       } else {
         save.current.blocked = true
         setRegistered(true)
@@ -2121,7 +2150,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (event.key === 'Escape' && moreOpen) setMoreOpen(false)
   }}>
     <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title ?? name}
-      meta={`${viewName} · ${roomDimensionLabel(map).replace(' / ', ' · ')} · 한 칸 ${map.tileSize}px${reference ? ` · 캐릭터 기준 키 ${reference}px` : ''} · 캐릭터 ${map.actors.length} · 출구 ${map.exits.length} · 소품 ${map.props.length}`}
+      meta={`${startRoom?.start ? '시작 방 · ' : startRoom?.tried ? `시작 방(${startRoom.tried}판 해 보기 장면) · ` : ''}${viewName} · ${roomDimensionLabel(map).replace(' / ', ' · ')} · 한 칸 ${map.tileSize}px${reference ? ` · 캐릭터 기준 키 ${reference}px` : ''} · 캐릭터 ${map.actors.length} · 출구 ${map.exits.length} · 소품 ${map.props.length}`}
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 최신 작업 파일을 열었습니다.', rest: addonNote || `${versionLine} · ${gameLine}`, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), rest: versionLine, wrap: true }
           : { word: versionLine, rest: gameDifference ? `${gameLine} · ${gameDifference}` : gameLine, wrap: !!gameDifference }}
@@ -2169,6 +2198,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </>}
             <Button disabled={!scene} onClick={() => { if (scene) void window.wb.revealInFinder(gameId, scene.path) }}>Godot 장면 폴더 열기</Button>
             {!scene && <p className="room-reason">「Godot에서 해 보기」를 누르면 장면이 생깁니다</p>}
+            {startRoom?.start ? <p className="room-reason">이 방이 게임 시작 방입니다</p> : startRoom && <>
+              <Button disabled={!!startRoom.blocked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
+              <p className="room-reason">{startRoom.blocked ?? 'Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다'}</p>
+            </>}
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
             {tabs && <div onClick={() => setMoreOpen(false)}>{tabs}</div>}

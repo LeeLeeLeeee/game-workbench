@@ -17,7 +17,7 @@ import type { CameraView, GameMakeFile } from '../maker/kinds'
 import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
-import type { RoomCheckMark, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
+import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
 import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
@@ -154,6 +154,10 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomVersionRead(gameId: string, room: string, version: number): Promise<RoomPlacement | null>
   /** Writes 「장면 열었음」 or 「직접 해 봄」 for one version into room-checks.json. */
   makerRoomCheck(gameId: string, room: string, version: number, mark: RoomCheckMark): Promise<RoomVersions>
+  /** Whether the game starts in this room (its main scene), and why 「게임 시작 방으로 정하기」 cannot be used. */
+  makerRoomStart(gameId: string, room: string): Promise<RoomStartState>
+  /** 「게임 시작 방으로 정하기」: a main scene the user chose is replaced only with `replaceChosen`. */
+  makerRoomSetStart(gameId: string, room: string, replaceChosen?: boolean): Promise<RoomStartSet>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>
   /**
