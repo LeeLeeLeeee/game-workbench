@@ -7,6 +7,7 @@ import { romanize } from '../shared/skillFeedback'
 import { parseExportPresets } from './assets/exportExclusions'
 import { writeGymProject } from './gym/projectFile'
 import { runGodotHeadless, type HeadlessGodotResult } from './infra/godotRunner'
+import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
 
 interface GameExportEntry {
   state: GameExportState
@@ -134,7 +135,7 @@ async function bundleBytes(path: string, signal?: AbortSignal): Promise<number> 
 }
 
 export async function exportMacGame(
-  game: { path: string; name: string; godot: string | null },
+  game: { path: string; name: string; godot: string | null; roomScripts: string },
   approval: GameExportApproval | undefined,
   choosePath: (defaultPath: string) => Promise<string | undefined>,
   progress: (phase: GameExportPhase) => void,
@@ -200,6 +201,7 @@ export async function exportMacGame(
     if (updated !== current && approval?.enableEtc2 !== true) {
       return { kind: 'review', approval: { enableEtc2: true, withoutJson } }
     }
+    refreshInstalledRoomRuntime(root, game.roomScripts)
     if (updated !== current) writeGymProject(root, original, updated)
     if (existing === undefined) writeFileSync(config, newPreset(root, game.name, output), { flag: 'wx' })
 

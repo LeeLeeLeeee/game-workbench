@@ -18,6 +18,7 @@ import type { enableGym } from './gym/playConnection'
 import { openEditor } from './gym/runner'
 import { playGodotScene } from './infra/godotRunner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
+import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
 import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
@@ -332,6 +333,8 @@ function setGodotPath(gameId: string | null, path: string | null): void {
   saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, godotPath } : entry) })
 }
 
+const roomScripts = () => resolve(app.getAppPath(), '..', 'godot/addons/workbench_play')
+
 async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: string) => Promise<void>): Promise<ActionResult> {
   const godot = godotPathFor(game)
   if (godot === null || !existsSync(godot)) {
@@ -339,6 +342,7 @@ async function launchGodot(game: GameEntry, launch: (godot: string, gamePath: st
   }
   if (!existsSync(game.path)) return { ok: false, message: '게임 폴더를 찾을 수 없습니다. 게임 설정에서 고릅니다.' }
   try {
+    refreshInstalledRoomRuntime(game.path, roomScripts())
     await launch(godot, game.path)
   } catch (err) {
     return { ok: false, message: `Godot을 실행하지 못했습니다: ${err instanceof Error ? err.message : String(err)}` }
@@ -544,7 +548,7 @@ export function registerConfigIpc(
   handle('exportGame', (gameId, approval) => startGameExport(gameId, async (progress, signal) => {
     if (process.platform !== 'darwin') return { kind: 'error', message: '실행 파일 내보내기는 macOS에서 사용할 수 있습니다.' }
     const game = getGame(gameId)
-    return exportMacGame({ ...game, godot: godotPathFor(game) }, approval, async (defaultPath) => {
+    return exportMacGame({ ...game, godot: godotPathFor(game), roomScripts: roomScripts() }, approval, async (defaultPath) => {
       const options: SaveDialogOptions = {
         title: '실행 파일로 내보내기',
         defaultPath,

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../../src/shared/agents'
@@ -8,7 +8,14 @@ import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
 
 const h = vi.hoisted(() => ({ dir: '', failRename: false }))
 vi.mock('electron', () => ({
-  app: { getPath: () => h.dir }, dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+  app: { getPath: () => h.dir, getAppPath: () => resolve('.') },
+  dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+}))
+vi.mock('../../src/main/gym/runner', async (original) => ({
+  ...await original<typeof import('../../src/main/gym/runner')>(), openEditor: vi.fn()
+}))
+vi.mock('../../src/main/infra/godotRunner', async (original) => ({
+  ...await original<typeof import('../../src/main/infra/godotRunner')>(), playGodotScene: vi.fn()
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
@@ -86,6 +93,26 @@ async function register() {
   }
   return { ...config, gamesChanged, invoke }
 }
+
+it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
+  const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
+  const runtime = join(game.path, 'generated/rooms/_runtime')
+  mkdirSync(runtime, { recursive: true })
+  writeFileSync(join(runtime, 'room_preview.gd'), '# old preview\n')
+  writeFileSync(game.godotPath, '')
+  writeFileSync(file, JSON.stringify({ games: [game] }))
+  const { openEditor } = await import('../../src/main/gym/runner')
+  const { playGodotScene } = await import('../../src/main/infra/godotRunner')
+  const launch = vi.mocked(method === 'openGodotEditor' ? openEditor : playGodotScene)
+  launch.mockImplementationOnce(async () => {
+    expect(readFileSync(join(runtime, 'room_preview.gd')))
+      .toEqual(readFileSync(resolve('../godot/addons/workbench_play/room_preview.gd')))
+  })
+  const { invoke } = await register()
+  const scene = 'res://generated/rooms/bell/1/room.tscn'
+  expect(await invoke(method, game.id, scene)).toEqual({ ok: true })
+  expect(launch).toHaveBeenCalledWith(game.godotPath, game.path, scene)
+})
 
 it('keeps the game path, name and watched folders if the settings backup fails', async () => {
   const game = { id: 'mine', path: join(h.dir, 'old'), name: 'Old' }
