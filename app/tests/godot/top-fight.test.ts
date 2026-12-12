@@ -8,7 +8,7 @@ import { expect, it } from 'vitest'
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd']
+const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 // A skill made for a game seen from above: its hit box lies ahead of the feet, centred across the facing.
 const skill = (id: string, character: string) => ({

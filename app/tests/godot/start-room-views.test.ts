@@ -9,7 +9,7 @@ import { setGameStartRoom } from '../../src/main/maker/roomMainScene'
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd']
+const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 const skill = {
   version: 2, id: 'skill-1', name: 'skill-1', description: '', character: 'knight', motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,

@@ -5,6 +5,12 @@ extends "side_fight.gd"
 ## Distances that decide what an enemy does (sight, ranged, patrol) are in cells of the room, so a quarter room's
 ## diamond cells count the same as square ones; how far a swing reaches stays in room pixels, as combat.gd tests hits.
 
+## How far down the facing line the hero aims a shot (review 3). combat.gd sends a shot from where it starts toward the
+## cast's aim, so with the aim this far a few steps walked during the wind-up cannot turn it: the shot leaves from where
+## the hero is when it is let go and flies the way the hero faced at the cast.
+const SHOT_AIM := 100000.0
+const NO_ATTACK := "주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다"
+
 ## Which way the hero faces, in room pixels: the last way it moved.
 var facing := Vector2.RIGHT
 var _last := Vector2.ZERO
@@ -34,6 +40,8 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if player_play != null:
 			hint = "Z 공격"
 			player_play.hit_received.connect(_on_enemy_hit)
+		elif not enemies.is_empty():
+			hint = NO_ATTACK # Review 4: says why the enemies, and a 「적을 다 잡으면」 exit, stay.
 	for i in enemies.size():
 		var enemy := enemies[i]
 		enemy.id = "enemy-%d" % i
@@ -59,6 +67,9 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
 			play.hit_received.connect(_on_player_hit.bind(play))
 			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
+	# Hits on the hero go to player_life.gd through side_fight.gd's _on_player_hit (W62a).
+	if _life() != null:
+		_life().fell.connect(_let_go_of_hero)
 
 func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	var play: Node2D = load(PLAY).new()
@@ -69,13 +80,30 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 			{"view": "top", "sprite": fighter.sprite}):
 		play.queue_free()
 		return null
+	play.skill = _facing_boxes(play.skill)
 	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
 	return play
 
+## Review 1: a skill made for side rooms puts its hit boxes above the feet (the kit's 「추 내려치기」: y −40 to −12).
+## combat.gd turns a box about the feet with the facing, so from above such a box would land beside the target, not
+## ahead of the swing. Here a box wholly above the feet keeps its reach ahead and is centred across the facing line;
+## a box that already reaches the feet line was made for a view from above and stays.
+static func _facing_boxes(skill: Dictionary) -> Dictionary:
+	var result := skill.duplicate(true)
+	for entry: Variant in result.get("hitboxes", []):
+		if not entry is Dictionary or not entry.get("box") is Dictionary:
+			continue
+		var box: Dictionary = entry.box
+		var height := float(box.get("height", 0))
+		if float(box.get("y", 0)) + height <= 0.0:
+			box.y = -height / 2.0
+	return result
+
 func player_attack() -> bool:
-	if player_play == null or not player_play.can_act() or not player_can_act():
+	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
 		return false
-	return player_play.cast(player.node.global_position + facing * 16.0)
+	var ahead := SHOT_AIM if player_play.delivery.get("kind") == "projectile" else 16.0
+	return player_play.cast(player.node.global_position + facing * ahead)
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
@@ -86,19 +114,22 @@ func _physics_process(delta: float) -> void:
 	if z and not _z_down:
 		player_attack()
 	_z_down = z
-	if player_play != null:
+	if player_play != null and not _down():
 		_settle(player, [player_play])
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
 		_think_top(enemy, delta)
 	queue_redraw()
 
-## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last moved, and its picture turns left
-## or right with it.
+## room_preview.gd walks the hero with the arrow keys: the hero faces the way it last walked, and its picture turns left
+## or right with it. Only a walk turns it: a hit's knock-back moves the hero too, but the hero keeps facing its enemy.
 func _track_hero() -> void:
 	var moved: Vector2 = player.node.position - _last
 	_last = player.node.position
-	if moved.length_squared() < 0.0001:
+	var keys := Vector2(
+		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
+		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP)))
+	if moved.length_squared() < 0.0001 or keys == Vector2.ZERO:
 		return
 	facing = moved.normalized()
 	if absf(moved.x) > 0.001 and (moved.x < 0.0) != player.left:
@@ -117,6 +148,9 @@ func _think_top(enemy: Dictionary, delta: float) -> void:
 		if not entry.play.can_act():
 			return # Mid-swing.
 	if _clock < enemy.rest_until:
+		return
+	if _down():
+		_wander(enemy, delta)
 		return
 	var at: Vector2 = enemy.node.position
 	var target: Vector2 = player.node.position
