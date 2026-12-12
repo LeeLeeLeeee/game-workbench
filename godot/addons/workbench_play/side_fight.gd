@@ -12,7 +12,7 @@ const KINDS := ["melee", "dash", "projectile", "area"]
 
 # The numbers in one place. Lengths are in cells of the room.
 const HP := {"enemy": 3, "boss": 10}
-const PLAYER_HP := 999999 # The hero only flashes for now; health and losing come later.
+const PLAYER_HP := 999999 # combat.gd never sees the hero die: player_life.gd (room_preview.life) keeps the health.
 const PATROL_TILES := 2.0 # How far an enemy walks from its spot either way.
 const SIGHT_TILES := 5.0 # How near the hero must be for an enemy to walk up and strike.
 const RANGED_TILES := 12.0 # How near the hero must be for a boss to shoot its thrown skill.
@@ -206,7 +206,7 @@ func player_can_act() -> bool:
 	return true
 
 func player_attack() -> bool:
-	if player_play == null or not player_play.can_act() or not player_can_act():
+	if _down() or player_play == null or not player_play.can_act() or not player_can_act():
 		return false
 	var left := _facing_left(player)
 	var aim: Vector2 = player.node.global_position + Vector2(-16.0 if left else 16.0, 0.0)
@@ -220,7 +220,7 @@ func _physics_process(delta: float) -> void:
 	if z and not _z_down:
 		player_attack()
 	_z_down = z
-	if player_play != null:
+	if player_play != null and not _down():
 		_settle(player, [player_play])
 	for enemy in enemies:
 		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
@@ -236,6 +236,9 @@ func _think(enemy: Dictionary, delta: float) -> void:
 		if not entry.play.can_act():
 			return # Mid-swing.
 	if _clock < enemy.rest_until:
+		return
+	if _down():
+		_patrol(enemy, delta)
 		return
 	var to: Vector2 = player.node.global_position - enemy.node.global_position
 	var distance := absf(to.x)
@@ -308,8 +311,18 @@ func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
 
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
-	if event.get("kind") == "hit":
+	var damage: Variant = event.get("damage")
+	if _life() != null and (damage is int or damage is float) and _life().hit(int(damage)):
 		_flash(player)
+
+## room_preview.gd's player_life.gd (W62a), or null.
+func _life() -> Object:
+	var life: Variant = _host.get("life") if is_instance_valid(_host) else null
+	return life if life is Object and is_instance_valid(life) else null
+
+## True while the hero lies fallen.
+func _down() -> bool:
+	return _life() != null and _life().down
 
 ## Out of the enemy group at once (W59b's exits count it), then a short fade and gone.
 func _defeat(enemy: Dictionary) -> void:
