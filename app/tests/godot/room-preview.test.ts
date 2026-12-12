@@ -7,7 +7,7 @@ import { expect, it } from 'vitest'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
-it.skipIf(!existsSync(godot))('shows a wide side room at both window sizes and lets top-down players walk', () => {
+it.skipIf(!existsSync(godot))('fills the window with a wide side room at both window sizes and lets top-down players walk', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-preview-'))
   const writePng = (path: string, width: number, height: number) => {
     const png = new PNG({ width, height, fill: true })
@@ -17,7 +17,7 @@ it.skipIf(!existsSync(godot))('shows a wide side room at both window sizes and l
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Room preview test"\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd']) copyFileSync(join(addon, file), join(root, file))
+    for (const file of ['map.gd', 'room_preview.gd', 'side_body.gd']) copyFileSync(join(addon, file), join(root, file))
     copyFileSync(join(__dirname, '../fixtures/room-preview.gd'), join(root, 'test.gd'))
     writePng('actor.png', 16, 16)
     for (const view of ['side', 'top-down']) {

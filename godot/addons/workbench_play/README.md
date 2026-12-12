@@ -131,3 +131,20 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다(출구 문틀이면 지금 보이는 문틀만, 문을 여닫을 때 바꿈) `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
 
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.
+
+## 옆모습 방에서 주인공 움직이기
+
+`side_body.gd`는 옆모습 방(`view`가 `side`)에서 캐릭터 하나를 키보드로 움직입니다. ← →로 걷고, 서 있을 때 Space나 ↑를 누르면 뜁니다. 「막힘」 칸은 옆, 위, 아래 어느 쪽으로도 지나가지 못하고, 뛰다가 머리를 부딪치면 그대로 떨어집니다. 「발판」 칸은 아래에서 뛰어 지나가고 위에 섭니다. 방 아래로 떨어지면 처음 자리로 돌아옵니다. 방의 왼쪽과 오른쪽 밖은 벽, 위와 아래 밖은 빈 곳으로 칩니다.
+
+```gdscript
+const SideBody = preload("res://addons/workbench_play/side_body.gd")
+
+func control_hero(room, hero: Sprite2D, asset_file: String) -> void:
+	var body := SideBody.new()
+	add_child(body)
+	body.setup(room, hero, hero, asset_file)
+```
+
+`setup`에는 `map.gd`로 연 방, 발밑이 위치인 노드, 그 노드의 `Sprite2D`, `map.json`의 `actorAssets` 그림 경로를 넘깁니다. 그림은 걷는 쪽으로 뒤집습니다(옆모습 그림은 오른쪽을 본다고 봅니다). 그림이 시트에서 잘라 쓰는 `Sprite2D`(`region_enabled`)이고 그림 옆 `asset.json`에 같은 칸 크기의 「대기」, 「뛰기」(없으면 「걷기」)가 있으면 서 있을 때와 움직일 때 그 동작을 재생합니다. 게임이 공격 같은 다른 동작을 재생하는 동안에는 `animate`를 `false`로 둡니다.
+
+조정 값은 `speed`(초당 픽셀), `jump_cells`(뛰는 높이, 칸), `rise_seconds`(꼭대기까지 걸리는 초), `box_cells`(부딪치는 상자의 너비와 높이, 칸)입니다. 상자 높이는 기본 0.9칸이라 방의 한 칸 높이 문으로 들어갑니다. 지금 상태는 `facing`(1 오른쪽, -1 왼쪽), `on_floor`, `velocity`로 읽습니다. 방 확인 장면(`room_preview.gd`)은 옆모습 방에서 이 노드로 주인공을 움직이고, 창을 채우는 정수 배율 카메라로 주인공을 따라가며, 방 밖은 보여 주지 않습니다.

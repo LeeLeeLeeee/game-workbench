@@ -101,6 +101,8 @@ it('makes the scene of a version, reuses it while it is current and records what
   expect(first.version).toBe(1)
   expect(first.scene.path).toBe(`generated/rooms/${room}/1/room.tscn`)
   expect(existsSync(join(game, first.scene.path))).toBe(true)
+  // room_preview.gd preloads side_body.gd from its own folder (W59a).
+  expect(readFileSync(join(game, first.scene.path, '../side_body.gd'))).toEqual(readFileSync(join(scripts, 'side_body.gd')))
   const again = tryRoomVersion(game, room, opened.revision, scripts)
   if (!again.ok) throw new Error(again.message)
   expect(again.scene).toEqual(first.scene)

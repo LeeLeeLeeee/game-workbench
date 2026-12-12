@@ -1607,6 +1607,9 @@ function roomSceneAt(game: string, name: string, version: number): RoomScene | n
   return { path, version, revision, content }
 }
 
+/** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
+const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd']
+
 /**
  * A scene folder is reused only as the app wrote it, with the preview scripts this app ships. A scene edited
  * in Godot, or one made before an app update changed room_preview.gd or map.gd, would show another room.
@@ -1615,7 +1618,7 @@ function sceneStillMade(game: string, scene: RoomScene, scripts: string): boolea
   const folder = resolveInside(game, dirname(scene.path))
   try {
     if (readFileSync(join(folder, sceneFingerprintFile), 'utf8') !== sceneFingerprint(folder)) return false
-    return ['map.gd', 'room_preview.gd'].every((file) => readFileSync(join(folder, file)).equals(readFileSync(join(scripts, file))))
+    return previewScripts.every((file) => readFileSync(join(folder, file)).equals(readFileSync(join(scripts, file))))
   } catch { return false }
 }
 
@@ -1833,7 +1836,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         writePictureCopies(temp, pictures)
         writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         writeFileSync(join(temp, 'map.gd'), loader)
-        writeFileSync(join(temp, 'room_preview.gd'), readFileSync(join(scripts, 'room_preview.gd')))
+        for (const file of previewScripts.slice(1)) writeFileSync(join(temp, file), readFileSync(join(scripts, file)))
         writeFileSync(join(temp, 'room.tscn'), `[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://${dirname(path)}/room_preview.gd" id="1"]
