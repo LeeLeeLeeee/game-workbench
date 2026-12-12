@@ -120,6 +120,8 @@ it('puts the whole add-on into a game that has none', () => {
   expect(readPlayAddon(game, source)).toMatchObject({ installed: false, edited: [] })
   expect(readPlayAddon(game, source).old.sort()).toEqual(appFiles().sort())
   expect(update()).toMatchObject({ ok: true, backup: undefined, state: { installed: true, old: [], edited: [] } })
+  // Putting the add-on in does not say the game's code opens the app's rooms: only adding a game marks it (W60d review 1).
+  expect(existsSync(join(game, 'workbench-map.json'))).toBe(false)
 })
 
 it('does not write through a linked add-on file', () => {

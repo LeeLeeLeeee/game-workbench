@@ -16,6 +16,8 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
 }
 
+/** A failed main-process call's message without Electron's 「Error invoking remote method '…': Error: 」 (walk check G3). */
 export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '')
 }

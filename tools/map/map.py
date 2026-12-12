@@ -512,7 +512,10 @@ def room_structure(d, s, layout, strokes, doors, height):
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
     declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
-    exits = {entry["id"]: entry for entry in layout.get("exits", [])} | doors
+    exits = {entry["id"]: entry for entry in layout.get("exits", [])}
+    # --exit sets the cell and frames; how a kept exit opens and where it leads stay (W60f review 6).
+    for name, door in doors.items():
+        exits[name] = door | {key: value for key, value in exits.get(name, {}).items() if key not in ("id", "cell", "frame", "openFrame")}
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):
         raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
@@ -790,6 +793,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                     scene_sets.append({**tileset, **manual[name]})
                 elif name not in links or name not in prior_links:
                     scene_sets.append(tileset)
+            if s["view"] == "side" and design_back and not old_terrains:
+                # W60d: a side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
+                # the room's first layout draft: an existing room's sky drew before and keeps drawing (W60d review 4).
+                fresh = {ts["lower"] for ts in scene_sets}
+                for terrain in layers:
+                    if terrain["id"] in fresh and "draw" not in old_terrains.get(terrain["id"], {}):
+                        terrain["draw"] = False
             materials, material_inputs = registered_materials(d, s, layers)
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"

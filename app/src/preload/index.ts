@@ -28,6 +28,9 @@ const config: ConfigApi = {
   pickGamePath: invoke('pickGamePath'),
   getSettings: invoke('getSettings'),
   saveSettings: invoke('saveSettings'),
+  exportGame: invoke('exportGame'),
+  getGameExportState: invoke('getGameExportState'),
+  cancelGameExport: invoke('cancelGameExport'),
   setGameGenre: invoke('setGameGenre'),
   openGodotEditor: invoke('openGodotEditor'),
   playGodotScene: invoke('playGodotScene'),
@@ -215,6 +218,7 @@ const agents: AgentsApi = {
 
 const events: EventsApi = {
   onChanged: subscribe(EVENTS.changed),
+  onGameExportChanged: subscribe(EVENTS.gameExportChanged),
   onGymProgress: subscribe(EVENTS.gymProgress),
   onGymCombatProgress: subscribe(EVENTS.gymCombatProgress),
   onGymPlayEnded: subscribe(EVENTS.gymPlayEnded),
@@ -232,6 +236,10 @@ const aixel: AixelApi = {
   aixelImage: invoke('aixelImage'),
   aixelPlan: invoke('aixelPlan'),
   aixelApply: invoke('aixelApply'),
+  aixelAffectedRooms: invoke('aixelAffectedRooms'),
+  aixelRepublishRooms: invoke('aixelRepublishRooms'),
+  aixelPlacedActors: invoke('aixelPlacedActors'),
+  aixelScalePlacedActors: invoke('aixelScalePlacedActors'),
   aixelNotices: invoke('aixelNotices'),
   aixelWriteProfile: invoke('aixelWriteProfile'),
   aixelPalettes: invoke('aixelPalettes'),

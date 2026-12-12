@@ -1,0 +1,239 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from '../../src/main/gameExport'
+import { runGodotHeadless, type HeadlessGodotResult } from '../../src/main/infra/godotRunner'
+
+vi.mock('../../src/main/infra/godotRunner', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/main/infra/godotRunner')>(),
+  runGodotHeadless: vi.fn()
+}))
+
+const run = vi.mocked(runGodotHeadless)
+const version = '4.7.2.stable.mono.official.ed1daf0bf\n'
+const rendering = '[rendering]\ntextures/vram_compression/import_etc2_astc=true\n'
+const oldProject = 'config_version=5\r\n\r\n[rendering]\r\n  textures/vram_compression/import_etc2_astc = false ; keep\r\n\r\n[application]\r\nconfig/name="종탑"\r\n'
+const processResult = (patch: Partial<HeadlessGodotResult> = {}): HeadlessGodotResult => ({
+  code: 0, timedOut: false, aborted: false, spawnError: null, stdout: '', stderr: '', combinedTail: '', durationMs: 1, ...patch
+})
+
+let root: string
+let game: { path: string; name: string; godot: string }
+let project: string
+let config: string
+let output: string
+let template: string
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'wb-export-')))
+  game = { path: join(root, 'game'), name: '녹슨 종탑', godot: join(root, 'Godot.app', 'Contents', 'MacOS', 'Godot') }
+  project = join(game.path, 'project.godot')
+  config = join(game.path, 'export_presets.cfg')
+  output = join(root, '내 게임.app')
+  template = join(root, 'editor_data', 'export_templates', '4.7.2.stable.mono', 'macos.zip')
+  mkdirSync(game.path)
+  mkdirSync(dirname(game.godot), { recursive: true })
+  writeFileSync(game.godot, '')
+  writeFileSync(join(root, '._sc_'), '')
+  writeFileSync(project, rendering)
+  run.mockReset()
+  run.mockImplementation(async ({ args }) => {
+    if (args.includes('--version')) return processResult({ stdout: version })
+    const app = args.at(-1)!
+    mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true })
+    writeFileSync(join(app, 'Contents', 'Info.plist'), 'plist')
+    writeFileSync(join(app, 'Contents', 'Resources', 'game.pck'), 'pack')
+    return processResult()
+  })
+})
+
+afterEach(() => rmSync(root, { force: true, recursive: true }))
+
+function installFakeTemplate(path = template) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, '')
+}
+
+it('finds the selected portable Godot template and creates an export-all macOS app with the JSON filter', async () => {
+  installFakeTemplate()
+  const choose = vi.fn(async () => output)
+  const progress = vi.fn()
+  const result = await exportMacGame(game, undefined, choose, progress)
+  expect(result).toEqual({ kind: 'done', path: output, bytes: 9 })
+  expect(choose).toHaveBeenCalledWith(join(root, '녹슨 종탑.app'))
+  const text = readFileSync(config, 'utf8')
+  expect(text).toContain('platform="macOS"')
+  expect(text).toContain('export_filter="all_resources"')
+  expect(text).toContain('include_filter="*.json"')
+  expect(text).toContain('application/bundle_identifier="com.example.nokseun-jongtap"')
+  expect(text).toContain('export_path="../내 게임.app"')
+  expect(run).toHaveBeenNthCalledWith(1, expect.objectContaining({ executable: game.godot, args: ['--headless', '--version'] }))
+  const invocation = run.mock.calls[1][0]
+  expect(invocation.cwd).toBe(game.path)
+  expect(invocation.args.slice(0, -1)).toEqual(['--headless', '--path', game.path, '--export-release', 'macOS'])
+  expect(basename(invocation.args.at(-1)!)).toBe(basename(output))
+  expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+  expect(progress.mock.calls.flat()).toEqual(['choosing', 'exporting', 'finishing'])
+})
+
+it('returns the editor installation notice before preparing or changing the game when the template is missing', async () => {
+  installFakeTemplate(join(dirname(dirname(template)), '4.7.2.stable', 'macos.zip'))
+  writeFileSync(project, oldProject)
+  const choose = vi.fn(async () => output)
+  const progress = vi.fn()
+  expect(await exportMacGame(game, undefined, choose, progress)).toMatchObject({
+    kind: 'editor', message: '이 Godot에는 내보내기 템플릿이 없습니다 · Godot 편집기에서 「Manage Export Templates」로 설치하세요'
+  })
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(choose).not.toHaveBeenCalled()
+  expect(progress).not.toHaveBeenCalled()
+  expect(existsSync(config)).toBe(false)
+  expect(readFileSync(project, 'utf8')).toBe(oldProject)
+})
+
+it('asks before enabling ETC2 and preserves the rest of the project after confirmation', async () => {
+  installFakeTemplate()
+  writeFileSync(project, oldProject)
+  const choose = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(undefined).mockResolvedValueOnce(output)
+  const progress = vi.fn()
+  const approval = { enableEtc2: true, withoutJson: false }
+  expect(await exportMacGame(game, undefined, choose, progress)).toEqual({ kind: 'review', approval })
+  expect(choose).not.toHaveBeenCalled()
+  expect(await exportMacGame(game, approval, choose, progress)).toEqual({ kind: 'cancelled' })
+  expect(readFileSync(project, 'utf8')).toBe(oldProject)
+  expect(existsSync(config)).toBe(false)
+  expect(await exportMacGame(game, approval, choose, progress)).toMatchObject({ kind: 'done' })
+  expect(readFileSync(project, 'utf8')).toBe(oldProject.replace('false ;', 'true ;'))
+})
+
+it('adds the rendering setting to an older project without a rendering section', async () => {
+  installFakeTemplate()
+  const original = 'config_version=5\n[application]\nconfig/name="종탑"\n'
+  writeFileSync(project, original)
+  const choose = vi.fn(async () => output)
+  const approval = { enableEtc2: true, withoutJson: false }
+  expect(await exportMacGame(game, undefined, choose, vi.fn())).toEqual({ kind: 'review', approval })
+  expect(await exportMacGame(game, approval, choose, vi.fn())).toMatchObject({ kind: 'done' })
+  expect(readFileSync(project, 'utf8')).toBe(original + '\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\n')
+})
+
+it('warns about an existing preset without the JSON filter and exports with that preset unchanged', async () => {
+  installFakeTemplate(join(game.path, 'custom.zip'))
+  const existing = '[preset.0]\nname="내 배포 설정"\nplatform="macOS"\ninclude_filter="*.csv"\nexport_path="../old.app"\n\n' +
+    '[preset.0.options]\ncustom_template/release="res://custom.zip"\n'
+  writeFileSync(config, existing)
+  const choose = vi.fn(async () => output)
+  const progress = vi.fn()
+  const approval = { enableEtc2: false, withoutJson: true }
+  expect(await exportMacGame(game, undefined, choose, progress)).toEqual({ kind: 'review', approval })
+  expect(run).not.toHaveBeenCalled()
+  expect(await exportMacGame(game, approval, choose, progress)).toMatchObject({ kind: 'done' })
+  expect(choose).toHaveBeenCalledWith(join(root, 'old.app'))
+  expect(run.mock.calls[0][0].args[4]).toBe('내 배포 설정')
+  expect(readFileSync(config, 'utf8')).toBe(existing)
+})
+
+it('preserves a presets file that has no macOS preset', async () => {
+  const existing = '[preset.0]\nname="Windows"\nplatform="Windows Desktop"\n'
+  writeFileSync(config, existing)
+  const choose = vi.fn(async () => output)
+  expect(await exportMacGame(game, undefined, choose, vi.fn())).toMatchObject({ kind: 'editor' })
+  expect(readFileSync(config, 'utf8')).toBe(existing)
+  expect(choose).not.toHaveBeenCalled()
+  expect(run).not.toHaveBeenCalled()
+})
+
+it('returns the Godot error and clears the incomplete app when export fails', async () => {
+  installFakeTemplate()
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockImplementationOnce(async ({ args }) => {
+    mkdirSync(args.at(-1)!)
+    return processResult({ code: 1, combinedTail: 'ERROR: export failed' })
+  })
+  expect(await exportMacGame(game, undefined, async () => output, vi.fn())).toMatchObject({
+    kind: 'error', details: 'ERROR: export failed'
+  })
+  expect(existsSync(output)).toBe(false)
+  expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+})
+
+it('leaves the existing app and project untouched when the destination already exists', async () => {
+  installFakeTemplate()
+  writeFileSync(project, oldProject)
+  mkdirSync(output)
+  writeFileSync(join(output, 'keep'), 'original')
+  const approval = { enableEtc2: true, withoutJson: false }
+  expect(await exportMacGame(game, approval, async () => output, vi.fn())).toMatchObject({ kind: 'error' })
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(readFileSync(project, 'utf8')).toBe(oldProject)
+  expect(existsSync(config)).toBe(false)
+  expect(readFileSync(join(output, 'keep'), 'utf8')).toBe('original')
+})
+
+it('retains each game’s running state and last result for a reopened settings panel', async () => {
+  installFakeTemplate()
+  const gameId = 'reopened-settings'
+  const notify = vi.fn()
+  const work = startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'checking' })
+  expect(getGameExportState('another-game')).toBeNull()
+  const exported = { kind: 'done', path: output, bytes: 9 }
+  expect(await work).toEqual(exported)
+  expect(getGameExportState(gameId)).toEqual(exported)
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: exported })
+
+  const failed = { kind: 'error', message: 'Godot이 실행 파일을 만들지 못했습니다.' }
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockResolvedValueOnce(processResult({ code: 1 }))
+  await startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => join(root, '재시도.app'), progress, signal), notify)
+  expect(getGameExportState(gameId)).toEqual(failed)
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: failed })
+})
+
+it('stops the running Godot process and clears the incomplete app before reporting cancellation', async () => {
+  installFakeTemplate()
+  const gameId = 'stopped-export'
+  let releaseGodot: (() => void) | undefined
+  let exportSignal: AbortSignal | undefined
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockImplementationOnce(({ args, signal }) => {
+    exportSignal = signal
+    mkdirSync(args.at(-1)!)
+    return new Promise((resolve) => {
+      releaseGodot = () => resolve(processResult({ code: null, aborted: signal?.aborted ?? false }))
+    })
+  })
+  const notify = vi.fn()
+  const work = startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)
+  await vi.waitFor(() => expect(releaseGodot).toBeDefined())
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'exporting' })
+  cancelGameExport(gameId)
+  expect(exportSignal?.aborted).toBe(true)
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'stopping' })
+  releaseGodot!()
+  expect(await work).toEqual({ kind: 'stopped' })
+  expect(getGameExportState(gameId)).toEqual({ kind: 'stopped' })
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: { kind: 'stopped' } })
+  expect(existsSync(output)).toBe(false)
+  expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+  expect(await startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)).toMatchObject({ kind: 'done' })
+})
+
+it('cancels a process that ignores SIGTERM without waiting for the timeout', async () => {
+  const runner = await vi.importActual<typeof import('../../src/main/infra/godotRunner')>('../../src/main/infra/godotRunner')
+  const controller = new AbortController()
+  const started = join(root, 'child-started')
+  const work = runner.runGodotHeadless({
+    executable: process.execPath,
+    args: ['-e', 'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(process.argv[1], ""); setInterval(() => {}, 1000)', started],
+    signal: controller.signal, killSignal: 'SIGKILL', timeoutMs: 2000
+  })
+  try {
+    await vi.waitFor(() => expect(existsSync(started)).toBe(true))
+  } finally {
+    controller.abort()
+  }
+  expect(await work).toMatchObject({ aborted: true, timedOut: false, code: null })
+})

@@ -2,7 +2,8 @@ extends Node2D
 ## Coordinates are local to the ground image. Actor origins are their feet.
 
 const ASSETS := "res://assets/characters/"
-const PASS_VALUES := {46: "walk", 35: "block", 61: "platform"}
+## "!" is a hazard cell (W60g): ground everyone walks on like ".", which hazard_at() names; play sends the player back.
+const PASS_VALUES := {46: "walk", 35: "block", 61: "platform", 33: "walk"}
 
 # Kept in sync with app/src/shared/maker/shadowRules.json by the shadow rule test.
 const SHADOW_STRENGTH := 96
@@ -263,7 +264,10 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_build_shadows(ground, data, options)
 		_build_walls(data)
 		_build_heights(data, ground)
+	if view == "quarter" or view == "side":
 		_build_brightness(data)
+	if view == "side":
+		_block_tall_props(data)
 	_build_collision(layer_number, platform_thickness)
 	if view == "side":
 		_build_ledges(platform_thickness)
@@ -283,11 +287,15 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		var footprint := _point(meta.get("footprint", [1, 1]))
 		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
+		if prop.get("facing") == "left":
+			# 「보는 쪽: 왼쪽」 (W60e): mirrored about the anchor; layers and light follow the scale.
+			sprite.scale.x = -sprite.scale.x
 		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:
 			sprite.set_meta(SHADOW_FOOTPRINT, Vector2i(footprint))
 			_shadow_nodes.append(sprite)
+		if (view == "quarter" or view == "side") and sprite.texture != null:
 			_add_light(sprite, meta.get("light"))
 		sprite.set_meta("map_order", int(prop.order))
 		_add_room_node(sprite)
@@ -464,6 +472,59 @@ func pass_at(cell: Vector2i) -> String:
 		return "block"
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
 
+## Side rooms (W60g): a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
+## prop's 「위쪽 여유」), so a tall door cannot be jumped over. The picture counts at the room's 「배치 배율」 (walk check G1).
+## Only plain walk cells change; exits stay passable.
+func _block_tall_props(data: Dictionary) -> void:
+	var exits := {}
+	for exit: Dictionary in data.get("exits", []):
+		exits[Vector2i(int(exit.cell[0]), int(exit.cell[1]))] = true
+	var rows: Array = _pass.duplicate()
+	for prop: Dictionary in data.get("props", []):
+		if prop.get("pass") != "block":
+			continue
+		var folder := _asset_root.path_join(str(prop.name))
+		var meta := _read(folder.path_join("prop.json"))
+		var texture := _texture(folder.path_join(str(prop.name) + ".png"))
+		if meta.is_empty() or texture == null:
+			continue
+		var footprint := Vector2i(_point(meta.get("footprint", [1, 1])))
+		var above := roundi(texture.get_height() * float(prop.get("scale", 1)) / float(tile_size)) - footprint.y
+		for y in range(maxi(int(prop.y) - above, 0), int(prop.y)):
+			for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
+				if exits.has(Vector2i(x, y)) or rows[y].unicode_at(x) != 46:
+					continue
+				rows[y] = rows[y].substr(0, x) + "#" + rows[y].substr(x + 1)
+	_pass = rows
+
+## A hazard cell (pass "!"): walkable, but touching it in play sends the player back to where it came in.
+func hazard_at(cell: Vector2i) -> bool:
+	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
+		return false
+	return _pass[cell.y].unicode_at(cell.x) == 33
+
+## Where touching a hazard puts the player back (W60g review 3): at itself unless it stands in a hazard cell, else
+## fallback (the room's player start) when that is safe, else the nearest walkable cell without a hazard (in side rooms
+## one with floor under it). Feet on a cell's top edge count as the cell above, as exits do.
+func safe_spot(at: Vector2, fallback: Vector2) -> Vector2:
+	if not hazard_at(cell_at(at - Vector2(0, 0.001))):
+		return at
+	var start := cell_at(fallback - Vector2(0, 0.001))
+	if pass_at(start) == "walk" and not hazard_at(start):
+		return fallback
+	var best := at
+	var nearest := INF
+	for y in size.y:
+		for x in size.x:
+			var cell := Vector2i(x, y)
+			if pass_at(cell) != "walk" or hazard_at(cell) or (view == "side" and pass_at(cell + Vector2i(0, 1)) == "walk"):
+				continue
+			var spot := cell_center(cell) + (Vector2(0, tile_size / 2.0) if view == "side" else Vector2.ZERO)
+			if spot.distance_squared_to(at) < nearest:
+				nearest = spot.distance_squared_to(at)
+				best = spot
+	return best
+
 func exit_at(at: Vector2) -> String:
 	var cell := cell_at(at)
 	for id in _exits:
@@ -491,7 +552,7 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		_room_nodes.erase(entry.light)
 		entry.light.queue_free()
 		entry.erase("light")
-	if view == "quarter":
+	if view == "quarter" or view == "side":
 		var light := _add_light(entry.sprite, meta.get("light"))
 		if light != null:
 			entry.light = light
@@ -693,7 +754,8 @@ func _build_brightness(data: Dictionary) -> void:
 	modulate.color = Color(_brightness, _brightness, _brightness)
 	_add_room_node(modulate)
 
-## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point in a flat ellipse.
+## A light prop (prop.json "light": color, radius, at in the prop picture) shines from that point: a flat ellipse in
+## quarter rooms, a circle in side rooms.
 func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	if not light is Dictionary or not light.get("at") is Array or light.at.size() != 2 or not Color.html_is_valid(str(light.get("color", ""))):
 		return null
@@ -717,7 +779,8 @@ func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	point.energy = LIGHT_ENERGY
 	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
 	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
-	point.scale = Vector2(1, LIGHT_FLATTEN)
+	# Quarter rooms lie on the floor (a flat ellipse); side rooms face the camera (a circle).
+	point.scale = Vector2(1, LIGHT_FLATTEN if view == "quarter" else 1.0)
 	_lights.append(point)
 	_add_room_node(point)
 	return point

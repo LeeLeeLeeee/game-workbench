@@ -1,7 +1,8 @@
 extends Node
 ## Side-view moves for one character in a map.gd room whose view is "side": ← → walk, gravity, Space or ↑ jump from the
 ## ground. "block" cells stop the body on every side (a jump bumps its head), "platform" cells only hold it from above, so
-## it jumps up through them and stands on top. Falling out of the bottom of the room puts it back where it started.
+## it jumps up through them and stands on top. Falling out of the bottom of the room, or touching a hazard cell (W60g),
+## puts it back where it started. With player_input off nothing reads the keys: side_fight.gd steps enemies itself.
 ## The moved node keeps the feet at its position; the body is a box above them. While its picture is a Sprite2D cut from
 ## a sheet (region_enabled), the body turns it to the side it walks and plays 「뛰기」 (or 「걷기」) and 「대기」 from asset.json.
 
@@ -30,6 +31,8 @@ var start := Vector2.ZERO
 var motion := ""
 ## false while the game plays its own motion on the picture (an attack, say); the body then leaves the picture alone.
 var animate := true
+## false for a body something else steps (an enemy): the arrow keys and Space are left alone.
+var player_input := true
 
 var _picture: Sprite2D
 var _rest_texture: Texture2D
@@ -43,7 +46,7 @@ var _jump_was_down := false
 func setup(map: MapLoader, mover: Node2D, picture: Sprite2D = null, asset_file := "") -> void:
 	room = map
 	body = mover
-	start = mover.position
+	start = map.safe_spot(mover.position, map.spot("player"))
 	_picture = picture
 	process_priority = -1
 	if picture == null:
@@ -55,6 +58,8 @@ func setup(map: MapLoader, mover: Node2D, picture: Sprite2D = null, asset_file :
 		_read_motions(asset_file.get_base_dir())
 
 func _process(delta: float) -> void:
+	if not player_input:
+		return
 	var jump_down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
 	var direction := int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))
 	step(delta, direction, jump_down and not _jump_was_down)
@@ -77,7 +82,7 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	velocity.y = minf(velocity.y + gravity * delta, FALL_CELLS * cell)
 	_move_x(velocity.x * delta)
 	_move_y(velocity.y * delta)
-	if body.position.y - box_cells.y * cell > room.size.y * cell:
+	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
 		body.position = start
 		velocity = Vector2.ZERO
 	if animate:
@@ -131,6 +136,14 @@ func _hits_block(at: Vector2) -> bool:
 	for x in _columns(at.x):
 		for y in range(top, bottom + 1):
 			if _pass(Vector2i(x, y)) == "block":
+				return true
+	return false
+
+func _touches_hazard(at: Vector2) -> bool:
+	var cell := float(room.tile_size)
+	for x in _columns(at.x):
+		for y in range(floori((at.y - box_cells.y * cell) / cell), floori((at.y - 0.0001) / cell) + 1):
+			if room.hazard_at(Vector2i(x, y)):
 				return true
 	return false
 

@@ -8,7 +8,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake, mapFinishCheck } from './finish'
-import { toolEnv } from '../agents/executable'
+import { pythonToolProblem, toolEnv } from '../agents/executable'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
@@ -20,12 +20,13 @@ import { compareMakerMarkup, openMakerMarkup, redoMakerMarkup, saveMakerMarkup }
 import { productionSettings } from '../productionFiles'
 import { makeRunCommands } from './commands'
 import { defaultPaletteColors, FIRST_CHARACTER_PALETTE, importPaletteFile } from './palette'
-import { roomReadOnlyReason } from './roomEditor'
+import { roomReadOnlyReason, roomViewport } from './roomEditor'
 import { roomMaterialChoices } from './roomResources'
 import { installedRoomMaterialChanges } from './roomMaterialRevisions'
 import { listMapAssets, mapOutputMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
-import { missingMapHeightRegistrationMessage } from '../../shared/maker/map'
+import { missingMapHeightRegistrationMessage, screenRoomSize } from '../../shared/maker/map'
+import { GAME_GENRES } from '../../shared/gameGenre'
 import { mapCompatibilityWarning } from '../../shared/maker/mapCompatibility'
 import { createMakeStore, makeDir } from './store'
 import { assetIdTaken, type AssetIds } from '../../shared/maker/kinds'
@@ -187,7 +188,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return new Promise((resolve, reject) => {
       const child = execFile('python3', [join(repo, 'tools/map/map_terrain.py'), action, join(makeDir(getGame(gameId).path), char)],
         { cwd: repo, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-          if (error) { reject(new Error(stderr.trim() || error.message)); return }
+          if (error) { reject(new Error(pythonToolProblem(stderr, error.message))); return }
           try { resolve(JSON.parse(stdout) as unknown) } catch { reject(new Error('칸 색상표를 읽을 수 없습니다.')) }
         })
       child.stdin?.on('error', () => { /* The command reports errors on stderr. */ })
@@ -299,7 +300,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
   })
   handle('makerGameSettings', (gameId) => getGameMake(productionSettings(getGame(gameId).path)))
   handle('makerDefaults', (gameId) => {
-    const { path, genre, suggestFirstPalette } = getGame(gameId)
+    const { path, genre, screen, suggestFirstPalette } = getGame(gameId)
     const make = store(gameId)
     const gamePalette = readSettings(path).palette
     const defaults = newAssetDefaults(make, gamePalette, (char) => readMakeDisplayName(path, char))
@@ -315,7 +316,9 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       ...defaults,
       assetIds: assetIds(path, make.listChars()),
       characterFacing: genre === 'top-shooter' && defaults.view === 'top-down' ? 'front' as const : undefined,
-      registeredCharacters: registeredCharacterScales(path)
+      registeredCharacters: registeredCharacterScales(path),
+      roomSize: screenRoomSize(defaults.view, defaults.tileSize,
+        roomViewport(path, screen ? [screen.width, screen.height] : genre ? [GAME_GENRES[genre].screen.width, GAME_GENRES[genre].screen.height] : undefined))
     }
   })
   handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => saveGameMake(productionSettings(getGame(gameId).path), view, tileSize, heightRatio))

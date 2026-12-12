@@ -2,11 +2,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
-import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, openRoom, publishRoom, saveRoom, viewRoom } from '../../src/main/maker/roomEditor'
+import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, viewRoom } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
 import * as transfer from '../../src/main/assets/transfer'
 const { registrationPreview } = transfer
@@ -15,7 +15,7 @@ import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, samePreviewProps, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { mapHeight, roomHeightProblem, withoutMapHeight } from '../../src/shared/maker/roomHeight'
@@ -656,6 +656,77 @@ function registerNewRoom() {
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
   return registeredRoomPath(game, 'new_room')
 }
+
+it('gives a room put in the game by 확정하고 게임에 넣기 its scene for exits at once (walk check G2)', async () => {
+  registerNewRoom()
+  const scene = join(game, 'generated/rooms/new_room/published.tscn')
+  expect(existsSync(scene)).toBe(false)
+  // The fixture's make has only the room step, which the generic registration sends to the room editor: stand in for it.
+  vi.spyOn(transfer, 'registerMake').mockReturnValueOnce({ ok: true })
+  const finished = await finishMake('g', 'new_room')
+  expect(finished, JSON.stringify(finished)).toEqual({ ok: true })
+  expect(readFileSync(scene, 'utf8')).toContain(`map_folder = "res://${relative(game, registeredRoomPath(game, 'new_room'))}"`)
+})
+
+it('marks a room whose game copy is still the layout draft with nothing placed (W60d)', () => {
+  const registered = registerNewRoom()
+  const opened = openRoom(game, 'new_room')
+  const draft = opened.inGameDraft?.props
+  if (!draft) throw new Error('The draft is not marked')
+  expect(samePreviewProps(draft, opened.placement.props)).toBe(true)
+  // A prop moved, removed or added since the draft went in opens the publish dialog again (W60d review 2).
+  const props = [{ name: 'rock', x: 1, y: 1 }, { name: 'rock', x: 3, y: 2, order: 1 }]
+  expect(samePreviewProps(props, props.map((prop) => ({ ...prop })))).toBe(true)
+  expect(samePreviewProps(props, [{ ...props[0], x: 2 }, props[1]])).toBe(false)
+  expect(samePreviewProps(props, props.slice(1))).toBe(false)
+  expect(samePreviewProps(draft, [...draft, props[0]])).toBe(false)
+  const file = join(registered, 'map.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), exits: [{ id: 'door', cell: [1, 1] }] }))
+  expect(openRoom(game, 'new_room').inGameDraft).toBeUndefined()
+})
+
+it('refreshes the preview of a published room after an aixel actor graphic changes', () => {
+  const registered = registerNewRoom()
+  const room = openRoom(game, 'new_room')
+  room.placement.actors = [{ asset: 'knight', at: [3, 3], scale: 1, tag: 'npc', order: 1 }]
+  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, room.placement, false)
+  if (!saved.ok) throw new Error('방 배치를 저장하지 못했습니다.')
+  expect(publishRoom(game, 'new_room', saved.revision)).toMatchObject({ ok: true })
+
+  const preview = join(registered, 'map-preview.png')
+  const before = readFileSync(preview)
+  const actorFolder = registeredRoomPath(game, 'knight')
+  for (const file of readdirSync(actorFolder).filter((name) => name.endsWith('.png'))) {
+    const path = join(actorFolder, file)
+    const image = PNG.sync.read(readFileSync(path))
+    for (let i = 0; i < image.data.length; i += 4) image.data[i] ^= 255
+    writeFileSync(path, PNG.sync.write(image))
+  }
+
+  const current = openRoom(game, 'new_room')
+  expect(current).toMatchObject({ inGame: true, changedMaterials: [] })
+  const material = { asset: 'knight', kind: 'character' } as const
+  const targets = findAixelRooms(game, [material])
+  expect(targets).toMatchObject([{ name: 'new_room', unchecked: true }])
+  expect(refreshAixelRoom(game, targets[0], false)).toMatchObject({ ok: false })
+  expect(refreshAixelRoom(game, targets[0], true)).toMatchObject({ ok: true })
+  expect(readFileSync(preview).equals(before)).toBe(false)
+
+  const version = saveRoomVersion(game, 'new_room', openRoom(game, 'new_room').revision)
+  if (!version.ok) throw new Error(version.message)
+  const number = version.versions.versions[0].version
+  recordRoomInGame(game, 'new_room', number)
+  noteRoomCheck(game, 'new_room', number, { tried: 'ok' })
+  expect(findAixelRooms(game, [material])).toMatchObject([{ name: 'new_room', unchecked: false }])
+
+  const placed = findAixelRooms(game, [], 'knight').find(({ name }) => name === 'new_room')!
+  expect(placed).toMatchObject({ count: 1 })
+  expect(scaleAixelRoomActors(game, placed, 'knight', 1.5)).toMatchObject({ ok: true })
+  const actor = { asset: 'knight', at: [3, 3], scale: 1.5, tag: 'npc', order: 1 }
+  expect(readPlacement(game, 'new_room').actors).toEqual([actor])
+  expect(JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8')).actors).toEqual([actor])
+  expect(findAixelRooms(game, [material])).toMatchObject([{ name: 'new_room', unchecked: true }])
+})
 
 it.each(['legacy', 'unrecorded'])('refreshes a %s room preview when only the outside floor changes', (previous) => {
   const loader = join(game, 'addons/workbench_play/map.gd')

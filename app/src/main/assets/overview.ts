@@ -12,6 +12,7 @@ import { resolveInside } from '../infra/pathGuard'
 import { createMakeStore } from '../maker/store'
 import { makeEntries } from '../maker/agentTarget'
 import { gameStartRoom } from '../maker/roomMainScene'
+import { readRoomVersionsFile } from '../maker/roomVersionStore'
 import { readMakeDisplayName } from '../maker/management'
 import type { QueuedOf, RunOf } from '../todoItems'
 import { isRecord } from '../workbench'
@@ -33,6 +34,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
     const room = (name: string, registered: boolean): RoomOverview => {
       let setup: RoomOverview['setup'] = null
       let check: RoomOverview['check'] = null
+      let inGame: RoomOverview['inGame']
       try {
         const spec = makeStore.readSpec(name)
         if (spec?.kind === 'map') setup = { view: spec.map.view, size: spec.map.size }
@@ -43,10 +45,14 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       }
       try {
         const file = resolveInside(game, roomChecksPath(name), { label: 'Godot에서 확인한 판 기록' })
-        check = latestRoomCheck(parseRoomChecks(readJsonOptional(file)))
+        const checks = parseRoomChecks(readJsonOptional(file))
+        check = latestRoomCheck(checks)
+        const version = readRoomVersionsFile(game, name).inGame
+        if (version !== undefined) inGame = { version, check: checks.checks.find((entry) => entry.version === version) ?? null }
       } catch { /* A damaged record leaves the room visible without a recorded check. */ }
-      if (startRoom?.room !== name) return { setup, check }
-      return { setup, check, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
+      const shown = { setup, check, ...(inGame ? { inGame } : {}) }
+      if (startRoom?.room !== name) return shown
+      return { ...shown, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
     }
     const inGame = new Set(found.assets.map((asset) => asset.name))
     const installed = installedAixel(game, directoryEntries)

@@ -71,3 +71,26 @@ def test_side_preview_is_identical_with_or_without_palette():
     shaded, _ = geom.render_preview(settings, ground, placements, props, palette=["#0d0f1a"])
     original, _ = geom.render_preview(settings, ground, placements, props)
     assert shaded.tobytes() == original.tobytes()
+
+
+def test_preview_mirrors_a_prop_facing_left_about_its_foot():
+    """W60e review 6: the preview draws a left-facing prop and its light as the editor and Godot do."""
+    settings = {"view": "side", "tileSize": 32, "size": [8, 8]}
+    ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
+    sprite = Image.new("RGBA", (8, 8), "#ff0000")
+    sprite.paste(Image.new("RGBA", (4, 8), "#0000ff"), (4, 0))
+    props = {"door": {"image": sprite, "anchor": [2, 8], "footprint": [1, 1],
+                      "light": {"at": [1, 3], "color": "#ffcc66", "radius": 40}}}
+    right = [{"name": "door", "x": 3, "y": 3}]
+    left = [{**right[0], "facing": "left"}]
+    px, py = geom.prop_position(settings, right[0], props["door"])
+    foot_x, y = px + 2, py + 4
+    facing_right, _ = geom.render_preview(settings, ground, right, props)
+    facing_left, _ = geom.render_preview(settings, ground, left, props)
+    assert facing_right.getpixel((foot_x - 2, y))[:3] == (255, 0, 0)
+    assert facing_right.getpixel((foot_x + 5, y))[:3] == (0, 0, 255)
+    # The foot stays put: the picture now reaches 6 pixels left of it, blue side first.
+    assert facing_left.getpixel((foot_x - 6, y))[:3] == (0, 0, 255)
+    assert facing_left.getpixel((foot_x + 1, y))[:3] == (255, 0, 0)
+    assert facing_left.getpixel((foot_x + 2, y))[:3] == (100, 100, 100)
+    assert geom.facing_prop(props["door"], left[0])["light"]["at"] == [7, 3]

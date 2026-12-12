@@ -28,10 +28,18 @@ test('keeps import wiring available in a connected game and requires a current a
   let app: ElectronApplication | undefined
   try {
     cpSync(join(example, 'assets/characters/lava_shaman'), join(game, 'assets/characters/lava_shaman'), { recursive: true })
-    for (const [id, name] of [['skill-1', '붉은 불꽃'], ['skill-2', '푸른 불꽃']]) {
+    const unnamed = join(game, 'assets/characters/unnamed_actor')
+    const namedMotion = '불꽃 휘두르기'
+    mkdirSync(unnamed)
+    cpSync(join(example, 'assets/characters/lava_shaman/attack.png'), join(unnamed, namedMotion + '.png'))
+    for (const [id, name, character, motion] of [
+      ['skill-1', '붉은 불꽃', 'lava_shaman', 'attack'],
+      ['skill-2', '푸른 불꽃', 'lava_shaman', 'attack'],
+      ['skill-3', '작은 불꽃', 'unnamed_actor', namedMotion]
+    ]) {
       const folder = join(game, 'assets/skills', id)
       mkdirSync(folder, { recursive: true })
-      writeFileSync(join(folder, 'skill.json'), JSON.stringify(newSkill(id, name, 'lava_shaman', 'attack', 4, 1, 'melee')))
+      writeFileSync(join(folder, 'skill.json'), JSON.stringify(newSkill(id, name, character, motion, 4, 1, 'melee')))
     }
     for (const folder of ['data', 'scripts', '.workbench']) mkdirSync(join(game, folder))
     writeFileSync(data, originals.data)
@@ -71,7 +79,9 @@ test('keeps import wiring available in a connected game and requires a current a
     await expect(library.getByText('data/assets.json에 게임 행동 이름 2개가 있습니다')).toBeVisible()
     expect(await page.evaluate(() => window.wb.gymPlayConnection('fixture'))).toMatchObject({ scene, ready: true })
     const card = (name: string) => library.locator('.al-card').filter({ has: page.locator('.al-name').getByText(name, { exact: true }) })
-    await expect(card('붉은 불꽃')).toContainText('게임에서 안 씀')
+    await expect(card('붉은 불꽃').locator('.al-subtitle')).toHaveText(/^이펙트 .* · 용암 주술사$/)
+    await expect(card('작은 불꽃').locator('.al-subtitle')).toHaveText(/^이펙트 .* · 불꽃 휘두르기$/)
+    await expect(card('붉은 불꽃').locator('..').getByRole('button', { name: '게임 코드에서 부르는 이름 없음' })).toBeVisible()
 
     await library.getByRole('button', { name: '대응표로 가져오기' }).click()
     const dialog = page.getByRole('dialog', { name: '게임 이름 가져오기' })
@@ -131,7 +141,9 @@ test('keeps import wiring available in a connected game and requires a current a
     await names.getByRole('button', { name: 'hero_special_red 이름 빼기' }).click()
     await expect(names.getByRole('button', { name: 'hero_special_red 이름 빼기' })).toHaveCount(0)
     await sheet.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-    await open('푸른 불꽃', '게임에서 안 씀')
+    await card('푸른 불꽃').locator('..').getByRole('button', { name: '게임 코드에서 부르는 이름 없음' }).click()
+    await expect(sheet.getByRole('heading', { name: '푸른 불꽃', exact: true })).toBeVisible()
+    await expect(field).toBeFocused()
     await field.fill('hero_attack_red')
     await add.click()
     await expect(names.getByText('hero_attack_red · 쓰는 중: 붉은 불꽃')).toBeVisible()

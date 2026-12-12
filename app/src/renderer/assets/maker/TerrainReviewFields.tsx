@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MAP_TERRAIN_LABEL_MAX, mapAssetChoices, mapTerrainLabel, mapTerrainName, trimMapTerrainLabel, type MapAssets, type MapPass, type MapSettings, type MapTerrain, type TerrainReviewSettings } from '../../../shared/maker/map'
 import { Button } from '../../ui'
 
-const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
+const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' } as const
 
 export function TerrainReviewFields({ gameId, map, terrains, selected, draft, disabled, onChange, onReclassify }: {
   gameId: string; map: MapSettings; terrains: MapTerrain[]; selected: string
@@ -10,7 +10,8 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   onReclassify?: (tileset: string) => void
 }) {
   const [assets, setAssets] = useState<MapAssets | null>(null)
-  const [kit, setKit] = useState('')
+  // W60d: the room's own tileset, linked when the colour table opened, starts chosen.
+  const [kit, setKit] = useState(() => (draft.links.find(({ name }) => map.tilesets.includes(name)) ?? draft.links[0])?.name ?? '')
   useEffect(() => {
     let active = true
     void window.wb.makerMapAssets(gameId).then((loaded) => {

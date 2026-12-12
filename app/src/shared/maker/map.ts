@@ -29,7 +29,8 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
     props: assets.props.filter((asset) => asset.view === null ? asset.tileSize === map.tileSize : fitsMap({ ...asset, view: asset.view }, map))
   }
 }
-export type MapPass = 'walk' | 'block' | 'platform'
+/** 'hazard' (W60g): walkable ground that sends the player back in play, painted with the room editor's pass brush. */
+export type MapPass = 'walk' | 'block' | 'platform' | 'hazard'
 export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
@@ -57,7 +58,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
   return { styles, links }
 }
 
-export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean }
+/** facing 'left' (W60e): the picture mirrored about its anchor, like a character's 「보는 쪽」; missing looks as drawn. */
+export interface MapProp { name: string; x: number; y: number; pass?: MapPass; offset?: Point; scale?: number; order?: number; front?: boolean; facing?: MapFacing }
 export interface MapPicture extends DisplaySpec {
   id: string; file: string; at: Point; layer: 'back' | 'front'; order: number; parallax?: number
 }
@@ -85,14 +87,18 @@ interface MapLayout {
   missingTilesets: { a: string; b: string }[]; junctions: number
   preview: { size: Point; origin: Point }
 }
-export interface RoomExitLink { room: string; exit: string; roomTitle?: string }
+/** exit is missing while the room is chosen but has no exit to arrive at yet; the first exit placed there takes it (W60e). */
+export interface RoomExitLink { room: string; exit?: string; roomTitle?: string }
 export interface MapExit {
   id: string
   cell: Point
   frame?: string
   openFrame?: string
   link?: RoomExitLink
-  opens?: 'enemy-clear'
+  /** When a closed side-room exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
+  opens?: 'enemy-clear' | 'switch'
+  /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
+  switch?: number
 }
 
 export interface MapV2 extends MapLayout {
@@ -210,6 +216,12 @@ export function readMapPictures(value: unknown): MapPicture[] | null {
 }
 export const mapSizeProblem = (s: Pick<MapSettings, 'tileSize' | 'view'>): string | null => hasOddQuarterTileSize(s.view, s.tileSize) ? '쿼터뷰는 짝수 크기가 필요합니다. 게임 시점 옆의 한 칸 크기를 짝수로 바꿔 주세요.' : null
 export const isRoomSize = (value: unknown): value is Point => point(value) && value.every((n) => n >= 8 && n <= 128)
+/** W60d: a new room starts one game screen big, in whole cells (side 384×216 at 16px → 24×14). Quarter rooms keep their own default. */
+export function screenRoomSize(view: CameraView, tileSize: number, screen: readonly [number, number]): Point | undefined {
+  if (view === 'quarter' || !(tileSize > 0)) return undefined
+  const cells = screen.map((pixels) => Math.min(128, Math.max(8, Math.ceil(pixels / tileSize))))
+  return [cells[0], cells[1]]
+}
 export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
@@ -281,14 +293,15 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
 function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {
   const [w, h] = s.size
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
-  const pass = (value: unknown) => value === 'walk' || value === 'block' || (s.view === 'side' && value === 'platform')
+  const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
   if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean'))) return false
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
-    (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean'))) return false
+    (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
+    (p.facing === undefined || p.facing === 'left' || p.facing === 'right'))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
@@ -299,8 +312,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
-    (e.opens === undefined || e.opens === 'enemy-clear') &&
-    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && typeof e.link.exit === 'string' && e.link.exit.length > 0 &&
+    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch') &&
+    (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
+    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&
       (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
@@ -313,7 +327,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
-  const passPattern = s.view === 'side' ? /^[.#=]+$/ : /^[.#]+$/
+  const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join() &&
     (v.ground.motion === undefined || readMapGroundMotion(v.ground.motion, s, v.tilesets.map((t) => t.name as string)) !== null)
@@ -389,7 +403,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
     props: map.props.map(({ pass, ...prop }) => prop)
   }
   const [w, h] = map.size
-  const marks = { walk: '.', block: '#', platform: '=' }
+  const marks = { walk: '.', block: '#', platform: '=', hazard: '!' }
   const terrainPass = new Map(output.terrains.map((t) => [t.id, t.pass ?? 'walk']))
   const rows = map.terrain.map((row) => row.map((id) => marks[terrainPass.get(id) ?? 'walk']))
   for (const prop of output.props) {

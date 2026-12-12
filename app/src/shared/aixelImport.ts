@@ -1,5 +1,5 @@
 // Contract between the aixel import screen (M3-import-ui) and the merge core (M3-merge).
-// Explained in docs/design/ai-asset-tool/import-contract.md. Types only.
+// Explained in docs/design/ai-asset-tool/import-contract.md.
 
 import type { AixelRolledBack } from './aixelScreen'
 import type { AssetRole, DirectionId } from './contracts/assets'
@@ -17,9 +17,27 @@ export interface AixelSource {
   exportVersion: number
 }
 
+export const aixelSendNumber = (version: number): string => `${version}번째 보냄`
+
 export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
 
 export const AIXEL_SET_PHASES = ['cast', 'travel', 'hit', 'end'] as const
+export interface AixelRoomMaterial {
+  asset: string
+  kind: AixelAssetKind
+}
+export interface AixelRoomTarget {
+  name: string
+  title: string
+  revision: string
+  unchecked: boolean
+  count: number
+}
+export interface AixelRoomBatchResult {
+  updated: number
+  problems: { name: string; message: string }[]
+}
+
 export type AixelSetPhase = typeof AIXEL_SET_PHASES[number]
 export type AixelSetPhases = Record<AixelSetPhase, string | null>
 
@@ -334,6 +352,8 @@ export type AixelImportResult =
       /** 4-1c two columns, Korean lines. */
       received: string[]
       kept: string[]
+      /** Effects actually installed or updated while importing a set. */
+      installedEffects?: string[]
     }
   /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
   | { status: 'stale'; why: string }

@@ -38,7 +38,7 @@ export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceView
 }) {
   const shownGroups = groups.map(({ label, layers }) => ({
     label, rows: layers.filter(([id]) =>
-      (view === 'quarter' || !quarterLayers.has(id)) && (view !== 'side' || id !== 'hatch') && (hasHeight || id !== 'height'))
+      (view === 'quarter' || !quarterLayers.has(id) || (view === 'side' && id === 'light')) && (view !== 'side' || id !== 'hatch') && (hasHeight || id !== 'height'))
   })).filter(({ rows }) => rows.length > 0)
   const hidden = shownGroups.reduce((count, { rows }) => count + rows.filter(([id]) =>
     !defaultHidden.has(id) && !isRoomLayerLocked(id, baked) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)

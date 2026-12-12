@@ -51,6 +51,9 @@ export function App() {
   const [savedTab, setTab] = useState<TabId | null>(null)
   /** 에셋 (2026-11-14): which of the new asset screens is open; `key` remounts it. */
   const [assetsRoute, setAssetsRoute] = useState<{ key: number; route: AssetsRoute }>({ key: 0, route: { view: 'home' } })
+  /** W60d: the asset the app reopened on is a room, so it opens as part of 「방」. */
+  const [launchRoom, setLaunchRoom] = useState(false)
+  const showLaunchRoom = useCallback(() => setLaunchRoom(true), [])
   /** What screens keep across their remounts while the app is open. */
   const [memory] = useState(createSessionMemory)
   /** 에셋 목록's search, filter and last card per game, kept while its screens remount. */
@@ -190,6 +193,8 @@ export function App() {
   }
 
   const initialCharacter = game && state?.last.gameId === game.id && state.last.tab === 'assets' ? state.last.item : null
+  const launchRoute: AssetsRoute | null = assetsRoute.key === 0 && initialCharacter
+    ? { view: 'registered', name: initialCharacter, location: null, ...(launchRoom ? { roomList: true as const } : {}) } : null
 
   // Workbench MCP: app-control commands reach the same navigation a person uses (see control/appControl.ts).
   const screen = (): ReturnType<Navigator['screen']> =>
@@ -221,8 +226,9 @@ export function App() {
   const onlyOtherRunning = running === 0 && otherRunning > 0
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
-  const roomMenuActive = game && tab === 'assets' && (assetsRoute.route.view === 'rooms' ||
-    ('roomList' in assetsRoute.route && assetsRoute.route.roomList))
+  const shownRoute = launchRoute ?? assetsRoute.route
+  const roomMenuActive = game && tab === 'assets' && (shownRoute.view === 'rooms' ||
+    ('roomList' in shownRoute && shownRoute.roomList))
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
 
   return (
@@ -289,7 +295,7 @@ export function App() {
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
-          route={assetsRoute.key === 0 && initialCharacter ? { view: 'registered', name: initialCharacter, location: null } : assetsRoute.route}
+          route={shownRoute} onRoomShown={showLaunchRoom}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
           onGym={(location) => toSkills('effects', null, location)} onSkills={() => toSkills('library', null)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}

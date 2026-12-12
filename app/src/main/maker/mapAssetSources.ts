@@ -2,7 +2,7 @@ import { roomMapMaterials, type MapMaterialBlocker } from '../../shared/maker/ro
 import { PNG } from 'pngjs'
 import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
-import { isPropFix, propCanvas, propFixProblem } from '../../shared/maker/prop'
+import { isPropFix, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
 import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, tileSettings } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
@@ -330,7 +330,7 @@ function registeredProp(store: MapAssetSources, name: string, title: string): Ma
     const [width, height] = data.footprint
     const sprite = PNG.sync.read(picture)
     const displayName = title.trim() || name
-    return { name, displayName, description: `${displayName} (registered prop, ${width}x${height} tiles)`, tileSize: data.tileSize,
+    return { name, displayName, description: `${displayName} · ${propSizeLabel([width, height], [sprite.width, sprite.height])}`, tileSize: data.tileSize,
       view: null, footprint: [width, height], image: pngThumbnail(sprite, sprite.width, sprite.height).image }
   } catch {
     return null

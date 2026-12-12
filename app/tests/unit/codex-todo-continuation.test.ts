@@ -23,7 +23,10 @@ vi.mock('node:child_process', () => ({ execFile: h.exec }))
 vi.mock('node:fs', async (original) => ({ ...await original<typeof import('node:fs')>(), existsSync: () => true }))
 vi.mock('../../src/main/context', () => ({ handle: (name: string, fn: (...args: unknown[]) => unknown) => h.handles.set(name, fn) }))
 vi.mock('../../src/main/config', () => ({ agentSettings: () => h.settings, getGame: () => ({ path: h.game }), setAgentSettings: vi.fn() }))
-vi.mock('../../src/main/agents/executable', () => ({ findAgent: h.find, agentEnv: h.env, toolEnv: () => Promise.resolve({}) }))
+vi.mock('../../src/main/agents/executable', async (original) => ({
+  pythonToolProblem: (await original<typeof import('../../src/main/agents/executable')>()).pythonToolProblem,
+  findAgent: h.find, agentEnv: h.env, toolEnv: () => Promise.resolve({})
+}))
 vi.mock('../../src/main/agents/runner', () => ({ createAgentRunner: (opts: RunnerOptions) => {
   h.update = opts.onUpdate ?? (() => undefined)
   // 2026-11-15: recordFailure keeps an automatic start that failed as a failed run (keepAutoFailure); this fake keeps nothing.
@@ -128,6 +131,13 @@ describe('independent direct prepare orchestration', () => {
     h.exec.mockImplementation((_exe, _args, _opts, callback) => callback(new Error('prepare failed'), '', 'Python traceback'))
     expect(await finishMake('g', 'item')).toMatchObject({ ok: false })
     expect(h.register).not.toHaveBeenCalled()
+  })
+  it('says in plain words when the map tool\'s Python has no Pillow (walk check G3)', async () => {
+    h.exec.mockImplementation((_exe, _args, _opts, callback) => callback(new Error('exit 1'), '',
+      'Traceback (most recent call last):\n  File "map_terrain.py", line 13, in <module>\n    from PIL import Image\nModuleNotFoundError: No module named \'PIL\''))
+    const result = await finishMake('g', 'item')
+    expect(result).toMatchObject({ ok: false, message: expect.stringContaining('맵 도구를 돌릴 Python에 Pillow가 없습니다') })
+    expect(JSON.stringify(result)).not.toContain('ModuleNotFoundError')
   })
   it('preserves registration collision details when prepare succeeded', async () => {
     h.register.mockReturnValue({ ok: false, message: '같은 이름의 에셋이 이미 게임에 들어 있습니다.' })

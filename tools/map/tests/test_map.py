@@ -1427,6 +1427,55 @@ def test_review_ready_tileset_can_be_used_for_the_colour_table_and_map_draft(map
     assert status.read_status(map_dir)["steps"]["05-map"]["state"] == "needs_review"
 
 
+def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
+    # W60d: the tileset chosen for a new room is not chosen again in the colour table; a side room over its concept
+    # stands on the linked ground and leaves the linked sky undrawn.
+    finished_tileset(map_dir, "ground")
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    prepare_pixel_design(map_dir)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    assert draft["settings"]["links"] == [{"name": "ground", "upper": "asset:grass", "lower": "asset:dirt"}]
+    passes = {style["id"]: style["pass"] for style in draft["settings"]["styles"]}
+    assert passes == {"asset:grass": "block", "asset:dirt": "walk"}
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    result = read(map_dir / "map.json")
+    assert any(p["id"] == "design-background" for p in result["pictures"])
+    assert {t["id"]: t.get("draw", True) for t in result["terrains"]} == {"asset:grass": True, "asset:dirt": False}
+
+
+def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settings(map_dir):
+    # W60d reviews 3 and 4: a room drawn before the colour table kept settings keeps the passes the room editor saved
+    # and its sky drawn, when the colour table is confirmed again.
+    finished_tileset(map_dir, "ground")
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    prepare_pixel_design(map_dir)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    table_path = map_dir / map_terrain.TERRAIN
+    table = read(table_path)
+    table.pop("terrainReviewSettings", None)
+    status.write_json_atomic(table_path, table)
+    # The room editor saved its work with both terrains walkable and the sky's draw value missing, as older rooms have.
+    layout = read(map_dir / "map.json")
+    layout.pop("terrainReviewSettings", None)
+    layout["terrains"] = [{key: value for key, value in t.items() if key != "draw"} | {"pass": "walk"}
+                          for t in layout["terrains"]]
+    status.write_json_atomic(map_dir / "05-map/placement.json", layout)
+    again = map_terrain.review(map_dir)
+    assert {style["id"]: style["pass"] for style in again["settings"]["styles"]} == {"asset:grass": "walk", "asset:dirt": "walk"}
+    map_terrain.confirm(map_dir, again["revision"], [], settings=again["settings"])
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    result = read(map_dir / "map.json")
+    assert {t["id"]: (t["pass"], t.get("draw", True)) for t in result["terrains"]} == {
+        "asset:grass": ("walk", True), "asset:dirt": ("walk", True)}
+
+
 def test_map_finish_cannot_bypass_app_confirmation(map_dir):
     base(map_dir)
     status.finish(map_dir, "02-pixel", "needs_review")
@@ -1786,13 +1835,16 @@ def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path
     draft_file = map_dir / "05-map/placement.json"
     draft = read(draft_file)
     draft["wallPieces"][4][2] = 0
+    # W60f review 6: changing an exit from the command line keeps how it opens and where it leads.
+    kept = {"opens": "switch", "switch": 0, "link": {"room": "hall", "exit": "south"}}
+    draft["exits"] = [{**draft["exits"][0], **kept}]
     status.write_json_atomic(draft_file, draft)
     decide(map_dir, "redo")
     run("--exit", "gate", "2", "2", "--wall", "none", "1", "1", "1", "1")
     updated = read(map_dir / "map.json")
     assert updated["walls"][1][1] is None
     assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
-    assert updated["exits"] == [{"id": "gate", "cell": [2, 2]}]
+    assert updated["exits"] == [{"id": "gate", "cell": [2, 2], **kept}]
     assert updated["pass"][2][2] == "."
 
 

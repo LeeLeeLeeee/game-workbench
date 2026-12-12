@@ -18,7 +18,7 @@ it.skipIf(!existsSync(godot))('lets the side room player land, stop at walls, ju
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Side body test"\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd']) {
+    for (const file of ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd']) {
       if (existsSync(join(addon, file))) copyFileSync(join(addon, file), join(root, file))
     }
     copyFileSync(join(__dirname, '../fixtures/side-body.gd'), join(root, 'test.gd'))

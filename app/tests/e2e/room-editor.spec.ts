@@ -327,7 +327,7 @@ test('Godot launches the room directly and replaces its previous preview on retr
     await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
     await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene)])
     const first = Number(lines()[0])
-    await godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true }).click()
+    await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
     await expect.poll(() => lines().slice(6)).toEqual(['--path', game, '--scene', lines()[4]])
     expect(Number(lines()[5])).not.toBe(first)
     await expect.poll(() => {
@@ -1610,7 +1610,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
     delete gate.finishOpeningGodot
   })
   await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면 열었음/)
-  await expect(godotRow().getByRole('button', { name: 'Godot에서 다시 해 보기', exact: true })).toBeEnabled()
+  await expect(godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)
   await openMore()
   await expect(moreMenu().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeEnabled()
@@ -2271,7 +2271,8 @@ test('copies the room connection instructions when the game lacks map support be
   await expect(copyInstructions(room())).toHaveCount(0)
   const installed = join(registeredRoomPath(game, name), 'map.json')
   const initial = readFileSync(installed)
-  rmSync(join(game, 'workbench-map.json'))
+  // W60d: a game with the app's add-on and no marker needs no handoff; this one says it reads no app room.
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
 
   const guidance = /이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요/
@@ -2315,6 +2316,10 @@ test('offers the left-facing character handoff in both room panels with map supp
   await placed().filter({ hasText: 'knight' }).click()
   await picked().getByRole('group', { name: '보는 쪽' }).getByRole('button', { name: '왼쪽', exact: true }).click()
   await expect.poll(() => readPlacement(game, name).actors[0]?.facing).toBe('left')
+  // W60d: the app's add-on turns characters itself; a game without it gets the handoff.
+  await expect(copy(info)).toHaveCount(0)
+  rmSync(join(game, 'addons/workbench_play'), { recursive: true })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await copy(info).click()
   await expect.poll(clipboardText).toContain('map.gd의 facings(tag)')
 
@@ -2823,7 +2828,7 @@ test('shows the full display names of wall sets and both exit frames', async ({}
   await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
 })
 
-for (const [tool, importLabel] of [['출구', '문틀 프롭 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
+for (const [tool, importLabel] of [['출구', '문틀 소품 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
   test(`opens aixel import from the ${tool} tool and returns to the same room`, async () => {
     await openLegacy()
     await roomButton(tool).click()
@@ -2849,11 +2854,10 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomButton('벽 지우기')).toBeEnabled()
   await page.screenshot({ path: testInfo.outputPath('after-wall-disabled.png') })
   await roomButton('출구').click()
-  await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeDisabled()
-  await expect(room().getByText('문틀 없이도 출구를 놓을 수 있습니다.')).toBeVisible()
-  await expect(choose('닫힌 문틀')).toBeDisabled()
-  await expect(room().getByText(/문틀은 한 칸\(1×1\) 프롭으로 만듭니다/)).toBeVisible()
-  await expect(roomButton('문틀 프롭 가져오기')).toBeEnabled()
+  // No exit picked: no empty exit fields, only the way to bring in a frame (W60e).
+  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toHaveCount(0)
+  await expect(choose('닫힌 문틀')).toHaveCount(0)
+  await expect(roomButton('문틀 소품 가져오기')).toBeEnabled()
 
   copyWallRoom(appDir, game)
   await restart()
@@ -2881,10 +2885,11 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().press('Enter')
   await expectPlaced(['exit_1 · 출구 · 칸 (0, 0)', 'exit_2 · 출구 · 칸 (0, 1)'])
   await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
-  await expect(choose('닫힌 문틀').locator('optgroup[label="문틀 프롭"] option')).toHaveText(['gray_door', 'gray_door_open'])
+  await expect(room().getByText(/문틀은 바닥 한 칸을 차지하는 소품으로 만듭니다/)).toBeVisible()
+  await expect(choose('닫힌 문틀').locator('optgroup[label="방 출구 문틀"] option')).toHaveText(['gray_door', 'gray_door_open'])
   await choose('닫힌 문틀').selectOption('gray_door')
   await choose('열린 문틀').selectOption('gray_door_open')
-  await expect(room().getByRole('checkbox', { name: '열린 모습' })).toBeEnabled()
+  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toBeEnabled()
   await roomButton('출구 옮기기').press('Enter')
   await expect(roomCanvas()).toHaveAccessibleDescription(/출구를 옮길 빈 칸/)
   await roomCanvas().press('Escape')
@@ -2898,8 +2903,43 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }
   ])
-  await room().getByRole('checkbox', { name: '열린 모습' }).check()
+  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
   await page.screenshot({ path: testInfo.outputPath('after-exit.png') })
+})
+
+test('keeps the placed list still and stays in the room when its save fails while 「그 방 열기」 waits (W60e reviews 3, 7)', async () => {
+  copyWallRoom(appDir, game)
+  // A second registered room without exits: a link to it waits for an exit placed there.
+  const other = registeredRoomPath(game, 'quiet_hall')
+  cpSync(registeredRoomPath(game, wallRoom), other, { recursive: true })
+  const info = join(other, 'asset.json')
+  writeFileSync(info, JSON.stringify({ ...JSON.parse(readFileSync(info, 'utf8')), displayName: '조용한 복도' }))
+  await restart()
+  await openWallRoom()
+  await roomButton('출구').press('Enter')
+  await roomCanvas().focus()
+  await roomCanvas().press('Enter')
+  const placedCard = () => room().getByRole('region', { name: '방에 놓은 것', exact: true }).boundingBox()
+  const placedBefore = await placedCard()
+  await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
+  await expect(room().getByText(/ · 저절로 저장됨$/)).toBeVisible()
+  if (!app) throw new Error('The app is missing')
+  type Held = typeof globalThis & { failSave?: () => void }
+  await app.evaluate(({ ipcMain }, channel) => {
+    // Hold the next save until the button is pressed, then answer that it failed.
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => new Promise((resolve) => {
+      (globalThis as Held).failSave = () => resolve({ ok: false, message: '시험용 저장 실패' })
+    }))
+  }, IPC.makerRoomSave)
+  await choose('이어지는 방').selectOption({ label: '조용한 복도' })
+  // The picked card grows with the link fields; the list above it stays where it was (W60e review 7).
+  expect(await placedCard()).toEqual(placedBefore)
+  await roomButton('그 방 열기').click()
+  await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
+  await app.evaluate(() => (globalThis as Held).failSave?.())
+  await expect(room().getByText('시험용 저장 실패')).toBeVisible()
+  await expect(roomButton('exit_1 · 출구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
 })
 
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
@@ -2987,10 +3027,13 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   const [red, green, blue] = rgba(shut, ...doorPixel)
   expect(red).toBeGreaterThan(green)
   expect(green).toBeGreaterThan(blue)
-  const scene = await godotCapture('door-closed', 'exit_1')
-  // A door frame is a prop, so the player hidden in the doorway gets no silhouette.
-  expect(rgba(scene, ...doorPixel)).toEqual([114, 84, 43, 255])
-  await room().getByRole('checkbox', { name: '열린 모습' }).check()
+  // Play text calls an exit the editor named exit_1 plain 「문」 (room_links.gd door_name, W60f review 8).
+  const scene = await godotCapture('door-closed', '문')
+  // An exit with no condition starts open in play in every view (W60g), so the doorway shows the player as it is.
+  // A door frame is a prop: no silhouette covers the player through it or tints the frame in front of it.
+  expect(rgba(scene, ...doorPixel)).toEqual(wallActorColor)
+  expect(rgba(scene, 146, 55)).toEqual([238, 183, 77, 255])
+  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')
   await choose('열린 문틀').selectOption('')
@@ -3713,8 +3756,8 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
   await roomButton('놓기').click()
   const palette = room().getByRole('region', { name: '놓을 것' })
   await palette.getByRole('button', { name: /^소품 / }).click()
-  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText('1×1칸 자리 · 움직임 있음')
-  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText('1×1칸 자리')
+  await expect(palette.getByRole('button', { name: '폭포', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px · 움직임 있음/)
+  await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px/)
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
   const warning = room().getByText('Godot에서는 지금 정지 그림으로 보입니다. 게임 애드온을 갱신하면 움직입니다.', { exact: true })
   await expect(warning).toBeVisible()
@@ -4141,6 +4184,8 @@ test('turns a character left, saves numbered versions and compares the newest wi
 
 test('keeps what was tried in Godot for each version and warns before putting in an untried or failed one', async () => {
   copyWallRoom(appDir, game, true)
+  // A game that says it reads no app room still gets the code-AI note (W60d: the add-on alone no longer asks for it).
+  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
   const name = 'tried_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
   await restart()
@@ -4391,6 +4436,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
+  // A side column with room to spare: the alert joins at the bottom and no card above it moves (W60d review 8).
   await openLegacy()
   const fixed = () => Promise.all([appBoard(), godotRow(), room().getByRole('region', { name: '고른 것', exact: true }),
     room().getByRole('region', { name: '방에 놓은 것', exact: true }), room().getByRole('region', { name: '저장한 방', exact: true })]

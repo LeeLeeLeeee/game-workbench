@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
-import { app, dialog, shell, type OpenDialogOptions } from 'electron'
+import { app, dialog, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
@@ -11,6 +11,7 @@ import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
+import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from './gameExport'
 import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
@@ -18,6 +19,7 @@ import { openEditor } from './gym/runner'
 import { playGodotScene } from './infra/godotRunner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { productionSettings, saveGameMake } from './productionFiles'
+import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
@@ -363,9 +365,9 @@ export function registerConfigIpc(
     if (result.canceled) return null
     return result.filePaths[0] ?? null
   }
-  const changed = (): void => {
+  const changed = (gameId: string | null = null): void => {
     gamesChanged(loadConfig().games)
-    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    ctx.emit(EVENTS.changed, { gameId, scope: 'games' })
   }
 
   handle('getState', async () => {
@@ -401,6 +403,7 @@ export function registerConfigIpc(
     }
     saveConfig({ ...current, games: [...current.games, game] })
     const addonProblems: string[] = []
+    let playAddonAdded = false
     const entries = [
       { id: 'workbench_play', label: '실행 애드온', area: '스킬' },
       { id: 'gym', label: '로직 검사 애드온', area: '로직 검사' }
@@ -418,12 +421,15 @@ export function registerConfigIpc(
         } else {
           const result = updatePlayAddon(folder, source, state.token)
           if (!result.ok) throw new Error(result.message)
+          playAddonAdded = true
         }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
       }
     }
+    // W60d review 1: only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
+    if (playAddonAdded) writeMapCompatibility(folder, project === null ? PLAY_ADDON_MAPS : [])
     changed()
     return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
   })
@@ -434,7 +440,7 @@ export function registerConfigIpc(
     const game = getGame(gameId)
     const current = loadConfig()
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, displayName } : entry) })
-    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    changed(gameId)
   })
 
   handle('removeGame', (gameId) => {
@@ -533,6 +539,24 @@ export function registerConfigIpc(
   })
 
   handle('openGodotEditor', (gameId, resPath) => launchGodot(getGame(gameId), (godot, path) => openEditor(godot, path, resPath)))
+  handle('getGameExportState', getGameExportState)
+  handle('cancelGameExport', cancelGameExport)
+  handle('exportGame', (gameId, approval) => startGameExport(gameId, async (progress, signal) => {
+    if (process.platform !== 'darwin') return { kind: 'error', message: '실행 파일 내보내기는 macOS에서 사용할 수 있습니다.' }
+    const game = getGame(gameId)
+    return exportMacGame({ ...game, godot: godotPathFor(game) }, approval, async (defaultPath) => {
+      const options: SaveDialogOptions = {
+        title: '실행 파일로 내보내기',
+        defaultPath,
+        buttonLabel: '내보내기',
+        filters: [{ name: 'macOS 실행 파일', extensions: ['app'] }],
+        properties: ['createDirectory']
+      }
+      const win = ctx.getWindow()
+      const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+      return result.canceled ? undefined : result.filePath
+    }, progress, signal)
+  }, (update) => ctx.emit(EVENTS.gameExportChanged, update)))
   handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene)))
 
   handle('revealInFinder', (gameId, relPath) => shell.showItemInFolder(resolve(getGame(gameId).path, relPath)))

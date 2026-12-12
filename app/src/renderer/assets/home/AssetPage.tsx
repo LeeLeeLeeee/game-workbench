@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { aixelSendNumber } from '../../../shared/aixelImport'
 import { useAssetOverview } from './AssetsHome'
 import { kindOf, type ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { MakerView } from '../../../shared/types'
@@ -101,7 +102,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
       <div className="ap-message ap-locked">
         {owner && <p className="caption">aixel ID <code>{owner.assetId}</code></p>}
         {owner && <p>그림을 고치려면 aixel에서 손질한 뒤 「게임에 보내기」를 누르고, 이 게임에서 「aixel에서 가져오기」로 새 판을 받으세요.</p>}
-        <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel에 새 판이 있습니다 (v${aixelNew.latestVersion}).` : ''}</p>
+        <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel ${aixelSendNumber(aixelNew.latestVersion)} 묶음을 가져올 수 있습니다.` : ''}</p>
       </div>
     </div>
   }
@@ -115,7 +116,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
         status={{ word: '제작 기록', rest: '이어서 만들려면 먼저 aixel로 이전하세요.' }}
         actions={onAixelImport && <Button onClick={() => onAixelImport(null, title)}>aixel에서 가져오기</Button>} />
       <div className="ap-message ap-locked">
-        <p>에셋 목록의 「aixel 일괄 이전」에서 이 작업을 옮기세요. 새 그림과 동작도 aixel에서 만듭니다.</p>
+        <p>에셋 목록의 「더 보기」 → 「aixel 일괄 이전」에서 이 작업을 옮기세요. 새 그림과 동작도 aixel에서 만듭니다.</p>
         <p className="caption">기존 제작 파일은 <code>art/make/{char}</code>에 있습니다.</p>
       </div>
     </div>

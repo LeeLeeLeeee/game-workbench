@@ -65,7 +65,8 @@ def terrain_label(value):
 
 
 def valid_v2(s, layout, ids, in_map):
-    allowed = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
+    # "hazard" (W60g): walkable ground that sends the player back in play; the room editor's pass brush paints it.
+    allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
     cols, rows = s["size"]
 
     def entries(key, check):
@@ -95,7 +96,8 @@ def valid_v2(s, layout, ids, in_map):
                    and ("material" not in t or asset_name(t["material"]))):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
-                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
+                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
+                   and p.get("facing", "right") in ("left", "right")):
         return False
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
                    and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
@@ -125,7 +127,7 @@ def valid_v2(s, layout, ids, in_map):
     feet = layout.get("feet")
     if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
         return False
-    marks = ".#=" if s["view"] == "side" else ".#"
+    marks = ".#=!" if s["view"] == "side" else ".#!"
     rendered = layout.get("pass")
     ground = layout.get("ground")
     return (isinstance(rendered, list) and len(rendered) == rows
@@ -398,6 +400,19 @@ def prop_position(s, p, prop):
     return tuple(math.floor(v - prop["anchor"][i] + .5) for i, v in enumerate(target))
 
 
+def facing_prop(prop, placement):
+    """A prop placed facing left: picture, anchor and light mirrored as the editor (room.ts mirroredProp) and map.gd draw it."""
+    if placement.get("facing") != "left":
+        return prop
+    from PIL import Image
+    width = prop["image"].width
+    mirrored = {**prop, "image": prop["image"].transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+                "anchor": [width - prop["anchor"][0], prop["anchor"][1]]}
+    if prop.get("light"):
+        mirrored["light"] = {**prop["light"], "at": [width - prop["light"]["at"][0], prop["light"]["at"][1]]}
+    return mirrored
+
+
 def corner_position(s, x, y):
     """Four data cells around a corner; the layer is offset by half a tile (P6)."""
     w, h = tile_size(s)
@@ -422,7 +437,7 @@ def corner_mask(terrain, x, y, upper):
 
 def pass_rows(layout, footprints):
     cols, rows = layout["size"]
-    marks = {"walk": ".", "block": "#", "platform": "="}
+    marks = {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}
     defaults = {t["id"]: t.get("pass", "walk") for t in layout["terrains"]}
     grid = [[marks[defaults[id]] for id in row] for row in layout["terrain"]]
     for prop in layout["props"]:
@@ -867,7 +882,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     sprites = list(extra_sprites)
     shadows, stamps, lights = [], {}, []
     for index, p in enumerate(placements):
-        prop = props[p["name"]]
+        prop = facing_prop(props[p["name"]], p)
         px, py = prop_position(s, p, prop)
         ax, ay = prop["anchor"]
         dx, dy = p.get("offset", (0, 0))

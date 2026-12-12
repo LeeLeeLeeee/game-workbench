@@ -54,14 +54,22 @@
 .ai-state { margin-left: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .ai-state.ai-warn { color: #e9c277; }
 .ai-file { display: grid; grid-template-columns: 304px 1fr 320px; gap: 16px; }
-.ai-compare-stage { position: relative; width: 304px; height: 236px; background: var(--midnight); border-radius: 8px; overflow: hidden; }
+.ai-compare { flex: none; }
+.ai-compare-stage { position: relative; background: var(--midnight); border-radius: 8px; overflow: hidden; }
 .ai-compare-layer { position: absolute; inset: 0; display: grid; place-items: center; }
 .ai-compare-layer .ai-frame { background: transparent; }
-.ai-compare-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #58c478; pointer-events: none; }
-.ai-compare-line span { position: absolute; top: 50%; left: -13px; width: 28px; height: 28px; margin-top: -14px; border-radius: 50%; background: #58c478; color: var(--obsidian); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
-.ai-compare-tag { position: absolute; top: 8px; padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
+.ai-compare-stage .mk-split-divider { touch-action: none; }
+.ai-compare-tag { position: absolute; pointer-events: none; top: 8px; padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
 .ai-left { left: 8px; } .ai-right { right: 8px; }
-.ai-compare-stage input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+.ai-compare-controls { display: grid; gap: 4px; margin-top: 6px; }
+.ai-compare-modes { display: flex; gap: 6px; }
+.ai-compare-modes .ai-small { height: auto; padding-block: 4px; }
+.ai-compare-modes button[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
+.ai-compare-mode-status { display: block; font-size: 11px; }
+.ai-compare-modes button[aria-pressed='false'] .ai-compare-mode-status { visibility: hidden; }
+.ai-compare-opacity { display: flex; align-items: center; gap: 6px; color: var(--pearl); font-size: 12px; }
+.ai-compare-opacity input { flex: 1; min-width: 0; margin: 0; }
+.ai-compare-opacity span { width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .ai-threes { display: flex; flex-direction: column; gap: 8px; }
 .ai-three { display: flex; gap: 10px; align-items: center; font-size: 12px; line-height: 17px; color: var(--pearl); }
 .ai-three b { color: var(--white); font-size: 13px; }
@@ -95,6 +103,8 @@
 .ai-ask-btn[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
 .ai-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 14px; background: var(--charcoal); border-radius: 10px; }
 .ai-summary div { display: flex; flex-direction: column; gap: 2px; }
+.ai-values { flex: none; }
+.ai-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-values > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .ai-values > header b { font-size: 15px; }
 .ai-note { margin-left: auto; font-size: 12px; font-weight: 700; }
@@ -110,7 +120,7 @@
 .ai-bar { flex: none; display: flex; align-items: center; gap: 16px; margin: 0 24px 0 414px; padding: 14px 0; border-top: 1px solid var(--charcoal); }
 .ai-bar-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .ai-bar-text b { font-size: 13px; }
-/* 「aixel 새 판 v3 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
+/* 「aixel 3번째 보냄 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 .ap-aixel-version { min-height: 1lh; }

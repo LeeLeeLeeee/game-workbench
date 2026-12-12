@@ -356,7 +356,7 @@ it('stops an older edition after a newer one', () => {
   importAixelBundle(bundle, game)
   writeManifest()
   writeFileSync(join(bundle, png), readFileSync(join(fixtureDir, png)))
-  expect(() => importAixelBundle(bundle, game)).toThrow('더 새 판(2)이 이미 들어 있습니다.')
+  expect(() => importAixelBundle(bundle, game)).toThrow('게임에 2번째 보냄 묶음이 이미 들어 있습니다.')
 })
 
 it('rejects a replaced file or incorrect frame layout before installing', () => {
@@ -622,7 +622,7 @@ it.each([
   expect(readFileSync(join(target, 'attack.png'))).toEqual(gameAttack)
   if (handEdit) {
     expect(record()).toMatchObject({ aixelMigrationHandEdits: ['attack.png'] })
-    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel v1에는 고른 손질본이 들어 있습니다')])
+    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel 1번째 보냄 묶음에는 고른 손질본이 들어 있습니다')])
   }
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
 

@@ -12,6 +12,7 @@ import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
+import { GameExport } from './GameExport'
 import { AixelSettings } from './AixelSettings'
 import { AixelPaletteField } from './AixelPaletteField'
 import './settings.css'
@@ -389,7 +390,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
             {genreNotice && <p className="field-help" role="status">{genreNotice}</p>}
           </div>
           {/* 1-3: Godot and the aixel library are what a first run needs; they stay out of 「자세히」. */}
-          <div className="field">
+          <div className="field wide">
             <label htmlFor={`${id}-godot`} className="field-label">
               Godot 실행 파일
             </label>
@@ -399,13 +400,15 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
                 type="text"
                 className="input mono"
                 value={godotPath}
-                  onChange={(e) => setGodotPath(e.target.value)}
+                title={godotPath}
+                onChange={(e) => setGodotPath(e.target.value)}
                 onBlur={commitGodotPath}
               />
               <Button onClick={() => void pickGodotPath()}>파일 고르기</Button>
             </div>
           </div>
 
+          <GameExport key={gameId + ':' + view.path} gameId={gameId} />
           <AixelSettings gameId={gameId} />
           <details className="wide">
             <summary>자세히</summary>

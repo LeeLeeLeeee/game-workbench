@@ -1,7 +1,7 @@
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -24,7 +24,8 @@ export type RoomPlacement = EditableMap & {
 }
 
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[] }
-export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string }
+/** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
+export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
 export interface RoomActorImage extends RoomItemImage {
   file: string
   role?: AssetManifest['role']
@@ -68,10 +69,15 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
-export interface RoomLinkRoom { name: string; title: string; exits: string[] }
+/** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
+
+/** What the editor shows for an exit (W60g review 7): a name the user typed, or 「출구 2」 by its place in the room for a
+ * name the editor gave (exit_2), as play text says 「문」 for those (room_links.gd door_name). */
+export const roomExitLabel = (id: string, index: number): string => /^exit_[0-9]+$/.test(id) ? `출구 ${index + 1}` : id
 
 export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
-  return rooms.find(({ name, exits }) => name === link?.room && exits.includes(link.exit))
+  return rooms.find(({ name, exits }) => name === link?.room && (link.exit === undefined || exits.includes(link.exit)))
 }
 
 export interface RoomSnapshot {
@@ -87,6 +93,9 @@ export interface RoomSnapshot {
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
+  /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet), with
+   * its props, so moving or removing one opens the publish dialog again (W60d review 2). */
+  inGameDraft?: { props: MapProp[] }
   legacyGameDifference?: string
   /**
    * M54: `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older
@@ -135,7 +144,9 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string } | { ok: false; message: string; draft: string }
+/** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
+export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
+  pairedLinks?: { exit: string; link: RoomExitLink }[] } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
@@ -272,14 +283,32 @@ export function mirroredRoomImage(image: RoomImage): RoomImage {
   return flipped
 }
 
+/** A prop placed facing left (W60e): picture, anchor, light and collision guide mirrored as map.gd's negative x scale
+ * draws them (the guide only: Godot blocks by pass cells). Its moving layers are left out; the editor shows the still picture. */
+function mirroredProp(prop: RoomPropImage): RoomPropImage {
+  const width = prop.image.width
+  const { layers: _layers, animated: _animated, ...still } = prop
+  return { ...still, image: mirroredRoomImage(prop.image), anchor: [width - prop.anchor[0], prop.anchor[1]],
+    ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}),
+    ...(prop.collision ? { collision: { ...prop.collision, x: width - prop.collision.x - prop.collision.width } } : {}) }
+}
+
+/** Props drawn the same: names, places, size, order, front and facing (pass and roles left out). */
+export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right' }, index) =>
+    [name, x, y, offset, scale, order ?? index, front, facing])
+  return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   openExits = false, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
   const placed = [...walls, ...map.props.flatMap((entry, index) => {
-    const prop = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
-    if (!prop) return []
+    const placedProp = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
+    if (!placedProp) return []
+    const prop = entry.facing === 'left' ? mirroredProp(placedProp) : placedProp
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
     const [dx, dy] = entry.offset ?? [0, 0]
     return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,
