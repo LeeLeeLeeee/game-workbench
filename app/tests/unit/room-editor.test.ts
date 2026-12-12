@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
 import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, openRoom, publishRoom, recordRoomInGame, refreshAixelRoom, saveRoom, saveRoomVersion, scaleAixelRoomActors, viewRoom } from '../../src/main/maker/roomEditor'
 import { searchRegistration } from '../../src/main/assets/registrationSearch'
@@ -28,7 +28,8 @@ import { getMake } from '../../src/main/maker/usecases'
 import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells, type RoomDoodleImportSource } from '../../src/shared/maker/roomDoodleImport'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
-import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
+import { copyFixtureTree } from '../fixtures/fixture-tree'
+import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, makeWallRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
 vi.setConfig({ testTimeout: 60_000 })
 
@@ -53,15 +54,22 @@ vi.mock('node:fs', async (original) => {
 
 const { registerMake } = transfer
 let root: string, game: string
+let example: string
 const addonScripts = resolve('../godot/addons/workbench_play')
 const readLegacyPaint = (dir: string): unknown => JSON.parse(execFileSync('python3', [
   resolve('../tools/map/map_terrain.py'), 'placement-edits', dir
 ], { timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8' }))
 
+beforeAll(() => {
+  example = mkdtempSync(join(tmpdir(), 'wb-room-example-'))
+  copyRoomExample(resolve('.'), example)
+})
+afterAll(() => rmSync(example, { recursive: true, force: true }))
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-room-'))
   game = join(root, 'game')
-  copyRoomExample(resolve('.'), game)
+  copyFixtureTree(example, game)
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -1580,7 +1588,7 @@ it.each(['mine', 'saved'] as const)('lets the user choose an exit or a concurren
 })
 
 it('publishes a room with wall pieces, an expanded preview, and an open route through the door', () => {
-  copyWallRoom(resolve('.'), game)
+  makeWallRoom(resolve('.'), game)
   expect(createRoom(game, wallRoom, 'new_room', [8, 8])).toEqual({ ok: true })
   const room = openRoom(game, 'new_room')
   const { passCheck, ...confirmed } = room.placement
@@ -1963,7 +1971,7 @@ it('explains why an installed layout with a different size cannot be opened', ()
 })
 
 it('publishes a height-only edit with permission and records the height-face material', () => {
-  copyWallRoom(resolve('.'), game, true)
+  makeWallRoom(resolve('.'), game, true)
   const name = 'raised_room'
   expect(createRoom(game, wallRoom, name, [8, 8])).toMatchObject({ ok: true })
   const flat = openRoom(game, name)

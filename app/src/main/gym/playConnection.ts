@@ -12,6 +12,7 @@ import { within } from '../infra/pathGuard'
 import { runHeadless } from './arenaRuntime'
 import { openWiringExperiment } from './experiments'
 import { gymAddonFilesPresent } from './item'
+import { checkEditor, writeGymProject } from './projectFile'
 import { checkGame, gameDir, readPlayAddon, updateAddonFiles, withAddonLock } from './playAddon'
 import { enableGymInProject, hasEnabledGym } from './tscn'
 import type { GymGame } from './service'
@@ -156,48 +157,6 @@ export async function connectPlay(game: GymGame, gymSource: string, chosen?: str
     return { ok: true, connection: readPlayConnection(game, gymSource) }
   } catch (error) {
     return { ok: false, message: message(error) }
-  }
-}
-
-function realpathOrOriginal(path: string): string {
-  try { return realpathSync(path) } catch { return path }
-}
-
-export function godotEditorOpen(commands: string, game: string): boolean {
-  const project = realpathOrOriginal(game)
-  return commands.split('\n').some((line) => {
-    if (!/^\s*\d+\s+.*?godot/i.test(line) || !/(?:^|\s)(?:-e|--editor)(?:\s|$)/.test(line)) return false
-    const path = line.match(/(?:^|\s)--path\s+(?:"([^"]+)"|'([^']+)'|(.+?))(?=\s+-|\s*$)/)
-    const argument = path?.[1] ?? path?.[2] ?? path?.[3]
-    return !!argument && realpathOrOriginal(argument) === project
-  })
-}
-
-function checkEditor(game: string): void {
-  const commands = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
-  if (godotEditorOpen(commands, game)) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
-}
-
-const sha = (file: Buffer) => createHash('sha256').update(file).digest('hex')
-
-export function writeGymProject(game: string, original: Buffer, text: string): void {
-  const project = join(game, 'project.godot')
-  const mode = lstatSync(project).mode
-  const temp = join(game, `.project-godot-${randomUUID()}.tmp`)
-  try {
-    writeFileSync(temp, text, { flag: 'wx', mode })
-    const backups = gameDir(game, '.workbench/project-godot-backups', true)!
-    checkEditor(game)
-    if (!lstatSync(project).isFile() || sha(readFileSync(project)) !== sha(original)) {
-      throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
-    }
-    writeFileSync(join(backups, `${new Date().toISOString().replace(/[:.]/g, '-')}.godot`), original, { flag: 'wx' })
-    if (!lstatSync(project).isFile() || sha(readFileSync(project)) !== sha(original)) {
-      throw new Error('project.godot가 바뀌었습니다. 다시 누르세요.')
-    }
-    renameSync(temp, project)
-  } finally {
-    rmSync(temp, { force: true })
   }
 }
 

@@ -1,12 +1,13 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { registerMake } from '../../src/main/assets/transfer'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
 import type { RoomPlacement } from '../../src/shared/maker/room'
+import { copyPreparedFixture } from './fixture-tree'
 
 export const legacyRoom = 'draft_cave_arena'
 export const roomTiles = 'draft_cave_tiles'
@@ -46,7 +47,7 @@ export function copyRoomExample(appDir: string, game: string) {
   writeFileSync(join(game, '.workbench/settings.json'), JSON.stringify({ characterDir: 'assets/characters', palette: null, defaultFps: 12 }))
 }
 
-export function copyWallRoom(appDir: string, game: string, b8 = false) {
+export function makeWallRoom(appDir: string, game: string, b8 = false) {
   execFileSync('python3', [join(appDir, '../tools/map/tests/map_wall/wall_fixture.py'), game, ...(b8 ? ['--b8'] : [])], { timeout: 60_000, killSignal: 'SIGKILL' })
   const folder = registeredRoomPath(game, wallRoom)
   const file = join(folder, 'map.json')
@@ -72,6 +73,10 @@ export function copyWallRoom(appDir: string, game: string, b8 = false) {
   const project = join(game, 'project.godot')
   writeFileSync(project, readFileSync(project, 'utf8').replace('viewport_width=480', 'viewport_width=256')
     .replace('viewport_height=270', 'viewport_height=128\nwindow/dpi/allow_hidpi=false'))
+}
+
+export function copyWallRoom(appDir: string, game: string, b8 = false) {
+  copyPreparedFixture(['wall room', resolve(appDir), b8], game, path => makeWallRoom(appDir, path, b8))
 }
 
 export function copyFinishedRoomTiles(appDir: string, game: string) {

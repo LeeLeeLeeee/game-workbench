@@ -14,6 +14,7 @@ import { openRoom, publishRoom, saveRoom } from '../../src/main/maker/roomEditor
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { writeMapOutput, type MapOutput, type MapV2 } from '../../src/shared/maker/map'
+import { copyPreparedFixture } from '../fixtures/fixture-tree'
 import { copyV1RegistrationGame, type RegistrationGame } from '../fixtures/registration-game'
 
 vi.setConfig({ testTimeout: 60_000 })
@@ -29,6 +30,11 @@ afterEach(() => {
 function fixture(name = asset, gameName: RegistrationGame = 'ink-archive') {
   const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
   copies.push(game)
+  seedFixture(game, name, gameName)
+  return game
+}
+
+function seedFixture(game: string, name: string, gameName: RegistrationGame) {
   copyV1RegistrationGame(gameName, game, name, [
     'art/make', 'assets/characters', 'palettes', '.workbench/settings.json'
   ])
@@ -40,7 +46,6 @@ function fixture(name = asset, gameName: RegistrationGame = 'ink-archive') {
   if (!existsSync(join(roomDir, 'map-preview.png.import'))) {
     writeFileSync(join(roomDir, 'map-preview.png.import'), 'Godot import settings')
   }
-  return game
 }
 
 function snapshot(game: string) {
@@ -104,6 +109,19 @@ function migrate(game: string) {
   expect(readFileSync(join(game, maker, 'registered.json'))).toEqual(previous)
   expect(Object.keys(record(game)!.files).sort()).toEqual(['map-preview.png', 'map.json'])
   expect(registration(game)?.state).toBe('current')
+}
+
+function migratedFixture() {
+  const game = mkdtempSync(join(tmpdir(), 'wb-map-registration-'))
+  copies.push(game)
+  copyPreparedFixture(['migrated map'], game, source => {
+    seedFixture(source, asset, 'ink-archive')
+    const placement = join(source, maker, '05-map/placement.json')
+    const before = readFileSync(placement)
+    migrate(source)
+    expect(readFileSync(placement)).toEqual(before)
+  })
+  return game
 }
 
 it('publishes a room-editor draft after approving the v1 registration evidence', () => {
@@ -315,8 +333,7 @@ it('requires a new export when the confirmed passage grid differs from the expor
 })
 
 it('keeps producer-only animation references outside the map registration contract', () => {
-  const game = fixture()
-  migrate(game)
+  const game = migratedFixture()
   revise(game)
   cpSync(join(game, maker, 'map-preview.png'), join(game, maker, 'terrain-ref.png'))
   writeFileSync(join(game, maker, 'asset.json'), JSON.stringify({ version: 1, motions: {
@@ -467,12 +484,11 @@ it.each(['v1', 'invalid', 'missing'])('rejects publication when the working plac
 })
 
 it('asks to confirm passage for a versionless v1 placement with a valid installed map', () => {
-  const game = fixture()
+  const game = migratedFixture()
   const path = join(game, maker, '05-map/placement.json')
   const oldPlacement = JSON.parse(readFileSync(path, 'utf8'))
   const installed = join(game, dest, 'map.json')
   const oldMap = readFileSync(installed)
-  migrate(game)
   revise(game)
   writeFileSync(installed, oldMap)
   delete oldPlacement.version

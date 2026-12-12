@@ -1,6 +1,6 @@
 // 설치가 끊긴 뒤 다시 열면 복구 (M3-import-ui review 4): two aixel imports are cut off on disk before the app starts.
 // The app recovers both at startup (recoverAixelImports, M3-merge) and the import screen says which finished and which
-// rolled back, even though another asset is the one picked. Needs the merge core; skipped on the stand-in.
+// rolled back, even though another asset is the one picked.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,10 +17,8 @@ const SHOTS = process.env.AIXEL_SHOTS ?? join(APP_DIR, 'test-results', 'aixel-im
 const LIBRARY_ID = 'library-fixture'
 const FINISHED = '6a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'
 const ROLLED = '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e'
-const linked = 'recoverAixelImports' in core
 
 test.skip(!existsSync(SOURCE), `needs ${SOURCE}`)
-test.skip(!linked, 'needs the M3-merge core (recoverAixelImports)')
 
 let root = ''
 let app: ElectronApplication

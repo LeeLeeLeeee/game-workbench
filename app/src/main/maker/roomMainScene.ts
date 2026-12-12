@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeGymProject } from '../gym/playConnection'
+import { writeGymProject } from '../gym/projectFile'
 import { writeJsonAtomic } from '../infra/jsonStore'
 import type { RoomStartState } from '../../shared/maker/roomVersions'
 import { isRecord } from '../../shared/validators'
