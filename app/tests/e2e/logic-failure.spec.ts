@@ -63,7 +63,11 @@ import json, os, sys
 with open(os.environ["WB_TEST_GODOT_LOG"], "a") as log:
     log.write(json.dumps(sys.argv[1:]) + "\\n")
 binary = os.environ["WB_TEST_GODOT_BINARY"]
-os.execv(binary, [binary, *sys.argv[1:]])
+env = dict(os.environ)
+# /usr/bin/env dropped DYLD_*: put the quiet-Godot library back (QUIET_WINDOW, see src/main/infra/quietGodot.ts).
+if env.get("QUIET_GODOT_LIBRARY"):
+    env["DYLD_INSERT_LIBRARIES"] = env["QUIET_GODOT_LIBRARY"]
+os.execve(binary, [binary, *sys.argv[1:]], env)
 `, { mode: 0o755 })
   const config: AppConfig = { games: [{ id: 'knights', name: 'Pixel Knights', path: game, godotPath: null }], godotPath: godot,
     agents: MANUAL_AGENTS, last: { gameId: 'knights', tab: 'logic', item: 'coyote_time' } }

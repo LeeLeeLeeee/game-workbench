@@ -17,12 +17,15 @@ import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
 import { quietWindow } from './quietWindow'
+import { quietGodotEnv } from './infra/quietGodot'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
 // W57a: a quiet start (window checks) stays out of the Dock and never comes to the front.
 const quiet = quietWindow(process.env)
 if (quiet.activationPolicy && process.platform === 'darwin') app.setActivationPolicy(quiet.activationPolicy)
+// W57a2: and every Godot it starts stays behind too.
+Object.assign(process.env, quietGodotEnv(process.env))
 
 let mainWindow: BrowserWindow | null = null
 const ctx = createContext(() => mainWindow)
