@@ -13,7 +13,7 @@ import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contrac
 import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
-import { comparison, comparePixels, existingPaths, picture, picturePath, samePixels } from './aixelFiles'
+import { comparison, comparePixels, existingPaths, opaqueHeight, picture, picturePath, samePixels } from './aixelFiles'
 import { migrationHandEditNote } from '../../shared/migration'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
@@ -247,7 +247,9 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     }
   }
   const settings = readSettings(game)
-  const height = bundle.motions.get('기준그림')!.motion.frameHeight
+  const basePicture = picture(bundle.inputs.get(basePng), join(folder, basePng), 1)
+  // The body's height in the basis picture, not its frame: aixel draws a 48-row body inside a 64-row frame.
+  const height = opaqueHeight(basePicture) ?? bundle.motions.get('기준그림')!.motion.frameHeight
   const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : dirname(dirname(folder))
   let referenceHeight: unknown
   let profileHash: string | null = null
@@ -265,7 +267,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
     installed: prior ? { asset: gameAsset, dir, exportVersion: prior.version, displayName: keptValues.displayName,
       importedAt: previous?.record.updatedAt ?? migrated?.migratedAt ?? '', base: previous ? 'import' : 'migrate' } : null,
-    bundleSummary: { base: picture(bundle.inputs.get(basePng), join(folder, basePng), 1)?.ref ?? null,
+    bundleSummary: { base: basePicture?.ref ?? null,
       motions: [...bundle.motions].map(([name, { path, motion }]) => ({ name, frames: motion.frameCount,
         sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
         ...(motion.durations ? { durations: motion.durations } : {}) })),

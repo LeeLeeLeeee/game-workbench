@@ -80,22 +80,42 @@ it('registers the basis PNG with provenance, installed hashes and its list entry
 })
 
 it.each([
-  ['biped', 57 / 64],
-  ['quadruped', 57 / 128],
-  [null, 57 / 64]
+  ['biped', 57 / 48],
+  ['quadruped', 57 / 96],
+  [null, 57 / 48]
 ] as const)('suggests and saves the first scale for body %s', (body, gameScale) => {
-  const library = join(root, 'library')
-  bundle = join(library, 'exports', fixture.assetId)
-  cpSync(fixtureDir, bundle, { recursive: true })
-  mkdirSync(join(library, 'profiles'))
-  const gameId = 'size-reference'
-  writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, referenceHeight: 57 }))
-  writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId, version: 1 } })
+  writeProfileBundle(57, body)
 
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'first-install', suggested: { gameScale } })
   expect(apply(plan)).toMatchObject({ status: 'installed' })
   expect(JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))).toMatchObject({ gameScale })
+})
+
+/** A library bundle whose game profile sets the reference height; the basis picture draws a 48-row body in a 64-row frame. */
+function writeProfileBundle(referenceHeight: number, body: 'biped' | 'quadruped' | null) {
+  const library = join(root, 'library')
+  bundle = join(library, 'exports', fixture.assetId)
+  cpSync(fixtureDir, bundle, { recursive: true })
+  mkdirSync(join(library, 'profiles'))
+  const gameId = 'size-reference'
+  writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, referenceHeight }))
+  writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId, version: 1 } })
+}
+
+it('W58: suggests scale 1 when the body is as tall as the reference height, not the frame', () => {
+  writeProfileBundle(48, 'biped')
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 1 } })
+})
+
+it('W58: falls back to the frame height when the basis picture is blank', () => {
+  const image = PNG.sync.read(readFileSync(join(fixtureDir, png)))
+  image.data.fill(0)
+  const bytes = PNG.sync.write(image)
+  writeProfileBundle(48, 'biped')
+  writeFileSync(join(bundle, png), bytes)
+  writeManifest({ rig: { ...fixture.rig, body: 'biped' }, profile: { gameId: 'size-reference', version: 1 }, files: { ...fixture.files, [png]: sha256(bytes) } })
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 48 / 64 } })
 })
 
 it('imports in a copied game while honoring its own migration reservations', () => {

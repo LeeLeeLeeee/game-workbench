@@ -31,6 +31,23 @@ export function picture(bytes: Buffer | null | undefined, path: string, count: n
   } catch { return null }
 }
 
+/** Rows from the first opaque pixel to the last one in the first frame (as the 방에서의 크기 stage measures it); null when nothing is drawn. */
+export function opaqueHeight(found: ReturnType<typeof picture>): number | null {
+  if (!found) return null
+  const { png, ref } = found
+  let top = -1
+  let bottom = -1
+  for (let y = 0; y < ref.frameHeight; y++) {
+    for (let x = 0; x < ref.frameWidth; x++) {
+      if (png.data[(y * png.width + x) * 4 + 3] === 0) continue
+      if (top < 0) top = y
+      bottom = y
+      break
+    }
+  }
+  return top < 0 ? null : bottom - top + 1
+}
+
 export function comparePixels(base: ReturnType<typeof picture>, game: ReturnType<typeof picture>, next: ReturnType<typeof picture>) {
   if (!base) return null
   const pictures = [base, game, next]
