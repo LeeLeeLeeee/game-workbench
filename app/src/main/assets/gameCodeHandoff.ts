@@ -98,6 +98,7 @@ export function gameCodeHandoff(game: GameEntry, current?: string, draft?: MapOu
 
   const skills = Object.entries(readSkillNames(game.path).table.skills)
   lines.push('', '게임에서 부르는 스킬 이름 (workbench-skills.json)')
+  lines.push('「무기 끝」 이펙트를 쓰고 공격자가 스프라이트가 아니면 configure의 options.sprite에 실제 캐릭터 스프라이트(Sprite2D 또는 AnimatedSprite2D)를 넘기세요.')
   if (!skills.length) lines.push('- 연결한 스킬 이름 없음')
   for (const [name, skill] of skills) lines.push(`- ${name} → ${skill.skill} · ${skill.path}`)
   return lines.join('\n')
