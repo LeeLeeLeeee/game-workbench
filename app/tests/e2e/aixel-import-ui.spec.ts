@@ -142,9 +142,6 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toBeVisible()
   await shot('4-2c-imported')
   await page.getByRole('button', { name: /^모두 \d+$/ }).click()
-})
-
-test('4-1d the same version again installs nothing', async () => {
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('aixel과 같은 판입니다 · 가져올 것이 없습니다')).toBeVisible()
   await expect(page.getByRole('button', { name: /용암 주술사/ }).getByText('aixel 1번째 보냄 · 게임에 1번째 보냄')).toBeVisible()

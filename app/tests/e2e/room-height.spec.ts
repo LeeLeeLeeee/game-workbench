@@ -67,6 +67,15 @@ test('the loader reads raised floors and stairs: heights, walking across cell ed
         [5, 3, 4, 3],
         [0, 0, 1, 1], // diagonal through a corner on flat ground
         [5, 5, 6, 6] // diagonal through a corner onto a lone raised cell: closed both ways
+      ],
+      // W6-B review P2-2, P2-3: the diagonal through (5, 5) needs both paths around the corner open.
+      // The raised floor at (4, 4) makes the path from (4, 5) through (4, 4) to (5, 4) a cliff.
+      segments: [
+        [4.5, 5.5, 5.5, 4.5], // in one move
+        [4.5, 5.5, 5, 5], // the same line, stopping at the corner …
+        [5.5, 4.5, 5, 5], // … or coming from the other side
+        [4.99999, 2.5, 5.00001, 2.5], // a hair's breadth off the raised floor (4, 2) onto the flat (5, 2)
+        [4.5, 5, 5.5, 5] // along the cell edge right below the raised floor, through the same corner
       ]
     })
     expect(result.opened).toBe(true)
@@ -75,6 +84,7 @@ test('the loader reads raised floors and stairs: heights, walking across cell ed
       [true, true], [false, false], [true, true], [true, true], [true, true], [true, true],
       [false, false], [false, false], [true, true], [true, true], [true, true], [false, false]
     ])
+    expect(result.segments).toEqual([[false, false], [false, false], [false, false], [false, false], [true, true]])
     expect(result.edges).toBeGreaterThan(0)
   } finally {
     rmSync(game, { recursive: true, force: true })
@@ -86,27 +96,6 @@ test('the loader refuses a version 3 map whose heights do not match the room', a
   const game = makeRoom({ heights: heights.slice(1) })
   try {
     expect((await check(game, {})).opened).toBe(false)
-  } finally {
-    rmSync(game, { recursive: true, force: true })
-  }
-})
-
-test('a move split at a cell corner or a very short move still stops at a cliff (W6-B height review P2-2, P2-3)', async () => {
-  test.skip(!existsSync(godot), 'Godot executable is missing')
-  const game = makeRoom({})
-  try {
-    // (4, 5) → (5, 4) diagonally through the corner (5, 5) needs both (4, 5)–(4, 4)–(5, 4) and (4, 5)–(5, 5)–(5, 4) open;
-    // (4, 4) is the raised floor, so the first is a cliff.
-    const result = await check(game, {
-      segments: [
-        [4.5, 5.5, 5.5, 4.5], // in one move
-        [4.5, 5.5, 5, 5], // the same line, stopping at the corner …
-        [5.5, 4.5, 5, 5], // … or coming from the other side
-        [4.99999, 2.5, 5.00001, 2.5], // a hair's breadth off the raised floor (4, 2) onto the flat (5, 2)
-        [4.5, 5, 5.5, 5] // along the cell edge right below the raised floor, through the same corner
-      ]
-    })
-    expect(result.segments).toEqual([[false, false], [false, false], [false, false], [false, false], [true, true]])
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
