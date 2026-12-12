@@ -8,7 +8,7 @@ let game: string
 const project = () => readFileSync(join(game, 'project.godot'), 'utf8')
 const scene = (version: number) => `res://generated/rooms/lake/${version}/room.tscn`
 // What 「게임 폴더 추가」 writes for a new game (config.ts addGame) after the gym add-on is enabled.
-const NEW_GAME = 'config_version=5\n\n[application]\nconfig/name="lake"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n\n[autoload]\nGym="*res://addons/gym/gym.gd"\n'
+const NEW_GAME = 'config_version=5\n\n[application]\nconfig/name="lake"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n\n[autoload]\nGym="*res://addons/gym/gym.gd"\n'
 
 beforeEach(() => {
   game = mkdtempSync(join(tmpdir(), 'wb-main-scene-'))
