@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitLabel, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -649,16 +649,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
-        // Exits by the names the editor shows: 출구 2 for one it named exit_2, not the inner id (W60e review 8).
-        const exitName = (id: string, ids: string[]) => {
-          if (!/^exit_[0-9]+$/.test(id)) return `출구 「${id}」`
-          const index = ids.indexOf(id)
-          return index >= 0 ? roomExitLabel(id, index) : '출구'
-        }
         const otherExits = (room: string) => initial.linkRooms?.find(({ name }) => name === room)?.exits ?? []
         const returned = result.returnLinks?.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」의 ${exitName(exit, otherExits(room))}도 이 방으로 이었습니다.`
+          return `「${title}」의 ${roomExitMention(exit, otherExits(room))}도 이 방으로 이었습니다.`
         })
         const paired = result.pairedLinks ?? []
         if (paired.length) {
@@ -670,8 +664,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }) })
         }
         const mine = latest.current.exits.map(({ id }) => id)
-        const pairedNotes = paired.map(({ exit, link }) => `두 출구를 이었습니다: 이 방 ${exitName(exit, mine)}, ` +
-          `「${link.roomTitle ?? link.room}」 ${exitName(link.exit ?? '', otherExits(link.room))}.`)
+        const pairedNotes = paired.map(({ exit, link }) => `두 출구를 이었습니다: 이 방 ${roomExitMention(exit, mine)}, ` +
+          `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', otherExits(link.room))}.`)
         if (returned?.length || result.returnLinkProblem || pairedNotes.length) {
           setExitLinkNotice([...(returned ?? []), ...pairedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
         }

@@ -5,7 +5,7 @@ import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import type { GameExportApproval, GameExportPhase, GameExportResult, GameExportState, GameExportUpdate } from '../shared/gameExport'
 import { romanize } from '../shared/skillFeedback'
 import { parseExportPresets } from './assets/exportExclusions'
-import { writeGymProject } from './gym/playConnection'
+import { writeGymProject } from './gym/projectFile'
 import { runGodotHeadless, type HeadlessGodotResult } from './infra/godotRunner'
 
 interface GameExportEntry {

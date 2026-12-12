@@ -1,12 +1,11 @@
-// The import screen's answer carry-over against the real merge core (M3-import-ui review 1). Skipped until
-// M3-merge is linked: the stand-in raises no picture choices.
+// The import screen's answer carry-over against the real merge core (M3-import-ui review 1).
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { applyImport, mergeCoreLinked, planImport } from '../../src/main/aixel/importApi'
+import { applyImport, planImport } from '../../src/main/aixel/importApi'
 import { carryAnswers } from '../../src/renderer/assets/aixel/carry'
 
 const ASSET_ID = '5f782fa9-b900-4934-af3c-01e3977223a6'
@@ -45,7 +44,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-describe.skipIf(!mergeCoreLinked())('answers against the merge core', () => {
+describe('answers against the merge core', () => {
   it('asks the picture again when the game saved it after the pick, never overwriting the new save', () => {
     publish(1, picture())
     const first = planImport(bundle, game)
