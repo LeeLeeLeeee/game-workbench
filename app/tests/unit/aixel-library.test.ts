@@ -232,6 +232,22 @@ describe('writeProfile', () => {
     expect(profile()).toMatchObject({ referenceHeight: 32 })
   })
 
+  it('counts a newer import over a game-made asset moved to aixel as migrated', () => {
+    const dir = 'assets/characters/small'
+    const at = '2026-12-08T03:12:45.120Z'
+    json(join(game, dir, 'asset.json'), { version: 1, kind: 'character', motions: {} })
+    json(join(game, 'art/make/old_small/aixel-managed.json'), {
+      version: 1, managedBy: 'aixel', libraryId: 'lib-1', assetId: B, name: 'old_small', registeredDir: dir,
+      exportVersion: 1, migratedAt: at, motions: {}, gameFiles: {}
+    })
+    json(join(game, dir, '.workbench-registration'), {})
+    json(join(game, '.workbench/aixel-imports', B, 'registered-v2.json'), {
+      version: 2, asset: 'small', dir, at, updatedAt: at,
+      source: { type: 'asset-tool', libraryId: 'lib-1', assetId: B, exportVersion: 2 }
+    })
+    expect(installedAixel(game)).toContainEqual(expect.objectContaining({ dir, base: 'import', migrated: true }))
+  })
+
   it('M42: writes the game name for aixel lists; a new name alone keeps the version, a call without a name keeps it', () => {
     const profile = () => JSON.parse(readFileSync(join(library, 'profiles/g.json'), 'utf8')) as Record<string, unknown>
     expect(writeProfile(game, 'g', library, '잉걸 광부')).toMatchObject({ status: 'written', version: 1 })

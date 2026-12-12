@@ -21,6 +21,7 @@ import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
 import { readSettings } from '../workbench'
 import { makeDir } from '../productionFiles'
+import { onGameWatched } from '../watch'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
 const PROFILE_DEBOUNCE_MS = 2000
@@ -213,6 +214,12 @@ export function registerAixelIpc(ctx: MainContext): void {
     if (changed.gameId === null) return
     const gameId = changed.gameId
     if (changed.scope === 'maker' ? !makerGameChanged(gameId) : changed.scope !== 'settings' && changed.scope !== 'assets' && changed.scope !== 'games') return
+    refreshSoon(gameId)
+  }
+  // A game opened: settings changed while the app was closed or another game was open (a hand-edited tile size) are
+  // caught up once. An unchanged profile keeps its version.
+  onGameWatched(refreshSoon)
+  function refreshSoon(gameId: string): void {
     clearTimeout(timers.get(gameId))
     timers.set(gameId, setTimeout(() => {
       timers.delete(gameId)

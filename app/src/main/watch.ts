@@ -52,6 +52,13 @@ export function startWatchers(ctx: MainContext): void {
   context = ctx
 }
 
+/** Told when watching a game starts (opened, switched to, or its folder moved): what changed meanwhile was not seen. */
+const watchedListeners = new Set<(gameId: string) => void>()
+export function onGameWatched(listener: (gameId: string) => void): () => void {
+  watchedListeners.add(listener)
+  return () => watchedListeners.delete(listener)
+}
+
 function isInside(path: string, dir: string): boolean {
   return path.startsWith(dir + sep)
 }
@@ -289,5 +296,8 @@ export function watchGame(game: GameEntry | null): void {
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
   }
-  if (game !== null) arm(game)
+  if (game === null) return
+  const starting = currentWatch === undefined
+  arm(game)
+  if (starting) for (const listener of watchedListeners) listener(game.id)
 }

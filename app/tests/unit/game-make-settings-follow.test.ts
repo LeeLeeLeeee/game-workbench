@@ -6,10 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { registerAixelIpc } from '../../src/main/aixel/ipc'
-import { buildProfile } from '../../src/main/aixel/profile'
+import { buildProfile, writeProfile } from '../../src/main/aixel/profile'
 import type { MainContext } from '../../src/main/context'
 import { registerMakerIpc } from '../../src/main/maker/ipc'
 import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
+import { startWatchers, watchGame } from '../../src/main/watch'
 import { readSettings, writeSettings } from '../../src/main/workbench'
 import { EVENTS, IPC } from '../../src/shared/ipc'
 import type { GameEntry } from '../../src/shared/types'
@@ -82,6 +83,23 @@ it('rewrites the aixel profile when the tile size is saved, and only for _game.j
   writeFileSync(join(game.path, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 24 }))
   makerChanged()
   expect(tileOf()).toBe(24)
+})
+
+it('catches up on a tile size changed while the game was not open, once watching it starts', async () => {
+  vi.useRealTimers()
+  startWatchers(ctx)
+  expect(saveMake('side', 16)).toEqual({ ok: true })
+  writeProfile(game.path, 'g', library)
+  expect(tileOf()).toBe(16)
+  // Edited while the app was closed or another game was open: no watcher saw it.
+  writeFileSync(join(game.path, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 32 }))
+  try {
+    watchGame(game)
+    await new Promise(resolve => setTimeout(resolve, 2600))
+    expect(tileOf()).toBe(32)
+  } finally {
+    watchGame(null)
+  }
 })
 
 it('leaves the profile alone when the game turned automatic refresh off', () => {
