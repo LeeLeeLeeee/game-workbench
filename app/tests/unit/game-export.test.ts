@@ -83,7 +83,7 @@ it('returns the editor installation notice before preparing or changing the game
   const choose = vi.fn(async () => output)
   const progress = vi.fn()
   expect(await exportMacGame(game, undefined, choose, progress)).toMatchObject({
-    kind: 'editor', message: '이 Godot에는 내보내기 템플릿이 없습니다 · Godot 편집기에서 「Manage Export Templates」로 설치하세요'
+    kind: 'editor', message: '실행 파일을 만드는 데 필요한 내보내기 템플릿이 없습니다. 아래에서 Godot 편집기를 열고 「편집기 → 내보내기 템플릿 관리」에서 설치한 뒤 다시 내보내세요.'
   })
   expect(run).toHaveBeenCalledTimes(1)
   expect(choose).not.toHaveBeenCalled()
