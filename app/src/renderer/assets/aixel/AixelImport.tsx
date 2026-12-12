@@ -742,6 +742,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     const characters = fresh.filter((row) => row.kind === 'character').map((row) => row.source.assetId)
     const ordered = [...fresh.filter((row) => row.kind === 'effect-set'), ...fresh.filter((row) => row.kind !== 'effect-set' && row.kind !== 'character')]
     const installed = new Set<string>()
+    const installedBySets = new Set<string>()
     const materials: AixelRoomMaterial[] = []
     const issues: string[] = []
     setBusy('batch')
@@ -749,21 +750,28 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     setBatchProblems([])
     try {
       for (const row of ordered) {
-        if (row.partOf && installed.has(row.partOf.assetId)) {
-          installed.add(row.source.assetId)
-          continue
-        }
         try {
           const next = await window.wb.aixelPlan(gameId, row.bundle)
-          if (next.status === 'same') { installed.add(row.source.assetId); continue }
-          if (next.status !== 'first-install' || next.source.exportVersion !== row.source.exportVersion) {
+          const id = row.source.assetId
+          const fromSet = installedBySets.has(id)
+          const listedVersion = next.source.assetId === id && next.source.exportVersion === row.source.exportVersion
+          if (listedVersion && next.status === 'same') {
+            if (fromSet) installed.add(id)
+            continue
+          }
+          const newerThanSet = fromSet && next.status === 'update' && next.installed &&
+            next.installed.exportVersion < next.source.exportVersion
+          if (!listedVersion || (next.status !== 'first-install' && !newerThanSet)) {
             issues.push(`${row.name} · 항목을 열어 가져올 판을 확인하세요.`)
             continue
           }
           const done = await window.wb.aixelApply(gameId, { bundle: row.bundle, planHash: next.planHash, answers: {} })
           if ('why' in done) { issues.push(`${row.name} · ${done.why}`); continue }
-          installed.add(row.source.assetId)
-          if (done.status === 'installed' || done.status === 'updated') materials.push({ kind: row.kind, asset: done.asset })
+          if (done.status === 'kept-installed') { issues.push(`${row.name} · ${done.kept.join(' · ')}`); continue }
+          if (done.status === 'already-installed') continue
+          installed.add(id)
+          for (const effect of done.installedEffects ?? []) installedBySets.add(effect)
+          materials.push({ kind: row.kind, asset: done.asset })
         } catch (e) {
           issues.push(`${row.name} · ${errorText(e)}`)
         }
@@ -994,6 +1002,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
               <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
               <div className="ai-confirm-actions">
+                <button type="button" className="ai-small" onClick={() => {
+                  if (saved) setValues((now) => now && { ...now, gameScale: saved.gameScale })
+                  setScalePrompt(null)
+                }}>취소</button>
                 <button type="button" className="ai-small" onClick={() => void saveInstalled(scalePrompt.next, 'gameScale', [])}>새로 놓을 것만</button>
                 <button type="button" className="ai-small" onClick={() => void saveInstalled(scalePrompt.next, 'gameScale', scalePrompt.targets)}>
                   이미 놓은 {scalePrompt.targets.reduce((sum, target) => sum + target.count, 0)}개도 바꾸기

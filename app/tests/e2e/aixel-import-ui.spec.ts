@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import type { AixelImportPlan, AixelImportResult } from '../../src/shared/aixelImport'
+import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { publishEffect } from './fixtures/aixel-effect'
 import { motionTilesetFiles, TILE_MATERIALS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
@@ -140,13 +141,87 @@ test('4-2 first install asks for the name; the import writes the game values wit
   // 1-5: the next step for a character is the room.
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toBeVisible()
   await shot('4-2c-imported')
+  await page.getByRole('button', { name: /^모두 \d+$/ }).click()
 })
 
 test('4-1d the same version again installs nothing', async () => {
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('aixel과 같은 판입니다 · 가져올 것이 없습니다')).toBeVisible()
-  await expect(page.getByText('aixel v1 · 게임 v1')).toBeVisible()
+  await expect(page.getByRole('button', { name: /용암 주술사/ }).getByText('aixel v1 · 게임 v1')).toBeVisible()
   await shot('4-1d-same')
+})
+
+test('batch install uses the newest listed effect after installing its set', async () => {
+  const setId = randomUUID()
+  const newer = randomUUID()
+  const same = randomUUID()
+  const folder = join(library, 'exports', setId)
+  const files: Record<string, Buffer> = {
+    'asset.json': Buffer.from(JSON.stringify({ version: 1, kind: 'effect-set' })),
+    'set.json': Buffer.from(JSON.stringify({ version: 1, phases: { cast: same, travel: null, hit: newer, end: null } }))
+  }
+  for (const [id, name] of [[newer, '최신 판 이펙트'], [same, '같은 판 이펙트']]) {
+    const child = publishEffect(library, LIBRARY_ID, id, name, 1, 12, 2)
+    mkdirSync(join(folder, 'effects', id), { recursive: true })
+    for (const file of ['asset.json', 'effect.json', 'sheet.png', 'export.json']) {
+      files[`effects/${id}/${file}`] = readFileSync(join(child, file))
+    }
+  }
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(folder, file), bytes)
+  writeFileSync(join(folder, 'export.json'), JSON.stringify({
+    version: 2, libraryId: LIBRARY_ID, assetId: setId, exportVersion: 1, kind: 'effect-set', name: '판 비교 묶음',
+    motions: {}, profile: null, rig: { body: null, weaponPart: false, hasPartRig: false },
+    files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, sha(bytes)]))
+  }))
+  publishEffect(library, LIBRARY_ID, newer, '최신 판 이펙트', 2, 8, 3)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: '새로 3개 모두 가져오기' }).click()
+  const version = (id: string) => JSON.parse(readFileSync(join(game, '.workbench/aixel-imports', id, 'registered-v2.json'), 'utf8')).source.exportVersion
+  await expect(page.getByRole('status').filter({ hasText: '3개를 가져왔습니다.' })).toBeVisible()
+  expect(version(newer)).toBe(2)
+  expect(version(same)).toBe(1)
+})
+
+test('cancel restores the pending scale without saving', async () => {
+  const manifest = join(game, 'assets/characters', ASSET, 'asset.json')
+  const before = readFileSync(manifest)
+  await app.evaluate(({ ipcMain }, { placed, save, scale }) => {
+    type Handler = (...args: unknown[]) => unknown
+    const handlers = (ipcMain as typeof ipcMain & { _invokeHandlers: Map<string, Handler> })._invokeHandlers
+    const originals = [placed, save, scale].map((channel) => [channel, handlers.get(channel)!] as const)
+    let writes = 0
+    for (const [channel] of originals) {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, () => {
+        if (channel === placed) return [{ name: 'room', title: '시험 방', count: 2, revision: 'fixture', unchecked: false }]
+        writes++
+        return { ok: true }
+      })
+    }
+    Object.assign(globalThis, { restoreScaleHandlers: () => {
+      for (const [channel, handler] of originals) {
+        ipcMain.removeHandler(channel)
+        ipcMain.handle(channel, handler)
+      }
+      return writes
+    } })
+  }, { placed: IPC.aixelPlacedActors, save: IPC.assetSetGameScale, scale: IPC.aixelScalePlacedActors })
+  try {
+    const grow = page.getByRole('button', { name: '배율 늘리기' })
+    const scale = page.locator('.ai-scale')
+    const prompt = page.getByRole('region', { name: '놓은 캐릭터 배율 변경' })
+    await expect(scale).toContainText('1배')
+    await grow.click()
+    await expect(scale).toContainText('1.25배')
+    await expect(prompt.getByRole('button', { name: '이미 놓은 2개도 바꾸기' })).toBeVisible()
+    await prompt.getByRole('button', { name: '취소' }).click()
+    await expect(prompt).toHaveCount(0)
+    await expect(scale).toContainText('1배')
+    await expect(grow).toBeEnabled()
+    expect(readFileSync(manifest)).toEqual(before)
+  } finally {
+    expect(await app.evaluate(() => (globalThis as typeof globalThis & { restoreScaleHandlers: () => number }).restoreScaleHandlers())).toBe(0)
+  }
 })
 
 test('an open asset gets the new version notice; the update names the values it keeps', async () => {
