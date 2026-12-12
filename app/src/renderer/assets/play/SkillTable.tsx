@@ -50,7 +50,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
   skills: SkillEntry[]
   effects: EffectEntry[]
   characters: CharacterRow[]
-  onOpen: (id: string) => void
+  onOpen: (id: string, focusGameName?: boolean) => void
   /** 저장한 뒤 목록을 다시 읽는다. */
   onSaved: () => void
 }) {
@@ -127,7 +127,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
       </tr></thead>
       <tbody>{sorted.map((row) => {
         const { entry, skill, timing } = row
-        const gameNames = entry.gameNames?.join(', ') || '게임에서 안 씀'
+        const gameNames = entry.gameNames?.join(', ') || '게임 코드에서 부르는 이름 없음'
         const open = (): void => onOpen(entry.id)
         if (!skill) return <tr key={entry.id} onClick={open}>
           <td>—</td><td><button type="button" className="st-name" onClick={(event) => { event.stopPropagation(); open() }}>{entry.id}</button></td>
@@ -144,7 +144,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
           <td><span className="st-name-cell"><button type="button" className="st-name" title={`${skill.name} · ${entry.id}`} onClick={(event) => { event.stopPropagation(); open() }}>{skill.name}</button>
             {!editable && <span className="st-old">· 옛 형식</span>}
             <span className="st-save" title={status?.state === 'failed' ? status.message : undefined}>{status?.state === 'saving' ? <><Spinner />저장 중</> : status?.state === 'saved' ? '저장됨' : status?.state === 'failed' ? '실패' : ''}</span></span></td>
-          <td title={gameNames}>{gameNames}</td>
+          <td title={gameNames}>{entry.gameNames?.length ? gameNames : <button type="button" className="st-name" onClick={(event) => { event.stopPropagation(); onOpen(entry.id, true) }}>{gameNames}</button>}</td>
           <td>{way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}</td>
           <td className="st-mono" title="게임 프레임(60분의 1초)">{meter}</td>
           <td>{reachText(skill).text}</td>

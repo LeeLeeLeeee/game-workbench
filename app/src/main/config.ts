@@ -363,9 +363,9 @@ export function registerConfigIpc(
     if (result.canceled) return null
     return result.filePaths[0] ?? null
   }
-  const changed = (): void => {
+  const changed = (gameId: string | null = null): void => {
     gamesChanged(loadConfig().games)
-    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    ctx.emit(EVENTS.changed, { gameId, scope: 'games' })
   }
 
   handle('getState', async () => {
@@ -434,7 +434,7 @@ export function registerConfigIpc(
     const game = getGame(gameId)
     const current = loadConfig()
     saveConfig({ ...current, games: current.games.map((entry) => entry === game ? { ...entry, displayName } : entry) })
-    ctx.emit(EVENTS.changed, { gameId: null, scope: 'games' })
+    changed(gameId)
   })
 
   handle('removeGame', (gameId) => {

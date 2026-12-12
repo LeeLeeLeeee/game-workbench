@@ -173,7 +173,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   if (pathGuide && pathGuide.startFrame < tl.frames && isSkillGuidePath(pathGuide.path)) {
     const start = startOf(pathGuide.startFrame)
     const { end, clipped } = skillPathRange(pathGuide.path, start, tl.motionEnd - tl.hitstop)
-    lane({ name: '경로 참고선', title: pathGuide.path.meaning,
+    lane({ name: '미리 보기 참고선', title: pathGuide.path.meaning,
       content: <span className="fx-ev fx-band tr-path-band" style={{ left: pct(real(start)), width: pct(real(end) - real(start)) }}>
         <i>{pathGuide.path.name} · {pathGuide.path.revision}판</i></span>,
       tools: clipped > 0 ? <span className="caption tr-path-clipped">동작 끝에서 {clipped}ms 잘림</span> : undefined })

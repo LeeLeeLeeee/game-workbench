@@ -20,6 +20,22 @@ export interface AixelSource {
 export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
 
 export const AIXEL_SET_PHASES = ['cast', 'travel', 'hit', 'end'] as const
+export interface AixelRoomMaterial {
+  asset: string
+  kind: AixelAssetKind
+}
+export interface AixelRoomTarget {
+  name: string
+  title: string
+  revision: string
+  unchecked: boolean
+  count: number
+}
+export interface AixelRoomBatchResult {
+  updated: number
+  problems: { name: string; message: string }[]
+}
+
 export type AixelSetPhase = typeof AIXEL_SET_PHASES[number]
 export type AixelSetPhases = Record<AixelSetPhase, string | null>
 

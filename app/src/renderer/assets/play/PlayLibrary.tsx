@@ -14,7 +14,7 @@ import { EffectSheet } from '../../skills/EffectSheet'
 import { SkillSheet } from '../../skills/SkillSheet'
 
 /** An effect or skill to open; id null = a new skill (effects are made in aixel). */
-export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string | null }
+export type PlayOpen = { kind: 'effect'; id: string } | { kind: 'skill'; id: string | null; focusGameName?: boolean }
 
 function SkillImportNotices({ gameId, imports, working, onRequest }: {
   gameId: string; imports: SkillNamesImportSource[]; working: boolean; onRequest: (source: SkillNamesImportSource) => void
@@ -156,8 +156,8 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       {importMessage && <p className="al-notice" role="status">{importMessage}</p>}
       {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
     </>}
-    plays={plays} characters={rows} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id) => setPlay({ kind: 'skill', id })} onFree={onFree}
-    skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id) => setPlay({ kind: 'skill', id })} onSaved={() => void loadPlays()} />} />
+    plays={plays} characters={rows} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onFree={onFree}
+    skillTable={(skills, grouped) => <SkillTable gameId={gameId} skills={skills} grouped={grouped} effects={plays?.effects ?? []} characters={rows} onOpen={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onSaved={() => void loadPlays()} />} />
     {preview && <dialog ref={confirm} className="al-skill-import" aria-label="게임 이름 가져오기"
       onCancel={(event) => { event.preventDefault(); if (!working) closeImport() }}>
       <h2>게임 이름 가져오기</h2>
@@ -184,7 +184,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   if (effect) return <EffectSheet key={effect.id} gameId={gameId} entry={effect} characters={rows} onClose={back}
     onDeleted={() => { back(); void loadPlays() }} />
   // 이펙트 원본 보기 opens the effect in a panel on the skill sheet (2026-11-17); the list still opens it as a page.
-  if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} onClose={back}
+  if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={back}
     onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); void loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
     <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} {play.id}를 찾을 수 없습니다. 파일이 지워졌거나 이동했습니다.</p></main>

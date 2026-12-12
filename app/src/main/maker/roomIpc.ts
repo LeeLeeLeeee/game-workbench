@@ -7,11 +7,12 @@ import { toolEnv } from '../agents/executable'
 import { registeredAssets } from '../assets/scan'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
+import type { AixelRoomBatchResult, AixelRoomTarget } from '../../shared/aixelImport'
 import type { RoomPublishResult } from '../../shared/contracts/maker'
 import { addonProblem } from '../gym/playAddon'
 import { readMapCompatibility } from './mapCompatibility'
 import { adoptPublishedRoomScene, adoptRoomMainScene, roomStartState, setGameStartRoom } from './roomMainScene'
-import { acknowledgeRoomResize, createRoom, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
+import { acknowledgeRoomResize, createRoom, findAixelRooms, importRoomPicture, keepRoomDraft, makeRoomScene, noteRoomCheck, publishRoom, readRoomVersionPlacement, recordRoomInGame, refreshAixelRoom, roomVersionPublishProblem, saveRoom, scaleAixelRoomActors, saveRoomVersion, tryRoomVersion, viewRoom } from './roomEditor'
 
 async function legacyPaintReader() {
   const repo = dirname(app.getAppPath())
@@ -29,7 +30,44 @@ async function legacyPaintReader() {
 
 const roomInGame = (game: string, room: string) => registeredAssets(game).assets.some(({ name, kind }) => name === room && kind === 'map')
 
+function applyAixelRoomBatch(game: string, targets: AixelRoomTarget[], apply: (target: AixelRoomTarget) => RoomPublishResult | null): AixelRoomBatchResult {
+  const result: AixelRoomBatchResult = { updated: 0, problems: [] }
+  for (const target of new Map(targets.map((room) => [room.name, room])).values()) {
+    try {
+      const change = apply(target)
+      if (change && !change.ok) {
+        result.problems.push({ name: target.name, message: change.message })
+        continue
+      }
+      result.updated++
+      if (change && 'reopenProblem' in change) result.problems.push({ name: target.name, message: change.reopenProblem })
+      if (change && 'room' in change) adoptPublishedRoomScene(game, target.name)
+    } catch (error) {
+      result.problems.push({ name: target.name, message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return result
+}
+
 export function registerRoomIpc(ctx: MainContext): void {
+  handle('aixelAffectedRooms', (gameId, materials) => findAixelRooms(getGame(gameId).path, materials))
+  handle('aixelPlacedActors', (gameId, asset) => findAixelRooms(getGame(gameId).path, [], asset))
+  handle('aixelRepublishRooms', async (gameId, targets, confirmed) => {
+    const game = getGame(gameId).path
+    const legacy = await legacyPaintReader()
+    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const result = applyAixelRoomBatch(game, targets, (target) => refreshAixelRoom(game, target, confirmed, legacy, scripts))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
+  handle('aixelScalePlacedActors', async (gameId, asset, scale, targets) => {
+    const game = getGame(gameId).path
+    const legacy = await legacyPaintReader()
+    const scripts = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
+    const result = applyAixelRoomBatch(game, targets, (target) => scaleAixelRoomActors(game, target, asset, scale, legacy, scripts))
+    ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    return result
+  })
   handle('makerMapCompatibility', (gameId) => readMapCompatibility(getGame(gameId).path))
   handle('makerRoomOpen', async (gameId, room, draft, choice, layout, edit) => {
     const result = viewRoom(getGame(gameId).path, room, draft, await legacyPaintReader(), choice, layout, edit)

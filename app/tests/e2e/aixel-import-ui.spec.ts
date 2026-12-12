@@ -112,12 +112,21 @@ test('4-3 no library, then pick one: the folder becomes this game\'s library and
   expect(profile.version).toBe(1)
   expect(profile.characters.map((c) => c.file)).toEqual(['sprite-lab/v1/characters/knight.png'])
   expect(existsSync(join(library, 'profiles', 'sprite-lab', 'v1', 'characters', 'knight.png'))).toBe(true)
+  await page.evaluate(() => window.wb.renameGame('sprite-lab', '새 게임 이름'))
+  await expect.poll(() => JSON.parse(readFileSync(join(library, 'profiles', 'sprite-lab.json'), 'utf8')).name).toBe('새 게임 이름')
 })
 
 test('4-2 first install asks for the name; the import writes the game values with it', async () => {
   await expect(page.getByText('aixel v1 · 게임에 없음')).toBeVisible()
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
   await shot('4-2-first')
+  const effectId = '30792c56-a85a-46f6-bd04-f5116caa1107'
+  publishEffect(library, LIBRARY_ID, effectId, '가져오기 시험 이펙트', 1, 12, 2)
+  await page.getByRole('button', { name: '다시 읽기' }).click()
+  await page.getByRole('button', { name: '새로 2개 모두 가져오기' }).click()
+  await expect(page.getByText(/1개를 가져왔습니다.*캐릭터 1개는 역할과 배율/)).toBeVisible()
+  expect(existsSync(join(game, 'assets/effects', aixelEffectName(effectId), 'effect.json'))).toBe(true)
+  expect(existsSync(join(game, 'assets/characters', ASSET, 'asset.json'))).toBe(false)
   const name = page.getByRole('textbox')
   await name.fill('')
   await expect(page.getByText('이름을 적어야 가져올 수 있습니다')).toBeVisible()
