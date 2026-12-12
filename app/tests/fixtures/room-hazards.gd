@@ -82,5 +82,16 @@ func _run() -> void:
 		var hall: Node2D = current_scene.get("room")
 		var cell: Vector2i = hall.cell_at(current_scene.get("player").position)
 		result.arrived_cell = [cell.x, cell.y]
+	# R1e: a lamp facing left in a quarter room, its picture and light in room pixels.
+	change_scene_to_file("res://rooms/quarter/room.tscn")
+	await scene_changed
+	await _frames(3)
+	var quarter: Node2D = current_scene.get("room")
+	var lamp := quarter.find_child("Prop0", true, false) as Sprite2D
+	var light := quarter.find_child("Light", true, false) as Node2D
+	var to_room := quarter.get_global_transform().affine_inverse()
+	var box := to_room * lamp.get_global_transform() * lamp.get_rect()
+	result.lamp = {"foot": _at_point(to_room * lamp.global_position), "picture": [roundi(box.position.x), roundi(box.end.x), roundi(box.position.y)],
+		"light": _at_point(to_room * light.global_position) if light != null else null}
 	print("ROOM_HAZARDS " + JSON.stringify(result))
 	quit()
