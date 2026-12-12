@@ -7,6 +7,7 @@ import type { MigrationDraftOwnership } from '../../shared/migration'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
+import { aixelSendNumber } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
@@ -216,7 +217,7 @@ function entryStatus(bundle: LibraryBundle, installed: InstalledAixel | undefine
   const to = bundle.source.exportVersion
   if (to > from) return { status: 'newer', blockedWhy: null }
   if (to === from) return { status: 'same', blockedWhy: null }
-  return { status: 'older', blockedWhy: `게임에 더 새 판(${from}판)이 들어 있습니다.` }
+  return { status: 'older', blockedWhy: `게임에 ${aixelSendNumber(from)} 묶음이 이미 들어 있습니다.` }
 }
 
 /** The bundle's base picture (`기준그림.png`, first frame), for the list card. */

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import type {
   AixelImportApply, AixelImportPlan, AixelImportResult, ApplyAixelImport, PlanAixelImport
 } from '../../shared/aixelImport'
+import { aixelSendNumber } from '../../shared/aixelImport'
 import { sha256 } from '../infra/jsonStore'
 import { readAssetInfo } from '../assets/layout'
 import * as mergeCore from '../assets/aixelImport'
@@ -37,7 +38,7 @@ function fallbackPlan(bundle: string, game: string): AixelImportPlan {
   const from = installed?.source.exportVersion ?? null
   const to = found.source.exportVersion
   let status: AixelImportPlan['status'] = installed ? to > (from ?? 0) ? 'update' : to === from ? 'same' : 'blocked' : 'first-install'
-  let why: string | null = status === 'blocked' ? `게임에 더 새 판(${from}판)이 들어 있습니다.` : null
+  let why: string | null = status === 'blocked' && from !== null ? `게임에 ${aixelSendNumber(from)} 묶음이 이미 들어 있습니다.` : null
   if (installed && installed.source.libraryId !== found.source.libraryId) {
     status = 'blocked'
     why = '같은 에셋 ID를 다른 라이브러리에서 이미 들였습니다.'
@@ -73,7 +74,7 @@ function fallbackApply(game: string, request: AixelImportApply): AixelImportResu
     }
     return {
       status: result.status, asset, dir: result.dir, from: result.status === 'updated' ? result.from : plan.installed?.exportVersion ?? null,
-      to: plan.source.exportVersion, received: [`aixel ${plan.source.exportVersion}판의 그림과 제작 정보`], kept: ['이름, 역할, 게임 배율']
+      to: plan.source.exportVersion, received: [`aixel ${aixelSendNumber(plan.source.exportVersion)} 묶음의 그림과 제작 정보`], kept: ['이름, 역할, 게임 배율']
     }
   } catch (error) {
     return { status: 'failed', why: error instanceof Error ? error.message : String(error), unchanged: true }

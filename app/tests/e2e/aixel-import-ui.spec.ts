@@ -118,7 +118,7 @@ test('4-3 no library, then pick one: the folder becomes this game\'s library and
 })
 
 test('4-2 first install asks for the name; the import writes the game values with it', async () => {
-  await expect(page.getByText('aixel 1판 · 게임에 없음')).toBeVisible()
+  await expect(page.getByText('aixel 1번째 보냄 · 게임에 없음')).toBeVisible()
   await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeEnabled()
   await shot('4-2-first')
   const effectId = '30792c56-a85a-46f6-bd04-f5116caa1107'
@@ -147,7 +147,7 @@ test('4-2 first install asks for the name; the import writes the game values wit
 test('4-1d the same version again installs nothing', async () => {
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('aixel과 같은 판입니다 · 가져올 것이 없습니다')).toBeVisible()
-  await expect(page.getByRole('button', { name: /용암 주술사/ }).getByText('aixel 1판 · 게임 1판')).toBeVisible()
+  await expect(page.getByRole('button', { name: /용암 주술사/ }).getByText('aixel 1번째 보냄 · 게임에 1번째 보냄')).toBeVisible()
   await shot('4-1d-same')
 })
 
@@ -239,7 +239,7 @@ test('an open asset gets the new version notice; the update names the values it 
 
   await shot('4-1-aixel-managed-motion')
 
-  const notice = page.getByRole('button', { name: 'aixel 새 판(2판) · 가져오기에서 보기' })
+  const notice = page.getByRole('button', { name: 'aixel 2번째 보냄 · 가져오기에서 보기' })
   await expect(notice).toHaveCount(0)
   publish(2, edited(readFileSync(join(SOURCE, '기준그림.png')), 40, [240, 200, 60]))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -251,12 +251,12 @@ test('an open asset gets the new version notice; the update names the values it 
   writeFileSync(join(dir, 'asset.json'), JSON.stringify(asset))
   copyFileSync(join(dir, '기준그림.png'), join(dir, 'idle.png'))
   await notice.click()
-  await expect(page.getByText('aixel 2판 · 게임 1판')).toBeVisible()
-  await expect(page.locator('.ai-lead')).toContainText(/2판 \(\d+월 \d+일 내보냄\)/)
+  await expect(page.getByText('aixel 2번째 보냄 · 게임에 1번째 보냄')).toBeVisible()
+  await expect(page.locator('.ai-lead')).toContainText(/2번째 보냄 \(\d+월 \d+일 내보냄\)/)
   await expect(page.getByText('게임에서 더한 동작 그대로 · idle')).toBeVisible()
   await expect(page.getByText('이름 「용암 주술사」 · 역할 보스 · 게임 배율 1배')).toBeVisible()
   await shot('4-1-newer-no-choices')
-  await page.getByRole('button', { name: '2판 가져오기' }).click()
+  await page.getByRole('button', { name: '2번째 보냄 가져오기' }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
   await expect(page.getByText('고른 대로 일부는 새 판에서 받고 일부는 게임 것을 남겼습니다', { exact: false })).toHaveCount(0)
   await expect(page.getByText('게임에서 만든 동작')).toBeVisible()
@@ -284,7 +284,7 @@ test('installs an effect, then asks before resizing a layer sharing its sheet', 
   publishEffect(library, LIBRARY_ID, id, '푸른 파편', 2, 8, 3)
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await expect(page.getByText('층 trail: 12×12 2장 → 새 시트 8×12 3장')).toBeVisible()
-  const apply = page.getByRole('button', { name: '2판 가져오기' })
+  const apply = page.getByRole('button', { name: '2번째 보냄 가져오기' })
   await expect(apply).toBeDisabled()
   await shot('m6a-effect-shared-sheet')
   await page.getByRole('checkbox', { name: '이 층들의 크기, 프레임 수와 시간을 새 시트에 맞춥니다' }).check()
@@ -341,7 +341,7 @@ test('installs a layered waterfall and removes a dropped layer only after choosi
   expect(existsSync(spray)).toBe(true)
 
   await page.getByRole('button', { name: /^묶음 판으로 바꾸기/ }).click()
-  await page.getByRole('button', { name: '2판 가져오기' }).click()
+  await page.getByRole('button', { name: '2번째 보냄 가져오기' }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
   expect(existsSync(spray)).toBe(false)
   expect(readFileSync(firstCut)).toEqual(picture)
@@ -386,7 +386,7 @@ test('M41 keeps a hand-edited tileset whole against a moving version, then swaps
   expect(existsSync(join(installed, 'motion'))).toBe(false)
 
   await page.getByRole('button', { name: /^묶음 판으로 바꾸기/ }).click()
-  await page.getByRole('button', { name: '2판 가져오기' }).click()
+  await page.getByRole('button', { name: '2번째 보냄 가져오기' }).click()
   await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
   for (const [path, bytes] of Object.entries(moving)) expect(readFileSync(join(installed, path))).toEqual(bytes)
   await page.getByRole('button', { name: /용암 주술사/ }).click()
@@ -465,7 +465,7 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
     ipcMain.removeHandler('wb:aixel-apply')
     ipcMain.handle('wb:aixel-apply', () => ({ status: 'stale', why: '계획을 본 뒤 게임 파일이나 묶음이 바뀌었습니다.' }))
   }, resaved)
-  await page.getByRole('button', { name: '3판 가져오기' }).click()
+  await page.getByRole('button', { name: '3번째 보냄 가져오기' }).click()
   await expect(page.getByText('고를 것이 1개 남았습니다')).toBeVisible()
   await expect(page.getByText('가져오기를 본 뒤 게임이나 aixel 묶음이 바뀌어 다시 견줬습니다')).toBeVisible()
   await shot('4-1-stale-asks-again')
@@ -477,8 +477,8 @@ test('4-1 choices: picture, lost frames with a moved range, removed motion and h
     ipcMain.removeHandler('wb:aixel-apply')
     ipcMain.handle('wb:aixel-apply', (_event, _gameId, request: { answers: Record<string, unknown> }) => ({ ...result, why: `${result.why} (답 ${Object.keys(request.answers).length}개)` }))
   }, failed)
-  await page.getByRole('button', { name: '3판 가져오기' }).click()
-  await expect(page.getByText(/설치하지 못했습니다 · 게임의 용암 주술사는 2판 그대로입니다/)).toBeVisible()
+  await page.getByRole('button', { name: '3번째 보냄 가져오기' }).click()
+  await expect(page.getByText(/설치하지 못했습니다 · 게임에 2번째 보냄 묶음이 남아 있습니다/)).toBeVisible()
   await expect(page.getByText(/답 4개/)).toBeVisible()
   await shot('4-4-fail')
 
