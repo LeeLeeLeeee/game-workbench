@@ -12,6 +12,7 @@ import { useSaveQueue } from '../wb/useSaveQueue'
 import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
+import { GameExport } from './GameExport'
 import { AixelSettings } from './AixelSettings'
 import { AixelPaletteField } from './AixelPaletteField'
 import './settings.css'
@@ -407,6 +408,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
             </div>
           </div>
 
+          <GameExport key={gameId + ':' + view.path} gameId={gameId} />
           <AixelSettings gameId={gameId} />
           <details className="wide">
             <summary>자세히</summary>

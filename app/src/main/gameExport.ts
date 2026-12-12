@@ -1,0 +1,180 @@
+import { lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { lstat, mkdtemp, readdir, rename, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import type { GameExportApproval, GameExportProgress, GameExportResult } from '../shared/gameExport'
+import { romanize } from '../shared/skillFeedback'
+import { parseExportPresets } from './assets/exportExclusions'
+import { writeGymProject } from './gym/playConnection'
+import { runGodotHeadless, type HeadlessGodotResult } from './infra/godotRunner'
+
+const runningExports = new Set<string>()
+const NO_TEMPLATE = '이 Godot에는 내보내기 템플릿이 없습니다 · Godot 편집기에서 「Manage Export Templates」로 설치하세요'
+const rendering = /^[ \t]*\[rendering\][^\r\n]*([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m
+const etc2 = /^([ \t]*textures\/vram_compression\/import_etc2_astc[ \t]*=[ \t]*)(true|false)(?=[ \t]*(?:;|\r?$))/m
+const etc2Setting = 'textures/vram_compression/import_etc2_astc=true'
+
+/** Godot reads this setting from [rendering]. Keep the rest of project.godot byte-for-byte. */
+function withEtc2(text: string): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const section = rendering.exec(text)
+  if (!section) return text + (text.endsWith('\n') ? '' : eol) + eol + '[rendering]' + eol + eol + etc2Setting + eol
+  const body = section[1]
+  const start = section.index + section[0].length - body.length
+  const updated = etc2.test(body) ? body.replace(etc2, '$1true') : eol + etc2Setting + body
+  return text.slice(0, start) + updated + text.slice(start + body.length)
+}
+
+function newPreset(game: string, name: string, output: string): string {
+  const bundleName = romanize(name.normalize('NFKC')).replace(/_+/g, '-').replace(/^-|-$/g, '') || 'game'
+  return `[preset.0]
+name="macOS"
+platform="macOS"
+runnable=true
+dedicated_server=false
+custom_features=""
+export_filter="all_resources"
+include_filter="*.json"
+exclude_filter=""
+export_path=${JSON.stringify(relative(game, output))}
+encryption_include_filters=""
+encryption_exclude_filters=""
+encrypt_pck=false
+encrypt_directory=false
+
+[preset.0.options]
+export/distribution_type=1
+binary_format/architecture="universal"
+application/bundle_identifier="com.example.${bundleName}"
+application/short_version="1.0"
+application/version="1"
+`
+}
+
+function failure(result: HeadlessGodotResult): string | undefined {
+  return (result.spawnError?.message || result.combinedTail.trim()).slice(-4000) || undefined
+}
+
+/** Match the selected editor's template directory, including self-contained macOS editor bundles. */
+async function hasTemplate(executable: string): Promise<boolean> {
+  const version = await runGodotHeadless({ executable, args: ['--headless', '--version'], timeoutMs: 10_000 })
+  if (version.code !== 0 || version.spawnError) {
+    throw new Error(`Godot 버전을 읽지 못했습니다. ${failure(version) ?? ''}`.trim())
+  }
+  // --version includes a build tag and an optional commit hash. The template folder includes neither.
+  const config = version.stdout.trim().replace(/\.[a-f0-9]{9}$/i, '').replace(/\.[^.]+$/, '')
+  if (!/^4\.\d+(?:\.[\w-]+)+$/.test(config)) throw new Error('Godot 4 편집기의 버전을 읽지 못했습니다.')
+  const bin = dirname(executable)
+  const outsideApp = basename(bin) === 'MacOS' && basename(dirname(bin)) === 'Contents' ? resolve(bin, '../../..') : bin
+  const portable = [outsideApp, bin].some((path) => ['._sc_', '_sc_'].some((marker) => statSync(join(path, marker), { throwIfNoEntry: false })?.isFile()))
+  const data = portable ? join(outsideApp, 'editor_data') : join(homedir(), 'Library', 'Application Support', 'Godot')
+  return statSync(join(data, 'export_templates', config, 'macos.zip'), { throwIfNoEntry: false })?.isFile() ?? false
+}
+
+async function bundleBytes(path: string): Promise<number> {
+  let bytes = 0
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    const child = join(path, entry.name)
+    if (entry.isDirectory()) bytes += await bundleBytes(child)
+    else bytes += (await lstat(child)).size
+  }
+  return bytes
+}
+
+export async function exportMacGame(
+  game: { path: string; name: string; godot: string | null },
+  approval: GameExportApproval | undefined,
+  choosePath: (defaultPath: string) => Promise<string | undefined>,
+  progress: (phase: GameExportProgress['phase']) => void
+): Promise<GameExportResult> {
+  if (!game.godot || !statSync(game.godot, { throwIfNoEntry: false })?.isFile()) {
+    return { kind: 'error', message: '게임 설정에서 Godot 실행 파일을 고르세요.' }
+  }
+  const project = join(game.path, 'project.godot')
+  if (!statSync(project, { throwIfNoEntry: false })?.isFile()) {
+    return { kind: 'error', message: '게임 폴더에서 project.godot를 찾을 수 없습니다.' }
+  }
+  const root = realpathSync(game.path)
+  if (runningExports.has(root)) return { kind: 'error', message: '이 게임을 내보내고 있습니다.' }
+  runningExports.add(root)
+  let staging: string | undefined
+  try {
+    const config = join(root, 'export_presets.cfg')
+    const existing = lstatSync(config, { throwIfNoEntry: false }) ? readFileSync(config, 'utf8') : undefined
+    const preset = existing === undefined ? undefined : parseExportPresets(existing).find(({ platform }) => platform === 'macOS')
+    if (existing !== undefined && !preset) {
+      return { kind: 'editor', message: 'Godot 편집기의 내보내기 설정에서 macOS 프리셋을 추가하세요.' }
+    }
+    const withoutJson = Boolean(preset && !preset.includeFilter.split(',').some((filter) => filter.trim().toLowerCase() === '*.json'))
+    const executable = realpathSync(game.godot)
+    if (preset?.releaseTemplate) {
+      const path = resolve(root, preset.releaseTemplate.replace(/^res:\/\//, ''))
+      if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+        return { kind: 'editor', message: 'macOS 프리셋에 지정된 내보내기 템플릿을 찾을 수 없습니다. Godot 편집기에서 프리셋을 확인하세요.', withoutJson }
+      }
+    } else if (!await hasTemplate(executable)) {
+      return { kind: 'editor', message: NO_TEMPLATE, withoutJson }
+    }
+
+    const initialProject = readFileSync(project, 'utf8')
+    const enableEtc2 = withEtc2(initialProject) !== initialProject
+    if ((enableEtc2 && approval?.enableEtc2 !== true) || (withoutJson && approval?.withoutJson !== true)) {
+      return { kind: 'review', approval: { enableEtc2, withoutJson } }
+    }
+
+    const name = game.name.replace(/[/:\\\x00-\x1f]/g, '-').trim() || 'Game'
+    const defaultPath = preset?.exportPath && extname(preset.exportPath) === '.app'
+      ? resolve(root, preset.exportPath) : join(dirname(root), name + '.app')
+    progress('choosing')
+    const picked = await choosePath(defaultPath)
+    if (!picked) return { kind: 'cancelled' }
+    const output = extname(picked) === '.app' ? picked : picked + '.app'
+    if (lstatSync(output, { throwIfNoEntry: false })) {
+      return { kind: 'error', message: '그 위치에 같은 이름의 파일이 있습니다. 다른 이름이나 폴더를 고르세요.' }
+    }
+
+    // Stage beside the destination so cancellation or a failed Godot run leaves no incomplete .app at the chosen path.
+    staging = await mkdtemp(join(dirname(output), '.workbench-export-'))
+    const stagedApp = join(staging, basename(output))
+    const latestConfig = lstatSync(config, { throwIfNoEntry: false }) ? readFileSync(config, 'utf8') : undefined
+    if (latestConfig !== existing) return { kind: 'error', message: '내보내기 프리셋이 바뀌었습니다. 다시 눌러 확인하세요.' }
+    const original = readFileSync(project)
+    const current = original.toString('utf8')
+    const updated = withEtc2(current)
+    if (updated !== current && approval?.enableEtc2 !== true) {
+      return { kind: 'review', approval: { enableEtc2: true, withoutJson } }
+    }
+    if (updated !== current) writeGymProject(root, original, updated)
+    if (existing === undefined) writeFileSync(config, newPreset(root, game.name, output), { flag: 'wx' })
+
+    progress('exporting')
+    const result = await runGodotHeadless({
+      executable, cwd: root, args: ['--headless', '--path', root, '--export-release', preset?.name ?? 'macOS', stagedApp],
+      timeoutMs: 600_000
+    })
+    if (result.timedOut || result.code !== 0 || result.spawnError) {
+      const message = result.timedOut ? 'Godot 내보내기가 10분 안에 끝나지 않았습니다.' : 'Godot이 실행 파일을 만들지 못했습니다.'
+      return { kind: 'error', message, details: failure(result) }
+    }
+    progress('finishing')
+    if (!statSync(join(stagedApp, 'Contents', 'Info.plist'), { throwIfNoEntry: false })?.isFile()) {
+      return { kind: 'error', message: 'Godot이 완성된 실행 파일을 남기지 않았습니다.', details: failure(result) }
+    }
+    const bytes = await bundleBytes(stagedApp)
+    if (lstatSync(output, { throwIfNoEntry: false })) {
+      return { kind: 'error', message: '내보내는 동안 같은 이름의 파일이 생겼습니다. 다른 이름이나 폴더를 고르세요.' }
+    }
+    await rename(stagedApp, output)
+    return { kind: 'done', path: output, bytes }
+  } catch (error) {
+    return { kind: 'error', message: error instanceof Error ? error.message : String(error) }
+  } finally {
+    try {
+      if (staging) await rm(staging, { force: true, recursive: true })
+    } catch (error) {
+      console.warn('내보내기 임시 폴더를 지우지 못했습니다.', error)
+    } finally {
+      runningExports.delete(root)
+    }
+  }
+}

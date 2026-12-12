@@ -22,6 +22,8 @@ it('exposes the same invoke and event methods under the domain and flat names', 
   expect(ipcRenderer.invoke).toHaveBeenCalledWith('wb:save-skill-checks', 'game', 'skill', { version: 1, cases: [] })
   await api.migrationConfirmOriginal('game')
   expect(ipcRenderer.invoke).toHaveBeenCalledWith('wb:migration-confirm-original', 'game')
+  await api.config.exportGame('game', { enableEtc2: true, withoutJson: false })
+  expect(ipcRenderer.invoke).toHaveBeenCalledWith('wb:export-game', 'game', { enableEtc2: true, withoutJson: false })
   const unsubscribe = api.events.onChanged(vi.fn())
   const [channel, listener] = vi.mocked(ipcRenderer.on).mock.calls[0]
   expect(channel).toBe('wb:changed')
