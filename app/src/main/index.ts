@@ -16,9 +16,13 @@ import { registerRoomIpc } from './maker/roomIpc'
 import { startWatchers, watchGame } from './watch'
 import { startWorkbenchMcp } from './mcp'
 import { registerAixelIpc } from './aixel/ipc'
+import { quietWindow } from './quietWindow'
 
 // Tests point userData at a temp folder so they never touch the real config.
 if (process.env.WB_USER_DATA) app.setPath('userData', process.env.WB_USER_DATA)
+// W57a: a quiet start (window checks) stays out of the Dock and never comes to the front.
+const quiet = quietWindow(process.env)
+if (quiet.activationPolicy && process.platform === 'darwin') app.setActivationPolicy(quiet.activationPolicy)
 
 let mainWindow: BrowserWindow | null = null
 const ctx = createContext(() => mainWindow)
@@ -62,8 +66,14 @@ function createWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false
-    }
+    },
+    ...quiet.windowOptions
   })
+  if (quiet.quiet) {
+    // Transparent, so it must not catch the person's clicks either; Playwright's input goes in through CDP.
+    mainWindow.setIgnoreMouseEvents(true)
+    mainWindow.showInactive()
+  }
   savesFlushed = false
   const win = mainWindow
   win.on('close', (event) => {
