@@ -4,6 +4,7 @@ import { ARENA_H, ARENA_STEP, ARENA_W, createArena, deliveryOf, legacyArenaDeliv
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
 import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
+import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatCheck, type CombatScene, type CombatView } from '../../shared/combat'
 import type { PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
@@ -228,14 +229,16 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     const poseAt = (at: number): ArenaPose => live
       ? at >= state.time || !livePoses.current.length ? state : sampleArena(livePoses.current, at, state.time)
       : sampleArena(replay, at, arena.durationMs)
-    const layerSample = (at: number, targetId: string | null, shotId?: number) => {
-      const pose = poseAt(at)
-      return { attacker: pose, target: pose.targets.find((victim) => victim.id === targetId) ?? null,
-        projectile: pose.shots.find((shot) => shot.id === shotId), frame: frameAt(pose.clock ?? at - pose.castAt, durations) }
-    }
     const attackDuration = durations.reduce((a, b) => a + b, 0)
     const castMs = Math.max(skill.cooldownMs, attackDuration + c.recoveryMs)
     const castLog = live ? log ?? [] : replay.at(-1)?.eventsV2 ?? []
+    const motionEnds = new Map<number, number>()
+    for (const pose of live ? [...livePoses.current, state] : replay) {
+      const clock = pose.clock ?? pose.time - pose.castAt
+      if (clock >= 0 && clock < attackDuration) motionEnds.set(pose.castAt, pose.time)
+    }
+    const endOfCast = (start: number, fallback: number) => motionEnds.get(start) ?? fallback
+    const weaponEndAt = (event: CombatEvent) => endOfCast(castLog.find((fact) => fact.kind === 'cast' && fact.castId === event.castId)?.time ?? poseAt(event.time).castAt, event.time)
     const idleDurations = idle ? durationsOf(idle) : [100]
     const idleDuration = idleDurations.reduce((a, b) => a + b, 0)
     const trail = (at: number) => {
@@ -249,8 +252,27 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         x: Math.round(pose.x) - actor.frameWidth / 4, y: Math.round(pose.y) - actor.frameHeight / 2,
         flip: (pose.facing?.x ?? pose.aimX - pose.x) < 0, scale: 0.5 }
     }
-    const cues = skill.effects.map((ref) => ({ ref, entries: log ? combatEffectEvents(skill, ref, log, state.frameEntries ?? []) : [] }))
-    for (const { ref, event, origin } of feedbackEffects(log ?? [])) cues.push({ ref, entries: [{ event, origin }] })
+    const tipAt = (at: number) => {
+      const picture = trail(at)
+      if (!picture) return null
+      return weaponTipPosition(picture.actor.partRig, picture.frame, { x: picture.x, y: picture.y,
+        width: picture.actor.frameWidth, scale: picture.scale, flip: picture.flip })
+    }
+    const weaponAt = (event: CombatEvent) => {
+      const end = weaponEndAt(event)
+      if (event.time > end) return tipAt(end) ?? poseAt(end)
+      const point = event.anchors.attacker
+      if (!attack || !point || event.animFrame === null) return null
+      return weaponTipPosition(attack.partRig, event.animFrame, { x: Math.round(point.x) - attack.sheet.frameWidth / 4,
+        y: Math.round(point.y) - attack.sheet.frameHeight / 2, width: attack.sheet.frameWidth, scale: 0.5, flip: event.direction.x < 0 })
+    }
+    const layerSample = (at: number, targetId: string | null, shotId?: number) => {
+      const pose = poseAt(at)
+      return { attacker: pose, target: pose.targets.find((victim) => victim.id === targetId) ?? null,
+        projectile: pose.shots.find((shot) => shot.id === shotId), frame: frameAt(pose.clock ?? at - pose.castAt, durations), weapon: tipAt(at) }
+    }
+    const cues = skill.effects.map((ref) => ({ ref, entries: log ? combatEffectEvents(skill, ref, log, state.frameEntries ?? [], weaponAt) : [] }))
+    for (const { ref, event, origin } of feedbackEffects(log ?? [], weaponAt)) cues.push({ ref, entries: [{ event, origin }] })
     let missingAnchor = false
     const drawEffects = (pass: EffectDrawOptions['pass']): void => {
       for (const [i, { ref, entries }] of cues.entries()) {
@@ -262,7 +284,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
           for (const { event, origin } of entries) {
             const base = origin ?? (effect.version === 2 ? event.anchors.attacker : null)
             if (!base) { missingAnchor = true; continue }
-            const layers = effect.version === 2 ? { ...combatLayerOptions(skill, ref, event, log, layerSample),
+            const layers = effect.version === 2 || ref.attach === 'weapon' ? { ...combatLayerOptions(skill, ref, event, log, layerSample, weaponAt, weaponEndAt),
               trailAt: (age: number) => trail(event.time + age) } : {}
             drawEffect(ctx, effect, state.time - event.time, base, { ...options, facingX: event.direction.x, flip: effectMirrored(event.direction.x, ref.flip), untilEnd: arena.durationMs - event.time,
               castEnd: combatCastEnd(event, castLog, castMs), ...layers })
@@ -274,10 +296,22 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
             continue
           }
           const pose = poseAt(event.time)
+          const weaponEnd = endOfCast(pose.castAt, event.time)
           const facingX = (pose.facing?.x ?? pose.aimX - pose.x) < 0 ? -1 : 1
-          const anchor = ref.attach === 'weapon' ? pose : event
-          drawEffect(ctx, effect, state.time - event.time, { x: anchor.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : anchor.y) + ref.offsetY },
-            { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, castEnd: pose.castAt + castMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
+          const weaponTime = Math.min(event.time, weaponEnd)
+          const anchor = ref.attach === 'weapon' ? tipAt(weaponTime) ?? poseAt(weaponTime) : event
+          const base = { x: anchor.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : anchor.y) + ref.offsetY }
+          const weaponLayers = ref.attach === 'weapon' ? {
+            layerFollows: (layer: Parameters<NonNullable<EffectDrawOptions['layerFollows']>>[0]) => effectAttach(layer.attach, ref.attach) === 'weapon',
+            layerOrigin: (layer: Parameters<NonNullable<EffectDrawOptions['layerOrigin']>>[0], _trigger: unknown, age: number) => {
+              if (effectAttach(layer.attach, ref.attach) !== 'weapon') return base
+              const at = Math.min(event.time + age, weaponEnd)
+              const point = tipAt(at) ?? poseAt(at)
+              return { x: point.x + ref.offsetX * facingX, y: point.y + ref.offsetY }
+            }
+          } : {}
+          drawEffect(ctx, effect, state.time - event.time, base,
+            { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, castEnd: pose.castAt + castMs - event.time, ...weaponLayers, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
         }
       }
     }
@@ -292,7 +326,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
         if (age < 0) continue
         if (body) {
           const spawn = log?.find((event) => event.kind === 'spawn' && event.attackId === shot.id)
-          const layers = body.version === 2 && spawn && log ? { ...combatLayerOptions(skill, null, spawn, log, (at, id) => layerSample(at, id, shot.id)),
+          const layers = body.version === 2 && spawn && log ? { ...combatLayerOptions(skill, null, spawn, log, (at, id) => layerSample(at, id, shot.id), weaponAt, weaponEndAt),
             trailAt: (age: number) => trail(shot.born + age) } : {}
           drawEffect(ctx, body, age, shot, { seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [],
             sheets: effectImages, projectileBody: true, pass, palettes, untilEnd: d.lifetimeMs, ...layers })

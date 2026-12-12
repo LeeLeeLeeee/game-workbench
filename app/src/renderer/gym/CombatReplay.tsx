@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView, WeaponItem, MotionView, StageTarget, StageState } from '../../shared/types'
 import { COMBAT_FLOOR, COMBAT_WIDTH, DEFAULT_COMBAT, combatSample, frameAt, simulateCombat, type CombatBox, type CombatScene, type CombatView } from '../../shared/combat'
-import { deliveryOf, type CombatEvent } from '../../shared/arena'
+import { deliveryOf, type ArenaPoint, type CombatEvent } from '../../shared/arena'
 import { arenaRules, laneArena } from '../../shared/arenaCombat'
 import { effectLayers, effectLife, type PlayBundle } from '../../shared/playAssets'
 import { actorSprite, useHeldWeapon } from './heldWeapon'
@@ -22,10 +22,16 @@ import { CombatEvents, CombatHpGraph } from './ValueGraph'
 import { combatCastEnd, combatEffectEvents, combatLabel, combatLayerOptions, drawCombatCross, drawCombatShapes, drawEventShapes, feedbackEffects, feedbackFlash, feedbackShake, flashRgb, useCombatView } from './combatPlayback'
 import { useSoundAudio } from '../assets/sound/useSoundAudio'
 import { findMotionFor } from '../../shared/motionUse'
+import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 
 const EMPTY_SHEETS: ReadonlyMap<string, string> = new Map()
 
 export const durationsOf = (m: MotionView): number[] => m.durations ?? Array.from({ length: m.sheet.frameCount }, () => Math.round(1000 / (m.fps || 10)))
+function laneWeaponTip(motion: MotionView | null, frame: number | null, point: ArenaPoint | null, flip = false): ArenaPoint | null {
+  if (!motion || frame === null || !point) return null
+  return weaponTipPosition(motion.partRig, frame, { x: Math.round(point.x - motion.sheet.frameWidth / 2), y: point.y - motion.sheet.frameHeight,
+    width: motion.sheet.frameWidth, scale: 1, flip })
+}
 export function propCollider(scene: CombatScene, view: CharacterView | null): CombatBox | null {
   if (view?.presentation?.kind !== 'prop') return null
   const p = view.presentation.data
@@ -59,20 +65,32 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const damage = item?.combat?.damage
   const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
   const replay = useMemo(() => simulateCombat(bundle.skill, scene, a ? durationsOf(a) : [100], obstacle, 1, rules), [bundle.skill, scene, a, obstacle, rules])
-  const castMs = Math.max(bundle.skill.cooldownMs, (a ? durationsOf(a) : [100]).reduce((sum, ms) => sum + ms, c.recoveryMs))
+  const motionEnd = (a ? durationsOf(a) : [100]).reduce((sum, ms) => sum + ms, 0)
+  const castMs = Math.max(bundle.skill.cooldownMs, motionEnd + c.recoveryMs)
+  const weaponEnd = replay.samples.findLast((sample) => sample.attackerTime < motionEnd)?.time ?? 0
+  const weaponPointAt = (at: number) => {
+    const sample = combatSample(replay, Math.min(at, weaponEnd))
+    const point = { x: sample.attackerX, y: COMBAT_FLOOR }
+    return laneWeaponTip(a, sample.frame, point) ?? point
+  }
+  const weaponAt = (event: CombatEvent) => {
+    if (event.time <= weaponEnd) return laneWeaponTip(a, event.animFrame, event.anchors.attacker, event.direction.x < 0)
+    return weaponPointAt(event.time)
+  }
   const effectCues = useMemo(() => [...bundle.skill.effects.map((ref) => {
     const cue = (triggers: { at: number; origin: { x: number; y: number } | null; event: CombatEvent | null }[]) => ({ ref, triggers })
-    if (replay.contacts) return cue(combatEffectEvents(bundle.skill, ref, replay.contacts, replay.frameEntries ?? []).map(({ event, origin }) => ({ at: event.time, origin, event })))
+    if (replay.contacts) return cue(combatEffectEvents(bundle.skill, ref, replay.contacts, replay.frameEntries ?? [], weaponAt).map(({ event, origin }) => ({ at: event.time, origin, event })))
     if (ref.when === 'hit' && replay.hitAt === null) return cue([])
     const frame = ref.at === 'hit' ? bundle.skill.hitFrame : ref.frame
     const at = ref.at === 'hit' && ref.when === 'hit' ? replay.hitAt : ref.at === 'start' ? 0 : replay.samples.find((s) => s.frame >= frame)?.time ?? null
     if (at === null) return cue([])
     const sample = combatSample(replay, at)
     const contact = replay.hitAt !== null && replay.hitAt <= at
-    const position = ref.attach === 'attacker' || ref.attach === 'weapon' || ref.attach === 'ground' ? { x: sample.attackerX, y: COMBAT_FLOOR } :
+    const attacker = { x: sample.attackerX, y: COMBAT_FLOOR }
+    const position = ref.attach === 'weapon' ? weaponPointAt(at) : ref.attach === 'attacker' || ref.attach === 'ground' ? attacker :
       contact ? { x: sample.targetX, y: ref.attach === 'contact' ? sample.hurtbox.y + sample.hurtbox.height / 2 : COMBAT_FLOOR } : null
     return cue([{ at, origin: position && { x: position.x + ref.offsetX, y: position.y + ref.offsetY }, event: null }])
-  }), ...feedbackEffects(replay.contacts ?? []).map(({ ref, event, origin }) => ({ ref, triggers: [{ at: event.time, origin, event }] }))].map(({ ref, triggers }) => {
+  }), ...feedbackEffects(replay.contacts ?? [], weaponAt).map(({ ref, event, origin }) => ({ ref, triggers: [{ at: event.time, origin, event }] }))].map(({ ref, triggers }) => {
     const effect = bundle.effects.find(item => item.id === ref.effect)
     const authoredLife = effect && effectLayers(effect).some(layer => !layer.hidden && layer.lasts !== undefined)
     return { ref, effect, triggers: triggers.map(({ at, origin, event }) => {
@@ -80,7 +98,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       const end = !effect ? at : authoredLife ? at + effectLife(effect, castEnd) : Math.min(replay.total, at + effectLife(effect, replay.total - at))
       return { at, origin, event, castEnd, end }
     }) }
-  }), [bundle, replay, castMs])
+  }), [bundle, replay, castMs, a, weaponEnd])
   const replayEnd = effectCues.reduce((end, cue) => cue.triggers.reduce((last, trigger) =>
     trigger.origin || (cue.effect?.version === 2 && trigger.event?.anchors.attacker) ? Math.max(last, trigger.end) : last, end), replay.total)
   const time = usePlayhead(playhead)
@@ -190,7 +208,8 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     const palettes = { game: attacker?.gamePalette?.swatches, attacker: attacker?.paletteSwatches, target: target?.paletteSwatches }
     const layerSample = (at: number) => {
       const old = combatSample(replay, at)
-      return { attacker: { x: old.attackerX, y: COMBAT_FLOOR }, target: { x: old.targetX, y: COMBAT_FLOOR }, frame: old.frame }
+      const attacker = { x: old.attackerX, y: COMBAT_FLOOR }
+      return { attacker, weapon: laneWeaponTip(a, old.frame, attacker), target: { x: old.targetX, y: COMBAT_FLOOR }, frame: old.frame }
     }
     const trail = (at: number) => {
       if (!armed) return null
@@ -204,7 +223,17 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
         for (const { at, origin, event, castEnd } of triggers) {
           const base = origin ?? (effect.version === 2 ? event?.anchors.attacker : null)
           if (time < at || !base) continue
-          const layers = effect.version === 2 && event && replay.contacts ? combatLayerOptions(bundle.skill, ref, event, replay.contacts, layerSample) : {}
+          const layers = event && replay.contacts && (effect.version === 2 || ref.attach === 'weapon')
+            ? combatLayerOptions(bundle.skill, ref, event, replay.contacts, layerSample, weaponAt, () => weaponEnd)
+            : ref.attach === 'weapon' && !event ? {
+              layerFollows: (layer: Parameters<NonNullable<EffectDrawOptions['layerFollows']>>[0]) => effectAttach(layer.attach, ref.attach) === 'weapon',
+              layerOrigin: (layer: Parameters<NonNullable<EffectDrawOptions['layerOrigin']>>[0], _trigger: unknown, age: number) => {
+                if (effectAttach(layer.attach, ref.attach) !== 'weapon') return base
+                const current = layerSample(Math.min(at + age, weaponEnd))
+                const point = current.weapon ?? current.attacker
+                return { x: point.x + ref.offsetX, y: point.y + ref.offsetY }
+              }
+            } : {}
           const facingX = event?.direction.x ?? 1
           drawEffect(ctx, effect, time - at, base, {
             seed: 42 + i, scale: ref.scale, facingX, flip: effectMirrored(facingX, ref.flip), targetColors: palettes.target ?? [],
@@ -224,7 +253,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
           const spawn = replay.contacts?.find((event) => event.kind === 'spawn' && event.attackId === shot.id)
           const layers = body.version === 2 && spawn && replay.contacts ? combatLayerOptions(bundle.skill, null, spawn, replay.contacts, (at) => ({
             ...layerSample(at), projectile: combatSample(replay, at).shots?.find(({ id }) => id === shot.id)
-          })) : {}
+          }), weaponAt, () => weaponEnd) : {}
           drawEffect(ctx, body, age, shot, {
             seed: shot.id, scale: 1, flip: shot.vx < 0, targetColors: palettes.target ?? [], sheets: images, projectileBody: true,
             pass, palettes, untilEnd: delivery.lifetimeMs, trailAt: (sinceSpawn) => trail(shot.born + sinceSpawn), ...layers

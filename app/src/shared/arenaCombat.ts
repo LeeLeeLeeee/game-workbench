@@ -96,7 +96,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     return { time, timeMs: time, seq: events.length + 1, frame: null, animFrame: cast.animFrame, kind, label,
       castId: cast.id, skillId: skill.id, attackerId: 'attacker', attackId: cast.id, group: null, targetId: target?.id ?? null,
       ...(target ? { target: target.id } : {}), x: pos.x, y: pos.y, view: rules.view, direction: cast.facing,
-      anchors: { ...named, attacker, weapon: attacker, target: target ? point(target) : null, projectile, ground: side ? { x: floor.x, y: rules.floorY } : floor },
+      anchors: { ...named, attacker, target: target ? point(target) : null, projectile, ground: side ? { x: floor.x, y: rules.floorY } : floor },
       contact, attackShape: null, hurtShape: null, attackShapeId: null, hurtShapeId: null, hpBefore: null, hpAfter: null, ...extras }
   }
   const record = (cast: ArenaCast, kind: CombatEvent['kind'], label: string, extras?: Partial<CombatEvent>, target?: ArenaVictim, anchor?: string): void => {
