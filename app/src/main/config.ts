@@ -25,6 +25,13 @@ import { saveRegistrationSettings } from './assets/registrationTransaction'
 
 const DEFAULT_GODOT = '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
+// project.godot for a new game made in an empty folder. ETC2/ASTC import stays on so a macOS
+// universal or arm64 export works without changing project settings first.
+export function newGameProject(name: string): string {
+  return `config_version=5\n\n[application]\nconfig/name=${JSON.stringify(name)}\n\n[rendering]\n` +
+    'renderer/rendering_method="gl_compatibility"\ntextures/vram_compression/import_etc2_astc=true\n'
+}
+
 let config: AppConfig | null = null
 let loadWarning: string | null = null
 let preserveFile = false
@@ -383,10 +390,7 @@ export function registerConfigIpc(
       const occupied = readdirSync(folder, { withFileTypes: true })
         .some((entry) => !entry.isFile() || (entry.name !== '.DS_Store' && !entry.name.startsWith('._')))
       if (occupied) return { problem: 'Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.' }
-      const name = JSON.stringify(basename(folder))
-      writeFileSync(join(folder, 'project.godot'),
-        `config_version=5\n\n[application]\nconfig/name=${name}\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n`,
-        { flag: 'wx' })
+      writeFileSync(join(folder, 'project.godot'), newGameProject(basename(folder)), { flag: 'wx' })
     }
     const current = loadConfig()
     const existing = current.games.find((g) => g.path === folder)
