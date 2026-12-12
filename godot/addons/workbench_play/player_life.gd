@@ -1,0 +1,206 @@
+extends Node
+## The hero's health in 「해 보기」 (W62a), for every view: hearts in the screen's top right corner, a short time without
+## damage after each hit, and at 0 the hero falls and the room starts again from where the hero came in.
+## room_preview.gd makes one when the room has a hero and calls setup(). A fight calls hit(damage) once per hit it lands
+## on the hero (side_fight.gd passes the hit's damage, hpBefore − hpAfter from combat.gd) and can listen to fell.
+
+const RoomLinks = preload("room_links.gd")
+
+## The numbers in one place.
+const MAX_HP := 5
+const SAFE_SECONDS := 1.0 # No damage this long after a hit, so one swing does not take several hearts.
+const BLINK_SECONDS := 0.08
+const RESTART_SECONDS := 2.5 # After falling, the room starts again by itself this long after (R does it at once).
+const FALL_MOTIONS := ["쓰러짐", "die", "death"]
+const FELL_TEXT := "쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다"
+
+## Sent once when hp reaches 0.
+signal fell
+
+var hp := MAX_HP
+var max_hp := MAX_HP
+## True from the fall until the room starts again.
+var down := false
+
+var _host: Node2D
+var _picture: Sprite2D
+var _arrival: Dictionary = {}
+var _safe_left := 0.0
+var _blink := 0.0
+var _down_left := 0.0
+var _fall: Dictionary = {}
+var _fall_ms := 0.0
+var _hearts: Control
+var _restarting := false
+
+## host: room_preview.gd. hud: the CanvasLayer for the hearts. picture: the hero's Sprite2D (blinks, plays 「쓰러짐」).
+## asset_file: a picture next to the hero's asset.json, for 「쓰러짐」.
+func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "") -> void:
+	_host = host
+	_picture = picture
+	# Called before room_links.gd uses up the arrival: keep it, so starting again enters by the same exit.
+	var arrival: Dictionary = host.get_tree().get_meta(RoomLinks.ARRIVAL, {})
+	if arrival.get("path") == host.scene_file_path:
+		_arrival = arrival.duplicate(true)
+	_fall = _fall_motion(asset_file)
+	_hearts = Hearts.new()
+	_hearts.life = self
+	hud.add_child(_hearts)
+
+## One hit on the hero. Returns false (and nothing changes) while the hero is down or still safe from the last hit.
+func hit(damage: int) -> bool:
+	if down or damage <= 0 or _safe_left > 0.0:
+		return false
+	hp = maxi(0, hp - damage)
+	_hearts.queue_redraw()
+	if hp > 0:
+		_safe_left = SAFE_SECONDS
+		return true
+	_fall_down()
+	return true
+
+func _fall_down() -> void:
+	down = true
+	_down_left = RESTART_SECONDS
+	_show_picture(true)
+	var body: Variant = _host.get("side_body")
+	if body is Object and is_instance_valid(body):
+		body.set("player_input", false)
+		body.set("animate", false)
+	if not _fall.is_empty():
+		# A swing may have left its sheet on the picture (side_fight.gd uses hframes).
+		_picture.hframes = 1
+		_picture.vframes = 1
+		_picture.frame = 0
+		_picture.texture = _fall.texture
+		_picture.region_enabled = true
+		_fall_ms = 0.0
+		_show_fall_frame()
+	elif _picture != null:
+		_picture.self_modulate = Color(1, 1, 1, 0.45)
+	var info: Variant = _host.get("info_label")
+	if info is Label:
+		info.text = FELL_TEXT
+	fell.emit()
+
+func _process(delta: float) -> void:
+	if down:
+		_down_left -= delta
+		if not _fall.is_empty():
+			_fall_ms += delta * 1000.0
+			_show_fall_frame()
+		if _down_left <= 0.0 or Input.is_physical_key_pressed(KEY_R):
+			restart()
+		return
+	if _safe_left > 0.0:
+		_safe_left -= delta
+		_blink += delta
+		_show_picture(_safe_left <= 0.0 or int(_blink / BLINK_SECONDS) % 2 == 0)
+
+func _show_picture(shown: bool) -> void:
+	if _picture != null:
+		_picture.self_modulate.a = 1.0 if shown else 0.3
+
+## Starts the room again as when the hero first came in: a fresh copy of the room scene replaces this one, so enemies,
+## pickups, switches and doors are back as they were; the kept arrival puts the hero at the same exit.
+func restart() -> void:
+	if _restarting:
+		return
+	var path := _host.scene_file_path
+	if path.is_empty() or not ResourceLoader.exists(path, "PackedScene"):
+		push_warning("Cannot start the room again: no scene file")
+		return
+	_restarting = true
+	_swap.call_deferred(load(path) as PackedScene)
+
+func _swap(packed: PackedScene) -> void:
+	var tree := _host.get_tree()
+	var parent := _host.get_parent()
+	var index := _host.get_index()
+	var current := tree.current_scene == _host
+	if not _arrival.is_empty():
+		tree.set_meta(RoomLinks.ARRIVAL, _arrival)
+	var fresh := packed.instantiate()
+	parent.remove_child(_host)
+	_host.queue_free()
+	parent.add_child(fresh)
+	parent.move_child(fresh, index)
+	if current:
+		tree.current_scene = fresh
+
+## 「쓰러짐」 from asset.json when its frames are the size of the picture on show; empty otherwise.
+func _fall_motion(asset_file: String) -> Dictionary:
+	if _picture == null or not _picture.region_enabled or asset_file.is_empty():
+		return {}
+	var folder := asset_file.get_base_dir()
+	var path := folder.path_join("asset.json")
+	if not FileAccess.file_exists(path):
+		return {}
+	var asset: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not asset is Dictionary or not asset.get("motions") is Dictionary:
+		return {}
+	var size := _picture.region_rect.size
+	for name: String in FALL_MOTIONS:
+		var entry: Variant = asset.motions.get(name)
+		if not entry is Dictionary or Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0)) != size:
+			continue
+		var durations: Variant = entry.get("durations")
+		if not durations is Array or durations.is_empty() \
+				or durations.any(func(ms: Variant) -> bool: return not (ms is int or ms is float) or ms <= 0):
+			continue
+		var texture := _texture(folder.path_join(name + ".png"))
+		if texture != null:
+			return {"texture": texture, "durations": durations, "size": size}
+	return {}
+
+## Plays once and keeps the last frame.
+func _show_fall_frame() -> void:
+	var time := _fall_ms
+	var frame := 0
+	for duration: Variant in _fall.durations:
+		time -= float(duration)
+		if time < 0.0:
+			break
+		frame = mini(frame + 1, _fall.durations.size() - 1)
+	_picture.region_rect = Rect2(Vector2(frame * _fall.size.x, 0), _fall.size)
+
+static func _texture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path, "Texture2D"):
+		return load(path) as Texture2D
+	var image := Image.load_from_file(path)
+	return null if image.is_empty() else ImageTexture.create_from_image(image)
+
+## Small hearts in the top right corner: full ones for health left, dark outlines for health lost. Fixed size, so
+## nothing on screen moves when one empties.
+class Hearts extends Control:
+	const SIZE := 14.0
+	const GAP := 4.0
+	const MARGIN := 8.0
+	var life
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		get_viewport().size_changed.connect(_place)
+		_place()
+
+	func _place() -> void:
+		var width: float = life.max_hp * (SIZE + GAP) - GAP
+		size = Vector2(width, SIZE)
+		position = Vector2(get_viewport().get_visible_rect().size.x - MARGIN - width, MARGIN)
+
+	func _draw() -> void:
+		for i in life.max_hp:
+			var shape := _heart(Vector2(i * (SIZE + GAP), 0))
+			# Full: red. Lost: dark with the same light edge, so both read on dark and light rooms.
+			draw_colored_polygon(shape, Color("e8506a") if i < life.hp else Color(0, 0, 0, 0.5))
+			shape.append(shape[0])
+			draw_polyline(shape, Color(1, 1, 1, 0.85), 1.0)
+
+	static func _heart(at: Vector2, side := SIZE) -> PackedVector2Array:
+		var u := side / 9.0
+		var points := [Vector2(0, 2), Vector2(2, 0), Vector2(3.5, 0), Vector2(4.5, 1.2), Vector2(5.5, 0), Vector2(7, 0),
+			Vector2(9, 2), Vector2(9, 4), Vector2(4.5, 9), Vector2(0, 4)]
+		var result := PackedVector2Array()
+		for point: Vector2 in points:
+			result.append(at + point * u)
+		return result

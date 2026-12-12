@@ -134,6 +134,18 @@ export function App() {
   // M36a: 「… 동작 만드는 곳 보기」 opens the character's motions in aixel; a character without an aixel ID goes to its
   // asset screen, which says to move it to aixel first.
   const [aixelNotice, setAixelNotice] = useState<{ text: string; problem: boolean } | null>(null)
+  const [godotImportProblems, setGodotImportProblems] = useState<Record<string, string | null>>({})
+  const godotImportProblem = game ? godotImportProblems[game.id] : null
+  useEffect(() => window.wb.onAixelGodotImportFailed(({ gameId, message }) => {
+    setGodotImportProblems((current) => ({ ...current, [gameId]: message }))
+  }), [])
+  const [godotImportWaits, setGodotImportWaits] = useState<Record<string, number>>({})
+  useEffect(() => window.wb.onGodotImportWait(({ gameId, waiting }) => {
+    setGodotImportWaits((current) => ({ ...current, [gameId]: Math.max(0, (current[gameId] ?? 0) + (waiting ? 1 : -1)) }))
+  }), [])
+  const godotImportNotice = game && godotImportWaits[game.id] > 0
+    ? <p role="status" className="shell-notice shell-import-wait">새 그림을 Godot에 가져오는 중입니다</p>
+    : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const onRequestMotion = (character: string, motion: string): void => {
     const toAsset = (): void => {
@@ -285,8 +297,11 @@ export function App() {
       </header>
 
       <TodoContext.Provider value={todo}><div className="body">
+        {!settingsOpen && godotImportNotice}
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
-        {game && !addProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
+        {game && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
+          <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
+        {game && !addProblem && !godotImportProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
           <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
@@ -310,7 +325,8 @@ export function App() {
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} gameName={game.name}
-          activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
+          activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
+          onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )

@@ -10,6 +10,7 @@ import { NO_GODOT } from '../../shared/contracts/gym'
 import type { GymFrameCapture, LogicAgentRun } from '../../shared/gymAgent'
 import { runAllLabel, worstOutcome, type RunAllFacts } from '../../shared/gymStatus'
 import type { GymInputRunResult } from '../../shared/gymInput'
+import { EVENTS } from '../../shared/ipc'
 import type {
   ActionResult,
   GymActivity,
@@ -26,9 +27,10 @@ import type {
   Verdict
 } from '../../shared/types'
 import type { MainContext } from '../context'
+import { openEditor } from '../infra/godotRunner'
 import { ensureWorkbenchDir, writeJsonAtomic } from '../workbench'
 import { loadItem, readAddonInfo } from './item'
-import { openEditor, openWindow, runHeadless } from './runner'
+import { openWindow, runHeadless } from './runner'
 import { checkInputEdit, forkInput, getInput, temporaryInput, validItemName } from './inputs'
 import { captureLogicRun, writeLogicAgentRun } from './logicAgent'
 import {
@@ -585,7 +587,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       const godot = godotOf(game)
       if (!godot) return { ok: true, message: NO_GODOT }
       try {
-        await openEditor(godot, game.path, `res://gym/${name}.tscn`)
+        await openEditor(godot, game.path, `res://gym/${name}.tscn`, waiting => ctx.emit(EVENTS.godotImportWait, { gameId: game.id, waiting }))
       } catch (err) {
         return { ok: true, message: `Godot을 실행하지 못했습니다: ${errorMessage(err)}` }
       }

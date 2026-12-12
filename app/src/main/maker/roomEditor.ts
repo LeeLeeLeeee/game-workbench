@@ -48,7 +48,7 @@ import { getMake } from './usecases'
 
 const step = '05-map'
 /** The add-on scripts each room scene folder carries; room_preview.gd preloads the others from its own folder (W59). */
-const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd']
+const previewScripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 const outputFiles = ['map.json', 'map-ground.png', 'map-preview.png']
 const draftsFolder = '.workbench/room-drafts'
 const conflict = '다른 창이나 파일에서 방이 바뀌었습니다. 최신 방을 다시 읽으세요.'

@@ -12,6 +12,7 @@
 .topbar-actions .btn-icon { color: var(--fog); }
 .topbar-hint { font-size: 12px; color: var(--fog); }
 .shell-notice { position: absolute; top: 8px; right: 16px; z-index: 5; padding: 10px; background: var(--graphite); border: 1px solid var(--iron); border-radius: 8px; }
+.shell-import-wait { inset: auto 16px 16px auto; margin: 0; pointer-events: none; }
 .registered-asset { padding: 0; gap: 0; }
 .registered-asset .h-page { font-size: 20px; }
 

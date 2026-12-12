@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
-import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult } from '../../shared/aixelImport'
+import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isTilesetMotionPath, readTilesetMotion } from '../../shared/maker/tileset'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
-import { comparison, comparePixels, existingPaths, picture, picturePath } from './aixelFiles'
+import { comparison, comparePixels, existingPaths, picture, picturePath, type AixelInstallResult } from './aixelFiles'
 import { aixelMaker, readInstalledAixel } from './aixelInstalled'
 import { fileHash, readAixelLayout } from './aixelMerge'
 import { type AixelTileKind, checkTileFiles, readAixelMaterials, tileMetadata, tilePicture } from './aixelTileBundle'
@@ -135,7 +135,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
 }
 
 export function persistTileKind(game: string, context: ReturnType<typeof buildTilePlan>, answers: AixelImportApply['answers'],
-  checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+  checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
   const { plan, previous, bundle, asset, gameAsset, maker, dir, current, displayName, rows, metadata, oldMaterials } = context
   const { source, kind } = bundle
   const changed = (row: AixelFileCompare | undefined) => row?.state === 'bundle-added' || row?.state === 'bundle-changed'
@@ -227,8 +227,8 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     profile: bundle.profile, rig: bundle.rig, ...(materials ? { materials } : {}), files: markerFiles }))
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
-  executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,
+  const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,
     statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
   return { status: previous ? 'updated' : 'installed', dir, asset: gameAsset, from: previous?.version ?? null,
-    to: source.exportVersion, received, kept: [...new Set([...plan.notes, ...kept])] }
+    to: source.exportVersion, received, kept: [...new Set([...plan.notes, ...kept])], picturesChanged }
 }

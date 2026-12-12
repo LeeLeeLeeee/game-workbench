@@ -1,5 +1,5 @@
 import { GameConnectionSettings } from '../gym/PlayConnection'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import type { AgentTarget } from '../../shared/agents'
 import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
@@ -106,12 +106,13 @@ interface SettingsDialogProps {
   activeAgentTargets: AgentTarget[]
   /** App-wide Godot path. While it is unset the dialog sets it; otherwise it writes this game's override. */
   globalGodotPath: string | null
+  godotImportNotice: ReactNode
   onClose: () => void
   onRemove: () => Promise<void>
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, activeAgentTargets, globalGodotPath, onClose, onRemove }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -341,6 +342,7 @@ export function SettingsDialog({ focusAgents, focusPalette, gameId, gameName, ac
       onCancel={(e) => { if (paletteBusy || gameBusy) e.preventDefault() }}
       onKeyDown={(e) => e.stopPropagation()}
     >
+      {godotImportNotice}
       <div className="settings-head">
         <div className="settings-title">
           <div className="eyebrow">게임 설정</div>

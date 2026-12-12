@@ -15,7 +15,7 @@ interface GameExportEntry {
 
 const runningExports = new Set<string>()
 const gameExports = new Map<string, GameExportEntry>()
-const NO_TEMPLATE = '이 Godot에는 내보내기 템플릿이 없습니다 · Godot 편집기에서 「Manage Export Templates」로 설치하세요'
+const NO_TEMPLATE = '실행 파일을 만드는 데 필요한 내보내기 템플릿이 없습니다. 아래에서 Godot 편집기를 열고 「편집기 → 내보내기 템플릿 관리」에서 설치한 뒤 다시 내보내세요.'
 const rendering = /^[ \t]*\[rendering\][^\r\n]*([\s\S]*?)(?=^[ \t]*\[|(?![\s\S]))/m
 const etc2 = /^([ \t]*textures\/vram_compression\/import_etc2_astc[ \t]*=[ \t]*)(true|false)(?=[ \t]*(?:;|\r?$))/m
 const etc2Setting = 'textures/vram_compression/import_etc2_astc=true'
