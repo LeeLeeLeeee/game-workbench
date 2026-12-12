@@ -110,8 +110,8 @@ const painted = (row: Locator): Promise<number> => row.locator('canvas').evaluat
 test('M53 plays a character bundle\'s motions before install, without moving the screen or installing', async () => {
   await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
   await page.getByRole('button', { name: /용암 주술사/ }).click()
-  await expect(page.locator('.ai-scale')).toContainText('0.89배')
-  await expect(page.getByText(/용암 주술사 · 게임 배율 0\.89배/)).toBeVisible()
+  await expect(page.locator('.ai-scale')).toContainText('1.19배')
+  await expect(page.getByText(/용암 주술사 · 게임 배율 1\.19배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
   await expect(player.getByRole('button', { name: 'idle 8컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.getByRole('button', { name: 'walk 8컷' })).toBeVisible()
