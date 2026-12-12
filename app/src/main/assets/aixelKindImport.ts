@@ -371,7 +371,8 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     throw new Error('고른 그림의 크기와 정보가 서로 맞지 않습니다. 같은 쪽의 그림과 정보를 골라 주세요.')
   }
   if (previous && kind === 'prop') {
-    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind }, meta, plan.planHash, roomApproval)
+    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind },
+      { installed: context.localMeta, incoming: meta }, plan.planHash, roomApproval)
     if (pending) return pending
   }
   const writes = new Map<string, RegistrationWrite>()

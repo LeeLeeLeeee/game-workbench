@@ -83,7 +83,7 @@ it('warns on the import list when a 16px tileset is for a 32px game', () => {
   expect(importAixelBundle(bundle, game).status).toBe('installed')
 })
 
-it('asks before changing a room tileset and checks for more affected rooms when confirmed', () => {
+it('asks again if affected rooms change and updates without approval if the tileset format stays the same', () => {
   const original = tilesetFiles()
   const bundle = publishTileBundle(library, 'tileset', 1, original)
   const { dir } = importAixelBundle(bundle, game)
@@ -120,6 +120,16 @@ it('asks before changing a room tileset and checks for more affected rooms when 
   expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(original['tileset.json'])
   expect(applyAixelImport(game, { ...request, roomApproval: changed.roomApproval })).toMatchObject({ status: 'updated' })
   expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(next['tileset.json'])
+
+  const newPicture = tileImage(128, 48, 8)
+  publishTileBundle(library, 'tileset', 3, { ...next, 'tiles.png': newPicture })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 2, to: 3 })
+  expect(readFileSync(join(game, dir, 'tiles.png'))).toEqual(newPicture)
+
+  const withVariants = tilesetFiles({ view: 'quarter', variantCount: 2 })
+  publishTileBundle(library, 'tileset', 4, withVariants)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 3, to: 4 })
+  expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(withVariants['tileset.json'])
 })
 
 it('rejects the wrong version, extra hashed files, invalid dimensions, and a mismatched file hash', () => {

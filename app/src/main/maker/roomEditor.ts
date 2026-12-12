@@ -514,10 +514,11 @@ function readAixelRoom(game: string, name: string) {
 }
 
 /** Re-read room layouts while applying the plan, after choosing which metadata to keep. */
-export function aixelRoomImportApproval(game: string, material: AixelRoomMaterial, metadata: unknown,
+export function aixelRoomImportApproval(game: string, material: AixelRoomMaterial, metadata: { installed: unknown; incoming: unknown },
   planHash: string, approval?: string): Extract<AixelImportResult, { status: 'needs-room-approval' }> | null {
-  const incoming = readAixelRoomFormat(material.kind, metadata)
-  if (!incoming) return null
+  const installed = readAixelRoomFormat(material.kind, metadata.installed)
+  const incoming = readAixelRoomFormat(material.kind, metadata.incoming)
+  if (!installed || !incoming || (installed.tileSize === incoming.tileSize && installed.view === incoming.view)) return null
   const rooms: AixelRoomFormatConflict[] = []
   for (const name of [...sideRoomNames(game, '').keys()].sort()) {
     try {

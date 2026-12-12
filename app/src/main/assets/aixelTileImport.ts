@@ -184,7 +184,12 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   }
 
   if (previous) {
-    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind }, tileMetadata(selected.get(metadata), metadata), plan.planHash, roomApproval)
+    const installedBytes = context.readAsset(metadata)
+    let installedMetadata: unknown
+    try { installedMetadata = tileMetadata(installedBytes, metadata) }
+    catch { /* An update can replace unreadable metadata. */ }
+    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind },
+      { installed: installedMetadata, incoming: tileMetadata(selected.get(metadata), metadata) }, plan.planHash, roomApproval)
     if (pending) return pending
   }
 
