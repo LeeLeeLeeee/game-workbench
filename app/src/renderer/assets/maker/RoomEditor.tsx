@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -19,7 +19,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
-import { RoomExitFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
@@ -522,6 +522,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState(reloadNotice)
+  const [exitLinkNotice, setExitLinkNotice] = useState('')
   const [heightNotice, setHeightNotice] = useState('')
   const [recovering, setRecovering] = useState(false)
   const [unreadableDraft, setUnreadableDraft] = useState('')
@@ -636,6 +637,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
+        const returned = result.returnLinks?.map(({ room, exit }) => {
+          const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
+          return `「${title}」의 출구 「${exit}」도 이 방으로 이었습니다.`
+        })
+        if (returned?.length || result.returnLinkProblem) {
+          setExitLinkNotice([...(returned ?? []), result.returnLinkProblem].filter(Boolean).join(' '))
+        }
       }
       window.wb.makerRoomDraft(gameId, name, session, null, queue.base)
     } catch (error) {
@@ -1870,6 +1878,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const next = { ...exit, ...patch }
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
+    if (!next.link) delete next.link
+    if (!next.opens) delete next.opens
+    if ('link' in patch) setExitLinkNotice('')
     const doodleApplied = patch.id !== undefined && map.doodleApplied ? {
       ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
     } : map.doodleApplied
@@ -2723,7 +2734,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
-              <p className="room-tool-hint">이어질 방은 여기서 고르지 않습니다. 개발자가 게임 장면에서 출구 이름으로 잇습니다.</p>
+              {map.view === 'side' ? <>
+                <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} disabled={locked} change={updateExit} />
+                {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
+              </> : <p className="room-tool-hint">이어질 방은 여기서 고르지 않습니다. 개발자가 게임 장면에서 출구 이름으로 잇습니다.</p>}
               <div className="room-picked-actions">
                 <Button disabled={locked} aria-pressed={exitMode === 'move'}
                   onClick={() => setExitMode(exitMode === 'move' ? 'select' : 'move')}>출구 옮기기</Button>
@@ -2811,10 +2825,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             })}
             {map.exits.map((entry, index) => {
               const position = `칸 ${cellLabel(entry.cell)}`
+              const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
+              const role = destination ? `출구 → ${destination.title}` : '출구'
               return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
-                aria-label={`${entry.id} · 출구 · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
+                aria-label={`${entry.id} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
                 <strong>{entry.id}</strong>
-                <span className="room-placed-role">출구</span>
+                <span className="room-placed-role">{role}</span>
                 <span className="room-position">{position}</span>
               </button>
             })}

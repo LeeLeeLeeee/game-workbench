@@ -2,12 +2,17 @@ extends Node2D
 ## Runs the numbered room snapshot in the current project without changing its main scene.
 
 const MapLoader = preload("map.gd")
+const RoomLinks = preload("room_links.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 ## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
 @export var outside_floor_copies := false
+
+## Published scenes keep their map data in the scene and use registered textures.
+@export var map_folder := ""
+@export_multiline var map_json := ""
 
 var room: MapLoader
 var player: Node2D
@@ -29,8 +34,8 @@ func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	camera.force_update_scroll()
 
 func _ready() -> void:
-	var folder := scene_file_path.get_base_dir()
-	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")))
+	var folder := scene_file_path.get_base_dir() if map_folder.is_empty() else map_folder
+	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")) if map_json.is_empty() else map_json)
 	if not data is Dictionary:
 		push_error("Cannot read the room snapshot: " + folder)
 		return
@@ -45,10 +50,14 @@ func _ready() -> void:
 	hud.add_child(info_label)
 	_fit_info()
 	get_viewport().size_changed.connect(_fit_info)
-	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
+	if not room.open_data(folder, data, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
+	var room_links: RoomLinks
+	if room.view == "side":
+		room_links = RoomLinks.new()
+		room_links.add_arriving_player(data, get_tree(), scene_file_path)
 	var player_order := 9223372036854775807
 	heights = int(data.get("version", 0)) >= 3
 	for mark: Dictionary in data.get("actors", []):
@@ -91,6 +100,8 @@ func _ready() -> void:
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
 			room.add_actor(sprite, order)
+		if room_links != null:
+			room_links.offer_player(actor, mark, asset)
 		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
 			player = actor
 			player_order = order
@@ -115,6 +126,9 @@ func _ready() -> void:
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
 	hud.add_child(exit_label)
+	if room_links != null:
+		add_child(room_links)
+		room_links.setup(self, room, data.get("exits", []), exit_label)
 	_process(0.0)
 
 func _process(delta: float) -> void:

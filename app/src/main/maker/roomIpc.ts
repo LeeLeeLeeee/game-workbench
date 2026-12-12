@@ -84,7 +84,7 @@ export function registerRoomIpc(ctx: MainContext): void {
     const addon = join(dirname(app.getAppPath()), 'godot/addons/workbench_play')
     const problem = afterAddonUpdate ? addonProblem(getGame(gameId).path, addon) : undefined
     if (problem) return { ok: false, message: problem, addonOutdated: true }
-    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval)
+    const result = publishRoom(getGame(gameId).path, room, revision, await legacyPaintReader(), approval, addon)
     if (!result.ok) return result
     if (version !== undefined) {
       let recorded = true

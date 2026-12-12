@@ -131,3 +131,9 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다(출구 문틀이면 지금 보이는 문틀만, 문을 여닫을 때 바꿈) `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
 
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.
+
+## 옆모습 방을 출구로 잇기
+
+방 편집기의 「출구」에서 「이어지는 방」과 「도착할 출구」를 고릅니다. 도착할 출구가 비어 있으면 저장할 때 돌아오는 이음도 생깁니다. 기존 이음은 유지됩니다. 「열리는 때」를 「적을 다 잡으면」으로 고른 문은 Godot에서 `workbench_enemy` 그룹에 적이 남아 있는 동안 통과할 수 없습니다.
+
+두 방을 저장하고 각각 「게임에 넣기」를 누릅니다. Godot에서 `generated/rooms/<방>/published.tscn`을 게임 장면으로 사용할 수 있습니다. 내보낼 때는 이어진 방의 장면과 등록된 에셋을 포함합니다. 프롭 등에서 쓰는 JSON도 함께 넣으려면 내보내기 설정의 리소스 포함 필터에 `*.json`을 넣습니다.

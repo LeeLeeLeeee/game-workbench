@@ -85,13 +85,23 @@ interface MapLayout {
   missingTilesets: { a: string; b: string }[]; junctions: number
   preview: { size: Point; origin: Point }
 }
+export interface RoomExitLink { room: string; exit: string; roomTitle?: string }
+export interface MapExit {
+  id: string
+  cell: Point
+  frame?: string
+  openFrame?: string
+  link?: RoomExitLink
+  opens?: 'enemy-clear'
+}
+
 export interface MapV2 extends MapLayout {
   version: 2
   tilesets: { name: string; upper: string; lower: string }[]
   wallSets: { name: string; height: number; lowHeight: number }[]
   walls: (string | null)[][]
   wallPieces: number[][]
-  exits: { id: string; cell: Point; frame?: string; openFrame?: string }[]
+  exits: MapExit[]
   /** `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right). */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing }[]
   items?: { asset: string; at: Point; order: number }[]
@@ -288,7 +298,10 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.wallPieceOverrides !== undefined && (!Array.isArray(v.wallPieceOverrides) ||
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
-    point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame))) ||
+    point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
+    (e.opens === undefined || e.opens === 'enemy-clear') &&
+    (e.link === undefined || (isRecord(e.link) && name(e.link.room) && typeof e.link.exit === 'string' && e.link.exit.length > 0 &&
+      (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
