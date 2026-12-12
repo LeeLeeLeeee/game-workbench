@@ -65,7 +65,7 @@ export function App() {
   }
   const [skillsEntry, setSkillsEntry] = useState<SkillsEntry>({ key: 0, mode: 'library', play: null, asset: null })
   const [logicFocus, setLogicFocus] = useState<{ key: number; scene: string | null }>({ key: 0, scene: null })
-  const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette'>(false)
+  const [settingsOpen, setSettingsOpen] = useState<boolean | 'agent' | 'palette' | 'assetFolder'>(false)
   /** The full guide, opened from the help panel at that screen's topic. */
   const [guideOpen, setGuideOpen] = useState<{ topic: GuideTopic } | null>(null)
   /** Workbench MCP asked to show an experiment attempt. */
@@ -316,7 +316,7 @@ export function App() {
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
         {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
-          onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={() => setSettingsOpen(true)} />}
+          onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
         {!error && game && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
         {!error && game && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
         {help.open && help.hosts === 0 && <HelpPanel />}
@@ -324,7 +324,7 @@ export function App() {
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
       {settingsOpen && game && (
-        <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} gameId={game.id} gameName={game.name}
+        <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} focusAssetFolder={settingsOpen === 'assetFolder'} gameId={game.id} gameName={game.name}
           activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
           onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
       )}

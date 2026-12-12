@@ -8,7 +8,7 @@ import type { AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImpor
 import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
-import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
+import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
@@ -267,8 +267,7 @@ const duplicateExitMessage = '같은 칸에 있는 출구 중 남길 출구를 �
 
 function roomCharacterReferenceHeight(game: string): number {
   try {
-    const { characterHeightRatio, tileSize = DEFAULT_TILE_SIZE } = getGameMake(productionSettings(game))
-    return characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight(tileSize * characterHeightRatio)
+    return gameReferenceHeight(getGameMake(productionSettings(game)))
   } catch {
     return TEMPLATE_HUMAN_HEIGHT
   }

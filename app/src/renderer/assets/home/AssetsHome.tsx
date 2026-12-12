@@ -83,7 +83,7 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  */
 export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport }: {
   gameId: string; onMake: (char: string) => void; onDraft: (char: string) => void
-  onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: () => void; memory?: ListMemory
+  onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: (tab?: 'assetFolder') => void; memory?: ListMemory
   onAixelImport?: (focus: string | null) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
@@ -150,7 +150,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
     </div>
     {error && <p role="alert" className="caption">{error}</p>}
     {notice && <p role="alert" className="caption">{notice}</p>}
-    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={onOpenSettings}>에셋 폴더 설정</Button></div>}
+    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={() => onOpenSettings('assetFolder')}>에셋 폴더 설정</Button></div>}
     <AixelRecoveryNotice recovered={aixel?.recovered} rolledBack={aixel?.rolledBack} onDismiss={dismissRecovery} />
     <AixelPaletteNotice gameId={gameId} notice={aixel?.palette} onDone={setNotice} />
     <div className="ah-scroll">

@@ -33,6 +33,9 @@ export const GAME_GENRES = {
 
 export type GameGenre = keyof typeof GAME_GENRES
 
+/** 전투 시점 follows the production view (it has no field of its own): side stays side, top-down and quarter fight from above. */
+export const combatViewOf = (view: CameraView): CombatView => view === 'side' ? 'side' : 'top'
+
 export function isGameGenre(value: unknown): value is GameGenre {
   return typeof value === 'string' && Object.hasOwn(GAME_GENRES, value)
 }

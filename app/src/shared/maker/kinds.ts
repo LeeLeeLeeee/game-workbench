@@ -108,6 +108,9 @@ export const SMALL_CHARACTER_HEIGHT_NOTICE = '키가 작으면 부위를 움직�
 export const formatHeightRatio = (height: number, tileSize: number): string =>
   `${new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 }).format(height / tileSize)}배`
 export const evenCharacterHeight = (height: number): number => Math.round(height / 2) * 2
+/** The 사람 기준 키 the game settings show, the room editor guides with and the aixel profile hands on: 64px until a ratio is set. */
+export const gameReferenceHeight = (make: Pick<GameMakeFile, 'tileSize' | 'characterHeightRatio'>): number =>
+  make.characterHeightRatio === undefined ? TEMPLATE_HUMAN_HEIGHT : evenCharacterHeight((make.tileSize ?? DEFAULT_TILE_SIZE) * make.characterHeightRatio)
 // The smallest biped's joints must fit in separate pixels and the largest must fit in a 256px drawing.
 export const MAX_HUMAN_HEIGHT = 113.75
 export const validHumanHeight = (height: unknown): height is number => typeof height === 'number' && height >= 12 && height <= MAX_HUMAN_HEIGHT

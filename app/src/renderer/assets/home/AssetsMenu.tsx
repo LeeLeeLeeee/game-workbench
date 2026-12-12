@@ -29,7 +29,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   /** The list's search, filter and last card (kept by App across these screens). */
   memory: ListMemory
   /** `palette`: the settings window opens on its 게임 팔레트 tab (PaletteCard's 게임 팔레트 설정). */
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onSkills?: () => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette' | 'assetFolder') => void; onSkills?: () => void
 }) {
   const home = (): void => onRoute({ view: 'home' })
   const rooms = (): void => onRoute({ view: 'rooms' })

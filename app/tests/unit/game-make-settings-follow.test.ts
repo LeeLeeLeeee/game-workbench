@@ -1,0 +1,117 @@
+// W63a: maker settings (art/make/_game.json) are game rules the aixel profile and 전투 시점 follow.
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
+import { registerAixelIpc } from '../../src/main/aixel/ipc'
+import { buildProfile } from '../../src/main/aixel/profile'
+import type { MainContext } from '../../src/main/context'
+import { registerMakerIpc } from '../../src/main/maker/ipc'
+import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
+import { readSettings, writeSettings } from '../../src/main/workbench'
+import { EVENTS, IPC } from '../../src/shared/ipc'
+import type { GameEntry } from '../../src/shared/types'
+
+const appDir = fileURLToPath(new URL('../../', import.meta.url))
+const mock = vi.hoisted(() => ({ games: [] as GameEntry[], handlers: new Map<string, (...args: unknown[]) => unknown>() }))
+vi.mock('electron', () => ({
+  app: { getAppPath: () => appDir, getPath: () => tmpdir() }, BrowserWindow: { getFocusedWindow: () => null },
+  ipcMain: { handle: mock.handlers.set.bind(mock.handlers) }, dialog: {}, shell: {}
+}))
+vi.mock('../../src/main/config', () => ({
+  loadConfig: () => ({ games: mock.games }), getGame: (id: string) => mock.games.find(game => game.id === id),
+  godotPathFor: () => null, configuredAixelApp: () => null, setAixelApp: () => undefined, setGameAixel: () => undefined,
+  modelChoice: () => ({}), agentSettings: () => ({})
+}))
+vi.mock('../../src/main/agents/executable', () => ({ toolEnv: async () => process.env }))
+
+let root: string
+let game: GameEntry
+let library: string
+const ctx: MainContext = { getWindow: () => null, emit: () => undefined }
+const profile = () => JSON.parse(readFileSync(join(library, 'profiles', 'g.json'), 'utf8')) as Record<string, unknown>
+const tileOf = () => (profile().tileSize as { width: number }).width
+/** What the watcher sends after a write under art/make, then the profile debounce. */
+const makerChanged = () => {
+  ctx.emit(EVENTS.changed, { gameId: 'g', scope: 'maker' })
+  vi.advanceTimersByTime(2500)
+}
+const saveMake = (...args: unknown[]) => mock.handlers.get(IPC.makerSaveGameSettings)!(null, 'g', ...args)
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'wb-make-follow-')))
+  library = join(root, 'library')
+  mkdirSync(library)
+  writeFileSync(join(library, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: 'lib', name: 'lib' }))
+  const path = join(root, 'game')
+  mkdirSync(path)
+  writeFileSync(join(path, 'project.godot'), 'config_version=5\n')
+  writeSettings(path, { characterDir: 'assets/characters', palette: null, view: 'side' })
+  game = { id: 'g', name: 'G', path, godotPath: null, aixelLibrary: library }
+  mock.games = [game]
+  mock.handlers.clear()
+  ctx.emit = () => undefined
+  registerAixelIpc(ctx)
+  registerMakerIpc({ runOf: () => null, waiting: () => null, continueAfterDecision: vi.fn() } as unknown as AgentOrchestrator, ctx)
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('rewrites the aixel profile when the tile size is saved, and only for _game.json among maker changes', () => {
+  expect(saveMake('side', 16)).toEqual({ ok: true })
+  makerChanged()
+  expect(tileOf()).toBe(16)
+  expect(saveMake('side', 32)).toEqual({ ok: true })
+  makerChanged()
+  expect(tileOf()).toBe(32)
+
+  // Another art/make write (a request, a status): the profile is not rewritten, even though settings.json changed meanwhile.
+  writeSettings(game.path, { characterDir: 'assets/characters', palette: null, view: 'top' })
+  mkdirSync(join(game.path, 'art/make/knight'), { recursive: true })
+  writeFileSync(join(game.path, 'art/make/knight/status.json'), '{}')
+  makerChanged()
+  expect(profile().view).toBe('side')
+
+  // A hand edit of _game.json is picked up too.
+  writeFileSync(join(game.path, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'side', tileSize: 24 }))
+  makerChanged()
+  expect(tileOf()).toBe(24)
+})
+
+it('leaves the profile alone when the game turned automatic refresh off', () => {
+  expect(saveMake('side', 16)).toEqual({ ok: true })
+  makerChanged()
+  game.aixelProfileAuto = false
+  expect(saveMake('side', 32)).toEqual({ ok: true })
+  makerChanged()
+  expect(tileOf()).toBe(16)
+})
+
+it('moves 전투 시점 with the production view when the user changes the view, and keeps a differing one until then', () => {
+  writeSettings(game.path, { characterDir: 'assets/characters', palette: null, view: 'top' })
+  // The production view stays side (no _game.json yet means side): the saved 전투 시점 is kept.
+  expect(saveMake('side', 16)).toEqual({ ok: true })
+  expect(readSettings(game.path).view).toBe('top')
+  expect(saveMake('quarter', 32)).toEqual({ ok: true })
+  expect(readSettings(game.path).view).toBe('top')
+  expect(saveMake('side', 16)).toEqual({ ok: true })
+  expect(readSettings(game.path).view).toBe('side')
+  expect(saveMake('top-down', 16)).toEqual({ ok: true })
+  expect(readSettings(game.path).view).toBe('top')
+  // A failed save changes neither.
+  expect(saveMake('quarter', 31)).toMatchObject({ ok: false })
+  expect(readSettings(game.path).view).toBe('top')
+})
+
+it('hands aixel the 사람 기준 키 the settings show: 64px by default, the even tile × ratio otherwise', () => {
+  expect(buildProfile(game.path, 'g').profile.referenceHeight).toBe(64)
+  expect(saveGameMake(productionSettings(game.path), 'side', 18, 2.25)).toEqual({ ok: true })
+  // 18 × 2.25 = 40.5: the settings and the room editor show 40px.
+  expect(buildProfile(game.path, 'g').profile.referenceHeight).toBe(40)
+})

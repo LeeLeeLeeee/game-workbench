@@ -33,7 +33,7 @@ interface Props {
   notice: string | null
   skillNotice?: ReactNode
   more?: readonly MoreItem[]
-  onOpenSettings: () => void
+  onOpenAssetFolder: () => void
   /** Effect and skill assets (assets/effects, assets/skills); separate from the image-making kinds. */
   plays: PlayAssetList | null
   characters: CharacterRow[]
@@ -52,7 +52,7 @@ function readableAssetName(name: string | undefined): string {
 }
 
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
-export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
+export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characters, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState('all')
   const [state, setState] = useState('all')
@@ -105,7 +105,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters,
           </div>
         </div>
       </div>
-      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenSettings}>게임 설정에서 에셋 폴더 정하기</Button></div>}
+      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenAssetFolder}>게임 설정에서 에셋 폴더 정하기</Button></div>}
       {skillNotice}
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
