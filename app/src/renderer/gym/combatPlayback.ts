@@ -4,8 +4,9 @@ import { effectPosition, groundAt } from '../../shared/arenaCombat'
 import { place } from '../../shared/arenaGeometry'
 import { effectMirrored } from '../../shared/effectPixels'
 import type { CombatView } from '../../shared/combat'
-import { EFFECT_EVENTS, type SkillEffect, type SkillFile } from '../../shared/playAssets'
+import { EFFECT_EVENTS, type EffectLayer, type SkillEffect, type SkillFile } from '../../shared/playAssets'
 import { motionWord, pieceAsEffectRef, pieceText } from '../../shared/skillFeedback'
+import { effectAttach } from '../../shared/weapon'
 import type { EffectDrawEvent, EffectDrawOptions } from './playDraw'
 
 export function useCombatView(gameId: string | undefined): CombatView {
@@ -105,7 +106,15 @@ export function drawEventShapes(ctx: CanvasRenderingContext2D, event: CombatEven
   if (event.contact) drawCombatCross(ctx, event.contact, '닿은 곳', overlay)
 }
 
-export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[]) {
+type WeaponAt = (event: CombatEvent) => ArenaPoint | null
+
+function replayEffectPosition(event: CombatEvent, ref: SkillEffect, weaponAt?: WeaponAt): ArenaPoint | null {
+  if (ref.attach !== 'weapon') return effectPosition(event, ref)
+  const anchor = weaponAt?.(event) ?? event.anchors.attacker
+  return anchor && place(anchor, { x: ref.offsetX, y: ref.offsetY }, event.direction, event.view)
+}
+
+export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: CombatEvent[], frames: CombatEvent[], weaponAt?: WeaponAt) {
   const hits = events.filter((event) => event.kind === 'hit')
   const triggers = ref.at === 'hit' && !(skill.version === 1 && ref.when === 'always') ? hits :
     ref.at === 'start' ? events.filter((event) => event.kind === 'cast') :
@@ -115,7 +124,7 @@ export function combatEffectEvents(skill: SkillFile, ref: SkillEffect, events: C
     const hit = ref.when === 'hit' ? hits.findLast((hit) => hit.castId === event.castId && hit.time <= event.time) : undefined
     if (ref.when === 'hit' && !hit) return []
     const withHit = hit && event !== hit ? { ...event, contact: hit.contact, targetId: hit.targetId, anchors: { ...event.anchors, target: hit.anchors.target } } : event
-    return [{ event: withHit, origin: effectPosition(withHit, ref) }]
+    return [{ event: withHit, origin: replayEffectPosition(withHit, ref, weaponAt) }]
   })
 }
 
@@ -134,12 +143,12 @@ export function attachedEffectEvents(skill: SkillFile, events: CombatEvent[], fr
   }).sort((a, b) => a.timeMs - b.timeMs)
 }
 
-export function feedbackEffects(events: CombatEvent[]) {
+export function feedbackEffects(events: CombatEvent[], weaponAt?: WeaponAt) {
   return events.flatMap((event) => {
     const piece = event.feedback
     if (piece?.kind !== 'effect') return []
     const ref = pieceAsEffectRef(piece)
-    return [{ ref, event, origin: effectPosition(event, ref) }]
+    return [{ ref, event, origin: replayEffectPosition(event, ref, weaponAt) }]
   })
 }
 
@@ -180,7 +189,8 @@ export function combatCastEnd(event: CombatEvent, log: readonly CombatEvent[], c
 
 /** Resolve layer triggers and sampled anchors within the invocation's cast. */
 export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, invocation: CombatEvent, log: CombatEvent[],
-  sampleAt: (time: number, targetId: string | null) => { attacker: ArenaPoint; target: ArenaPoint | null; frame: number; projectile?: ArenaPoint | null }): Required<Pick<EffectDrawOptions, 'events' | 'layerOrigin' | 'layerOffset' | 'layerFlip'>> {
+  sampleAt: (time: number, targetId: string | null) => { attacker: ArenaPoint; target: ArenaPoint | null; frame: number; projectile?: ArenaPoint | null; weapon?: ArenaPoint | null },
+  weaponAt?: WeaponAt, weaponEndAt?: (event: CombatEvent) => number): Required<Pick<EffectDrawOptions, 'events' | 'layerOrigin' | 'layerOffset' | 'layerFlip' | 'layerFollows'>> {
   const byId = new Map<number | string, CombatEvent>()
   const events: EffectDrawEvent[] = []
   for (const event of log) {
@@ -193,18 +203,21 @@ export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, in
     events.push({ id: event.seq, kind, motionId: cue?.kind === 'motion' ? cue.id : event.motionId, time: event.time - invocation.time })
   }
   const eventFor = (trigger: EffectDrawEvent | null): CombatEvent => (trigger && byId.get(trigger.id)) || invocation
+  const attachFor = (layer: EffectLayer) => ref ? effectAttach(layer.attach, ref.attach) : layer.attach ?? 'projectile'
   return {
     events,
     layerFlip: (trigger) => effectMirrored(eventFor(trigger).direction.x, ref?.flip),
+    layerFollows: (layer) => attachFor(layer) === 'weapon',
     layerOrigin: (layer, trigger, time) => {
       const event = eventFor(trigger)
-      const attach = layer.attach ?? ref?.attach ?? 'projectile'
-      const anchor = attach === 'contact' ? event.contact : event.anchors[attach]
+      const attach = attachFor(layer)
+      const anchor = attach === 'contact' ? event.contact : attach === 'weapon' ? weaponAt?.(event) ?? event.anchors.attacker : event.anchors[attach]
       if (!anchor) return null
       const at = invocation.time + time
-      const sampled = attach !== 'contact' && at > event.time ? sampleAt(at, event.targetId) : null
+      const sampleTime = attach === 'weapon' ? Math.min(at, weaponEndAt?.(event) ?? at) : at
+      const sampled = attach !== 'contact' && (attach === 'weapon' ? sampleTime !== event.time : sampleTime > event.time) ? sampleAt(sampleTime, event.targetId) : null
       const ground = sampled && groundAt(skill, sampled.frame)
-      const current = !sampled ? anchor : attach === 'attacker' || attach === 'weapon' ? sampled.attacker : attach === 'target' ? sampled.target :
+      const current = !sampled ? anchor : attach === 'weapon' ? sampled.weapon ?? sampled.attacker : attach === 'attacker' ? sampled.attacker : attach === 'target' ? sampled.target :
         attach === 'projectile' ? sampled.projectile ?? log.findLast((fact) => fact.castId === event.castId && fact.time <= at && fact.anchors.projectile)?.anchors.projectile :
         ground ? place(sampled.attacker, ground, event.direction, event.view) :
           event.contact ? event.anchors.ground : sampled.attacker
