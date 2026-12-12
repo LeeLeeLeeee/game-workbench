@@ -87,8 +87,9 @@ describe('last: adding missed directories with real chokidar', () => {
     const addedStatus = join(extra, 'status.json')
     writeFileSync(addedStatus, '{}')
     const watcher = await arm()
-    // Include the startup rescan and its debounce before making changes.
+    // Let any startup notifications from the fixture writes finish before counting the burst.
     await new Promise(resolve => setTimeout(resolve, 1500))
+    events = []
     const seen = new Set<string>()
     watcher.on('change', path => seen.add(path))
     const files = [join(game, 'art/make/known/status.json'), addedStatus]
