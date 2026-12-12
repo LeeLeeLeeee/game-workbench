@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
@@ -17,7 +18,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
   try {
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Room preview test"\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']) copyFileSync(join(addon, file), join(root, file))
+    for (const file of previewScripts) copyFileSync(join(addon, file), join(root, file))
     copyFileSync(join(__dirname, '../fixtures/room-preview.gd'), join(root, 'test.gd'))
     writePng('actor.png', 16, 16)
     for (const folder of ['side', 'top-down', 'side-empty']) {
