@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { registeredAssets } from '../../src/main/assets/scan'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
-import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
+import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 
 let root: string
 let game: string
@@ -69,6 +69,67 @@ it('lists and installs v2 material, tileset and wall bundles with game frame met
     })]))
     expect(registeredAssets(game).assets).toEqual(expect.arrayContaining([expect.objectContaining({ kind, aixelManaged: true })]))
   }
+})
+
+it('warns on the import list when a 16px tileset is for a 32px game', () => {
+  mkdirSync(join(game, 'art', 'make'), { recursive: true })
+  writeFileSync(join(game, 'art', 'make', '_game.json'), tileJson({ version: 1, tileSize: 32, view: 'top-down' }))
+  const bundle = publishTileBundle(library, 'tileset', 1, tilesetFiles())
+
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })).toMatchObject({
+    state: 'ready',
+    entries: [{ status: 'new', formatWarning: expect.stringContaining('묶음 16px, 게임 32px') }]
+  })
+  expect(importAixelBundle(bundle, game).status).toBe('installed')
+})
+
+it('asks again if affected rooms change and updates without approval if the tileset format stays the same', () => {
+  const original = tilesetFiles()
+  const bundle = publishTileBundle(library, 'tileset', 1, original)
+  const { dir } = importAixelBundle(bundle, game)
+  const place = (name: string, title: string, tileSize: number) => {
+    const room = join(game, 'assets', 'characters', name)
+    mkdirSync(room, { recursive: true })
+    writeFileSync(join(room, 'asset.json'), tileJson({ version: 1, kind: 'map', displayName: title, motions: {} }))
+    writeFileSync(join(room, 'map.json'), tileJson(tilesetRoom(basename(dir), tileSize)))
+  }
+
+  place('riverside', '강가 방', 16)
+  const next = tilesetFiles({ view: 'quarter' })
+  publishTileBundle(library, 'tileset', 2, next)
+  const request = { bundle, planHash: planAixelImport(bundle, game).planHash, answers: {} }
+  const prompted = applyAixelImport(game, request)
+  expect(prompted).toMatchObject({
+    status: 'needs-room-approval',
+    rooms: [{ title: '강가 방', differences: ['시점(묶음 쿼터뷰, 방 탑다운)'] }]
+  })
+  if (prompted.status !== 'needs-room-approval') throw new Error('expected room approval')
+  expect(() => importAixelBundle(bundle, game)).toThrow('강가 방')
+  expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(original['tileset.json'])
+
+  place('upper_river', '윗강 방', 32)
+  const changed = applyAixelImport(game, { ...request, roomApproval: prompted.roomApproval })
+  expect(changed).toMatchObject({
+    status: 'needs-room-approval',
+    rooms: [
+      { title: '강가 방' },
+      { title: '윗강 방', differences: ['한 칸 크기(묶음 16px, 방 32px)', '시점(묶음 쿼터뷰, 방 탑다운)'] }
+    ]
+  })
+  if (changed.status !== 'needs-room-approval') throw new Error('expected renewed room approval')
+  expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(original['tileset.json'])
+  expect(applyAixelImport(game, { ...request, roomApproval: changed.roomApproval })).toMatchObject({ status: 'updated' })
+  expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(next['tileset.json'])
+
+  const newPicture = tileImage(128, 48, 8)
+  publishTileBundle(library, 'tileset', 3, { ...next, 'tiles.png': newPicture })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 2, to: 3 })
+  expect(readFileSync(join(game, dir, 'tiles.png'))).toEqual(newPicture)
+
+  const withVariants = tilesetFiles({ view: 'quarter', variantCount: 2 })
+  publishTileBundle(library, 'tileset', 4, withVariants)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated', from: 3, to: 4 })
+  expect(readFileSync(join(game, dir, 'tileset.json'))).toEqual(withVariants['tileset.json'])
 })
 
 it('rejects the wrong version, extra hashed files, invalid dimensions, and a mismatched file hash', () => {

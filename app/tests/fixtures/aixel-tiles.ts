@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
+import { writeMapOutput } from '../../src/shared/maker/map'
 import { MATERIAL_EDGES } from '../../src/shared/maker/material'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
@@ -81,6 +82,15 @@ export function motionTilesetFiles({ cuts = 4, variantCount = 0, view = 'top-dow
     'motion/tiles.png': motionStrip(files['tiles.png'], cuts, hue), 'motion/lower.png': motionStrip(files['lower.png'], cuts, hue),
     ...(variantCount ? { 'motion/variants.png': motionStrip(files['variants.png'], cuts, hue) } : {})
   } as Record<string, Buffer>
+}
+
+export function tilesetRoom(asset: string, tileSize = 16) {
+  return writeMapOutput({
+    version: 1, size: [8, 8], tileSize, view: 'top-down',
+    terrain: Array.from({ length: 8 }, () => Array<string>(8).fill('stone')),
+    terrains: [{ id: 'stone', name: '돌', color: '#5f8a4f' }, { id: 'water', name: '물', color: '#2e648a' }],
+    props: [], missingTilesets: [], junctions: 0, preview: { size: [8 * tileSize, 8 * tileSize], origin: [0, 0] }
+  }, {}, [{ name: asset, upper: 'stone', lower: 'water' }])
 }
 
 export function wallFiles(hue = 0) {

@@ -14,6 +14,7 @@
 .ai-chip { display: inline-flex; align-items: center; height: 18px; margin-left: 8px; padding: 0 7px; border-radius: var(--radius-pill); background: var(--white); color: var(--obsidian); font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .ai-chip-warn { background: #e9c277; color: #1f1606; margin-left: 0; }
 .ai-go { flex: none; min-width: 176px; height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #58c478; color: var(--obsidian) !important; font-size: 14px; font-weight: 700; }
+.ai-go.ai-confirm:not(:disabled) { background: #e9a35f; }
 .ai-go:disabled { background: var(--graphite); color: var(--ash) !important; }
 .ai-empty { flex: 1; display: grid; place-items: center; }
 .ai-empty-card { width: 560px; padding: 24px; border-radius: 10px; background: var(--charcoal); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }

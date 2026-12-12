@@ -1,11 +1,12 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
 import type { AppConfig } from '../../src/shared/types'
-import { materialFiles, publishTileBundle, TILE_LIBRARY, tileJson, tilesetFiles, wallFiles } from '../fixtures/aixel-tiles'
+import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 
-test('shows the three tile bundle summaries and imports a tileset through Electron', async ({}, testInfo) => {
+test('warns about tile formats and asks before replacing a room tileset through Electron', async ({}, testInfo) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-aixel-tiles-ui-'))
   const game = join(root, 'game')
   const library = join(root, 'library')
@@ -13,6 +14,8 @@ test('shows the three tile bundle summaries and imports a tileset through Electr
   const appDir = join(__dirname, '..', '..')
   const shot = process.env.AIXEL_TILE_SHOT ?? testInfo.outputPath('tileset-import.png')
   mkdirSync(join(game, '.workbench'), { recursive: true })
+  mkdirSync(join(game, 'art', 'make'), { recursive: true })
+  writeFileSync(join(game, 'art', 'make', '_game.json'), tileJson({ version: 1, tileSize: 32, view: 'top-down' }))
   mkdirSync(library)
   mkdirSync(userData)
   mkdirSync(dirname(shot), { recursive: true })
@@ -40,7 +43,9 @@ test('shows the three tile bundle summaries and imports a tileset through Electr
     await expect(detail.getByText('벽 세트 쿼터뷰 · 높이 2칸 · 조각 6')).toBeVisible()
     await page.getByRole('button', { name: /^돌바닥/ }).click()
     await expect(detail.getByText('재질 16px · 모두 반복 · 변형 3')).toBeVisible()
-    await page.getByRole('button', { name: /^강가 타일셋/ }).click()
+    const tileset = page.getByRole('button', { name: /^강가 타일셋/ })
+    await expect(tileset.getByText(/묶음 16px, 게임 32px/)).toBeVisible()
+    await tileset.click()
     await expect(detail.getByText('타일셋 47장 · 16px · 탑다운 · 위 돌바닥, 아래 물')).toBeVisible()
     await expect(preview).toBeVisible()
     await page.screenshot({ path: shot })
@@ -55,6 +60,39 @@ test('shows the three tile bundle summaries and imports a tileset through Electr
     const installed = page.getByRole('region', { name: '게임에 넣은 에셋' })
     await expect(installed.getByRole('heading', { name: '강가 타일셋', exact: true })).toBeVisible()
     await expect(installed.getByRole('button', { name: 'Aseprite로 열기' })).toHaveCount(0)
+
+    const registeredDir = join(game, 'assets', 'characters')
+    const tilesetAsset = aixelAssetName(TILE_ASSETS.tileset.id)
+    const room = join(registeredDir, 'riverside')
+    mkdirSync(room, { recursive: true })
+    writeFileSync(join(room, 'asset.json'), tileJson({ version: 1, kind: 'map', displayName: '강가 방', motions: {} }))
+    writeFileSync(join(room, 'map.json'), tileJson(tilesetRoom(tilesetAsset)))
+    const quarterTileset = tilesetFiles({ view: 'quarter' })
+    publishTileBundle(library, 'tileset', 2, quarterTileset)
+    await installed.getByRole('button', { name: '에셋', exact: true }).click()
+    await assets.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
+    await page.getByRole('button', { name: '새로 2개 · 방 재료 새 판 1개 모두 가져오기' }).click()
+    const list = page.locator('.ai-list')
+    await expect(list.getByText('2개를 가져왔습니다.')).toBeVisible()
+    await expect(list.getByText(/강가 타일셋.*강가 방.*묶음 쿼터뷰, 방 탑다운/)).toBeVisible()
+    await expect(list.getByText(/^「돌바닥」.*묶음 16px, 게임 32px/)).toBeVisible()
+    await tileset.click()
+    const apply = footer.getByRole('button', { name: '2번째 보냄 가져오기' })
+    await apply.click()
+    const approval = detail.getByRole('status', { name: '이 에셋을 쓰는 방 확인' })
+    await expect(approval.getByText('「강가 방」 시점(묶음 쿼터뷰, 방 탑다운)')).toBeVisible()
+    await footer.getByRole('button', { name: '취소' }).click()
+    await expect(approval).toHaveCount(0)
+    await apply.click()
+    await footer.getByRole('button', { name: '확인하고 가져오기' }).click()
+    await expect(detail.getByText(/aixel 2번째 보냄 묶음을 가져왔습니다/)).toBeVisible()
+
+    const newPicture = tileImage(128, 48, 8)
+    publishTileBundle(library, 'tileset', 3, { ...quarterTileset, 'tiles.png': newPicture })
+    await page.getByRole('button', { name: '다시 읽기', exact: true }).click()
+    await page.getByRole('button', { name: '방 재료 새 판 1개 모두 가져오기' }).click()
+    await expect(list.getByText('1개를 가져왔습니다.')).toBeVisible()
+    expect(readFileSync(join(registeredDir, tilesetAsset, 'tiles.png'))).toEqual(newPicture)
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })

@@ -648,9 +648,9 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
       }
       if (missing.length) return { status: 'needs-choices', missing, why: '가져오기에 필요한 선택을 마쳐 주세요.' }
       if (built.kind === 'set') return persistSet(game, built.context, answers, checkpoint)
-      if (built.kind === 'tile') return persistTileKind(game, built.context, answers, checkpoint)
+      if (built.kind === 'tile') return persistTileKind(game, built.context, answers, checkpoint, request.roomApproval)
       if (built.kind === 'values') return persistValueEffect(game, built.context, answers, checkpoint)
-      if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint)
+      if (built.kind === 'other') return persistKind(game, built.context, answers, checkpoint, request.roomApproval)
       const values = plan.status === 'first-install' ? request.gameValues : null
       if (plan.status === 'first-install' && (!values || typeof values.displayName !== 'string' || !values.displayName.trim() ||
           (values.role !== null && !isAssetRole(values.role)) || !isGameScale(values.gameScale))) {

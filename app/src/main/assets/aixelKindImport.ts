@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
+import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isPropLayerPath } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
@@ -338,7 +339,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
 }
 
 export function persistKind(game: string, context: ReturnType<typeof buildKindPlan>, answers: AixelImportApply['answers'],
-  checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
+  checkpoint?: (point: RegistrationCheckpoint) => void, roomApproval?: string): AixelInstallResult {
   const { plan, previous, bundle, asset, gameAsset, maker, dir, current, raw, locals, image, metadata, poses } = context
   const kind = bundle.kind
   const { source } = bundle
@@ -368,6 +369,11 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
   if (!meta.poseSet) poseBytes = null
   if (!bytes || !imageInfo || !context.fits(meta, imageInfo, poseBytes)) {
     throw new Error('고른 그림의 크기와 정보가 서로 맞지 않습니다. 같은 쪽의 그림과 정보를 골라 주세요.')
+  }
+  if (previous && kind === 'prop') {
+    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind },
+      { installed: context.localMeta, incoming: meta }, plan.planHash, roomApproval)
+    if (pending) return pending
   }
   const writes = new Map<string, RegistrationWrite>()
   const files: RegistrationV2['files'] = {}
