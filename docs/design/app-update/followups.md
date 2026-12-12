@@ -559,5 +559,5 @@ W43-4 연결과 크기:
 - 방 Godot 시험 더 묶기(남은 넷, 최대 약 1.5초): 미리보기 장면이 오른쪽 키를 누른 채 끝나고 창 크기·장면 상태가 남아, 장면 스크립트를 함수처럼 이어 부르게 고쳐야 함. room-size를 room-preview 실행에 합친 것은 서로의 실패에 묶여 되돌림.
 - room-silhouette.spec.ts 캡처 7 → 1회: 사례마다 벽 색·소품·late.gd·silhouettes 설정이 달라 그리기 상태가 넘어갈 위험.
 - 출구 이름: 빈 이름(TS 「출구 「」」, Godot 「문」)과 끝 줄바꿈 `exit_1\n`(Godot만 자동 이름)은 원래부터 다름.
-- 지울 시험 후보 넷(사용자 결정 대기): room-height.spec.ts:94, combat.test.ts:86(Godot 한 번 더 띄움), aixel-import-ui.spec.ts:147(단위 시험과 겹침), room-doodle.test.ts:66의 실패할 수 없는 확인 셋.
+- 지울 시험 넷은 사용자 승인(「전체 ㄱ」)으로 정리함(49061a91): room-height 모서리·짧은 이동 시험을 첫 방 시험에 합침, combat 두 시험을 한 Godot 실행으로(중간에 멈춰도 끝난 시나리오는 판정), aixel-import-ui 4-1d를 앞 설치 시험에 합침, room-doodle의 실패할 수 없는 확인 셋 뺌. 네 파일 Godot 실행 38 → 36회.
 - 단위 시험 일부는 Pillow·NumPy 없는 기본 Python에서 실패함(맵 쪽). `PATH="…/pyenv/versions/3.13.5/bin:$PATH"`로 돌림.
