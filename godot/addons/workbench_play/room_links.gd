@@ -1,0 +1,145 @@
+extends Node
+## Side-room exits use the installed scene even if the current room is a preview.
+
+const MapLoader = preload("map.gd")
+const ARRIVAL := &"workbench_room_arrival"
+const ENEMY := &"workbench_enemy"
+const PUBLISHED_ROOMS := "res://generated/rooms"
+
+var _host: Node2D
+var _room: MapLoader
+var _label: Label
+var _exits: Dictionary = {}
+var _closed: Dictionary = {}
+var _fallback_player: Node2D
+var _mark: Dictionary
+var _asset: Dictionary
+var _last_exit := ""
+var _arrival_exit := ""
+var _notice := ""
+var _changing := false
+
+func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
+	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
+	if arrival.get("path") != path or not arrival.has("mark"):
+		return
+	for mark: Dictionary in data.get("actors", []):
+		if mark.tag == "player" and not data.get("actorAssets", {}).get(mark.asset, {}).is_empty():
+			return
+	var mark: Dictionary = arrival.mark
+	var actors: Array = data.get("actors", [])
+	actors.append(mark)
+	data["actors"] = actors
+	var assets: Dictionary = data.get("actorAssets", {})
+	assets[mark.asset] = arrival.asset
+	data["actorAssets"] = assets
+
+func offer_player(actor: Node2D, mark: Dictionary, asset: Dictionary) -> void:
+	if mark.tag == "player" and (_fallback_player == null or int(mark.order) < int(_mark.order)):
+		_fallback_player = actor
+		_mark = mark
+		_asset = asset
+
+func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
+	_host = host
+	_room = room
+	_label = label
+	# Read enemies after the room's setup and put the exit notice on its own HUD line.
+	process_priority = 1
+	for exit: Dictionary in exits:
+		_exits[exit.id] = exit
+		var gated: bool = exit.get("opens") == "enemy-clear"
+		if gated:
+			_closed[exit.id] = true
+			room.set_exit_blocked(exit.id, true)
+		else:
+			room.set_exit_open(exit.id, true)
+	var tree := get_tree()
+	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
+	if arrival.get("path") != host.scene_file_path:
+		return
+	tree.remove_meta(ARRIVAL)
+	var mover := _player()
+	if mover == null or not _exits.has(arrival.exit):
+		return
+	mover.position = _inside(arrival.exit)
+	_arrival_exit = _exit_at(mover)
+	var side_body: Node = host.get("side_body") if "side_body" in host else null
+	if side_body != null:
+		side_body.set("start", mover.position)
+
+func _player() -> Node2D:
+	var primary: Node2D = _host.get("player")
+	return primary if is_instance_valid(primary) else _fallback_player
+
+func _exit_at(mover: Node2D) -> String:
+	# The origin is the feet, which can sit exactly on the next row's top edge.
+	return _room.exit_at(mover.position - Vector2(0, 0.001))
+
+func _inside(id: String) -> Vector2:
+	var spot := _room.exit_spot(id)
+	var cell := _room.cell_at(spot - Vector2(0, 0.001))
+	var inward := 1 if cell.x < _room.size.x / 2.0 else -1
+	for direction: int in [inward, -inward]:
+		if _room.pass_at(cell + Vector2i(direction, 0)) == "walk":
+			return spot + Vector2(direction * _room.tile_size, 0)
+	return spot
+
+func _process(_delta: float) -> void:
+	if _changing:
+		return
+	if get_tree().get_nodes_in_group(ENEMY).is_empty():
+		for id: String in _closed:
+			_room.set_exit_open(id, true)
+			_room.set_exit_blocked(id, false)
+		_closed.clear()
+	var mover := _player()
+	if not is_instance_valid(mover):
+		return
+	var id := _exit_at(mover)
+	if id != _last_exit:
+		_last_exit = id
+		_notice = ""
+	if id != _arrival_exit:
+		_arrival_exit = ""
+	if _notice.is_empty() and id != _arrival_exit and not _closed.has(id):
+		var link: Variant = _exits[id].get("link")
+		if link is Dictionary:
+			_follow(link)
+	_label.text = _notice if not _notice.is_empty() else id
+
+func _follow(link: Dictionary) -> void:
+	var room_id: String = link.get("room", "")
+	var title: String = link.get("roomTitle", room_id)
+	var path := PUBLISHED_ROOMS.path_join(room_id).path_join("published.tscn")
+	if not room_id.is_valid_identifier() or not ResourceLoader.exists(path, "PackedScene"):
+		_notice = "「%s」가 아직 게임에 없습니다" % title
+		return
+	var packed := load(path) as PackedScene
+	if packed == null:
+		_notice = "「%s」가 아직 게임에 없습니다" % title
+		return
+	var target := packed.instantiate()
+	if target == null:
+		_notice = "「%s」를 열 수 없습니다" % title
+		return
+	var data: Variant = JSON.parse_string(str(target.get("map_json")))
+	var folder := str(target.get("map_folder"))
+	target.free()
+	if not data is Dictionary:
+		_notice = "「%s」를 열 수 없습니다" % title
+		return
+	var ground := folder.path_join(str(data.get("ground", {}).get("file", "map-ground.png")))
+	if not ResourceLoader.exists(ground, "Texture2D") and not FileAccess.file_exists(ground):
+		_notice = "「%s」가 아직 게임에 없습니다" % title
+		return
+	var exit: String = link.get("exit", "")
+	if not data.get("exits", []).any(func(entry: Dictionary) -> bool: return entry.id == exit):
+		_notice = "「%s」에 출구 「%s」가 없습니다" % [title, exit]
+		return
+	var tree := get_tree()
+	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset})
+	_changing = tree.change_scene_to_packed(packed) == OK
+	if not _changing:
+		tree.remove_meta(ARRIVAL)
+		_notice = "「%s」를 열 수 없습니다" % title

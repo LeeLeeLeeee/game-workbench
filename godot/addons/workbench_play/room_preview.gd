@@ -2,12 +2,19 @@ extends Node2D
 ## Runs the numbered room snapshot in the current project without changing its main scene.
 
 const MapLoader = preload("map.gd")
+const SideBody = preload("side_body.gd")
+const SideFight = preload("side_fight.gd")
+const RoomLinks = preload("room_links.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
 @export_enum("Fixed", "Follow 1×", "Follow 2×") var camera_mode := 2
 ## The old outside floor (darker copies of the whole room), for a game whose installed map.gd has no OUTSIDE_API (W11-M1).
 @export var outside_floor_copies := false
+
+## Published scenes keep their map data in the scene and use registered textures.
+@export var map_folder := ""
+@export_multiline var map_json := ""
 
 var room: MapLoader
 var player: Node2D
@@ -16,6 +23,12 @@ var exit_label: Label
 ## in Korean (the output window has the same in English).
 var info_label: Label
 var heights := false
+## Side rooms (W59a): the player's walk and jump, the camera that follows it and the keys line shown first in info_label.
+var side_body: SideBody
+var side_camera: Camera2D
+var controls := ""
+## Side rooms: Z attack and enemies (side_fight.gd, W59c).
+var fight: SideFight
 const BLOCKED := {"blocked": "막힌 칸", "cliff": "절벽", "stair_side": "계단 옆면"}
 
 ## Long info lines wrap inside the screen, with the label's 8px margin on both sides (height close review P3-1).
@@ -25,12 +38,23 @@ func _fit_info() -> void:
 func _fit_side_camera(camera: Camera2D, bounds: Rect2) -> void:
 	var available := get_viewport().get_visible_rect().size
 	var fit := minf(available.x / bounds.size.x, available.y / bounds.size.y)
-	camera.zoom = Vector2.ONE * minf(fit, 1.0)
+	if side_body == null:
+		# No player to follow yet: the whole room, at most 1×.
+		camera.zoom = Vector2.ONE * minf(fit, 1.0)
+		camera.force_update_scroll()
+		return
+	# A whole-number zoom that fills the window, so the camera never shows outside the room; it follows the player.
+	var fill := maxf(available.x / bounds.size.x, available.y / bounds.size.y)
+	camera.zoom = Vector2.ONE * maxf(ceilf(fill - 0.0001), 1.0)
+	camera.limit_left = floori(bounds.position.x)
+	camera.limit_top = floori(bounds.position.y)
+	camera.limit_right = ceili(bounds.end.x)
+	camera.limit_bottom = ceili(bounds.end.y)
 	camera.force_update_scroll()
 
 func _ready() -> void:
-	var folder := scene_file_path.get_base_dir()
-	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")))
+	var folder := scene_file_path.get_base_dir() if map_folder.is_empty() else map_folder
+	var data = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("map.json")) if map_json.is_empty() else map_json)
 	if not data is Dictionary:
 		push_error("Cannot read the room snapshot: " + folder)
 		return
@@ -45,11 +69,17 @@ func _ready() -> void:
 	hud.add_child(info_label)
 	_fit_info()
 	get_viewport().size_changed.connect(_fit_info)
-	if not room.open(folder, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
+	if not room.open_data(folder, data, {"asset_root": data.get("assetRoot", "res://assets/characters"), "shadows": shadows, "silhouettes": silhouettes,
 			"outside_floor_copies": outside_floor_copies}):
 		info_label.text = "\n".join(room.problems)
 		return
+	var room_links: RoomLinks
+	if room.view == "side":
+		room_links = RoomLinks.new()
+		room_links.add_arriving_player(data, get_tree(), scene_file_path)
 	var player_order := 9223372036854775807
+	var player_file := ""
+	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
 	for mark: Dictionary in data.get("actors", []):
 		var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
@@ -91,10 +121,33 @@ func _ready() -> void:
 		else:
 			sprite.position = Vector2(mark.at[0], mark.at[1])
 			room.add_actor(sprite, order)
-		if room.view != "side" and mark.tag == "player" and (player == null or order < player_order):
+		if room_links != null:
+			room_links.offer_player(actor, mark, asset)
+		placed.append({"node": actor, "sprite": sprite, "mark": mark})
+		if mark.tag == "player" and (player == null or order < player_order):
 			player = actor
 			player_order = order
-	info_label.text = "\n".join(room.problems)
+			player_file = texture_path
+	if room.view == "side" and player != null:
+		side_body = SideBody.new()
+		side_body.speed = walk_speed
+		add_child(side_body)
+		side_body.setup(room, player, player as Sprite2D, player_file)
+		controls = "← → 이동 · Space 점프"
+	if room.view == "side":
+		fight = SideFight.new()
+		fight.name = "SideFight"
+		add_child(fight)
+		fight.start(self, data, placed)
+		if not fight.hint.is_empty():
+			controls += (" · " if not controls.is_empty() else "") + fight.hint
+	var lines: Array[String] = []
+	if not controls.is_empty():
+		lines.append(controls)
+	if fight != null and not fight.problem.is_empty():
+		lines.append(fight.problem)
+	lines.append_array(room.problems)
+	info_label.text = "\n".join(lines)
 	var ground_size := Vector2(data.ground.size[0], data.ground.size[1])
 	var camera: Camera2D
 	if room.view == "quarter" and player != null and camera_mode != 0:
@@ -110,15 +163,23 @@ func _ready() -> void:
 	if room.view == "side":
 		var bounds := room.camera_bounds(ground_size)
 		camera.position = bounds.get_center()
+		side_camera = camera
 		_fit_side_camera(camera, bounds)
 		get_viewport().size_changed.connect(_fit_side_camera.bind(camera, bounds))
 	exit_label = Label.new()
 	exit_label.position = Vector2(8, 6)
 	hud.add_child(exit_label)
+	if room_links != null:
+		add_child(room_links)
+		room_links.setup(self, room, data.get("exits", []), exit_label)
 	_process(0.0)
 
 func _process(delta: float) -> void:
 	if player == null or exit_label == null:
+		return
+	if side_body != null:
+		# room_links.gd writes exit_label in side rooms.
+		side_camera.position = (player.position - Vector2(0, room.tile_size)).round()
 		return
 	var direction := Vector2(
 		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),

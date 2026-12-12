@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
-import { roomSprites, type RoomActorImage, type RoomPlacement } from '../../src/shared/maker/room'
+import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
@@ -101,6 +101,8 @@ it('makes the scene of a version, reuses it while it is current and records what
   expect(first.version).toBe(1)
   expect(first.scene.path).toBe(`generated/rooms/${room}/1/room.tscn`)
   expect(existsSync(join(game, first.scene.path))).toBe(true)
+  // room_preview.gd preloads side_body.gd from its own folder (W59a).
+  expect(readFileSync(join(game, first.scene.path, '../side_body.gd'))).toEqual(readFileSync(join(scripts, 'side_body.gd')))
   const again = tryRoomVersion(game, room, opened.revision, scripts)
   if (!again.ok) throw new Error(again.message)
   expect(again.scene).toEqual(first.scene)
@@ -118,10 +120,12 @@ it('makes the scene of a version, reuses it while it is current and records what
   expect(openRoom(game, room).revision).toBe(opened.revision)
 
   const revision = edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
+  writeFileSync(join(game, 'start.gd'), `extends Node\nconst ROOM = "res://generated/rooms/${room}/published.tscn"\n`)
   const second = tryRoomVersion(game, room, revision, scripts)
   if (!second.ok) throw new Error(second.message)
   expect(second.version).toBe(2)
   expect(second.scene.path).toBe(`generated/rooms/${room}/2/room.tscn`)
+  // A published scene reference never holds on to any of the numbered previews.
   // The unreferenced scene of version 1 is pruned; its number is not given out again.
   expect(existsSync(join(game, first.scene.path))).toBe(false)
   expect(noteRoomCheck(game, room, 2, { tried: 'ok' }).versions.map(({ version, check }) => [version, check?.tried?.result]))
@@ -179,6 +183,8 @@ it('makes a new version instead of reopening a scene edited in Godot or made wit
   const opened = newRoom()
   const first = tryRoomVersion(game, room, opened.revision, scripts)
   if (!first.ok) throw new Error(first.message)
+  // W59c: the side room fight script goes beside room_preview.gd, which loads it.
+  expect(readFileSync(join(game, first.scene.path, '../side_fight.gd'), 'utf8')).toBe(readFileSync(join(scripts, 'side_fight.gd'), 'utf8'))
   // A scene the user changed in Godot is not the room any more: it keeps its number and the room gets a new one.
   const scene = join(game, first.scene.path)
   writeFileSync(scene, readFileSync(scene, 'utf8') + '\nwalk_speed = 120.0\n')
@@ -198,4 +204,41 @@ it('makes a new version instead of reopening a scene edited in Godot or made wit
   const same = tryRoomVersion(game, room, opened.revision, updated)
   if (!same.ok) throw new Error(same.message)
   expect(same.scene).toEqual(newer.scene)
+})
+
+it('saves side exit links, fills an unused return exit, and lists only existing destinations', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+  }
+  expect(saveExits(room, [{ id: 'west', cell: [0, 3] }])).toMatchObject({ ok: true })
+  const exit = { id: 'east', cell: [31, 3] as [number, number], opens: 'enemy-clear' as const,
+    link: { room, exit: 'west', roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'west' }] })
+  expect(openRoom(game, sentDoodleRoom).placement.exits).toEqual([exit])
+  expect(openRoom(game, room).placement.exits[0]).toMatchObject({ link: { room: sentDoodleRoom, exit: 'east' } })
+  const other = { ...exit, id: 'other', cell: [31, 4] as [number, number] }
+  expect(saveExits(sentDoodleRoom, [exit, other])).not.toHaveProperty('returnLinks')
+  expect(openRoom(game, room).placement.exits[0].link?.exit).toBe('east')
+
+  const destination = openRoom(game, room)
+  expect(publishRoom(game, room, destination.revision, undefined, undefined, scripts)).toMatchObject({ ok: true, room: expect.any(Object) })
+  const installed = JSON.parse(readFileSync(join(game, 'assets/characters', room, 'map.json'), 'utf8'))
+  expect(installed.exits).toEqual(destination.placement.exits)
+  const published = join(game, 'generated/rooms', room, 'published.tscn')
+  const scene = readFileSync(published, 'utf8')
+  expect(scene).toContain('map_folder = "res://assets/characters/new_room"')
+  expect(scene).toContain('east')
+  expect(saveExits(room, [{ id: 'new', cell: [1, 3] }])).toMatchObject({ ok: true })
+  const working = openRoom(game, room)
+  expect(tryRoomVersion(game, room, working.revision, scripts)).toMatchObject({ ok: true })
+  expect(readFileSync(published, 'utf8')).toBe(scene)
+
+  rmSync(join(game, 'art/make', room), { recursive: true })
+  rmSync(join(game, 'assets/characters', room), { recursive: true })
+  const source = openRoom(game, sentDoodleRoom)
+  expect(roomExitDestination(source.linkRooms ?? [], source.placement.exits[0].link)).toBeUndefined()
 })

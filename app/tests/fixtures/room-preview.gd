@@ -3,10 +3,12 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_run")
 
+## W59a: the side camera follows the player with a whole-number zoom, showing only the room.
 func _fits_room() -> bool:
 	var canvas := root.get_canvas_transform()
-	var visible := root.get_visible_rect().grow(1.0)
-	return visible.has_point(canvas * Vector2.ZERO) and visible.has_point(canvas * Vector2(1280, 192))
+	var visible := canvas.affine_inverse() * root.get_visible_rect()
+	var zoom := canvas.get_scale().x
+	return Rect2(0, 0, 1280, 192).grow(0.5).encloses(visible) and zoom >= 1.0 and is_equal_approx(zoom, roundf(zoom))
 
 func _run() -> void:
 	root.size = Vector2i(640, 360)
@@ -18,6 +20,19 @@ func _run() -> void:
 	await process_frame
 	print("SIDE_ROOM " + JSON.stringify([before, _fits_room()]))
 	side.free()
+
+	# No player yet: the whole room fits the window, as before W59a.
+	var empty := load("res://side-empty/preview.tscn").instantiate() as Node2D
+	root.add_child(empty)
+	var whole: Array[bool] = []
+	for size in [Vector2i(640, 360), Vector2i(320, 180)]:
+		root.size = size
+		await process_frame
+		var canvas := root.get_canvas_transform()
+		var visible := root.get_visible_rect().grow(1.0)
+		whole.append(visible.has_point(canvas * Vector2.ZERO) and visible.has_point(canvas * Vector2(1280, 192)))
+	print("SIDE_EMPTY " + JSON.stringify(whole))
+	empty.free()
 
 	var top_down := load("res://top-down/preview.tscn").instantiate() as Node2D
 	root.add_child(top_down)

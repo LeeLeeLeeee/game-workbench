@@ -61,6 +61,16 @@ func configure_attack(play, hero, hero_asset, options):
 
 이름이 없거나 경로가 잘못됐으면 빈 문자열을 돌려줍니다. 내보내기 프리셋의 `*.json` 필터에는 `workbench-skills.json`과 스킬 파일도 포함됩니다.
 
+## 옆모습 방 「해 보기」의 싸움
+
+방 미리 보기 장면(`room_preview.gd`)은 옆모습 방에서 `side_fight.gd`로 싸움을 붙입니다. 이 파일은 `map.gd`, `room_preview.gd`와 함께 방 장면 폴더에 복사되고, 싸움 자체는 게임에 넣은 이 애드온의 `workbench_play.gd`를 씁니다. 애드온이 없으면 싸우지 않고 안내 줄에 이유를 적습니다.
+
+- **스킬 고르기**: 캐릭터마다 `assets/skills/*/skill.json` 가운데 `character`가 그 캐릭터인 v2 스킬을 찾습니다. 「게임에서 씀」(`workbench-skills.json`에 게임 이름이 있는 것)을 먼저, 그다음은 스킬 ID의 자연 순서(`skill-2`가 `skill-10`보다 앞)로 첫 스킬을 씁니다. 보스는 날려서 맞히는 스킬(`projectile`)이 따로 있으면 그것도 듭니다. 스킬이 없는 캐릭터는 공격하지 않습니다. 적은 스킬이 없어도 맞고 쓰러집니다.
+- **주인공**: Z를 누르면 바라보는 쪽으로 스킬을 씁니다. 안내 줄 첫 줄에 「Z 공격」이 붙습니다. 맞으면 번쩍이기만 하고 쓰러지지 않습니다.
+- **적**(태그 `enemy`, `boss`): 자기 자리에서 좌우 2칸 안을 오가고, 벽이나 바닥 끝에서 돌아섭니다. 주인공이 거의 같은 높이에서 5칸 안에 오면 다가가 공격하고, 공격 뒤 잠깐 쉽니다. 보스는 주인공이 5칸보다 멀고 12칸 안이면 날리는 스킬을 씁니다. 맞아서 멈춘 동안(`can_act`)은 움직이지 않습니다. 이 수치와 체력(적 3, 보스 10)은 `side_fight.gd` 맨 위에 모여 있습니다.
+- 살아 있는 적은 그룹 `workbench_enemy`에 있고, 체력이 0이 되면 그룹에서 빠진 뒤 잠깐 흐려지다 사라집니다(`queue_free`). 적 머리 위에 작은 체력 막대가 보입니다.
+- 공격하는 동안은 캐릭터 폴더의 `<동작 이름>.png` 시트로 그림을 바꿔 무기 끝 이펙트가 그 컷을 따라가게 하고, 공격이 끝나면 놓은 그림으로 돌아갑니다.
+
 ## 앱에 전투 장면 등록
 
 앱이 고른 `.tscn`의 루트 스크립트에 다음 함수를 둡니다. 함수 안에서 배치와 검사에 쓸 캐릭터를 준비하고, 위에서 게임에 연결한 `bind_combat`과 같은 경로로 Workbench Play를 설정합니다. 반환하는 노드는 선택한 씬의 자식이어야 합니다.
@@ -131,3 +141,26 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 쿼터뷰 방의 `map.json`에 `brightness`(10–100, %)가 있으면 로더가 그 밝기의 `CanvasModulate`를 방에 둡니다. 없거나 100이면 두지 않습니다. 소품의 `prop.json`에 `light`(`color`, `radius`, 그림 안의 `at`)가 있으면 그 소품마다(출구 문틀이면 지금 보이는 문틀만, 문을 여닫을 때 바꿈) `PointLight2D`를 만들어 바닥, 벽, 인물을 위아래로 납작한 타원(세로 0.6배)으로 밝힙니다. 앱의 방 편집 무대는 같은 식으로 계산합니다. 게임이 따로 `CanvasModulate`를 두면 로더의 것과 겹치므로 둘 중 하나만 씁니다.
 
 `exit_at(발밑)`은 그 칸의 출구 ID를 돌려줍니다. 게임에서 문까지 거리를 재면 `exit_spot(id)`의 위치를 씁니다. 문이 열릴 때 `set_exit_open(id, true)`로 문틀을 바꿉니다. 출구 ID가 없으면 `exit_at`은 빈 문자열, `exit_spot`은 `Vector2.ZERO`입니다. 꼬리표가 없을 때 `spot`도 `Vector2.ZERO`입니다.
+
+## 옆모습 방에서 주인공 움직이기
+
+`side_body.gd`는 옆모습 방(`view`가 `side`)에서 캐릭터 하나를 키보드로 움직입니다. ← →로 걷고, 서 있을 때 Space나 ↑를 누르면 뜁니다. 「막힘」 칸은 옆, 위, 아래 어느 쪽으로도 지나가지 못하고, 뛰다가 머리를 부딪치면 그대로 떨어집니다. 「발판」 칸은 아래에서 뛰어 지나가고 위에 섭니다. 방 아래로 떨어지면 처음 자리로 돌아옵니다. 방의 왼쪽과 오른쪽 밖은 벽, 위와 아래 밖은 빈 곳으로 칩니다.
+
+```gdscript
+const SideBody = preload("res://addons/workbench_play/side_body.gd")
+
+func control_hero(room, hero: Sprite2D, asset_file: String) -> void:
+	var body := SideBody.new()
+	add_child(body)
+	body.setup(room, hero, hero, asset_file)
+```
+
+`setup`에는 `map.gd`로 연 방, 발밑이 위치인 노드, 그 노드의 `Sprite2D`, `map.json`의 `actorAssets` 그림 경로를 넘깁니다. 그림은 걷는 쪽으로 뒤집습니다(옆모습 그림은 오른쪽을 본다고 봅니다). 그림이 시트에서 잘라 쓰는 `Sprite2D`(`region_enabled`)이고 그림 옆 `asset.json`에 같은 칸 크기의 「대기」, 「뛰기」(없으면 「걷기」)가 있으면 서 있을 때와 움직일 때 그 동작을 재생합니다. 게임이 공격 같은 다른 동작을 재생하는 동안에는 `animate`를 `false`로 둡니다.
+
+조정 값은 `speed`(초당 픽셀), `jump_cells`(뛰는 높이, 칸), `rise_seconds`(꼭대기까지 걸리는 초), `box_cells`(부딪치는 상자의 너비와 높이, 칸)입니다. 상자 높이는 기본 0.9칸이라 방의 한 칸 높이 문으로 들어갑니다. 지금 상태는 `facing`(1 오른쪽, -1 왼쪽), `on_floor`, `velocity`로 읽습니다. 방 확인 장면(`room_preview.gd`)은 옆모습 방에서 이 노드로 주인공을 움직이고, 창을 채우는 정수 배율 카메라로 주인공을 따라가며, 방 밖은 보여 주지 않습니다.
+
+## 옆모습 방을 출구로 잇기
+
+방 편집기의 「출구」에서 「이어지는 방」과 「도착할 출구」를 고릅니다. 도착할 출구가 비어 있으면 저장할 때 돌아오는 이음도 생깁니다. 기존 이음은 유지됩니다. 「열리는 때」를 「적을 다 잡으면」으로 고른 문은 Godot에서 `workbench_enemy` 그룹에 적이 남아 있는 동안 통과할 수 없습니다.
+
+두 방을 저장하고 각각 「게임에 넣기」를 누릅니다. Godot에서 `generated/rooms/<방>/published.tscn`을 게임 장면으로 사용할 수 있습니다. 내보낼 때는 이어진 방의 장면과 등록된 에셋을 포함합니다. 프롭 등에서 쓰는 JSON도 함께 넣으려면 내보내기 설정의 리소스 포함 필터에 `*.json`을 넣습니다.

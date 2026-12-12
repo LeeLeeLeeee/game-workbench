@@ -1,0 +1,214 @@
+extends Node
+## Side-view moves for one character in a map.gd room whose view is "side": ← → walk, gravity, Space or ↑ jump from the
+## ground. "block" cells stop the body on every side (a jump bumps its head), "platform" cells only hold it from above, so
+## it jumps up through them and stands on top. Falling out of the bottom of the room puts it back where it started.
+## The moved node keeps the feet at its position; the body is a box above them. While its picture is a Sprite2D cut from
+## a sheet (region_enabled), the body turns it to the side it walks and plays 「뛰기」 (or 「걷기」) and 「대기」 from asset.json.
+
+const MapLoader = preload("map.gd")
+## The fastest fall, in cells per second.
+const FALL_CELLS := 20.0
+
+@export var speed := 80.0
+## How high a jump lifts the feet, in cells.
+@export var jump_cells := 3.25
+## Seconds from leaving the ground to the top of a jump; gravity follows from this and jump_cells.
+@export var rise_seconds := 0.4
+## The box that collides, in cells: width and height. Under one cell, so the body fits the one-cell door openings
+## rooms draw in their pass grid, though the picture is taller.
+@export var box_cells := Vector2(0.5, 0.9)
+
+var room: MapLoader
+var body: Node2D
+var velocity := Vector2.ZERO
+var on_floor := false
+## 1 looks right (the picture as drawn), -1 looks left.
+var facing := 1
+## Where a fall out of the room puts the body back.
+var start := Vector2.ZERO
+## The motion on show: "", 「대기」, 「뛰기」 or 「걷기」.
+var motion := ""
+## false while the game plays its own motion on the picture (an attack, say); the body then leaves the picture alone.
+var animate := true
+
+var _picture: Sprite2D
+var _rest_texture: Texture2D
+var _rest_region := Rect2()
+var _motions := {}
+var _motion_ms := 0.0
+var _jump_was_down := false
+
+## mover: the node whose position is the feet. picture: its Sprite2D, to turn and animate. asset_file: a picture next to
+## the character's asset.json (map.json's actorAssets file), for the motions.
+func setup(map: MapLoader, mover: Node2D, picture: Sprite2D = null, asset_file := "") -> void:
+	room = map
+	body = mover
+	start = mover.position
+	_picture = picture
+	process_priority = -1
+	if picture == null:
+		return
+	facing = -1 if picture.flip_h else 1
+	_rest_texture = picture.texture
+	_rest_region = picture.region_rect
+	if picture.region_enabled and not asset_file.is_empty():
+		_read_motions(asset_file.get_base_dir())
+
+func _process(delta: float) -> void:
+	var jump_down := Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP)
+	var direction := int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT))
+	step(delta, direction, jump_down and not _jump_was_down)
+	_jump_was_down = jump_down
+
+## One frame: direction is -1, 0 or 1; jump asks for a jump this frame (taken only on the ground).
+func step(delta: float, direction: int, jump: bool) -> void:
+	if room == null or body == null:
+		return
+	delta = minf(delta, 0.05)
+	var cell := float(room.tile_size)
+	var gravity := 2.0 * jump_cells * cell / (rise_seconds * rise_seconds)
+	velocity.x = direction * speed
+	if direction != 0:
+		_face(direction)
+	on_floor = _grounded(body.position)
+	if jump and on_floor:
+		velocity.y = -gravity * rise_seconds
+		on_floor = false
+	velocity.y = minf(velocity.y + gravity * delta, FALL_CELLS * cell)
+	_move_x(velocity.x * delta)
+	_move_y(velocity.y * delta)
+	if body.position.y - box_cells.y * cell > room.size.y * cell:
+		body.position = start
+		velocity = Vector2.ZERO
+	if animate:
+		_animate(delta * 1000.0, direction != 0)
+
+func _move_x(distance: float) -> void:
+	while absf(distance) > 0.0001:
+		var part := clampf(distance, -1.0, 1.0)
+		var next := body.position + Vector2(part, 0)
+		if _hits_block(next):
+			velocity.x = 0.0
+			return
+		body.position = next
+		distance -= part
+
+func _move_y(distance: float) -> void:
+	var cell := float(room.tile_size)
+	while absf(distance) > 0.0001:
+		var part := clampf(distance, -1.0, 1.0)
+		var next := body.position + Vector2(0, part)
+		if part < 0.0 and _hits_block(next):
+			velocity.y = 0.0
+			return
+		if part > 0.0 and (_hits_block(next) or _crosses_platform(body.position, next.y)):
+			# The top of the cell crossed in this step is the floor.
+			body.position.y = floorf(next.y / cell) * cell
+			velocity.y = 0.0
+			on_floor = true
+			return
+		body.position = next
+		distance -= part
+
+func _grounded(at: Vector2) -> bool:
+	return _hits_block(at + Vector2(0, 0.01)) or _crosses_platform(at, at.y + 0.01)
+
+## Whether feet going down from at.y to to_y pass the top of a platform cell under the body.
+func _crosses_platform(at: Vector2, to_y: float) -> bool:
+	var cell := float(room.tile_size)
+	var row := ceili(at.y / cell - 0.0001)
+	if to_y <= row * cell:
+		return false
+	for x in _columns(at.x):
+		if _pass(Vector2i(x, row)) == "platform":
+			return true
+	return false
+
+func _hits_block(at: Vector2) -> bool:
+	var cell := float(room.tile_size)
+	var top := floori((at.y - box_cells.y * cell) / cell)
+	var bottom := floori((at.y - 0.0001) / cell)
+	for x in _columns(at.x):
+		for y in range(top, bottom + 1):
+			if _pass(Vector2i(x, y)) == "block":
+				return true
+	return false
+
+func _columns(x: float) -> Array:
+	var cell := float(room.tile_size)
+	var half := box_cells.x * cell / 2.0
+	return range(floori((x - half) / cell), floori((x + half - 0.0001) / cell) + 1)
+
+## The room's sides are walls; above and below it is open air.
+func _pass(cell: Vector2i) -> String:
+	if cell.x < 0 or cell.x >= room.size.x:
+		return "block"
+	if cell.y < 0 or cell.y >= room.size.y:
+		return "walk"
+	return room.pass_at(cell)
+
+func _face(side: int) -> void:
+	if side == facing:
+		return
+	facing = side
+	if _picture == null:
+		return
+	# Mirrored about the foot point, as the room editor's 「보는 쪽: 왼쪽」.
+	# One cut's width, also while the game shows a sheet with hframes (an attack).
+	var width := _picture.get_rect().size.x
+	_picture.flip_h = side < 0
+	_picture.offset.x = -_picture.offset.x - width
+
+func _read_motions(folder: String) -> void:
+	# Only this file and map.gd sit next to a room's preview scene, so asset.json is read here rather than by assets.gd.
+	if not FileAccess.file_exists(folder.path_join("asset.json")):
+		return
+	var asset: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("asset.json")))
+	if not asset is Dictionary or not asset.get("motions") is Dictionary:
+		return
+	for name in ["대기", "뛰기", "걷기"]:
+		var entry: Variant = asset.motions.get(name)
+		if not entry is Dictionary or Vector2(entry.get("frameWidth", 0), entry.get("frameHeight", 0)) != _rest_region.size:
+			continue
+		var durations: Variant = entry.get("durations")
+		if not durations is Array or durations.size() != int(entry.get("frameCount", 0)) \
+				or durations.any(func(ms: Variant) -> bool: return not (ms is int or ms is float) or ms <= 0):
+			continue
+		var texture := _texture(folder.path_join(name + ".png"))
+		if texture != null:
+			_motions[name] = {"texture": texture, "durations": durations, "loop": entry.get("loop", true)}
+
+static func _texture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path, "Texture2D"):
+		return load(path) as Texture2D
+	var image := Image.load_from_file(path)
+	return null if image.is_empty() else ImageTexture.create_from_image(image)
+
+func _animate(ms: float, moving: bool) -> void:
+	if _picture == null:
+		return
+	var want := "대기"
+	if moving:
+		want = "뛰기" if _motions.has("뛰기") else "걷기"
+	if not _motions.has(want):
+		want = ""
+	if want != motion:
+		motion = want
+		_motion_ms = 0.0
+		_picture.texture = _rest_texture if want.is_empty() else _motions[want].texture
+		_picture.region_rect = _rest_region
+	if want.is_empty():
+		return
+	_motion_ms += ms
+	var entry: Dictionary = _motions[want]
+	var total := 0.0
+	for duration in entry.durations:
+		total += float(duration)
+	var time := fmod(_motion_ms, total) if entry.loop else minf(_motion_ms, total - 0.001)
+	var frame := 0
+	for duration in entry.durations:
+		time -= float(duration)
+		if time < 0.0:
+			break
+		frame += 1
+	_picture.region_rect.position.x = frame * _rest_region.size.x

@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { MapPass } from '../../../shared/maker/map'
+import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { roomActorFoot, type RoomItem, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { roomActorFoot, roomExitDestination, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 
@@ -297,5 +297,42 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
     {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
+  </div>
+}
+
+export function RoomExitLinkFields({ exit, rooms, disabled, change }: {
+  exit: MapExit; rooms: RoomLinkRoom[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+}) {
+  const [pendingRoom, setPendingRoom] = useState('')
+  const linked = roomExitDestination(rooms, exit.link)
+  const destination = linked ?? rooms.find(({ name }) => name === pendingRoom)
+
+  return <div className="room-fields">
+    <label className="room-material-select">이어지는 방
+      <select value={destination?.name ?? ''} disabled={disabled} onChange={(event) => {
+        setPendingRoom(event.target.value)
+        if (exit.link) change({ link: undefined })
+      }}>
+        <option value="">잇지 않음</option>
+        {rooms.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
+      </select>
+    </label>
+    <label className="room-material-select">도착할 출구
+      <select value={linked ? exit.link?.exit : ''} disabled={disabled || !destination?.exits.length} onChange={(event) => {
+        change({ link: destination && event.target.value
+          ? { room: destination.name, roomTitle: destination.title, exit: event.target.value } : undefined })
+      }}>
+        <option value="">{destination && !destination.exits.length ? '놓인 출구 없음' : '출구 고르기'}</option>
+        {destination?.exits.map((id) => <option key={id} value={id}>{id}</option>)}
+      </select>
+    </label>
+    <label className="room-material-select">열리는 때
+      <select value={exit.opens ?? ''} disabled={disabled}
+        onChange={(event) => change({ opens: event.target.value === 'enemy-clear' ? 'enemy-clear' : undefined })}>
+        <option value="">늘 열림</option>
+        <option value="enemy-clear">적을 다 잡으면</option>
+      </select>
+    </label>
+    <p className="room-tool-hint">빈 도착 출구를 고르면 돌아오는 길도 잇습니다. 두 방을 게임에 넣으면 출구로 오갈 수 있습니다.</p>
   </div>
 }

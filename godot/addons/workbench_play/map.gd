@@ -88,6 +88,8 @@ var view := ""
 var _pass: Array = []
 var _spawns: Array = []
 var _exits: Dictionary = {}
+var _blocked_exits: Dictionary = {}
+var _collision_layer := 1
 var _ledges: Array[Rect2] = []
 var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
@@ -148,7 +150,6 @@ func _forget(node: Node) -> void:
 
 func open(directory: String, options: Dictionary = {}) -> bool:
 	var path := directory.path_join("map.json")
-	var folder := path.get_base_dir()
 	# Every refusal below leaves its reason in problems, in Korean, for the game to show (W7-B012 close P3-1).
 	problems.clear()
 	if not FileAccess.file_exists(path):
@@ -169,7 +170,10 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 		push_error("Expected a JSON object in map.json: " + path)
 		problems.append("맵 파일(map.json)의 JSON은 객체여야 합니다.")
 		return false
-	var data: Dictionary = json.data
+	return open_data(directory, json.data, options)
+
+func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bool:
+	problems.clear()
 	var raw_size: Variant = data.get("size")
 	if not _valid_size(raw_size):
 		push_error("Invalid map.json size: " + folder)
@@ -222,6 +226,8 @@ func open(directory: String, options: Dictionary = {}) -> bool:
 	_brightness = 1.0
 	_outside_below = 0.0
 	_exits.clear()
+	_blocked_exits.clear()
+	_collision_layer = layer_number
 	_ledges.clear()
 	size = dimensions
 	tile_size = width
@@ -452,6 +458,8 @@ func closed_edges() -> Array[PackedVector2Array]:
 	return _closed_edges.duplicate()
 
 func pass_at(cell: Vector2i) -> String:
+	if _blocked_exits.has(cell):
+		return "block"
 	if _pass.is_empty() or not Rect2i(Vector2i.ZERO, size).has_point(cell):
 		return "block"
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
@@ -487,6 +495,32 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		var light := _add_light(entry.sprite, meta.get("light"))
 		if light != null:
 			entry.light = light
+
+## A closed side-room gate blocks both pass_at() movers and physics bodies.
+func set_exit_blocked(id: String, blocked: bool) -> void:
+	if view != "side" or not _exits.has(id):
+		return
+	var cell := Vector2i(_point(_exits[id].data.cell))
+	if blocked == _blocked_exits.has(cell):
+		return
+	if not blocked:
+		var previous: StaticBody2D = _blocked_exits[cell]
+		previous.collision_layer = 0
+		previous.queue_free()
+		_room_nodes.erase(previous)
+		_blocked_exits.erase(cell)
+		return
+	var body := StaticBody2D.new()
+	body.position = cell_center(cell)
+	body.collision_layer = 1 << (_collision_layer - 1)
+	body.collision_mask = 0
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2.ONE * tile_size
+	var collision := CollisionShape2D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	_add_room_node(body)
+	_blocked_exits[cell] = body
 
 func spot(tag: String) -> Vector2:
 	var points := spots(tag)

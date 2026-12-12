@@ -68,7 +68,14 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
+export interface RoomLinkRoom { name: string; title: string; exits: string[] }
+
+export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
+  return rooms.find(({ name, exits }) => name === link?.room && exits.includes(link.exit))
+}
+
 export interface RoomSnapshot {
+  linkRooms?: RoomLinkRoom[]
   doodleImport?: RoomDoodleImport
   mapCompatibility?: import('./mapCompatibility').MapCompatibility
   revision: string
@@ -128,7 +135,7 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-export type RoomSave = { ok: true; revision: string } | { ok: false; message: string; draft: string }
+export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
