@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { MAP_TERRAIN_LABEL_MAX, mapAssetChoices, mapTerrainLabel, mapTerrainName, trimMapTerrainLabel, type MapAssets, type MapPass, type MapSettings, type MapTerrain, type TerrainReviewSettings } from '../../../shared/maker/map'
 import { Button } from '../../ui'
 
-const passLabels = { walk: '걸음', block: '막힘', platform: '발판' } as const
+const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' } as const
 
 export function TerrainReviewFields({ gameId, map, terrains, selected, draft, disabled, onChange, onReclassify }: {
   gameId: string; map: MapSettings; terrains: MapTerrain[]; selected: string

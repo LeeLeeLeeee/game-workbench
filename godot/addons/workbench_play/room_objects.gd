@@ -3,7 +3,7 @@ extends Node
 ## the exits are set up, attach(); everything else runs here.
 ## Pickups: characters whose role (tag) is "item" or "treasure", and pictures placed from the room editor's 아이템 tab
 ## (map.json "items" with "itemAssets"), vanish when the player touches them. A line under the info lines counts them.
-## Switches: a side-room exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
+## Switches: an exit whose "opens" is "switch" stays closed (room_links.gd) until the player stands at its prop
 ## ("switch" is the prop's order, as map.gd numbers props) and presses ↑ or Z.
 
 const MapLoader = preload("map.gd")
@@ -45,8 +45,6 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array) -> vo
 			room.add_actor(sprite, int(item.get("order", -1)))
 			_pickups.append({"node": sprite, "sprite": sprite})
 	_total = _pickups.size()
-	if room.view != "side":
-		return
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
 		if exit.get("opens") != "switch":

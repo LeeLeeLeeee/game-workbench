@@ -28,7 +28,8 @@ export function heightGrid(map: HeightGrid) {
   const stairs = new Map(map.stairs.map(({ cell, up }) => [cell.join(), up]))
   const stair = (cell: Point) => stairs.get(cell.join())
   const level = (cell: Point) => heightLevel(map, ...cell)
-  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.'
+  // A hazard cell is ground like '.' (map.gd reads '!' as walk).
+  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
   function at(ground: Point): number {
     const [u, v] = unprojectHeight(map, ground)
     const cell: Point = [Math.floor(u), Math.floor(v)]
@@ -90,7 +91,7 @@ export function heightGrid(map: HeightGrid) {
 
 export function unreachableWalkCells(map: Pick<MapV3, 'size' | 'pass'>, start: Point[],
   edge?: (a: Point, b: Point) => boolean, diagonal = !edge): Point[] {
-  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.'
+  const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
   const moves = diagonal ? flatDirections : directions
   const queue = start.filter(walk)
   const seen = new Set(queue.map((cell) => cell.join()))

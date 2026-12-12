@@ -65,7 +65,8 @@ def terrain_label(value):
 
 
 def valid_v2(s, layout, ids, in_map):
-    allowed = ("walk", "block", "platform") if s["view"] == "side" else ("walk", "block")
+    # "hazard" (W60g): walkable ground that sends the player back in play; the room editor's pass brush paints it.
+    allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
     cols, rows = s["size"]
 
     def entries(key, check):
@@ -125,7 +126,7 @@ def valid_v2(s, layout, ids, in_map):
     feet = layout.get("feet")
     if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
         return False
-    marks = ".#=" if s["view"] == "side" else ".#"
+    marks = ".#=!" if s["view"] == "side" else ".#!"
     rendered = layout.get("pass")
     ground = layout.get("ground")
     return (isinstance(rendered, list) and len(rendered) == rows
@@ -422,7 +423,7 @@ def corner_mask(terrain, x, y, upper):
 
 def pass_rows(layout, footprints):
     cols, rows = layout["size"]
-    marks = {"walk": ".", "block": "#", "platform": "="}
+    marks = {"walk": ".", "block": "#", "platform": "=", "hazard": "!"}
     defaults = {t["id"]: t.get("pass", "walk") for t in layout["terrains"]}
     grid = [[marks[defaults[id]] for id in row] for row in layout["terrain"]]
     for prop in layout["props"]:

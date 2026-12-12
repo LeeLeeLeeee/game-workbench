@@ -13,7 +13,7 @@ export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'acto
 
 export const roomAssetDrag = 'application/x-workbench-room-asset'
 
-const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판' }
+const passes: Record<MapPass, string> = { walk: '다닐 수 있음', block: '막힘', platform: '발판', hazard: '위험' }
 const kindNames = { actor: '캐릭터', prop: '소품', item: '아이템' } as const
 
 export function RoomScale({ label, value, disabled, onChange }: {
@@ -179,7 +179,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         <dd><RoomScale label="이 방에서만" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} /></dd>
         <dt>통행</dt>
         <dd><span className="room-seg" role="group" aria-label="통행">
-          {(Object.keys(passes) as MapPass[]).filter((pass) => map.view === 'side' || pass !== 'platform')
+          {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
             .map((pass) => <button key={pass} type="button" disabled={disabled}
               aria-pressed={(prop.pass ?? (map.view === 'side' ? 'walk' : 'block')) === pass}
               onClick={() => setProp({ pass })}>{passes[pass]}</button>)}

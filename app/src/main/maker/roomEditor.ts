@@ -534,7 +534,7 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
     }, revision, layout, !edit && !draft && !layout)
     if ('editRequired' in opened) return opened
     const room = draft ? recoverRoomDraft(game, files, opened.room, draft, choice) : opened.room
-    return room.placement.view === 'side' ? { ...room, linkRooms: sideRoomLinkChoices(game, name) } : room
+    return { ...room, linkRooms: sideRoomLinkChoices(game, name) }
   })
 }
 
@@ -558,7 +558,7 @@ function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
       const files = roomFiles(game, name)
       const { work, made, inGame } = readRoomData(files)
       const raw = work ?? inGame ?? made
-      if (!isRecord(raw) || raw.view !== 'side') return []
+      if (!isRecord(raw)) return []
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
       return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id) }] : []
     } catch { return [] }
@@ -572,7 +572,7 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
   return inRoom(game, target, () => {
     const data = readRoomData(target)
     const raw = data.work ?? data.inGame ?? data.made
-    if (!isRecord(raw) || raw.view !== 'side') return false
+    if (!isRecord(raw)) return false
     if (data.work === undefined) openRoomLocked(game, target.name, target)
     const { placement } = workingPlacement(game, target.name, target)
     const destination = placement.exits.find(({ id }) => id === link.exit)
@@ -896,7 +896,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   }
   const matches = matchRoomProps(base.props, props)
   const position = ({ x, y }: MapProp): Point => [x, y]
-  const passLabels = { walk: '걸음', block: '막힘', platform: '발판' }
+  const passLabels = { walk: '걸음', block: '막힘', platform: '발판', hazard: '위험' }
   const describeProp = (prop: MapProp, other: MapProp | undefined) => [
     prop.name, `칸 ${position(prop).join(', ')}`,
     !equal(prop.offset, other?.offset) && `칸 안 위치 ${(prop.offset ?? [0, 0]).join(', ')}`,
@@ -1363,7 +1363,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       else rmSync(draftFile, { force: true })
       const returnLinks: { room: string; exit: string }[] = []
       let returnLinkProblem: string | undefined
-      if (next.view === 'side') for (const exit of next.exits) {
+      for (const exit of next.exits) {
         const link = exit.link
         if (!link || equal(link, previous.exits.find(({ id }) => id === exit.id)?.link)) continue
         try {
@@ -1451,7 +1451,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           const { resizeChanges: _confirmed, ...confirmed } = current
           writeJsonAtomic(files.placement, confirmed)
         })
-        if (scripts && data.view === 'side') {
+        if (scripts) {
           try {
             inRoom(game, files, () => writeInstalledSideScene(game, files, scripts, room.actors))
             prepareInstalledSideRooms(game, name, scripts)
@@ -1849,10 +1849,10 @@ function writeGeneratedFile(path: string, bytes: Buffer | string) {
 
 function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string, knownActors?: RoomSnapshot['actors']) {
   const raw = readJsonOptional(files.inGame('map.json'))
-  if (!isRecord(raw) || raw.view !== 'side' || raw.version === 1) return
+  if (!isRecord(raw) || raw.version === 1) return
   const settings = roomMapSettings(roomSettings(game, files.name, raw), raw)
   const map = readMapOutput(raw, settings)
-  if (!map || map.version !== 2) throw new Error('게임에 넣은 옆모습 방의 배치를 읽을 수 없습니다.')
+  if (!map || map.version === 1) throw new Error('게임에 넣은 방의 배치를 읽을 수 없습니다.')
   const actors = knownActors && map.actors.every(({ asset }) => Object.hasOwn(knownActors, asset))
     ? knownActors : roomResources(game, settings, map, []).actors
   const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
@@ -1873,7 +1873,7 @@ map_json = ${JSON.stringify(JSON.stringify(data))}
 `)
 }
 
-/** Give side rooms installed before links were introduced a scene from their installed map. */
+/** Give rooms installed before links were introduced (any view since W60g) a scene from their installed map. */
 function prepareInstalledSideRooms(game: string, current: string, scripts: string) {
   for (const { name, kind } of registeredAssets(game).assets) {
     if (kind !== 'map' || name === current) continue
@@ -1891,7 +1891,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
-      if (room.placement.view === 'side') prepareInstalledSideRooms(game, name, scripts)
+      prepareInstalledSideRooms(game, name, scripts)
       return { ok: true, scene: writeRoomScene(game, name, files, room, revision, scripts, () => nextRoomVersion(game, name)) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error) } }
@@ -1906,10 +1906,8 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
-      if (room.placement.view === 'side') {
-        if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
-        prepareInstalledSideRooms(game, name, scripts)
-      }
+      if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
+      prepareInstalledSideRooms(game, name, scripts)
       const { placement } = workingPlacement(game, name, files)
       const { versions, latest } = roomVersions(game, name, room.settings)
       const newest = latest && sameRoomVersion(latest, placement) ? versions[0].version : undefined

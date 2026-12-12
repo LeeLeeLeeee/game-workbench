@@ -1,5 +1,5 @@
 extends Node
-## Side-room exits use the installed scene even if the current room is a preview.
+## Exits use the installed scene even if the current room is a preview. Side rooms since W59b, every view since W60g.
 
 const MapLoader = preload("map.gd")
 const ARRIVAL := &"workbench_room_arrival"
@@ -90,9 +90,16 @@ func _inside(id: String) -> Vector2:
 	var spot := _room.exit_spot(id)
 	var cell := _room.cell_at(spot - Vector2(0, 0.001))
 	var inward := 1 if cell.x < _room.size.x / 2.0 else -1
-	for direction: int in [inward, -inward]:
-		if _room.pass_at(cell + Vector2i(direction, 0)) == "walk":
-			return spot + Vector2(direction * _room.tile_size, 0)
+	var steps := [Vector2i(inward, 0), Vector2i(-inward, 0)]
+	if _room.view != "side":
+		# Rooms seen from above have exits in their top and bottom walls too: step in from the nearer edge first.
+		var down := 1 if cell.y < _room.size.y / 2.0 else -1
+		var vertical := [Vector2i(0, down), Vector2i(0, -down)]
+		var nearer_y := mini(cell.y, _room.size.y - 1 - cell.y) < mini(cell.x, _room.size.x - 1 - cell.x)
+		steps = vertical + steps if nearer_y else steps + vertical
+	for step: Vector2i in steps:
+		if _room.pass_at(cell + step) == "walk":
+			return spot + Vector2(step.x * _room.tile_size, 0) if _room.view == "side" else _room.cell_center(cell + step)
 	return spot
 
 func _process(_delta: float) -> void:

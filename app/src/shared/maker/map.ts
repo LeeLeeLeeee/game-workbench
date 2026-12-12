@@ -29,7 +29,8 @@ export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
     props: assets.props.filter((asset) => asset.view === null ? asset.tileSize === map.tileSize : fitsMap({ ...asset, view: asset.view }, map))
   }
 }
-export type MapPass = 'walk' | 'block' | 'platform'
+/** 'hazard' (W60g): walkable ground that sends the player back in play, painted with the room editor's pass brush. */
+export type MapPass = 'walk' | 'block' | 'platform' | 'hazard'
 export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
@@ -284,7 +285,7 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
 function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>, allowDuplicateExitCells: boolean): boolean {
   const [w, h] = s.size
   const onMap = (x: unknown, y: unknown) => integer(x) && integer(y) && x >= 0 && y >= 0 && x < w && y < h
-  const pass = (value: unknown) => value === 'walk' || value === 'block' || (s.view === 'side' && value === 'platform')
+  const pass = (value: unknown) => value === 'walk' || value === 'block' || value === 'hazard' || (s.view === 'side' && value === 'platform')
   const scale = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0
   const order = (value: unknown) => integer(value) && value >= 0
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
@@ -317,7 +318,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
-  const passPattern = s.view === 'side' ? /^[.#=]+$/ : /^[.#]+$/
+  const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
   return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join() &&
     (v.ground.motion === undefined || readMapGroundMotion(v.ground.motion, s, v.tilesets.map((t) => t.name as string)) !== null)
@@ -393,7 +394,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
     props: map.props.map(({ pass, ...prop }) => prop)
   }
   const [w, h] = map.size
-  const marks = { walk: '.', block: '#', platform: '=' }
+  const marks = { walk: '.', block: '#', platform: '=', hazard: '!' }
   const terrainPass = new Map(output.terrains.map((t) => [t.id, t.pass ?? 'walk']))
   const rows = map.terrain.map((row) => row.map((id) => marks[terrainPass.get(id) ?? 'walk']))
   for (const prop of output.props) {
