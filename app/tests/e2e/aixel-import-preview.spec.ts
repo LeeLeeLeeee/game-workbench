@@ -48,7 +48,7 @@ function publishCharacter(exportVersion: number): void {
   const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
   const motions = exportVersion === 1 ? ['기준그림', 'idle', 'walk'] : ['기준그림', 'idle', 'walk', 'attack']
   const asset = data({ version: 1, kind: 'character', motions: Object.fromEntries(motions.map((name) => [name, layout.motions[name]])) })
-  const sheets = Object.fromEntries(motions.map((name) => [`${name}.png`, readFileSync(join(SOURCE, `${name}.png`))]))
+  const sheets = Object.fromEntries<Buffer>(motions.map((name) => [`${name}.png`, readFileSync(join(SOURCE, `${name}.png`))]))
   if (exportVersion > 1) {
     const idle = PNG.sync.read(sheets['idle.png'])
     const firstOpaque = idle.data.findIndex((alpha, i) => i % 4 === 3 && alpha > 0)
