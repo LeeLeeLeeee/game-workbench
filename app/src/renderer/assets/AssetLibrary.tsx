@@ -46,6 +46,11 @@ interface Props {
   skillTable?: (skills: SkillEntry[], grouped: boolean) => ReactNode
 }
 
+function readableAssetName(name: string | undefined): string {
+  const label = name?.trim() ?? ''
+  return /^[a-z0-9_-]+$/i.test(label) ? '' : label
+}
+
 /** 스킬·이펙트 › 목록: the effect and skill assets with search, kind and state filters, as cards or rows. */
 export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters, onEffect, onSkill, onFree, skillTable, skillNotice, more }: Props) {
   const [query, setQuery] = useState('')
@@ -113,8 +118,14 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters,
               const actor = entry.skill && characterById.get(entry.skill.character)
               const sheet = actor?.thumb
               const names = entry.gameNames?.join(', ')
+              const character = actor ? actor.displayName?.trim() || readableAssetName(actor.name) : '캐릭터 없음'
+              const subject = [character, readableAssetName(entry.skill?.motion)].filter(Boolean).join(' ')
+              const description = entry.skill?.description?.trim() || subject
+              const subtitle = entry.skill
+                ? [`이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)}`, description].filter(Boolean).join(' · ')
+                : entry.problem ?? ''
               const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)} · ${entry.skill.description || `${actor?.displayName ?? actor?.name ?? '캐릭터 없음'} ${entry.skill.motion}`}` : entry.problem ?? ''}
+                subtitle={subtitle}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />

@@ -350,6 +350,8 @@ export type AixelImportResult =
       /** 4-1c two columns, Korean lines. */
       received: string[]
       kept: string[]
+      /** Effects actually installed or updated while importing a set. */
+      installedEffects?: string[]
     }
   /** Game or bundle changed after the plan was read. Nothing written; read the plan again. */
   | { status: 'stale'; why: string }

@@ -60,7 +60,7 @@ export function persistSet(game: string, context: ReturnType<typeof buildSetPlan
   answers: AixelImportApply['answers'], checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
   const { dir, bundle, gameAsset, previous } = context
   const phases: AixelSetPhases = { cast: null, travel: null, hit: null, end: null }
-  let installed = 0
+  const installedEffects: string[] = []
   try {
     for (const member of context.members) {
       const { id, context: child } = member
@@ -73,15 +73,15 @@ export function persistSet(game: string, context: ReturnType<typeof buildSetPlan
       const result = member.kind === 'values' ? persistValueEffect(game, member.context, childAnswers, checkpoint)
         : persistKind(game, member.context, childAnswers, checkpoint)
       if ('why' in result) throw new Error(result.why)
-      installed++
+      if (result.status === 'installed' || result.status === 'updated') installedEffects.push(id)
     }
     writeJsonAtomic(registrationPath(game, dir + '/set.json').path, { version: 1, id: gameAsset, name: bundle.name,
       phases, source: bundle.source, bundleHash: bundle.hash, importedAt: new Date().toISOString() })
   } catch (error) {
-    if (checkpoint || !installed) throw error
+    if (checkpoint || !installedEffects.length) throw error
     const why = error instanceof Error ? error.message : String(error)
-    return { status: 'failed', why: `이펙트 ${installed}개까지 설치했습니다. 다시 가져오면 이어서 설치합니다. ${why}`, unchanged: false }
+    return { status: 'failed', why: `이펙트 ${installedEffects.length}개까지 설치했습니다. 다시 가져오면 이어서 설치합니다. ${why}`, unchanged: false }
   }
   return { status: previous ? 'updated' : 'installed', asset: gameAsset, dir, from: previous?.source.exportVersion ?? null,
-    to: bundle.source.exportVersion, received: context.summary, kept: [] }
+    to: bundle.source.exportVersion, received: context.summary, kept: [], installedEffects }
 }
