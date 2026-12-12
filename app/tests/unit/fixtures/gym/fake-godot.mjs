@@ -11,18 +11,22 @@ import { join } from 'node:path'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const args = process.argv.slice(2)
 appendFileSync(process.env.FAKE_GODOT_LOG, JSON.stringify(args) + '\n')
+async function waitForRelease(release) {
+  const deadline = Date.now() + 10_000
+  while (!existsSync(release)) {
+    if (Date.now() >= deadline) process.exit(1)
+    await sleep(10)
+  }
+}
 if (args.includes('--import')) {
   mkdirSync(join(args[args.indexOf('--path') + 1], '.godot'), { recursive: true })
   const release = process.env.FAKE_GODOT_IMPORT_RELEASE
-  if (release) {
-    const deadline = Date.now() + 10_000
-    while (!existsSync(release)) {
-      if (Date.now() >= deadline) process.exit(1)
-      await sleep(10)
-    }
-  } else {
-    await sleep(200)
-  }
+  if (release) await waitForRelease(release)
+  else await sleep(200)
+  process.exit(0)
+}
+if (args.includes('-e') && process.env.FAKE_GODOT_EDITOR_RELEASE) {
+  await waitForRelease(process.env.FAKE_GODOT_EDITOR_RELEASE)
   process.exit(0)
 }
 const out = args.find((a) => a.startsWith('--gym-out='))?.slice('--gym-out='.length)

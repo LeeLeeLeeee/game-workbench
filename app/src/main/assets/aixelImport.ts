@@ -13,7 +13,7 @@ import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contrac
 import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
-import { comparison, comparePixels, existingPaths, opaqueHeight, picture, picturePath, samePixels } from './aixelFiles'
+import { comparison, comparePixels, existingPaths, opaqueHeight, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
 import { migrationHandEditNote } from '../../shared/migration'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
@@ -370,7 +370,7 @@ function validAnswer(choice: AixelImportChoice, answer: AixelImportAnswer | unde
 }
 
 function persist(game: string, context: ImportContext, answers: AixelImportApply['answers'], values: AixelGameValues | null,
-  checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+  checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
   const { plan, current, previousHand, previous, migrated, dir, gameAsset, asset, maker, bundle, read, readAsset } = context
   const { source } = bundle
   const motions: Record<string, Record<string, unknown>> = Object.assign(Object.create(null), current?.motions)
@@ -605,13 +605,13 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
 
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
-  executeRegistration(game, { maker, record, previousHash, destination: current ? 'existing' : 'absent', settingsHash: context.settingsHash,
+  const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: current ? 'existing' : 'absent', settingsHash: context.settingsHash,
     statusHash: null, makerLayoutHash: null, checks: context.checks.filter(check => !writes.has(check.path)), writes: [...writes.values()] }, checkpoint)
   return { status: current ? 'updated' : 'installed', dir, asset: gameAsset, from: plan.installed?.exportVersion ?? null,
-    to: source.exportVersion, received, kept }
+    to: source.exportVersion, received, kept, picturesChanged }
 }
 
-function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
   let folder: string
   let game: string
   let bundle: ReturnType<typeof readAixelBundle>
@@ -665,8 +665,10 @@ function apply(gameFolder: string, request: AixelImportApply, checkpoint?: (poin
   }
 }
 
-export function applyAixelImport(game: string, request: AixelImportApply): AixelImportResult {
-  return apply(game, request)
+export function applyAixelImport(game: string, request: AixelImportApply, onPicturesChanged?: () => void): AixelImportResult {
+  const { picturesChanged, ...result } = apply(game, request)
+  if (picturesChanged) onPicturesChanged?.()
+  return result
 }
 
 export function importAixelBundle(folder: string, game: string, checkpoint?: (point: RegistrationCheckpoint) => void) {

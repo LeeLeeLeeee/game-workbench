@@ -1,6 +1,7 @@
-import { AIXEL_SET_PHASES, aixelSendNumber, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelImportResult, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
+import { AIXEL_SET_PHASES, aixelSendNumber, type AixelImportApply, type AixelImportChoice, type AixelImportPlan, type AixelSetPhases, type AixelSource } from '../../shared/aixelImport'
 import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
+import type { AixelInstallResult } from './aixelFiles'
 import { effectSetRoot, readSet } from './aixelEffectSetStore'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildValueEffectPlan, persistValueEffect } from './aixelValueImport'
@@ -57,10 +58,11 @@ export function buildSetPlan(folder: string, game: string, bundle: SetBundle) {
 }
 
 export function persistSet(game: string, context: ReturnType<typeof buildSetPlan>,
-  answers: AixelImportApply['answers'], checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+  answers: AixelImportApply['answers'], checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
   const { dir, bundle, gameAsset, previous } = context
   const phases: AixelSetPhases = { cast: null, travel: null, hit: null, end: null }
   const installedEffects: string[] = []
+  let picturesChanged = false
   try {
     for (const member of context.members) {
       const { id, context: child } = member
@@ -72,6 +74,7 @@ export function persistSet(game: string, context: ReturnType<typeof buildSetPlan
       if (child.plan.status === 'same') continue
       const result = member.kind === 'values' ? persistValueEffect(game, member.context, childAnswers, checkpoint)
         : persistKind(game, member.context, childAnswers, checkpoint)
+      picturesChanged ||= result.picturesChanged === true
       if ('why' in result) throw new Error(result.why)
       if (result.status === 'installed' || result.status === 'updated') installedEffects.push(id)
     }
@@ -80,8 +83,8 @@ export function persistSet(game: string, context: ReturnType<typeof buildSetPlan
   } catch (error) {
     if (checkpoint || !installedEffects.length) throw error
     const why = error instanceof Error ? error.message : String(error)
-    return { status: 'failed', why: `이펙트 ${installedEffects.length}개까지 설치했습니다. 다시 가져오면 이어서 설치합니다. ${why}`, unchanged: false }
+    return { status: 'failed', why: `이펙트 ${installedEffects.length}개까지 설치했습니다. 다시 가져오면 이어서 설치합니다. ${why}`, unchanged: false, picturesChanged }
   }
   return { status: previous ? 'updated' : 'installed', asset: gameAsset, dir, from: previous?.source.exportVersion ?? null,
-    to: bundle.source.exportVersion, received: context.summary, kept: [], installedEffects }
+    to: bundle.source.exportVersion, received: context.summary, kept: [], installedEffects, picturesChanged }
 }
