@@ -72,9 +72,21 @@ export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 't
 /** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
 export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
 
+/** Whether the editor gave the exit its name (exit_2) rather than the user. Same rule as room_links.gd door_name, which
+ * says plain 「문」 for those in play. */
+export const isEditorExitName = (id: string): boolean => /^exit_[0-9]+$/.test(id)
+
 /** What the editor shows for an exit (W60g review 7): a name the user typed, or 「출구 2」 by its place in the room for a
  * name the editor gave (exit_2), as play text says 「문」 for those (room_links.gd door_name). */
-export const roomExitLabel = (id: string, index: number): string => /^exit_[0-9]+$/.test(id) ? `출구 ${index + 1}` : id
+export const roomExitLabel = (id: string, index: number): string => isEditorExitName(id) ? `출구 ${index + 1}` : id
+
+/** An exit of another room in a saved-link notice (W60e review 8): 「출구 「west」」 for a typed name, 「출구 2」 by its place
+ * among that room's exits for one the editor gave, plain 「출구」 when it is no longer there. */
+export function roomExitMention(id: string, ids: string[]): string {
+  if (!isEditorExitName(id)) return `출구 「${id}」`
+  const index = ids.indexOf(id)
+  return index >= 0 ? roomExitLabel(id, index) : '출구'
+}
 
 export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
   return rooms.find(({ name, exits }) => name === link?.room && (link.exit === undefined || exits.includes(link.exit)))
