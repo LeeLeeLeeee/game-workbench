@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import type { SpriteSheet } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
-import { configuredAixelApp, getGame, loadConfig, setAixelApp, setGameAixel } from '../config'
+import { configuredAixelApp, getGame, godotPathFor, loadConfig, setAixelApp, setGameAixel } from '../config'
 import { handle, type MainContext } from '../context'
 import { pngThumbnail } from '../infra/pngThumb'
 import { applyImport, planImport, recoverImports } from './importApi'
@@ -140,7 +140,9 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelApply', (gameId, request) => {
     const game = getGame(gameId)
     if (!inside(request.bundle, game.aixelLibrary)) throw new Error('이 게임에 이어 둔 aixel 라이브러리의 묶음만 가져옵니다.')
-    const result = applyImport(game.path, request)
+    const result = applyImport(game.path, request, {
+      godot: godotPathFor(game), onGodotFailure: message => ctx.emit(EVENTS.aixelGodotImportFailed, { gameId, message })
+    })
     if (result.status === 'installed' || result.status === 'updated') ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return result
   })

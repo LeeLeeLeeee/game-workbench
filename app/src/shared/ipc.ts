@@ -224,6 +224,7 @@ export const IPC = {
 /** webContents.send / ipcRenderer.on channels (main → renderer). */
 export const EVENTS = {
   changed: 'wb:changed',
+  aixelGodotImportFailed: 'wb:aixel-godot-import-failed',
   gameExportChanged: 'wb:game-export-changed',
   gymProgress: 'wb:gym-progress',
   gymCombatProgress: 'wb:gym-combat-progress',
@@ -234,6 +235,7 @@ export const EVENTS = {
 
 export interface EventPayloads {
   [EVENTS.changed]: ChangedEvent
+  [EVENTS.aixelGodotImportFailed]: { gameId: string; message: string }
   [EVENTS.gameExportChanged]: GameExportUpdate
   [EVENTS.gymProgress]: GymProgressEvent
   [EVENTS.gymCombatProgress]: CombatProgressEvent

@@ -1,7 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AixelFileState, AixelImageRef } from '../../shared/aixelImport'
+import type { AixelFileState, AixelImageRef, AixelImportResult } from '../../shared/aixelImport'
 import { readImage, safeRegistrationPath } from './registrationOutput'
+
+export type AixelInstallResult = AixelImportResult & { picturesChanged?: boolean }
 
 export const picturePath = (maker: string, hash: string) => maker + '/pictures/' + hash + '.png'
 

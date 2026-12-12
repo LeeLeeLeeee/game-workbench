@@ -21,9 +21,13 @@ export function godotEditorOpen(commands: string, game: string): boolean {
   })
 }
 
-export function checkEditor(game: string): void {
+export function isGodotEditorOpen(game: string): boolean {
   const commands = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
-  if (godotEditorOpen(commands, game)) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
+  return godotEditorOpen(commands, game)
+}
+
+export function checkEditor(game: string): void {
+  if (isGodotEditorOpen(game)) throw new Error('Godot 편집기를 닫은 뒤 다시 누르세요.')
 }
 
 const sha = (file: Buffer) => createHash('sha256').update(file).digest('hex')

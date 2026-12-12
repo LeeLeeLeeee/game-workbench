@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AixelFileCompare, AixelImportApply, AixelImportPlan, AixelImportResult } from '../../shared/aixelImport'
+import type { AixelFileCompare, AixelImportApply, AixelImportPlan } from '../../shared/aixelImport'
 import { effectDefinition, effectLayers, isEffectLayerPath, parseEffect } from '../../shared/playAssets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
-import { comparePixels, picture } from './aixelFiles'
+import { comparePixels, picture, type AixelInstallResult } from './aixelFiles'
 import { aixelEffectName, type AixelBundle } from './aixelBundle'
 import { aixelMaker, readInstalledAixel } from './aixelInstalled'
 import { fileHash } from './aixelMerge'
@@ -99,7 +99,7 @@ export function buildValueEffectPlan(folder: string, game: string, bundle: Value
 }
 
 export function persistValueEffect(game: string, context: ReturnType<typeof buildValueEffectPlan>,
-  answers: AixelImportApply['answers'], checkpoint?: (point: RegistrationCheckpoint) => void): AixelImportResult {
+  answers: AixelImportApply['answers'], checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
   const { bundle, previous, maker, gameAsset, dir, original, current } = context
   const { source } = bundle
   const keep = context.keepGame || answers[choiceId]?.pick === 'keep-game'
@@ -153,9 +153,9 @@ export function persistValueEffect(game: string, context: ReturnType<typeof buil
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   const written = new Set(writes.map(write => dir + '/' + write.path))
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
-  executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent',
+  const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent',
     settingsHash: context.settingsHash, statusHash: null, makerLayoutHash: null,
     checks: context.checks.filter(check => !written.has(check.path)), writes }, checkpoint)
   return { status: previous ? 'updated' : 'installed', dir, asset: gameAsset, from: previous?.version ?? null,
-    to: source.exportVersion, received: keep ? [] : [metadata, ...layerPaths], kept: keep ? [metadata, ...layerPaths] : [] }
+    to: source.exportVersion, received: keep ? [] : [metadata, ...layerPaths], kept: keep ? [metadata, ...layerPaths] : [], picturesChanged }
 }

@@ -134,6 +134,11 @@ export function App() {
   // M36a: 「… 동작 만드는 곳 보기」 opens the character's motions in aixel; a character without an aixel ID goes to its
   // asset screen, which says to move it to aixel first.
   const [aixelNotice, setAixelNotice] = useState<{ text: string; problem: boolean } | null>(null)
+  const [godotImportProblems, setGodotImportProblems] = useState<Record<string, string | null>>({})
+  const godotImportProblem = game ? godotImportProblems[game.id] : null
+  useEffect(() => window.wb.onAixelGodotImportFailed(({ gameId, message }) => {
+    setGodotImportProblems((current) => ({ ...current, [gameId]: message }))
+  }), [])
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const onRequestMotion = (character: string, motion: string): void => {
     const toAsset = (): void => {
@@ -286,7 +291,9 @@ export function App() {
 
       <TodoContext.Provider value={todo}><div className="body">
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
-        {game && !addProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
+        {game && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
+          <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
+        {game && !addProblem && !godotImportProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
           <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}

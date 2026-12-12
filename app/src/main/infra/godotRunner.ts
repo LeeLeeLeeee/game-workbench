@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { setImmediate } from 'node:timers/promises'
 
 const roomPreviews = new Map<string, ChildProcess>()
 
@@ -37,7 +38,7 @@ export interface HeadlessGodotOptions {
   /** Signal for timeout and cancellation. Defaults to SIGKILL for timeout and SIGTERM for cancellation. */
   killSignal?: NodeJS.Signals
   signal?: AbortSignal
-  /** `--import` this game first when it has no `.godot` yet. */
+  /** Wait for this game's import, or start its first `--import` when it has no `.godot` yet. */
   ensureImportGamePath?: string
   /** Kept from the end of stdout and of the two streams together; default 30 000 characters. stderr is kept whole. */
   captureLimitBytes?: number
@@ -56,6 +57,7 @@ export interface HeadlessGodotResult {
 
 export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<HeadlessGodotResult> {
   if (opts.ensureImportGamePath !== undefined) await ensureGodotImported(opts.executable, opts.ensureImportGamePath)
+  else if (opts.cwd !== undefined) await pendingImport(gameKey(opts.cwd))
   const limit = opts.captureLimitBytes ?? 30_000
   return new Promise((resolve) => {
     const started = performance.now()
@@ -80,20 +82,56 @@ export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<Head
 
 const IMPORT_TIMEOUT_MS = 120_000
 const importing = new Map<string, Promise<HeadlessGodotResult>>()
+type Refresh = { requested: boolean; done: Promise<void> }
+const refreshing = new Map<string, Refresh>()
+
+function gameKey(gamePath: string): string {
+  try { return realpathSync(gamePath) } catch { return resolve(gamePath) }
+}
+
+function pendingImport(key: string) {
+  return refreshing.get(key)?.done ?? importing.get(key)
+}
 
 export function reimportGodot(executable: string, gamePath: string): Promise<HeadlessGodotResult> {
-  const running = importing.get(gamePath)
+  const key = gameKey(gamePath)
+  const running = importing.get(key)
   if (running) return running
   const done = runGodotHeadless({
     executable, args: ['--headless', '--path', gamePath, '--import'], timeoutMs: IMPORT_TIMEOUT_MS
-  }).finally(() => { importing.delete(gamePath) })
-  importing.set(gamePath, done)
+  }).finally(() => { importing.delete(key) })
+  importing.set(key, done)
   return done
 }
 
-/** `godot --headless --path <game> --import` once, when `<game>/.godot` is missing. */
+/** Refresh after installing pictures. Saves during the scan need one more pass before consumers start. */
+export function scheduleGodotReimport(executable: string, gamePath: string, editorOpen: () => boolean,
+  onFailure: (error: unknown) => void): void {
+  const key = gameKey(gamePath)
+  const active = refreshing.get(key)
+  if (active) {
+    active.requested = true
+    return
+  }
+  const refresh: Refresh = {
+    requested: true,
+    done: setImmediate().then(async () => {
+      await importing.get(key)
+      while (refresh.requested && !editorOpen()) {
+        refresh.requested = false
+        const result = await reimportGodot(executable, gamePath)
+        if (result.timedOut || result.code !== 0 || /(?:^|\n)ERROR: Error importing\b/.test(result.combinedTail)) {
+          onFailure(result.spawnError ?? result.combinedTail)
+        }
+      }
+    }).catch(onFailure).finally(() => { refreshing.delete(key) })
+  }
+  refreshing.set(key, refresh)
+}
+
+/** Wait for the game's current import, or import it for the first time when `.godot` is missing. */
 export async function ensureGodotImported(executable: string, gamePath: string): Promise<void> {
-  const running = importing.get(gamePath)
+  const running = pendingImport(gameKey(gamePath))
   if (running) await running
   else if (!existsSync(join(gamePath, '.godot'))) await reimportGodot(executable, gamePath)
 }
