@@ -9,7 +9,7 @@ import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
-import type { GameExportApproval, GameExportProgress, GameExportResult } from '../gameExport'
+import type { GameExportApproval, GameExportResult, GameExportState, GameExportUpdate } from '../gameExport'
 import type { EffectBakeInput, EffectBakeResult, EffectBakeStatus } from '../effectBake'
 import type { ExperimentNote, ExperimentRequest } from '../experiments'
 import type { LabDraft } from '../lab'
@@ -57,6 +57,8 @@ export interface ConfigApi {
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
   exportGame(gameId: string, approval?: GameExportApproval): Promise<GameExportResult>
+  getGameExportState(gameId: string): Promise<GameExportState>
+  cancelGameExport(gameId: string): Promise<void>
 
   // Leaving the app
   /** `godot --path <game> -e [resPath]`. */
@@ -350,7 +352,7 @@ export interface AgentsApi {
 
 export interface EventsApi {
   onChanged(listener: (event: ChangedEvent) => void): () => void
-  onGameExportProgress(listener: (event: GameExportProgress) => void): () => void
+  onGameExportChanged(listener: (event: GameExportUpdate) => void): () => void
   onGymProgress(listener: (event: GymProgressEvent) => void): () => void
   /** G1: per-case progress of gymCombatRun. Separate from onGymProgress, which the general gym detail consumes. */
   onGymCombatProgress(listener: (event: import('../combat').CombatProgressEvent) => void): () => void

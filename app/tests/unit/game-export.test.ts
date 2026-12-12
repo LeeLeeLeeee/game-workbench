@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { exportMacGame } from '../../src/main/gameExport'
+import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from '../../src/main/gameExport'
 import { runGodotHeadless, type HeadlessGodotResult } from '../../src/main/infra/godotRunner'
 
 vi.mock('../../src/main/infra/godotRunner', async (importOriginal) => ({
@@ -168,4 +168,72 @@ it('leaves the existing app and project untouched when the destination already e
   expect(readFileSync(project, 'utf8')).toBe(oldProject)
   expect(existsSync(config)).toBe(false)
   expect(readFileSync(join(output, 'keep'), 'utf8')).toBe('original')
+})
+
+it('retains each game’s running state and last result for a reopened settings panel', async () => {
+  installFakeTemplate()
+  const gameId = 'reopened-settings'
+  const notify = vi.fn()
+  const work = startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'checking' })
+  expect(getGameExportState('another-game')).toBeNull()
+  const exported = { kind: 'done', path: output, bytes: 9 }
+  expect(await work).toEqual(exported)
+  expect(getGameExportState(gameId)).toEqual(exported)
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: exported })
+
+  const failed = { kind: 'error', message: 'Godot이 실행 파일을 만들지 못했습니다.' }
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockResolvedValueOnce(processResult({ code: 1 }))
+  await startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => join(root, '재시도.app'), progress, signal), notify)
+  expect(getGameExportState(gameId)).toEqual(failed)
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: failed })
+})
+
+it('stops the running Godot process and clears the incomplete app before reporting cancellation', async () => {
+  installFakeTemplate()
+  const gameId = 'stopped-export'
+  let releaseGodot: (() => void) | undefined
+  let exportSignal: AbortSignal | undefined
+  run.mockResolvedValueOnce(processResult({ stdout: version })).mockImplementationOnce(({ args, signal }) => {
+    exportSignal = signal
+    mkdirSync(args.at(-1)!)
+    return new Promise((resolve) => {
+      releaseGodot = () => resolve(processResult({ code: null, aborted: signal?.aborted ?? false }))
+    })
+  })
+  const notify = vi.fn()
+  const work = startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)
+  await vi.waitFor(() => expect(releaseGodot).toBeDefined())
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'exporting' })
+  cancelGameExport(gameId)
+  expect(exportSignal?.aborted).toBe(true)
+  expect(getGameExportState(gameId)).toEqual({ kind: 'running', phase: 'stopping' })
+  releaseGodot!()
+  expect(await work).toEqual({ kind: 'stopped' })
+  expect(getGameExportState(gameId)).toEqual({ kind: 'stopped' })
+  expect(notify).toHaveBeenLastCalledWith({ gameId, state: { kind: 'stopped' } })
+  expect(existsSync(output)).toBe(false)
+  expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+  expect(await startGameExport(gameId, (progress, signal) =>
+    exportMacGame(game, undefined, async () => output, progress, signal), notify)).toMatchObject({ kind: 'done' })
+})
+
+it('cancels a process that ignores SIGTERM without waiting for the timeout', async () => {
+  const runner = await vi.importActual<typeof import('../../src/main/infra/godotRunner')>('../../src/main/infra/godotRunner')
+  const controller = new AbortController()
+  const started = join(root, 'child-started')
+  const work = runner.runGodotHeadless({
+    executable: process.execPath,
+    args: ['-e', 'process.on("SIGTERM", () => {}); require("node:fs").writeFileSync(process.argv[1], ""); setInterval(() => {}, 1000)', started],
+    signal: controller.signal, killSignal: 'SIGKILL', timeoutMs: 2000
+  })
+  try {
+    await vi.waitFor(() => expect(existsSync(started)).toBe(true))
+  } finally {
+    controller.abort()
+  }
+  expect(await work).toMatchObject({ aborted: true, timedOut: false, code: null })
 })
