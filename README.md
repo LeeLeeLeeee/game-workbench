@@ -22,6 +22,7 @@
 
 ## 앱 실행과 시험
 
+- 단위 시험(`cd app && npm test`)은 Pillow와 NumPy가 든 Python 3.10 이상을 자동으로 찾습니다. `WB_TEST_PYTHON`에 실행 파일 경로를 지정하면 해당 Python만 검사합니다.
 - 화면 시험(`npm run test:e2e`)은 `QUIET_WINDOW=1`로 앱을 띄웁니다. 앱이 Dock에 나오지 않고 맨 앞으로 오지 않으며, 창은 투명하고 클릭을 통과시킵니다. 사용자가 쓰던 창의 포커스를 가져가지 않습니다. 팀원이 확인하려고 앱을 띄울 때도 `QUIET_WINDOW=1`을 붙입니다. 창이 눈에 보이지 않으니 화면은 Playwright로 찍어 봅니다. 변수 없이 띄우면 지금처럼 보입니다. aixel도 같은 이름을 씁니다.
 - 이 변수가 있으면 앱과 시험(`npm run test:godot` 포함)이 띄우는 Godot도 앞으로 오지 않고 Dock에 나오지 않습니다. 창은 열리지만 포커스를 가져가지 않습니다(`app/src/main/infra/quietGodot.ts`, Xcode Command Line Tools의 `clang`이 필요합니다).
 
