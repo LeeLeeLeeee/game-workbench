@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -121,9 +121,14 @@ func check_item_damage(scene: Node) -> Array:
 		results.append([30 - play.state.targets[0].hp, play.state.targets[0].hits])
 	return results
 `)
-    const result = execFileSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'],
+    const result = spawnSync(godot, ['--headless', '--path', game, '--script', 'res://check.gd'],
       { encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL' })
-    expect.soft(result).toContain('HURTBOXES ["flinch","stagger","idle","stagger"]')
-    expect.soft(result).toContain('ITEM DAMAGE [[17,1],[0,1],[10,1],[9,1],[10,1]]')
+    const lines = (result.stdout ?? '').split(/\r?\n/)
+    expect.soft(lines.find((line) => line.startsWith('HURTBOXES ')), 'Godot reaction result')
+      .toBe('HURTBOXES ["flinch","stagger","idle","stagger"]')
+    expect.soft(lines.find((line) => line.startsWith('ITEM DAMAGE ')), 'Godot item damage result')
+      .toBe('ITEM DAMAGE [[17,1],[0,1],[10,1],[9,1],[10,1]]')
+    const diagnostic = [result.error?.message, result.signal, result.stderr].filter(Boolean).join('\n')
+    expect.soft(result.status, `Godot exit status\n${diagnostic}`).toBe(0)
   } finally { rmSync(game, { recursive: true, force: true }) }
 })
