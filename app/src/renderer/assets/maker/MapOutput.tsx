@@ -10,6 +10,7 @@ import { useSessionSlot } from '../../wb/SessionMemoryContext'
 import { TerrainReviewFields } from './TerrainReviewFields'
 import { ComparisonDivider } from './ComparisonDivider'
 import { Button } from '../../ui'
+import { errorText } from '../../input'
 import type { FixEdits } from '../../../shared/maker/files'
 import type { RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import type { MakerViewOf } from '../../../shared/types'
@@ -162,7 +163,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
     }).catch((error: unknown) => {
       if (!alive) return
       setData(null); setPreview(null); setConcept(null)
-      if (reviewingTerrain) setLoadProblem(error instanceof Error ? error.message : String(error))
+      if (reviewingTerrain) setLoadProblem(errorText(error))
     })
     return () => { alive = false; onTerrainRevision?.(null) }
   }, [gameId, view.char, settings, version, design, reviewingTerrain, onTerrainRevision, onDesignBackground, onEdits, reviewDrafts])

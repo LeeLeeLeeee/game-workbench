@@ -3,11 +3,12 @@ import { dirname, join, relative } from 'node:path'
 import { app } from 'electron'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerRegistrationResult } from '../../shared/types'
-import { toolEnv } from '../agents/executable'
+import { pythonToolProblem, toolEnv } from '../agents/executable'
 import { registeredDirectory, registerMake } from '../assets/transfer'
 import { readMapRegistrationVersions } from '../assets/staticRegistration'
 import { getGame } from '../config'
 import { makeDir, readSpec } from '../productionFiles'
+import { writeRegisteredRoomScene } from './roomEditor'
 
 export function mapFinishCheck(game: string, char: string): { reason?: string; warning?: string } {
   const spec = readSpec(game, char)
@@ -36,11 +37,18 @@ export async function finishMake(gameId: string, char: string, metadata?: AssetR
   })
   // A prepare that did not finish has not recorded the confirm: what is on disk may be an older result.
   if (prepared.failed) {
-    const detail = prepared.stderr.trim().split('\n').at(-1) || prepared.failed.message
+    const detail = pythonToolProblem(prepared.stderr.trim().split('\n').at(-1) ?? '', prepared.failed.message)
     return { ok: false, message: `제작 기록을 정리하지 못해 게임에 넣지 않았습니다: ${detail}` }
   }
   const registered = registerMake(game, char, { metadata })
-  if (registered.ok || registered.nextAction) return registered
+  if (registered.ok) {
+    if (readSpec(game, char)?.kind !== 'map') return registered
+    const sceneProblem = writeRegisteredRoomScene(game, char, join(repo, 'godot', 'addons', 'workbench_play'))
+    if (!sceneProblem) return registered
+    const notice = `게임에 넣었지만 출구로 들어갈 장면을 만들지 못했습니다. ${sceneProblem}`
+    return { ...registered, notice: registered.notice ? `${registered.notice} ${notice}` : notice }
+  }
+  if (registered.nextAction) return registered
   let stop = ''
   try { stop = String((JSON.parse(prepared.stdout) as { stop?: unknown }).stop ?? '') } catch { stop = prepared.stderr.trim().split('\n').at(-1) ?? '' }
   return { ...registered, message: stop && !stop.includes('모두') ? `${registered.message} (${stop})` : registered.message }

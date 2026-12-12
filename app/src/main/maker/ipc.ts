@@ -8,7 +8,7 @@ import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'elect
 import { execFile } from 'node:child_process'
 import { deleteRefusal, type AgentOrchestrator } from '../agents/orchestrator'
 import { finishMake, mapFinishCheck } from './finish'
-import { toolEnv } from '../agents/executable'
+import { pythonToolProblem, toolEnv } from '../agents/executable'
 import type { AssetRegistrationMetadata } from '../../shared/contracts/assets'
 import type { MakerActionResult } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
@@ -188,7 +188,7 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return new Promise((resolve, reject) => {
       const child = execFile('python3', [join(repo, 'tools/map/map_terrain.py'), action, join(makeDir(getGame(gameId).path), char)],
         { cwd: repo, env, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-          if (error) { reject(new Error(stderr.trim() || error.message)); return }
+          if (error) { reject(new Error(pythonToolProblem(stderr, error.message))); return }
           try { resolve(JSON.parse(stdout) as unknown) } catch { reject(new Error('칸 색상표를 읽을 수 없습니다.')) }
         })
       child.stdin?.on('error', () => { /* The command reports errors on stderr. */ })

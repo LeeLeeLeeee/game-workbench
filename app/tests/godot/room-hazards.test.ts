@@ -51,6 +51,9 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
     // A door one cell wide and three tall: one cell of footprint and two of 「위쪽 여유」.
     png('assets/door/door.png', 16, 48)
     write('assets/door/prop.json', JSON.stringify({ anchor: [8, 48], footprint: [1, 1] }))
+    // A post two cells tall, placed at 「배치 배율」 2: four cells of picture, so three above its footprint (walk check G1).
+    png('assets/post/post.png', 16, 32)
+    write('assets/post/prop.json', JSON.stringify({ anchor: [8, 32], footprint: [1, 1] }))
     const actorAssets = {
       knight: { file: 'res://assets/characters/knight/기준그림.png', size: [80, 64], anchor: [40, 64] },
       slime_lava: { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
@@ -63,12 +66,13 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
     const row3 = [...'.'.repeat(24)]
     row3[10] = '!'
     row3[20] = '#'
+    row3[22] = '#'
     write('rooms/side/map.json', JSON.stringify({
       version: 2, size: [24, 6], view: 'side', tileSize: 16, assetRoot: 'res://assets',
       pass: [...Array(3).fill('.'.repeat(24)), row3.join(''), ...Array(2).fill('#'.repeat(24))],
       ground: { file: 'map-ground.png', size: [384, 96] },
       // W60e: the door faces left, drawn mirrored about its anchor.
-      props: [{ name: 'door', x: 20, y: 3, pass: 'block', facing: 'left' }],
+      props: [{ name: 'door', x: 20, y: 3, pass: 'block', facing: 'left' }, { name: 'post', x: 22, y: 3, pass: 'block', scale: 2 }],
       actors: [{ asset: 'knight', at: [40, 64], tag: 'player', scale: 1, order: 0 }, { asset: 'slime_lava', at: [200, 16], tag: 'enemy', scale: 1, order: 1 }],
       actorAssets, exits: []
     }))
@@ -101,7 +105,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       return JSON.parse(result![1])
     }
     expect(play()).toEqual({
-      hazard_walk: true, door: ['walk', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
+      hazard_walk: true, door: ['walk', 'block', 'block', 'block'], post: ['block', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
       shot_in_wall: true, shot_in_air: false, shot_on_floor: false, fight_ready: true, side_safe: [152, 64],
       top_safe_start: [72, 72], top_safe_near: [40, 56], door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
       top_back: [72, 72], arrived: true, arrived_cell: [4, 4]

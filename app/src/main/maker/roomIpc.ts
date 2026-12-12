@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { EVENTS, IPC, type InvokeArgs, type InvokeResult } from '../../shared/ipc'
 import { isRecord } from '../../shared/validators'
-import { toolEnv } from '../agents/executable'
+import { pythonToolProblem, toolEnv } from '../agents/executable'
 import { registeredAssets } from '../assets/scan'
 import { getGame } from '../config'
 import { handle, type MainContext } from '../context'
@@ -23,7 +23,7 @@ async function legacyPaintReader() {
         { cwd: repo, env, timeout: 5000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) as unknown
     } catch (error) {
       const detail = isRecord(error) && typeof error.stderr === 'string' ? error.stderr.trim() : ''
-      throw new Error(detail || '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.')
+      throw new Error(pythonToolProblem(detail, '옛 방에서 칠한 지형 칸을 읽을 수 없습니다.'))
     }
   }
 }

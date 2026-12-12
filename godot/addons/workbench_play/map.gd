@@ -473,7 +473,8 @@ func pass_at(cell: Vector2i) -> String:
 	return PASS_VALUES[_pass[cell.y].unicode_at(cell.x)]
 
 ## Side rooms (W60g): a prop whose pass is "block" also blocks the rows its picture reaches above its footprint (the
-## prop's 「위쪽 여유」), so a tall door cannot be jumped over. Only plain walk cells change; exits stay passable.
+## prop's 「위쪽 여유」), so a tall door cannot be jumped over. The picture counts at the room's 「배치 배율」 (walk check G1).
+## Only plain walk cells change; exits stay passable.
 func _block_tall_props(data: Dictionary) -> void:
 	var exits := {}
 	for exit: Dictionary in data.get("exits", []):
@@ -488,7 +489,7 @@ func _block_tall_props(data: Dictionary) -> void:
 		if meta.is_empty() or texture == null:
 			continue
 		var footprint := Vector2i(_point(meta.get("footprint", [1, 1])))
-		var above := roundi(texture.get_height() / float(tile_size)) - footprint.y
+		var above := roundi(texture.get_height() * float(prop.get("scale", 1)) / float(tile_size)) - footprint.y
 		for y in range(maxi(int(prop.y) - above, 0), int(prop.y)):
 			for x in range(int(prop.x), mini(int(prop.x) + footprint.x, size.x)):
 				if exits.has(Vector2i(x, y)) or rows[y].unicode_at(x) != 46:

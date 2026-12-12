@@ -99,6 +99,17 @@ export async function toolEnv(base: NodeJS.ProcessEnv = process.env): Promise<No
   return { ...base, PATH: searchDirs({ env: base.PATH, shell: await loginShellPath(), home: homedir() }).join(delimiter) }
 }
 
+/**
+ * What to show when a repository tool (python3) failed (walk check G3): its last error line, or plain words when the
+ * terminal's Python has no Pillow. The app has no Python setting of its own: it runs python3 from the terminal's PATH.
+ */
+export function pythonToolProblem(stderr: string, fallback: string): string {
+  if (/No module named '?PIL'?/.test(stderr)) {
+    return '맵 도구를 돌릴 Python에 Pillow가 없습니다. 터미널에서 `python3 -m pip install pillow`를 실행한 뒤 다시 여세요.'
+  }
+  return stderr.trim() || fallback
+}
+
 export async function findPosePython(env: NodeJS.ProcessEnv, cwd: string): Promise<string> {
   for (const dir of unique((env.PATH ?? '').split(delimiter)).filter(isAbsolute)) {
     const candidate = join(dir, 'python3')

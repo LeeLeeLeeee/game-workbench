@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { assetOverview } from '../../src/main/assets/overview'
@@ -656,6 +656,17 @@ function registerNewRoom() {
   expect(publishRoom(game, 'new_room', room.revision)).toMatchObject({ ok: true })
   return registeredRoomPath(game, 'new_room')
 }
+
+it('gives a room put in the game by 확정하고 게임에 넣기 its scene for exits at once (walk check G2)', async () => {
+  registerNewRoom()
+  const scene = join(game, 'generated/rooms/new_room/published.tscn')
+  expect(existsSync(scene)).toBe(false)
+  // The fixture's make has only the room step, which the generic registration sends to the room editor: stand in for it.
+  vi.spyOn(transfer, 'registerMake').mockReturnValueOnce({ ok: true })
+  const finished = await finishMake('g', 'new_room')
+  expect(finished, JSON.stringify(finished)).toEqual({ ok: true })
+  expect(readFileSync(scene, 'utf8')).toContain(`map_folder = "res://${relative(game, registeredRoomPath(game, 'new_room'))}"`)
+})
 
 it('marks a room whose game copy is still the layout draft with nothing placed (W60d)', () => {
   const registered = registerNewRoom()

@@ -2018,6 +2018,19 @@ map_json = ${JSON.stringify(JSON.stringify(data))}
 `)
 }
 
+/**
+ * 확정하고 게임에 넣기 registers a room outside the room editor (walk check G2): its scene for exits is written then too,
+ * as 게임에 넣기 does. Returns why it could not be, if it could not.
+ */
+export function writeRegisteredRoomScene(game: string, name: string, scripts: string): string | undefined {
+  try {
+    const files = roomFiles(game, name)
+    inRoom(game, files, () => writeInstalledSideScene(game, files, scripts))
+    prepareInstalledSideRooms(game, name, scripts)
+    return undefined
+  } catch (error) { return errorMessage(error) }
+}
+
 /** Give rooms installed before links were introduced (any view since W60g) a scene from their installed map. */
 function prepareInstalledSideRooms(game: string, current: string, scripts: string) {
   for (const { name, kind } of registeredAssets(game).assets) {
