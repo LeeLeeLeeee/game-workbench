@@ -622,7 +622,7 @@ it.each([
   expect(readFileSync(join(target, 'attack.png'))).toEqual(gameAttack)
   if (handEdit) {
     expect(record()).toMatchObject({ aixelMigrationHandEdits: ['attack.png'] })
-    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel v1에는 고른 손질본이 들어 있습니다')])
+    expect(planAixelImport(bundle, game).notes).toEqual([expect.stringContaining('aixel 1판에는 고른 손질본이 들어 있습니다')])
   }
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'same' })
 

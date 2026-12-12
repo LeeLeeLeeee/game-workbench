@@ -40,7 +40,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   const newRoomAsset = (request: RoomAssetRequest): void => {
     const returnTo = route.view === 'registered' || route.view === 'make' ? { ...route, initialRoomTool: request.tool } : route
     onRoute({ view: 'aixel-import', focus: null, returnTo, backLabel: '방 편집으로 돌아가기',
-      fromLabel: request.tool === 'wall' ? '벽 세트를 aixel에서 만들어 가져오세요.' : '문틀 프롭을 aixel에서 만들어 가져오세요.' })
+      fromLabel: request.tool === 'wall' ? '벽 세트를 aixel에서 만들어 가져오세요.' : '문틀 소품을 aixel에서 만들어 가져오세요.' })
   }
   const openMaterial = (name: string, registered?: boolean): void => onRoute(registered
     ? { view: 'registered', name, location: null } : { view: 'make', char: name })

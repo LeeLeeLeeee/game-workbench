@@ -79,7 +79,7 @@ it('installs a prop in the sprite directory and offers a choice for a prop file 
   const picture = image(32, 16)
   publish('prop', 1, { 'prop.json': data(prop), 'prop.png': picture })
   let plan = planAixelImport(bundle, game)
-  expect(plan).toMatchObject({ status: 'first-install', suggested: null, bundleSummary: { detail: '소품 2×1칸 · 빛 냄' } })
+  expect(plan).toMatchObject({ status: 'first-install', suggested: null, bundleSummary: { detail: '소품 바닥 2×1칸 · 그림 32×16px · 빛 냄' } })
   const result = apply()
   expect(result.status).toBe('installed')
   if (result.status !== 'installed') throw new Error(JSON.stringify(result))
@@ -169,7 +169,7 @@ it('marks a registered prop as animated in the room palette when it gains layers
   expect(renderPalette()).not.toContain('움직임 있음')
   publish('prop', 2, layeredOutputs())
   expect(apply()).toMatchObject({ status: 'updated', from: 1, to: 2 })
-  expect(renderPalette()).toContain('2×1칸 자리 · 움직임 있음')
+  expect(renderPalette()).toContain('바닥 2×1칸 · 그림 32×16px · 움직임 있음')
 })
 
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(

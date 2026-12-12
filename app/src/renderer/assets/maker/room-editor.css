@@ -118,8 +118,10 @@
 /* 급한 알림은 위, 알아 둘 것은 맨 아래. 가운데 세 칸은 높이가 정해져 있고 창이 낮으면 오른쪽 줄을 굴립니다. */
 .room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
 .room-info { flex: 0 0 auto; }
-/* 「고른 것」: 무엇을 골라도 칸 크기가 같고, 넘치는 내용은 칸 안에서 굴립니다. */
-.room-picked { flex: 0 0 320px; overflow: auto; }
+/* 「고른 것」: 내용만큼 자라 값이 잘리지 않고, 한 번 자란 높이는 줄지 않습니다(RoomEditor의 pickedHeight). 넘치면 오른쪽 줄 전체가 굴립니다. */
+.room-picked { flex: 0 0 auto; }
+.room-picked label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
+.room-picked .room-material-select select { width: 100%; max-width: none; }
 .room-placed { flex: 1 0 132px; }
 .room-saved { flex: 0 0 160px; }
 .room-picked-body { display: grid; gap: 6px; }

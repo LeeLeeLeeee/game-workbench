@@ -1,7 +1,7 @@
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -72,7 +72,7 @@ export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 't
 export interface RoomLinkRoom { name: string; title: string; exits: string[] }
 
 export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
-  return rooms.find(({ name, exits }) => name === link?.room && exits.includes(link.exit))
+  return rooms.find(({ name, exits }) => name === link?.room && (link.exit === undefined || exits.includes(link.exit)))
 }
 
 export interface RoomSnapshot {
@@ -136,7 +136,9 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string } | { ok: false; message: string; draft: string }
+/** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
+export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
+  pairedLinks?: { exit: string; link: RoomExitLink }[] } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
@@ -273,14 +275,24 @@ export function mirroredRoomImage(image: RoomImage): RoomImage {
   return flipped
 }
 
+/** A prop placed facing left (W60e): picture, anchor and light mirrored as map.gd's negative x scale draws them. Its
+ * moving layers are left out; the editor shows the still picture. */
+function mirroredProp(prop: RoomPropImage): RoomPropImage {
+  const width = prop.image.width
+  const { layers: _layers, animated: _animated, ...still } = prop
+  return { ...still, image: mirroredRoomImage(prop.image), anchor: [width - prop.anchor[0], prop.anchor[1]],
+    ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}) }
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   openExits = false, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
   const placed = [...walls, ...map.props.flatMap((entry, index) => {
-    const prop = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
-    if (!prop) return []
+    const placedProp = Object.hasOwn(props, entry.name) ? props[entry.name] : undefined
+    if (!placedProp) return []
+    const prop = entry.facing === 'left' ? mirroredProp(placedProp) : placedProp
     const [x, y] = roomPropFoot(map, [entry.x, entry.y], prop.footprint)
     const [dx, dy] = entry.offset ?? [0, 0]
     return [sprite(prop, [x + dx, y + dy], prop.anchor, entry.scale ?? 1, entry.order ?? index,

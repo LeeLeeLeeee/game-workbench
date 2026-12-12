@@ -96,7 +96,8 @@ def valid_v2(s, layout, ids, in_map):
                    and ("material" not in t or asset_name(t["material"]))):
         return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
-                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool):
+                   and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
+                   and p.get("facing", "right") in ("left", "right")):
         return False
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
                    and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):

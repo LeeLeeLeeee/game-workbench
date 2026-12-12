@@ -59,6 +59,8 @@ const isPropGlowSettings = (v: unknown): v is PropGlowSettings => object(v) && O
 const isPropLightSettings = (v: unknown): v is PropLightSettings => isPropGlowSettings(v) && isPresetRange(v.range)
 export const isPropLight = (v: unknown): v is PropLight => object(v) && typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color) &&
   isPropLightRadius(v.radius) && propPoint(v.at)
+/** 「바닥 1×1칸 · 그림 16×48px」: the floor cells a prop stands on and the size of its picture (W60e). */
+export const propSizeLabel = ([cols, rows]: Point, [width, height]: Point): string => `바닥 ${cols}×${rows}칸 · 그림 ${width}×${height}px`
 export const isPropSettings = (v: unknown): v is PropSettings => object(v) && (v.light === undefined || isPropLightSettings(v.light)) && propPoint(v.footprint) && v.footprint.every((n) => n >= 1 && n <= 8) && validTileSize(v.tileSize) && typeof v.heightAllowance === 'number' && Number.isInteger(v.heightAllowance) && v.heightAllowance >= 0 && v.heightAllowance <= 8 && typeof v.shadow === 'boolean' && (v.exitFrame === undefined || (v.exitFrame === true && v.footprint.every((n) => n === 1))) && (v.view === undefined || CAMERA_VIEW_IDS.some((view) => view === v.view))
 export const isPropFix = (v: unknown): v is PropFix => object(v) && Object.keys(v).length > 0 && Object.keys(v).every((k) => k === 'anchor' || k === 'collision' || k === 'light' || k === 'glow') && (v.anchor === undefined || propPoint(v.anchor)) && (v.collision === undefined || isCollisionBox(v.collision)) && (v.light === undefined || propPoint(v.light)) && (v.glow === undefined || v.glow === null || isPropGlowSettings(v.glow))
 

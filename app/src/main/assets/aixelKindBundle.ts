@@ -1,5 +1,5 @@
 import { validTileSize } from '../../shared/maker/kinds'
-import { isCollisionBox, isPropLight, propPoint } from '../../shared/maker/prop'
+import { isCollisionBox, isPropLight, propPoint, propSizeLabel } from '../../shared/maker/prop'
 import { parseEffect, readSheet } from '../../shared/playAssets'
 import { isWeaponPoseSet } from '../../shared/weapon'
 import { isRecord } from '../workbench'
@@ -106,7 +106,7 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     }
     const layered = json.layers === 1
     if (layered) readPropLayers(width, height, read, inputs)
-    const detail = '소품 ' + (propPoint(json.footprint) ? json.footprint.join('×') : '') + '칸' + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '')
+    const detail = '소품 ' + (propPoint(json.footprint) ? propSizeLabel(json.footprint, [width, height]) : `그림 ${width}×${height}px`) + (json.light ? ' · 빛 냄' : '') + (layered ? ' · 움직임 있음' : '')
     return { ...base, kind, json, detail }
   }
   const problems: string[] = []

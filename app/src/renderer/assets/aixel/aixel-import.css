@@ -110,7 +110,7 @@
 .ai-bar { flex: none; display: flex; align-items: center; gap: 16px; margin: 0 24px 0 414px; padding: 14px 0; border-top: 1px solid var(--charcoal); }
 .ai-bar-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .ai-bar-text b { font-size: 13px; }
-/* 「aixel 새 판 v3 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
+/* 「aixel 새 판(3판) · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 .ap-aixel-version { min-height: 1lh; }

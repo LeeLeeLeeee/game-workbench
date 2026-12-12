@@ -287,6 +287,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		var footprint := _point(meta.get("footprint", [1, 1]))
 		sprite.position = _prop_foot(Vector2i(int(prop.x), int(prop.y)), footprint) + _point(prop.get("offset", [0, 0]))
 		sprite.scale = Vector2.ONE * float(prop.get("scale", 1))
+		if prop.get("facing") == "left":
+			# 「보는 쪽: 왼쪽」 (W60e): mirrored about the anchor; layers and light follow the scale.
+			sprite.scale.x = -sprite.scale.x
 		_raise(sprite, _level(Vector2i(int(prop.x), int(prop.y))) * _height_step)
 		sprite.z_index = (1 if prop.get("front", false) else -2) if view == "side" else 0
 		if view == "quarter" and sprite.texture != null:

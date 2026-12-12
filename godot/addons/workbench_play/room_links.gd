@@ -127,6 +127,10 @@ func _process(_delta: float) -> void:
 func _follow(link: Dictionary) -> void:
 	var room_id: String = link.get("room", "")
 	var title: String = link.get("roomTitle", room_id)
+	if str(link.get("exit", "")).is_empty():
+		# The editor saves a chosen room before its arrival exit exists (W60e).
+		_notice = "「%s」에 도착할 출구를 아직 고르지 않았습니다" % title
+		return
 	var path := PUBLISHED_ROOMS.path_join(room_id).path_join("published.tscn")
 	if not room_id.is_valid_identifier() or not ResourceLoader.exists(path, "PackedScene"):
 		_notice = "「%s」가 아직 게임에 없습니다" % title

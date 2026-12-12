@@ -5,6 +5,7 @@ import type { Point } from '../../../shared/maker/projection'
 import { roomActorFoot, roomExitDestination, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
+import { propSizeLabel } from '../../../shared/maker/prop'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
@@ -98,7 +99,7 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
           <span className="room-palette-text">
             <strong>{roomAssetName(room, { kind, name })}</strong>
             {height && <span>{height.label}</span>}
-            {footprint && <span>{footprint.join('×')}칸 자리{room.props[name].animated && ' · 움직임 있음'}</span>}
+            {footprint && image && <span>{propSizeLabel(footprint, [image.width, image.height])}{room.props[name].animated && ' · 움직임 있음'}</span>}
             <span>{count ? `방에 ${count}개` : '아직 안 놓음'}</span>
           </span>
         </button>
@@ -138,7 +139,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   const name = prop?.name ?? actor?.asset ?? pickup?.asset ?? ''
   const thumb = prop ? room.props[prop.name]?.image : actor ? image || undefined : room.items?.[name]?.image
   const height = actor ? roomActorHeight(room, actor.asset, actor.scale) : null
-  const left = actor?.facing === 'left'
+  const left = (actor ?? prop)?.facing === 'left'
   return <div className="room-picked-body">
     <div className="room-picked-head">
       {thumb && <RoomThumb image={thumb} size={56} mirrored={left} />}
@@ -177,6 +178,15 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
       {prop && <>
         <dt>배치 배율</dt>
         <dd><RoomScale label="이 방에서만" value={prop.scale ?? 1} disabled={disabled} onChange={(scale) => setProp({ scale })} /></dd>
+        <dt>보는 쪽</dt>
+        <dd><span className="room-seg" role="group" aria-label="보는 쪽">
+          {(['left', 'right'] as const).map((side) => <button key={side} type="button" disabled={disabled}
+            aria-pressed={(prop.facing ?? 'right') === side} onClick={() => {
+              // As with characters, only 「왼쪽」 is written; a prop without it looks as drawn (W60e).
+              const { facing: _facing, ...rest } = prop
+              change({ ...map, props: map.props.map((value, index) => index !== item.index ? value : side === 'left' ? { ...rest, facing: 'left' } : rest) })
+            }}>{side === 'left' ? '왼쪽' : '오른쪽'}</button>)}
+        </span></dd>
         <dt>통행</dt>
         <dd><span className="room-seg" role="group" aria-label="통행">
           {(Object.keys(passes) as MapPass[]).filter((pass) => pass !== 'hazard' && (map.view === 'side' || pass !== 'platform'))
@@ -267,10 +277,7 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
 }) {
   const hintId = useId()
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
-  const options = (names: string[]) => names.map((name) => {
-    const title = displayName(name)
-    return <option key={name} value={name}>{title && title !== name ? title + ' · ' + name : name}</option>
-  })
+  const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{displayName(name) || name}</option>)
   return <div className="room-fields">
     <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
       onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
@@ -284,18 +291,18 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
         <select aria-label={label} aria-describedby={selected ? descriptionId : undefined} value={selected} disabled={disabled || (!hasChoices && !selected)}
           onChange={(event) => onFrame(key, event.target.value)}>
           <option value="">문틀 없음</option>
-          {missing && <option value={selected}>{selected}</option>}
-          {choices.frames.length > 0 && <optgroup label="문틀 프롭">{options(choices.frames)}</optgroup>}
-          {choices.props.length > 0 && <optgroup label="일반 1×1 프롭 · 문틀용인지 확인하세요">{options(choices.props)}</optgroup>}
+          {missing && <option value={selected}>{displayName(selected) || selected}</option>}
+          {choices.frames.length > 0 && <optgroup label="방 출구 문틀">{options(choices.frames)}</optgroup>}
+          {choices.props.length > 0 && <optgroup label="바닥 한 칸을 차지하는 다른 소품 · 문틀용인지 확인하세요">{options(choices.props)}</optgroup>}
         </select>
         {selected && <small id={descriptionId}>{displayName(selected) || selected}</small>}
       </label>
     })}
-    <p className="room-tool-hint">문틀은 한 칸(1×1) 프롭으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
-    {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 프롭 가져오기</Button>}
+    <p className="room-tool-hint">문틀은 바닥 한 칸을 차지하는 소품으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
+    {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 소품 가져오기</Button>}
     {!hasChoices && <p className="room-tool-hint">문틀 없이도 출구를 놓을 수 있습니다.</p>}
-    <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />열린 모습</label>
-    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 열린 모습을 볼 수 있습니다.</p>}
+    <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />편집기에서 열린 문으로 보기</label>
+    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 편집기에서 열린 문으로 볼 수 있습니다.</p>}
     {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
   </div>
 }
@@ -303,32 +310,35 @@ export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFra
 /** A placed prop the player can use to open an exit: its order (map.gd's number) and how the editor names it. */
 export interface RoomSwitchChoice { order: number; label: string }
 
-export function RoomExitLinkFields({ exit, rooms, switches, disabled, change }: {
+export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, openRoom }: {
   exit: MapExit; rooms: RoomLinkRoom[]; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+  openRoom?: (room: string) => void
 }) {
-  const [pendingRoom, setPendingRoom] = useState('')
-  const linked = roomExitDestination(rooms, exit.link)
-  const destination = linked ?? rooms.find(({ name }) => name === pendingRoom)
+  // Choosing only the room saves too (W60e): the arrival exit can come later, even from an exit placed there afterwards.
+  const destination = roomExitDestination(rooms, exit.link)
 
   return <div className="room-fields">
     <label className="room-material-select">이어지는 방
       <select value={destination?.name ?? ''} disabled={disabled} onChange={(event) => {
-        setPendingRoom(event.target.value)
-        if (exit.link) change({ link: undefined })
+        const room = rooms.find(({ name }) => name === event.target.value)
+        change({ link: room ? { room: room.name, roomTitle: room.title } : undefined })
       }}>
         <option value="">잇지 않음</option>
         {rooms.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
       </select>
     </label>
     <label className="room-material-select">도착할 출구
-      <select value={linked ? exit.link?.exit : ''} disabled={disabled || !destination?.exits.length} onChange={(event) => {
-        change({ link: destination && event.target.value
-          ? { room: destination.name, roomTitle: destination.title, exit: event.target.value } : undefined })
+      <select value={exit.link?.exit ?? ''} disabled={disabled || !destination?.exits.length} onChange={(event) => {
+        if (destination) change({ link: { room: destination.name, roomTitle: destination.title, ...(event.target.value ? { exit: event.target.value } : {}) } })
       }}>
         <option value="">{destination && !destination.exits.length ? '놓인 출구 없음' : '출구 고르기'}</option>
         {destination?.exits.map((id) => <option key={id} value={id}>{id}</option>)}
       </select>
     </label>
+    {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출구가 없습니다
+      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination.name)}>그 방 열기</Button></>}
+      <br />그 방에 출구를 놓으면 이 출구와 저절로 이어집니다.</p>}
+    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착할 출구를 고르세요. 고르기 전에는 이 출구로 넘어가지 않습니다.</p>}
     <label className="room-material-select">열리는 때
       <select value={exit.opens ?? ''} disabled={disabled}
         onChange={(event) => {

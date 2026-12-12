@@ -7,7 +7,7 @@ import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishA
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
@@ -265,8 +265,8 @@ const legacyExitCells = { allowDuplicateExitCells: true }
 const duplicateExitMessage = '같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.'
 
 function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
-  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false }, index) =>
-    [name, x, y, offset, scale, order ?? index, front])
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right' }, index) =>
+    [name, x, y, offset, scale, order ?? index, front, facing])
   return equal(drawn(a), drawn(b))
 }
 
@@ -567,7 +567,7 @@ function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
 
 function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean {
   const link = exit.link
-  if (!link || link.room === source.name) return false
+  if (!link?.exit || link.room === source.name) return false
   const target = roomFiles(game, link.room)
   return inRoom(game, target, () => {
     const data = readRoomData(target)
@@ -581,6 +581,39 @@ function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean 
     writeJsonAtomic(target.placement, placement)
     return true
   })
+}
+
+/**
+ * W60e: exits just placed in this room take up links other rooms left waiting for it (a room chosen, no exit yet). The
+ * other room's exit gets this exit; the returned links are for the editor to put on this room's new exits.
+ */
+function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { exit: string; link: RoomExitLink }[] {
+  const paired: { exit: string; link: RoomExitLink }[] = []
+  const waiting = [...added]
+  const waits = (entry: unknown) => isRecord(entry) && isRecord(entry.link) && entry.link.room === source.name && entry.link.exit === undefined
+  for (const name of sideRoomNames(game, source.name)) {
+    if (!waiting.length) break
+    try {
+      const target = roomFiles(game, name)
+      inRoom(game, target, () => {
+        const data = readRoomData(target)
+        const raw = data.work ?? data.inGame ?? data.made
+        if (!isRecord(raw) || !Array.isArray(raw.exits) || !raw.exits.some(waits)) return
+        if (data.work === undefined) openRoomLocked(game, target.name, target)
+        const { placement } = workingPlacement(game, target.name, target)
+        let changed = false
+        for (const exit of placement.exits) {
+          if (!waiting.length || !waits(exit) || !exit.link) continue
+          const mine = waiting.shift()!
+          exit.link = { ...exit.link, exit: mine.id }
+          paired.push({ exit: mine.id, link: { room: name, exit: exit.id, roomTitle: roomLinkTitle(game, target) } })
+          changed = true
+        }
+        if (changed) writeJsonAtomic(target.placement, placement)
+      })
+    } catch { /* A room that cannot be read keeps its waiting link. */ }
+  }
+  return paired
 }
 
 function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
@@ -1367,10 +1400,13 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         const link = exit.link
         if (!link || equal(link, previous.exits.find(({ id }) => id === exit.id)?.link)) continue
         try {
-          if (addReturnExit(game, files, exit)) returnLinks.push({ room: link.room, exit: link.exit })
+          if (link.exit && addReturnExit(game, files, exit)) returnLinks.push({ room: link.room, exit: link.exit })
         } catch (error) { returnLinkProblem = `되돌아오는 출구를 저장하지 못했습니다. ${errorMessage(error)}` }
       }
-      return { ok: true, revision: saved, ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}) }
+      const added = next.exits.filter(({ id, link }) => !link && !previous.exits.some((old) => old.id === id))
+      const pairedLinks = added.length ? pairWaitingLinks(game, files, added) : []
+      return { ok: true, revision: saved, ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}),
+        ...(pairedLinks.length ? { pairedLinks } : {}) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }

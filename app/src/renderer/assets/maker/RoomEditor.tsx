@@ -651,8 +651,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
           return `「${title}」의 출구 「${exit}」도 이 방으로 이었습니다.`
         })
-        if (returned?.length || result.returnLinkProblem) {
-          setExitLinkNotice([...(returned ?? []), result.returnLinkProblem].filter(Boolean).join(' '))
+        const paired = result.pairedLinks ?? []
+        if (paired.length) {
+          // Another room was waiting for an exit here: put its link on the new exit too (W60e).
+          const current = latest.current
+          edit({ ...current, exits: current.exits.map((entry) => {
+            const match = paired.find(({ exit }) => exit === entry.id)
+            return match && !entry.link ? { ...entry, link: match.link } : entry
+          }) })
+        }
+        const pairedNotes = paired.map(({ exit, link }) => `출구 「${exit}」를 「${link.roomTitle ?? link.room}」의 출구 「${link.exit}」와 이었습니다.`)
+        if (returned?.length || result.returnLinkProblem || pairedNotes.length) {
+          setExitLinkNotice([...(returned ?? []), ...pairedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
         }
       }
       window.wb.makerRoomDraft(gameId, name, session, null, queue.base)
@@ -1658,7 +1668,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const frameChoices = useMemo(() => {
     const frames: string[] = []
     const props: string[] = []
-    for (const name of Object.keys(initial.props).sort()) {
+    const title = (name: string) => initial.props[name].displayName || name
+    // By the name the list shows, since internal ids are no longer shown (W60e).
+    for (const name of Object.keys(initial.props).sort((a, b) => title(a).localeCompare(title(b), 'ko'))) {
       const prop = initial.props[name]
       if (!prop.folder || !prop.footprint.every((size) => size === 1)) continue
       if (prop.exitFrame) frames.push(name)
@@ -1985,6 +1997,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const registrationConflict = registration?.conflict
   const moreId = useId()
   const urgentCard = useRef<HTMLElement>(null)
+  // 「고른 것」 grows to show all of a pick (W60e) but never shrinks back, so picking something smaller never moves
+  // the cards under it.
+  const [pickedHeight, setPickedHeight] = useState(320)
+  const pickedCard = useRef((card: HTMLElement | null) => {
+    if (!card) return
+    const grow = () => setPickedHeight((height) => Math.max(height, Math.ceil(card.getBoundingClientRect().height)))
+    const observer = new ResizeObserver(grow)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }).current
   const terrainName = hoverTerrain !== null && hoverTerrain >= 0 ? mapTerrainName(map.terrains[hoverTerrain], hoverTerrain) : ''
   const terrainShortName = hoverTerrain !== null && hoverTerrain >= 0 && map.terrains[hoverTerrain].label !== undefined ? terrainName : terrainName.split(':')[0]
   const hasAnyPlacement = allItems.length > 0 || map.exits.length > 0
@@ -2406,11 +2428,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }}>새 출구</Button>
             {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={exitIndex === index}
               onClick={() => { setExitIndex(index); setExitMode('select') }}>{entry.id} · 칸 {cellLabel(entry.cell)}</Button>)}
-            {!exit && <RoomExitFields id={exitDraft.id} frame={exitDraft.frame} openFrame={exitDraft.openFrame}
+            {/* Only a doodle entrance names its exit before it is placed; a placed exit is edited in 「고른 것」 (W60e). */}
+            {!exit && doodleExit && <RoomExitFields id={exitDraft.id} frame={exitDraft.frame} openFrame={exitDraft.openFrame}
               choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
               displayName={(name) => initial.props[name]?.displayName}
               onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />}
+            {!exit && !doodleExit && onNewRoomAsset && <Button variant="text" disabled={locked}
+              onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize }))}>문틀 소품 가져오기</Button>}
             {doodleExit && <>
               <p className="room-tool-hint">낙서 출입구 {cellLabel(doodleExit)}에 놓을 출구의 이름을 확인하세요.</p>
               <Button disabled={locked} onClick={() => putExit(doodleExit, true)}>출구 놓기</Button>
@@ -2759,7 +2784,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>
       <aside className="room-side" aria-label="방 정보">
-        <section className="room-card room-picked" aria-label="고른 것">
+        <section className="room-card room-picked" aria-label="고른 것" ref={pickedCard} style={{ minHeight: pickedHeight }}>
           {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))} nudge={nudge}
@@ -2775,7 +2800,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
-                disabled={locked} change={updateExit} />
+                disabled={locked} change={updateExit}
+                openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => onOpenMaterial(room)) : undefined} />
               {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">
                 <Button disabled={locked} aria-pressed={exitMode === 'move'}

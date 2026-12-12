@@ -25,7 +25,12 @@ func _run() -> void:
 	var result := {
 		"hazard_walk": room.pass_at(Vector2i(10, 3)) == "walk" and room.hazard_at(Vector2i(10, 3)),
 		"door": [room.pass_at(Vector2i(20, 0)), room.pass_at(Vector2i(20, 1)), room.pass_at(Vector2i(20, 2)), room.pass_at(Vector2i(20, 3))],
+		"door_mirrored": (room.find_child("Prop0", true, false) as Sprite2D).scale.x < 0.0,
 	}
+	# W60e: a link that names only the room tells the player instead of leaving.
+	var links: Node = side.get("links")
+	links.call("_follow", {"room": "bell", "roomTitle": "종탑"})
+	result.waiting_notice = links.get("_notice")
 	hero.position = Vector2(168, 64)
 	side.get("side_body").set("velocity", Vector2.ZERO)
 	await _frames(3)
