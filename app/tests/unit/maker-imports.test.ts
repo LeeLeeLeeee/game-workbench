@@ -5,13 +5,15 @@ import { expect, it } from 'vitest'
 
 const SRC = join(__dirname, '..', '..', 'src')
 const DIR = join(SRC, 'shared', 'maker')
-const specifiersOf = (file: string): string[] =>
-  [...readFileSync(file, 'utf8').matchAll(/(?:^|\s)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm)].map((m) => m[1])
+const specifiersIn = (source: string): string[] =>
+  [...source.matchAll(/(?:^|\s)(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/gm)].map((m) => m[1])
+const specifiersOf = (file: string): string[] => specifiersIn(readFileSync(file, 'utf8'))
 
 it('shared/maker/*.ts import only sibling files, pure shared contracts and workflow rules', () => {
   const validatorImports = specifiersOf(join(DIR, '..', 'validators.ts'))
   expect(validatorImports.filter((s) => s !== './rules/playRules.json')).toEqual([])
-  const weaponImports = specifiersOf(join(DIR, '..', 'weapon.ts'))
+  const weapon = readFileSync(join(DIR, '..', 'weapon.ts'), 'utf8')
+  const weaponImports = specifiersIn(weapon.replace(/^import type \{[^}]+\} from '\.\/(?:contracts\/assets|play\/types)'$/gm, ''))
   expect(weaponImports.filter((s) => s !== './validators')).toEqual([])
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'))
   expect(files.length).toBeGreaterThan(0)

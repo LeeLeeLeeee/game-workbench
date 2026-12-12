@@ -275,7 +275,8 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
           }
           const pose = poseAt(event.time)
           const facingX = (pose.facing?.x ?? pose.aimX - pose.x) < 0 ? -1 : 1
-          drawEffect(ctx, effect, state.time - event.time, { x: event.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : event.y) + ref.offsetY },
+          const anchor = ref.attach === 'weapon' ? pose : event
+          drawEffect(ctx, effect, state.time - event.time, { x: anchor.x + ref.offsetX * facingX, y: (ref.attach === 'ground' && view === 'side' ? COMBAT_FLOOR : anchor.y) + ref.offsetY },
             { ...options, facingX, flip: effectMirrored(facingX, ref.flip), untilEnd: arena.durationMs - event.time, castEnd: pose.castAt + castMs - event.time, ...(effect.version === 2 && { trailAt: (age: number) => trail(event.time + age) }) })
         }
       }

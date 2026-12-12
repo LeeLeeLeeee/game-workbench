@@ -204,7 +204,7 @@ export function combatLayerOptions(skill: SkillFile, ref: SkillEffect | null, in
       const at = invocation.time + time
       const sampled = attach !== 'contact' && at > event.time ? sampleAt(at, event.targetId) : null
       const ground = sampled && groundAt(skill, sampled.frame)
-      const current = !sampled ? anchor : attach === 'attacker' ? sampled.attacker : attach === 'target' ? sampled.target :
+      const current = !sampled ? anchor : attach === 'attacker' || attach === 'weapon' ? sampled.attacker : attach === 'target' ? sampled.target :
         attach === 'projectile' ? sampled.projectile ?? log.findLast((fact) => fact.castId === event.castId && fact.time <= at && fact.anchors.projectile)?.anchors.projectile :
         ground ? place(sampled.attacker, ground, event.direction, event.view) :
           event.contact ? event.anchors.ground : sampled.attacker

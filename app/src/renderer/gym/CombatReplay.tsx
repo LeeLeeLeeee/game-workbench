@@ -69,7 +69,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     if (at === null) return cue([])
     const sample = combatSample(replay, at)
     const contact = replay.hitAt !== null && replay.hitAt <= at
-    const position = ref.attach === 'attacker' || ref.attach === 'ground' ? { x: sample.attackerX, y: COMBAT_FLOOR } :
+    const position = ref.attach === 'attacker' || ref.attach === 'weapon' || ref.attach === 'ground' ? { x: sample.attackerX, y: COMBAT_FLOOR } :
       contact ? { x: sample.targetX, y: ref.attach === 'contact' ? sample.hurtbox.y + sample.hurtbox.height / 2 : COMBAT_FLOOR } : null
     return cue([{ at, origin: position && { x: position.x + ref.offsetX, y: position.y + ref.offsetY }, event: null }])
   }), ...feedbackEffects(replay.contacts ?? []).map(({ ref, event, origin }) => ({ ref, triggers: [{ at: event.time, origin, event }] }))].map(({ ref, triggers }) => {
