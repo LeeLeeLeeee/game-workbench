@@ -35,6 +35,8 @@ export interface EffectDrawOptions {
   castEnd?: number
   /** Resolve the layer's attach point at the requested time, using the last known point if it disappeared. */
   layerOrigin?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint | null
+  /** Weapon-attached layers follow their point even when authored as world layers. */
+  layerFollows?: (layer: EffectLayer) => boolean
   /** Transform the raw layer offset into a world displacement. Defaults to facingX, or the sign implied by flip. */
   layerOffset?: (layer: EffectLayer, event: EffectDrawEvent | null, time: number) => EffectPoint
   /** Attacker pose at time relative to invocation, in world pixels from the scaled frame's top left. */
@@ -88,7 +90,7 @@ export function drawEffect(ctx: CanvasRenderingContext2D, effect: EffectFile, ag
       const life = materialLife({ ...layer, lasts }, (end ?? 0) - start)
       const ambientLoop = lasts === undefined && layer.style === 'sheet' && layer.sheet.loop && end === undefined
       if (since < 0 || (since >= life && !ambientLoop)) continue
-      const sample = layer.follow === 'anchor' ? age : start
+      const sample = layer.follow === 'anchor' || o.layerFollows?.(layer) ? age : start
       const point = o.layerOrigin ? o.layerOrigin(layer, event, sample) : origin
       if (!point) continue
       const offset = o.layerOffset?.(layer, event, sample) ?? { x: layer.offsetX * (o.facingX ?? (o.flip ? -1 : 1)), y: layer.offsetY }

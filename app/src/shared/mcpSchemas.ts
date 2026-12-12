@@ -100,7 +100,7 @@ const effectRef = z.object({
   at: z.enum(['start', 'frame', 'hit']).describe('start=동작 시작, frame=frame 프레임 시작, hit=맞는 순간'),
   frame: frame0('at=frame일 때의 프레임').default(0),
   when: z.enum(['always', 'hit']).describe('always=빗나가도 재생, hit=맞았을 때만(맞는 순간 이후에만 둘 수 있음)'),
-  attach: z.enum(ATTACH_MODES).describe('attacker=공격자 발밑, target=피격자 발밑, contact=접촉점, ground=접촉점 아래 바닥. 잔상은 attacker만, 먼지는 contact 불가'),
+  attach: z.enum(ATTACH_MODES).describe('attacker=공격자 발밑, target=피격자 발밑, contact=접촉점, ground=접촉점 아래 바닥, weapon=무기 끝. 잔상은 attacker만, 먼지는 contact 불가'),
   offsetX: z.number().int().min(-128).max(128).default(0).describe('px, +는 공격자가 보는 방향'),
   offsetY: z.number().int().min(-128).max(128).default(0).describe('px, +는 아래'),
   scale: z.number().min(0.25).max(4).default(1),

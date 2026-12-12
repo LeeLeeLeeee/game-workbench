@@ -12,6 +12,7 @@ import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelIm
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
 import { registrationJournalPaths, registrationRecordPath } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
+import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
 import { sha256 } from '../../src/main/infra/jsonStore'
 import { newSkill } from '../../src/shared/playAssets'
@@ -20,6 +21,7 @@ import { writeSettings } from '../../src/main/workbench'
 import { ASSET_NAME } from '../../src/shared/validators'
 import fixture from '../fixtures/aixel-bundle/export.json'
 import layout from '../fixtures/aixel-bundle/asset.json'
+import weaponFixture from '../fixtures/weapon-tip.json'
 
 const fixtureDir = fileURLToPath(new URL('../fixtures/aixel-bundle', import.meta.url))
 const png = '기준그림.png'
@@ -131,8 +133,8 @@ it('imports in a copied game while honoring its own migration reservations', () 
 
 it('installs part positions with their sheet and uses them in proposals until the PNG is replaced', () => {
   const box = { x: 40, y: 20, width: 9, height: 5 }
-  const partRig = { version: 1, groundY: 57, frames: [{ parts: [
-    { id: 'hand_near', name: '가까운 손', box, pivot: [37, 21], tips: { wrist: [39, 21] } },
+  const partRig = { version: 1, groundY: 57, weapon: { partId: 'hand_near', tipId: 'weapon' }, frames: [{ parts: [
+    { id: 'hand_near', name: '가까운 손', box, pivot: [37, 21], tips: { wrist: [39, 21], weapon: [40, 21] } },
     { id: 'torso', name: '몸통', box: { x: 28, y: 31, width: 16, height: 10 } }
   ] }] }
   const manifest = JSON.stringify({ ...layout, motions: { 기준그림: { ...layout.motions.기준그림, partRig } } })
@@ -176,6 +178,38 @@ it('installs part positions with their sheet and uses them in proposals until th
   expect(readFileSync(join(installed, png))).toEqual(local)
   expect(motion()).not.toHaveProperty('partRig')
   expect(motion()).not.toHaveProperty('partRigSheetSha256')
+})
+
+it('keeps weapon identification on install and reopen only while the sheet hash matches', () => {
+  const partRig = { version: 1, weapon: { partId: 'sword', tipId: 'weapon' }, frames: [{ parts: [
+    { id: 'sword', name: '검', box: { x: 1, y: 1, width: 8, height: 12 }, tips: { weapon: [8, 13] } }
+  ] }] }
+  const manifest = JSON.stringify({ ...layout, motions: { 기준그림: { ...layout.motions.기준그림, partRig } } })
+  writeFileSync(join(bundle, 'asset.json'), manifest)
+  writeManifest({ files: { ...fixture.files, 'asset.json': sha256(manifest) } })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const motion = () => getCharacter(game, shortName)?.motions.find(entry => entry.name === '기준그림')
+  expect(motion()?.partRig).toEqual(partRig)
+  const imagePath = join(game, destination, png)
+  const image = PNG.sync.read(readFileSync(imagePath))
+  image.data.set([12, 34, 56, 255], 0)
+  writeFileSync(imagePath, PNG.sync.write(image))
+  expect(motion()?.partRig).toBeUndefined()
+})
+
+it('drops only an invalid frame tip or an unknown weapon part', () => {
+  const motion = { frameWidth: 72, frameHeight: 64, frameCount: 4, partRig: weaponFixture.partRig }
+  const frames = structuredClone(motion.partRig.frames)
+  frames[2].parts[0] = { ...frames[2].parts[0], tips: { weapon: [-1, 7] } }
+  Object.assign(frames[2].parts[0].tips!, { other: [-4, 80] })
+  const rig = parseMotionLayout('attack', { ...motion, partRig: { ...motion.partRig, frames } }).partRig
+  expect(rig?.weapon).toEqual({ partId: 'sword', tipId: 'weapon' })
+  expect(rig?.frames[2].parts[0].tips?.weapon).toBeUndefined()
+  expect(rig?.frames[2].parts[0].tips?.other).toEqual([-4, 80])
+  expect(rig?.frames[1].parts[0].tips?.weapon).toEqual([8, 13])
+  const bad = parseMotionLayout('attack', { ...motion, partRig: { ...motion.partRig, weapon: { partId: 'missing', tipId: 'weapon' } } }).partRig
+  expect(bad?.weapon).toBeUndefined()
+  expect(bad?.frames).toEqual(motion.partRig.frames)
 })
 
 it('installs into the configured directory and reads the exported rig and production palette', () => {

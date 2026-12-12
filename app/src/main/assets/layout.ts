@@ -7,7 +7,7 @@ import { isRecord } from '../workbench'
 import { isMotionHand } from '../../shared/weapon'
 import { readReactions } from './readReactions'
 import { isDirectionId } from '../../shared/animation'
-import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId } from '../../shared/contracts/assets'
+import { isAssetRole, isGameScale, type AssetRole, type CharacterDirections, type CharacterReactions, type DirectionId, type MotionPartRig } from '../../shared/contracts/assets'
 import type { FrameBox } from '../../shared/combat'
 import { validHash } from './registrationState'
 
@@ -115,17 +115,34 @@ export function readDirections(value: unknown): CharacterDirections | undefined 
 
 const partPoint = z.tuple([z.int(), z.int()])
 const partBox = z.object({ x: z.int().nonnegative(), y: z.int().nonnegative(), width: z.int().positive(), height: z.int().positive() })
-const partRigSchema = z.object({ version: z.literal(1), groundY: z.int().optional(), frames: z.array(z.object({ parts: z.array(z.object({
+const partRigSchema = z.object({ version: z.literal(1), groundY: z.int().optional(), weapon: z.unknown().optional(), frames: z.array(z.object({ parts: z.array(z.object({
   id: z.string().min(1), name: z.string(), box: partBox, pivot: partPoint.optional(),
-  tips: z.record(z.string(), partPoint).optional(), tipBox: partBox.optional()
+  tips: z.record(z.string(), z.unknown()).optional(), tipBox: partBox.optional()
 })) })) })
 
-function readPartRig(value: unknown, count: number, width: number, height: number) {
+function readPartRig(value: unknown, count: number, width: number, height: number): MotionPartRig | undefined {
   const parsed = partRigSchema.safeParse(value)
   if (!parsed.success || parsed.data.frames.length !== count || !parsed.data.frames.some(({ parts }) => parts.length > 0)) return undefined
   const inside = (box: z.infer<typeof partBox>) => box.x + box.width <= width && box.y + box.height <= height
   if (parsed.data.frames.some(({ parts }) => parts.some(({ box, tipBox }) => !inside(box) || (tipBox && !inside(tipBox))))) return undefined
-  return parsed.data
+  const weapon = z.object({ partId: z.string().min(1), tipId: z.string().min(1) }).safeParse(parsed.data.weapon)
+  const isWeaponTip = (partId: string, tipId: string) => weapon.success && partId === weapon.data.partId && tipId === weapon.data.tipId
+  for (const { parts } of parsed.data.frames) for (const part of parts) for (const [id, value] of Object.entries(part.tips ?? {})) {
+    if (!isWeaponTip(part.id, id) && !partPoint.safeParse(value).success) return undefined
+  }
+  const frames = parsed.data.frames.map(({ parts }) => ({ parts: parts.map(part => {
+    const { tips: rawTips, ...rest } = part
+    if (!rawTips) return rest
+    const tips: Record<string, [number, number]> = {}
+    for (const [id, value] of Object.entries(rawTips)) {
+      const point = partPoint.safeParse(value)
+      if (point.success && (!isWeaponTip(part.id, id) ||
+        (point.data[0] >= 0 && point.data[0] < width && point.data[1] >= 0 && point.data[1] < height))) tips[id] = point.data
+    }
+    return { ...rest, tips }
+  }) }))
+  return { version: parsed.data.version, ...(parsed.data.groundY === undefined ? {} : { groundY: parsed.data.groundY }), frames,
+    ...(weapon.success && frames.some(({ parts }) => parts.some(part => part.id === weapon.data.partId)) ? { weapon: weapon.data } : {}) }
 }
 
 export function parseMotionLayout(name: string, value: unknown) {

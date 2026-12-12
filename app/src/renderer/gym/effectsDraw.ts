@@ -1,11 +1,13 @@
 import type { MotionHand, WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
+import type { MotionPartRig } from '../../shared/contracts/assets'
 
 export interface ActorSprite {
   bitmap: ImageBitmap
   frameWidth: number
   frameHeight: number
+  partRig?: MotionPartRig
   held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hand: MotionHand }
   /** The character's game scale (asset.json gameScale): drawn this many world pixels per sheet pixel; absent means 1. */
   scale?: number

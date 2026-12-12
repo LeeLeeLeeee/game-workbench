@@ -29,6 +29,10 @@ var state: Dictionary
 
 var _core
 var _attacker: Node2D
+var _sprite: Node2D
+var _motion := {}
+var _motion_ms := 0
+var _uses_weapon := false
 var _targets := {}
 var _assets := {}
 var _positions := {}
@@ -91,6 +95,12 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	if not Core.validate_host(self): return false
 	_core = Core.new(self, rules)
 	_attacker = attacker
+	var sprite: Variant = attacker if attacker is Sprite2D or attacker is AnimatedSprite2D else options.get("sprite")
+	_sprite = sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null
+	_motion = motion
+	_motion_ms = durations.reduce(func(total, ms): return total + int(ms), 0)
+	_uses_weapon = data.get("effects", []).any(func(ref): return ref.get("attach") == "weapon") \
+		or data.get("feedbacks", []).any(func(ref): return ref.get("attach") == "weapon")
 	_targets.clear()
 	_assets.clear()
 	_positions = {attacker: position}
@@ -222,6 +232,8 @@ func _step(input: Dictionary):
 	_core.step(input)
 	var current = state.casts.back() if not state.casts.is_empty() else null
 	if current and not is_same(last, current): casts.append(current)
+	if _uses_weapon:
+		for cast_state in casts: _weapon_anchor(cast_state, false)
 	var events: Array = state.events
 	state.events = []
 	for event in events:
@@ -308,6 +320,7 @@ func get_attacker_z_index() -> int:
 	return _attacker.z_index
 
 func get_baked_anchor(attach: String, event: Dictionary, current: Dictionary):
+	if attach == "weapon": return _weapon_anchor(current, true)
 	if attach == "contact": return _core.vec(event.contact) if event.contact else null
 	if event.time == state.time - 1 and event.anchors.get(attach): return _core.vec(event.anchors[attach])
 	if attach == "attacker": return _core.vec(state)
@@ -326,13 +339,77 @@ func _request_effect(id: String, attach: String, offset: Vector2, event: Diction
 		invocation = event.duplicate()
 		invocation.time = state.time - 1
 	var has_bake := _baked.request(id, attach, offset, invocation, current, scale, flip, projectile_picture)
-	var anchor = event.contact if attach == "contact" else event.anchors.get(attach)
-	if not anchor:
+	var anchor = get_baked_anchor(attach, event, current) if attach == "weapon" else event.contact if attach == "contact" else event.anchors.get(attach)
+	if anchor == null:
 		if not has_bake: _log_effect(id + ":" + attach, "이펙트 건너뜀 · %s · %s 기준점 없음" % [id, attach])
 		return
-	var position: Vector2 = _core.placed(_core.vec(anchor), offset, _core.vec(event.direction))
+	var position: Vector2 = _core.placed(anchor if anchor is Vector2 else _core.vec(anchor), offset, _core.vec(event.direction))
 	if not has_bake: _log_effect(id, "구운 이펙트 없음 · " + id)
 	effect_requested.emit(id, position, event)
+
+func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
+	if report and not is_instance_valid(_sprite):
+		_log_effect("weapon:sprite", "무기 끝을 따라갈 스프라이트가 없어 공격자 자리에 붙입니다.")
+	if int(current.clock) >= _motion_ms and current.has("weaponPoint"): return current.weaponPoint
+	var fallback := Vector2(state.x, state.y)
+	if not is_instance_valid(_sprite):
+		current.weaponPoint = fallback
+		return fallback
+	var rect: Rect2
+	var frame_count: int
+	var flip_h: bool
+	var flip_v: bool
+	if _sprite is Sprite2D:
+		if _sprite.texture == null:
+			current.weaponPoint = fallback
+			return fallback
+		rect = _sprite.get_rect()
+		frame_count = _sprite.hframes * _sprite.vframes
+		flip_h = _sprite.flip_h
+		flip_v = _sprite.flip_v
+	else:
+		var sprite := _sprite as AnimatedSprite2D
+		if sprite.sprite_frames == null or not sprite.sprite_frames.has_animation(sprite.animation):
+			current.weaponPoint = fallback
+			return fallback
+		var texture := sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+		if texture == null:
+			current.weaponPoint = fallback
+			return fallback
+		var size := texture.get_size()
+		frame_count = sprite.sprite_frames.get_frame_count(sprite.animation)
+		rect = Rect2(sprite.offset - size * 0.5 if sprite.centered else sprite.offset, size)
+		flip_h = sprite.flip_h
+		flip_v = sprite.flip_v
+	var tip = _weapon_tip(current.animFrame, rect.size, frame_count)
+	if tip == null:
+		current.weaponPoint = fallback
+		return fallback
+	var x: float = rect.size.x - tip[0] - 0.5 if flip_h else tip[0] + 0.5
+	var y: float = rect.size.y - tip[1] - 0.5 if flip_v else tip[1] + 0.5
+	current.weaponPoint = _sprite.to_global(rect.position + Vector2(x, y))
+	return current.weaponPoint
+
+func _weapon_tip(frame: int, size: Vector2, frame_count: int):
+	if _motion.get("frameWidth") != size.x or _motion.get("frameHeight") != size.y or _motion.get("frameCount") != frame_count: return null
+	var rig: Variant = _motion.get("partRig")
+	if not rig is Dictionary or rig.get("version") != 1: return null
+	var weapon: Variant = rig.get("weapon")
+	var frames: Variant = rig.get("frames")
+	if not weapon is Dictionary or not frames is Array or frames.size() != frame_count: return null
+	var part_id: Variant = weapon.get("partId")
+	var tip_id: Variant = weapon.get("tipId")
+	if not part_id is String or not tip_id is String: return null
+	for i in range(mini(frame, frames.size() - 1), -1, -1):
+		if not frames[i] is Dictionary or not frames[i].get("parts") is Array: continue
+		for part in frames[i].parts:
+			if not part is Dictionary or part.get("id") != part_id or not part.get("tips") is Dictionary: continue
+			var point: Variant = part.tips.get(tip_id)
+			if point is Array and point.size() == 2 and _pixel_number(point[0], size.x) and _pixel_number(point[1], size.y): return point
+	return null
+
+func _pixel_number(value: Variant, limit: float) -> bool:
+	return (value is int or value is float) and is_finite(value) and floor(value) == value and value >= 0 and value < limit
 
 func _log_effect(key: String, message: String):
 	if _reported_effects.has(key): return

@@ -7,11 +7,13 @@
 ```gdscript
 const WorkbenchPlay = preload("res://addons/workbench_play/workbench_play.gd")
 
-func bind_combat(attacker: Node2D, target: Node2D, hp: int,
+func bind_combat(attacker: Node2D, sprite: Node2D, target: Node2D, hp: int,
         skill_path: String, attacker_asset: String, target_asset: String,
         options: Dictionary, target_options: Dictionary):
     var play := WorkbenchPlay.new()
     add_child(play)
+    options = options.duplicate()
+    options["sprite"] = sprite
     if not play.configure(attacker, skill_path, attacker_asset, options):
         play.queue_free()
         return null
@@ -24,6 +26,10 @@ func bind_combat(attacker: Node2D, target: Node2D, hp: int,
 ```
 
 `configure`에 저장한 v2 `skill.json`과 공격자 `asset.json`의 `res://` 경로를 넘깁니다. `options`의 `view`는 `side` 또는 `top`입니다. `fps`는 동작에 프레임별 시간이 없을 때 사용합니다. 옆보기 바닥 높이는 `floorY`로 지정할 수 있습니다. `hurtbox`는 캐릭터의 맞는 범위가 비어 있을 때 쓰는 사각형입니다.
+
+이펙트의 붙는 위치가 **무기 끝**이면 실제 캐릭터를 그리는 `Sprite2D` 또는 `AnimatedSprite2D`를 `options.sprite`에 넘깁니다. 공격자 노드 자체가 스프라이트면 그 노드를 사용합니다. 스프라이트가 없으면 공격자 위치에 붙이고 이유를 한 번 기록합니다. 끝 좌표는 해당 공격 컷에서 읽으므로 `attack_frame`을 받기 전에도 올바른 컷을 씁니다. 끝이 없는 컷은 같은 공격에서 앞서 찾은 끝을 따르고, 동작이 끝난 뒤 남은 이펙트는 마지막 세계 좌표에 머뭅니다.
+
+Godot은 `asset.json`의 리그를 읽고 스프라이트의 컷 수나 크기가 동작 자료와 다르면 공격자 위치에 붙입니다. PNG 해시는 Workbench에서 확인하며 Godot 실행 중에는 다시 계산하지 않습니다.
 
 무기를 든 상태로 공격하려면 `options.item`에 등록된 무기의 `item.json` 경로(예: `res://assets/items/pickaxe/item.json`)를 넘깁니다. 타격 그룹의 피해에 `max(0, round(피해 × multiply + add))`를 적용한 뒤 방어를 계산합니다. 무기 경로나 피해 보정 값이 없으면 스킬의 피해를 씁니다. 무기별 스킬을 제한하려면 게임 코드에서 `combat.skills`의 게임 이름을 확인하세요. 앱의 Godot 자동 검사는 맨손 피해로 실행합니다.
 

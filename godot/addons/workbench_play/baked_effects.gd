@@ -114,7 +114,9 @@ func request(id: String, attach: String, offset: Vector2, event: Dictionary, cas
 	var baked := _read_bake(id)
 	for data in baked.values():
 		var legacy_picture: bool = projectile_picture and not data.native_values
-		var invocation := {"id":id,"data":data,"attach":attach if legacy_picture else data.layer.get("attach", attach),"offset":offset,
+		var layer_attach: String = attach if legacy_picture else data.layer.get("attach", attach)
+		if attach == "weapon" and layer_attach == "attacker": layer_attach = "weapon"
+		var invocation := {"id":id,"data":data,"attach":layer_attach,"offset":offset,
 			"event":event,"cast":cast,"scale":scale,"flip":flip,"body":attach == "projectile","projectile_picture":legacy_picture}
 		var trigger = data.layer.get("trigger")
 		if not legacy_picture and trigger is Dictionary:
@@ -188,7 +190,7 @@ func step(owner: Node2D, core, now: int, events: Array) -> void:
 			if entry.has("sprite"): entry.sprite.queue_free()
 			continue
 		var layer: Dictionary = entry.data.layer
-		if not entry.has("sprite") or entry.projectile_picture or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
+		if not entry.has("sprite") or entry.projectile_picture or entry.attach == "weapon" or layer.get("follow", "anchor" if entry.body else "world") == "anchor":
 			var anchor = owner.get_baked_anchor(entry.attach, entry.event, entry.cast)
 			if anchor == null:
 				if not entry.has("sprite"): continue

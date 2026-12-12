@@ -8,6 +8,7 @@ import {
 } from '../../../shared/playAssets'
 import { Button } from '../../ui'
 import { NumberInput } from '../../gym/NumberInput'
+import { weaponTip } from '../../../shared/weapon'
 import { useFocusTarget, type FocusTarget } from '../../skills/focusTarget'
 import { deliveryOf, type Delivery } from '../../../shared/arena'
 import { DEFAULT_COMBAT, type CombatSettings, type CombatView } from '../../../shared/combat'
@@ -295,6 +296,9 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
             return <li key={index} className={`pa-ref${open ? ' open' : ''}`}>
               <button ref={(el) => { if (el) heads.current.set(index, el); else heads.current.delete(index) }} type="button" className="pa-ref-head" aria-expanded={open} onClick={() => setPicked(open ? -1 : index)}>
                 <b>{effect?.name ?? `없는 이펙트 ${item.effect}`}</b><span className="caption">{AT_LABEL[item.at]}{item.at === 'frame' ? ` ${item.frame + 1}` : ''} · {WHEN_LABEL[item.when]} · {ATTACH_LABEL[item.attach]}</span></button>
+              {item.attach === 'weapon' && <p className="caption">{aMotion?.partRig && weaponTip(aMotion.partRig, aMotion.partRig.frames.length - 1)
+                ? `무기 끝 · aixel 동작에서 받음 · ${aMotion.partRig.frames.length}컷`
+                : '이 동작에는 무기 끝 자료가 없어 공격자 자리에 붙습니다. aixel에서 무기 부위가 있는 캐릭터를 다시 보내면 무기 끝을 따라갑니다.'}</p>}
               {open && <div className="pa-ref-body">
                 {!effect && <p className="caption fx-problem">이 이펙트의 파일이 없습니다(지워졌거나 옮겨졌습니다). 다른 이펙트로 바꾸거나 빼세요.</p>}
                 <label className="xp-field"><span className="fx-lbl">이펙트</span><select className="input" aria-label={`항목 ${index + 1} 이펙트`} value={item.effect} onChange={(event) => {
@@ -311,7 +315,7 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
                     {(['always', 'hit'] as const).map((value) => <option key={value} value={value}>{WHEN_LABEL[value]}</option>)}</select></label>
                 </div>
                 {effect?.style !== 'trail' && <label className="xp-field"><span className="fx-lbl">붙는 위치</span><select className="input" aria-label={`항목 ${index + 1} 위치`} value={item.attach} onChange={(event) => setItem(index, { attach: event.target.value as EffectAttach })}>
-                  {(['attacker', 'target', 'contact', 'ground'] as const).map((value) => <option key={value} value={value} disabled={effect ? !allowedAttach(effect.style).includes(value) : false}>{ATTACH_LABEL[value]}{effect && !allowedAttach(effect.style).includes(value) ? ' (이 종류는 안 됨)' : ''}</option>)}</select></label>}
+                  {(['attacker', 'target', 'contact', 'ground', 'weapon'] as const).map((value) => <option key={value} value={value} disabled={effect ? !allowedAttach(effect.style).includes(value) : false}>{ATTACH_LABEL[value]}{effect && !allowedAttach(effect.style).includes(value) ? ' (이 종류는 안 됨)' : ''}</option>)}</select></label>}
                 {effect && <EffectPosition effect={effect} picture={picture} item={item} onChange={(position) => setItem(index, position)} />}
                 <div className="pa-quad">
                   <label className="xp-field"><span className="fx-lbl">위치 옮김 x (px)</span><NumberInput value={item.offsetX} min={-128} max={128} label={`이펙트 ${index + 1} 위치 옮김 x`} onCommit={(value) => setItem(index, { offsetX: value })} /></label>
