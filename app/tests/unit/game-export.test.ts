@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from '../../src/main/gameExport'
+import { onRoomRuntimeBackup } from '../../src/main/maker/roomRuntime'
 import { runGodotHeadless, type HeadlessGodotResult } from '../../src/main/infra/godotRunner'
 
 vi.mock('../../src/main/infra/godotRunner', async (importOriginal) => ({
@@ -10,7 +11,15 @@ vi.mock('../../src/main/infra/godotRunner', async (importOriginal) => ({
   runGodotHeadless: vi.fn()
 }))
 
+const { oldFight } = vi.hoisted(() => ({ oldFight: '# old shipped fight script\n' }))
+vi.mock('../../src/main/gym/playAddonVersions.json', async (importOriginal) => {
+  const { default: versions } = await importOriginal<{ default: typeof import('../../src/main/gym/playAddonVersions.json') }>()
+  const { sha256 } = await import('../../src/main/infra/jsonStore')
+  return { default: { ...versions, 'side_fight.gd': [...versions['side_fight.gd'], sha256(oldFight)] } }
+})
+
 const run = vi.mocked(runGodotHeadless)
+const roomScripts = join(__dirname, '../../../godot/addons/workbench_play')
 const version = '4.7.2.stable.mono.official.ed1daf0bf\n'
 const rendering = '[rendering]\ntextures/vram_compression/import_etc2_astc=true\n'
 const oldProject = 'config_version=5\r\n\r\n[rendering]\r\n  textures/vram_compression/import_etc2_astc = false ; keep\r\n\r\n[application]\r\nconfig/name="종탑"\r\n'
@@ -19,7 +28,7 @@ const processResult = (patch: Partial<HeadlessGodotResult> = {}): HeadlessGodotR
 })
 
 let root: string
-let game: { path: string; name: string; godot: string }
+let game: { path: string; name: string; godot: string; roomScripts: string }
 let project: string
 let config: string
 let output: string
@@ -27,7 +36,7 @@ let template: string
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'wb-export-')))
-  game = { path: join(root, 'game'), name: '녹슨 종탑', godot: join(root, 'Godot.app', 'Contents', 'MacOS', 'Godot') }
+  game = { path: join(root, 'game'), name: '녹슨 종탑', godot: join(root, 'Godot.app', 'Contents', 'MacOS', 'Godot'), roomScripts }
   project = join(game.path, 'project.godot')
   config = join(game.path, 'export_presets.cfg')
   output = join(root, '내 게임.app')
@@ -48,7 +57,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => rmSync(root, { force: true, recursive: true }))
+afterEach(() => {
+  onRoomRuntimeBackup(undefined)
+  rmSync(root, { force: true, recursive: true })
+})
 
 function installFakeTemplate(path = template) {
   mkdirSync(dirname(path), { recursive: true })
@@ -74,7 +86,56 @@ it('finds the selected portable Godot template and creates an export-all macOS a
   expect(invocation.args.slice(0, -1)).toEqual(['--headless', '--path', game.path, '--export-release', 'macOS'])
   expect(basename(invocation.args.at(-1)!)).toBe(basename(output))
   expect(readdirSync(root).some((entry) => entry.startsWith('.workbench-export-'))).toBe(false)
+  expect(existsSync(join(game.path, 'generated'))).toBe(false)
   expect(progress.mock.calls.flat()).toEqual(['choosing', 'exporting', 'finishing'])
+})
+
+it('refreshes installed room scripts before export and keeps current scripts and room data untouched', async () => {
+  installFakeTemplate()
+  const rooms = join(game.path, 'generated/rooms')
+  const runtime = join(rooms, '_runtime')
+  const loader = join(runtime, 'map.gd')
+  const preview = join(runtime, 'room_preview.gd')
+  const published = join(rooms, 'bell/published.tscn')
+  const registered = join(game.path, 'assets/characters/bell/map.json')
+  mkdirSync(runtime, { recursive: true })
+  const edited = '# my loader\n'
+  writeFileSync(loader, edited)
+  const fight = join(runtime, 'side_fight.gd')
+  writeFileSync(fight, oldFight)
+  const notice = vi.fn((directory: string, files: string[]) => {
+    expect(files).toEqual(['map.gd'])
+    expect(readdirSync(directory)).toEqual(['map.gd'])
+    expect(readFileSync(join(directory, 'map.gd'), 'utf8')).toBe(edited)
+  })
+  onRoomRuntimeBackup(notice)
+  writeFileSync(preview, readFileSync(join(roomScripts, 'room_preview.gd')))
+  utimesSync(preview, 1, 1)
+  for (const file of [published, registered]) {
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, 'room data')
+    utimesSync(file, 1, 1)
+  }
+  const exportProcess = run.getMockImplementation()!
+  const filesAtExport: (Buffer | undefined)[][] = []
+  run.mockImplementation(async (options) => {
+    if (options.args.includes('--export-release')) {
+      expect(notice).toHaveBeenCalledOnce()
+      filesAtExport.push([loader, join(runtime, 'room_objects.gd')].map((path) =>
+        existsSync(path) ? readFileSync(path) : undefined))
+    }
+    return exportProcess(options)
+  })
+  const exportGame = () => exportMacGame(game, undefined, async () => output, vi.fn())
+  expect(await exportGame()).toMatchObject({ kind: 'done' })
+  expect(filesAtExport[0]?.[0]?.toString('utf8')).toBe(readFileSync(join(roomScripts, 'map.gd'), 'utf8'))
+  expect(filesAtExport[0]?.[1]).toEqual(readFileSync(join(roomScripts, 'room_objects.gd')))
+  expect(readFileSync(fight)).toEqual(readFileSync(join(roomScripts, 'side_fight.gd')))
+  rmSync(output, { recursive: true })
+  utimesSync(loader, 1, 1)
+  expect(await exportGame()).toMatchObject({ kind: 'done' })
+  for (const file of [loader, preview, published, registered]) expect(statSync(file).mtimeMs).toBe(1000)
+  for (const file of [published, registered]) expect(readFileSync(file, 'utf8')).toBe('room data')
 })
 
 it('returns the editor installation notice before preparing or changing the game when the template is missing', async () => {
