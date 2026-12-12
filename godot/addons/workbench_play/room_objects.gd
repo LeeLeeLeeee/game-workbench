@@ -52,13 +52,14 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array) -> vo
 		var prop := _prop(int(exit.get("switch", -1)))
 		if prop == null:
 			_unswitched.append(exit.id)
-			missing.append("「%s」" % exit.id)
+			if RoomLinks.door_name(exit.id) != "문":
+				missing.append("「%s」" % exit.id)
 		else:
 			_switches.append({"id": exit.id, "prop": prop})
 	if not _switches.is_empty():
 		hint = "스위치 앞에서 ↑ 또는 Z"
-	if not missing.is_empty():
-		problem = "출구 %s의 스위치가 방에 없어 문을 열어 둡니다" % ", ".join(missing)
+	if not _unswitched.is_empty():
+		problem = "스위치가 방에 없어 %s을 열어 둡니다" % ("문" if missing.is_empty() else ", ".join(missing) + " 문")
 
 ## After room_links.gd closed the gated exits: opens the ones without a switch and puts the count line under info.
 func attach(info: Label, links: RoomLinks) -> void:
@@ -158,7 +159,7 @@ func _physics_process(delta: float) -> void:
 		if _links.open_exit(entry.id):
 			prop.modulate = Color(1.6, 1.6, 1.6)
 			create_tween().tween_property(prop, "modulate", Color.WHITE, 0.3)
-			_notice = "스위치로 「%s」 문을 열었습니다" % entry.id
+			_notice = "스위치로 %s을 열었습니다" % RoomLinks.door_name(entry.id)
 			_notice_left = NOTICE_SECONDS
 			_show()
 

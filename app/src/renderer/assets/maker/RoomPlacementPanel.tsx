@@ -359,7 +359,7 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
           {switches.map(({ order, label }) => <option key={order} value={order}>{label}</option>)}
         </select>
       </label>
-      {exit.switch === undefined ? <p className="room-tool-hint">스위치로 쓸 소품을 고르세요. 고르기 전에는 문이 닫힌 채로 있습니다.</p>
+      {exit.switch === undefined ? <p className="room-tool-hint">스위치로 쓸 소품을 고르세요. 고르기 전에는 해 보기에서 문이 열린 채로 시작합니다.</p>
         : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없습니다. 다시 고르세요.</p>
         : <p className="room-tool-hint">해 보기에서 주인공이 이 소품 앞에서 ↑나 Z를 누르면 문이 열립니다.</p>}
     </> : <p className="room-tool-hint">방에 놓은 소품이 없어 스위치를 고를 수 없습니다. 「놓기」로 레버 같은 소품을 먼저 놓으세요.</p>)}

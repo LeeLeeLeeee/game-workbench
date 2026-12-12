@@ -58,7 +58,8 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
       },
       items: [{ asset: 'coin', at: [300, 64], order: 5 }],
       itemAssets: { coin: { file: 'res://assets/items/coin/coin.png', size: [8, 8], anchor: [4, 8] } },
-      exits: [{ ...frames, id: 'gate', cell: [23, 3], opens: 'switch', switch: 7 }, { ...frames, id: 'back', cell: [0, 3], opens: 'switch', switch: 99 }]
+      // W60f review 8: exit_1 is a name the editor gave, so play text calls it 「문」; 「back」 was named.
+      exits: [{ ...frames, id: 'exit_1', cell: [23, 3], opens: 'switch', switch: 7 }, { ...frames, id: 'back', cell: [0, 3], opens: 'switch', switch: 99 }]
     }))
     const run = spawnSync(godot, ['--headless', '--path', root, '--fixed-fps', '60', '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 90_000 })
     const output = run.stdout + run.stderr
@@ -70,7 +71,7 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
       hint: '← → 이동 · Space 점프 · 스위치 앞에서 ↑ 또는 Z', problem: true,
       lights: [[1, 1]], brightness: 0.4, back_open: true,
       count: '주운 것 0/2', first: '주운 것 1/2', both: '주운 것 2/2',
-      closed_far: true, opened: true, notice: '스위치로 「gate」 문을 열었습니다'
+      closed_far: true, opened: true, notice: '스위치로 문을 열었습니다'
     })
   } finally {
     rmSync(root, { recursive: true, force: true })

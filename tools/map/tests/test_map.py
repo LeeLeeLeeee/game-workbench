@@ -1786,13 +1786,16 @@ def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path
     draft_file = map_dir / "05-map/placement.json"
     draft = read(draft_file)
     draft["wallPieces"][4][2] = 0
+    # W60f review 6: changing an exit from the command line keeps how it opens and where it leads.
+    kept = {"opens": "switch", "switch": 0, "link": {"room": "hall", "exit": "south"}}
+    draft["exits"] = [{**draft["exits"][0], **kept}]
     status.write_json_atomic(draft_file, draft)
     decide(map_dir, "redo")
     run("--exit", "gate", "2", "2", "--wall", "none", "1", "1", "1", "1")
     updated = read(map_dir / "map.json")
     assert updated["walls"][1][1] is None
     assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
-    assert updated["exits"] == [{"id": "gate", "cell": [2, 2]}]
+    assert updated["exits"] == [{"id": "gate", "cell": [2, 2], **kept}]
     assert updated["pass"][2][2] == "."
 
 

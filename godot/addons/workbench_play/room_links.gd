@@ -122,7 +122,14 @@ func _process(_delta: float) -> void:
 		var link: Variant = _exits[id].get("link")
 		if link is Dictionary:
 			_follow(link)
-	_label.text = _notice if not _notice.is_empty() else id
+	_label.text = _notice if not _notice.is_empty() else "" if id.is_empty() else door_name(id)
+
+## How play text names an exit's door (W60f review 8): 「「west」 문」 for a 「출구 이름」 typed in the editor, plain 「문」
+## for a name the editor gave (exit_1), which players never see.
+static func door_name(id: String) -> String:
+	if id.is_empty() or RegEx.create_from_string("^exit_[0-9]+$").search(id) != null:
+		return "문"
+	return "「%s」 문" % id
 
 func _follow(link: Dictionary) -> void:
 	var room_id: String = link.get("room", "")
@@ -155,7 +162,7 @@ func _follow(link: Dictionary) -> void:
 		return
 	var exit: String = link.get("exit", "")
 	if not data.get("exits", []).any(func(entry: Dictionary) -> bool: return entry.id == exit):
-		_notice = "「%s」에 출구 「%s」가 없습니다" % [title, exit]
+		_notice = "「%s」에 도착할 %s이 없습니다" % [title, door_name(exit)]
 		return
 	var tree := get_tree()
 	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset})
