@@ -557,13 +557,14 @@ func set_exit_open(id: String, is_open: bool) -> void:
 		if light != null:
 			entry.light = light
 
-## A closed side-room gate blocks both pass_at() movers and physics bodies.
+## A closed gate blocks both pass_at() movers and physics bodies (side rooms since W59b, every view since W62b).
 func set_exit_blocked(id: String, blocked: bool) -> void:
-	if view != "side" or not _exits.has(id):
+	if not _exits.has(id):
 		return
 	var cell := Vector2i(_point(_exits[id].data.cell))
 	if blocked == _blocked_exits.has(cell):
 		return
+	_flow_goal = Vector2i(-1, -1) # next_step's ways change with the gate.
 	if not blocked:
 		var previous: StaticBody2D = _blocked_exits[cell]
 		previous.collision_layer = 0
@@ -575,8 +576,15 @@ func set_exit_blocked(id: String, blocked: bool) -> void:
 	body.position = cell_center(cell)
 	body.collision_layer = 1 << (_collision_layer - 1)
 	body.collision_mask = 0
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2.ONE * tile_size
+	var shape: Shape2D
+	if view == "quarter":
+		var diamond := ConvexPolygonShape2D.new()
+		diamond.points = PackedVector2Array([Vector2(0, -tile_size / 4.0), Vector2(tile_size / 2.0, 0), Vector2(0, tile_size / 4.0), Vector2(-tile_size / 2.0, 0)])
+		shape = diamond
+	else:
+		var square := RectangleShape2D.new()
+		square.size = Vector2.ONE * tile_size
+		shape = square
 	var collision := CollisionShape2D.new()
 	collision.shape = shape
 	body.add_child(collision)

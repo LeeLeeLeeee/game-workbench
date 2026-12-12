@@ -95,7 +95,7 @@ export interface MapExit {
   frame?: string
   openFrame?: string
   link?: RoomExitLink
-  /** When a closed side-room exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
+  /** When a closed exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
   opens?: 'enemy-clear' | 'switch'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number

@@ -2795,8 +2795,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
           publish={publishAction} approvalPending={!!(registrationReview?.approval || registration?.fileChoices)}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
-          // Only side rooms are chosen as the start room, but trying any room can set the game's start scene (W60d review 6).
-          startRoom={map.view !== 'side' ? startNotice ? <p className="room-reason" role="status">{startNotice}</p> : undefined : startRoom?.start ? <p className="room-reason" role="status">{startNotice || '이 방이 게임 시작 방입니다'}</p> : startRoom && <>
+          // Any view can be the start room (side rooms W60d, the others since W62b).
+          startRoom={startRoom?.start ? <p className="room-reason" role="status">{startNotice || '이 방이 게임 시작 방입니다'}</p> : startRoom && <>
             <Button disabled={!!startRoom.blocked || locked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
             <p className="room-reason" role="status">{startNotice || (startRoom.blocked ?? 'Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다')}</p>
           </>}
@@ -2855,7 +2855,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
-                disabled={locked} change={updateExit} side={map.view === 'side'}
+                disabled={locked} change={updateExit}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {
                   // A failed save keeps this room open with its failure shown: its link to that room was not saved (W60e review 3).
                   if (save.current.blocked) return
