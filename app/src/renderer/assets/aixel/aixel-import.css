@@ -95,6 +95,8 @@
 .ai-ask-btn[aria-pressed='true'] { border-color: var(--pearl); background: var(--graphite); }
 .ai-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 14px; background: var(--charcoal); border-radius: 10px; }
 .ai-summary div { display: flex; flex-direction: column; gap: 2px; }
+.ai-values { flex: none; }
+.ai-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-values > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
 .ai-values > header b { font-size: 15px; }
 .ai-note { margin-left: auto; font-size: 12px; font-weight: 700; }

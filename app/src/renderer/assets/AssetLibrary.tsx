@@ -38,7 +38,7 @@ interface Props {
   plays: PlayAssetList | null
   characters: CharacterRow[]
   onEffect: (id: string) => void
-  onSkill: (id: string) => void
+  onSkill: (id: string, focusGameName?: boolean) => void
   /**
    * S5: in the 목록 view the skill group is this table (computed and directly edited columns) instead of rows;
    * `grouped` is the 보기 줄's 캐릭터별로 묶기.
@@ -61,7 +61,7 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters,
   const visibleEffects = (plays?.effects ?? []).filter((entry) => playMatch('effect', `${entry.id} ${entry.effect?.name ?? ''}`, entry))
   const visibleSkills = (plays?.skills ?? []).filter((entry) => playMatch('skill', `${entry.id} ${entry.skill?.name ?? ''}`, entry))
   const effects = new Map(plays?.effects.map((entry) => [entry.id, entry]))
-  const characterThumbs = new Map(characters.map((row) => [row.name, row.thumb]))
+  const characterById = new Map(characters.map((row) => [row.name, row]))
   const all = [...(plays?.effects ?? []), ...(plays?.skills ?? [])]
   const count = visibleEffects.length + visibleSkills.length
   const total = all.length
@@ -110,12 +110,17 @@ export function AssetLibrary({ onNew, notice, onOpenSettings, plays, characters,
               // A card without a problem has no badge: its kind is already on it.
               const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
               const thumb = entry.skill && skillEffectIds(entry.skill).map((id) => effects.get(id)).find((item) => item?.effect)
-              const sheet = entry.skill && characterThumbs.get(entry.skill.character)
-              return <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
-                subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)} · ${entry.skill.description || `${entry.skill.character} ${entry.skill.motion}`}` : entry.problem ?? ''}
-                gameNames={entry.gameNames?.join(', ') ?? ''}
+              const actor = entry.skill && characterById.get(entry.skill.character)
+              const sheet = actor?.thumb
+              const names = entry.gameNames?.join(', ')
+              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
+                subtitle={entry.skill ? `이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)} · ${entry.skill.description || `${actor?.displayName ?? actor?.name ?? '캐릭터 없음'} ${entry.skill.motion}`}` : entry.problem ?? ''}
+                gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
+              return names ? card : <div key={entry.id} className="al-card-with-action">{card}
+                <button type="button" className="al-subtitle" onClick={() => onSkill(entry.id, true)}>게임 코드에서 부르는 이름 없음</button>
+              </div>
             })}
           </div>}
         </>}
@@ -158,7 +163,7 @@ function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames
       <span className="al-kind">{kindLabel}</span>
       <span className="al-status">{badge && <Badge {...badge} />}</span>
       <span className="al-subtitle">{subtitle}</span>
-      {gameNames !== undefined && <span className="al-subtitle" title={gameNames}>{gameNames ? `게임: ${gameNames}` : '게임에서 안 씀'}</span>}
+      {gameNames && <span className="al-subtitle" title={gameNames}>게임: {gameNames}</span>}
     </button>
   )
 }

@@ -399,7 +399,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         {stageTags && <span className="fx-miss-tag">{stageTags}</span>}
         {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트를 불러오는 중…'}</span>}
       </div>
-      {show.pathGuide && <p className="caption tr-path-meaning">경로 참고선 · {show.pathGuide.path.meaning}</p>}
+      {show.pathGuide && <p className="caption tr-path-meaning">미리 보기 참고선 · {show.pathGuide.path.meaning}</p>}
       {!under && <div className="fx-cast-row">
         <span>공격자 · {aTitle} {aMotion && `${aMotion.name} ${aMotion.sheet.frameWidth}×${aMotion.sheet.frameHeight}${scaleNote(aScale)}`}</span>
         <span>피격자 · {tTitle} {tMotion && `${tMotion.name} ${tMotion.sheet.frameWidth}×${tMotion.sheet.frameHeight}${scaleNote(tScale)}`}</span>

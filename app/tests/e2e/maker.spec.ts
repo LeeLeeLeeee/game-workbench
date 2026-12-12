@@ -39,7 +39,8 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
     expect(overview.makes.some((row) => row.char === char)).toBe(false)
     const help = page.getByRole('button', { name: '이 화면 도움말', exact: true })
     const helpPanel = page.getByRole('region', { name: '이 화면 도움말' })
-    const migration = page.getByRole('button', { name: 'aixel 일괄 이전', exact: true })
+    const migration = page.getByRole('menuitem', { name: 'aixel 일괄 이전', exact: true })
+    const more = page.getByRole('button', { name: '더 보기', exact: true })
     const showOverview = async (next: AssetOverview) => {
       await app!.evaluate(({ BrowserWindow, ipcMain }, { channel, next }) => {
         ipcMain.removeHandler(channel)
@@ -60,9 +61,11 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
       updatedAt: '2026-11-05T12:00:00.000Z', inGame: false, queued: null
     }] }
     await showOverview(stale)
+    await more.click()
     await expect(migration).toBeVisible()
+    await migration.press('Escape')
     await help.click()
-    await expect(helpPanel).toContainText('아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.')
+    await expect(helpPanel).toContainText('아직 옮기지 않은 제작 작업은 「더 보기」 → 「aixel 일괄 이전」에 있습니다.')
     await help.click()
     await page.locator('[data-card="make:iron_sword"]').click()
     const detail = page.getByRole('region', { name: '에셋 한 장' })

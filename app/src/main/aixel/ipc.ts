@@ -188,7 +188,7 @@ export function registerAixelIpc(ctx: MainContext): void {
     emit(channel, payload)
     if (channel !== EVENTS.changed) return
     const changed = payload as { gameId: string | null; scope: string }
-    if (changed.gameId === null || (changed.scope !== 'settings' && changed.scope !== 'assets')) return
+    if (changed.gameId === null || (changed.scope !== 'settings' && changed.scope !== 'assets' && changed.scope !== 'games')) return
     const gameId = changed.gameId
     clearTimeout(timers.get(gameId))
     timers.set(gameId, setTimeout(() => {

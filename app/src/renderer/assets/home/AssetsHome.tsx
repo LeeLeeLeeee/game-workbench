@@ -23,7 +23,7 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
 ]
 const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
 const HELP_WITH_MIGRATION: ScreenHelp = {
-  ...HELP, items: [...HELP.items, '방 외에 아직 옮기지 않은 제작 작업은 「aixel 일괄 이전」에 있습니다.']
+  ...HELP, items: [...HELP.items, '방 외에 아직 옮기지 않은 제작 작업은 「더 보기」 → 「aixel 일괄 이전」에 있습니다.']
 }
 /**
  * 3-12: 「aixel 일괄 이전」 shows only when something is left to move: a made asset not yet moved, or a registered one
@@ -134,7 +134,8 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      actions={<>{toMove && <Button onClick={() => setMigration(true)}>aixel 일괄 이전</Button>}<GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
+      more={toMove ? [{ label: 'aixel 일괄 이전', onSelect: () => setMigration(true) }] : undefined}
+      actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
       primary={onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} primary />} />
     <div className="workspace"><div className="ah-body">
     <div className="ah-controls">

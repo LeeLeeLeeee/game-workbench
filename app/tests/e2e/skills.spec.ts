@@ -1491,7 +1491,7 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   const guide = sheet().locator('.tr-path-guide')
   const guideChoice = guide.getByLabel('참고 경로 판')
   const stage = sheet().getByRole('region', { name: '무대', exact: true })
-  const meaningLine = stage.getByText('경로 참고선 · ' + meaning, { exact: true })
+  const meaningLine = stage.getByText('미리 보기 참고선 · ' + meaning, { exact: true })
   const frame = (n: number) => sheet().getByRole('button', { name: new RegExp(`^프레임 ${n}로 이동`) })
   const stagePixels = () => stage.locator('canvas').evaluate((image: HTMLCanvasElement) => image.toDataURL())
   const afterPaint = () => page.evaluate(() => new Promise<void>((resolve) => {
@@ -1539,7 +1539,7 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   await expect.poll(stagePixels).not.toBe(guideStart)
   await frame(2).click()
   await expect.poll(stagePixels).toBe(guideStart)
-  const toggle = guide.getByLabel('경로 참고선 표시')
+  const toggle = guide.getByLabel('미리 보기 참고선 표시')
   await toggle.uncheck()
   await expect(meaningLine).toHaveCount(0)
   await expect.poll(stagePixels).toBe(originalStage)

@@ -4,6 +4,8 @@ import { basename, dirname, extname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
+import type { AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
+import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { DEFAULT_TILE_SIZE, TEMPLATE_HUMAN_HEIGHT, evenCharacterHeight } from '../../shared/maker/kinds'
@@ -33,7 +35,7 @@ import { readSettings } from '../workbench'
 import { readPaletteFile } from './palette'
 import { mapMaterialBlockers } from './mapAssetSources'
 import { readMapCompatibility } from './mapCompatibility'
-import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
+import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropNames, roomTerrainMaterialNames, usedRoomMaterialRevisions, type RoomMaterialRevisions } from './roomMaterialRevisions'
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
@@ -494,6 +496,109 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
     isDeepStrictEqual(readMapPictures(a.pictures), b.pictures ?? []) &&
     (a.brightness ?? 100) === (b.brightness ?? 100)
+}
+
+function usesAixelMaterial(map: MapOutput, { asset, kind }: AixelRoomMaterial): boolean {
+  if (kind === 'prop') return roomPropNames(map).has(asset)
+  if (kind === 'material') return roomTerrainMaterialNames(map).has(asset)
+  if (map.version === 1) return false
+  if (kind === 'tileset') return map.tilesets.some(({ name }) => name === asset)
+  if (kind === 'wall') return usedWallNames(map.walls, map.version === 3 ? map.heightFaces : undefined).has(asset)
+  if (kind === 'character') return map.actors.some((actor) => actor.asset === asset)
+  return kind === 'item' && !!map.items?.some((item) => item.asset === asset)
+}
+
+function readAixelRoom(game: string, name: string) {
+  const files = roomFiles(game, name)
+  const { work, made, inGame } = readRoomData(files)
+  const settings = roomSettings(game, name, work ?? inGame ?? made)
+  return {
+    files, settings, work, inGame,
+    working: readRoomMapOutput(work ?? made, settings, legacyExitCells),
+    installed: readRoomMapOutput(inGame, settings, legacyExitCells)
+  }
+}
+
+function aixelRoomUnchecked(game: string, name: string, data: ReturnType<typeof readAixelRoom>): boolean {
+  const versions = roomVersions(game, name, data.settings)
+  const checked = versions.versions.find(({ version }) => version === versions.inGame)
+  if (checked?.check?.tried?.result !== 'ok' || !isRecord(data.inGame)) return true
+  try {
+    const placement = checkPlacement(readRoomVersion(game, name, checked.version), data.settings, legacyExitCells)
+    return !sameRegisteredRoom(data.inGame, placement)
+  } catch { return true }
+}
+
+export function findAixelRooms(game: string, materials: AixelRoomMaterial[], actor?: string): AixelRoomTarget[] {
+  if (!actor && !materials.some(({ kind }) => kind !== 'effect' && kind !== 'effect-set')) return []
+  const registered = registeredAssets(game).assets.filter(({ kind }) => kind === 'map')
+  const names = new Map(registered.map(({ name, title }) => [name, title]))
+  if (actor) {
+    const store = createMakeStore(game)
+    for (const name of store.listChars()) {
+      if (!names.has(name) && store.readSpec(name)?.kind === 'map') names.set(name, makeDisplayName(game, name))
+    }
+  }
+  const actorCount = (map: MapOutput | null) => !map || map.version === 1 ? 0 : map.actors.filter(({ asset }) => asset === actor).length
+  const targets: AixelRoomTarget[] = []
+  for (const [name, title] of names) {
+    const data = readAixelRoom(game, name)
+    const { files, working, installed } = data
+    const count = actor ? Math.max(actorCount(working), actorCount(installed)) : 0
+    if (!count && !(installed && materials.some((material) => usesAixelMaterial(installed, material)))) continue
+    targets.push({ name, title, count, revision: files.revision(), unchecked: aixelRoomUnchecked(game, name, data) })
+  }
+  return targets
+}
+
+const roomDraftProblem = '작업 중인 배치가 있습니다. 방에서 배치를 확인한 뒤 게임에 넣으세요.'
+
+function canRefreshAixelRoom(game: string, name: string, data: ReturnType<typeof readAixelRoom>): boolean {
+  const { working, inGame, work } = data
+  return !!working && working.version !== 1 && isRecord(inGame) &&
+    !(isRecord(work) && (work.passCheck || (Array.isArray(work.resizeChanges) && work.resizeChanges.length))) && !openDrafts(game, name).length &&
+    sameRegisteredRoom(inGame, working) && sameWorkingRoomPictures(game, name, working, !!work)
+}
+
+export function refreshAixelRoom(game: string, target: AixelRoomTarget, confirmed: boolean, legacy?: ReadLegacyPaint, scripts?: string): RoomPublishResult {
+  const { name, revision } = target
+  const data = readAixelRoom(game, name)
+  if (data.files.revision() !== revision) return { ok: false, message: conflict }
+  if (!canRefreshAixelRoom(game, name, data)) return { ok: false, message: roomDraftProblem }
+  if (!confirmed && aixelRoomUnchecked(game, name, data)) return { ok: false, message: '해 본 기록을 먼저 확인하세요.' }
+  return publishRoom(game, name, revision, legacy, undefined, scripts, true)
+}
+
+export function scaleAixelRoomActors(game: string, target: AixelRoomTarget, asset: string, scale: number, legacy?: ReadLegacyPaint, scripts?: string): RoomPublishResult | null {
+  if (!isGameScale(scale)) throw new Error('게임 배율을 확인하세요.')
+  const { name, revision } = target
+  const data = readAixelRoom(game, name)
+  const { files } = data
+  const publish = canRefreshAixelRoom(game, name, data)
+  let placedInGame = false
+  const updatedRevision = inRoom(game, files, () => {
+    if (files.revision() !== revision) throw new Error(conflict)
+    if (openDrafts(game, name).length) throw new Error(roomDraftProblem)
+    placedInGame = !!data.installed && data.installed.version !== 1 && data.installed.actors.some((actor) => actor.asset === asset && actor.scale !== scale)
+    const work = readJsonOptional(files.placement)
+    if (!isRecord(work) || !Array.isArray(work.actors)) {
+      if (data.working && data.working.version !== 1 && data.working.actors.some((actor) => actor.asset === asset && actor.scale !== scale)) throw new Error(roomDraftProblem)
+      return null
+    }
+    const actors = work.actors.map((actor: unknown) =>
+      isRecord(actor) && actor.asset === asset && actor.scale !== scale ? { ...actor, scale } : actor)
+    if (equal(work.actors, actors)) return null
+    writeJsonAtomic(files.placement, { ...work, actors })
+    return files.revision()
+  })
+  if (!publish) {
+    if (placedInGame) return { ok: false, message: updatedRevision ? '작업 배율을 바꿨습니다. 방에서 확인한 뒤 게임에 넣으세요.' : roomDraftProblem }
+    return null
+  }
+  if (!updatedRevision) return null
+  const result = publishRoom(game, name, updatedRevision, legacy, undefined, scripts)
+  if (!result.ok) return { ...result, message: `작업 배율을 바꿨습니다. ${result.message}` }
+  return result
 }
 
 /** Read the exact map used by replay, including legacy placement, without writing an editor draft. */
@@ -1403,7 +1508,7 @@ function roomRegistrationReview(registration: MaterialRegistrationPreview | unde
 
 const outsidePreviewChanged = '방 밖 바닥을 그리는 애드온이 바뀌었습니다. 다시 넣기를 눌러 미리보기를 새로 만드세요.'
 
-export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval, scripts?: string): RoomPublishResult {
+export function publishRoom(game: string, name: string, revision: string, readLegacyPaint?: ReadLegacyPaint, approval?: RoomPublishApproval, scripts?: string, refreshMaterials = false): RoomPublishResult {
   try {
     const files = roomFiles(game, name)
     // Tie the receipt to the pending placement write so a retry after a partial cleanup keeps the same id.
@@ -1505,7 +1610,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       if (files.revision() !== revision) {
         return roomRegistrationReview(registrationPreview(game, name), 'existing', files.revision(), '등록 파일을 복구했습니다. 다시 넣기를 눌러 지금 배치를 반영하세요.')
       }
-    } else if (existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
+    } else if (!refreshMaterials && existing?.state === 'current' && state.state === 'v2' && state.record.roomMaterials &&
       (state.record.roomMaterials.propLights || data.view !== 'quarter' || !roomPropNames(data).size) &&
       room.inGame && !room.changedMaterials?.length && equal(installedShadowPalette, room.placement.shadowPalette) &&
       // Explicit republishing also writes terrain labels, even when the layout already matches.

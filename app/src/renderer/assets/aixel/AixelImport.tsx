@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type {
   AixelFileCompare, AixelGameValues, AixelImageRef, AixelImportAnswer, AixelImportChoice, AixelImportPlan, AixelImportResult,
-  AixelLibraryEntry, AixelNotices
+  AixelLibraryEntry, AixelNotices, AixelRoomMaterial, AixelRoomTarget
 } from '../../../shared/aixelImport'
 import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
@@ -470,9 +470,9 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '게임에 넣은 뒤에는 역할을 비울 수 없습니다. 다른 역할로는 바꿀 수 있습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, roleClearOff, problem }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, roleClearOff, problem, disabled }: {
   values: AixelGameValues; onChange: (next: AixelGameValues) => void; onNameDone?: () => void
-  saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null
+  saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
 }) {
   const nameMissing = !values.displayName.trim()
   return <section className="ai-values">
@@ -480,20 +480,20 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, ro
       <span className={problem ? 'ai-note ai-warn' : 'ai-note'}>{problem ?? saveNote}</span></header>
     <div className="ai-values-row">
       <label className="ai-value"><span className="ai-sub">이름</span>
-        <input value={values.displayName} onChange={(e) => onChange({ ...values, displayName: e.target.value })}
+        <input disabled={disabled} value={values.displayName} onChange={(e) => onChange({ ...values, displayName: e.target.value })}
           onBlur={onNameDone} onKeyDown={(e) => { if (e.key === 'Enter') onNameDone?.() }} />
         <span className={nameMissing ? 'ai-warn' : 'ai-sub'}>{nameMissing ? '이름을 적어야 합니다.' : '게임에서 부르는 이름입니다. aixel에서 지은 이름과 달라도 됩니다.'}</span></label>
       <div className="ai-value"><span className="ai-sub">역할</span>
         <div className="ai-roles">{ROLES.map((role) => {
           const off = roleClearOff && role.id === null && values.role !== null
-          return <button key={role.label} type="button" aria-pressed={values.role === role.id} disabled={off} aria-description={off ? ROLE_CLEAR_OFF : undefined}
+          return <button key={role.label} type="button" aria-pressed={values.role === role.id} disabled={off || disabled} aria-description={off ? ROLE_CLEAR_OFF : undefined}
             onClick={() => onChange({ ...values, role: role.id })}>{role.label}</button>
         })}</div>
         <span className="ai-sub">{values.role === null ? '처음 놓을 때 정해진 역할이 없습니다.' : `방에 처음 놓을 때는 역할이 「${roleLabel(values.role)}」입니다.`} {roleClearOff && values.role !== null ? ROLE_CLEAR_OFF : '놓은 뒤 방 편집기에서 바꿀 수 있습니다.'}</span></div>
       <div className="ai-value"><span className="ai-sub">게임 배율</span>
-        <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
+        <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={disabled || values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
           <span>{formatGameScale(values.gameScale)}</span>
-          <button type="button" aria-label="배율 늘리기" onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 })}>+</button></div>
+          <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 })}>+</button></div>
         <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote ?? '방에 새로 놓을 때 이 배율을 씁니다.'}</span></div>
     </div>
   </section>
@@ -607,6 +607,15 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const [ratio, setRatio] = useState<number | null>(null)
   /** Interrupted imports recovery finished or rolled back while this screen was open. */
   const [recovery, setRecovery] = useState<{ done: NonNullable<AixelNotices['recovered']>; undone: NonNullable<AixelNotices['rolledBack']> }>({ done: [], undone: [] })
+  const [reviewCharacters, setReviewCharacters] = useState<string[]>([])
+  const [batchNote, setBatchNote] = useState('')
+  const [batchProblems, setBatchProblems] = useState<string[]>([])
+  const [roomTargets, setRoomTargets] = useState<AixelRoomTarget[]>([])
+  const [roomNote, setRoomNote] = useState('')
+  const [roomProblems, setRoomProblems] = useState<string[]>([])
+  const [confirmRooms, setConfirmRooms] = useState(false)
+  const [valueBusy, setValueBusy] = useState(false)
+  const [scalePrompt, setScalePrompt] = useState<{ next: AixelGameValues; targets: AixelRoomTarget[] } | null>(null)
   /** Registered folder of the installed asset as it is now (after an install or on the same version). */
   const [installedNow, setInstalledNow] = useState<AixelFolderSummary | null>(null)
 
@@ -695,6 +704,84 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     else if (picked) await read()
   }
 
+  const locateRooms = async (materials: AixelRoomMaterial[]): Promise<void> => {
+    try {
+      const targets = await window.wb.aixelAffectedRooms(gameId, materials)
+      if (!targets.length) return
+      setRoomTargets((current) => [...new Map([...current, ...targets].map((target) => [target.name, target])).values()])
+      setRoomNote('')
+      setRoomProblems([])
+    } catch (e) {
+      setRoomProblems([errorText(e)])
+    }
+  }
+
+  const republishRooms = async (confirmed = false): Promise<void> => {
+    if (busy) return
+    if (!confirmed && roomTargets.some(({ unchecked }) => unchecked)) {
+      setConfirmRooms(true)
+      return
+    }
+    setConfirmRooms(false)
+    setBusy('rooms')
+    try {
+      const done = await window.wb.aixelRepublishRooms(gameId, roomTargets, confirmed)
+      setRoomNote(done.updated ? `방 ${done.updated}개를 게임에 다시 넣었습니다.` : '')
+      setRoomProblems(done.problems.map(({ name, message }) => `${roomTargets.find((room) => room.name === name)?.title ?? name} · ${message}`))
+      setRoomTargets([])
+    } catch (e) {
+      setRoomProblems([errorText(e)])
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const installNew = async (): Promise<void> => {
+    if (busy) return
+    const fresh = entries.filter((row) => row.status === 'new')
+    const characters = fresh.filter((row) => row.kind === 'character').map((row) => row.source.assetId)
+    const ordered = [...fresh.filter((row) => row.kind === 'effect-set'), ...fresh.filter((row) => row.kind !== 'effect-set' && row.kind !== 'character')]
+    const installed = new Set<string>()
+    const materials: AixelRoomMaterial[] = []
+    const issues: string[] = []
+    setBusy('batch')
+    setBatchNote('')
+    setBatchProblems([])
+    try {
+      for (const row of ordered) {
+        if (row.partOf && installed.has(row.partOf.assetId)) {
+          installed.add(row.source.assetId)
+          continue
+        }
+        try {
+          const next = await window.wb.aixelPlan(gameId, row.bundle)
+          if (next.status === 'same') { installed.add(row.source.assetId); continue }
+          if (next.status !== 'first-install' || next.source.exportVersion !== row.source.exportVersion) {
+            issues.push(`${row.name} · 항목을 열어 가져올 판을 확인하세요.`)
+            continue
+          }
+          const done = await window.wb.aixelApply(gameId, { bundle: row.bundle, planHash: next.planHash, answers: {} })
+          if ('why' in done) { issues.push(`${row.name} · ${done.why}`); continue }
+          installed.add(row.source.assetId)
+          if (done.status === 'installed' || done.status === 'updated') materials.push({ kind: row.kind, asset: done.asset })
+        } catch (e) {
+          issues.push(`${row.name} · ${errorText(e)}`)
+        }
+      }
+      await read()
+      await locateRooms(materials)
+      setBatchNote(installed.size ? `${installed.size}개를 가져왔습니다.` : '')
+      setBatchProblems(issues)
+      setReviewCharacters(characters)
+      if (characters.length) {
+        setFilter('new')
+        setSelected(characters[0])
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const install = async (): Promise<void> => {
     if (!plan || !planFits || busy) return
     const target = plan.source.assetId
@@ -703,6 +790,12 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     try {
       const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
+      if (next.status === 'installed' || next.status === 'updated') await locateRooms([{ asset: next.asset, kind: plan.kind }])
+      if (finished && reviewCharacters.includes(target)) {
+        const remaining = reviewCharacters.filter((id) => id !== target)
+        setReviewCharacters(remaining)
+        if (remaining.length && shown.current === target) setSelected(remaining[0])
+      }
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== target) { if (finished) await read(); return }
       setResult(next)
@@ -730,7 +823,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   }, [gameId, installedDir, result, plan?.planHash])
 
   /** One value of an installed asset saves right away (4-1d 「바꾸면 바로 저장합니다」); a refused save shows the saved value and why. */
-  const saveInstalled = async (next: AixelGameValues, field: ValueField): Promise<void> => {
+  const saveInstalled = async (next: AixelGameValues, field: ValueField, scaleTargets?: AixelRoomTarget[]): Promise<void> => {
+    if (valueBusy) return
     const asset = plan?.installed?.asset ?? (result && 'asset' in result ? result.asset : null)
     setValues(next)
     if (!asset || !saved || next[field] === saved[field]) return
@@ -740,15 +834,35 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       setValues((now) => now && { ...now, [field]: saved[field] })
       setSaveProblem(`${FIELD_LABEL[field]}을 저장하지 못했습니다: ${why}`)
     }
+    setValueBusy(true)
     try {
+      if (field === 'gameScale' && scaleTargets === undefined) {
+        const targets = await window.wb.aixelPlacedActors(gameId, asset)
+        if (targets.length) {
+          setScalePrompt({ next, targets })
+          return
+        }
+      }
+      setScalePrompt(null)
       const done = field === 'displayName' ? await window.wb.assetRename(gameId, asset, next.displayName)
         : field === 'role' && next.role !== null ? await window.wb.assetSetRole(gameId, asset, next.role)
           : await window.wb.assetSetGameScale(gameId, asset, next.gameScale)
       if (!done.ok) { undo('message' in done ? done.message : done.problems.map((p) => p.message).join(' ')); return }
       setSaved({ ...saved, [field]: next[field] })
       setSaveProblem(null)
+      if (scaleTargets?.length) {
+        try {
+          const changed = await window.wb.aixelScalePlacedActors(gameId, asset, next.gameScale, scaleTargets)
+          setRoomNote(changed.updated ? `방 ${changed.updated}개의 배율을 바꿨습니다.` : '')
+          setRoomProblems(changed.problems.map(({ name, message }) => `${scaleTargets.find((room) => room.name === name)?.title ?? name} · ${message}`))
+        } catch (e) {
+          setRoomProblems([errorText(e)])
+        }
+      }
     } catch (e) {
       undo(errorText(e))
+    } finally {
+      setValueBusy(false)
     }
   }
   /** An emptied name goes back to the saved one when the field is left. */
@@ -767,7 +881,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
       <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" onClick={() => { void read().then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
+      <button type="button" className="ai-small" disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { void read().then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
     </> : <span className="ai-sub">{view?.state === 'unreadable' ? '라이브러리를 읽을 수 없습니다' : '라이브러리를 아직 고르지 않았습니다'}</span>}
     {view?.state !== 'ready' && <span className="ai-grow" />}
     <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
@@ -805,6 +919,24 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
         <h3>이 게임 프로필로 만든 것</h3>
         <span className="ai-sub">{counts.all}개 · 새 판 {counts.newer} · 새로 {counts.new} · 같은 판 {counts.same}</span>
+        {counts.new > 0 && <button type="button" className="ai-small" disabled={installing || valueBusy || !!scalePrompt || confirmRooms} onClick={() => void installNew()}>
+          {busy === 'batch' ? '새 에셋을 가져오는 중…' : `새로 ${counts.new}개 모두 가져오기`}
+        </button>}
+        {(batchNote || reviewCharacters.length > 0) && <span className="ai-sub" role="status">{batchNote}{reviewCharacters.length > 0 && <> 캐릭터 {reviewCharacters.length}개는 역할과 배율을 하나씩 확인하세요.</>}</span>}
+        {batchProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
+        {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
+          {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
+        </button>}
+        {confirmRooms && <section className="ai-card" aria-label="방 다시 넣기 확인">
+          <b>해 본 기록이 없거나 문제가 남은 방이 있습니다.</b>
+          <span className="ai-sub">방 {roomTargets.length}개를 게임에 다시 넣을까요?</span>
+          <div className="ai-confirm-actions">
+            <button type="button" className="ai-small" onClick={() => setConfirmRooms(false)}>취소</button>
+            <button type="button" className="ai-small" onClick={() => void republishRooms(true)}>다시 넣기</button>
+          </div>
+        </section>}
+        {roomNote && <span className="ai-sub" role="status">{roomNote}</span>}
+        {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
         <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} {counts[f.id]}</button>)}</div>
         <ul>
           {listOrder(rows).map(({ row, group }) => {
@@ -812,7 +944,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             const line = rowLine(row)
             const on = row.source.assetId === selected
             const inSet = row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)
-            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} onClick={() => setSelected(row.source.assetId)}>
+            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => setSelected(row.source.assetId)}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">
                 <span><b>{row.installed?.displayName ?? row.name}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
@@ -848,6 +980,27 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
                 : plan.status === 'blocked' ? plan.why
                   : plan.installed?.exportVersion === plan.source.exportVersion ? `aixel ${v} · 빠졌던 자세를 가져올 수 있습니다${left ? ` · 남은 선택 ${left}개` : ''}`
                     : `게임에는 v${plan.installed?.exportVersion}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel에는 ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
+
+          {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
+            <GameValuesPanel values={values} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
+              roleClearOff={!beforeInstall} disabled={valueBusy || !!scalePrompt} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배를 넘습니다. 방에서 다른 캐릭터보다 많이 크게 보입니다.' : null}
+              onNameDone={beforeInstall ? undefined : nameDone}
+              onChange={(next) => {
+                if (beforeInstall) { setValues(next); return }
+                const field = (['role', 'gameScale'] as const).find((f) => next[f] !== values[f])
+                if (field) void saveInstalled(next, field)
+                else setValues(next)
+              }} />
+            {scalePrompt && <section className="ai-card" aria-label="놓은 캐릭터 배율 변경">
+              <b>이미 놓은 캐릭터의 배율도 바꿀까요?</b>
+              <div className="ai-confirm-actions">
+                <button type="button" className="ai-small" onClick={() => void saveInstalled(scalePrompt.next, 'gameScale', [])}>새로 놓을 것만</button>
+                <button type="button" className="ai-small" onClick={() => void saveInstalled(scalePrompt.next, 'gameScale', scalePrompt.targets)}>
+                  이미 놓은 {scalePrompt.targets.reduce((sum, target) => sum + target.count, 0)}개도 바꾸기
+                </button>
+              </div>
+            </section>}
+          </>}
 
           {imported?.status === 'updated' && <section className="ai-summary">
             <div><b>aixel {v}에서 받은 것</b>{imported.received.map((line) => <span key={line} className="ai-sub">{line}</span>)}</div>
@@ -885,15 +1038,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} />
             <p className="ai-sub">{beforeInstall ? 'aixel이 내놓은 것' : '지금 게임에 있는 것'} · {summary ? summary.motions.length
               ? summary.motions.map((m) => `${m.name} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
-            <GameValuesPanel values={values} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
-              roleClearOff={!beforeInstall} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배를 넘습니다. 방에서 다른 캐릭터보다 많이 크게 보입니다.' : null}
-              onNameDone={beforeInstall ? undefined : nameDone}
-              onChange={(next) => {
-                if (beforeInstall) { setValues(next); return }
-                const field = (['role', 'gameScale'] as const).find((f) => next[f] !== values[f])
-                if (field) void saveInstalled(next, field)
-                else setValues(next)
-              }} />
+
           </>}
         </>}
       </main>
@@ -926,7 +1071,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           {!failed && !keepingGame && left === 0 && !nameMissing && plan.status === 'update' && plan.choices.length > 0 && <span className="ai-sub">누르면 고른 대로 설치합니다</span>}
           {!planFits && <span className="ai-sub">목록과 묶음의 판이 달라 다시 읽고 있습니다</span>}
           {installing && busy !== plan.source.assetId && <span className="ai-sub">다른 에셋을 설치하고 있습니다</span>}
-          <button type="button" className="ai-go" disabled={installing || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install()}>
+          <button type="button" className="ai-go" disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !planFits || left > 0 || nameMissing || plan.status === 'blocked'} onClick={() => void install()}>
             {busy === plan.source.assetId ? '설치하는 중…' : failed ? '다시 시도' : plan.status === 'first-install' ? '가져오기' : keepingGame ? '게임 판 유지' : `${v} 가져오기`}</button>
         </>}
     </footer>}

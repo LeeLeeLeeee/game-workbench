@@ -375,6 +375,10 @@ export interface AixelApi {
   aixelImage(gameId: string, ref: import('../aixelImport').AixelImageRef, thumb?: boolean): Promise<SpriteSheet | null>
   aixelPlan(gameId: string, bundle: string): Promise<import('../aixelImport').AixelImportPlan>
   aixelApply(gameId: string, request: import('../aixelImport').AixelImportApply): Promise<import('../aixelImport').AixelImportResult>
+  aixelAffectedRooms(gameId: string, materials: import('../aixelImport').AixelRoomMaterial[]): Promise<import('../aixelImport').AixelRoomTarget[]>
+  aixelRepublishRooms(gameId: string, targets: import('../aixelImport').AixelRoomTarget[], confirmed: boolean): Promise<import('../aixelImport').AixelRoomBatchResult>
+  aixelPlacedActors(gameId: string, asset: string): Promise<import('../aixelImport').AixelRoomTarget[]>
+  aixelScalePlacedActors(gameId: string, asset: string, scale: number, targets: import('../aixelImport').AixelRoomTarget[]): Promise<import('../aixelImport').AixelRoomBatchResult>
   aixelNotices(gameId: string, dismissRecovery?: boolean): Promise<import('../aixelImport').AixelNotices>
   aixelWriteProfile(gameId: string): Promise<import('../aixelImport').AixelProfileWrite>
   /** 게임 설정 › 게임 팔레트: the library's palettes and the linked one's state (palettes.md 6절). */

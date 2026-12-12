@@ -128,9 +128,10 @@ function useGodotReady(gameId: string): boolean | null {
  * 에이전트와 다듬기 and 값 직접 고치기 (saved by itself). 할 일 shows the same sheet in its decision layout for one
  * experiment attempt (no 값 직접 고치기 there; Enter 확정, R 다시 요청).
  */
-export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, title, onClose, onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
+export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', focus = null, focusGameName = false, title, onClose, onOpenSettings, onOpenSkill, onCombat, onOpenExperiment, onDecided, onDuplicated, onDeleted, onRequestMotion }: {
   gameId: string; entry: SkillEntry; plays: PlayAssetList; characters: CharacterRow[]
   layout?: 'page' | 'decision'
+  focusGameName?: boolean
   /** 할 일's line for the experiment (실험 · …): the decision screen's title. */
   title?: string
   /** 할 일: the experiment and attempt to decide. */
@@ -167,7 +168,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   /** 옆 패널의 탭 (값 · 공격 범위 · 에이전트), 무대 아래 탭, 펼친 모든 값 묶음 (Skill-Values.dc.html). */
   const [sideTab, setSideTab] = useState<SideTab>('values')
   const [under, setUnder] = useState<Under>('timeline')
-  const [groups, setGroups] = useState<ReadonlySet<Group>>(() => new Set())
+  const [groups, setGroups] = useState<ReadonlySet<Group>>(() => new Set(focusGameName ? ['basic'] : []))
+  const [gameNameFocus, setGameNameFocus] = useState(focusGameName ? 1 : 0)
   /** 화면 머리의 "Godot로 검사": asked (runs once the Godot view has read its plan), and the view's words for it. */
   const [godotPending, setGodotPending] = useState(false)
   const [showsPreparation, setShowsPreparation] = useState(false)
@@ -297,7 +299,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       <h1 className="sk-title">{entry.id}</h1>
       <p role="alert" className="sk-problem">이 스킬 파일을 읽을 수 없습니다: {entry.problem}</p>
       <p className="sk-meta">파일을 자동으로 고치거나 기본값으로 덮어쓰지 않습니다.</p>
-      {!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} />}
+      {!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} focus={gameNameFocus} />}
       <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>파일 위치 열기</Button>
     </main>
   }
@@ -521,8 +523,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
   const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
   const addonNotice = <div hidden={view === 'godot' && !mcpAttempt && showsPreparation}><PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : 'effects'} inline /></div>
+  const openGameNames = (): void => {
+    showValues()
+    setGroups((open) => new Set([...open, 'basic']))
+    setGameNameFocus((request) => request + 1)
+  }
   const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
-    meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} notice={addonNotice} more={more}
+    notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임 코드에서 부르는 이름 없음'}</Button>}{addonNotice}</>}
+    meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}
     primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button> : godotButton} />
   const viewBar = <>
@@ -559,11 +567,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
   const combat = draft.combat ?? DEFAULT_COMBAT
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
-  const gameNamesSummary = entry.gameNames?.length ? `게임: ${entry.gameNames.join(', ')}` : '게임에서 안 씀'
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
-    { id: 'basic', title: '기본', summary: [gameNamesSummary, views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정'].join(' · '),
+    { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정', entry.gameNames?.length ? `게임: ${entry.gameNames.join(', ')}` : '게임 코드에서 부르는 이름 없음'].join(' · '),
       body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay}
-        gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} />} /> },
+        gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} focus={gameNameFocus} />} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,
       body: () => <SkillTimingFields draft={draft} set={set} aMotion={draftMotion} frameCount={frameCount} effects={plays.effects.flatMap(item => item.effect ? [{ id: item.id, name: item.effect.name }] : [])} /> },
     { id: 'damage', title: '피해와 재사용', summary: `피해 ${draft.damage} · ${draft.cooldownMs}ms`, body: () => <SkillDamageFields draft={draft} set={set} /> },
@@ -575,9 +582,16 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
       body: () => <SkillEffectFields draft={draft} set={set} plays={plays} effects={effects} aMotion={draftMotion} frameCount={frameCount} onOpenEffect={setOpenEffect} focus={focusTarget} /> },
     { id: 'sounds', title: '붙인 소리', summary: String(draft.sounds?.length ?? 0),
       body: () => <SkillSoundFields draft={draft} set={set} plays={plays} aMotion={draftMotion} frameCount={frameCount} onShowSound={setOpenSound} focus={focusTarget} /> }]
+  const singleEffects = groupRows.find((group) => group.id === 'effects')
+  const otherGroups = groupRows.filter((group) => group.id !== 'effects')
+  const groupRow = (group: (typeof groupRows)[number]) => <div key={group.id} className="sk-group">
+    <button type="button" className="sk-group-head" aria-expanded={groups.has(group.id)} onClick={() => toggleGroup(group.id)}>
+      <Icon name={groups.has(group.id) ? 'chevronDown' : 'chevronRight'} size={14} /><b>{group.title}</b><span className="sk-meta" title={group.id === 'effects' ? group.summary : undefined}>{group.summary}</span></button>
+    {groups.has(group.id) && <div className="sk-group-body">{group.body()}</div>}
+  </div>
   const wayCard = way === null ? <section className="sk-card sk-way" aria-label="공격 방식">
     <h2 className="sk-card-title">공격 방식 미정</h2>
-    <p className="sk-meta">고쳐도 저장되지 않음 · 고르면 새 형식으로 저장 · 맵 시험은 전에 쓰던 투사체로 돎</p>
+    <p className="sk-meta">값을 저장하려면 아래에서 공격 방식을 고르세요. 고르기 전에는 맵 시험에서 기존 투사체를 씁니다.</p>
     <div className="sk-way-grid" role="group" aria-label="공격 방식 고르기">
       {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" className="sk-way-option" onClick={() => { set(withDelivery(draft, kind, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[kind].name}으로 정했습니다 · 처음 시험 배치: ${DELIVERY_WORDS[kind].layout}`) }}>
         <b>{DELIVERY_WORDS[kind].name}</b><span>{DELIVERY_WORDS[kind].hint}</span></button>)}
@@ -586,8 +600,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </section> : draft.version === 1 ? <section className="sk-card sk-way" aria-label="공격 방식">
     <h2 className="sk-card-title">옛 형식 · {DELIVERY_WORDS[way].name}</h2>
     {legacyRepeat(draft)
-      ? <p className="sk-meta">고쳐도 저장되지 않음 · 반복 타격(최대 {deliveryOf(draft)?.maxHits}번, {deliveryOf(draft)?.intervalMs}ms 간격)이 있어 새 형식으로 옮길 수 없습니다</p>
-      : <><p className="sk-meta">고쳐도 저장되지 않음</p>
+      ? <p className="sk-meta">반복 타격(최대 {deliveryOf(draft)?.maxHits}번, {deliveryOf(draft)?.intervalMs}ms 간격)을 쓰는 스킬입니다. 값을 저장하려면 게임 코드에서 새 형식에 맞게 먼저 옮겨 주세요.</p>
+      : <><p className="sk-meta">값을 저장하려면 먼저 「새 형식으로 옮기기」를 누르세요.</p>
         <Button onClick={() => { set(withDelivery(draft, way, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
   // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
@@ -603,13 +617,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
         <ValueRow label="피해량" unit="" value={draft.damage} min={0} max={9999} onCommit={(damage) => set({ damage })} />
         {issues.length > 0 && <ul className="sk-problem" role="alert">{issues.map((item) => <li key={item}>{item}</li>)}</ul>}
         <SkillBundleFields key={entry.id} draft={draft} set={set} plays={plays} effects={effects} />
+        {singleEffects && groupRow(singleEffects)}
         <div className="sk-groups" role="group" aria-label="모든 값">
-          <div className="sk-card-head"><h2 className="side-panel-title">모든 값</h2><span className="sk-meta">묶음 {groupRows.length}개</span></div>
-          {groupRows.map((group) => <div key={group.id} className="sk-group">
-            <button type="button" className="sk-group-head" aria-expanded={groups.has(group.id)} onClick={() => toggleGroup(group.id)}>
-              <Icon name={groups.has(group.id) ? 'chevronDown' : 'chevronRight'} size={14} /><b>{group.title}</b><span className="sk-meta" title={group.id === 'effects' ? group.summary : undefined}>{group.summary}</span></button>
-            {groups.has(group.id) && <div className="sk-group-body">{group.body()}</div>}
-          </div>)}
+          <div className="sk-card-head"><h2 className="side-panel-title">모든 값</h2><span className="sk-meta">묶음 {otherGroups.length}개</span></div>
+          {otherGroups.map(groupRow)}
         </div>
       </section>
     </div>
@@ -775,7 +786,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
       ? [selected.path, ...listing.revisions.filter((item) => pathOption(item) !== selectedRef)] : listing.revisions
     const startValid = applied !== undefined && applied.startFrame < frames
     return <details className="tr-path-guide" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>경로 참고선{selected ? ` · ${selected.path.name} · ${selected.path.revision}판` : ''}</summary>
+      <summary>미리 보기 참고선{selected ? ` · ${selected.path.name} · ${selected.path.revision}판` : ''}</summary>
       {!enabled ? <div className="path-view-note" role="status">
         {view !== null && <strong>현재 게임 시점 · {PATH_VIEW_LABEL[view]}</strong>}
         <span>{viewProblem || (view === null ? '게임 시점을 확인하는 중입니다.' : PATH_VIEW_NOTICE)}</span>
@@ -803,7 +814,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
           {!startValid && <p className="caption">현재 동작에 있는 시작 프레임을 골라 주세요.</p>}
           {positioned && !positioned.ok && <p className="caption">{positioned.message}</p>}
           <div className="path-actions">
-            <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 경로 참고선 표시</label>
+            <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 미리 보기 참고선 표시</label>
             <Button disabled={busy || !edit || waitingForHeight || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
             {saved && !edit && <span className="caption" role="status">참고선을 저장했습니다.</span>}
           </div>
@@ -818,7 +829,11 @@ function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id
   return <label className="sk-value"><span>{label}</span><span className="sk-value-input"><NumberInput id={id} inputRef={inputRef} value={value} min={min} max={max} label={unit ? `${label} (${unit})` : label} onCommit={onCommit} />{unit && <span className="sk-meta">{unit}</span>}</span></label>
 }
 
-function SkillGameNames({ gameId, id, skills }: { gameId: string; id: string; skills: SkillEntry[] }) {
+function SkillGameNames({ gameId, id, skills, focus }: { gameId: string; id: string; skills: SkillEntry[]; focus: number }) {
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus > 0) input.current?.focus()
+  }, [focus])
   const [read, setRead] = useState<SkillNamesRead | null>(null)
   const [name, setName] = useState('')
   const [move, setMove] = useState(false)
@@ -858,7 +873,7 @@ function SkillGameNames({ gameId, id, skills }: { gameId: string; id: string; sk
       if (owner) setMove(true)
       else void save([...names, name], true)
     }}>
-      <input className="input" aria-label="게임에서 부르는 이름" value={name} disabled={saving} aria-invalid={badName || undefined}
+      <input ref={input} className="input" aria-label="게임에서 부르는 이름" value={name} disabled={saving} aria-invalid={badName || undefined}
         onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} />
       <Button type="submit" disabled={!read || !name || badName || owner === id || move || saving}>더하기</Button>
     </form>

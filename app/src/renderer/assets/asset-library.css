@@ -25,6 +25,9 @@
 .al-group span { color: var(--fog); }
 .al-items { display: grid; grid-template-columns: repeat(auto-fill,minmax(176px,1fr)); gap: 12px; }
 .al-card { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 8px; padding: 8px 8px 12px; border: 1px solid var(--graphite); border-radius: 8px; background: #0a0a0a; color: var(--fog); text-align: left; cursor: pointer; transition: border-color .12s,background .12s; }
+.al-card-with-action { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--graphite); border-radius: 8px; background: #0a0a0a; }
+.al-card-with-action > .al-card { flex: 1; border: 0; }
+.al-card-with-action > button.al-subtitle { padding: 2px 11px 9px; text-align: left; background: transparent; border: 0; cursor: pointer; text-decoration: underline; }
 .al-card:hover { border-color: var(--fog); background: var(--charcoal); }
 .al-card[aria-current='true'] { border-color: var(--iron); }
 .al-thumb { grid-column: 1/-1; width: 100%; height: 132px; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: var(--checker); }
