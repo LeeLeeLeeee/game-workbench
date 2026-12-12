@@ -19,7 +19,6 @@ let game = ''
 let events: ChangedEvent[] = []
 beforeEach(() => {
   vi.resetModules(); h.watchers.length = 0; events = []
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   game = mkdtempSync(join(tmpdir(), 'codex-last-watch-'))
   mkdirSync(join(game, 'art/make/known'), { recursive: true })
   writeFileSync(join(game, 'art/make/known/status.json'), '{}')
@@ -37,15 +36,20 @@ async function arm(): Promise<FSWatcher> {
   watchGame({ id: 'g', path: game, name: 'G', godotPath: null })
   const w = h.watchers[0]
   await new Promise<void>((done) => w.once('ready', done))
+  return w
+}
+async function armWithFakeTime(): Promise<FSWatcher> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const watcher = await arm()
   // Avoid deliberately changing directories during the separate startup-rescan window.
   await vi.advanceTimersByTimeAsync(1000)
-  return w
+  return watcher
 }
 const flushDebounce = () => vi.advanceTimersByTimeAsync(200)
 
 describe('last: adding missed directories with real chokidar', () => {
   it('adds all missed siblings once, removes deleted directories, and emits once per burst', async () => {
-    const watcher = await arm()
+    const watcher = await armWithFakeTime()
     const dirs = ['alpha', 'beta', 'gamma'].map((n) => resolve(game, 'art/make', n))
     for (const dir of dirs) mkdirSync(dir)
     // Deliver the source event explicitly: OS delivery is restricted in this sandbox.
@@ -76,8 +80,30 @@ describe('last: adding missed directories with real chokidar', () => {
     expect(add).not.toHaveBeenCalled()
     expect(dirs[1] in watcher.getWatched()).toBe(false)
   }, 10000)
-  it('closes added watchers and cancels a pending notification when a game is removed', async () => {
+
+  it('emits only one maker change after consecutive status writes', async () => {
+    const extra = join(game, 'art/make/extra')
+    mkdirSync(extra)
+    const addedStatus = join(extra, 'status.json')
+    writeFileSync(addedStatus, '{}')
     const watcher = await arm()
+    // Include the startup rescan and its debounce before making changes.
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    const seen = new Set<string>()
+    watcher.on('change', path => seen.add(path))
+    const files = [join(game, 'art/make/known/status.json'), addedStatus]
+    const change = { gameId: 'g', scope: 'maker' }
+    for (const file of files) writeFileSync(file, '{"state":"review"}')
+    await vi.waitFor(() => {
+      expect(seen).toEqual(new Set(files))
+      expect(events).toContainEqual(change)
+    }, { timeout: 3000 })
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(events).toEqual([change])
+  })
+
+  it('closes added watchers and cancels a pending notification when a game is removed', async () => {
+    const watcher = await armWithFakeTime()
     const extra = join(game, 'art/make/extra')
     mkdirSync(extra); watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
     await vi.waitFor(() => expect(extra in watcher.getWatched()).toBe(true), { timeout: 3000 })

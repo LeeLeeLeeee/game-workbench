@@ -44,6 +44,8 @@ async function watcherReady(): Promise<FSWatcher> {
 
 // These tests observe real writes for longer than the watcher debounce.
 const observeQuiet = () => new Promise(resolve => setTimeout(resolve, 300))
+// The rescan runs 1s after ready. Include the following 200ms debounce.
+const observeStartupRescan = () => new Promise(resolve => setTimeout(resolve, 1500))
 
 beforeEach(() => {
   h.watches.length = 0
@@ -76,7 +78,8 @@ describe('watchers', () => {
     const path = join(step, file)
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, '{}')
-    await new Promise(resolve => setTimeout(resolve, 1500))
+    await watcherReady()
+    await observeStartupRescan()
     expect(events).toEqual([])
 
     writeFileSync(join(step, 'status.json'), '{}')
@@ -135,14 +138,31 @@ describe('watchers', () => {
     expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }])
   })
 
+  it('emits only one assets change after consecutive PNG writes', async () => {
+    const watcher = await watcherReady()
+    await observeStartupRescan()
+    const seen = new Set<string>()
+    watcher.on('add', path => seen.add(path))
+    const files = ['walk.png', 'idle.png'].map(file => join(game, 'assets/characters/knight', file))
+    const change = { gameId: 'g1', scope: 'assets' }
+    for (const file of files) writeFileSync(file, 'png')
+    await vi.waitFor(() => {
+      expect(seen).toEqual(new Set(files))
+      expect(events).toContainEqual(change)
+    }, { timeout: 3000 })
+    await observeQuiet()
+    expect(events).toEqual([change])
+  })
+
   it('emits an assets change when only a normal map (_n.png) changes', async () => {
     await watcherReady()
     writeFileSync(join(game, 'assets/characters/knight/walk_n.png'), 'n')
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'assets' }]), { timeout: 3000 })
   })
 
-  it('ignores Godot sidecar file events after the watcher is ready', async () => {
+  it('ignores Godot sidecar file events after the startup rescan', async () => {
     await watcherReady()
+    await observeStartupRescan()
     const sidecar = join(game, 'assets/characters/knight/walk.png.import')
     writeFileSync(sidecar, 'added by Godot')
     await observeQuiet()
@@ -198,8 +218,8 @@ describe('watchers', () => {
     watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
     for (const [file, , after] of changes) writeFileSync(file, after)
     expect([maker, assets].map((dir) => statSync(dir).mtimeMs)).toEqual(before)
-    await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'assets' }), { timeout: 2000 })
-    await observeQuiet()
+    await watcherReady()
+    await observeStartupRescan()
     expect(events).toHaveLength(2)
     expect(events).toEqual(expect.arrayContaining([
       { gameId: 'g1', scope: 'maker' }, { gameId: 'g1', scope: 'assets' }
@@ -243,7 +263,8 @@ describe('watchers', () => {
     mkdirSync(join(game, 'art/make/goblin/01-design'), { recursive: true })
     watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
     writeFileSync(join(game, 'art/make/goblin/01-design/design-v1.png'), 'x')
-    await new Promise(resolve => setTimeout(resolve, 1500))
+    await watcherReady()
+    await observeStartupRescan()
     expect(events).toEqual([])
     writeFileSync(join(game, 'art/make/goblin/status.json'), '{}')
     await vi.waitFor(() => expect(events).toEqual([{ gameId: 'g1', scope: 'maker' }]), { timeout: 3000 })

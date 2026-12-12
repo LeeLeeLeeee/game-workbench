@@ -116,7 +116,10 @@ function migratedFixture() {
   copies.push(game)
   copyPreparedFixture(['migrated map'], game, source => {
     seedFixture(source, asset, 'ink-archive')
+    const placement = join(source, maker, '05-map/placement.json')
+    const before = readFileSync(placement)
     migrate(source)
+    expect(readFileSync(placement)).toEqual(before)
   })
   return game
 }

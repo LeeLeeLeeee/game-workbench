@@ -104,11 +104,14 @@ describe('runHeadless', () => {
     const release = join(dir, 'release-import')
     vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', release)
     const finished = vi.fn()
-    const imports = [ensureImported(fakeGodot, game).then(() => finished('first'))]
+    const first = ensureImported(fakeGodot, game)
+    const imports = [first.then(() => finished('first'))]
+    let second: Promise<void>
     try {
       await vi.waitFor(() => expect(existsSync(join(game, '.godot'))).toBe(true), { timeout: 3000 })
-      imports.push(ensureImported(fakeGodot, game).then(() => finished('second')))
-      await new Promise<void>(resolve => setImmediate(resolve))
+      second = ensureImported(fakeGodot, game)
+      imports.push(second.then(() => finished('second')))
+      await new Promise(resolve => setTimeout(resolve, 100))
       expect(finished).not.toHaveBeenCalled()
     } finally {
       writeFileSync(release, '')
@@ -117,6 +120,7 @@ describe('runHeadless', () => {
     }
     expect(finished.mock.calls).toEqual([['first'], ['second']])
     expect(invocations().filter(args => args.includes('--import'))).toHaveLength(1)
+    expect(second).toBe(first)
   })
 
   it('reports a Godot path that cannot start', async () => {
