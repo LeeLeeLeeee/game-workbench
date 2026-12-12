@@ -129,7 +129,8 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name, exact: true })
+// A badge joins the button's name (「할 일 내가 확인할 것 3건」), so the menu name only has to start it.
+const menu = (name: string): Locator => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: new RegExp(`^${name}(?: |$)`) })
 // 2026-11-25 (ux-redesign U3): 스킬 한 장 is a review screen — 화면 머리, the stage and the side panel with 값 · 공격 범위 ·
 // 에이전트 tabs (Skill-Sheet.dc.html); 할 일 keeps its decision layout (a main named 스킬 화면).
 const sheet = (): Locator => page.getByRole('region', { name: '스킬 화면' })
