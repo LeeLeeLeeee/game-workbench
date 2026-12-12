@@ -23,7 +23,7 @@ writeFileSync(join(userData, 'config.json'), JSON.stringify({
   agents: { defaultAgent: 'claude', claudePath: '/nonexistent/claude', codexPath: '/nonexistent/codex', autoContinue: false, notify: false }
 }))
 const env = Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value !== undefined && key !== 'ELECTRON_RENDERER_URL'))
-const app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+const app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData, QUIET_WINDOW: '1' } })
 const page = await app.firstWindow()
 page.setDefaultTimeout(15000)
 const screens = {}
