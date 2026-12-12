@@ -34,7 +34,7 @@ export interface HeadlessGodotOptions {
   args: string[]
   /** Default 30 000. */
   timeoutMs?: number
-  /** Default SIGKILL. */
+  /** Signal for timeout and cancellation. Defaults to SIGKILL for timeout and SIGTERM for cancellation. */
   killSignal?: NodeJS.Signals
   signal?: AbortSignal
   /** `--import` this game first when it has no `.godot` yet. */
@@ -59,7 +59,9 @@ export async function runGodotHeadless(opts: HeadlessGodotOptions): Promise<Head
   const limit = opts.captureLimitBytes ?? 30_000
   return new Promise((resolve) => {
     const started = performance.now()
-    const child = spawn(opts.executable, opts.args, { cwd: opts.cwd, signal: opts.signal, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(opts.executable, opts.args, {
+      cwd: opts.cwd, signal: opts.signal, killSignal: opts.killSignal, stdio: ['ignore', 'pipe', 'pipe']
+    })
     let stdout = '', stderr = '', combinedTail = ''
     child.stdout.setEncoding('utf8')
     child.stderr.setEncoding('utf8')

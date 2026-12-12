@@ -11,7 +11,7 @@ import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
 import type { MainContext } from './context'
 import { handle } from './context'
-import { exportMacGame } from './gameExport'
+import { cancelGameExport, exportMacGame, getGameExportState, startGameExport } from './gameExport'
 import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
@@ -534,8 +534,10 @@ export function registerConfigIpc(
   })
 
   handle('openGodotEditor', (gameId, resPath) => launchGodot(getGame(gameId), (godot, path) => openEditor(godot, path, resPath)))
-  handle('exportGame', (gameId, approval) => {
-    if (process.platform !== 'darwin') return { kind: 'error' as const, message: '실행 파일 내보내기는 macOS에서 사용할 수 있습니다.' }
+  handle('getGameExportState', getGameExportState)
+  handle('cancelGameExport', cancelGameExport)
+  handle('exportGame', (gameId, approval) => startGameExport(gameId, async (progress, signal) => {
+    if (process.platform !== 'darwin') return { kind: 'error', message: '실행 파일 내보내기는 macOS에서 사용할 수 있습니다.' }
     const game = getGame(gameId)
     return exportMacGame({ ...game, godot: godotPathFor(game) }, approval, async (defaultPath) => {
       const options: SaveDialogOptions = {
@@ -548,8 +550,8 @@ export function registerConfigIpc(
       const win = ctx.getWindow()
       const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
       return result.canceled ? undefined : result.filePath
-    }, (phase) => ctx.emit(EVENTS.gameExportProgress, { gameId, phase }))
-  })
+    }, progress, signal)
+  }, (update) => ctx.emit(EVENTS.gameExportChanged, update)))
   handle('playGodotScene', (gameId, scene) => launchGodot(getGame(gameId), (godot, path) => playGodotScene(godot, path, scene)))
 
   handle('revealInFinder', (gameId, relPath) => shell.showItemInFolder(resolve(getGame(gameId).path, relPath)))

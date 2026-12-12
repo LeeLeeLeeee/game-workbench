@@ -1,6 +1,6 @@
 import type { AgentRunView } from './agents'
 import type { CombatProgressEvent } from './combat'
-import type { GameExportProgress } from './gameExport'
+import type { GameExportUpdate } from './gameExport'
 import type { EventsApi, WorkbenchMethods } from './contracts/api'
 import type { AppControlRequest, ChangedEvent, GymPlayEndedEvent, GymProgressEvent } from './types'
 
@@ -22,6 +22,8 @@ export const IPC = {
   getSettings: 'wb:get-settings',
   saveSettings: 'wb:save-settings',
   exportGame: 'wb:export-game',
+  getGameExportState: 'wb:get-game-export-state',
+  cancelGameExport: 'wb:cancel-game-export',
   setGameGenre: 'wb:set-game-genre',
   openGodotEditor: 'wb:open-godot-editor',
   playGodotScene: 'wb:play-godot-scene',
@@ -222,7 +224,7 @@ export const IPC = {
 /** webContents.send / ipcRenderer.on channels (main → renderer). */
 export const EVENTS = {
   changed: 'wb:changed',
-  gameExportProgress: 'wb:game-export-progress',
+  gameExportChanged: 'wb:game-export-changed',
   gymProgress: 'wb:gym-progress',
   gymCombatProgress: 'wb:gym-combat-progress',
   gymPlayEnded: 'wb:gym-play-ended',
@@ -232,7 +234,7 @@ export const EVENTS = {
 
 export interface EventPayloads {
   [EVENTS.changed]: ChangedEvent
-  [EVENTS.gameExportProgress]: GameExportProgress
+  [EVENTS.gameExportChanged]: GameExportUpdate
   [EVENTS.gymProgress]: GymProgressEvent
   [EVENTS.gymCombatProgress]: CombatProgressEvent
   [EVENTS.gymPlayEnded]: GymPlayEndedEvent
