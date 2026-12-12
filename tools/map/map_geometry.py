@@ -400,6 +400,19 @@ def prop_position(s, p, prop):
     return tuple(math.floor(v - prop["anchor"][i] + .5) for i, v in enumerate(target))
 
 
+def facing_prop(prop, placement):
+    """A prop placed facing left: picture, anchor and light mirrored as the editor (room.ts mirroredProp) and map.gd draw it."""
+    if placement.get("facing") != "left":
+        return prop
+    from PIL import Image
+    width = prop["image"].width
+    mirrored = {**prop, "image": prop["image"].transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+                "anchor": [width - prop["anchor"][0], prop["anchor"][1]]}
+    if prop.get("light"):
+        mirrored["light"] = {**prop["light"], "at": [width - prop["light"]["at"][0], prop["light"]["at"][1]]}
+    return mirrored
+
+
 def corner_position(s, x, y):
     """Four data cells around a corner; the layer is offset by half a tile (P6)."""
     w, h = tile_size(s)
@@ -869,7 +882,7 @@ def render_preview(s, ground, placements, props, extra_sprites=(), actors=(), pa
     sprites = list(extra_sprites)
     shadows, stamps, lights = [], {}, []
     for index, p in enumerate(placements):
-        prop = props[p["name"]]
+        prop = facing_prop(props[p["name"]], p)
         px, py = prop_position(s, p, prop)
         ax, ay = prop["anchor"]
         dx, dy = p.get("offset", (0, 0))

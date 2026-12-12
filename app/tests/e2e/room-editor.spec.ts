@@ -2907,6 +2907,41 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await page.screenshot({ path: testInfo.outputPath('after-exit.png') })
 })
 
+test('keeps the placed list still and stays in the room when its save fails while 「그 방 열기」 waits (W60e reviews 3, 7)', async () => {
+  copyWallRoom(appDir, game)
+  // A second registered room without exits: a link to it waits for an exit placed there.
+  const other = registeredRoomPath(game, 'quiet_hall')
+  cpSync(registeredRoomPath(game, wallRoom), other, { recursive: true })
+  const info = join(other, 'asset.json')
+  writeFileSync(info, JSON.stringify({ ...JSON.parse(readFileSync(info, 'utf8')), displayName: '조용한 복도' }))
+  await restart()
+  await openWallRoom()
+  await roomButton('출구').press('Enter')
+  await roomCanvas().focus()
+  await roomCanvas().press('Enter')
+  const placedCard = () => room().getByRole('region', { name: '방에 놓은 것', exact: true }).boundingBox()
+  const placedBefore = await placedCard()
+  await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
+  await expect(room().getByText(/ · 저절로 저장됨$/)).toBeVisible()
+  if (!app) throw new Error('The app is missing')
+  type Held = typeof globalThis & { failSave?: () => void }
+  await app.evaluate(({ ipcMain }, channel) => {
+    // Hold the next save until the button is pressed, then answer that it failed.
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => new Promise((resolve) => {
+      (globalThis as Held).failSave = () => resolve({ ok: false, message: '시험용 저장 실패' })
+    }))
+  }, IPC.makerRoomSave)
+  await choose('이어지는 방').selectOption({ label: '조용한 복도' })
+  // The picked card grows with the link fields; the list above it stays where it was (W60e review 7).
+  expect(await placedCard()).toEqual(placedBefore)
+  await roomButton('그 방 열기').click()
+  await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
+  await app.evaluate(() => (globalThis as Held).failSave?.())
+  await expect(room().getByText('시험용 저장 실패')).toBeVisible()
+  await expect(roomButton('exit_1 · 출구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
+})
+
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
   test.setTimeout(120_000)
   const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'

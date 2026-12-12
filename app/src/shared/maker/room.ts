@@ -69,7 +69,8 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
-export interface RoomLinkRoom { name: string; title: string; exits: string[] }
+/** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
 
 /** What the editor shows for an exit (W60g review 7): a name the user typed, or 「출구 2」 by its place in the room for a
  * name the editor gave (exit_2), as play text says 「문」 for those (room_links.gd door_name). */
@@ -281,13 +282,14 @@ export function mirroredRoomImage(image: RoomImage): RoomImage {
   return flipped
 }
 
-/** A prop placed facing left (W60e): picture, anchor and light mirrored as map.gd's negative x scale draws them. Its
- * moving layers are left out; the editor shows the still picture. */
+/** A prop placed facing left (W60e): picture, anchor, light and collision guide mirrored as map.gd's negative x scale
+ * draws them (the guide only: Godot blocks by pass cells). Its moving layers are left out; the editor shows the still picture. */
 function mirroredProp(prop: RoomPropImage): RoomPropImage {
   const width = prop.image.width
   const { layers: _layers, animated: _animated, ...still } = prop
   return { ...still, image: mirroredRoomImage(prop.image), anchor: [width - prop.anchor[0], prop.anchor[1]],
-    ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}) }
+    ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}),
+    ...(prop.collision ? { collision: { ...prop.collision, x: width - prop.collision.x - prop.collision.width } } : {}) }
 }
 
 /** The loader inserts the wall layer before placements at equal Y. */

@@ -312,7 +312,7 @@ export interface RoomSwitchChoice { order: number; label: string }
 
 export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, openRoom, side }: {
   exit: MapExit; rooms: RoomLinkRoom[]; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
-  openRoom?: (room: string) => void
+  openRoom?: (room: RoomLinkRoom) => void
   /** Only side rooms fight in play, so only they offer 「적을 다 잡으면」 (W60g review 6). */
   side: boolean
 }) {
@@ -338,7 +338,7 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
       </select>
     </label>
     {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출구가 없습니다
-      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination.name)}>그 방 열기</Button></>}
+      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}
       <br />그 방에 출구를 놓으면 이 출구와 저절로 이어집니다.</p>}
     {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착할 출구를 고르세요. 고르기 전에는 이 출구로 넘어가지 않습니다.</p>}
     <label className="room-material-select">열리는 때

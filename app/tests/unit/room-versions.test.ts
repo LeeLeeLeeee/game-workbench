@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
-import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement } from '../../src/shared/maker/room'
+import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
@@ -68,6 +68,16 @@ it('keeps a facing on placed characters and mirrors the picture about its foot',
   expect(left.x).toBe(37)
   expect([...left.prop.image.data].filter((_, i) => i % 4 === 0)).toEqual([3, 2, 1])
   expect(image.data[0]).toBe(1)
+})
+
+it('mirrors a left-facing prop\'s collision guide with its picture (W60e review 5)', () => {
+  const opened = newRoom()
+  const image = { width: 16, height: 8, data: new Uint8Array(16 * 8 * 4) }
+  const crate: RoomPropImage = { image, footprint: [1, 1], anchor: [8, 8], collision: { x: 2, y: 4, width: 4, height: 4 } }
+  const sprite = (facing?: 'left') => roomSprites({ ...opened.placement,
+    props: [{ name: 'crate', x: 0, y: 0, ...(facing && { facing }) }] }, { crate })[0]
+  expect(sprite().prop.collision).toEqual({ x: 2, y: 4, width: 4, height: 4 })
+  expect(sprite('left').prop.collision).toEqual({ x: 10, y: 4, width: 4, height: 4 })
 })
 
 it('numbers saved versions, refuses an unchanged one and counts what changed since', () => {
@@ -254,6 +264,12 @@ it('saves side exit links, fills an unused return exit, and lists only existing 
   const working = openRoom(game, room)
   expect(tryRoomVersion(game, room, working.revision, scripts)).toMatchObject({ ok: true })
   expect(readFileSync(published, 'utf8')).toBe(scene)
+
+  const linked = () => openRoom(game, sentDoodleRoom).linkRooms?.find(({ name }) => name === room)
+  expect(linked()?.registered).toBe(false)
+  // Without its production request the room opens in the registered room's editor, as from the room list (W60e review 2).
+  rmSync(join(game, 'art/make', room, 'spec.json'))
+  expect(linked()).toMatchObject({ registered: true })
 
   rmSync(join(game, 'art/make', room), { recursive: true })
   rmSync(join(game, 'assets/characters', room), { recursive: true })

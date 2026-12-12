@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitLabel, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -649,9 +649,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
+        // Exits by the names the editor shows: 출구 2 for one it named exit_2, not the inner id (W60e review 8).
+        const exitName = (id: string, ids: string[]) => {
+          if (!/^exit_[0-9]+$/.test(id)) return `출구 「${id}」`
+          const index = ids.indexOf(id)
+          return index >= 0 ? roomExitLabel(id, index) : '출구'
+        }
+        const otherExits = (room: string) => initial.linkRooms?.find(({ name }) => name === room)?.exits ?? []
         const returned = result.returnLinks?.map(({ room, exit }) => {
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
-          return `「${title}」의 출구 「${exit}」도 이 방으로 이었습니다.`
+          return `「${title}」의 ${exitName(exit, otherExits(room))}도 이 방으로 이었습니다.`
         })
         const paired = result.pairedLinks ?? []
         if (paired.length) {
@@ -662,7 +669,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             return match && !entry.link ? { ...entry, link: match.link } : entry
           }) })
         }
-        const pairedNotes = paired.map(({ exit, link }) => `출구 「${exit}」를 「${link.roomTitle ?? link.room}」의 출구 「${link.exit}」와 이었습니다.`)
+        const mine = latest.current.exits.map(({ id }) => id)
+        const pairedNotes = paired.map(({ exit, link }) => `두 출구를 이었습니다: 이 방 ${exitName(exit, mine)}, ` +
+          `「${link.roomTitle ?? link.room}」 ${exitName(link.exit ?? '', otherExits(link.room))}.`)
         if (returned?.length || result.returnLinkProblem || pairedNotes.length) {
           setExitLinkNotice([...(returned ?? []), ...pairedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
         }
@@ -2798,6 +2807,42 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>
       <aside className="room-side" aria-label="방 정보">
+        <section className="room-card room-placed" aria-label="방에 놓은 것">
+          <h2>방에 놓은 것 <small>{allItems.length + map.exits.length}개 · 누르면 고릅니다</small></h2>
+          <div className="room-props" tabIndex={-1} onKeyDown={shortcuts}>
+            {!hasAnyPlacement && <p>놓은 것 없음</p>}
+            {allItems.map((entry) => {
+              const prop = entry.kind === 'prop' && map.props[entry.index]
+              const actor = entry.kind === 'actor' && map.actors[entry.index]
+              const cell = itemCell(map, entry)
+              const position = cell ? `칸 ${cellLabel(cell)}` : '방 밖'
+              const name = placementName(initial, map, entry)
+              const light = prop && initial.props[prop.name]?.light
+              const role = actor && actor.tag ? roomActorTagName(actor.tag) : light ? propLightSummary(light, map.tileSize) : ''
+              return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
+                aria-label={[name, role, position].filter(Boolean).join(' · ')} disabled={locked}
+                data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
+                onPointerEnter={() => { if (canInspectPlacement) setHoverItem(entry) }}
+                onPointerLeave={() => setHoverItem(null)}
+                onClick={() => selectItem(entry)}>
+                <strong>{name}</strong>
+                <span className="room-placed-role">{role}</span>
+                <span className="room-position">{position}</span>
+              </button>
+            })}
+            {map.exits.map((entry, index) => {
+              const position = `칸 ${cellLabel(entry.cell)}`
+              const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
+              const role = destination ? `출구 → ${destination.title}` : '출구'
+              return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
+                aria-label={`${entry.id} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
+                <strong>{entry.id}</strong>
+                <span className="room-placed-role">{role}</span>
+                <span className="room-position">{position}</span>
+              </button>
+            })}
+          </div>
+        </section>
         <section className="room-card room-picked" aria-label="고른 것" ref={pickedCard} style={{ minHeight: pickedHeight }}>
           {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
@@ -2815,7 +2860,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
                 disabled={locked} change={updateExit} side={map.view === 'side'}
-                openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => onOpenMaterial(room)) : undefined} />
+                openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {
+                  // A failed save keeps this room open with its failure shown: its link to that room was not saved (W60e review 3).
+                  if (save.current.blocked) return
+                  onOpenMaterial(room.name, room.registered)
+                }) : undefined} />
               {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">
                 <Button disabled={locked} aria-pressed={exitMode === 'move'}
@@ -2878,42 +2927,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     </div></div>
                     {tool !== 'place' && <p className="room-tool-hint">{stageInstruction()}</p>}
                   </div>}
-        </section>
-        <section className="room-card room-placed" aria-label="방에 놓은 것">
-          <h2>방에 놓은 것 <small>{allItems.length + map.exits.length}개 · 누르면 고릅니다</small></h2>
-          <div className="room-props" tabIndex={-1} onKeyDown={shortcuts}>
-            {!hasAnyPlacement && <p>놓은 것 없음</p>}
-            {allItems.map((entry) => {
-              const prop = entry.kind === 'prop' && map.props[entry.index]
-              const actor = entry.kind === 'actor' && map.actors[entry.index]
-              const cell = itemCell(map, entry)
-              const position = cell ? `칸 ${cellLabel(cell)}` : '방 밖'
-              const name = placementName(initial, map, entry)
-              const light = prop && initial.props[prop.name]?.light
-              const role = actor && actor.tag ? roomActorTagName(actor.tag) : light ? propLightSummary(light, map.tileSize) : ''
-              return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
-                aria-label={[name, role, position].filter(Boolean).join(' · ')} disabled={locked}
-                data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
-                onPointerEnter={() => { if (canInspectPlacement) setHoverItem(entry) }}
-                onPointerLeave={() => setHoverItem(null)}
-                onClick={() => selectItem(entry)}>
-                <strong>{name}</strong>
-                <span className="room-placed-role">{role}</span>
-                <span className="room-position">{position}</span>
-              </button>
-            })}
-            {map.exits.map((entry, index) => {
-              const position = `칸 ${cellLabel(entry.cell)}`
-              const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
-              const role = destination ? `출구 → ${destination.title}` : '출구'
-              return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
-                aria-label={`${entry.id} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
-                <strong>{entry.id}</strong>
-                <span className="room-placed-role">{role}</span>
-                <span className="room-position">{position}</span>
-              </button>
-            })}
-          </div>
         </section>
         <RoomSavedPanel versions={versions} current={currentVersion} changes={changesSinceVersion} saveState={saveState}
           disabled={locked || saving} disabledReason={lockReason} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />

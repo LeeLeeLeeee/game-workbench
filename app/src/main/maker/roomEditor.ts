@@ -651,14 +651,15 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
   })
 }
 
-function sideRoomNames(game: string, current: string): string[] {
+/** Each room by name, true when it has no production request: the room list opens those in the registered room's editor. */
+function sideRoomNames(game: string, current: string): Map<string, boolean> {
   const store = createMakeStore(game)
-  const names = new Set(registeredAssets(game).assets.filter(({ kind }) => kind === 'map').map(({ name }) => name))
+  const names = new Map(registeredAssets(game).assets.filter(({ kind }) => kind === 'map').map(({ name }) => [name, true]))
   for (const name of store.listChars()) {
-    try { if (store.readSpec(name)?.kind === 'map') names.add(name) } catch { /* A broken request cannot be a destination. */ }
+    try { if (store.readSpec(name)?.kind === 'map') names.set(name, false) } catch { /* A broken request cannot be a destination. */ }
   }
   names.delete(current)
-  return [...names]
+  return names
 }
 
 function roomLinkTitle(game: string, files: RoomFiles): string {
@@ -666,14 +667,14 @@ function roomLinkTitle(game: string, files: RoomFiles): string {
 }
 
 function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
-  return sideRoomNames(game, current).flatMap((name) => {
+  return [...sideRoomNames(game, current)].flatMap(([name, registered]) => {
     try {
       const files = roomFiles(game, name)
       const { work, made, inGame } = readRoomData(files)
       const raw = work ?? inGame ?? made
       if (!isRecord(raw)) return []
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
-      return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id) }] : []
+      return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id), registered }] : []
     } catch { return [] }
   }).sort((a, b) => a.title.localeCompare(b.title, 'ko'))
 }
@@ -704,7 +705,7 @@ function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { 
   const paired: { exit: string; link: RoomExitLink }[] = []
   const waiting = [...added]
   const waits = (entry: unknown) => isRecord(entry) && isRecord(entry.link) && entry.link.room === source.name && entry.link.exit === undefined
-  for (const name of sideRoomNames(game, source.name)) {
+  for (const name of sideRoomNames(game, source.name).keys()) {
     if (!waiting.length) break
     try {
       const target = roomFiles(game, name)
