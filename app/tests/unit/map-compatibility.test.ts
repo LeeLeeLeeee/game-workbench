@@ -58,4 +58,10 @@ it('marks a new game once and keeps a marker the game already has (W60d)', () =>
   const own = gameWithMarker('{"version":1,"maps":[2]}')
   expect(writeMapCompatibility(own)).toBe(false)
   expect(readFileSync(join(own, 'workbench-map.json'), 'utf8')).toBe('{"version":1,"maps":[2]}')
+  // An existing game the app added: the add-on is in, but its own code still has to open the rooms (W60d review 1).
+  const existing = gameWithMarker()
+  mkdirSync(join(existing, 'addons/workbench_play'), { recursive: true })
+  writeFileSync(join(existing, 'addons/workbench_play/map.gd'), '')
+  expect(writeMapCompatibility(existing, [])).toBe(true)
+  expect(mapCompatibilityWarning(2, readMapCompatibility(existing))).toContain('벽·빛·통행이 실제 게임에 나오지 않습니다')
 })

@@ -19,6 +19,7 @@ import { openEditor } from './gym/runner'
 import { playGodotScene } from './infra/godotRunner'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { productionSettings, saveGameMake } from './productionFiles'
+import { PLAY_ADDON_MAPS, writeMapCompatibility } from './maker/mapCompatibility'
 import { isRecord, readSettings, writeJsonAtomic } from './workbench'
 import { saveRegistrationSettings } from './assets/registrationTransaction'
 
@@ -402,6 +403,7 @@ export function registerConfigIpc(
     }
     saveConfig({ ...current, games: [...current.games, game] })
     const addonProblems: string[] = []
+    let playAddonAdded = false
     const entries = [
       { id: 'workbench_play', label: '실행 애드온', area: '스킬' },
       { id: 'gym', label: '로직 검사 애드온', area: '로직 검사' }
@@ -419,12 +421,15 @@ export function registerConfigIpc(
         } else {
           const result = updatePlayAddon(folder, source, state.token)
           if (!result.ok) throw new Error(result.message)
+          playAddonAdded = true
         }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         addonProblems.push(`${addon.label}을 넣지 못했습니다. ${addon.area}에서 다시 시도하세요. ${reason}`)
       }
     }
+    // W60d review 1: only a game the app made opens the app's rooms for sure; an existing one keeps the code handoff.
+    if (playAddonAdded) writeMapCompatibility(folder, project === null ? PLAY_ADDON_MAPS : [])
     changed()
     return { game: await view(game), warning: addonProblems.length ? addonProblems.join(' ') : undefined }
   })

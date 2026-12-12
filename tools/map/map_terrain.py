@@ -478,16 +478,32 @@ def chosen_links(d, spec, data):
             if entry["upper"] in ids and entry["lower"] in ids and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])]
 
 
+def saved_passes(d):
+    """The pass of each terrain the room already saved (room editor placement, else the drawn map.json)."""
+    for path in (d / "05-map/placement.json", d / "map.json"):
+        try:
+            terrains = json.loads(path.read_text(encoding="utf-8")).get("terrains")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(terrains, list):
+            return {t["id"]: t["pass"] for t in terrains
+                    if isinstance(t, dict) and isinstance(t.get("id"), str) and t.get("pass") in ("walk", "block", "platform")}
+    return {}
+
+
 def default_review_settings(d, spec, data):
     s = spec["map"]
     styles = suggested_styles(s, data)
     links = chosen_links(d, spec, data)
     if s["view"] == "side":
-        # Side rooms stand on the linked 땅 and see through its 하늘(빈 곳), as a confirmed relink does.
+        # Side rooms stand on the linked 땅 and see through its 하늘(빈 곳), as a confirmed relink does. A pass the room
+        # already saved stays (W60d review 3): the defaults are for a room's first layout draft.
         passes = {link[part]: passage for link in links for part, passage in (("upper", "block"), ("lower", "walk"))}
         given = {terrain["id"] for terrain in data["terrains"] if "pass" in terrain}
-        styles = [{**style, "pass": passes[style["id"]]} if style["id"] in passes and style["id"] not in given else style
-                  for style in styles]
+        saved = saved_passes(d)
+        styles = [{**style, "pass": saved[style["id"]]} if style["id"] in saved
+                  else {**style, "pass": passes[style["id"]]} if style["id"] in passes and style["id"] not in given
+                  else style for style in styles]
     return {"styles": styles, "links": links}
 
 

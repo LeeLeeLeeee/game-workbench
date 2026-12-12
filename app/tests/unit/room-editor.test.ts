@@ -15,7 +15,7 @@ import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
 import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
-import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, samePreviewProps, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
 import { mapHeight, roomHeightProblem, withoutMapHeight } from '../../src/shared/maker/roomHeight'
@@ -659,7 +659,16 @@ function registerNewRoom() {
 
 it('marks a room whose game copy is still the layout draft with nothing placed (W60d)', () => {
   const registered = registerNewRoom()
-  expect(openRoom(game, 'new_room').inGameDraft).toBe(true)
+  const opened = openRoom(game, 'new_room')
+  const draft = opened.inGameDraft?.props
+  if (!draft) throw new Error('The draft is not marked')
+  expect(samePreviewProps(draft, opened.placement.props)).toBe(true)
+  // A prop moved, removed or added since the draft went in opens the publish dialog again (W60d review 2).
+  const props = [{ name: 'rock', x: 1, y: 1 }, { name: 'rock', x: 3, y: 2, order: 1 }]
+  expect(samePreviewProps(props, props.map((prop) => ({ ...prop })))).toBe(true)
+  expect(samePreviewProps(props, [{ ...props[0], x: 2 }, props[1]])).toBe(false)
+  expect(samePreviewProps(props, props.slice(1))).toBe(false)
+  expect(samePreviewProps(draft, [...draft, props[0]])).toBe(false)
   const file = join(registered, 'map.json')
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), exits: [{ id: 'door', cell: [1, 1] }] }))
   expect(openRoom(game, 'new_room').inGameDraft).toBeUndefined()

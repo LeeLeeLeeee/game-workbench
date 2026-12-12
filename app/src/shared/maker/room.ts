@@ -1,7 +1,7 @@
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -93,8 +93,9 @@ export interface RoomSnapshot {
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
-  /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet). */
-  inGameDraft?: true
+  /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet), with
+   * its props, so moving or removing one opens the publish dialog again (W60d review 2). */
+  inGameDraft?: { props: MapProp[] }
   legacyGameDifference?: string
   /**
    * M54: `aixelMaterials` are the aixel material ids the sides are made from, even when `upper`/`lower` keep an older
@@ -290,6 +291,13 @@ function mirroredProp(prop: RoomPropImage): RoomPropImage {
   return { ...still, image: mirroredRoomImage(prop.image), anchor: [width - prop.anchor[0], prop.anchor[1]],
     ...(prop.light ? { light: { ...prop.light, at: [width - prop.light.at[0], prop.light.at[1]] } } : {}),
     ...(prop.collision ? { collision: { ...prop.collision, x: width - prop.collision.x - prop.collision.width } } : {}) }
+}
+
+/** Props drawn the same: names, places, size, order, front and facing (pass and roles left out). */
+export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
+  const drawn = (props: MapProp[]) => props.map(({ name, x, y, offset = [0, 0], scale = 1, order, front = false, facing = 'right' }, index) =>
+    [name, x, y, offset, scale, order ?? index, front, facing])
+  return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
 }
 
 /** The loader inserts the wall layer before placements at equal Y. */

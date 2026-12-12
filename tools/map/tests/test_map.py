@@ -1445,6 +1445,37 @@ def test_room_tileset_starts_linked_and_side_sky_left_undrawn(map_dir):
     assert {t["id"]: t.get("draw", True) for t in result["terrains"]} == {"asset:grass": True, "asset:dirt": False}
 
 
+def test_existing_side_room_keeps_its_passes_and_drawn_sky_without_review_settings(map_dir):
+    # W60d reviews 3 and 4: a room drawn before the colour table kept settings keeps the passes the room editor saved
+    # and its sky drawn, when the colour table is confirmed again.
+    finished_tileset(map_dir, "ground")
+    settings(map_dir, {**SETTINGS, "tilesets": ["ground"]})
+    prepare_pixel_design(map_dir)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    table_path = map_dir / map_terrain.TERRAIN
+    table = read(table_path)
+    table.pop("terrainReviewSettings", None)
+    status.write_json_atomic(table_path, table)
+    # The room editor saved its work with both terrains walkable and the sky's draw value missing, as older rooms have.
+    layout = read(map_dir / "map.json")
+    layout.pop("terrainReviewSettings", None)
+    layout["terrains"] = [{key: value for key, value in t.items() if key != "draw"} | {"pass": "walk"}
+                          for t in layout["terrains"]]
+    status.write_json_atomic(map_dir / "05-map/placement.json", layout)
+    again = map_terrain.review(map_dir)
+    assert {style["id"]: style["pass"] for style in again["settings"]["styles"]} == {"asset:grass": "walk", "asset:dirt": "walk"}
+    map_terrain.confirm(map_dir, again["revision"], [], settings=again["settings"])
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir, no_props=True) == 0
+    result = read(map_dir / "map.json")
+    assert {t["id"]: (t["pass"], t.get("draw", True)) for t in result["terrains"]} == {
+        "asset:grass": ("walk", True), "asset:dirt": ("walk", True)}
+
+
 def test_map_finish_cannot_bypass_app_confirmation(map_dir):
     base(map_dir)
     status.finish(map_dir, "02-pixel", "needs_review")

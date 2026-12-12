@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitLabel, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitLabel, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -1580,8 +1580,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function askPublish() {
     // W60d: the game holds only the layout draft 배치 초안 put in and this version was tried without a problem, so
     // putting the placed room in asks nothing again. Anything the dialog would warn about still opens it.
-    if (initial.inGameDraft && versions.inGame === undefined && currentVersion?.check?.tried?.result === 'ok' &&
-      !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
+    // Props moved or removed since the draft went in still open it (W60d review 2).
+    if (initial.inGameDraft && samePreviewProps(initial.inGameDraft.props, map.props) && versions.inGame === undefined &&
+      currentVersion?.check?.tried?.result === 'ok' && !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
       void publishSaved()
       return
     }
@@ -2800,7 +2801,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
           publish={publishAction} approvalPending={!!(registrationReview?.approval || registration?.fileChoices)}
           publishNote={versions.inGame !== undefined ? `게임에는 가장 새 판(${versions.inGame}판)이 들어 있습니다` : '게임에 들어 있는 방과 같습니다'}
-          startRoom={map.view !== 'side' ? undefined : startRoom?.start ? <p className="room-reason" role="status">{startNotice || '이 방이 게임 시작 방입니다'}</p> : startRoom && <>
+          // Only side rooms are chosen as the start room, but trying any room can set the game's start scene (W60d review 6).
+          startRoom={map.view !== 'side' ? startNotice ? <p className="room-reason" role="status">{startNotice}</p> : undefined : startRoom?.start ? <p className="room-reason" role="status">{startNotice || '이 방이 게임 시작 방입니다'}</p> : startRoom && <>
             <Button disabled={!!startRoom.blocked || locked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
             <p className="room-reason" role="status">{startNotice || (startRoom.blocked ?? 'Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다')}</p>
           </>}
@@ -2930,6 +2932,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </section>
         <RoomSavedPanel versions={versions} current={currentVersion} changes={changesSinceVersion} saveState={saveState}
           disabled={locked || saving} disabledReason={lockReason} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
+        {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
+          <h2>알아 둘 것</h2>
+          {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}
+          {materialChanges.length > 0 && <p>게임에 넣은 뒤 {needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전</p>}
+          {hasCodeHandoff && <div id={compatibilityId}>
+            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
+            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
+          </div>}
+          {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
+          {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
+          {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+          {motionProblems.map(({ name, problem }) => <p key={name}>{problem}</p>)}
+          {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
+        </section>}
         {hasUrgent && <section className="room-card room-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
           {notice && <p role="alert">{notice}</p>}
           {failure && <p role="alert">{failure.message}</p>}
@@ -2966,20 +2982,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             작업 초안 복구{drafts.length > 1 ? ` ${i + 1}` : ''}
           </Button>)}
           {unreadableDraft && <Button onClick={() => void window.wb.revealInFinder(gameId, unreadableDraft)}>초안 파일 보기</Button>}
-        </section>}
-        {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
-          <h2>알아 둘 것</h2>
-          {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}
-          {materialChanges.length > 0 && <p>게임에 넣은 뒤 {needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전</p>}
-          {hasCodeHandoff && <div id={compatibilityId}>
-            {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
-            <GameCodeHandoff gameId={gameId} room={name} draft={map} />
-          </div>}
-          {!showOriginal && initial.originalPreview && <img className="room-reference" alt="등록된 방 그림" src={initial.originalPreview} />}
-          {initial.recoveryArchive && <p className="room-recovery-archive" role="status">다른 판 보관 위치 · {initial.recoveryArchive}</p>}
-          {initial.warnings.map((warning) => <p key={warning}>{warning}</p>)}
-          {motionProblems.map(({ name, problem }) => <p key={name}>{problem}</p>)}
-          {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}
       </aside>
     </div>

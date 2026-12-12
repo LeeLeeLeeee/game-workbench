@@ -4436,8 +4436,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
 })
 
 test('shows an urgent alert under the fixed cards without moving them and points to it from the Godot row', async () => {
-  // The side column as it was before W60d (the code-AI note fills it); a short column still lets 「방에 놓은 것」 shrink.
-  writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
+  // A side column with room to spare: the alert joins at the bottom and no card above it moves (W60d review 8).
   await openLegacy()
   const fixed = () => Promise.all([appBoard(), godotRow(), room().getByRole('region', { name: '고른 것', exact: true }),
     room().getByRole('region', { name: '방에 놓은 것', exact: true }), room().getByRole('region', { name: '저장한 방', exact: true })]

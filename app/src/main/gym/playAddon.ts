@@ -5,7 +5,6 @@ import type { PlayAddonState, PlayAddonUpdateResult } from '../../shared/gymPlay
 import { GROUND_MOTION_API, PROP_LAYER_API } from '../../shared/maker/prop'
 import { OUTSIDE_API } from '../../shared/maker/roomLight'
 import { writeJsonAtomic } from '../infra/jsonStore'
-import { writeMapCompatibility } from '../maker/mapCompatibility'
 import { isRecord } from '../workbench'
 import versions from './playAddonVersions.json'
 import gymVersions from './gymAddonVersions.json'
@@ -300,8 +299,6 @@ export function updateAddonFiles(game: string, source: string, token: string, ad
     return { ok: false, message: `${stoppedMessage} 새 애드온이 기대와 다릅니다. 되돌리기를 누르세요.`, state: readPlayAddon(game, source, addon) }
   }
   rmSync(join(game, journal))
-  // W60d: a first install marks the room versions its loader opens (an existing marker is kept).
-  if (addon === 'workbench_play' && !state.installed) writeMapCompatibility(game)
   return { ok: true, backup: backup && gamePath(game, backup), state: readPlayAddon(game, source, addon) }
   } catch (error) {
     return failure(game, source, error, addon)

@@ -33,12 +33,13 @@ export function readMapCompatibility(game: string): MapCompatibility {
 }
 
 /**
- * W60d: when the app makes a game or first puts its add-on in, it marks the room versions that add-on opens. A marker
- * already there is the game's own and stays. False when nothing was written.
+ * W60d: a game the app makes is marked with the room versions its add-on opens. An existing game added to the app gets
+ * `maps: []` when the app first puts the add-on in (W60d review 1): its own code may not open rooms yet, so the code
+ * handoff stays, as before. A marker already there is the game's own and stays. False when nothing was written.
  */
-export function writeMapCompatibility(game: string): boolean {
+export function writeMapCompatibility(game: string, maps: number[] = PLAY_ADDON_MAPS): boolean {
   try {
-    writeFileSync(marker(game), `${JSON.stringify({ version: 1, maps: PLAY_ADDON_MAPS })}\n`, { flag: 'wx' })
+    writeFileSync(marker(game), `${JSON.stringify({ version: 1, maps })}\n`, { flag: 'wx' })
     return true
   } catch {
     return false

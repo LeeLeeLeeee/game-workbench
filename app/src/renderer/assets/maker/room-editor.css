@@ -115,7 +115,7 @@
 .room-screen .room-side { gap: 10px; padding: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable; }
 .room-card { display: flex; flex-direction: column; gap: 6px; min-height: 0; padding: 12px; border-radius: 8px; background: var(--charcoal); font-size: 12px; }
 .room-card h2 small { margin-left: 6px; color: var(--fog); font-size: 12px; font-weight: 400; }
-/* 급한 알림은 위, 알아 둘 것은 맨 아래. 가운데 세 칸은 높이가 정해져 있고 창이 낮으면 오른쪽 줄을 굴립니다. */
+/* 급한 알림은 오른쪽 줄 맨 아래에 붙어, 나타나도 위의 카드가 움직이지 않습니다(W60d 리뷰 8). 창이 낮으면 오른쪽 줄을 굴립니다. */
 .room-alerts { flex: 0 0 auto; max-height: 200px; overflow: auto; }
 .room-info { flex: 0 0 auto; }
 /* 「방에 놓은 것」이 「고른 것」 위에 있고 높이는 창 높이로만 정해, 무엇을 고르든 목록이 움직이지 않습니다(W60e 리뷰 7).
