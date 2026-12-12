@@ -17,6 +17,12 @@ func _at(node: Node2D) -> Array:
 func _at_point(at: Vector2) -> Array:
 	return [roundi(at.x), roundi(at.y)]
 
+## The picture's colour Godot draws at a room point: through the sprite's own transform (a negative x scale mirrors it)
+## to the texture pixel under it. Headless runs render nothing, so this reads the drawing from the node.
+func _drawn(sprite: Sprite2D, to_room: Transform2D, at: Vector2) -> String:
+	var local := (to_room * sprite.get_global_transform()).affine_inverse() * at - sprite.offset
+	return sprite.texture.get_image().get_pixelv(Vector2i(local.floor())).to_html(false)
+
 func _run() -> void:
 	root.size = Vector2i(640, 360)
 	change_scene_to_file("res://rooms/side/room.tscn")
@@ -82,5 +88,17 @@ func _run() -> void:
 		var hall: Node2D = current_scene.get("room")
 		var cell: Vector2i = hall.cell_at(current_scene.get("player").position)
 		result.arrived_cell = [cell.x, cell.y]
+	# R1e: a lamp facing left in a quarter room, its picture and light in room pixels.
+	change_scene_to_file("res://rooms/quarter/room.tscn")
+	await scene_changed
+	await _frames(3)
+	var quarter: Node2D = current_scene.get("room")
+	var lamp := quarter.find_child("Prop0", true, false) as Sprite2D
+	var light := quarter.find_child("Light", true, false) as Node2D
+	var to_room := quarter.get_global_transform().affine_inverse()
+	var box := to_room * lamp.get_global_transform() * lamp.get_rect()
+	result.lamp = {"foot": _at_point(to_room * lamp.global_position), "picture": [roundi(box.position.x), roundi(box.end.x), roundi(box.position.y)],
+		"light": _at_point(to_room * light.global_position) if light != null else null,
+		"drawn": [_drawn(lamp, to_room, Vector2(100.5, 50.5)), _drawn(lamp, to_room, Vector2(139.5, 50.5))]}
 	print("ROOM_HAZARDS " + JSON.stringify(result))
 	quit()

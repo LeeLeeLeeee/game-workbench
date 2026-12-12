@@ -87,6 +87,21 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       ...top, pass: walls(true, 0), actors: [{ asset: 'knight', at: [72, 72], tag: 'player', scale: 1, order: 0 }], actorAssets,
       exits: [{ ...frames, id: 'north', cell: [4, 0], link: { room: 'hall', exit: 'south' } }]
     }))
+    // R1e: the same lamp as room-versions.test.ts and test_shadow.py, its anchor and light off centre, placed at 「배치 배율」 2
+    // facing left in a quarter room: foot (128, 64), picture from x 100 to 140 and y 40, light at (108, 48). The picture is
+    // red on its left half and blue on its right, so facing left it starts blue.
+    const lamp = new PNG({ width: 20, height: 12, fill: true })
+    for (let i = 0; i < 20 * 12; i++) lamp.data.set(i % 20 < 10 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4)
+    write('assets/lamp/lamp.png', PNG.sync.write(lamp))
+    write('assets/lamp/prop.json', JSON.stringify({ anchor: [6, 12], footprint: [1, 1], light: { at: [16, 4], color: '#ffcc66', radius: 40 } }))
+    for (const file of scripts) write(`rooms/quarter/${file}`, readFileSync(join(addon, file)))
+    png('rooms/quarter/map-ground.png', 256, 128)
+    write('rooms/quarter/room.tscn', scene('res://rooms/quarter/room_preview.gd'))
+    write('rooms/quarter/map.json', JSON.stringify({
+      version: 2, size: [8, 8], view: 'quarter', tileSize: 32, assetRoot: 'res://assets', pass: Array(8).fill('.'.repeat(8)),
+      ground: { file: 'map-ground.png', size: [256, 128] }, props: [{ name: 'lamp', x: 3, y: 3, pass: 'block', scale: 2, facing: 'left' }],
+      actors: [], actorAssets: {}, exits: []
+    }))
     for (const file of scripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     png('assets/hall/map-ground.png', 128, 96)
     write('generated/rooms/hall/published.tscn', scene('res://generated/rooms/_runtime/room_preview.gd', [
@@ -108,7 +123,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       hazard_walk: true, door: ['walk', 'block', 'block', 'block'], post: ['block', 'block', 'block', 'block'], side_back: [40, 64], enemy_feet: 64,
       shot_in_wall: true, shot_in_air: false, shot_on_floor: false, fight_ready: true, side_safe: [152, 64],
       top_safe_start: [72, 72], top_safe_near: [40, 56], door_mirrored: true, waiting_notice: '「종탑」에 도착할 출구를 아직 고르지 않았습니다',
-      top_back: [72, 72], arrived: true, arrived_cell: [4, 4]
+      top_back: [72, 72], arrived: true, arrived_cell: [4, 4], lamp: { foot: [128, 64], picture: [100, 140, 40], light: [108, 48], drawn: ['0000ff', 'ff0000'] }
     })
 
     // W60g review 1: a game whose installed combat add-on predates shot_test still fights (shots pass walls as before).

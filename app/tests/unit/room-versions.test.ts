@@ -7,6 +7,7 @@ import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, re
 import { readMapOutput } from '../../src/shared/maker/map'
 import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
+import { roomLights } from '../../src/shared/maker/roomLight'
 import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
 
@@ -78,6 +79,28 @@ it('mirrors a left-facing prop\'s collision guide with its picture (W60e review 
     props: [{ name: 'crate', x: 0, y: 0, ...(facing && { facing }) }] }, { crate })[0]
   expect(sprite().prop.collision).toEqual({ x: 2, y: 4, width: 4, height: 4 })
   expect(sprite('left').prop.collision).toEqual({ x: 10, y: 4, width: 4, height: 4 })
+})
+
+// R1e: the same lamp as test_shadow.py and tests/godot/room-hazards.test.ts, its anchor and light off centre, placed at
+// 「배치 배율」 2 facing left in a quarter room: foot (128, 64), picture from x 100 to 140 and y 40, light at (108, 48).
+// The picture is red on its left half and blue on its right, so facing left it starts blue.
+it('mirrors a left-facing prop\'s picture and light about its foot as the preview and Godot do', () => {
+  const opened = newRoom()
+  const image = { width: 20, height: 12, data: new Uint8Array(20 * 12 * 4) }
+  for (let i = 0; i < 20 * 12; i++) image.data.set(i % 20 < 10 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4)
+  const color = (sprite: { prop: { image: { width: number; data: Uint8Array } } }, x: number, y: number) =>
+    [...sprite.prop.image.data.subarray((y * sprite.prop.image.width + x) * 4, (y * sprite.prop.image.width + x) * 4 + 3)]
+  const lamp: RoomPropImage = { image, footprint: [1, 1], anchor: [6, 12], light: { at: [16, 4], color: '#ffcc66', radius: 40 } }
+  const placed = (facing?: 'left') => roomSprites({ ...opened.placement, view: 'quarter', size: [8, 8], tileSize: 32,
+    props: [{ name: 'lamp', x: 3, y: 3, scale: 2, ...(facing && { facing }) }] }, { lamp })
+  const [left] = placed('left')
+  expect(left.at).toEqual([128, 64])
+  expect([left.x, left.x + left.width, left.y]).toEqual([100, 140, 40])
+  expect([color(left, 0, 5), color(left, 19, 5)]).toEqual([[0, 0, 255], [255, 0, 0]])
+  expect([color(placed()[0], 0, 5), color(placed()[0], 19, 5)]).toEqual([[255, 0, 0], [0, 0, 255]])
+  expect(roomLights(placed('left'), 'quarter').map(({ x, y }) => [x, y])).toEqual([[108, 48]])
+  // Facing right the same lamp reaches the other way.
+  expect(roomLights(placed(), 'quarter').map(({ x, y }) => [x, y])).toEqual([[148, 48]])
 })
 
 it('numbers saved versions, refuses an unchanged one and counts what changed since', () => {

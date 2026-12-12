@@ -79,7 +79,7 @@ describe('map.json v2', () => {
     expect(readMapOutput({ ...v2, pass: ['.'] }, s)).toBeNull()
   })
 
-  it.each([
+  const invalid = [
     ['tileset name', { tilesets: [{ name: '../tiles', upper: 'floor', lower: 'stone' }] }],
     ['wall set name', { wallSets: [{ name: 'Bad Wall', height: 32, lowHeight: 4 }], walls: walls.map((row) => row.map(() => null)) }],
     ['closed exit frame', { exits: [{ id: 'door', cell: [3, 0], frame: '../door' }] }],
@@ -87,10 +87,15 @@ describe('map.json v2', () => {
     ['actor name', { actors: [{ asset: 'Hero!', at: [12, 34], scale: 1, tag: 'player', order: 0 }] }],
     ['feet name', { feet: { 'Bad Name': [12, 34] } }],
     ['fractional actor coordinate', { actors: [{ asset: 'hero', at: [12.5, 34], scale: 1, tag: 'player', order: 0 }] }]
-  ] as const)('rejects an invalid %s in both readers', (_field, change) => {
-    const map = { ...v2, terrains: [...v2.terrains, { id: 'stone', name: 'stone', color: '#808080', pass: 'walk' }], ...change }
-    expect(readMapOutput(map, s)).toBeNull()
-    expect(pythonAccepts(JSON.stringify(map))).toBe(false)
+  ] as const
+  const invalidMap = (change: (typeof invalid)[number][1]) =>
+    ({ ...v2, terrains: [...v2.terrains, { id: 'stone', name: 'stone', color: '#808080', pass: 'walk' }], ...change })
+  // R1e: Python reads all seven in one run (a run is ~90 ms); each case still checks its own answer.
+  let pythonInvalid: (boolean | string)[] | undefined
+  it.each(invalid)('rejects an invalid %s in both readers', (field, change) => {
+    expect(readMapOutput(invalidMap(change), s)).toBeNull()
+    pythonInvalid ??= pythonAcceptsEach(invalid.map(([, each]) => JSON.stringify(invalidMap(each))))
+    expect(pythonInvalid[invalid.findIndex(([name]) => name === field)]).toBe(false)
   })
 
   // W60f: an exit can wait for a switch, the placed prop with this order.
@@ -118,6 +123,26 @@ describe('map.json v2', () => {
     expect(pythonAccepts(JSON.stringify(written))).toBe(true)
   })
 
+  // R1e: hazard cells from a terrain, a prop and the pass brush, mixed with walk and block edits, a wall and an exit on
+  // hazard ground: TypeScript and Python write the same rows.
+  it('writes the same rows for hazards mixed with other pass settings in both readers', () => {
+    const terrain = v2.terrain.map((row, y) => row.map((id, x) =>
+      (y === 0 && x >= 4) || (y === 5 && x < 4) ? 'lava' : y === 4 ? 'stone' : id))
+    const mixedWalls = walls.map((row, y) => row.map((wall, x) => y === 0 && x === 7 ? 'wall' : wall))
+    const map = readMapOutput({
+      ...v2, terrain,
+      terrains: [...v2.terrains, { id: 'lava', name: 'lava', color: '#c04020', pass: 'hazard' }, { id: 'stone', name: 'stone', color: '#808080', pass: 'walk' }],
+      props: [...v2.props, { name: 'rock', x: 2, y: 5, pass: 'hazard' }, { name: 'rock', x: 6, y: 4 }],
+      passEdits: [...v2.passEdits, { x: 6, y: 0, pass: 'walk' }, { x: 0, y: 5, pass: 'block' }, { x: 4, y: 4, pass: 'hazard' }, { x: 3, y: 6, pass: 'walk' }],
+      walls: mixedWalls, wallPieces: mixedWalls.map((row) => row.map((wall) => wall ? 0 : -1)),
+      exits: [...v2.exits, { id: 'gate', cell: [4, 0] }]
+    }, s)
+    expect(map).not.toBeNull()
+    const written = writeMapOutput(map!, { rock: [2, 2] })
+    expect(written.pass).toEqual(['#.#....#', '#####..#', '########', '########', '....!.##', '#!!!####', '##!.####', '########'])
+    expect(pythonPassRows(written, { rock: [2, 2] })).toEqual(written.pass)
+  })
+
   it('reads integral actor coordinates written with a decimal point in both readers', () => {
     const input = JSON.stringify({ ...v2, actors: [{ asset: 'hero', at: [12, 34], scale: 1, tag: 'player', order: 0 }] })
       .replace('[12,34]', '[12.0,34.0]')
@@ -125,6 +150,37 @@ describe('map.json v2', () => {
     expect(pythonAccepts(input)).toBe(true)
   })
 })
+
+function pythonAcceptsEach(inputs: string[]): (boolean | string)[] {
+  return JSON.parse(execFileSync('python3', ['-c', [
+    'import json, sys',
+    'from map_geometry import valid_layout',
+    'def verdict(text):',
+    '    try:',
+    '        m = json.loads(text)',
+    '        return valid_layout({**m, "props": ["rock"]}, m, {"floor", "stone"})',
+    '    except Exception as error:',
+    '        return repr(error)',
+    'print(json.dumps([verdict(text) for text in json.load(sys.stdin)]))',
+  ].join('\n')], {
+    timeout: 30_000, killSignal: 'SIGKILL',
+    input: JSON.stringify(inputs), env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
+  }))
+}
+
+function pythonPassRows(map: unknown, footprints: Record<string, [number, number]>): string[] {
+  return JSON.parse(execFileSync('python3', ['-c', [
+    'import json, sys',
+    'from map_geometry import pass_rows, valid_layout',
+    'given = json.load(sys.stdin)',
+    'm = given["map"]',
+    'assert valid_layout({**m, "props": ["rock"]}, m, {"floor", "stone", "lava"})',
+    'print(json.dumps(pass_rows(m, given["footprints"])))',
+  ].join('\n')], {
+    timeout: 30_000, killSignal: 'SIGKILL',
+    input: JSON.stringify({ map, footprints }), env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8'
+  }))
+}
 
 function pythonAccepts(input: string): boolean {
   return execFileSync('python3', ['-c', [

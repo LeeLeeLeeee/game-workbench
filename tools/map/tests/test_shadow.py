@@ -94,3 +94,31 @@ def test_preview_mirrors_a_prop_facing_left_about_its_foot():
     assert facing_left.getpixel((foot_x + 1, y))[:3] == (255, 0, 0)
     assert facing_left.getpixel((foot_x + 2, y))[:3] == (100, 100, 100)
     assert geom.facing_prop(props["door"], left[0])["light"]["at"] == [7, 3]
+
+
+def test_quarter_preview_mirrors_a_left_facing_prop_and_its_light_about_its_foot(monkeypatch):
+    """R1e: the same lamp as room-versions.test.ts and tests/godot/room-hazards.test.ts, its anchor and light off centre,
+    placed at 「배치 배율」 2 facing left in a quarter room: foot (128, 64), picture from x 100 to 140 and y 40, light at (108, 48)."""
+    settings = {"view": "quarter", "tileSize": 32, "size": [8, 8]}
+    ground = Image.new("RGBA", geom.canvas(settings), (100, 100, 100, 255))
+    sprite = Image.new("RGBA", (20, 12), "#ff0000")
+    sprite.paste(Image.new("RGBA", (10, 12), "#0000ff"), (10, 0))
+    props = {"lamp": {"image": sprite, "anchor": [6, 12], "footprint": [1, 1],
+                      "light": {"at": [16, 4], "color": "#ffcc66", "radius": 40}}}
+    placement = {"name": "lamp", "x": 3, "y": 3, "scale": 2}
+    lights = []
+    light_image = geom.light_image
+    monkeypatch.setattr(geom, "light_image", lambda image, left, top, room_lights, brightness: (
+        lights.append([at for at, _, _ in room_lights]), light_image(image, left, top, room_lights, brightness))[1])
+
+    px, py = geom.prop_position(settings, placement, props["lamp"])
+    assert (px + 6, py + 12) == (128, 64)
+    preview, _ = geom.render_preview(settings, ground, [{**placement, "facing": "left"}], props)
+    assert lights[-1] == [(108, 48)]
+    # Blue side first from x 100, red up to x 139, from y 40 down to the foot.
+    assert preview.getpixel((100, 40))[:3] == (0, 0, 255)
+    assert preview.getpixel((139, 63))[:3] == (255, 0, 0)
+    assert preview.getpixel((100, 39))[:3] != (0, 0, 255)
+    assert preview.getpixel((140, 50))[:3] != (255, 0, 0)
+    geom.render_preview(settings, ground, [placement], props)
+    assert lights[-1] == [(148, 48)]

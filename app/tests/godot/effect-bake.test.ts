@@ -2,33 +2,61 @@ import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterAll, expect, it } from 'vitest'
 import { bakeEffect } from '../../src/main/assets/effectBake'
 import { newEffectLayer, newSkill, skillDefinition, TEMPLATES } from '../../src/shared/playAssets'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const trigger = { kind: 'motion', id: 'step' } as const
+const ringEffect = { version: 2, id: 'ring', name: 'Ring', layers: [
+  { ...newEffectLayer('ring-layer', TEMPLATES.ring), attach: 'ground', trigger, delayMs: 2, follow: 'anchor', order: -2, offsetX: 3 }
+] }
+const skill = () => newSkill('strike', 'Strike', 'actor', 'attack', 2, 1, 'melee')
 
-it.skipIf(!existsSync(godot))('plays baked cells at a motion event, mirrors their anchor and skips a stale bake', () => {
-  const game = mkdtempSync(join(tmpdir(), 'wb-bake-godot-'))
-  try {
-    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
-    const dir = join(game, 'assets/effects/ring')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-    const effect = { version: 2, id: 'ring', name: 'Ring', layers: [
-      { ...newEffectLayer('ring-layer', TEMPLATES.ring), attach: 'ground', trigger: { kind: 'motion', id: 'step' },
-        delayMs: 2, follow: 'anchor', order: -2, offsetX: 3 }
-    ] }
-    writeFileSync(join(dir, 'effect.json'), JSON.stringify(effect))
-    const bake = bakeEffect(game, { effectId: 'ring', seed: 5, sampleMs: 20 })
-    expect(bake).toMatchObject({ ok: true })
-    if (!bake.ok) return
-    writeFileSync(join(game, 'actor.json'), JSON.stringify({ motions: { attack: { frameCount: 2, durations: [10, 100] } } }))
-    const skill = newSkill('strike', 'Strike', 'actor', 'attack', 2, 1, 'melee')
-    const cue = { effect: 'ring', at: 'start' as const, frame: 0, when: 'always' as const, attach: 'attacker' as const, offsetX: 2, offsetY: 0, scale: 0.5, flip: true }
-    writeFileSync(join(game, 'skill.json'), JSON.stringify(skillDefinition({ ...skill, effects: [cue, cue],
-      anchors: { ground: [{ frame: 1, x: 5, y: 0 }] }, motionEvents: [{ id: 'step', frame: 1, anchor: 'ground' }] })))
-    writeFileSync(join(game, 'verify.gd'), `extends SceneTree
+// R1e: each effect is baked into its own game, made the first time a test asks for it, so a failure stops only the
+// tests that use it. The games that were made are then imported together once (Godot --import); each test plays in its
+// own copy, and the ring test plays first in a copy of its game made before that import.
+let root = ''
+const folder = () => root ||= mkdtempSync(join(tmpdir(), 'wb-bake-godot-'))
+afterAll(() => { if (root) rmSync(root, { recursive: true, force: true }) })
+const copy = (from: string, name: string) => {
+  const game = join(folder(), name)
+  cpSync(from, game, { recursive: true, preserveTimestamps: true })
+  return game
+}
+const play = (game: string, script: string) =>
+  spawnSync(godot, ['--headless', '--path', game, '--script', `res://${script}`], { encoding: 'utf8', timeout: 10000 })
+
+/** Made once; a failure is kept and thrown to every caller. */
+function once(make: () => string): () => string {
+  let made: { game: string } | { error: unknown } | undefined
+  return () => {
+    if (!made) {
+      try { made = { game: make() } } catch (error) { made = { error } }
+    }
+    if ('error' in made) throw made.error
+    return made.game
+  }
+}
+
+function newGame(name: string): string {
+  const game = join(folder(), name)
+  cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
+  writeFileSync(join(game, 'actor.json'), JSON.stringify({ motions: { attack: { frameCount: 2, durations: [10, 100] } } }))
+  return game
+}
+
+const ringGame = once(() => {
+  const game = newGame('ring-game')
+  mkdirSync(join(game, 'assets/effects/ring'), { recursive: true })
+  writeFileSync(join(game, 'assets/effects/ring/effect.json'), JSON.stringify(ringEffect))
+  const bake = bakeEffect(game, { effectId: 'ring', seed: 5, sampleMs: 20 })
+  if (!bake.ok) throw new Error(`고리 굽기 실패: ${bake.message}`)
+  const cue = { effect: 'ring', at: 'start' as const, frame: 0, when: 'always' as const, attach: 'attacker' as const, offsetX: 2, offsetY: 0, scale: 0.5, flip: true }
+  writeFileSync(join(game, 'skill-ring.json'), JSON.stringify(skillDefinition({ ...skill(), effects: [cue, cue],
+    anchors: { ground: [{ frame: 1, x: 5, y: 0 }] }, motionEvents: [{ id: 'step', frame: 1, anchor: 'ground' }] })))
+  writeFileSync(join(game, 'verify-ring.gd'), `extends SceneTree
 const Play = preload("res://addons/workbench_play/workbench_play.gd")
 
 func _initialize():
@@ -44,7 +72,7 @@ func run():
 	var play := Play.new()
 	root.add_child(play)
 	play.set_physics_process(false)
-	if not play.configure(actor, "res://skill.json", "res://actor.json", {"floorY":28}):
+	if not play.configure(actor, "res://skill-ring.json", "res://actor.json", {"floorY":28}):
 		quit(2)
 		return
 	for i in 12: tick(play, i == 0)
@@ -70,45 +98,25 @@ func run():
 		return
 	quit()
 `)
-    const run = () => spawnSync(godot, ['--headless', '--path', game, '--script', 'res://verify.gd'], { encoding: 'utf8', timeout: 10000 })
-    const first = run()
-    expect(first.status, first.stdout + first.stderr).toBe(0)
-    expect(first.stderr).not.toContain('SCRIPT ERROR')
-    const imported = spawnSync(godot, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 10000 })
-    expect(imported.status, imported.stdout + imported.stderr).toBe(0)
-    const resourceRun = run()
-    expect(resourceRun.status, resourceRun.stdout + resourceRun.stderr).toBe(0)
-    expect(resourceRun.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
-    writeFileSync(join(dir, 'effect.json'), JSON.stringify({ ...effect, name: 'Changed' }))
-    const stale = run()
-    expect(stale.status, stale.stdout + stale.stderr).toBe(4)
-    expect(stale.stdout).toContain('구운 이펙트 없음 · ring')
-  } finally { rmSync(game, { recursive: true, force: true }) }
-}, 20000)
+  return game
+})
 
-it.skipIf(!existsSync(godot))('plays all four E5 baked materials when a delayed motion feedback executes', () => {
-  const game = mkdtempSync(join(tmpdir(), 'wb-materials-godot-'))
-  try {
-    cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
-    const dir = join(game, 'assets/effects/materials')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(game, 'project.godot'), '[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-    const materials = ['slash', 'lines', 'orb', 'streak'] as const
-    const trigger = { kind: 'motion', id: 'step' } as const
-    const layers = materials.map((style, i) => ({
-      ...newEffectLayer(style, TEMPLATES[style]), trigger, delayMs: 2, order: i - 2
-    }))
-    writeFileSync(join(dir, 'effect.json'), JSON.stringify({ version: 2, id: 'materials', name: 'Materials', layers }))
-    const bake = bakeEffect(game, { effectId: 'materials', seed: 5, sampleMs: 20 })
-    expect(bake).toMatchObject({ ok: true })
-    writeFileSync(join(game, 'actor.json'), JSON.stringify({ motions: { attack: { frameCount: 2, durations: [10, 100] } } }))
-    const skill = newSkill('strike', 'Strike', 'actor', 'attack', 2, 1, 'melee')
-    writeFileSync(join(game, 'skill.json'), JSON.stringify(skillDefinition({ ...skill, effects: [],
-      motionEvents: [{ id: 'step', frame: 1 }], feedbacks: [{
-        kind: 'effect', id: 'material-cue', trigger, delayMs: 5, effect: 'materials', attach: 'attacker',
-        offsetX: 0, offsetY: 0, scale: 1, flip: false
-      }] })))
-    writeFileSync(join(game, 'verify.gd'), `extends SceneTree
+const materialsGame = once(() => {
+  const game = newGame('materials-game')
+  mkdirSync(join(game, 'assets/effects/materials'), { recursive: true })
+  const materials = ['slash', 'lines', 'orb', 'streak'] as const
+  const layers = materials.map((style, i) => ({
+    ...newEffectLayer(style, TEMPLATES[style]), trigger, delayMs: 2, order: i - 2
+  }))
+  writeFileSync(join(game, 'assets/effects/materials/effect.json'), JSON.stringify({ version: 2, id: 'materials', name: 'Materials', layers }))
+  const bake = bakeEffect(game, { effectId: 'materials', seed: 5, sampleMs: 20 })
+  if (!bake.ok) throw new Error(`재질 굽기 실패: ${bake.message}`)
+  writeFileSync(join(game, 'skill-materials.json'), JSON.stringify(skillDefinition({ ...skill(), effects: [],
+    motionEvents: [{ id: 'step', frame: 1 }], feedbacks: [{
+      kind: 'effect', id: 'material-cue', trigger, delayMs: 5, effect: 'materials', attach: 'attacker',
+      offsetX: 0, offsetY: 0, scale: 1, flip: false
+    }] })))
+  writeFileSync(join(game, 'verify-materials.gd'), `extends SceneTree
 const Play = preload("res://addons/workbench_play/workbench_play.gd")
 var cues: Array[Dictionary] = []
 
@@ -124,7 +132,7 @@ func run():
 	var play := Play.new()
 	root.add_child(play)
 	play.set_physics_process(false)
-	if not play.configure(actor, "res://skill.json", "res://actor.json", {}):
+	if not play.configure(actor, "res://skill-materials.json", "res://actor.json", {}):
 		quit(2)
 		return
 	play.combat_event.connect(func(event):
@@ -155,10 +163,38 @@ func run():
 			return
 	quit()
 `)
-    const imported = spawnSync(godot, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 10000 })
-    expect(imported.status, imported.stdout + imported.stderr).toBe(0)
-    const result = spawnSync(godot, ['--headless', '--path', game, '--script', 'res://verify.gd'], { encoding: 'utf8', timeout: 10000 })
-    expect(result.status, result.stdout + result.stderr).toBe(0)
-    expect(result.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
-  } finally { rmSync(game, { recursive: true, force: true }) }
-}, 20000)
+  return game
+})
+
+/** The games that could be made, laid over each other (their shared files are the same) and imported once. */
+const importedGame = once(() => {
+  const game = join(folder(), 'imported')
+  for (const made of [ringGame, materialsGame]) {
+    try { cpSync(made(), game, { recursive: true, preserveTimestamps: true }) } catch { /* that test reports it */ }
+  }
+  if (!existsSync(game)) throw new Error('가져올 이펙트가 없습니다')
+  const run = spawnSync(godot, ['--headless', '--path', game, '--import'], { encoding: 'utf8', timeout: 10000 })
+  if (run.status !== 0) throw new Error(`가져오기 실패 (${run.status}): ${run.stdout}${run.stderr}`)
+  return game
+})
+
+it.skipIf(!existsSync(godot))('plays baked cells at a motion event, mirrors their anchor and skips a stale bake', () => {
+  const first = play(copy(ringGame(), 'ring-before-import'), 'verify-ring.gd')
+  expect(first.status, first.stdout + first.stderr).toBe(0)
+  expect(first.stderr).not.toContain('SCRIPT ERROR')
+  const game = copy(importedGame(), 'ring')
+  const resourceRun = play(game, 'verify-ring.gd')
+  expect(resourceRun.status, resourceRun.stdout + resourceRun.stderr).toBe(0)
+  expect(resourceRun.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
+  writeFileSync(join(game, 'assets/effects/ring/effect.json'), JSON.stringify({ ...ringEffect, name: 'Changed' }))
+  const stale = play(game, 'verify-ring.gd')
+  expect(stale.status, stale.stdout + stale.stderr).toBe(4)
+  expect(stale.stdout).toContain('구운 이펙트 없음 · ring')
+}, 30000)
+
+it.skipIf(!existsSync(godot))('plays all four E5 baked materials when a delayed motion feedback executes', () => {
+  materialsGame()
+  const result = play(copy(importedGame(), 'materials'), 'verify-materials.gd')
+  expect(result.status, result.stdout + result.stderr).toBe(0)
+  expect(result.stderr).not.toMatch(/(?:SCRIPT )?ERROR/)
+}, 30000)
