@@ -2,12 +2,12 @@ import { readImportedEffectSets } from '../assets/aixelEffectSetStore'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'
-import { safeRegistrationPath } from '../assets/registrationOutput'
+import { registrationBytes, REGISTRATION_MARKER, safeRegistrationPath } from '../assets/registrationOutput'
 import type { MigrationDraftOwnership } from '../../shared/migration'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
 } from '../../shared/aixelImport'
-import { aixelSendNumber } from '../../shared/aixelImport'
+import { aixelSendNumber, usesAixelRoomFormat } from '../../shared/aixelImport'
 import type { GameEntry } from '../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen, AixelReference, AixelRolledBack } from '../../shared/aixelScreen'
 import { aixelBundleExportedAt, aixelBundleKind } from '../assets/aixelBundle'
@@ -15,9 +15,12 @@ import { effectLayers, parseEffect, readSheet, type EffectFile } from '../../sha
 import { isAixelTileKind, tilePicture } from '../assets/aixelTileBundle'
 import { parseAixelRig } from '../assets/aixelMetadata'
 import { readAssetInfo } from '../assets/layout'
-import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { isRecord, readSettings } from '../workbench'
 import { paletteUpdate } from './palettes'
+import { sha256 } from '../infra/jsonStore'
+import { getGameMake, productionSettings } from '../productionFiles'
+import { DEFAULT_TILE_SIZE } from '../../shared/maker/kinds'
+import { aixelRoomFormatDifferences, readAixelRoomFormat, type AixelRoomFormat } from './roomFormat'
 
 const uuid = (value: unknown): value is string => typeof value === 'string' &&
   /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
@@ -289,6 +292,27 @@ export interface LibraryReadOptions {
   rolledBack?: AixelRolledBack[]
 }
 
+function gameRoomFormat(game: string): AixelRoomFormat | null {
+  try {
+    const { tileSize = DEFAULT_TILE_SIZE, view } = getGameMake(productionSettings(game))
+    return { tileSize, view }
+  } catch { return null }
+}
+
+function bundleFormatWarning(bundle: LibraryBundle, current: AixelRoomFormat | null): string | undefined {
+  if (!current || !usesAixelRoomFormat(bundle.kind)) return
+  const path = bundle.kind + '.json'
+  if (!bundle.files[path]) return
+  try {
+    const bytes = registrationBytes(bundle.folder, path)
+    if (!bytes || sha256(bytes) !== bundle.files[path]) return
+    const format = readAixelRoomFormat(bundle.kind, JSON.parse(bytes.toString('utf8')))
+    if (!format) return
+    const differences = aixelRoomFormatDifferences(format, current, '게임')
+    if (differences.length) return `이 게임의 지금 제작 설정과 다릅니다 · ${differences.join(' · ')}. 새 방에 쓰려면 aixel에서 다시 만드세요.`
+  } catch { /* Full validation when planning the import reports bad bundle files. */ }
+}
+
 export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?: string | null }, options: LibraryReadOptions): AixelLibraryScreen {
   const library = game.aixelLibrary ?? null
   if (!library) return { state: 'no-library' }
@@ -299,15 +323,17 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const bundles = readBundles(library)
   const mine = bundles.filter((bundle) => bundle.profile === null || bundle.profile.gameId === options.gameId)
   const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
+  const currentFormat = gameRoomFormat(game.path)
   const entries = mine.map((bundle): AixelLibraryEntry => {
     const found = byId.get(bundle.source.assetId)
     const partOf = bundle.kind === 'effect' ? sets.get(bundle.source.assetId) : undefined
     const thumbnail = bundleThumbnail(bundle)
     const effect = thumbnail ? null : bundleEffect(bundle)
+    const formatWarning = bundleFormatWarning(bundle, currentFormat)
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail, ...(effect && { effect }), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
-      ...(partOf && { partOf }),
+      ...(partOf && { partOf }), ...(formatWarning && { formatWarning }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }

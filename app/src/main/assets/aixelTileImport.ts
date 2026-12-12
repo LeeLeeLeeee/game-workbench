@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
+import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isTilesetMotionPath, readTilesetMotion } from '../../shared/maker/tileset'
 import { sha256 } from '../infra/jsonStore'
@@ -135,7 +136,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
 }
 
 export function persistTileKind(game: string, context: ReturnType<typeof buildTilePlan>, answers: AixelImportApply['answers'],
-  checkpoint?: (point: RegistrationCheckpoint) => void): AixelInstallResult {
+  checkpoint?: (point: RegistrationCheckpoint) => void, roomApproval?: string): AixelInstallResult {
   const { plan, previous, bundle, asset, gameAsset, maker, dir, current, displayName, rows, metadata, oldMaterials } = context
   const { source, kind } = bundle
   const changed = (row: AixelFileCompare | undefined) => row?.state === 'bundle-added' || row?.state === 'bundle-changed'
@@ -180,6 +181,11 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
       ...(removed.length ? [`지우기로 한 파일은 ${removed.join(', ')}입니다.`] : []),
       '관련 파일을 같이 지키거나 같이 바꿔 주세요.'
     ].join(' '))
+  }
+
+  if (previous) {
+    const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind }, tileMetadata(selected.get(metadata), metadata), plan.planHash, roomApproval)
+    if (pending) return pending
   }
 
   const writes = new Map<string, RegistrationWrite>()

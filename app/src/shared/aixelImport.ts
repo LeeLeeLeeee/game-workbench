@@ -21,6 +21,16 @@ export const aixelSendNumber = (version: number): string => `${version}번째 �
 
 export type AixelAssetKind = 'character' | 'item' | 'prop' | 'material' | 'tileset' | 'wall' | 'effect' | 'effect-set'
 
+export function usesAixelRoomFormat(kind: AixelAssetKind): boolean {
+  return kind === 'prop' || kind === 'material' || kind === 'tileset' || kind === 'wall'
+}
+
+export interface AixelRoomFormatConflict {
+  name: string
+  title: string
+  differences: string[]
+}
+
 export const AIXEL_SET_PHASES = ['cast', 'travel', 'hit', 'end'] as const
 export interface AixelRoomMaterial {
   asset: string
@@ -91,6 +101,7 @@ export interface AixelLibraryEntry {
    * asset list draws effects. `sheets` maps the effect's sheet file names to absolute paths in the bundle.
    */
   effect?: { file: EffectFile; sheets: Record<string, string> }
+  formatWarning?: string
   status: AixelEntryStatus
   /** Korean sentence when status is older or blocked, e.g. 다른 라이브러리에서 들인 같은 ID. */
   blockedWhy: string | null
@@ -329,6 +340,8 @@ export interface AixelImportApply {
   planHash: string
   /** One answer per choice id of the plan. */
   answers: Record<string, AixelImportAnswer>
+  /** Returned when the selected replacement does not fit rooms that use it. */
+  roomApproval?: string
   /** Required on a first character install. */
   gameValues?: AixelGameValues
 }
@@ -359,6 +372,8 @@ export type AixelImportResult =
   | { status: 'stale'; why: string }
   /** Answers missing or not matching a choice. Nothing written. */
   | { status: 'needs-choices'; missing: string[]; why: string }
+  /** The selected replacement does not fit rooms that use it. Nothing written. */
+  | { status: 'needs-room-approval'; why: string; roomApproval: string; rooms: AixelRoomFormatConflict[] }
   /** Install refused or rolled back; the game keeps the old version (4-4). Answers stay valid for a retry. */
   | { status: 'failed'; why: string; unchanged: boolean }
 

@@ -4,7 +4,7 @@ import { basename, dirname, extname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { PNG } from 'pngjs'
 import type { MakerRegistrationBackup, MaterialRegistrationPreview, RoomPublishApproval, RoomPublishResult } from '../../shared/contracts/maker'
-import type { AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
+import type { AixelImportResult, AixelRoomFormatConflict, AixelRoomMaterial, AixelRoomTarget } from '../../shared/aixelImport'
 import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
@@ -45,6 +45,7 @@ import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoo
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
 import { getGameMake, productionSettings } from '../productionFiles'
+import { aixelRoomFormatDifferences, readAixelRoomFormat } from '../aixel/roomFormat'
 import { getMake } from './usecases'
 
 const step = '05-map'
@@ -510,6 +511,37 @@ function readAixelRoom(game: string, name: string) {
     working: readRoomMapOutput(work ?? made, settings, legacyExitCells),
     installed: readRoomMapOutput(inGame, settings, legacyExitCells)
   }
+}
+
+/** Re-read room layouts while applying the plan, after choosing which metadata to keep. */
+export function aixelRoomImportApproval(game: string, material: AixelRoomMaterial, metadata: unknown,
+  planHash: string, approval?: string): Extract<AixelImportResult, { status: 'needs-room-approval' }> | null {
+  const incoming = readAixelRoomFormat(material.kind, metadata)
+  if (!incoming) return null
+  const rooms: AixelRoomFormatConflict[] = []
+  for (const name of [...sideRoomNames(game, '').keys()].sort()) {
+    try {
+      const files = roomFiles(game, name)
+      const { work, made, inGame } = readRoomData(files)
+      const differences = new Set<string>()
+      for (const raw of [inGame, work ?? made]) {
+        const format = readAixelRoomFormat('tileset', raw)
+        if (!format?.view) continue
+        const settings = { ...roomSettings(game, name, raw), tileSize: format.tileSize, view: format.view }
+        const map = readRoomMapOutput(raw, settings, legacyExitCells)
+        if (map && usesAixelMaterial(map, material)) {
+          for (const difference of aixelRoomFormatDifferences(incoming, format, '방')) differences.add(difference)
+        }
+      }
+      if (differences.size) rooms.push({ name, title: roomLinkTitle(game, files), differences: [...differences] })
+    } catch { /* Unreadable layouts cannot be checked for asset use. */ }
+  }
+  if (!rooms.length) return null
+  const roomApproval = sha256(JSON.stringify({ planHash, rooms }))
+  if (approval === roomApproval) return null
+  const details = rooms.map(({ title, differences }) => `「${title}」 ${differences.join(' · ')}`).join(', ')
+  return { status: 'needs-room-approval', roomApproval, rooms,
+    why: `이 에셋을 쓰는 방과 규격이 다릅니다 · ${details}. 가져오기에서 항목을 열어 하나씩 확인하세요.` }
 }
 
 function aixelRoomUnchecked(game: string, name: string, data: ReturnType<typeof readAixelRoom>): boolean {
