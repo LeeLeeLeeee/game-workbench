@@ -1,0 +1,398 @@
+extends Node2D
+## 「해 보기」 in a side room: Z swings the hero's skill, enemies patrol, chase and strike back (W59c).
+## room_preview.gd makes one after placing the characters and calls start(). The combat itself is workbench_play.gd,
+## one node per attacker skill, as README.md 「공격 시작과 피격 처리」 shows.
+
+const PLAY := "res://addons/workbench_play/workbench_play.gd"
+const SKILLS := "res://assets/skills"
+const NAMES := "res://workbench-skills.json"
+const GROUP := "workbench_enemy"
+const KINDS := ["melee", "dash", "projectile", "area"]
+
+# The numbers in one place. Lengths are in cells of the room.
+const HP := {"enemy": 3, "boss": 10}
+const PLAYER_HP := 999999 # The hero only flashes for now; health and losing come later.
+const PATROL_TILES := 2.0 # How far an enemy walks from its spot either way.
+const SIGHT_TILES := 5.0 # How near the hero must be for an enemy to walk up and strike.
+const RANGED_TILES := 12.0 # How near the hero must be for a boss to shoot its thrown skill.
+const SAME_HEIGHT_TILES := 1.5 # How far above or below still counts as the same floor.
+const PATROL_SPEED := 24.0 # px/s
+const CHASE_SPEED := 40.0 # px/s
+const REST := 0.6 # s an enemy waits after each attack, on top of the skill's own cooldown.
+const FLASH := Color(1, 0.35, 0.35)
+
+## The guide line's part for this, empty when the hero has no skill.
+var hint := ""
+var problem := ""
+var enemy_casts := 0
+
+var room
+var _host: Node
+var player: Dictionary = {}
+var player_play: Node2D
+var enemies: Array[Dictionary] = []
+var _clock := 0.0
+var _z_down := false
+
+## Picks a character's skills from skill.json contents: the ones the game uses (a name in workbench-skills.json) first,
+## then by id in natural order (skill-2 before skill-10). "main" is the first, "ranged" the first other one that is thrown
+## (projectile), for a boss to use from afar. Ids are "" when there is none.
+static func pick(skills: Array, used: Dictionary, character: String) -> Dictionary:
+	var own := skills.filter(func(skill) -> bool:
+		return skill is Dictionary and skill.get("version") == 2 and skill.get("id") is String and skill.get("character") == character \
+			and _kind(skill) in KINDS)
+	own.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if used.has(a.id) != used.has(b.id):
+			return used.has(a.id)
+		return String(a.id).naturalnocasecmp_to(b.id) < 0)
+	var result := {"main": "", "ranged": ""}
+	if own.is_empty():
+		return result
+	result.main = own[0].id
+	for skill: Dictionary in own:
+		if skill.id != result.main and _kind(skill) == "projectile":
+			result.ranged = skill.id
+			break
+	return result
+
+static func _kind(skill: Dictionary) -> String:
+	var combat: Variant = skill.get("combat")
+	if not combat is Dictionary or not combat.get("delivery") is Dictionary:
+		return ""
+	return str(combat.delivery.get("kind", ""))
+
+static func _read(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	return JSON.parse_string(FileAccess.get_file_as_string(path))
+
+static func read_skills() -> Dictionary:
+	var skills := {}
+	for folder in DirAccess.get_directories_at(SKILLS):
+		var data: Variant = _read(SKILLS.path_join(folder).path_join("skill.json"))
+		if data is Dictionary and data.get("id") == folder:
+			skills[folder] = data
+	return skills
+
+static func used_skills() -> Dictionary:
+	var used := {}
+	var table: Variant = _read(NAMES)
+	if table is Dictionary and table.get("skills") is Dictionary:
+		for entry: Variant in table.skills.values():
+			if entry is Dictionary and entry.get("skill") is String:
+				used[entry.skill] = true
+	return used
+
+## actors: {node, sprite, mark} for every placed character, in placing order.
+func start(host: Node, data: Dictionary, actors: Array) -> void:
+	room = host.room
+	_host = host
+	if not ResourceLoader.exists(PLAY):
+		problem = "싸움 부품(workbench_play.gd)이 게임에 없어 싸우지 않습니다."
+		return
+	var skills := read_skills()
+	var used := used_skills()
+	var fighters := actors.map(func(actor: Dictionary) -> Dictionary: return _fighter(actor, data))
+	var hero: Variant = host.get("player")
+	for fighter: Dictionary in fighters:
+		var tag: String = fighter.mark.get("tag", "")
+		if hero != null and fighter.node == hero or hero == null and tag == "player" and (player.is_empty() or int(fighter.mark.order) < int(player.mark.order)):
+			player = fighter
+	for fighter: Dictionary in fighters:
+		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
+			enemies.append(fighter)
+	if not player.is_empty():
+		var chosen := pick(skills.values(), used, player.mark.asset)
+		if not chosen.main.is_empty():
+			player_play = _play(player, chosen.main)
+		if player_play != null:
+			hint = "Z 공격"
+			player_play.hit_received.connect(_on_enemy_hit)
+	for i in enemies.size():
+		var enemy := enemies[i]
+		enemy.id = "enemy-%d" % i
+		enemy.role = enemy.mark.tag
+		enemy.hp = HP[enemy.role]
+		enemy.max_hp = enemy.hp
+		enemy.home = enemy.node.position
+		enemy.dir = -1.0 if enemy.left else 1.0
+		enemy.rest_until = 0.0
+		enemy.plays = []
+		enemy.node.add_to_group(GROUP)
+		if player_play != null:
+			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+		if player.is_empty():
+			continue
+		var chosen := pick(skills.values(), used, enemy.mark.asset)
+		for id: String in [chosen.main, chosen.ranged if enemy.role == "boss" else ""]:
+			if id.is_empty():
+				continue
+			var play := _play(enemy, id)
+			if play == null:
+				continue
+			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
+			play.hit_received.connect(_on_player_hit.bind(play))
+			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
+
+func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
+	var mark: Dictionary = actor.mark
+	var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
+	var file: String = asset.get("file", "")
+	var anchor: Array = data.get("feet", {}).get(mark.asset, asset.get("anchor", [0, 0]))
+	var sprite: Node2D = actor.sprite
+	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
+		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": Vector2(anchor[0], anchor[1]),
+		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null}
+	fighter.motions = {}
+	var read: Variant = _read(fighter.asset_path)
+	if read is Dictionary and read.get("motions") is Dictionary:
+		fighter.motions = read.motions
+	if sprite is Sprite2D:
+		fighter.left = sprite.flip_h
+		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
+	elif sprite is AnimatedSprite2D:
+		fighter.left = sprite.flip_h
+	return fighter
+
+func _play(fighter: Dictionary, skill_id: String) -> Node2D:
+	var play: Node2D = load(PLAY).new()
+	add_child(play)
+	# Side rooms' floor collision sits right under the feet, where knock-back and shots are tested; the walking below
+	# keeps characters on their floor instead.
+	play.terrain_mask = 0
+	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
+			{"view": "side", "sprite": fighter.sprite}):
+		play.queue_free()
+		return null
+	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
+	return play
+
+## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
+func _reach(skill: Dictionary) -> float:
+	if _kind(skill) in ["projectile", "area"]:
+		return RANGED_TILES * room.tile_size
+	var far := 0.0
+	for box: Variant in skill.get("hitboxes", []):
+		if box is Dictionary and box.get("box") is Dictionary:
+			far = maxf(far, float(box.box.get("x", 0)) + float(box.box.get("width", 0)))
+	if _kind(skill) == "dash":
+		far += float(skill.combat.get("dashDistance", 0))
+	return far if far > 0.0 else float(room.tile_size)
+
+func enemy_hp(node: Node2D) -> int:
+	for enemy in enemies:
+		if enemy.node == node:
+			return enemy.hp
+	return 0
+
+## False while an enemy's hit still holds the hero (W59a can stop walking with this too).
+func player_can_act() -> bool:
+	for enemy in enemies:
+		for entry: Dictionary in enemy.plays:
+			if not entry.play.can_act("player"):
+				return false
+	return true
+
+func player_attack() -> bool:
+	if player_play == null or not player_play.can_act() or not player_can_act():
+		return false
+	var left := _facing_left(player)
+	var aim: Vector2 = player.node.global_position + Vector2(-16.0 if left else 16.0, 0.0)
+	return player_play.cast(aim)
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	if player.is_empty() or not is_instance_valid(player.node):
+		return
+	var z := Input.is_physical_key_pressed(KEY_Z)
+	if z and not _z_down:
+		player_attack()
+	_z_down = z
+	if player_play != null:
+		_settle(player, [player_play])
+	for enemy in enemies:
+		_settle(enemy, enemy.plays.map(func(entry: Dictionary) -> Node2D: return entry.play))
+		_think(enemy, delta)
+	queue_redraw()
+
+func _think(enemy: Dictionary, delta: float) -> void:
+	if player_play != null and not player_play.can_act(enemy.id):
+		return # Held by the hero's hit.
+	for entry: Dictionary in enemy.plays:
+		if not entry.play.can_act():
+			return # Mid-swing.
+	if _clock < enemy.rest_until:
+		return
+	var to: Vector2 = player.node.global_position - enemy.node.global_position
+	var distance := absf(to.x)
+	var tile: float = room.tile_size
+	if not enemy.plays.is_empty() and absf(to.y) <= SAME_HEIGHT_TILES * tile:
+		var toward: float = signf(to.x) if to.x != 0.0 else enemy.dir
+		var near: Dictionary = enemy.plays[0]
+		var thrown: Variant = null
+		for entry: Dictionary in enemy.plays:
+			if entry.thrown:
+				thrown = entry
+		if distance <= SIGHT_TILES * tile and not near.thrown:
+			_face(enemy, toward < 0)
+			if distance > near.reach:
+				_walk(enemy, toward * CHASE_SPEED * delta)
+			else:
+				_strike(enemy, near.play)
+			return
+		if thrown != null and distance <= RANGED_TILES * tile:
+			_face(enemy, toward < 0)
+			_strike(enemy, thrown.play)
+			return
+	_patrol(enemy, delta)
+
+func _strike(enemy: Dictionary, play: Node2D) -> void:
+	if play.cast(player.node.global_position):
+		enemy_casts += 1
+		enemy.rest_until = _clock + REST
+
+## Back and forth near the enemy's own spot, turning at the range's ends, at walls and at the floor's edges.
+func _patrol(enemy: Dictionary, delta: float) -> void:
+	var range: float = PATROL_TILES * room.tile_size
+	var x: float = enemy.node.position.x
+	if x < enemy.home.x - range:
+		enemy.dir = 1.0
+	elif x > enemy.home.x + range:
+		enemy.dir = -1.0
+	var next: float = x + enemy.dir * PATROL_SPEED * delta
+	var inside: bool = absf(next - enemy.home.x) <= range or absf(next - enemy.home.x) < absf(x - enemy.home.x)
+	if not inside or not _walk(enemy, next - x):
+		enemy.dir = -enemy.dir
+	_face(enemy, enemy.dir < 0)
+
+## Moves along the floor the enemy stands on; false (and no move) at a wall or the floor's end.
+## W59a's side_body.gd brings gravity and platforms; until then enemies only walk left and right.
+func _walk(enemy: Dictionary, dx: float) -> bool:
+	if dx == 0.0:
+		return true
+	var at: Vector2 = enemy.node.position
+	var front := Vector2(at.x + dx + signf(dx) * 4.0, at.y)
+	if room.ledge_at(front).size.x <= 0.0:
+		return false
+	var tile: float = room.tile_size
+	for i in maxi(1, ceili(enemy.height / tile)):
+		var y := at.y - 1.0 - minf(i * tile, maxf(enemy.height - 1.0, 0.0))
+		if room.pass_at(room.cell_at(Vector2(front.x, y))) == "block":
+			return false
+	enemy.node.position.x += dx
+	return true
+
+func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
+	for enemy in enemies:
+		if enemy.node != target:
+			continue
+		enemy.hp = int(event.get("hpAfter", enemy.hp))
+		_flash(enemy)
+		if enemy.hp <= 0:
+			_defeat(enemy)
+		return
+
+func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
+	play.set_target_hp("player", PLAYER_HP)
+	if event.get("kind") == "hit":
+		_flash(player)
+
+## Out of the enemy group at once (W59b's exits count it), then a short fade and gone.
+func _defeat(enemy: Dictionary) -> void:
+	enemies.erase(enemy)
+	enemy.node.remove_from_group(GROUP)
+	if player_play != null:
+		player_play.remove_target(enemy.id)
+	for entry: Dictionary in enemy.plays:
+		entry.play.queue_free()
+	var fade := create_tween()
+	fade.tween_property(enemy.node, "modulate:a", 0.0, 0.25)
+	fade.tween_callback(enemy.node.queue_free)
+
+func _flash(fighter: Dictionary) -> void:
+	var sprite: Node2D = fighter.sprite
+	if not is_instance_valid(sprite):
+		return
+	if fighter.tween != null and fighter.tween.is_valid():
+		fighter.tween.kill()
+	sprite.modulate = FLASH
+	fighter.tween = create_tween()
+	fighter.tween.tween_property(sprite, "modulate", Color.WHITE, 0.15)
+
+## W59a's side_body.gd (room_preview.side_body) knows which way the hero faces; otherwise the picture does.
+func _body() -> Object:
+	var body: Variant = _host.get("side_body") if is_instance_valid(_host) else null
+	return body if body is Object and is_instance_valid(body) else null
+
+func _facing_left(fighter: Dictionary) -> bool:
+	if is_same(fighter, player) and _body() != null and _body().get("facing") != null:
+		return float(_body().get("facing")) < 0.0
+	var sprite: Variant = fighter.sprite
+	return sprite.flip_h if sprite is Sprite2D or sprite is AnimatedSprite2D else fighter.left
+
+## Turns a placed picture about its foot point, as the room editor's 「보는 쪽: 왼쪽」 does.
+func _face(fighter: Dictionary, left: bool) -> void:
+	fighter.left = left
+	var sprite: Variant = fighter.sprite
+	if sprite is AnimatedSprite2D:
+		sprite.flip_h = left
+	if not sprite is Sprite2D:
+		return
+	var width: float = sprite.get_rect().size.x
+	sprite.flip_h = left
+	sprite.offset.x = fighter.anchor.x - width if left else -fighter.anchor.x
+
+## Shows the attack motion's frame from its sheet (<motion>.png beside asset.json), so the weapon tip effects find it.
+func _show(fighter: Dictionary, motion: String, frame: int) -> void:
+	var sprite: Variant = fighter.sprite
+	if not sprite is Sprite2D:
+		return
+	if fighter.sheet != motion:
+		var entry: Dictionary = fighter.motions.get(motion, {})
+		var texture := _texture(fighter.folder.path_join(motion + ".png"))
+		var width := int(entry.get("frameWidth", 0))
+		var height := int(entry.get("frameHeight", 0))
+		if texture == null or width <= 0 or height <= 0:
+			return
+		var left := _facing_left(fighter)
+		if is_same(fighter, player) and _body() != null:
+			_body().set("animate", false) # side_body.gd leaves the picture to the swing.
+		sprite.texture = texture
+		sprite.region_enabled = false
+		sprite.hframes = maxi(1, texture.get_width() / width)
+		sprite.vframes = maxi(1, texture.get_height() / height)
+		fighter.sheet = motion
+		_face(fighter, left)
+	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
+
+## Back to the placed picture once the swing and its cooldown are over.
+func _settle(fighter: Dictionary, plays: Array) -> void:
+	if fighter.sheet.is_empty() or plays.any(func(play: Node2D) -> bool: return not play.can_act()):
+		return
+	var sprite: Sprite2D = fighter.sprite
+	var left := _facing_left(fighter)
+	sprite.frame = 0
+	sprite.hframes = 1
+	sprite.vframes = 1
+	sprite.texture = fighter.base.texture
+	sprite.region_enabled = fighter.base.region
+	sprite.region_rect = fighter.base.rect
+	fighter.sheet = ""
+	_face(fighter, left)
+	if is_same(fighter, player) and _body() != null:
+		_body().set("animate", true)
+
+func _texture(path: String) -> Texture2D:
+	if ResourceLoader.exists(path, "Texture2D"):
+		return load(path) as Texture2D
+	var image := Image.load_from_file(path)
+	return null if image.is_empty() else ImageTexture.create_from_image(image)
+
+## A small health bar over each enemy.
+func _draw() -> void:
+	for enemy in enemies:
+		if not is_instance_valid(enemy.node):
+			continue
+		var top: Vector2 = to_local(enemy.node.global_position) - Vector2(8, enemy.height + 5)
+		draw_rect(Rect2(top, Vector2(16, 2)), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(top, Vector2(16.0 * enemy.hp / enemy.max_hp, 2)), Color("d94b4b"))
