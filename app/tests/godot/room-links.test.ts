@@ -1,0 +1,89 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
+import { expect, it } from 'vitest'
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+
+it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters the installed room in Godot and in the export', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'wb-room-links-'))
+  const project = join(scratch, 'game')
+  const write = (path: string, content: string | Buffer) => {
+    const file = join(project, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+  }
+  const png = (path: string, width: number, height: number, shade = 255) => {
+    const image = new PNG({ width, height, fill: true })
+    image.data.fill(shade)
+    for (let index = 3; index < image.data.length; index += 4) image.data[index] = 255
+    write(path, PNG.sync.write(image))
+  }
+  const scene = [
+    '[gd_scene load_steps=2 format=3]', '', '[ext_resource type="Script" path="res://room_preview.gd" id="1"]',
+    '', '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', ''
+  ].join('\n')
+  const map = {
+    version: 2, size: [6, 4], view: 'side', tileSize: 16,
+    pass: ['......', '......', '......', '######'],
+    ground: { file: 'map-ground.png', size: [96, 64] },
+    assetRoot: 'res://assets',
+    actors: [{ asset: 'hero', at: [56, 48], tag: 'player', scale: 1, order: 0 }],
+    actorAssets: { hero: { file: 'res://hero.png', size: [16, 16], anchor: [8, 16] } }
+  }
+  const run = (path: string, ...args: string[]) => {
+    const result = spawnSync(godot, ['--headless', '--path', path, ...args], { encoding: 'utf8', timeout: 20_000 })
+    const output = result.stdout + result.stderr
+    expect(result.status, output).toBe(0)
+    expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+    return output
+  }
+
+  try {
+    write('project.godot', '[application]\nconfig/name="Room links test"\n')
+    const addon = join(__dirname, '../../../godot/addons/workbench_play')
+    for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd']) {
+      if (existsSync(join(addon, file))) copyFileSync(join(addon, file), join(project, file))
+    }
+    copyFileSync(join(__dirname, '../fixtures/room-links.gd'), join(project, 'test.gd'))
+    png('hero.png', 16, 16)
+    for (const [frame, shade] of [['closed', 0], ['open', 255]] as const) {
+      png(`assets/${frame}/${frame}.png`, 16, 16, shade)
+      write(`assets/${frame}/prop.json`, '{"anchor":[8,16]}')
+    }
+    const frames = { frame: 'closed', openFrame: 'open' }
+    write('source/preview.tscn', scene)
+    png('source/map-ground.png', 96, 64)
+    write('source/map.json', JSON.stringify({ ...map, exits: [
+      { ...frames, id: 'gate', cell: [5, 2], opens: 'enemy-clear', link: { room: 'bell', exit: 'west' } },
+      { ...frames, id: 'missing', cell: [0, 2], link: { room: 'unfinished', exit: 'west', roomTitle: '큰 종 아래' } }
+    ] }))
+    png('assets/bell/map-ground.png', 96, 64)
+    const installed = { ...map, actors: [], actorAssets: {}, exits: [{ id: 'west', cell: [0, 2] }] }
+    write('generated/rooms/bell/published.tscn', scene +
+      'map_folder = "res://assets/bell"\nmap_json = ' + JSON.stringify(JSON.stringify(installed)) + '\n')
+    write('generated/rooms/bell/2/room.tscn', scene)
+
+    const checks = ['CLOSED', 'OPEN_FRAME', 'MISSING', 'STAYED', 'OPENED', 'ARRIVED']
+    const args = ['--fixed-fps', '60', '--script', 'res://test.gd']
+    const source = run(project, ...args)
+    for (const check of checks) expect(source).toContain(check + ' true')
+
+    write('export_presets.cfg', [
+      '[preset.0]', 'name="macOS"', 'platform="macOS"', 'runnable=true',
+      'export_filter="all_resources"', 'include_filter="*.json"', 'exclude_filter=""',
+      '', '[preset.0.options]', ''
+    ].join('\n'))
+    write('override.cfg', '[editor]\nimport/use_multiple_threads=false\n')
+    run(project, '--import')
+    rmSync(join(project, 'override.cfg'))
+    const pack = join(scratch, 'rooms.pck')
+    run(project, '--export-pack', 'macOS', pack)
+    const exported = run(scratch, '--main-pack', pack, ...args)
+    for (const check of checks) expect(exported).toContain(check + ' true')
+  } finally {
+    rmSync(scratch, { force: true, recursive: true })
+  }
+})
