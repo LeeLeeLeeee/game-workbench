@@ -19,12 +19,15 @@ let game = ''
 let events: ChangedEvent[] = []
 beforeEach(() => {
   vi.resetModules(); h.watchers.length = 0; events = []
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   game = mkdtempSync(join(tmpdir(), 'codex-last-watch-'))
   mkdirSync(join(game, 'art/make/known'), { recursive: true })
+  writeFileSync(join(game, 'art/make/known/status.json'), '{}')
 })
 afterEach(async () => {
   const { watchGame } = await import('../../src/main/watch')
   watchGame(null)
+  vi.useRealTimers()
   await Promise.all(h.watchers.map((w) => w.close()))
   rmSync(game, { recursive: true, force: true })
 })
@@ -35,10 +38,10 @@ async function arm(): Promise<FSWatcher> {
   const w = h.watchers[0]
   await new Promise<void>((done) => w.once('ready', done))
   // Avoid deliberately changing directories during the separate startup-rescan window.
-  await new Promise((done) => setTimeout(done, 1100))
+  await vi.advanceTimersByTimeAsync(1000)
   return w
 }
-const settle = async (): Promise<void> => { await new Promise((done) => setTimeout(done, 450)) }
+const flushDebounce = () => vi.advanceTimersByTimeAsync(200)
 
 describe('last: adding missed directories with real chokidar', () => {
   it('adds all missed siblings once, removes deleted directories, and emits once per burst', async () => {
@@ -48,7 +51,7 @@ describe('last: adding missed directories with real chokidar', () => {
     // Deliver the source event explicitly: OS delivery is restricted in this sandbox.
     watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
     await vi.waitFor(() => expect(dirs.every((d) => d in watcher.getWatched())).toBe(true), { timeout: 3000 })
-    await settle(); events = []
+    await flushDebounce(); events = []
     // Model the reported missing-registration state without unwatch()'s explicit ignore semantics.
     const getWatched = watcher.getWatched.bind(watcher)
     const watched = getWatched()
@@ -56,20 +59,20 @@ describe('last: adding missed directories with real chokidar', () => {
     vi.spyOn(watcher, 'getWatched').mockReturnValueOnce(missing)
     const add = vi.spyOn(watcher, 'add')
     const json = join(game, 'art/make/known/status.json')
-    writeFileSync(json, '{}')
     watcher.emit('all', 'change', json)
-    await settle()
+    watcher.emit('all', 'change', json)
+    await flushDebounce()
     expect(add.mock.calls.some(([paths]) => Array.isArray(paths) && dirs.slice(1).every((d) => paths.includes(d)))).toBe(true)
     expect(dirs.every((d) => d in watcher.getWatched())).toBe(true)
     expect(events.filter((e) => e.scope === 'maker')).toHaveLength(1)
     add.mockClear(); events = []
-    writeFileSync(json, '{"again":true}'); watcher.emit('all', 'change', json); await settle()
+    watcher.emit('all', 'change', json); await flushDebounce()
     expect(add).not.toHaveBeenCalled()
     expect(events.filter((e) => e.scope === 'maker')).toHaveLength(1)
     rmSync(dirs[1], { recursive: true })
     await vi.waitFor(() => expect(dirs[1] in watcher.getWatched()).toBe(false), { timeout: 3000 })
     add.mockClear()
-    writeFileSync(json, '{"afterDelete":true}'); watcher.emit('all', 'change', json); await settle()
+    watcher.emit('all', 'change', json); await flushDebounce()
     expect(add).not.toHaveBeenCalled()
     expect(dirs[1] in watcher.getWatched()).toBe(false)
   }, 10000)
@@ -81,7 +84,7 @@ describe('last: adding missed directories with real chokidar', () => {
     events = []
     watcher.emit('all', 'change', join(game, 'art/make/known/status.json'))
     const { watchGame } = await import('../../src/main/watch')
-    watchGame(null); await settle()
+    watchGame(null); await flushDebounce()
     expect(events).toHaveLength(0)
     expect(watcher.closed).toBe(true)
   })

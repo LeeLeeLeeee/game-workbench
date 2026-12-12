@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -101,10 +101,22 @@ describe('runHeadless', () => {
 
   it('waits for an import that already created .godot', async () => {
     process.env.FAKE_GODOT_MODE = 'result'
-    const first = ensureImported(fakeGodot, game)
-    await vi.waitFor(() => expect(existsSync(join(game, '.godot'))).toBe(true))
-    expect(ensureImported(fakeGodot, game)).toBe(first)
-    await first
+    const release = join(dir, 'release-import')
+    vi.stubEnv('FAKE_GODOT_IMPORT_RELEASE', release)
+    const finished = vi.fn()
+    const imports = [ensureImported(fakeGodot, game).then(() => finished('first'))]
+    try {
+      await vi.waitFor(() => expect(existsSync(join(game, '.godot'))).toBe(true), { timeout: 3000 })
+      imports.push(ensureImported(fakeGodot, game).then(() => finished('second')))
+      await new Promise<void>(resolve => setImmediate(resolve))
+      expect(finished).not.toHaveBeenCalled()
+    } finally {
+      writeFileSync(release, '')
+      vi.unstubAllEnvs()
+      await Promise.all(imports)
+    }
+    expect(finished.mock.calls).toEqual([['first'], ['second']])
+    expect(invocations().filter(args => args.includes('--import'))).toHaveLength(1)
   })
 
   it('reports a Godot path that cannot start', async () => {

@@ -22,6 +22,7 @@ import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialLife, newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import { WEAPON_POSES, WEAPON_POSE_ANGLES } from '../../src/shared/weapon'
 import character from '../fixtures/aixel-bundle/export.json'
+import { fixturePng } from '../fixtures/png'
 
 vi.setConfig({ testTimeout: 30_000 })
 
@@ -34,12 +35,10 @@ const data = (value: unknown) => Buffer.from(JSON.stringify(value))
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
 const palette = { file: null, colors: ['#123456', '#abcdef'] }
 const rig = { body: null, weaponPart: false, hasPartRig: false }
-const image = (width: number, height: number, shade = 32) => {
-  const png = new PNG({ width, height })
-  png.data.fill(shade)
-  for (let i = 3; i < png.data.length; i += 4) png.data[i] = 255
-  return PNG.sync.write(png)
-}
+const image = (width: number, height: number, shade = 32) => fixturePng(width, height, pixels => {
+  pixels.fill(shade)
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255
+})
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'workbench-aixel-kinds-'))

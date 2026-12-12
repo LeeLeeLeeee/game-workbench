@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { newEffectLayer, TEMPLATES } from '../../src/shared/playAssets'
 import type { AppConfig } from '../../src/shared/types'
+import { publishAixelBundle } from '../fixtures/aixel-publish'
 import { materialFiles, publishTileBundle, TILE_ASSETS, tileImage, tilesetFiles } from '../fixtures/aixel-tiles'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -33,17 +34,6 @@ const sha = (bytes: Buffer): string => createHash('sha256').update(bytes).digest
 const shot = async (name: string): Promise<void> => { await page.screenshot({ path: join(SHOTS, `${name}.png`) }) }
 const data = (value: unknown): Buffer => Buffer.from(JSON.stringify(value))
 
-/** Writes `files` under `folder` and its export.json listing them. */
-function publish(folder: string, manifest: Record<string, unknown>, files: Record<string, Buffer>): void {
-  for (const [path, bytes] of Object.entries(files)) {
-    mkdirSync(join(folder, path, '..'), { recursive: true })
-    writeFileSync(join(folder, path), bytes)
-  }
-  writeFileSync(join(folder, 'export.json'), JSON.stringify({ version: 2, libraryId: LIBRARY_ID, exportVersion: 1, profile: null, motions: {},
-    rig: { body: null, weaponPart: false, hasPartRig: false }, ...manifest,
-    files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, sha(bytes)])) }))
-}
-
 function publishCharacter(exportVersion: number): void {
   const layout = JSON.parse(readFileSync(join(SOURCE, 'asset.json'), 'utf8')) as { motions: Record<string, unknown> }
   const motions = exportVersion === 1 ? ['기준그림', 'idle', 'walk'] : ['기준그림', 'idle', 'walk', 'attack']
@@ -55,7 +45,7 @@ function publishCharacter(exportVersion: number): void {
     idle.data[firstOpaque - 3] ^= 255
     sheets['idle.png'] = PNG.sync.write(idle)
   }
-  publish(join(library, 'exports', CHARACTER), {
+  publishAixelBundle(join(library, 'exports', CHARACTER), LIBRARY_ID, {
     version: 1, exportVersion, assetId: CHARACTER, kind: 'character', name: '용암 주술사',
     profile: { gameId: 'sprite-lab', version: 1 },
     motions: Object.fromEntries(motions.map((name, i) => [name, { motionId: `0000000${i}-1111-4111-8111-111111111111` }]))
@@ -64,7 +54,7 @@ function publishCharacter(exportVersion: number): void {
 
 function publishScenery(exportVersion: number): void {
   const hue = (exportVersion - 1) * 50
-  publish(join(library, 'exports', PROP), { assetId: PROP, exportVersion, kind: 'prop', name: '작은 팻말' }, {
+  publishAixelBundle(join(library, 'exports', PROP), LIBRARY_ID, { assetId: PROP, exportVersion, kind: 'prop', name: '작은 팻말' }, {
     'asset.json': data({ version: 1, kind: 'prop' }),
     'prop.json': data({ footprint: [2, 1], tileSize: 16, anchor: [16, 16],
       collision: { x: 0, y: 8, width: 32, height: 8 }, light: { color: '#ffcc88', radius: 12, at: [16, 4] } }),
@@ -91,7 +81,7 @@ test.beforeAll(async () => {
 
   publishCharacter(1)
 
-  publish(join(library, 'exports', VALUE), { assetId: VALUE, kind: 'effect', name: '푸른 구슬' },
+  publishAixelBundle(join(library, 'exports', VALUE), LIBRARY_ID, { assetId: VALUE, kind: 'effect', name: '푸른 구슬' },
     { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data(valueEffect('orb', '푸른 구슬')) })
 
   const inner = { 'asset.json': data({ version: 1, kind: 'effect' }), 'effect.json': data(valueEffect('hit', '맞는 빛')) }
@@ -99,7 +89,7 @@ test.beforeAll(async () => {
   innerFiles[`effects/${INNER}/export.json`] = data({ version: 2, libraryId: LIBRARY_ID, assetId: INNER, exportVersion: 1, kind: 'effect', name: '맞는 빛',
     profile: null, motions: {}, rig: { body: null, weaponPart: false, hasPartRig: false },
     files: Object.fromEntries(Object.entries(inner).map(([path, bytes]) => [path, sha(bytes)])) })
-  publish(join(library, 'exports', SET), { assetId: SET, kind: 'effect-set', name: '빛 내려찍기' }, {
+  publishAixelBundle(join(library, 'exports', SET), LIBRARY_ID, { assetId: SET, kind: 'effect-set', name: '빛 내려찍기' }, {
     'asset.json': data({ version: 1, kind: 'effect-set' }),
     'set.json': data({ version: 1, phases: { cast: null, travel: null, hit: INNER, end: null } }), ...innerFiles
   })
@@ -195,6 +185,10 @@ test('compares installed and incoming character motions and scenery before apply
   await page.getByRole('button', { name: '다시 읽기' }).click()
   await page.getByRole('button', { name: /용암 주술사.*aixel 2번째 보냄 · 게임에 1번째 보냄/ }).click()
 
+  const player = page.getByRole('region', { name: '동작 재생' })
+  await player.getByRole('button', { name: 'idle 8컷' }).click()
+  const play = player.getByRole('button', { name: '재생', exact: true })
+  if (await play.isVisible()) await play.click()
   const compare = page.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })
   const pictures = (group: Locator) => group.locator('.ai-compare-layer .ai-frame > span')
   const expectDifferentPictures = async (group: Locator) => {
@@ -205,7 +199,6 @@ test('compares installed and incoming character motions and scenery before apply
   await expectDifferentPictures(compare)
   await expect(compare.getByText('게임에 든 것', { exact: true })).toBeVisible()
   await expect(compare.getByText('새 판', { exact: true })).toBeVisible()
-  const player = page.getByRole('region', { name: '동작 재생' })
   const stage = player.locator('.ai-compare-stage')
   const apply = page.getByRole('button', { name: '2번째 보냄 가져오기' })
   const bounds = async () => [await player.boundingBox(), await stage.boundingBox(), await apply.boundingBox()]

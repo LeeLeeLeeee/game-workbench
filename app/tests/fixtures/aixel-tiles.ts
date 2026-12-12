@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import { MATERIAL_EDGES } from '../../src/shared/maker/material'
 import { tileEntries, type TilesetSettings } from '../../src/shared/maker/tileset'
 import wallRules from '../../src/shared/maker/wallRules.json'
+import { fixturePng } from './png'
 
 export const TILE_LIBRARY = 'tile-library'
 export const TILE_ASSETS = {
@@ -20,17 +21,17 @@ type Kind = keyof typeof TILE_ASSETS
 export const tileJson = (value: unknown) => Buffer.from(JSON.stringify(value))
 
 export function tileImage(width: number, height: number, hue = 0) {
-  const image = new PNG({ width, height })
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const edge = Math.floor(x / 16) % 8
-      const phase = x * 7 + Math.floor(y / 4) * 89
-      const ground = x % 16 < 8 + ((edge + y) % 5)
-      const palette = ground ? [95, 138, 79] : [46, 100, 138]
-      image.data.set([...palette.map(channel => channel + (phase % 31) + hue), 255], (y * width + x) * 4)
+  return fixturePng(width, height, data => {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const edge = Math.floor(x / 16) % 8
+        const phase = x * 7 + Math.floor(y / 4) * 89
+        const ground = x % 16 < 8 + ((edge + y) % 5)
+        const palette = ground ? [95, 138, 79] : [46, 100, 138]
+        data.set([...palette.map(channel => channel + (phase % 31) + hue), 255], (y * width + x) * 4)
+      }
     }
-  }
-  return PNG.sync.write(image)
+  })
 }
 
 export function materialFiles() {

@@ -108,16 +108,23 @@ beforeEach(() => {
   api.makerCreate.mockReset().mockImplementation(originalCreate)
   game = mkdtempSync(join(tmpdir(), 'codex-final-')); draft = null
   hooks.instances.clear(); hooks.effects = []; hooks.dirty = false; vi.clearAllMocks()
+  vi.useFakeTimers()
   vi.stubGlobal('window', { wb: api, setTimeout, clearTimeout })
 })
-afterEach(async () => { unmount(); for (let n = 0; n < 30; n++) await Promise.resolve(); vi.unstubAllGlobals(); rmSync(game, { recursive: true, force: true }) })
+afterEach(async () => {
+  unmount()
+  for (let n = 0; n < 30; n++) await Promise.resolve()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  rmSync(game, { recursive: true, force: true })
+})
 
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>((done) => { resolve = done })
   return { promise, resolve }
 }
-const waitSave = async (): Promise<void> => { await new Promise((done) => setTimeout(done, 450)); await drain() }
+const waitSave = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(450); await drain() }
 const tileInput = (): Element => labeled('한 칸 크기 (px)')
 function blurTile(): void { (tileInput().props.onBlur as () => void)(); render() }
 function radio(label: string, root: unknown = harness.tree): void {
