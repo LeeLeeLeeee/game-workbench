@@ -214,8 +214,9 @@ func _process(delta: float) -> void:
 	)
 	var remaining := direction.normalized() * walk_speed * delta
 	var stopped := ""
-	# A long frame must still stop at the first blocked cell.
-	while remaining.length_squared() > 0.0001:
+	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too (W68a review):
+	# the last step is the remainder itself, so this ends at exactly zero.
+	while remaining != Vector2.ZERO:
 		var step := remaining.limit_length(1.0)
 		var next := player.position + step
 		# Rooms with heights walk by cell edges (cliffs, stairs); version 2 rooms keep the old cell check.

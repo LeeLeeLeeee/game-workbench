@@ -154,7 +154,7 @@ test('a lifted picture follows its root\'s scale, the room it is in now, and is 
 })
 
 /** The preview's info line, with its label's right edge, the screen width and the number of drawn lines. */
-async function previewInfo(map: Record<string, unknown>, at: [number, number], key: 'right' | 'none'): Promise<{ text: string; right: number; screen: number; lines: number }> {
+async function previewInfo(map: Record<string, unknown>, at: [number, number], key: 'right' | 'none', tiny = false): Promise<{ text: string; right: number; screen: number; lines: number }> {
   const game = makeRoom({
     actors: [{ asset: 'hero', at: [(at[0] - at[1] + 8) * 16, (at[0] + at[1]) * 8], scale: 1, tag: 'player', order: 0 }],
     actorAssets: { hero: { file: 'res://hero.png', size: [4, 8], anchor: [2, 8] } }, ...map
@@ -168,12 +168,19 @@ async function previewInfo(map: Record<string, unknown>, at: [number, number], k
       '[ext_resource type="Script" path="res://addons/workbench_play/room_preview.gd" id="1"]',
       '[node name="Room" type="Node2D"]', 'script = ExtResource("1")', 'camera_mode = 0'].join('\n') + '\n')
     const { stdout } = await promisify(execFile)(godot, ['--path', game, '--audio-driver', 'Dummy', '--resolution', '256x128',
-      '--script', 'res://preview-text.gd', '--', 'res://room/room.tscn', key], { timeout: 30_000 })
+      '--script', 'res://preview-text.gd', '--', 'res://room/room.tscn', key, ...(tiny ? ['tiny'] : [])], { timeout: 30_000 })
     return JSON.parse(stdout.split('RESULT ')[1])
   } finally {
     rmSync(game, { recursive: true, force: true })
   }
 }
+
+test('the player still walks to the cliff when frames come 0.05 ms apart (W68a review)', async () => {
+  test.skip(!existsSync(godot), 'Godot executable is missing')
+  // Each frame walks 0.004 px: the steps add up to the raised floor's west edge (2, 3), where the cliff stops it.
+  const info = (await previewInfo({}, [1.5, 3.7], 'right', true)).text
+  expect(info.split('\n')[0]).toBe('칸 (1, 3) · 높이 0단 · 막힘: 절벽')
+})
 
 test('the preview scene says in Korean where the player stands, why it stopped and what the loader could not use (Opus review P3-1)', async () => {
   test.skip(!existsSync(godot), 'Godot executable is missing')
