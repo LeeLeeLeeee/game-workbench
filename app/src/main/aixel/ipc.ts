@@ -114,9 +114,10 @@ export function registerAixelIpc(ctx: MainContext): void {
     const info = readLibraryInfo(folder)
     if ('why' in info) return { problem: info.why }
     const next = setGameAixel(gameId, { aixelLibrary: folder })
-    if (next.aixelProfileAuto !== false) writeProfile(next.path, next.id, folder, next.displayName ?? next.name)
+    // The screen says what the write did (its version, or why it failed), so it never claims a profile it did not write.
+    const profile = next.aixelProfileAuto !== false ? writeProfile(next.path, next.id, folder, next.displayName ?? next.name) : undefined
     ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
-    return { library: folder }
+    return profile ? { library: folder, profile } : { library: folder }
   })
   handle('aixelSetProfileAuto', (gameId, on) => {
     setGameAixel(gameId, { aixelProfileAuto: on })

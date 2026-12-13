@@ -124,7 +124,7 @@ test('4-2 first install asks for the name; the import writes the game values wit
   const effectId = '30792c56-a85a-46f6-bd04-f5116caa1107'
   publishEffect(library, LIBRARY_ID, effectId, '가져오기 시험 이펙트', 1, 12, 2)
   await page.getByRole('button', { name: '다시 읽기' }).click()
-  await page.getByRole('button', { name: '새로 2개 모두 가져오기' }).click()
+  await page.getByRole('button', { name: '새로 1개 한꺼번에 가져오기' }).click()
   await expect(page.getByText(/1개를 가져왔습니다.*캐릭터 1개는 역할과 배율/)).toBeVisible()
   expect(existsSync(join(game, 'assets/effects', aixelEffectName(effectId), 'effect.json'))).toBe(true)
   expect(existsSync(join(game, 'assets/characters', ASSET, 'asset.json'))).toBe(false)
@@ -172,7 +172,7 @@ test('batch install uses the newest listed effect after installing its set', asy
   }))
   publishEffect(library, LIBRARY_ID, newer, '최신 판 이펙트', 2, 8, 3)
   await page.getByRole('button', { name: '다시 읽기' }).click()
-  await page.getByRole('button', { name: '새로 3개 모두 가져오기' }).click()
+  await page.getByRole('button', { name: '새로 3개 한꺼번에 가져오기' }).click()
   const version = (id: string) => JSON.parse(readFileSync(join(game, '.workbench/aixel-imports', id, 'registered-v2.json'), 'utf8')).source.exportVersion
   await expect(page.getByRole('status').filter({ hasText: '3개를 가져왔습니다.' })).toBeVisible()
   expect(version(newer)).toBe(2)

@@ -127,9 +127,10 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await firstProp.press('ArrowRight')
     await expect(page.getByText('반영 안 한 수정 1개', { exact: true })).toBeVisible()
     expect((await placementChecks.boundingBox())?.y).toBe(checksTop)
-    await expect(page.getByRole('button', { name: '이 배치로 다시 요청', exact: true })).toBeEnabled()
+    await expect(page.getByRole('region', { name: '다시 요청' }).getByRole('button', { name: '다시 요청', exact: true })).toBeEnabled()
+    await expect(page.getByLabel('소품 1개 함께 보내기')).toBeChecked()
     const placementConfirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
-    const editReason = '반영 안 한 수정이 있습니다. 이 배치로 다시 요청하거나 수정을 되돌리세요.'
+    const editReason = '반영 안 한 수정이 있습니다. 다시 요청으로 함께 보내거나 수정을 되돌리세요.'
     await expect(placementConfirm).toBeDisabled()
     await expect(placementConfirm).toHaveAccessibleDescription(editReason)
     await expect(page.locator('.screen-head').getByText(editReason, { exact: true })).toBeVisible()

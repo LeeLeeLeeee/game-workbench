@@ -68,6 +68,9 @@ interface StepRule {
 }
 const STEP_RULES = rules.stepRules as Readonly<Record<StepId, StepRule>>
 
+/** A step label as the user reads it: 「칸 색상표」, without the step number agents' request files keep (「02 칸 색상표」). */
+export const stepName = (label: string): string => label.replace(/^\d\d /, '')
+
 function step(id: StepId, label: string, gate: string | null = null, pick = false, redoNote: string | null = null): StepDef {
   const rule = STEP_RULES[id]
   const fix = rule.fix ?? null

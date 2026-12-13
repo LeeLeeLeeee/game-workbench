@@ -256,6 +256,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     finally { setSaving(false) }
   }
   const checks = running?.checks ?? report?.checks ?? []
+  const otherSkill = checks.some((check) => check.scope === 'skill' && !!check.skillId && check.skillId !== bundle.skill.id)
   const common6 = checks.filter((row) => row.scope === 'common')
   const savedReport = running ? null : report
   const tablePlan = (outdated || !prepared) && savedReport ? savedReport.plan : prepared
@@ -323,9 +324,13 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     {/* Rule 1 (U3 review): the 상황 and 배치 tables scroll in their own box; the replay and the rows of buttons stay in view. */}
     <div className="combat-check-tables">
     {outdated && <b role="status">스킬을 고친 뒤의 결과가 아님 · 다시 검사</b>}
+    {/* 쓴 스킬 only when the game ran another skill on some row (내 게임); otherwise one line says which skill ran. */}
+    {rows.length > 0 && primary && !otherSkill && <p className="sk-meta">이 스킬로 검사 · {bundle.skill.name}</p>}
     {rows.length > 0 ? <table className="gym-table combat-check-table" aria-label="스킬 검사 상황">
-      <colgroup><col style={{ width: '19%' }} /><col style={{ width: '30%' }} /><col style={{ width: '24%' }} /><col style={{ width: '14%' }} /><col style={{ width: '13%' }} /></colgroup>
-      <thead><tr><th>상황</th><th>기대 문장</th><th>Godot 결과</th><th>쓴 스킬</th><th>앱 계산</th></tr></thead>
+      {otherSkill
+        ? <colgroup><col style={{ width: '19%' }} /><col style={{ width: '30%' }} /><col style={{ width: '24%' }} /><col style={{ width: '14%' }} /><col style={{ width: '13%' }} /></colgroup>
+        : <colgroup><col style={{ width: '21%' }} /><col style={{ width: '36%' }} /><col style={{ width: '29%' }} /><col style={{ width: '14%' }} /></colgroup>}
+      <thead><tr><th>상황</th><th>기대 문장</th><th>Godot 결과</th>{otherSkill && <th>쓴 스킬</th>}<th>앱 계산</th></tr></thead>
       <tbody>{rows.map((row) => {
         const check = checks.find((check) => check.scope === 'skill' && check.caseId === row.id)
         const unavailable = 'reason' in row
@@ -334,7 +339,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
           <td>{unavailable ? row.name : <button type="button" className="combat-check-link" aria-pressed={!agentSelection && chosen?.id === row.id} onClick={() => jump(row.id, false)}>{failed && <strong>실패 · </strong>}{row.name}</button>}</td>
           <td><div>{unavailable ? '—' : expectationText(row.expect)}</div></td>
           <td><div>{unavailable ? `적용 불가 · ${row.reason}` : checkText(check, row)}</div></td>
-          <td><div>{check?.skillId ?? bundle.skill.id}</div></td>
+          {otherSkill && <td><div>{!check?.skillId || check.skillId === bundle.skill.id ? bundle.skill.name : `다른 스킬 (${check.skillId})`}</div></td>}
           <td>{check?.parity === false ? <button type="button" className="combat-check-link" aria-label={`${row.name} · 앱 계산과 다름`} onClick={() => jump(row.id, true)}>다름 ›</button> : check?.parity ? '같음' : '—'}</td>
         </tr>
       })}</tbody>

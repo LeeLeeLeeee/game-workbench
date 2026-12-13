@@ -63,7 +63,9 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed }: {
     : state === null ? '고르면 게임 폴더의 palettes/aixel에 .gpl 사본을 씁니다.'
       : missing ? `aixel에서 이 팔레트를 찾을 수 없습니다 · 게임 사본 v${state.version} 그대로 씀`
         : `게임에 v${state.version} 사본${newer ? '' : ' · aixel과 같은 판'}`
+  const folder = choices.library.split(/[\\/]/).filter(Boolean).at(-1) ?? choices.library
   return <>
+    <p className="field-help" title={choices.library}>라이브러리 「{folder}」 · 팔레트 {choices.palettes.length}개</p>
     <select aria-label="aixel 팔레트 고르기" className="input" value={state?.paletteId ?? ''} disabled={disabled || busy || choices.palettes.length === 0}
       onChange={(e) => { if (e.target.value) void use(e.target.value, false) }}>
       {state === null && <option value="">고르세요</option>}

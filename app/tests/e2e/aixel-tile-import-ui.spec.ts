@@ -71,7 +71,7 @@ test('warns about tile formats and asks before replacing a room tileset through 
     publishTileBundle(library, 'tileset', 2, quarterTileset)
     await installed.getByRole('button', { name: '에셋', exact: true }).click()
     await assets.getByRole('button', { name: /^aixel에서 가져오기/ }).click()
-    await page.getByRole('button', { name: '새로 2개 · 방 재료 새 판 1개 모두 가져오기' }).click()
+    await page.getByRole('button', { name: '새로 2개 · 방 재료 새 판 1개 한꺼번에 가져오기' }).click()
     const list = page.locator('.ai-list')
     await expect(list.getByText('2개를 가져왔습니다.')).toBeVisible()
     await expect(list.getByText(/강가 타일셋.*강가 방.*묶음 쿼터뷰, 방 탑다운/)).toBeVisible()
@@ -90,7 +90,7 @@ test('warns about tile formats and asks before replacing a room tileset through 
     const newPicture = tileImage(128, 48, 8)
     publishTileBundle(library, 'tileset', 3, { ...quarterTileset, 'tiles.png': newPicture })
     await page.getByRole('button', { name: '다시 읽기', exact: true }).click()
-    await page.getByRole('button', { name: '방 재료 새 판 1개 모두 가져오기' }).click()
+    await page.getByRole('button', { name: '방 재료 새 판 1개 한꺼번에 가져오기' }).click()
     await expect(list.getByText('1개를 가져왔습니다.')).toBeVisible()
     expect(readFileSync(join(registeredDir, tilesetAsset, 'tiles.png'))).toEqual(newPicture)
   } finally {

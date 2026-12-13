@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { AGENT_EFFORTS, AGENT_IDS, AGENT_LABELS, readModel, type AgentId, type AgentUsage, type AgentModelsView, type AgentSettings, type AgentSettingsView } from '../../shared/agents'
 import { AgentSettingsDescription, inheritedAccountLabel } from '../ui/AgentDestination'
 import { Button, Spinner } from '../ui'
@@ -87,6 +87,83 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
     return list.problem ?? `목록: ${listTime(lists.fetchedAt)} · ${list.models.length}개`
   }
 
+  /** One agent's fields together: account and executable, model, thinking depth. */
+  const agentFields = (agent: AgentId): ReactNode => {
+    const found = view.found[agent]
+    const accounts = (view.accounts ?? []).filter((a) => a.kind === agent)
+    const selected = accounts.find((a) => a.name === view.settings[`${agent}Account`])
+    const inherited = accounts.find((a) => a.inherited)
+    const active = selected ?? inherited
+    const remaining = active && usage?.remaining[active.name]
+    const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'
+    const path = (
+      <div className="field">
+        {accounts.length > 0 && <>
+          <label htmlFor={`${id}-${agent}-account`} className="field-label">{AGENT_LABELS[agent]} 계정</label>
+          <select id={`${id}-${agent}-account`} className="input" value={selected?.name ?? ''} onChange={(e) => void save({ [`${agent}Account`]: e.target.value || null })}>
+            <option value="">{inheritedAccountLabel(inherited)}</option>
+            {accounts.map((a) => <option key={a.name}>{a.name}</option>)}
+          </select>
+          <p className="field-help settings-line" role="status" title={left}>{left}</p>
+        </>}
+        <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
+        <input
+          id={`${id}-${agent}`}
+          type="text"
+          className="input mono"
+          value={paths[agent]}
+          placeholder="비우면 자동으로 찾습니다"
+          aria-describedby={`${id}-${agent}-help`}
+          onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
+          onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
+        />
+        {/* One line each, the whole sentence in its title (V4b review P3: both warnings fit without a scroll). */}
+        <p id={`${id}-${agent}-help`} className="field-help settings-line" title={found.path ? `사용: ${found.path}` : found.problem ?? undefined}>{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
+      </div>
+    )
+    const saved = view.settings[modelKey(agent)] ?? ''
+    const listed = lists?.lists[agent].models ?? []
+    const model = (
+      <div className="field">
+        <label htmlFor={`${id}-${agent}-model`} className="field-label">{AGENT_LABELS[agent]} 모델</label>
+        <select id={`${id}-${agent}-model`} className="input" value={custom[agent] ? CUSTOM : saved}
+          aria-describedby={`${id}-${agent}-model-help`} onChange={(e) => chooseModel(agent, e.target.value)}>
+          <option value="">기본값 (비워 두면 프로그램 기본)</option>
+          {listed.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          {saved !== '' && !listed.some((m) => m.value === saved) && <option value={saved}>{saved} (저장된 값)</option>}
+          <option value={CUSTOM}>직접 입력…</option>
+        </select>
+        {custom[agent] && (
+          <input
+            type="text"
+            className="input mono"
+            value={models[agent]}
+            placeholder={MODEL_EXAMPLES[agent]}
+            aria-label={`${AGENT_LABELS[agent]} 모델 직접 입력`}
+            aria-invalid={modelProblems[agent] !== null}
+            aria-describedby={`${id}-${agent}-model-help`}
+            onChange={(e) => setModels((m) => ({ ...m, [agent]: e.target.value }))}
+            onBlur={() => saveModel(agent)}
+          />
+        )}
+        <p id={`${id}-${agent}-model-help`} className="field-help settings-line" role={modelProblems[agent] ? 'alert' : undefined} title={modelProblems[agent] ?? listCaption(agent)}>{modelProblems[agent] ?? listCaption(agent)}</p>
+      </div>
+    )
+    return <Fragment key={agent}>
+      {path}
+      {model}
+      <div className="field">
+        <label htmlFor={`${id}-${agent}-effort`} className="field-label">{AGENT_LABELS[agent]} 생각하는 깊이(effort)</label>
+        <select id={`${id}-${agent}-effort`} className="input" value={view.settings[effortKey(agent)] ?? ''}
+          onChange={(e) => void save({ [effortKey(agent)]: e.target.value || null })}>
+          <option value="">기본값</option>
+          {AGENT_EFFORTS[agent].map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+        </select>
+      </div>
+    </Fragment>
+  }
+  const others = AGENT_IDS.filter((agent) => agent !== view.settings.defaultAgent)
+
   return (
     <>
       <div className="field wide" ref={field} tabIndex={-1} role="radiogroup" aria-labelledby={`${id}-default`}>
@@ -100,89 +177,24 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
           ))}
         </div>
       </div>
+      {/* 2: whether a confirm starts the next run by itself is a first choice, not a detail. */}
+      <div className="field wide">
+        <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행 <span className="field-help">· 모든 게임에 공통</span></label>
+        <AgentSettingsDescription view={view} />
+      </div>
       <details className="wide">
         <summary>자세히</summary>
         <div className="settings-grid">
           <div className="field wide">
             <Button onClick={refreshLists} disabled={refreshing} icon={refreshing ? <Spinner /> : undefined}>{refreshing ? '불러오는 중…' : '모델 목록 새로 받기'}</Button>
-            <label className="settings-agent"><input type="checkbox" checked={view.settings.autoContinue} onChange={(e) => void save({ autoContinue: e.target.checked })} />확정하면 자동으로 이어서 실행</label>
-            <AgentSettingsDescription view={view} />
             <label className="settings-agent"><input type="checkbox" checked={view.settings.notify} onChange={(e) => void save({ notify: e.target.checked })} />확인할 것이 생기면 알림</label>
           </div>
-          {AGENT_IDS.map((agent) => {
-            const found = view.found[agent]
-            const accounts = (view.accounts ?? []).filter((a) => a.kind === agent)
-            const selected = accounts.find((a) => a.name === view.settings[`${agent}Account`])
-            const inherited = accounts.find((a) => a.inherited)
-            const active = selected ?? inherited
-            const remaining = active && usage?.remaining[active.name]
-            const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'
-            return (
-              <div className="field" key={agent}>
-                {accounts.length > 0 && <>
-                  <label htmlFor={`${id}-${agent}-account`} className="field-label">{AGENT_LABELS[agent]} 계정</label>
-                  <select id={`${id}-${agent}-account`} className="input" value={selected?.name ?? ''} onChange={(e) => void save({ [`${agent}Account`]: e.target.value || null })}>
-                    <option value="">{inheritedAccountLabel(inherited)}</option>
-                    {accounts.map((a) => <option key={a.name}>{a.name}</option>)}
-                  </select>
-                  <p className="field-help settings-line" role="status" title={left}>{left}</p>
-                </>}
-                <label htmlFor={`${id}-${agent}`} className="field-label">{AGENT_LABELS[agent]} 실행 파일</label>
-                <input
-                  id={`${id}-${agent}`}
-                  type="text"
-                  className="input mono"
-                  value={paths[agent]}
-                  placeholder="비우면 자동으로 찾습니다"
-                  aria-describedby={`${id}-${agent}-help`}
-                  onChange={(e) => setPaths((p) => ({ ...p, [agent]: e.target.value }))}
-                  onBlur={() => { if ((paths[agent].trim() || null) !== view.settings[pathKey(agent)]) void save({ [pathKey(agent)]: paths[agent].trim() || null }) }}
-                />
-                {/* One line each, the whole sentence in its title (V4b review P3: both warnings fit without a scroll). */}
-                <p id={`${id}-${agent}-help`} className="field-help settings-line" title={found.path ? `사용: ${found.path}` : found.problem ?? undefined}>{found.path ? <>사용: <span className="mono">{found.path}</span></> : found.problem}</p>
-              </div>
-            )
-          })}
-          {AGENT_IDS.map((agent) => {
-            const saved = view.settings[modelKey(agent)] ?? ''
-            const listed = lists?.lists[agent].models ?? []
-            return (
-              <div className="field" key={`${agent}-model`}>
-                <label htmlFor={`${id}-${agent}-model`} className="field-label">{AGENT_LABELS[agent]} 모델</label>
-                <select id={`${id}-${agent}-model`} className="input" value={custom[agent] ? CUSTOM : saved}
-                  aria-describedby={`${id}-${agent}-model-help`} onChange={(e) => chooseModel(agent, e.target.value)}>
-                  <option value="">기본값 (비워 두면 프로그램 기본)</option>
-                  {listed.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                  {saved !== '' && !listed.some((m) => m.value === saved) && <option value={saved}>{saved} (저장된 값)</option>}
-                  <option value={CUSTOM}>직접 입력…</option>
-                </select>
-                {custom[agent] && (
-                  <input
-                    type="text"
-                    className="input mono"
-                    value={models[agent]}
-                    placeholder={MODEL_EXAMPLES[agent]}
-                    aria-label={`${AGENT_LABELS[agent]} 모델 직접 입력`}
-                    aria-invalid={modelProblems[agent] !== null}
-                    aria-describedby={`${id}-${agent}-model-help`}
-                    onChange={(e) => setModels((m) => ({ ...m, [agent]: e.target.value }))}
-                    onBlur={() => saveModel(agent)}
-                  />
-                )}
-                <p id={`${id}-${agent}-model-help`} className="field-help settings-line" role={modelProblems[agent] ? 'alert' : undefined} title={modelProblems[agent] ?? listCaption(agent)}>{modelProblems[agent] ?? listCaption(agent)}</p>
-              </div>
-            )
-          })}
-          {AGENT_IDS.map((agent) => (
-            <div className="field" key={`${agent}-effort`}>
-              <label htmlFor={`${id}-${agent}-effort`} className="field-label">{AGENT_LABELS[agent]} 생각하는 깊이(effort)</label>
-              <select id={`${id}-${agent}-effort`} className="input" value={view.settings[effortKey(agent)] ?? ''}
-                onChange={(e) => void save({ [effortKey(agent)]: e.target.value || null })}>
-                <option value="">기본값</option>
-                {AGENT_EFFORTS[agent].map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-              </select>
-            </div>
-          ))}
+          {agentFields(view.settings.defaultAgent)}
+          {/* The others stay reachable: a run can pick another agent. */}
+          <details className="wide">
+            <summary>다른 AI 설정 ({others.map((agent) => AGENT_LABELS[agent]).join(', ')})</summary>
+            <div className="settings-grid">{others.map(agentFields)}</div>
+          </details>
         </div>
       </details>
     </>

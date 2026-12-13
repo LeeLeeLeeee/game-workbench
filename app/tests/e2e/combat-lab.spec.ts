@@ -183,7 +183,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
   // 맵 전투 and back while it runs keeps it (V4a review P2).
   const head = lab.locator('.screen-head')
-  const bareNotice = head.getByText('검사는 맨손 기준입니다', { exact: true })
+  const bareNotice = head.getByText('Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다', { exact: true })
   await expect(bareNotice).toBeVisible()
   await head.getByRole('button', { name: 'Godot에서 판정 검사' }).click()
   const modes = lab.getByRole('group', { name: '장면 종류' })
@@ -309,7 +309,7 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
     return false
   })).toBe(true)
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
-  await expect(sheet.getByText('검사는 맨손 기준입니다')).toBeVisible()
+  await expect(sheet.getByText('Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다')).toBeVisible()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const combat = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(combat.getByText(/들고 있는 무기: 광부 곡괭이/)).toBeVisible()

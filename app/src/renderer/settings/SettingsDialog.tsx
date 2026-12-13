@@ -73,6 +73,12 @@ function heightProblem({ tileSize, characterHeightRatio }: MakeForm): string | n
   return characterHeightRatio === '' || !validTileSize(Number(tileSize)) ? null : characterHeightProblem(Number(tileSize), Number(characterHeightRatio))
 }
 
+/** 기준 키 help: a picked multiple says the height it gives first; the 64px sentence is only for the default. */
+export function heightHelp(ratio: number | null, tile: number): string {
+  if (ratio === null) return `기본 사람 ${TEMPLATE_HUMAN_HEIGHT}px은 한 칸 너비의 ${formatHeightRatio(TEMPLATE_HUMAN_HEIGHT, tile)}입니다. 배수는 새 두 발 템플릿에 적용합니다.`
+  return `지금 사람 ${evenCharacterHeight(ratio * tile)}px · 한 칸 ${tile}px의 ${ratio}배입니다. 배수는 새 두 발 템플릿에 적용합니다.`
+}
+
 function heightDifference(height: number, reference: number, label: string): string {
   const difference = Math.round((height - reference) * 10) / 10
   if (difference === 0) return `${label}과 같음`
@@ -85,11 +91,10 @@ const SETTINGS_HELP: readonly string[] = [
   '프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
   'Godot 실행 파일: C# 게임이면 .NET판을 고릅니다.',
   '에셋 폴더: 게임에 넣은 에셋이 있는 곳입니다. 에셋마다 폴더 하나, 동작마다 PNG 하나(<에셋>/<동작>.png)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.',
-  '게임 팔레트: 게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다. 제작 팔레트가 없는 에셋은 게임 팔레트로 검사합니다.',
+  '게임 팔레트: aixel 팔레트를 고르면 게임 폴더의 palettes/aixel에 .gpl 사본을 씁니다. 「파일」은 예전 게임용으로, 게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다.',
   '에이전트: 기본 에이전트와 자동 실행, 알림은 모든 게임에 공통입니다. 계정, 실행 파일, 모델, 생각하는 깊이는 에이전트마다 정합니다.',
   '기본 에이전트: 에셋, 동작, 스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.',
-  '확정하면 자동으로 이어서 실행: 확정, 후보 고르기, 다시 요청, 요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.',
-  '목록 이름은 “이름 바꾸기”를 눌러 저장합니다.'
+  '확정하면 자동으로 이어서 실행: 확정, 후보 고르기, 다시 요청, 요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.'
 ]
 
 interface SettingsDialogProps {
@@ -127,6 +132,8 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [loadProblem, setLoadProblem] = useState<string | null>(null)
   const [gameProblem, setGameProblem] = useState<string | null>(null)
   const [genreNotice, setGenreNotice] = useState('')
+  /** Raised when a library is linked in this window: the 게임 팔레트 tab, mounted since the window opened, reads again. */
+  const [paletteRead, setPaletteRead] = useState(0)
   const activeJobs = activeAgentTargets.map((target) => {
     if (target.kind === 'make') return target.char
     if (target.kind === 'animation') return `${target.asset} · ${target.id}`
@@ -324,7 +331,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'aixel'} disabled={paletteBusy} onChange={() => setPaletteSource('aixel')} /> aixel 팔레트</label>
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>
     </div>
-    {paletteSource === 'aixel' ? <AixelPaletteField gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} /> : <>
+    {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} /> : <>
     <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
     <input
       id={`${id}-palette`}
@@ -420,10 +427,22 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
           </div>
 
           <GameExport key={gameId + ':' + view.path} gameId={gameId} />
-          <AixelSettings gameId={gameId} />
+          <AixelSettings gameId={gameId} gameName={view.name} onLinked={() => setPaletteRead((n) => n + 1)} />
           <details ref={moreRef} className="wide">
             <summary>자세히</summary>
             <div className="settings-grid">
+          <form className="field wide" onSubmit={(e) => {
+            e.preventDefault()
+            const name = nameDraft?.trim()
+            if (name && name !== view.name) void changeGame(() => renameGame(name))
+          }}>
+            <label htmlFor={`${id}-game-name`} className="field-label">목록에 표시할 이름</label>
+            <div className="path-row">
+              <input id={`${id}-game-name`} className="input" type="text" value={nameDraft ?? view.name}
+                onChange={(e) => setNameDraft(e.target.value)} required />
+              <Button type="submit" disabled={!nameDraft?.trim() || nameDraft.trim() === view.name}>이름 바꾸기</Button>
+            </div>
+          </form>
           {view.screen && <p className="field-help wide">게임 화면 {view.screen.width} × {view.screen.height}px · {view.screen.scale}배</p>}
           {!help && tab === 'game' && <GameConnectionSettings key={gameId} gameId={gameId} />}
           <div className="field wide">
@@ -446,18 +465,6 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             </div>
           </div>
 
-          <form className="field wide" onSubmit={(e) => {
-            e.preventDefault()
-            const name = nameDraft?.trim()
-            if (name && name !== view.name) void changeGame(() => renameGame(name))
-          }}>
-            <label htmlFor={`${id}-game-name`} className="field-label">목록에 표시할 이름</label>
-            <div className="path-row">
-              <input id={`${id}-game-name`} className="input" type="text" value={nameDraft ?? view.name}
-                onChange={(e) => setNameDraft(e.target.value)} required />
-              <Button type="submit" disabled={!nameDraft?.trim() || nameDraft.trim() === view.name}>이름 바꾸기</Button>
-            </div>
-          </form>
 
           <div aria-hidden="true" className="settings-divider" />
 
@@ -507,7 +514,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 {ratios.map((value) => <option key={value} value={value}>{value}배 · 사람 {evenCharacterHeight(value * tile)}px</option>)}
               </select>
               <div id={`${id}-character-height-help`} className="field-help" aria-live="polite">
-                <p>{sizeProblem ?? `기본 사람 ${TEMPLATE_HUMAN_HEIGHT}px은 한 칸 너비의 ${formatHeightRatio(TEMPLATE_HUMAN_HEIGHT, tile)}입니다. 배수는 새 두 발 템플릿에 적용합니다.`}</p>
+                <p>{sizeProblem ?? heightHelp(ratio, tile)}</p>
                 {showComparison && referenceHeight < TEMPLATE_HUMAN_HEIGHT &&
                   <p>{SMALL_CHARACTER_HEIGHT_NOTICE}</p>}
                 {showComparison && averageHeight !== null &&

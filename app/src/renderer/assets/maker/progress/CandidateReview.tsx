@@ -119,13 +119,14 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
     const name = candidateName(view, file, number)
     const proceed = `${name}${particle} ${repick.on ? '다시 ' : ''}진행`
     const action = pickStep.state === 'failed' || pickStep.waiting?.kind === 'pick' ? undefined
-      : { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
+      // Decision 3 (W65): the toolbar names the same action as the card's button below.
+      : { label: proceed, primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
     const content = <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle, undefined, overlay?.(file, name, action, undefined, stageMarkup))}
       <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />
       <WallOutline file={preview?.wallOutline?.file} image={image} />
       {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
-        이 후보는 픽셀 변환(02)에서 실패합니다. {preview.wallOutline?.repairable
+        이 후보는 픽셀 변환 단계에서 실패합니다. {preview.wallOutline?.repairable
           ? '변환 뒤 표시된 조각을 손질할 수 있습니다.' : '다른 후보를 고르거나 디자인을 다시 요청하세요.'}
       </p>}
       {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
@@ -176,7 +177,7 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
       ? { label: '이대로 쓰기', disabled: rejectedPick.disabled || rejectedSaved != null, onClick: () => rejectedPick.onPick(file, name, reason) }
       : undefined
     const action = passed && pickStep.waiting?.kind !== 'pick'
-      ? { label: '이걸로 진행', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
+      ? { label: proceed, primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
       : useRejected
     const note = [result, reduction, ...reasons, summary?.line].filter(Boolean).join(' · ')
     return { file, content: <div key={file} className="mk-candidate">

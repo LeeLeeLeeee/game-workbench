@@ -400,6 +400,8 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   const usesEffects = trialEffects.length > 0
   const visible = (spec: ParamSpec): boolean => (!inSkill && !usesEffects) || STAGING_KEYS.has(spec.key)
   const diffCount = differingParams(shownLab.A, shownLab.B).filter(visible).length
+  /** What A and B start from, so 「A와 다른 값」 says what is compared: a preset's name, or 직접 고침 once changed. */
+  const presetOf = (profile: EffectProfile): string => PRESETS.find((preset) => differingParams(preset.profile, profile).length === 0)?.name ?? '직접 고침'
   const switchSlot = (): void => setSlot((current) => current === 'A' ? 'B' : 'A')
 
   // FX-Lab.dc.html: the 주 버튼 saves (the values here, or B into the skill). It shows the 저장 tab, closing the help
@@ -436,7 +438,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
   ]
   const head = <ScreenHeader back={back} title="자유 실험"
     meta={actor && target ? <>공격자 {aTitle} {aMotion?.name ?? ''} <span aria-hidden="true">→</span> 피격자 {tTitle} {tMotion?.name ?? ''}</> : undefined}
-    status={{ word: `${slot} 수정 중`, rest: [skill ? `스킬 ${skill.name}` : '', diffCount ? `A와 다른 값 ${diffCount}개` : 'A와 B가 같음', `시드 ${seed}`].filter(Boolean).join(' · ') }}
+    status={{ word: `${slot} 수정 중`, rest: [skill ? `스킬 ${skill.name}` : '', `A ${presetOf(shownLab.A)} · B ${presetOf(shownLab.B)}`, diffCount ? `A와 다른 값 ${diffCount}개` : 'A와 B가 같음', `시드 ${seed}`].filter(Boolean).join(' · ') }}
     actions={<Button onClick={() => experimentFrom(profile, skill ? `${skill.name} 개선` : `${aTitle} 연출`, null)}>이 장면으로 에이전트와 다듬기</Button>}
     more={more}
     primary={<Button variant="primary" keycapAfter="Enter" onClick={savePrimary} disabled={!inSkill && (!libraryReady || saving || equipmentLoading)}>{inSkill && skill ? `${slot} 값을 스킬에 저장` : '값 저장'}</Button>} />

@@ -326,7 +326,7 @@ describe('map colour table decisions', () => {
       expect(showPlacement().edits).toBeNull()
       return
     }
-    click('이 배치로 다시 요청')
+    click('다시 요청')
     expect(h.fix).toHaveBeenCalledWith('g', 'village', '05-map', { terrain: cells, props: [] }, '')
   })
 

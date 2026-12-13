@@ -32,7 +32,12 @@ const MENU: readonly { id: TabId; label: string }[] = [
 
 /** What "?" shows on a screen that gives no help of its own: where the full guide opens for that menu. */
 const MENU_HELP: Record<TabId | 'start', ScreenHelp> = {
-  start: { items: [], topic: 'start' },
+  // Before a game is added: what comes after 「게임 폴더 추가」 (the start screen already says what each folder gives).
+  start: { items: [
+    '게임 폴더를 추가하면 게임 설정이 열립니다.',
+    '게임 설정에서 aixel 라이브러리를 고르면 게임 프로필을 그 안에 씁니다. aixel은 이 프로필로 에셋을 만듭니다.',
+    '그다음 「할 일」에서 aixel에서 가져오기나 새 방 만들기로 이어 갑니다.'
+  ], topic: 'start' },
   todo: { items: [], topic: 'start' },
   assets: { items: [], topic: 'make' },
   skills: { items: [], topic: 'skill' },
@@ -291,7 +296,10 @@ export function App() {
             variant="icon"
             aria-label="게임 설정"
             icon={<Icon name="gear" size={18} />}
-            onClick={() => (game ? setSettingsOpen(true) : void addGame())}
+            // Without a game it is off like the menus (「게임을 추가하면 켜집니다」), rather than adding a game by itself.
+            disabled={!game}
+            aria-describedby={game ? undefined : hintId}
+            onClick={() => setSettingsOpen(true)}
           />
         </div>
       </header>

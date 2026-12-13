@@ -728,7 +728,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     picking: picking ? candidateView : null, touch: null }
   const helpItems = [
     ...stageHelp(stageNotes),
-    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 Godot용 배치 초안을 받습니다. Godot에서 직접 배치하세요.'] : []),
+    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 배치 초안을 받습니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] : []),
     ...(active.id === 'complete' && !registered ? [COPY_NOTE] : [])
   ]
   const helpKey = helpItems.join('\n')
@@ -792,6 +792,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         ? { label: retryModel.label, step: strongerStep, onRetry: () => redo(strongerStep.id, undefined, { agent: retryAgent, model: retryModel.value, attempt: strongerStep.attempt }) }
         : undefined}
       afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
+      roomEdits={job.kind === 'map' && step.id === '05-map' ? isMapFix(fix) ? { cells: fix.terrain.length, props: fix.props.length } : { cells: 0, props: 0 } : undefined}
       dropsTouch={false} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
         onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
           editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
@@ -856,7 +857,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {failedTerrain && <Button variant="primary" disabled aria-describedby={reasonId + '-terrain-failure'}>칸 색상표 확정</Button>}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
           <div className={placementConfirmNote ? 'mk-room-placement-confirm' : undefined}>
-            {placementConfirmNote && <p id={`${reasonId}-unsent`} className="caption">반영 안 한 수정이 있습니다. 이 배치로 다시 요청하거나 수정을 되돌리세요.</p>}
+            {placementConfirmNote && <p id={`${reasonId}-unsent`} className="caption">반영 안 한 수정이 있습니다. 다시 요청으로 함께 보내거나 수정을 되돌리세요.</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
                 requiredReason && `${reasonId}-confirm`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
@@ -1070,6 +1071,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         <summary>{stage.label} 자세히</summary>
         {detailsStage === stage.id && <StepDetails gameId={gameId} view={view} label={stage.label} steps={stage.id === 'complete' ? [step] : stageSteps} image={image}
           canRedo={stage.id !== 'complete' && !showingFailure} frozen={frozen}
+          checksShown={room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 ? step.id : null}
           onRedoFrom={(id) => { setDetailsStage(null); setRedoTarget(id); setReason(''); focusReason() }} />}
       </details>
       {frame?.sideEnd}

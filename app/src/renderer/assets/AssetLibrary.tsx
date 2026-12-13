@@ -130,7 +130,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
               return names ? card : <div key={entry.id} className="al-card-with-action">{card}
-                <button type="button" className="al-subtitle" onClick={() => onSkill(entry.id, true)}>게임 코드에서 부르는 이름 없음</button>
+                <button type="button" className="al-subtitle" onClick={() => onSkill(entry.id, true)}>게임에서 안 씀 · 이름 정하기</button>
               </div>
             })}
           </div>}
@@ -142,7 +142,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           </div> : <div className="al-items">
             {visibleEffects.map((entry) => <PlayCard key={entry.id} name={entry.effect?.name ?? entry.id} kindLabel={effectKind(entry)}
               badge={entry.problem ? { text: entry.effect ? '확인 필요' : '읽기 오류', tier: 'attention' } : entry.usedBy.length ? { text: `스킬 ${entry.usedBy.length}개 사용`, tier: 'done' } : null}
-              subtitle={[entry.aixelManaged && 'aixel에서 관리', entry.problem ?? (entry.effect?.description || entry.id)].filter(Boolean).join(' · ')} onSelect={() => onEffect(entry.id)}
+              subtitle={[entry.aixelManaged && 'aixel에서 관리', entry.problem ?? entry.effect?.description].filter(Boolean).join(' · ')} onSelect={() => onEffect(entry.id)}
               thumb={entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} layerImages={entry.layerImages} /> : <span className="al-placeholder">!</span>} />)}
           </div>}
         </>}
@@ -191,7 +191,7 @@ function effectKind({ effect }: EffectEntry): string {
 function EffectRow({ entry, onSelect }: { entry: EffectEntry; onSelect: () => void }) {
   const name = entry.effect?.name ?? entry.id
   const kind = effectKind(entry)
-  const subtitle = [entry.aixelManaged && 'aixel에서 관리', entry.problem ?? (entry.effect?.description || entry.id)].filter(Boolean).join(' · ')
+  const subtitle = [entry.aixelManaged && 'aixel에서 관리', entry.problem ?? entry.effect?.description].filter(Boolean).join(' · ')
   const state = entry.problem ? (entry.effect ? '확인 필요' : '읽기 오류') : entry.usedBy.length ? `스킬 ${entry.usedBy.length}개` : ''
   return <button type="button" className="al-row" title={`${name} · ${kind} · ${subtitle}`} onClick={onSelect}>
     <span className="al-row-thumb" aria-hidden="true">{entry.effect ? <EffectThumb effect={entry.effect} sheet={entry.sheetImage} layerImages={entry.layerImages} size={58} /> : '!'}</span>

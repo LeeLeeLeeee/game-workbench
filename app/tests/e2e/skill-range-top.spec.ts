@@ -169,7 +169,7 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   await expect(line).toContainText('닿지 않습니다')
   await capture('w8-H1-range-before.png')
 
-  const card = sheet().getByRole('region', { name: '공격 범위' })
+  const card = sheet().getByRole('region', { name: '상자 값' })
   await expect(card).toContainText('상자 1이 통째로 발밑 줄 위쪽에 있습니다')
   await expect(card).toContainText('동굴 박쥐의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).first().click()

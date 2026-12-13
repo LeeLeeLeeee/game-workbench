@@ -370,7 +370,8 @@ export interface AixelApi {
   /** `app`: the aixel app folder 「aixel에서 열기」 starts (설정, else found beside this repository), null when none. */
   aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
-  aixelPickLibrary(gameId: string): Promise<{ library: string } | { problem: string } | null>
+  /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
+  aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite } | { problem: string } | null>
   /** M36a: folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
   aixelPickApp(): Promise<{ app: string } | { problem: string } | null>
   /** M36a 「aixel에서 열기」: aixel opens the target's screen (started first when it is not running). */
