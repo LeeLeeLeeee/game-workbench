@@ -59,6 +59,8 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
   expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
   await dialog.getByRole('button', { name: '모델 목록 새로 받기', exact: true }).click()
+  // W65c (24c883f3): Codex and agy sit in the folded 「다른 AI 설정」.
+  await dialog.getByText('다른 AI 설정 (Codex, agy)', { exact: true }).click()
   await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/).first()).toBeVisible()
 
   await model().selectOption('직접 입력')
