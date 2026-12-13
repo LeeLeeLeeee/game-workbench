@@ -259,6 +259,28 @@ it('saves a link to a room without exits and pairs it with the first exit placed
   expect(saveExits(room, [{ id: 'west', cell: [0, 3] }, { id: 'north', cell: [3, 0] }])).not.toHaveProperty('pairedLinks')
 })
 
+it('keeps the way back when a linked exit is renamed, and says when the other room is in the game (W65d)', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+  }
+  expect(saveExits(room, [{ id: 'west', cell: [0, 3] }])).toMatchObject({ ok: true })
+  const exit = { id: 'east', cell: [31, 3] as [number, number], link: { room, exit: 'west', roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'west' }] })
+  const other = openRoom(game, room)
+  expect(publishRoom(game, room, other.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
+  // Renaming east to gate on the same cell: the other room's west now points at gate.
+  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'gate' }])).toMatchObject({ ok: true,
+    renamedLinks: [{ room, exit: 'west', inGame: true }] })
+  expect(openRoom(game, room).placement.exits[0].link).toMatchObject({ room: sentDoodleRoom, exit: 'gate' })
+  // Moving an exit to another cell under a new name is not a rename: nothing else changes.
+  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'far', cell: [30, 3] }])).not.toHaveProperty('renamedLinks')
+  expect(openRoom(game, room).placement.exits[0].link?.exit).toBe('gate')
+})
+
 it('saves side exit links, fills an unused return exit, and lists only existing destinations', async () => {
   const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
   createRoomWithSentDoodle(game, 'side')

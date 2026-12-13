@@ -16,7 +16,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -753,6 +753,48 @@ function pairWaitingLinks(game: string, source: RoomFiles, added: MapExit[]): { 
     } catch { /* A room that cannot be read keeps its waiting link. */ }
   }
   return paired
+}
+
+/**
+ * W65d: an exit renamed in this save (its old name gone, a new name on the same cell) keeps the links other rooms have to
+ * it. Each other room's working copy is rewritten to the new name; `inGame` says its copy in the game still has the old one.
+ */
+function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, string>): { renamed: RoomRenamedLink[]; problems: string[] } {
+  const renamed: RoomRenamedLink[] = []
+  const problems: string[] = []
+  const oldName = (entry: unknown) => isRecord(entry) && isRecord(entry.link) && entry.link.room === source.name &&
+    typeof entry.link.exit === 'string' && renames.has(entry.link.exit)
+  const ids = (raw: unknown, keep: (entry: unknown) => boolean = () => true) => isRecord(raw) && Array.isArray(raw.exits)
+    ? raw.exits.filter(keep).flatMap((entry) => isRecord(entry) && typeof entry.id === 'string' ? [entry.id] : []) : []
+  const linked = (raw: unknown) => ids(raw, oldName)
+  for (const name of sideRoomNames(game, source.name).keys()) {
+    const target = roomFiles(game, name)
+    let found: string[] = []
+    let all: string[] = []
+    try {
+      inRoom(game, target, () => {
+        const data = readRoomData(target)
+        const raw = data.work ?? data.inGame ?? data.made
+        found = linked(raw)
+        all = ids(raw)
+        if (!found.length) return
+        if (data.work === undefined) openRoomLocked(game, target.name, target)
+        const { placement } = workingPlacement(game, target.name, target)
+        for (const exit of placement.exits) {
+          const to = exit.link?.room === source.name && exit.link.exit !== undefined ? renames.get(exit.link.exit) : undefined
+          if (exit.link && to) exit.link = { ...exit.link, exit: to }
+        }
+        writeJsonAtomic(target.placement, placement)
+        const inGame = new Set(linked(data.inGame))
+        renamed.push(...found.map((exit) => ({ room: name, exit, inGame: inGame.has(exit) })))
+      })
+    } catch (error) {
+      const title = (() => { try { return roomLinkTitle(game, target) } catch { return name } })()
+      const which = found.map((exit) => roomExitMention(exit, all)).join(', ') || '출구'
+      problems.push(`「${title}」의 ${which}를 새 출구 이름으로 고치지 못했습니다. 그 방을 열어 다시 이으세요. ${errorMessage(error)}`)
+    }
+  }
+  return { renamed, problems }
 }
 
 function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
@@ -1535,17 +1577,26 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       else rmSync(draftFile, { force: true })
       const returnLinks: { room: string; exit: string }[] = []
       let returnLinkProblem: string | undefined
+      const gone = previous.exits.filter(({ id }) => !next.exits.some((exit) => exit.id === id))
+      const renames = new Map(gone.flatMap(({ id, cell }) => {
+        const now = next.exits.find((exit) => equal(exit.cell, cell) && !previous.exits.some((old) => old.id === exit.id))
+        return now ? [[id, now.id] as const] : []
+      }))
+      const { renamed, problems } = renames.size ? renameLinksTo(game, files, renames) : { renamed: [], problems: [] }
+      if (problems.length) returnLinkProblem = problems.join(' ')
       for (const exit of next.exits) {
         const link = exit.link
         if (!link || equal(link, previous.exits.find(({ id }) => id === exit.id)?.link)) continue
         try {
           if (link.exit && addReturnExit(game, files, exit)) returnLinks.push({ room: link.room, exit: link.exit })
-        } catch (error) { returnLinkProblem = `되돌아오는 출구를 저장하지 못했습니다. ${errorMessage(error)}` }
+        } catch (error) {
+          returnLinkProblem = [returnLinkProblem, `되돌아오는 출구를 저장하지 못했습니다. ${errorMessage(error)}`].filter(Boolean).join(' ')
+        }
       }
       const added = next.exits.filter(({ id, link }) => !link && !previous.exits.some((old) => old.id === id))
       const pairedLinks = added.length ? pairWaitingLinks(game, files, added) : []
       return { ok: true, revision: saved, ...(returnLinks.length ? { returnLinks } : {}), ...(returnLinkProblem ? { returnLinkProblem } : {}),
-        ...(pairedLinks.length ? { pairedLinks } : {}) }
+        ...(pairedLinks.length ? { pairedLinks } : {}), ...(renamed.length ? { renamedLinks: renamed } : {}) }
     })
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }

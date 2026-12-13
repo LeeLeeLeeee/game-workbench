@@ -666,8 +666,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         const mine = latest.current.exits.map(({ id }) => id)
         const pairedNotes = paired.map(({ exit, link }) => `두 출구를 이었습니다: 이 방 ${roomExitMention(exit, mine)}, ` +
           `「${link.roomTitle ?? link.room}」 ${roomExitMention(link.exit ?? '', otherExits(link.room))}.`)
-        if (returned?.length || result.returnLinkProblem || pairedNotes.length) {
-          setExitLinkNotice([...(returned ?? []), ...pairedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
+        // W65d: other rooms' links followed an exit renamed here; a room already in the game needs putting in again.
+        const renamed = result.renamedLinks ?? []
+        const renamedNotes = renamed.map(({ room, exit }) => {
+          const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
+          return `「${title}」의 ${roomExitMention(exit, otherExits(room))}도 바뀐 이름으로 이었습니다.`
+        })
+        if (renamed.some(({ inGame }) => inGame)) renamedNotes.push('두 방을 게임에 다시 넣어야 문이 이어집니다.')
+        if (returned?.length || result.returnLinkProblem || pairedNotes.length || renamedNotes.length) {
+          setExitLinkNotice([...(returned ?? []), ...pairedNotes, ...renamedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
         }
       }
       window.wb.makerRoomDraft(gameId, name, session, null, queue.base)

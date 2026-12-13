@@ -156,9 +156,13 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
+/** An exit of another room whose link followed an exit renamed in this save (W65d). `inGame`: that room's copy in the game
+ * still has the old name, so both rooms need putting in the game again. */
+export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
+
 /** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
 export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
-  pairedLinks?: { exit: string; link: RoomExitLink }[] } | { ok: false; message: string; draft: string }
+  pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
