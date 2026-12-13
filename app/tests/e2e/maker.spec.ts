@@ -353,7 +353,7 @@ test.describe('방 구성과 배치', () => {
     await page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '맞춤', exact: true }).click()
     await expect(svg).toBeInViewport({ ratio: 1 })
     await expectNoPageScroll()
-    await page.getByRole('button', { name: '이 배치로 다시 요청', exact: true }).click()
+    await page.getByRole('region', { name: '다시 요청' }).getByRole('button', { name: '다시 요청', exact: true }).click()
     const fix = (JSON.parse(readFileSync(join(dir, 'decisions.json'), 'utf8')) as DecisionsFile).decisions.at(-1)!
     expect(fix).toMatchObject({ kind: 'fix', edits: { terrain: [{ x: 127, y: 95, terrain: 'color:#805030' }], props: [] } })
     await page.screenshot({ path: test.info().outputPath('map-compact.png') })

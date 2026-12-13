@@ -169,11 +169,12 @@ export function SkillBundleFields({ draft, set, plays, effects }: {
     <label className="xp-field"><span className="fx-lbl">스킬 그림 묶음</span>
       <select className="input" aria-label="붙일 스킬 그림 묶음" value={selected} onChange={event => { select(event.target.value); setAttached('') }}>
         <option value="">묶음 고르기</option>
-        {sets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        {/* A set with a travel picture needs 「날려서 맞힘」: said in its name before it is picked, not hidden. */}
+        {sets.map(({ id, name, phases: own }) => <option key={id} value={id}>{name}{own?.travel && !projectile ? ' · 날려서 맞힘 필요' : ''}</option>)}
       </select>
     </label>
     {changed.length > 0 && <p className="caption">붙이는 칸 · {changed.map(phase => SET_PHASE_LABELS[phase]).join(', ')}</p>}
-    {overwritten.length > 0 && !attached && <p className="caption" role="status">기존 그림을 덮어씁니다 · {overwritten.join(', ')}</p>}
+    {overwritten.length > 0 && !attached && !problem && <p className="caption" role="status">기존 그림을 덮어씁니다 · {overwritten.join(', ')}</p>}
     {problem && <p className="caption" role="status">{problem}</p>}
     {attached && <p className="caption" role="status">{attached} 묶음을 붙였습니다.</p>}
     <Button onClick={attach} disabled={!changed.length || Boolean(problem) || Boolean(attached)}>묶음 붙이기</Button>

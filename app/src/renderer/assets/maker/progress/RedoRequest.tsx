@@ -3,7 +3,7 @@ import type { ReactNode, RefObject } from 'react'
 import { canRetryTouch, TOUCH_RETRY_LABEL, type JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
-import { stepById, type StepId } from '../../../../shared/maker/steps'
+import { stepById, stepName, type StepId } from '../../../../shared/maker/steps'
 import { Button } from '../../../ui'
 
 export const TOUCH_MARK_HELP = '표시 창에서 고칠 칸과 이유를 보냅니다.'
@@ -51,11 +51,22 @@ interface RedoProps {
   from?: { stages: MakerStage[]; select: (stage: MakerStage) => void; registered: boolean }
   /** 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
   actions: { onFix: () => void; onRedo: () => void }
+  /** A room's placement draft: what the fix holds, for its one 다시 요청 and the 함께 보내기 box. */
+  roomEdits?: { cells: number; props: number; send: boolean; setSend: (on: boolean) => void }
+}
+
+/** What a room's edits are called in 「… 함께 보내기」: 「고친 칸 3개 · 소품 1개」. */
+export function roomEditsText({ cells, props }: { cells: number; props: number }): string {
+  return [cells > 0 && `고친 칸 ${cells}개`, props > 0 && `소품 ${props}개`].filter(Boolean).join(' · ') || '고친 것'
 }
 
 /** The review screen's side-panel foot (Todo-Review.dc.html): always there, 고칠 점 and 다시 요청 R. */
-export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, label, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions }: RedoProps) {
+export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, label, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions, roomEdits }: RedoProps) {
   const { onFix, onRedo } = actions
+  // Decision 4 (W65): a room's placement draft has one 다시 요청; its edits go along while 함께 보내기 is on (the default).
+  // The choice lives in Progress, so R sends what the button would.
+  const sendEdits = roomEdits?.send ?? true
+  const oneRedo = kind === 'map' && withFix && roomEdits !== undefined
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
   const later = from?.stages.slice(index + 1).map((stage) => stage.label).join(', ')
@@ -66,14 +77,17 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
   const jointFix = withFix && steps.shown.id === '05-joints'
   const maskFailure = withFix && steps.redo.id === '05-tileset'
     && steps.shown.checks.some(({ id, ok }) => id === 'masks' && !ok)
-  const redoLabel = label ?? (retryTouch ? TOUCH_RETRY_LABEL
+  const withEdits = oneRedo && hasFix && sendEdits
+  const redoLabel = label ?? (oneRedo ? '다시 요청' : retryTouch ? TOUCH_RETRY_LABEL
     : steps.redo.id === '04-touch' ? '글로 다시 요청 · 손질 처음부터'
     : steps.redo.id === '05-joints' ? '글로만 다시 요청'
     : withFix ? '이유만 적고 다시 요청' : '다시 요청')
   // Why a request button is off, beside it (M6a flaw 18); the joint hint and a frozen screen say so themselves.
-  const fixOffWhy = withFix && !hasFix && !frozen && !jointFix
+  const fixOffWhy = withFix && !oneRedo && !hasFix && !frozen && !jointFix
     ? kind === 'map' ? '칸을 칠하거나 소품을 옮기면 켜집니다.' : '고친 곳이 생기면 켜집니다.' : ''
-  const redoOffWhy = redoDisabled && !frozen && !requestBlocked ? '고칠 점을 적으면 켜집니다.' : ''
+  const oneRedoDisabled = withEdits ? frozen || !!requestBlocked : redoDisabled
+  const redoOffWhy = (oneRedo ? oneRedoDisabled : redoDisabled) && !frozen && !requestBlocked
+    ? oneRedo ? '고칠 점을 적거나 칸을 칠하거나 소품을 옮기면 켜집니다.' : '고칠 점을 적으면 켜집니다.' : ''
   const placeholder = STEP_EXAMPLES[steps.redo.id] ?? (weapon ? '예. 칼날을 조금 더 길게' : KIND_EXAMPLES[kind])
   const note = retryTouch ? '현재 손질 파일을 이어서 검사합니다.' : from && chosen ? <>
     {chosen.label}부터 다시 합니다. {later && `뒤 단계인 ${later}도 다시 확인합니다. `}
@@ -101,13 +115,16 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
       <span id={`${id}-note`} className="caption">{note}{dropsTouch && ' 손질한 내용은 새 그림에 들어가지 않습니다. 이전 시도에 보관됩니다.'}
         {steps.redo.id === '06-parts' && ' 다른 부위도 다시 자르므로 지난 손질이 새 결과에서 빠질 수 있습니다. 지난 손질은 이전 시도에 보관됩니다.'}</span>
       {jointFix && <span id={`${id}-joint`} className="caption review-redo-joint-hint">{!hasFix && '관절을 끌어 옮기면 켜집니다'}</span>}
-      {stronger && !strongerFromSameStep && <span id={`${id}-stronger`} className="caption">{stronger.step.label} 단계부터 센 모델로 다시 요청합니다.</span>}
+      {stronger && !strongerFromSameStep && <span id={`${id}-stronger`} className="caption">{stepName(stronger.step.label)} 단계부터 센 모델로 다시 요청합니다.</span>}
       {maskFailure && <span id={`${id}-masks`} className="caption">이유만 적고 다시 요청하면 타일을 조립하는 과정만 반복해서 재질 검사 실패가 그대로 남습니다.</span>}
       {fixOffWhy && <span id={`${id}-fix-off`} className="caption">{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}: {fixOffWhy}</span>}
       {redoOffWhy && <span id={`${id}-redo-off`} className="caption">{redoLabel}: {redoOffWhy}</span>}
+      {oneRedo && hasFix && <label className="caption"><input type="checkbox" checked={sendEdits} disabled={frozen} onChange={(e) => roomEdits.setSend(e.target.checked)} /> {roomEditsText(roomEdits)} 함께 보내기</label>}
       <div className="review-redo-actions">
-        {withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : fixOffWhy ? `${id}-fix-off` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
-        <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={[`${id}-note`, maskFailure && `${id}-masks`, redoOffWhy && `${id}-redo-off`].filter(Boolean).join(' ')} disabled={redoDisabled} onClick={onRedo}>{redoLabel}</Button>
+        {oneRedo && <Button keycapAfter="R" aria-describedby={[`${id}-note`, redoOffWhy && `${id}-redo-off`].filter(Boolean).join(' ')}
+          disabled={oneRedoDisabled} onClick={withEdits ? onFix : onRedo}>{redoLabel}</Button>}
+        {!oneRedo && withFix && <Button aria-describedby={jointFix && !hasFix ? `${id}-joint` : fixOffWhy ? `${id}-fix-off` : undefined} disabled={frozen || !hasFix} onClick={onFix}>{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}</Button>}
+        {!oneRedo && <Button keycapAfter={retryTouch ? undefined : "R"} aria-describedby={[`${id}-note`, maskFailure && `${id}-masks`, redoOffWhy && `${id}-redo-off`].filter(Boolean).join(' ')} disabled={redoDisabled} onClick={onRedo}>{redoLabel}</Button>}
         {stronger && <Button aria-describedby={`${id}-${strongerFromSameStep ? 'note' : 'stronger'}`}
           disabled={frozen || requestBlocked || (!canRetryTouch(stronger.step) && !hasReason && reason.value.trim() === '')}
           onClick={stronger.onRetry}>센 모델로 한 번 더 ({stronger.label})</Button>}

@@ -127,7 +127,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
       </tr></thead>
       <tbody>{sorted.map((row) => {
         const { entry, skill, timing } = row
-        const gameNames = entry.gameNames?.join(', ') || '게임 코드에서 부르는 이름 없음'
+        const gameNames = entry.gameNames?.join(', ') || '게임에서 안 씀 · 이름 정하기'
         const open = (): void => onOpen(entry.id)
         if (!skill) return <tr key={entry.id} onClick={open}>
           <td>—</td><td><button type="button" className="st-name" onClick={(event) => { event.stopPropagation(); open() }}>{entry.id}</button></td>

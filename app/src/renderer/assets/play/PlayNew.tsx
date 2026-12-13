@@ -63,7 +63,7 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
   const make = '스킬 만들기'
   useScreenHelp(SKILL_HELP)
   const form = <div className="pa-new">
-      <h2 className="pa-step"><span>1</span>공격 방식</h2>
+      <h2 className="pa-step">공격 방식</h2>
       <div className="pa-ways" role="radiogroup" aria-label="공격 방식">
         {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" role="radio" aria-checked={delivery === kind} className="pa-way" onClick={() => {
           if (delivery === kind) return
@@ -75,7 +75,7 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
       {draft?.combat && delivery !== 'melee' && <div className="pa-trio">
         <SkillDeliveryFields key={delivery} combat={draft.combat} onChange={setCombatOverride} />
       </div>}
-      <h2 className="pa-step"><span>2</span>캐릭터 · 동작 · 이름</h2>
+      <h2 className="pa-step">캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
         <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>
           {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
@@ -104,7 +104,7 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
       <SidePanel label="만든 뒤">
         <section className="review-section">
           <h2 className="side-panel-title review-row"><span>만든 뒤</span><span>보기 {AFTER.length}개</span></h2>
-          <ol className="pa-after">{AFTER.map(([view, what], index) => <li key={view}><span className="pa-after-n">{index + 1}</span><b>{view}</b><span>{what}</span></li>)}</ol>
+          <ul className="pa-after">{AFTER.map(([view, what]) => <li key={view}><b>{view}</b><span>{what}</span></li>)}</ul>
         </section>
       </SidePanel>
     </div>

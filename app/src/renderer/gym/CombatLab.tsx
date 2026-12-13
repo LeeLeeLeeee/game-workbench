@@ -261,7 +261,7 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
     meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.displayName ?? common.item.name}</>}</>} status={status} more={more}
     actions={<div className="combat-check-action">
       <Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>
-      <span className="caption">검사는 맨손 기준입니다</span>
+      <span className="caption">Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다</span>
     </div>}
     primary={<Button variant="primary" disabled={problems.length > 0 || !target} onClick={common.experiment}>실험으로 남기기</Button>} />
   const underStrip = (events: ReactNode): ReactNode => <section className="sk-under" aria-label="무대 아래">

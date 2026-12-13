@@ -81,7 +81,7 @@ test('keeps import wiring available in a connected game and requires a current a
     const card = (name: string) => library.locator('.al-card').filter({ has: page.locator('.al-name').getByText(name, { exact: true }) })
     await expect(card('붉은 불꽃').locator('.al-subtitle')).toHaveText(/^이펙트 .* · 용암 주술사$/)
     await expect(card('작은 불꽃').locator('.al-subtitle')).toHaveText(/^이펙트 .* · 불꽃 휘두르기$/)
-    await expect(card('붉은 불꽃').locator('..').getByRole('button', { name: '게임 코드에서 부르는 이름 없음' })).toBeVisible()
+    await expect(card('붉은 불꽃').locator('..').getByRole('button', { name: '게임에서 안 씀 · 이름 정하기' })).toBeVisible()
 
     await library.getByRole('button', { name: '대응표로 가져오기' }).click()
     const dialog = page.getByRole('dialog', { name: '게임 이름 가져오기' })
@@ -141,7 +141,7 @@ test('keeps import wiring available in a connected game and requires a current a
     await names.getByRole('button', { name: 'hero_special_red 이름 빼기' }).click()
     await expect(names.getByRole('button', { name: 'hero_special_red 이름 빼기' })).toHaveCount(0)
     await sheet.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
-    await card('푸른 불꽃').locator('..').getByRole('button', { name: '게임 코드에서 부르는 이름 없음' }).click()
+    await card('푸른 불꽃').locator('..').getByRole('button', { name: '게임에서 안 씀 · 이름 정하기' }).click()
     await expect(sheet.getByRole('heading', { name: '푸른 불꽃', exact: true })).toBeVisible()
     await expect(field).toBeFocused()
     await field.fill('hero_attack_red')

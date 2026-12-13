@@ -437,8 +437,8 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
   }
   const bodyBoxes = top && !locked ? boxes.filter((b) => drawnAtBodyHeight(b.box)) : []
   const keys = skill.anchors?.ground ?? []
-  return <section className="sk-card sk-range-card" aria-label="공격 범위">
-    <div className="sk-card-head"><h2 className="sk-card-title">공격 범위</h2><span className="sk-meta">{locked ? '옛 형식 · 공격 방식을 고르면 고칠 수 있음' : outside.length ? '저장 못 함 · 판정 구간 밖 상자' : ''}</span></div>
+  return <section className="sk-card sk-range-card" aria-label="상자 값">
+    <div className="sk-card-head"><h2 className="sk-card-title">상자 값</h2><span className="sk-meta">{locked ? '옛 형식 · 공격 방식을 고르면 고칠 수 있음' : outside.length ? '저장 못 함 · 판정 구간 밖 상자' : ''}</span></div>
     {groups.map((group) => <div key={group} className="sk-range-group">
       <p className="sk-meta">공격 {group} · 같은 적에게 한 번</p>
       {boxes.filter((b) => b.group === group).map((b) => {

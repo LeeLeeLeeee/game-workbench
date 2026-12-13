@@ -19,7 +19,7 @@ const KIND_LABEL: Record<AixelLibraryEntry['kind'], string> = {
   character: '캐릭터', item: '아이템', prop: '소품', material: '재질', tileset: '타일셋', wall: '벽 세트', effect: '이펙트', 'effect-set': '스킬 그림 묶음'
 }
 const CHIP: Partial<Record<AixelLibraryEntry['status'], string>> = { newer: '새 판', new: '새로' }
-type Filter = 'all' | 'newer' | 'new' | 'same'
+type Filter = ImportFilter
 const FILTERS: { id: Filter; label: string }[] = [{ id: 'all', label: '모두' }, { id: 'newer', label: '새 판' }, { id: 'new', label: '새로' }, { id: 'same', label: '같은 판' }]
 const ROLES: { id: AssetRole | null; label: string }[] = [{ id: 'player', label: '주인공' }, { id: 'enemy', label: '적' }, { id: 'boss', label: '보스' }, { id: null, label: '안 정함' }]
 
@@ -75,6 +75,37 @@ export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry |
   if (none.length) out.push({ row: null, group: 'no-profile' })
   add(none)
   return out
+}
+
+/**
+ * What 「한꺼번에 가져오기」 takes, in order: new 스킬 그림 묶음 first (they carry their effects), the other new bundles,
+ * then newer room materials. New characters stay out: their role and scale are checked one by one.
+ */
+export function batchPlan(entries: AixelLibraryEntry[]): { ordered: AixelLibraryEntry[]; fresh: number; updates: number; characters: string[] } {
+  const fresh = entries.filter((row) => row.status === 'new')
+  const updates = entries.filter((row) => row.status === 'newer' && usesAixelRoomFormat(row.kind))
+  const sets = fresh.filter((row) => row.kind === 'effect-set')
+  const others = fresh.filter((row) => row.kind !== 'effect-set' && row.kind !== 'character')
+  return {
+    ordered: [...sets, ...others, ...updates], fresh: sets.length + others.length, updates: updates.length,
+    characters: fresh.filter((row) => row.kind === 'character').map((row) => row.source.assetId)
+  }
+}
+
+/** After a new character is imported, the next new character to check (its role and scale are set one by one), or none. */
+export function nextCharacter(entries: AixelLibraryEntry[], imported: string): string | null {
+  if (!entries.some((row) => row.source.assetId === imported && row.status === 'new' && row.kind === 'character')) return null
+  return entries.find((row) => row.status === 'new' && row.kind === 'character' && row.source.assetId !== imported)?.source.assetId ?? null
+}
+
+export type ImportFilter = 'all' | 'newer' | 'new' | 'same'
+const inFilter = (row: AixelLibraryEntry, filter: ImportFilter): boolean => filter === 'all' || row.status === filter
+
+/** The entry the right side shows after a filter is picked: the same one while the list still has it, else the list's first, else none. */
+export function pickInFilter(entries: AixelLibraryEntry[], filter: ImportFilter, selected: string | null): string | null {
+  const rows = entries.filter((row) => inFilter(row, filter))
+  if (selected !== null && rows.some((row) => row.source.assetId === selected)) return selected
+  return rows[0]?.source.assetId ?? null
 }
 
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
@@ -511,9 +542,11 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '게임에 넣은 뒤에는 역할을 비울 수 없습니다. 다른 역할로는 바꿀 수 있습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, roleClearOff, problem, disabled }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, roleClearOff, problem, disabled }: {
   values: AixelGameValues; onChange: (next: AixelGameValues) => void; onNameDone?: () => void
   saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
+  /** Height in the room at this scale, as 방에서의 크기 measures it; null while unknown. */
+  height: number | null
 }) {
   const nameMissing = !values.displayName.trim()
   return <section className="ai-values">
@@ -533,7 +566,8 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, ro
         <span className="ai-sub">{values.role === null ? '처음 놓을 때 정해진 역할이 없습니다.' : `방에 처음 놓을 때는 역할이 「${roleLabel(values.role)}」입니다.`} {roleClearOff && values.role !== null ? ROLE_CLEAR_OFF : '놓은 뒤 방 편집기에서 바꿀 수 있습니다.'}</span></div>
       <div className="ai-value"><span className="ai-sub">게임 배율</span>
         <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={disabled || values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
-          <span>{formatGameScale(values.gameScale)}</span>
+          {/* Fixed width, so the + button does not move when the height appears or grows a digit. */}
+          <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · 키 ${height}px` : ''}</span>
           <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 })}>+</button></div>
         <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote ?? '방에 새로 놓을 때 이 배율을 씁니다.'}</span></div>
     </div>
@@ -577,9 +611,10 @@ const STAGE_HEIGHT = 400
 const FLOOR = 70
 
 /** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
-function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio }: {
+function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio, onHeight }: {
   gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
+  onHeight: (height: number | null) => void
 }) {
   const ref = view.reference
   const mine = useImage(gameId, picture, false, stamp)
@@ -591,6 +626,7 @@ function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio }: {
   const base = ref?.referenceHeight ?? theirShown
   const ratio = shown !== null && base ? Math.round((shown / base) * 100) / 100 : null
   useEffect(() => { onRatio(ratio) }, [ratio, onRatio])
+  useEffect(() => { onHeight(shown) }, [shown, onHeight])
   const tallest = Math.max(shown ?? 0, theirShown ?? 0, base ?? 0, 1)
   const zoom = Math.max(1, Math.min(3, Math.floor((STAGE_HEIGHT - FLOOR - 60) / tallest)))
   const sprite = (sheet: SpriteSheet | null, factor: number, left: string, tag: string) => sheet && <div className="ai-stage-actor" style={{ left, bottom: FLOOR }}>
@@ -633,6 +669,9 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  /** The filter a re-read keeps the pick in (read() is made once per game). */
+  const filterRef = useRef<Filter>('all')
+  filterRef.current = filter
   const [selected, setSelected] = useState<string | null>(focus ?? null)
   const [plan, setPlan] = useState<AixelImportPlan | null>(null)
   const [answers, setAnswers] = useState<Record<string, AixelImportAnswer>>({})
@@ -651,9 +690,9 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   /** 다시 읽기 also compares the picked bundle again. */
   const [reread, setReread] = useState(0)
   const [ratio, setRatio] = useState<number | null>(null)
+  const [stageHeight, setStageHeight] = useState<number | null>(null)
   /** Interrupted imports recovery finished or rolled back while this screen was open. */
   const [recovery, setRecovery] = useState<{ done: NonNullable<AixelNotices['recovered']>; undone: NonNullable<AixelNotices['rolledBack']> }>({ done: [], undone: [] })
-  const [reviewCharacters, setReviewCharacters] = useState<string[]>([])
   const [batchNote, setBatchNote] = useState('')
   const [batchProblems, setBatchProblems] = useState<string[]>([])
   const [roomTargets, setRoomTargets] = useState<AixelRoomTarget[]>([])
@@ -661,7 +700,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const [roomProblems, setRoomProblems] = useState<string[]>([])
   const [confirmRooms, setConfirmRooms] = useState(false)
   const [valueBusy, setValueBusy] = useState(false)
-  const [scalePrompt, setScalePrompt] = useState<{ next: AixelGameValues; targets: AixelRoomTarget[] } | null>(null)
+  /** `asset`: the character the question is about; it never carries over to another one. */
+  const [scalePrompt, setScalePrompt] = useState<{ asset: string; next: AixelGameValues; targets: AixelRoomTarget[] } | null>(null)
   /** Registered folder of the installed asset as it is now (after an install or on the same version). */
   const [installedNow, setInstalledNow] = useState<AixelFolderSummary | null>(null)
 
@@ -682,7 +722,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       setView(next)
       setProblem(null)
       if (next.state !== 'ready') return
-      setSelected((current) => current && next.entries.some((e) => e.source.assetId === current) ? current : next.entries[0]?.source.assetId ?? null)
+      // The pick stays in what the list shows: a filter left empty shows nothing on the right either.
+      setSelected((current) => pickInFilter(next.entries, filterRef.current, current))
       if (next.recovered.length || next.rolledBack.length) {
         setRecovery((all) => ({ done: [...all.done, ...next.recovered], undone: [...all.undone, ...next.rolledBack] }))
       }
@@ -693,7 +734,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   useEffect(() => { void read() }, [read])
 
   const entries = view?.state === 'ready' ? view.entries : []
-  const batchUpdates = entries.filter(row => row.status === 'newer' && usesAixelRoomFormat(row.kind))
+  const batch = batchPlan(entries)
   const entry = entries.find((e) => e.source.assetId === selected) ?? null
   shown.current = entry?.source.assetId ?? null
 
@@ -726,6 +767,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   }, [gameId])
   useEffect(() => {
     setResult(null)
+    // A scale question belongs to the character it was asked for.
+    setScalePrompt(null)
     // A reload of the same bundle keeps the plan on screen (no layout shift); another bundle starts empty.
     if (last.current.plan?.source.assetId !== entry?.source.assetId) { setPlan(null); setAnswers({}) }
     if (entry) void loadPlan(entry.bundle, entry.source.assetId)
@@ -743,7 +786,12 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     all: entries.length, newer: entries.filter((e) => e.status === 'newer').length,
     new: entries.filter((e) => e.status === 'new').length, same: entries.filter((e) => e.status === 'same').length
   }), [entries])
-  const rows = entries.filter((e) => filter === 'all' || e.status === filter)
+  const rows = entries.filter((e) => inFilter(e, filter))
+  const pickFilter = (next: Filter): void => {
+    filterRef.current = next
+    setFilter(next)
+    setSelected((current) => pickInFilter(entries, next, current))
+  }
 
   const pickLibrary = async (): Promise<void> => {
     const picked = await window.wb.aixelPickLibrary(gameId)
@@ -785,13 +833,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
 
   const installBatch = async (): Promise<void> => {
     if (busy) return
-    const fresh = entries.filter((row) => row.status === 'new')
-    const characters = fresh.filter((row) => row.kind === 'character').map((row) => row.source.assetId)
-    const ordered = [
-      ...fresh.filter((row) => row.kind === 'effect-set'),
-      ...fresh.filter((row) => row.kind !== 'effect-set' && row.kind !== 'character'),
-      ...batchUpdates
-    ]
+    const { ordered, characters } = batch
     const installed = new Set<string>()
     const installedBySets = new Set<string>()
     const materials: AixelRoomMaterial[] = []
@@ -835,8 +877,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       await locateRooms(materials)
       setBatchNote(installed.size ? `${installed.size}개를 가져왔습니다.` : '')
       setBatchProblems(issues)
-      setReviewCharacters(characters)
       if (characters.length) {
+        filterRef.current = 'new'
         setFilter('new')
         setSelected(characters[0])
       }
@@ -854,10 +896,13 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
       if (next.status === 'installed' || next.status === 'updated') await locateRooms([{ asset: next.asset, kind: plan.kind }])
-      if (finished && reviewCharacters.includes(target)) {
-        const remaining = reviewCharacters.filter((id) => id !== target)
-        setReviewCharacters(remaining)
-        if (remaining.length && shown.current === target) setSelected(remaining[0])
+      // A new character done: the next new one opens, with or without 한꺼번에 가져오기 before. The last one stays on
+      // screen with its result, so a filter it leaves (새로, 새 판) goes back to 모두.
+      const following = finished ? nextCharacter(entries, target) : null
+      if (following && shown.current === target) setSelected(following)
+      else if (finished && shown.current === target && (filterRef.current === 'new' || filterRef.current === 'newer')) {
+        filterRef.current = 'all'
+        setFilter('all')
       }
       // Another asset was picked meanwhile: its screen stays; only the list learns about the install.
       if (shown.current !== target) { if (finished) await read(); return }
@@ -891,6 +936,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     const asset = plan?.installed?.asset ?? (result && 'asset' in result ? result.asset : null)
     setValues(next)
     if (!asset || !saved || next[field] === saved[field]) return
+    if (scaleTargets !== undefined && scalePrompt?.asset !== asset) { setScalePrompt(null); return }
     if (field === 'displayName' && !next.displayName.trim()) return
     if (field === 'role' && next.role === null) return
     const undo = (why: string): void => {
@@ -902,7 +948,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       if (field === 'gameScale' && scaleTargets === undefined) {
         const targets = await window.wb.aixelPlacedActors(gameId, asset)
         if (targets.length) {
-          setScalePrompt({ next, targets })
+          setScalePrompt({ asset, next, targets })
           return
         }
       }
@@ -957,7 +1003,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       <div className="ai-empty"><section className="ai-empty-card">
         <span className="ai-chip ai-chip-warn">{view.state === 'no-library' ? '가져올 곳 없음' : '읽을 수 없음'}</span>
         <h2>{view.state === 'no-library' ? '이 게임에 이어 둔 aixel 라이브러리가 없습니다' : 'aixel 라이브러리를 읽을 수 없습니다'}</h2>
-        <p>{view.state === 'no-library' ? 'aixel이 에셋을 모아 두는 폴더를 고르면, 그 안의 내보내기 폴더에서 이 게임 프로필로 만든 것을 먼저 보여 줍니다. 게임에 이미 있는 캐릭터와 재료는 그대로 씁니다.' : view.why}</p>
+        <p>{view.state === 'no-library' ? 'aixel이 에셋을 모아 두는 폴더를 고르면, 그 안의 내보내기 폴더에서 가져올 수 있는 에셋을 보여 줍니다. 이 게임 프로필로 만든 것이 먼저 나옵니다. 게임에 이미 있는 캐릭터와 재료는 그대로 씁니다.' : view.why}</p>
         {problem && <p className="ai-warn">{problem}</p>}
         <button type="button" className="ai-go" onClick={() => void pickLibrary()}>{view.state === 'no-library' ? '라이브러리 고르기' : '다른 폴더 고르기'}</button>
       </section></div>
@@ -983,14 +1029,16 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     <div className="ai-body">
       <aside className="ai-list">
         <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
-        <h3>이 게임 프로필로 만든 것</h3>
+        <h3>가져올 수 있는 에셋</h3>
         <span className="ai-sub">{counts.all}개 · 새 판 {counts.newer} · 새로 {counts.new} · 같은 판 {counts.same}</span>
-        {(counts.new > 0 || batchUpdates.length > 0) && <button type="button" className="ai-small" disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => void installBatch()}>
-          {busy === 'batch' ? '에셋을 가져오는 중…' : batchUpdates.length > 0
-            ? `${counts.new > 0 ? `새로 ${counts.new}개 · ` : ''}방 재료 새 판 ${batchUpdates.length}개 모두 가져오기`
-            : `새로 ${counts.new}개 모두 가져오기`}
-        </button>}
-        {(batchNote || reviewCharacters.length > 0) && <span className="ai-sub" role="status">{batchNote}{reviewCharacters.length > 0 && <> 캐릭터 {reviewCharacters.length}개는 역할과 배율을 하나씩 확인하세요.</>}</span>}
+        {/* 7: the count is what one press takes (characters are checked one by one); once that is 0 a line keeps its place. */}
+        {batch.ordered.length > 0 ? <button type="button" className="ai-small" disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => void installBatch()}>
+          {busy === 'batch' ? '에셋을 가져오는 중…' : batch.updates > 0
+            ? `${batch.fresh > 0 ? `새로 ${batch.fresh}개 · ` : ''}방 재료 새 판 ${batch.updates}개 한꺼번에 가져오기`
+            : `새로 ${batch.fresh}개 한꺼번에 가져오기`}
+        </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
+          ? '한꺼번에 가져올 것을 다 가져왔습니다.' : '한꺼번에 가져올 것이 없습니다.'}</span>}
+        {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <> 캐릭터 {batch.characters.length}개는 역할과 배율을 하나씩 확인하세요.</>}</span>}
         {batchProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
@@ -1005,7 +1053,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         </section>}
         {roomNote && <span className="ai-sub" role="status">{roomNote}</span>}
         {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
-        <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} {counts[f.id]}</button>)}</div>
+        <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => pickFilter(f.id)}>{f.label} {counts[f.id]}</button>)}</div>
         <ul>
           {listOrder(rows).map(({ row, group }) => {
             if (!row) return <li key={`group:${group}`} className="ai-group"><b>프로필 기록 없이 만든 것</b><span className="ai-sub">aixel에서 게임 프로필을 고르지 않고 만들어, 이 게임 시점과 칸 크기에 맞는지 모릅니다</span></li>
@@ -1035,7 +1083,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       </aside>
 
       <main className="ai-detail">
-        {!entry && <p className="ai-empty-line">라이브러리의 내보내기 폴더에 이 게임 프로필로 만든 것이 없습니다. aixel에서 「게임에 보내기」를 하면 여기에 나옵니다.</p>}
+        {!entry && (entries.length === 0
+          ? <p className="ai-empty-line">라이브러리의 내보내기 폴더에 가져올 수 있는 에셋이 없습니다. aixel에서 「게임에 보내기」를 하면 여기에 나옵니다.</p>
+          : <p className="ai-empty-line">{rows.length === 0 ? '여기에 해당하는 것이 없습니다.' : '왼쪽 목록에서 하나를 고르세요.'}{' '}
+            {filter !== 'all' && <button type="button" className="ai-small" onClick={() => pickFilter('all')}>모두 {counts.all} 보기</button>}</p>)}
         {entry && !planOf(plan, entry) && <p className="ai-empty-line">{problem ?? '견주고 있습니다…'}</p>}
         {entry && plan && planOf(plan, entry) && <>
           <header className="ai-title">
@@ -1051,7 +1102,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
                     : `게임에 ${plan.installed ? aixelSendNumber(plan.installed.exportVersion) : '없음'}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
-            <GameValuesPanel values={values} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
+            <GameValuesPanel values={values} height={stageHeight} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valueBusy || !!scalePrompt} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배를 넘습니다. 방에서 다른 캐릭터보다 많이 크게 보입니다.' : null}
               onNameDone={beforeInstall ? undefined : nameDone}
               onChange={(next) => {
@@ -1118,7 +1169,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
             <SizeStage gameId={gameId} view={view} picture={beforeInstall ? plan.bundleSummary.base : installedNow?.base ?? null} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
-              name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} />
+              name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} />
             <p className="ai-sub">{beforeInstall ? 'aixel이 내놓은 것' : '지금 게임에 있는 것'} · {summary ? summary.motions.length
               ? summary.motions.map((m) => `${m.name} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
 

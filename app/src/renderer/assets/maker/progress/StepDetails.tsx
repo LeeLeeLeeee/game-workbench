@@ -1,7 +1,7 @@
 // 자세히: the stage's steps in the side panel: pictures, checks, files, rotation notes, and 이 단계부터 다시 요청.
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
-import type { StepId } from '../../../../shared/maker/steps'
+import { stepName, type StepId } from '../../../../shared/maker/steps'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, Icon } from '../../../ui'
 import { checkDetail, checkLabel, checkNote, stageImages } from '../helpers'
@@ -36,7 +36,7 @@ export function StepImages({ step, steps, image }: { step: JobStep; steps: reado
       </div>
     )
   }
-  return <div className="mk-compare">{shown.map((o) => image(o.file, o.own ? `${step.label} · ${o.label}` : o.label, 480, o.own, 200))}</div>
+  return <div className="mk-compare">{shown.map((o) => image(o.file, o.own ? `${stepName(step.label)} · ${o.label}` : stepName(o.label), 480, o.own, 200))}</div>
 }
 
 export function MaterialReviewImages({ count, image }: { count: number; image: ImageFn }) {
@@ -58,38 +58,45 @@ interface DetailsProps {
   canRedo: boolean
   frozen: boolean
   onRedoFrom: (step: StepId) => void
+  /** The step whose checks the side already shows under 자동 검사: not listed a second time here. */
+  checksShown?: StepId | null
 }
 
-export function StepDetails({ gameId, view, label, steps, image, canRedo, frozen, onRedoFrom }: DetailsProps) {
+export function StepDetails({ gameId, view, label, steps, image, canRedo, frozen, onRedoFrom, checksShown = null }: DetailsProps) {
   const { job, spec } = view
   return (
       <section aria-label={`${label} 자세히`} className="mk-step-details mk-step-details-inline">
         {(view.fileProblem ?? job.broken) && <p className="mk-message">{view.fileProblem ?? job.broken}</p>}
-        {steps.map((s) => (
-          <section key={s.id} aria-label={`${s.label} 상세`} className="mk-step-detail">
+        {steps.map((s) => {
+          const files = s.outputs.filter(o => s.id !== '05-material' || !o.file.startsWith('05-material/review/'))
+          return (
+          <section key={s.id} aria-label={`${stepName(s.label)} 상세`} className="mk-step-detail">
             <div className="mk-step-head">
-              <h3 className="h-card">{s.label}</h3>
+              <h3 className="h-card">{stepName(s.label)}</h3>
               <span className="caption">{job.kind === 'map' && s.id === '02-pixel' ? '한 칸을 한 픽셀로 줄여 팔레트 색에 맞춥니다. 외곽선 손질은 하지 않습니다.' : STEP_NOTES[s.id]}{s.attempt > 0 && ` · ${s.attempt}번째 시도`}</span>
             </div>
             {s.message && <p className="mk-message">{s.message}</p>}
             {s.id !== '06-parts' && <StepImages step={s} steps={job.steps} image={image} />}
             {spec.kind === 'material' && s.id === '05-material' && ['done', 'needs_review'].includes(s.state) &&
               <MaterialReviewImages count={spec.material.variants} image={image} />}
-            <CheckList step={s} kind={job.kind} />
-            <section aria-label="만든 파일" className="mk-files">
-              {s.outputs.filter(o => s.id !== '05-material' || !o.file.startsWith('05-material/review/')).map((o) => (
-                <div key={o.file} className="mk-file">
-                  <span>{o.label}</span><span className="caption mono">{o.file}</span>
+            {s.id === checksShown ? <p className="caption">검사 결과는 위 「자동 검사」에 있습니다.</p> : <CheckList step={s} kind={job.kind} />}
+            {/* Paths stay behind 「파일 위치 열기」 (and its tooltip); the fold keeps them out of the way. */}
+            {files.length > 0 && <details aria-label="만든 파일" className="mk-files">
+              <summary>만든 파일 {files.length}개</summary>
+              {files.map((o) => (
+                <div key={o.file} className="mk-file" title={o.file}>
+                  <span>{o.label}</span>
                   <Button variant="icon" aria-label="파일 위치 열기" title="파일 위치 열기" icon={<Icon name="folder" size={14} />} onClick={() => void window.wb.revealInFinder(gameId, `${view.dir}/${o.file}`)} />
                 </div>
               ))}
-            </section>
+            </details>}
             {/* The request opens in the column under the panel: the panel steps aside for it. */}
             {s.canRedo && canRedo && (
               <div><Button disabled={frozen} onClick={() => onRedoFrom(s.id)}>이 단계부터 다시 요청</Button></div>
             )}
           </section>
-        ))}
+          )
+        })}
       </section>
   )
 }

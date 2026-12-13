@@ -57,7 +57,7 @@ type Group = 'basic' | 'timing' | 'damage' | 'staging' | 'combat' | 'effects' | 
 
 const VIEWS: readonly { id: View; label: string }[] = [
   { id: 'app', label: '앱에서 미리 보기' }, { id: 'range', label: '공격 범위' }, { id: 'godot', label: 'Godot 검사' }, { id: 'map', label: '맵에서 싸워 보기' }]
-const SIDE_TABS: readonly { id: SideTab; label: string }[] = [{ id: 'values', label: '값' }, { id: 'range', label: '공격 범위' }, { id: 'agent', label: '에이전트' }]
+const SIDE_TABS: readonly { id: SideTab; label: string }[] = [{ id: 'values', label: '값' }, { id: 'range', label: '상자 값' }, { id: 'agent', label: '에이전트' }]
 const UNDER_TABS: readonly { id: Under; label: string }[] = [{ id: 'timeline', label: '타임라인' }, { id: 'meter', label: '프레임 미터' }, { id: 'sweep', label: '조건 바꿔 돌리기' }]
 /** A timeline lane's field → the 모든 값 group that holds it (the 자주 고치는 값 and 합성 타격음 have their own places). */
 const GROUP_OF = (field: DefaultField): Group | null => field.kind === 'effect' ? 'effects' : field.kind === 'sound' ? 'sounds'
@@ -468,7 +468,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </>
   const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
-  const godotView = <><p className="sk-meta">검사는 맨손 기준입니다</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
+  const godotView = <><p className="sk-meta">Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
@@ -529,7 +529,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     setGameNameFocus((request) => request + 1)
   }
   const head = <ScreenHeader back={onClose ? { label: '스킬·이펙트', onClick: onClose } : undefined} title={draft.name}
-    notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임 코드에서 부르는 이름 없음'}</Button>}{addonNotice}</>}
+    notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>}{addonNotice}</>}
     meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}
     primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button> : godotButton} />
@@ -568,7 +568,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const combat = draft.combat ?? DEFAULT_COMBAT
   const staged = (key: keyof SkillFile['staging']): string => `${STAGING_SPECS.find((spec) => spec.key === key)?.label.split(' ')[0] ?? key} ${draft.staging[key]}`
   const groupRows: readonly { id: Group; title: string; summary: string; body: () => ReactNode }[] = [
-    { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정', entry.gameNames?.length ? `게임: ${entry.gameNames.join(', ')}` : '게임 코드에서 부르는 이름 없음'].join(' · '),
+    { id: 'basic', title: '기본', summary: [views[draft.character]?.displayName ?? draft.character, draft.motion, way ? DELIVERY_WORDS[way].name : '공격 방식 미정', entry.gameNames?.length ? `게임: ${entry.gameNames.join(', ')}` : '게임에서 안 씀'].join(' · '),
       body: () => <SkillBasicFields draft={draft} set={set} characters={actors} aView={views[draft.character]} aMotion={draftMotion} pickMotion={pickMotion} onRequestMotion={onRequestMotion} view={combatView} onWay={changeWay}
         gameNames={!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} focus={gameNameFocus} />} /> },
     { id: 'timing', title: '발동', summary: `시작 ${draft.activeStart + 1}번 · 맞는 프레임 ${draft.hitFrame + 1}번 · 끝 ${draft.activeEnd + 1}번`,

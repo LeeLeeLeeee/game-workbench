@@ -12,6 +12,8 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const [assets, setAssets] = useState<MapAssets | null>(null)
   // W60d: the room's own tileset, linked when the colour table opened, starts chosen.
   const [kit, setKit] = useState(() => (draft.links.find(({ name }) => map.tilesets.includes(name)) ?? draft.links[0])?.name ?? '')
+  /** A linked tileset shows one line until 「연결 바꾸기」 opens its pickers. */
+  const [changing, setChanging] = useState(false)
   useEffect(() => {
     let active = true
     void window.wb.makerMapAssets(gameId).then((loaded) => {
@@ -34,6 +36,10 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const tile = kits.find(({ name }) => name === kit)
   const link = draft.links.find(({ name }) => name === kit)
   const options = terrains.map((terrain, i) => <option key={terrain.id} value={terrain.id}>{mapTerrainName(terrain, i)}</option>)
+  const terrainName = (id: string): string => {
+    const i = terrains.findIndex((terrain) => terrain.id === id)
+    return i < 0 ? '없는 지형' : mapTerrainName(terrains[i], i)
+  }
   return <>
     <div className="mk-map-tools">
       <label>지형 이름 <input key={JSON.stringify([selected, label])} className="input" defaultValue={label}
@@ -56,14 +62,19 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
     </div>
     {kits.length > 0 && terrains.length > 1 && <>
       <div className="mk-map-tools">
-        <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => setKit(event.currentTarget.value)}>
+        <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => { setKit(event.currentTarget.value); setChanging(false) }}>
           <option value="">고르기</option>
           {kits.map(({ name, displayName }) => <option key={name} value={name}>{displayName}{draft.links.some((entry) => entry.name === name) ? ' · 연결됨' : ''}</option>)}
         </select></label>
         {onReclassify && <Button disabled={disabled || !tile} onClick={() => onReclassify(kit)}>타일셋 두 재질로 다시 나누기</Button>}
       </div>
-      {tile && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
+      {tile && link && !changing && <div className="mk-map-tools">
+        <p className="caption" role="status">{tile.displayName} 연결됨 · {map.view === 'side' ? '땅' : '위 지형'} {terrainName(link.upper)} · {map.view === 'side' ? '하늘' : '아래 지형'} {terrainName(link.lower)}</p>
+        <Button type="button" disabled={disabled} onClick={() => setChanging(true)}>연결 바꾸기</Button>
+      </div>}
+      {tile && (!link || changing) && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
         event.preventDefault()
+        setChanging(false)
         const fields = new FormData(event.currentTarget)
         const upper = fields.get('upper'), lower = fields.get('lower')
         if (typeof upper !== 'string' || typeof lower !== 'string' || upper === lower) return
@@ -74,7 +85,7 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         <label>{map.view === 'side' ? '하늘(빈 곳)' : '아래 지형'} ({tile.lowerName}) <select name="lower" className="input" disabled={disabled}
           defaultValue={link?.lower ?? terrains.find(({ id }) => id === tile.terrains?.[1]?.id)?.id ?? terrains.find(({ id }) => id !== selected)?.id}>{options}</select></label>
         <Button type="submit" disabled={disabled}>{link ? '연결 저장' : '연결'}</Button>
-        {link && <Button type="button" disabled={disabled} onClick={() => onChange({ ...draft, links: draft.links.filter(({ name }) => name !== kit) })}>연결 해제</Button>}
+        {link && <Button type="button" disabled={disabled} onClick={() => { setChanging(false); onChange({ ...draft, links: draft.links.filter(({ name }) => name !== kit) }) }}>연결 해제</Button>}
       </form>}
     </>}
   </>

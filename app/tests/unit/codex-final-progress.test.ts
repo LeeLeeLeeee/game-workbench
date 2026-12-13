@@ -326,8 +326,32 @@ describe('map colour table decisions', () => {
       expect(showPlacement().edits).toBeNull()
       return
     }
-    click('이 배치로 다시 요청')
+    click('다시 요청')
     expect(h.fix).toHaveBeenCalledWith('g', 'village', '05-map', { terrain: cells, props: [] }, '')
+  })
+
+  it.each([true, false])('R follows 함께 보내기 (%s) on the placement draft, like the one 다시 요청 button (W65 review 1)', (send) => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canConfirm: true, canFix: true }
+    view.job.current = '05-map'
+    render()
+    const edits: MapFix = { terrain: [{ x: 1, y: 0, terrain: 'dirt' }], props: [] }
+    showPlacement().onEdits(edits)
+    render()
+    const label = elements(tree).find((e) => e.type === 'label' && textOf(e).includes('함께 보내기'))
+    const box = elements(label).find((e) => e.type === 'input')
+    expect(box?.props.checked).toBe(true)
+    if (!send) { (box!.props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked: false } }); render() }
+    reason('길을 넓혀 주세요')
+    press('r', 'KeyR')
+    if (send) {
+      expect(h.fix).toHaveBeenCalledWith('g', 'village', '05-map', edits, '길을 넓혀 주세요')
+      expect(h.redo).not.toHaveBeenCalled()
+    } else {
+      expect(h.fix).not.toHaveBeenCalled()
+      expect(h.redo).toHaveBeenCalledWith('g', 'village', '05-map', '길을 넓혀 주세요', undefined, undefined)
+    }
   })
 
   it('shows the blocked redo and its archived original, and offers an explicit discard', () => {
