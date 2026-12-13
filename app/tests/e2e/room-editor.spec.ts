@@ -2080,10 +2080,11 @@ test('a side room put in the game becomes the start room, named in its header, m
   writeFileSync(placementPath(game, name), JSON.stringify(map))
   await restart()
   await card('make', name).click()
-  // Not in the game yet: the menu says why it cannot be the start room.
+  // Not in the game yet: the button beside 「게임에 넣기」 says why it cannot be the start room (W65d: no longer in 그 밖의 일).
+  await expect(room().getByRole('button', { name: '게임 시작 방으로 정하기', exact: true })).toBeDisabled()
+  await expect(room().getByText('게임에 넣은 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.', { exact: true })).toBeVisible()
   await openMore()
-  await expect(moreMenu().getByRole('button', { name: '게임 시작 방으로 정하기', exact: true })).toBeDisabled()
-  await expect(moreMenu().getByText('게임에 넣은 방만 시작 방으로 정할 수 있습니다. 먼저 게임에 넣으세요.', { exact: true })).toBeVisible()
+  await expect(moreMenu().getByRole('button', { name: '게임 시작 방으로 정하기', exact: true })).toHaveCount(0)
   await closeMore()
 
   await publish().click()
@@ -2092,9 +2093,6 @@ test('a side room put in the game becomes the start room, named in its header, m
   await expect(room().getByText('이 방을 게임 시작 방으로 정했습니다. Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다.', { exact: true })).toBeVisible()
   expect(readFileSync(join(game, 'project.godot'), 'utf8')).toContain(`run/main_scene="res://generated/rooms/${name}/published.tscn"`)
   await expect(room().getByText(/^시작 방 · 옆모습/)).toBeVisible()
-  await openMore()
-  await expect(moreMenu().getByText('이 방이 게임 시작 방입니다', { exact: true })).toBeVisible()
-  await closeMore()
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()
   // createRoom titles the copy after its source.
@@ -2875,16 +2873,16 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomCanvas()).toHaveAccessibleDescription(/무대에서 출구를 놓을 칸/)
   await roomCanvas().focus()
   await roomCanvas().press('Enter')
-  await expect(roomButton('exit_1 · 출구 · 칸 (0, 0)')).toBeVisible()
+  await expect(roomButton('출구 1 · 출구 · 칸 (0, 0)')).toBeVisible()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expectPlaced(['exit_1 · 출구 · 칸 (0, 0)'])
+  await expectPlaced(['출구 1 · 출구 · 칸 (0, 0)'])
   await roomButton('새 출구').press('Enter')
   await roomCanvas().focus()
   await roomCanvas().press('ArrowDown')
   await roomCanvas().press('Enter')
-  await expectPlaced(['exit_1 · 출구 · 칸 (0, 0)', 'exit_2 · 출구 · 칸 (0, 1)'])
-  await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
+  await expectPlaced(['출구 1 · 출구 · 칸 (0, 0)', '출구 2 · 출구 · 칸 (0, 1)'])
+  await roomButton('출구 1 · 출구 · 칸 (0, 0)').press('Enter')
   await expect(room().getByText(/문틀은 바닥 한 칸을 차지하는 소품으로 만듭니다/)).toBeVisible()
   await expect(choose('닫힌 문틀').locator('optgroup[label="방 출구 문틀"] option')).toHaveText(['gray_door', 'gray_door_open'])
   await choose('닫힌 문틀').selectOption('gray_door')
@@ -2898,7 +2896,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await roomCanvas().focus()
   await roomCanvas().press('ArrowRight')
   await roomCanvas().press('Enter')
-  await expectPlaced(['exit_1 · 출구 · 칸 (1, 0)', 'exit_2 · 출구 · 칸 (0, 1)'])
+  await expectPlaced(['출구 1 · 출구 · 칸 (1, 0)', '출구 2 · 출구 · 칸 (0, 1)'])
   await expect.poll(() => wallDraft().exits).toEqual([
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }
@@ -2921,7 +2919,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
   await roomCanvas().press('Enter')
   const placedCard = () => room().getByRole('region', { name: '방에 놓은 것', exact: true }).boundingBox()
   const placedBefore = await placedCard()
-  await roomButton('exit_1 · 출구 · 칸 (0, 0)').press('Enter')
+  await roomButton('출구 1 · 출구 · 칸 (0, 0)').press('Enter')
   await expect(room().getByText(/ · 저절로 저장됨$/)).toBeVisible()
   if (!app) throw new Error('The app is missing')
   type Held = typeof globalThis & { failSave?: () => void }
@@ -2939,7 +2937,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
   await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
   await app.evaluate(() => (globalThis as Held).failSave?.())
   await expect(room().getByText('시험용 저장 실패')).toBeVisible()
-  await expect(roomButton('exit_1 · 출구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
+  await expect(roomButton('출구 1 · 출구 → 조용한 복도 · 칸 (0, 0)')).toBeVisible()
 })
 
 test('matches wall occlusion in the app and Godot and walks a player through a framed exit', async ({}, testInfo) => {
@@ -4208,7 +4206,8 @@ test('keeps what was tried in Godot for each version and warns before putting in
   // No record yet: the 넣기 window warns.
   await publish().click()
   await expect(publishDialog().locator('.room-publish-caution')).toHaveText('주의 1판은 Godot에서 직접 해 본 기록이 없습니다. 그래도 넣을까요?')
-  await expect(dialogRow(publishDialog(), '직접 해 봄')).toHaveText('1판 · 장면 안 열어 봄 · 직접 해 본 기록 없음')
+  // W65d: without a record only the caution says so; the 「직접 해 봄」 row is left out.
+  await expect(dialogRow(publishDialog(), '직접 해 봄')).toHaveCount(0)
   await tryInGodot(1, publishDialog().getByRole('button', { name: '이 판을 Godot에서 해 보기' }))
   await expect(publishDialog()).toHaveCount(0)
   expect(checks()).toEqual([{ version: 1, sceneOpenedAt: expect.any(String) }])
