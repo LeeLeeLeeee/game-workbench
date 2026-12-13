@@ -16,7 +16,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -785,8 +785,9 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
           if (exit.link && to) exit.link = { ...exit.link, exit: to }
         }
         writeJsonAtomic(target.placement, placement)
-        const inGame = new Set(linked(data.inGame))
-        renamed.push(...found.map((exit) => ({ room: name, exit, inGame: inGame.has(exit) })))
+        // In the game at all, whatever its copy there links to (review 1): putting in only this room breaks the pair.
+        const inGame = data.inGame !== undefined
+        renamed.push(...found.map((exit) => ({ room: name, exit, inGame })))
       })
     } catch (error) {
       const title = (() => { try { return roomLinkTitle(game, target) } catch { return name } })()
@@ -1518,7 +1519,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
 }
 
 export function saveRoom(game: string, name: string, session: string, revision: string, placement: RoomPlacement,
-  confirm: boolean, restorePass?: RoomPlacement['passEdits']): RoomSave {
+  confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[]): RoomSave {
   const draft = roomDraftPath(name, session)
   const draftFile = resolveInside(game, draft)
   try {
@@ -1572,12 +1573,13 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       else rmSync(draftFile, { force: true })
       const returnLinks: { room: string; exit: string }[] = []
       let returnLinkProblem: string | undefined
-      const gone = previous.exits.filter(({ id }) => !next.exits.some((exit) => exit.id === id))
-      const renames = new Map(gone.flatMap(({ id, cell }) => {
-        const now = next.exits.find((exit) => equal(exit.cell, cell) && !previous.exits.some((old) => old.id === exit.id))
-        return now ? [[id, now.id] as const] : []
-      }))
-      const { renamed, problems } = renames.size ? renameLinksTo(game, files, renames) : { renamed: [], problems: [] }
+      // Only renames the editor said (review 4), and only where the old name is gone and the new one is new in this save.
+      const has = (exits: MapExit[], id: string) => exits.some((exit) => exit.id === id)
+      const renamesHere = new Map((Array.isArray(renames) ? renames : []).flatMap((rename): [string, string][] =>
+        isRecord(rename) && typeof rename.from === 'string' && typeof rename.to === 'string' &&
+        has(previous.exits, rename.from) && !has(next.exits, rename.from) && has(next.exits, rename.to) && !has(previous.exits, rename.to)
+          ? [[rename.from, rename.to]] : []))
+      const { renamed, problems } = renamesHere.size ? renameLinksTo(game, files, renamesHere) : { renamed: [], problems: [] }
       if (problems.length) returnLinkProblem = problems.join(' ')
       for (const exit of next.exits) {
         const link = exit.link

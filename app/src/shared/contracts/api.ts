@@ -19,7 +19,7 @@ import type { MapAssets } from '../maker/map'
 import type { MapCompatibility } from '../maker/mapCompatibility'
 import type { Point } from '../maker/projection'
 import type { RoomCheckMark, RoomStartSet, RoomStartState, RoomVersions, RoomVersionSave, RoomVersionTry } from '../maker/roomVersions'
-import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen } from '../maker/room'
+import type { RoomSceneResult, RoomDraftResult, RoomLayoutChoice, RoomPictureImport, RoomPlacement, RoomRecoveryChoice, RoomSave, RoomOpen, RoomExitRename } from '../maker/room'
 import type { RoomDoodleDraft, RoomDoodleRef, RoomDoodleSnapshot, RoomDoodleSource } from '../maker/roomDoodle'
 import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
@@ -143,7 +143,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomOpen(gameId: string, room: string, draft?: string, choice?: RoomRecoveryChoice, layout?: RoomLayoutChoice, edit?: boolean): Promise<RoomOpen>
   makerRoomCreate(gameId: string, source: string, room: string, size: Point, displayName?: string, copyPerimeter?: boolean): Promise<ActionResult>
   makerRoomSave(gameId: string, room: string, session: string, revision: string, placement: RoomPlacement,
-    confirm: boolean, restorePass?: RoomPlacement['passEdits']): Promise<RoomSave>
+    confirm: boolean, restorePass?: RoomPlacement['passEdits'], renames?: RoomExitRename[]): Promise<RoomSave>
   makerRoomImportPicture(gameId: string, room: string, from?: 'design'): Promise<RoomPictureImport | null>
   makerRoomDraft(gameId: string, room: string, session: string, placement: RoomPlacement | null, base: RoomPlacement): RoomDraftResult
   makerRoomScene(gameId: string, room: string, revision: string): Promise<RoomSceneResult>

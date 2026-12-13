@@ -102,32 +102,51 @@ function gridChanges(a: readonly (readonly unknown[])[] | readonly string[], b: 
   return count
 }
 
-function listChanges(a: readonly unknown[], b: readonly unknown[]): number {
-  let count = Math.abs(a.length - b.length)
-  for (let i = 0; i < Math.min(a.length, b.length); i++) if (JSON.stringify(sorted(a[i])) !== JSON.stringify(sorted(b[i]))) count++
-  return count
+/** How many entries of a list changed: entries of one side with no equal entry left on the other, the larger side counted,
+ * so a removal, an addition or an edit is one each wherever in the list it is (W65d review 8). */
+function entryChanges(a: readonly unknown[], b: readonly unknown[]): number {
+  const left = new Map<string, number>()
+  for (const entry of a) {
+    const key = JSON.stringify(sorted(entry))
+    left.set(key, (left.get(key) ?? 0) + 1)
+  }
+  let added = 0
+  for (const entry of b) {
+    const key = JSON.stringify(sorted(entry))
+    const count = left.get(key) ?? 0
+    if (count > 0) left.set(key, count - 1)
+    else added++
+  }
+  const removed = [...left.values()].reduce((sum, count) => sum + count, 0)
+  return Math.max(removed, added)
 }
 
-/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로 셉니다. 고친 것이 없는 종류는 빠집니다. */
+/** The room's own settings, counted as 「방 설정」 apart from what is placed and painted. */
+const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'wallSets', 'seed', 'shadowPalette', 'designBackground',
+  'terrainReviewSettings', 'heightStep'] as const
+
+/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
 export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number }[] {
   if (sameRoomVersion(before, after)) return []
   const v3 = before.version === 3 || after.version === 3
+  const field = (map: RoomPlacement, key: typeof ROOM_SETTINGS[number]) => JSON.stringify(sorted((map as unknown as Record<string, unknown>)[key]) ?? null)
   const changes = [
-    { kind: '캐릭터', count: listChanges(before.actors, after.actors) },
-    { kind: '소품', count: listChanges(before.props, after.props) },
-    { kind: '아이템', count: listChanges(before.items ?? [], after.items ?? []) },
-    { kind: '출구', count: listChanges(before.exits, after.exits) },
-    { kind: '방 그림', count: listChanges(before.pictures ?? [], after.pictures ?? []) },
-    { kind: '통행 칸', count: listChanges(before.passEdits, after.passEdits) },
-    { kind: '지형 종류', count: listChanges(before.terrains, after.terrains) },
-    { kind: '타일셋', count: listChanges(before.tilesets, after.tilesets) },
+    { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
+    { kind: '소품', count: entryChanges(before.props, after.props) },
+    { kind: '아이템', count: entryChanges(before.items ?? [], after.items ?? []) },
+    { kind: '출구', count: entryChanges(before.exits, after.exits) },
+    { kind: '방 그림', count: entryChanges(before.pictures ?? [], after.pictures ?? []) },
+    { kind: '통행 칸', count: entryChanges(before.passEdits, after.passEdits) },
+    { kind: '지형 종류', count: entryChanges(before.terrains, after.terrains) },
+    { kind: '타일셋', count: entryChanges(before.tilesets, after.tilesets) },
     { kind: '지형 칸', count: gridChanges(before.terrain, after.terrain) },
     { kind: '벽 칸', count: gridChanges(before.walls, after.walls) },
     { kind: '높이 칸', count: v3 ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]),
       (after.version === 3 ? after.heights : []).map((row) => [...row])) : 0 },
-    { kind: '계단', count: v3 ? listChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0 }
+    { kind: '계단', count: v3 ? entryChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0 },
+    { kind: '방 설정', count: ROOM_SETTINGS.some((key) => field(before, key) !== field(after, key)) ? 1 : 0 }
   ].filter(({ count }) => count > 0)
-  // Size, brightness, seed and the like: anything the lists and grids above did not explain.
+  // Anything the lists, grids and settings above did not explain still makes the version differ.
   return changes.length ? changes : [{ kind: '방 설정', count: 1 }]
 }
 

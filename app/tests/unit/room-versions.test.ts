@@ -121,6 +121,10 @@ it('numbers saved versions, refuses an unchanged one and counts what changed sin
   const working = openRoom(game, room)
   expect(roomChangeCount(working.versions!.latest!, working.placement)).toBe(1)
   expect(roomChangeSummary(working.versions!.latest!, working.placement)).toBe('출구 1')
+  // W65d review 8: entries are matched wherever they are, and the room's settings count on their own.
+  const three = { ...working.placement, exits: [{ id: 'a', cell: [0, 1] as [number, number] }, { id: 'b', cell: [0, 2] as [number, number] }, { id: 'c', cell: [0, 3] as [number, number] }] }
+  expect(roomChangeSummary(three, { ...three, exits: three.exits.slice(1) })).toBe('출구 1')
+  expect(roomChangeSummary(three, { ...three, brightness: 60, exits: [...three.exits, { id: 'd', cell: [0, 4] }] })).toBe('출구 1 · 방 설정 1')
   const second = saveRoomVersion(game, room, revision)
   if (!second.ok) throw new Error(second.message)
   expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])
@@ -271,21 +275,22 @@ it('keeps the way back when a linked exit is renamed, and says when the other ro
   const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
   createRoomWithSentDoodle(game, 'side')
   expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
-  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+  const saveExits = (name: string, exits: RoomPlacement['exits'], renames?: { from: string; to: string }[]) => {
     const { placement, revision } = openRoom(game, name)
-    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false, undefined, renames)
   }
   expect(saveExits(room, [{ id: 'west', cell: [0, 3] }])).toMatchObject({ ok: true })
-  const exit = { id: 'east', cell: [31, 3] as [number, number], link: { room, exit: 'west', roomTitle: '새 방' } }
-  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'west' }] })
+  // The other room goes in the game before any link: its copy in the game has no link back (review 1).
   const other = openRoom(game, room)
   expect(publishRoom(game, room, other.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
-  // Renaming east to gate on the same cell: the other room's west now points at gate.
-  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'gate' }])).toMatchObject({ ok: true,
+  const exit = { id: 'east', cell: [31, 3] as [number, number], link: { room, exit: 'west', roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'west' }] })
+  // Renaming east to gate: the other room's west now points at gate, and it has to go in the game again.
+  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'gate' }], [{ from: 'east', to: 'gate' }])).toMatchObject({ ok: true,
     renamedLinks: [{ room, exit: 'west', inGame: true }] })
   expect(openRoom(game, room).placement.exits[0].link).toMatchObject({ room: sentDoodleRoom, exit: 'gate' })
-  // Moving an exit to another cell under a new name is not a rename: nothing else changes.
-  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'far', cell: [30, 3] }])).not.toHaveProperty('renamedLinks')
+  // Removing the exit and placing a new one on the same cell is not a rename, even in one save (review 4).
+  expect(saveExits(sentDoodleRoom, [{ id: 'new_gate', cell: [31, 3] }])).not.toHaveProperty('renamedLinks')
   expect(openRoom(game, room).placement.exits[0].link?.exit).toBe('gate')
 })
 

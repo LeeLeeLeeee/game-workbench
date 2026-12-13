@@ -167,9 +167,13 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
-/** An exit of another room whose link followed an exit renamed in this save (W65d). `inGame`: that room's copy in the game
- * still has the old name, so both rooms need putting in the game again. */
+/** An exit of another room whose link followed an exit renamed in this save (W65d). `inGame`: that room is in the game,
+ * so both rooms need putting in the game again for the pair to match there. */
 export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
+
+/** An exit renamed in the editor (W65d review 4): said with the save, so removing an exit and placing another on its cell
+ * is never taken for a rename. */
+export interface RoomExitRename { from: string; to: string }
 
 /** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
 export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string

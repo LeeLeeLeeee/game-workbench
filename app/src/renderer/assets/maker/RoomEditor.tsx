@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -134,7 +134,7 @@ function roomGroundPixel(map: RoomPlacement, cell: Point, ground: Point): Point 
   const [x, y] = projectHeight(map, inside)
   return [Math.round(x), Math.round(y)]
 }
-type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits'] }
+type EditTask = { placement: RoomPlacement; confirm: boolean; boundary: boolean; restorePass?: RoomPlacement['passEdits']; renames?: RoomExitRename[] }
 type HistoryEntry = { placement: RoomPlacement; keptPropCount: number }
 type SaveFailure = { message: string; draft: string }
 
@@ -212,6 +212,17 @@ const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
   return JSON.stringify(map)
+}
+
+/** Renames of saves merged into one (W65d review 4): a→b then b→c is a→c. */
+function joinRenames(earlier: RoomExitRename[], later: RoomExitRename[]): RoomExitRename[] {
+  const joined = [...earlier]
+  for (const { from, to } of later) {
+    const chained = joined.findIndex((rename) => rename.to === from)
+    if (chained >= 0) joined[chained] = { from: joined[chained].from, to }
+    else joined.push({ from, to })
+  }
+  return joined
 }
 
 /** An exit on the stage and in 「고른 것」 (W65d): 「출구 1」 for a name the editor gave, 「출구 · 정문」 for a typed one. */
@@ -542,6 +553,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (justPlaced && (item?.kind !== justPlaced.kind || item.index !== justPlaced.index)) setJustPlaced(null)
   }, [item, justPlaced])
   const [exitLinkNotice, setExitLinkNotice] = useState('')
+  /** A link warning from a save, kept in 「알림」 until dismissed (W65d review 2). */
+  const [linkWarning, setLinkWarning] = useState('')
+  /** The exit rename the next edit makes, sent with its save (W65d review 4). */
+  const nextRename = useRef<RoomExitRename | null>(null)
   const [heightNotice, setHeightNotice] = useState('')
   const [recovering, setRecovering] = useState(false)
   const [unreadableDraft, setUnreadableDraft] = useState('')
@@ -654,7 +669,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     try {
       while (queue.pending.length > 0) {
         const task = queue.pending.shift()!
-        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm, task.restorePass)
+        const result = await window.wb.makerRoomSave(gameId, name, session, queue.revision, task.placement, task.confirm, task.restorePass, task.renames)
         if (!result.ok) throw result
         queue.revision = result.revision
         queue.base = task.placement
@@ -681,9 +696,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           const title = initial.linkRooms?.find(({ name }) => name === room)?.title ?? room
           return `「${title}」의 ${roomExitMention(exit, otherExits(room))}도 바뀐 이름으로 이었습니다.`
         })
-        if (renamed.some(({ inGame }) => inGame)) renamedNotes.push('두 방을 게임에 다시 넣어야 문이 이어집니다.')
-        if (returned?.length || result.returnLinkProblem || pairedNotes.length || renamedNotes.length) {
-          setExitLinkNotice([...(returned ?? []), ...pairedNotes, ...renamedNotes, result.returnLinkProblem].filter(Boolean).join(' '))
+        // What needs doing (a room to put in again, a link not fixed) goes to 「알림」, which stays whatever tool is open (review 2).
+        const inGameRooms = [...new Set(renamed.filter(({ inGame }) => inGame).map(({ room }) =>
+          initial.linkRooms?.find(({ name }) => name === room)?.title ?? room))]
+        const warnings = [inGameRooms.length > 0 &&
+          `출구 이름을 바꿔 ${inGameRooms.map((title) => `「${title}」`).join(', ')}의 연결도 고쳤습니다. 이 방과 그 방을 게임에 다시 넣어야 게임에서 문이 이어집니다.`,
+          result.returnLinkProblem].filter((line): line is string => !!line)
+        if (warnings.length) setLinkWarning(warnings.join(' '))
+        if (returned?.length || pairedNotes.length || renamedNotes.length) {
+          setExitLinkNotice([...(returned ?? []), ...pairedNotes, ...renamedNotes].join(' '))
         }
       }
       window.wb.makerRoomDraft(gameId, name, session, null, queue.base)
@@ -710,6 +731,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     restorePass?: RoomPlacement['passEdits']): boolean {
     const queue = save.current
     const current = latest.current
+    const rename = nextRename.current
+    nextRename.current = null
     const next = checkedEdit(current, placement)
     if (!next) return false
     const boundary = confirm || JSON.stringify(current.doodleApplied) !== JSON.stringify(next.doodleApplied)
@@ -735,8 +758,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setKeptPropCount(propsKept)
     const { pending } = queue
     // Keep confirmations and changes to doodle attribution as separate writes.
-    if (!boundary && pending.length > 0 && !pending.at(-1)?.boundary) pending.pop()
-    pending.push({ placement: next, confirm, boundary, restorePass })
+    let renames = rename ? [rename] : []
+    if (!boundary && pending.length > 0 && !pending.at(-1)?.boundary) renames = joinRenames(pending.pop()?.renames ?? [], renames)
+    pending.push({ placement: next, confirm, boundary, restorePass, ...(renames.length ? { renames } : {}) })
     if (!queue.running) {
       window.wbFlushRoomSaves ??= flushRoomSaves
       const running = flush()
@@ -1955,6 +1979,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next.opens) delete next.opens
     if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
     if ('link' in patch) setExitLinkNotice('')
+    if (patch.id !== undefined && patch.id !== exit.id) nextRename.current = { from: exit.id, to: patch.id }
     const doodleApplied = patch.id !== undefined && map.doodleApplied ? {
       ...map.doodleApplied, exits: map.doodleApplied.exits.map((entry) => entry.id === exit.id ? { ...entry, id: next.id } : entry)
     } : map.doodleApplied
@@ -2154,7 +2179,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [marksShown, actorLayerVisible, displayed, visual, stageView, zoom, initial])
   const pickedExit = tool === 'exit' ? exit : undefined
   // Urgent notes sit under the fixed cards, so a new one never moves them; the Godot row points to it.
-  const hasUrgent = !!recovery || !!notice || !!failure || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
+  const hasUrgent = !!recovery || !!notice || !!failure || !!linkWarning || drafts.length > 0 || !!unreadableDraft || !!compatibilityError || materialIssues.length > 0
   const showUrgent = <Button onClick={() => {
     urgentCard.current?.scrollIntoView({ block: 'nearest' })
     urgentCard.current?.focus()
@@ -2978,6 +3003,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {hasUrgent && <section className="room-card room-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
           {notice && <p role="alert">{notice}</p>}
           {failure && <p role="alert">{failure.message}</p>}
+          {linkWarning && <p role="alert">{linkWarning} <Button variant="text" onClick={() => setLinkWarning('')}>확인</Button></p>}
           {(failure || notice) && <>
             <Button aria-describedby={reloadHintId} onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="caption" id={reloadHintId}>{reloadHint}</p>

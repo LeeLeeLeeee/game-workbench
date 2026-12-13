@@ -339,7 +339,8 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const usedIds = new Set([...(assetIds?.drafts ?? []), ...(assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
   const takenId = (name: string): boolean => assetIds !== null && assetIdTaken(assetIds, name, alternative ? undefined : 'map')
   // W65d: a file ID made from the name moves on to a free one (forest_room_2) instead of stopping the form; one typed stays.
-  const autoTaken = typedId === null && takenId(autoId) && made?.char !== autoId && !memory.created.has(autoId)
+  // Any ID in use counts, a registered room's too (review 3): only a typed ID may reuse a registered room's on purpose.
+  const autoTaken = typedId === null && usedIds.has(autoId.toLowerCase()) && made?.char !== autoId && !memory.created.has(autoId)
   const char = typedId ?? (autoTaken ? suggestId(autoId, usedIds) : autoId)
   const singleTaken = takenId(char) && made?.char !== char && !memory.created.has(char)
   // W65d: a listed room of the same name (the list would show two), with 「<이름> 2」 offered as in the quick form.
