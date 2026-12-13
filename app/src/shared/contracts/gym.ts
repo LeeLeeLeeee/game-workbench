@@ -177,6 +177,8 @@ export interface GymListRow {
   /** One-line 12px reason under the name, e.g. `프레임 101 · velocity_y +160`, `저장한 입력 없음`. */
   sub: RichText
   inputs: { name: string; runId: string | null; badge: BadgeView | null; durationMs: number | null }[]
+  /** 모두 자동 확인 runs this scene: it has a judge and something to run (W66 A4-8, same rule as its own 자동 확인). */
+  autoCheck: boolean
 }
 
 /** Shift+R state under the list header. */

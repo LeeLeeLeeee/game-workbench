@@ -305,7 +305,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   keys.current = (event) => {
     if (ignoreKey(event) || !list || !list.addonPresent) return
     if (event.code === 'KeyR' && event.shiftKey) {
-      if (list.runAll?.running || event.repeat) return
+      if (list.runAll?.running || event.repeat || !list.items.some((row) => row.autoCheck)) return
       event.preventDefault()
       void runAll()
       return
@@ -328,6 +328,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
 
   const { runAll: runAllView } = list
   const verified = bugs.some((entry) => entry.memo?.state === 'verified' && !entry.problem)
+  /** Scenes 모두 자동 확인 would run (W66 A4-8): none, and the button says why instead of ending with 건너뜀. */
+  const autoChecks = list.items.filter((row) => row.autoCheck).length
   // 목록 칸 (Logic-Scene.dc.html): 검사 장면 with their state words, 새 검사 장면, and the bug memos and the run of all at
   // its foot.
   const listColumn = <section aria-label="검사 장면 목록" className="workspace-list logic-list">
@@ -363,7 +365,9 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       <Button disabled={fixedChecking || Boolean(runAllView?.running) || !verified} disabledReason={verified ? null : '고침 확인한 메모가 없습니다'} onClick={() => void runAll(true)}>
         {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
       </Button>
-      {!runAllView?.running && <Button keycapAfter="Shift+R" onClick={() => void runAll()}>모두 자동 확인</Button>}
+      {!runAllView?.running && <Button keycapAfter="Shift+R" disabled={autoChecks === 0}
+        disabledReason={autoChecks === 0 ? '자동 판정이 있는 장면이 없습니다. 장면을 고르고 에이전트에게 판정을 넣어 달라고 하세요' : null}
+        onClick={() => void runAll()}>{autoChecks > 0 ? `모두 자동 확인 (${autoChecks}개)` : '모두 자동 확인'}</Button>}
       {runAllView && <div className="gym-runall" role="status">
         <span className="caption gym-runall-summary">{runAllView.label.split(' · ').map((part, index) =>
           <span key={part}>{index > 0 && ' · '}{part}</span>)}</span>

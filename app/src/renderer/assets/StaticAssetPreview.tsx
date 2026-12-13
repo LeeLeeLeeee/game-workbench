@@ -29,6 +29,14 @@ export function useStaticState(): StaticState {
   return { actual, setActual, guides, setGuides, repeat, setRepeat, variant, setVariant, scale, setScale }
 }
 
+/** The words for a known image file of a non-character asset (W66 A4-3: `tiles`, `lower` are file names); others keep their name. */
+export function staticFileLabel(kind: ReadyAssetKind, name: string): string {
+  if (name === 'tiles') return kind === 'material' ? '재질 그림' : '타일 시트'
+  if (name === 'lower') return '아래 바탕'
+  if (name === 'map-preview') return '배치 초안'
+  return name
+}
+
 /** What the presentation file says about this image (each null unless it is that kind's main image). */
 function parts(view: StaticView) {
   const { presentation, motion } = view
@@ -45,7 +53,7 @@ export function StaticViewBar({ view }: { view: StaticView }) {
   const label = ASSET_KINDS.find((entry) => entry.id === view.kind)?.label ?? view.kind
   const selected = material ? Math.min(view.variant, material.variants - 1) : 0
   return <>
-    <b className="view-title">{map ? '배치 초안' : label} · {view.motion.name}</b>
+    <b className="view-title">{map ? '배치 초안' : `${label} · ${staticFileLabel(view.kind, view.motion.name)}`}</b>
     <span className="view-gap" />
     <div role="group" aria-label="보기" className="view-seg">
       <Button variant="segment" pressed={view.actual} onClick={() => view.setActual(!view.actual)}>실제 크기</Button>
@@ -90,7 +98,7 @@ export function StaticStage({ view, pixels }: { view: StaticView; pixels: PixelP
   }).join('')
   const label = ASSET_KINDS.find((entry) => entry.id === view.kind)?.label ?? view.kind
   return <section ref={box} className="as-stage static-preview-stage" aria-label={`${label} 미리보기`}>
-    <svg role="img" aria-label={`${view.motion.name} 전체 그림`} width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`}>
+    <svg role="img" aria-label={`${staticFileLabel(view.kind, view.motion.name)} 전체 그림`} width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`}>
       {tiled ? <><defs><pattern id={id} width={material.tileSize} height={material.tileSize} patternUnits="userSpaceOnUse"><svg width={material.tileSize} height={material.tileSize} viewBox={`${selected * material.tileSize} 0 ${material.tileSize} ${material.tileSize}`}><image href={sheet.image} width={sheet.sheetWidth} height={sheet.sheetHeight} /></svg></pattern></defs><rect width={width} height={height} fill={`url(#${id})`} /></> : <image href={sheet.image} width={width} height={height} />}
       {view.guides && material && tiled && <path d={Array.from({ length: 4 }, (_, i) => `M${i * material.tileSize},0V${height}M0,${i * material.tileSize}H${width}`).join('')} className="static-guide" />}
       {view.guides && tileset && tileset.tiles.map((tile) => <g key={tile.index}><rect x={tile.atlas[0] * tileset.tileWidth} y={tile.atlas[1] * tileset.tileHeight} width={tileset.tileWidth} height={tileset.tileHeight} className={tileset.mismatches.some((m) => m.a === tile.index || m.b === tile.index) ? 'static-guide static-error' : 'static-guide'} /><text x={tile.atlas[0] * tileset.tileWidth + 1} y={tile.atlas[1] * tileset.tileHeight + 4} className="static-tile-label">{tile.index}</text></g>)}

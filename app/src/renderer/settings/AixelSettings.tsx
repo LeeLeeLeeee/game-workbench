@@ -11,6 +11,13 @@ export function profileWriteText(result: AixelProfileWrite, gameName: string): s
   return `게임 프로필을 쓰지 못했습니다: ${result.why}`
 }
 
+/** 「 (12월 13일 11:29)」 after a profile write, or nothing when the time is unknown. */
+function writtenWhen(iso: string | null): string {
+  const at = iso ? new Date(iso) : null
+  if (!at || Number.isNaN(at.getTime())) return ''
+  return ` (${at.getMonth() + 1}월 ${at.getDate()}일 ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')})`
+}
+
 /**
  * 설정 › aixel 라이브러리: where this game imports from and writes its profile (plan 5-5). The profile is written by
  * itself, so `library` (the field and the result line) stays in sight; `details` (the automatic switch, writing by
@@ -29,8 +36,12 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   const [app, setApp] = useState<string | null>(null)
   const [appMessage, setAppMessage] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  /** The profile the library holds for this game, read when the dialog opens (W66 L4: the pick's line goes with the dialog). */
+  const [written, setWritten] = useState<{ version: number; writtenAt: string | null } | null>(null)
   useEffect(() => {
-    window.wb.aixelSettings(gameId).then((settings) => { setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app); setLoaded(true) }, (e: unknown) => setMessage(errorText(e)))
+    window.wb.aixelSettings(gameId).then((settings) => {
+      setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app); setWritten(settings.profile ?? null); setLoaded(true)
+    }, (e: unknown) => setMessage(errorText(e)))
   }, [gameId])
   const pick = async (): Promise<void> => {
     try {
@@ -69,7 +80,8 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       <input id={`${id}-library`} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />
       <Button onClick={() => void pick()}>폴더 고르기</Button>
     </div>
-    <p className="field-help" role="status">{message ?? (library ? 'aixel은 이 게임 프로필의 시점, 한 칸 크기, 팔레트, 기준 키, 참고 그림으로 새 에셋을 만듭니다.' : '라이브러리를 고르면 게임 프로필을 그 안의 profiles 폴더에 씁니다.')}</p>
+    <p className="field-help" role="status">{message ?? (library && written ? `${gameName} 프로필 ${written.version}판을 aixel에 썼습니다${writtenWhen(written.writtenAt)}. aixel은 이 프로필의 시점, 한 칸 크기, 팔레트, 기준 키, 참고 그림으로 새 에셋을 만듭니다.`
+      : library ? 'aixel은 이 게임 프로필의 시점, 한 칸 크기, 팔레트, 기준 키, 참고 그림으로 새 에셋을 만듭니다.' : '라이브러리를 고르면 게임 프로필을 그 안의 profiles 폴더에 씁니다.')}</p>
     {loaded && app === null && <p className="field-help">aixel 앱 폴더를 찾지 못했습니다. 「자세히」의 aixel 앱 폴더에서 고르세요.</p>}
   </div>, details: <div className="field wide">
       <label className="field-help"><input type="checkbox" checked={auto} onChange={(e) => void toggle(e.target.checked)} /> 게임 설정이 바뀌거나 캐릭터를 새로 등록하면 게임 프로필을 저절로 다시 씁니다</label>

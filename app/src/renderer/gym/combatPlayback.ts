@@ -92,10 +92,11 @@ export const eventName: Record<CombatEvent['kind'], string> = {
   kill: '죽음', miss: '빗나감', wall: '벽에 닿음', ready: '다시 시전 가능', cooldown: '재사용 대기', feedback: '연출 조각'
 }
 
-export function eventTitle(event: CombatEvent): string {
+/** `effects`: the skill's effects, so an effect piece is named, not shown by its ID (W66 T4-d). */
+export function eventTitle(event: CombatEvent, effects: readonly { id: string; name: string }[] = []): string {
   const name = event.kind === 'cast' ? `시전 ${event.castId}` : event.motionId ? motionWord(event.motionId) :
     event.effectCue ? `이펙트 · ${event.effectCue.at} · ${event.effectCue.effect}` :
-    event.feedback ? pieceText(event.feedback) : eventName[event.kind]
+    event.feedback ? pieceText(event.feedback, [], (id) => effects.find((effect) => effect.id === id)?.name || undefined) : eventName[event.kind]
   return `${event.targetId ? event.targetId + ' · ' : ''}${name} · ${event.timeMs}ms`
 }
 

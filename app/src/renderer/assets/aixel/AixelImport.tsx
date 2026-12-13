@@ -873,7 +873,9 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           issues.push(`${row.name} · ${errorText(e)}`)
         }
       }
+      // Like 다시 읽기: the list, then the picked bundle's plan (its bundle and version did not change, only what is installed).
       await read()
+      setReread((n) => n + 1)
       await locateRooms(materials)
       setBatchNote(installed.size ? `${installed.size}개를 가져왔습니다.` : '')
       setBatchProblems(issues)
@@ -1075,7 +1077,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         <footer>
           {view.otherProfiles.length > 0 && <details className="ai-others">
             <summary><b>다른 게임 프로필로 만든 것 {view.otherProfiles.length}개는 넣지 않았습니다</b></summary>
-            <span className="ai-sub">라이브러리를 같이 쓰는 다른 게임 것이라 시점이나 칸 크기가 다릅니다. 이 게임에 쓰려면 aixel에서 이 게임 프로필로 다시 만듭니다.</span>
+            <span className="ai-sub">라이브러리를 같이 쓰는 다른 게임의 프로필로 만든 것입니다. 시점과 칸 크기가 같아도 넣지 않습니다. 이 게임에 쓰려면 aixel에서 이 게임 프로필을 골라 다시 만듭니다.</span>
             <ul>{view.otherProfiles.map((other) => <li key={other.assetId}>{other.name} <span className="ai-sub">{KIND_LABEL[other.kind]} · {other.profile} 프로필</span></li>)}</ul>
           </details>}
           {view.gameOnly.count > 0 && <><b>게임에만 있는 것 {view.gameOnly.count}개 · {view.gameOnly.names.slice(0, 3).join(', ')}{view.gameOnly.count > 3 ? ' 외' : ''}</b><span className="ai-sub">예전에 game-workbench에서 등록한 것이라 aixel에는 없습니다. 방에서는 그대로 씁니다.</span></>}

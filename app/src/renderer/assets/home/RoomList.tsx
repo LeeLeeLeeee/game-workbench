@@ -5,7 +5,7 @@ import { isRoomSize, mapAssetChoices, mapSizeProblem, MAP_ASSET_FIELDS, type Map
 import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
 import { roomNameSuggestion, type AssetOverview, type MakeOverviewState, type RoomOverview } from '../../../shared/overview'
 import { errorText } from '../../input'
-import { Button, ScreenHeader, Spinner } from '../../ui'
+import { Button, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
 import { useAssetOverview, useThumb } from './AssetsHome'
 import { assetId, suggestId, type RoomFormSeed } from './NewAsset'
 import './rooms.css'
@@ -18,7 +18,8 @@ const stateFilter: Record<MakeOverviewState, Filter> = {
 const stageName = (stage: string | null): string => {
   if (stage === '디자인') return '방 콘셉트'
   if (stage === '픽셀 그림' || stage === '지형 칸') return '칸 색상표'
-  return stage ?? '방 콘셉트'
+  // A make whose stages are all done carries no stage (agentTarget.ts): 할 일 calls it 완성, and so does the list (W66 T4-e).
+  return stage ?? '완성'
 }
 const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
 const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !check?.sceneOpenedAt ? '아직 안 해 봄'
@@ -203,10 +204,18 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced }: {
   </form>
 }
 
+/** 방 목록's "?" (W66 A4-6): where a new room starts and where one being made goes on. */
+const ROOM_LIST_HELP: ScreenHelp = { topic: 'room', items: [
+  '오른쪽 「새 방 만들기」에 이름, 설명, 크기를 적고 「방 콘셉트 요청하기」를 누르면 새 방을 시작합니다. 재료를 직접 고르려면 「자세히 정하기」를 누릅니다.',
+  '만드는 중인 방은 목록에서 눌러 이어 갑니다. 「내 차례」 거르개로 내가 확인할 방만 모아 볼 수 있습니다.',
+  '게임에 넣은 방은 누르면 방 편집기가 열립니다. 고친 뒤 판으로 저장하고 다시 게임에 넣습니다.'
+] }
+
 export function RoomList({ gameId, onOpen, onAdvanced }: {
   gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
+  useScreenHelp(ROOM_LIST_HELP)
   const [filter, setFilter] = useState<Filter | null>(null)
   const rooms = overview ? roomsOf(overview) : []
   const visible = filter ? rooms.filter((room) => room.state === filter) : rooms

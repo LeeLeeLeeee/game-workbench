@@ -372,7 +372,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
       </>,
       events: <>
         {inspect ? <>
-          <CombatEvents events={replay.contacts ?? []} selected={selected} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+          <CombatEvents effects={bundle.effects} events={replay.contacts ?? []} selected={selected} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
           <CombatHpGraph targets={replay.contacts ? laneArena(scene, replay.total).targets : []} events={replay.contacts ?? []} selected={selected} time={Math.min(time, replayEnd)} total={replayEnd} />
         </> : <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>}
         <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {selected?.hpAfter ?? sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span><span>{hit}</span></div>
@@ -397,7 +397,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     </div>
     <input type="range" aria-label="스킬 시점" min={0} max={replayEnd} value={Math.min(time, replayEnd)} onChange={(e) => playhead.seek(Number(e.target.value))} />
     {inspect ? <>
-      <CombatEvents events={replay.contacts ?? []} selected={selected} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+      <CombatEvents effects={bundle.effects} events={replay.contacts ?? []} selected={selected} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
       <CombatHpGraph targets={replay.contacts ? laneArena(scene, replay.total).targets : []} events={replay.contacts ?? []} selected={selected} time={Math.min(time, replayEnd)} total={replayEnd} />
     </> : <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>}
     <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {selected?.hpAfter ?? sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span></div>

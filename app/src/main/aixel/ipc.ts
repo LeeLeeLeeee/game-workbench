@@ -1,4 +1,4 @@
-import { realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
@@ -77,6 +77,20 @@ function recoverInto(gameId: string, gamePath: string): RecoveredImport[] {
   return found
 }
 
+/** The profile this game last wrote to the library (W66 L4): 게임 설정 names it again when the dialog is opened later. */
+function writtenProfile(library: string | null | undefined, gameId: string): { version: number; writtenAt: string | null } | null {
+  if (!library) return null
+  try {
+    const profile: unknown = JSON.parse(readFileSync(join(library, 'profiles', `${gameId}.json`), 'utf8'))
+    if (typeof profile !== 'object' || profile === null) return null
+    const { version, writtenAt } = profile as { version?: unknown; writtenAt?: unknown }
+    if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) return null
+    return { version, writtenAt: typeof writtenAt === 'string' ? writtenAt : null }
+  } catch {
+    return null
+  }
+}
+
 export function registerAixelIpc(ctx: MainContext): void {
   registerMigrationIpc(ctx)
   // Startup: the app's registration scan leaves aixel journals to recoverAixelImports, so the screen can say what happened.
@@ -85,7 +99,8 @@ export function registerAixelIpc(ctx: MainContext): void {
   handle('aixelSettings', (gameId) => {
     const game = getGame(gameId)
     const found = findAixelApp(configuredAixelApp(), app.getAppPath())
-    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false, app: 'root' in found ? found.root : configuredAixelApp() }
+    return { library: game.aixelLibrary ?? null, profileAuto: game.aixelProfileAuto !== false, app: 'root' in found ? found.root : configuredAixelApp(),
+      profile: writtenProfile(game.aixelLibrary, game.id) }
   })
   handle('aixelPickApp', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? ctx.getWindow()

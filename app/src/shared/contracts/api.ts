@@ -368,7 +368,8 @@ export interface EventsApi {
 /** aixel library: import screen, new-version notices, game profile, migration lock (M3, import-contract.md). */
 export interface AixelApi {
   /** `app`: the aixel app folder 「aixel에서 열기」 starts (설정, else found beside this repository), null when none. */
-  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null }>
+  /** `profile`: the version this game last wrote to the library's profiles folder (W66 L4), null when none. */
+  aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null; profile?: { version: number; writtenAt: string | null } | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
   aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite } | { problem: string } | null>

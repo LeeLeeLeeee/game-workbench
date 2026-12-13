@@ -194,6 +194,8 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [memory] = useState(() => ({ created: new Set<string>() }))
   /** 요청문 보기: the saved draft's requests (RequestPreview) are shown in a panel over the form. */
   const [preview, setPreview] = useState(false)
+  /** W66 A4-4: what 요청문 보기 changed when it saved the room as a draft (파일 ID locked). */
+  const [savedNotice, setSavedNotice] = useState<string | null>(null)
   /**
    * Which simple choices go over the asset: all of them until a draft is read from disk (adopt); after that only the ones
    * changed on this form, since 자세히 정하기 edits the same 기준 and setup (its saves come back through adopt).
@@ -603,8 +605,11 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     try {
       const waited = await detailProblem()
       if (waited !== null) { setProblems([waited]); return }
+      const first = made === null
       const prepared = await makeOne({ char, title: title.trim(), description: description.trim() }, made)
       if (prepared.view !== null) setMade(prepared.view)
+      // W66 A4-4: the button said it saves; once saved, say what that changed.
+      if (first && prepared.view !== null) setSavedNotice('작성 중으로 저장했습니다 · 파일 ID는 이제 바꿀 수 없습니다. 방 목록에서 이 방을 눌러 이어 갑니다.')
       if (prepared.problems.length > 0) { setProblems(prepared.problems); return }
       const view = await window.wb.makerPreviewRequests(gameId, char)
       if (view && view.problems.length > 0) setProblems(view.problems.map((p) => p.message))
@@ -692,7 +697,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   return <SideSlotHost><main className="new-asset review-screen" aria-label="새 방 만들기">
     <ScreenHeader back={{ label: backLabel, onClick: () => leave(onBack) }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 방 만들기'} meta={screen.label}
       status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
-      actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>요청문 보기</Button>}</>}
+      actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>{locked ? '요청문 보기' : '요청문 보기 · 작성 중으로 저장'}</Button>}</>}
       more={manage.items} moreLabel="에셋 관리"
       primary={<Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>} />
     {manage.dialog}
@@ -814,6 +819,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
           {!alternative && !locked && <button id={`${id}-batch`} type="button" className="na-link" aria-pressed={batch} onClick={() => setBatch((b) => !b)}>
             {batch ? '하나만 만들기' : '여러 개 한꺼번에 만들기'}
           </button>}
+          {!alternative && locked && <span className="caption">여러 개 한꺼번에 만들기는 작성 중으로 저장하기 전에만 됩니다. 방 목록에서 새로 시작하세요.</span>}
         </div>
       </div>
 
@@ -847,6 +853,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
           return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{action}<span>나</span></b></li>
         })}</ol>
       </section>
+      {savedNotice && <p role="status" className="caption">{savedNotice}</p>}
       {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
       {/* One line per asset is in the form under its input (one scrolling place, U2 review); here only how many. */}
       {outcomes.length > 0 && <p role="status" className="review-row"><span>한꺼번에 만든 결과</span><b>시작 {outcomes.filter((o) => o.ok).length} · 안 됨 {outcomes.filter((o) => !o.ok).length}</b></p>}

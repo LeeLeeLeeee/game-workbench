@@ -1,6 +1,6 @@
 import { FEEDBACK_KINDS, TRIGGER_KINDS } from './play/types'
 import type {
-  AnchorKey, AttackBox, Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger,
+  AnchorKey, AttackBox, EffectAttach, Feedback, FeedbackFields, FeedbackKind, FeedbackTrigger,
   MotionEvent, SkillEffect, SkillHit, SkillSound, TriggerKind
 } from './play/types'
 import { ATTACH_MODES, PLAY_LIMITS } from './rules/playRules'
@@ -238,18 +238,26 @@ export const pieceLength = (piece: Feedback): number | null => piece.kind === 'h
 
 // ───────────────────────── 바뀐 곳 (에이전트 제안 비교) ─────────────────────────
 
-/** 조각 한 줄: `피격 번쩍임 · 맞음 · 피격자 120ms`. */
-export function pieceText(piece: Feedback, events: readonly MotionEvent[] = []): string {
-  const value = piece.kind === 'effect' ? `${piece.effect} · ${piece.attach}` : piece.kind === 'sound' ? `${piece.sound} · 크기 ${piece.volume}`
+/** Where an effect piece plays, in words (the same as playAssets.ts ATTACH_LABEL, which imports this file). */
+const ATTACH_WORD: Record<EffectAttach, string> = { attacker: '공격자', target: '피격자', contact: '접촉점', ground: '바닥(접촉 아래)', weapon: '무기 끝' }
+/** A motion event's anchor in words: the two every skill has get names, a drawn anchor keeps its own. */
+export const anchorWord = (anchor: string): string => anchor === 'ground' ? '바닥점' : anchor === 'weapon' || anchor === 'weapon_tip' ? '무기 끝' : anchor
+
+/**
+ * 조각 한 줄: `피격 번쩍임 · 맞음 · 피격자 120ms`. `effectName` turns an effect ID into its name (an aixel effect's ID
+ * is a generated string, W66 T4-d); without it the line says 「이펙트」 only, never the ID.
+ */
+export function pieceText(piece: Feedback, events: readonly MotionEvent[] = [], effectName?: (id: string) => string | undefined): string {
+  const value = piece.kind === 'effect' ? `${effectName?.(piece.effect) ?? '이름 모를 이펙트'} · ${ATTACH_WORD[piece.attach] ?? piece.attach}` : piece.kind === 'sound' ? `${piece.sound} · 크기 ${piece.volume}`
     : piece.kind === 'hitstop' ? `${piece.ms}ms` : piece.kind === 'shake' ? `${piece.amount}px ${piece.ms}ms` : `${piece.target === 'target' ? '피격자' : '공격자'} ${piece.color} ${piece.ms}ms`
   return `${FEEDBACK_LABEL[piece.kind]} · ${triggerText(piece.trigger, events)}${piece.delayMs ? ` 뒤 ${piece.delayMs}ms` : ''} · ${value}`
 }
 
 /** 동작 사건·공격 번호별 피해·연출 조각이 바뀐 곳을 사람 말로(사건 이름과 함께). */
-export function feedbackDiff(before: FeedbackFields & { damage: number }, after: FeedbackFields & { damage: number }): string[] {
+export function feedbackDiff(before: FeedbackFields & { damage: number }, after: FeedbackFields & { damage: number }, effectName?: (id: string) => string | undefined): string[] {
   const out: string[] = []
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-  const eventText = (event: MotionEvent): string => `${eventWord(event)} ${event.frame + 1}번 그림${event.anchor ? ` · ${event.anchor}` : ''}`
+  const eventText = (event: MotionEvent): string => `${eventWord(event)} ${event.frame + 1}번 그림${event.anchor ? ` · ${anchorWord(event.anchor)}` : ''}`
   for (const id of new Set([...(before.motionEvents ?? []), ...(after.motionEvents ?? [])].map((event) => event.id))) {
     const a = before.motionEvents?.find((event) => event.id === id), b = after.motionEvents?.find((event) => event.id === id)
     if (same(a, b)) continue
@@ -264,7 +272,7 @@ export function feedbackDiff(before: FeedbackFields & { damage: number }, after:
     const a = before.feedbacks?.find((piece) => piece.id === id), b = after.feedbacks?.find((piece) => piece.id === id)
     if (same(a, b)) continue
     const was = before.motionEvents ?? [], now = after.motionEvents ?? []
-    out.push(a && b ? `${pieceText(a, was)} → ${pieceText(b, now)}` : a ? `빠짐 · ${pieceText(a, was)}` : `추가 · ${pieceText(b!, now)}`)
+    out.push(a && b ? `${pieceText(a, was, effectName)} → ${pieceText(b, now, effectName)}` : a ? `빠짐 · ${pieceText(a, was, effectName)}` : `추가 · ${pieceText(b!, now, effectName)}`)
   }
   return out
 }
