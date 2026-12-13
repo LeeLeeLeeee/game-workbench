@@ -595,3 +595,11 @@ W64 앱 분석관(gpt-6.3-astra) 제안 114건을 검증 넷이 코드로 확인
 - 글: AI 요청 글(`shared/maker/mapRequests.ts`, `main/gym/experiments.ts`)과 Godot 애드온 `combat.gd`의 「벽/프롭 정지」는 「프롭」 그대로.
 - 화면 시험 `room-list-and-making`:91은 W65 전 main에서도 같은 줄에서 실패.
 
+
+## W66에서 넘긴 것 (2026-12-13)
+
+사용자가 캐릭터 「톨」을 그리며 막힌 곳(`~/agent-lab/_lead/w66/user-findings.md`)과 Codex 시험관 넷이 화면마다 모든 기능을 써 보고 찾은 것을 한 목록(`list.md`)으로 모아 claude-a 검증 셋이 코드로 확인(`verify-v1~v3.md`). 사용자 결정: aixel 「요청문 보기」는 저장하되 미리 알림.
+합침: W66e c5e40b01 — 설정 창 빈 줄, 게임 프로필 결과 줄에 판과 시각, 가져오기 상태, 할 일에서 진행 중 작업 먼저와 다음 안내, 방 도움말, 「요청문 보기」 저장 전 알림(파일 ID 고정), 스킬 사건 이름. ~/Sync 길잡이도 맞춤(사본 `~/agent-lab/_lead/w66/guide-backup/index.html`). 끝 단위 시험 2,207 통과(gym 제외), 실패 1.
+- 스킬 화면 기준점 고르기(`SkillTrack.tsx`:392)는 기준점 이름(`weapon_tip` 등)을 그대로 보여 줌.
+- 길잡이 「타격감 다듬기」 경로(스킬 화면 → 에이전트와 다듬기 → 확정)가 맞는지 끝 확인 때 볼 것(자유 실험 화면의 「이 장면으로 에이전트와 다듬기」로 맞을 수도 있음).
+- 끝 단위 시험의 실패 1은 `tests/unit/watch.test.ts`「reports path revisions as effects…」(112행, 새 폴더 감시가 `vi.waitFor` 시간 안에 안 붙음). 혼자 세 번 돌리면 모두 통과하고 W66에서 건드리지 않은 파일이라 전체 실행 부하로 늦는 것으로 봄. 첫 전체 실행(aixel 시험과 동시)에서는 `aixel-tile-import.test.ts` 등 3개가 같은 식으로 걸렸다가 혼자 돌리면 통과.
