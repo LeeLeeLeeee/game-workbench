@@ -52,7 +52,7 @@ interface AssetsTabProps {
   backLabel?: string
   initialRoomTool?: RoomAssetRequest['tool']
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
-  onMake?: (char: string, registered?: boolean) => void
+  onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
   onAixelImport?: (assetId: string | null) => void
   /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
@@ -193,7 +193,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   registeredAssets: CharacterListView['characters']
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
-  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean) => void
+  onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   onAixelImport?: (assetId: string | null) => void
 }) {
   const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)

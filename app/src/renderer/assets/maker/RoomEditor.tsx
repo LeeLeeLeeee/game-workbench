@@ -7,7 +7,7 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, roomExitDestination, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
@@ -202,7 +202,8 @@ interface EditorProps {
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
   initialTool?: RoomAssetRequest['tool']
-  onOpenMaterial?: (name: string, registered?: boolean) => void
+  /** `tool`: open that room's editor on this tool (W65d: 「그 방 열기」 from an exit opens it on 출구). */
+  onOpenMaterial?: (name: string, registered?: boolean, tool?: RoomAssetRequest['tool']) => void
   onRoomCreated?: (name: string) => void
 }
 
@@ -212,6 +213,9 @@ const ROOM_BRIGHTNESS = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]
 function editableLayout({ wallPieceOverrides: _overrides, ...map }: RoomPlacement): string {
   return JSON.stringify(map)
 }
+
+/** An exit on the stage and in 「고른 것」 (W65d): 「출구 1」 for a name the editor gave, 「출구 · 정문」 for a typed one. */
+const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? roomExitLabel(id, index) : `출구 · ${id}`
 
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
@@ -2448,7 +2452,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               setDoodleExit(null); setExitIndex(null); setExitMode('new'); setExitDraft({ id: '', frame: '', openFrame: '' })
             }}>새 출구</Button>
             {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={exitIndex === index}
-              onClick={() => { setExitIndex(index); setExitMode('select') }}>{entry.id} · 칸 {cellLabel(entry.cell)}</Button>)}
+              onClick={() => { setExitIndex(index); setExitMode('select') }}>{roomExitLabel(entry.id, index)} · 칸 {cellLabel(entry.cell)}</Button>)}
             {/* Only a doodle entrance names its exit before it is placed; a placed exit is edited in 「고른 것」 (W60e). */}
             {!exit && doodleExit && <RoomExitFields id={exitDraft.id} frame={exitDraft.frame} openFrame={exitDraft.openFrame}
               choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
@@ -2767,10 +2771,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: box.x + box.width / 2, top: box.y, visibility: nameTags ? undefined : 'hidden' }}>
                 {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{actor.tag && ` · ${roomActorTagName(actor.tag)}`}
               </span>)}
-            {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map(({ id, cell }) => {
+            {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map(({ id, cell }, index) => {
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>출구 · {id}</span>
+              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}</span>
             })}
             {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
@@ -2838,8 +2842,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
               const role = destination ? `출구 → ${destination.title}` : '출구'
               return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
-                aria-label={`${entry.id} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
-                <strong>{entry.id}</strong>
+                aria-label={`${roomExitLabel(entry.id, index)} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
+                <strong>{roomExitLabel(entry.id, index)}</strong>
                 <span className="room-placed-role">{role}</span>
                 <span className="room-position">{position}</span>
               </button>
@@ -2853,10 +2857,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             change={updatePlacement} front={changeFront} disabled={locked} duplicate={duplicate} remove={remove} />
             : pickedExit ? <div className="room-picked-body">
               <div className="room-picked-head"><div>
-                <strong className="room-picked-name">출구 · {pickedExit.id}</strong>
+                <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
                 <span>칸 {cellLabel(pickedExit.cell)}</span>
               </div></div>
-              <RoomExitFields id={pickedExit.id} frame={pickedExit.frame ?? ''} openFrame={pickedExit.openFrame ?? ''}
+              <RoomExitFields id={pickedExit.id} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} frame={pickedExit.frame ?? ''} openFrame={pickedExit.openFrame ?? ''}
                 choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
                 displayName={(name) => initial.props[name]?.displayName}
@@ -2866,7 +2870,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {
                   // A failed save keeps this room open with its failure shown: its link to that room was not saved (W60e review 3).
                   if (save.current.blocked) return
-                  onOpenMaterial(room.name, room.registered)
+                  onOpenMaterial(room.name, room.registered, 'exit')
                 }) : undefined} />
               {exitLinkNotice && <p className="room-tool-hint" role="status">{exitLinkNotice}</p>}
               <div className="room-picked-actions">

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { roomActorFoot, roomExitDestination, roomExitLabel, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomExitDestination, roomExitLabel, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { propSizeLabel } from '../../../shared/maker/prop'
@@ -270,17 +270,20 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </span>
 }
 
-export function RoomExitFields({ id, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
-  id: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
+export function RoomExitFields({ id, label, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
+  /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
+  id: string; label?: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
   onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; onNewProp?: () => void; remove?: () => void
   displayName: (name: string) => string | undefined
 }) {
   const hintId = useId()
+  // A name the editor gave (exit_1) stays out of the field, or leaving it would rename the exit to 「출구 1」.
+  const shown = isEditorExitName(id) ? '' : id
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
   const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{displayName(name) || name}</option>)
   return <div className="room-fields">
-    <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={id} disabled={disabled}
-      onBlur={(event) => { if (event.target.value !== id) onId(event.target.value.trim()) }}
+    <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={shown} placeholder={label} disabled={disabled}
+      onBlur={(event) => { if (event.target.value.trim() !== shown) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
     {(['frame', 'openFrame'] as const).map((key) => {
       const selected = key === 'frame' ? frame : openFrame
