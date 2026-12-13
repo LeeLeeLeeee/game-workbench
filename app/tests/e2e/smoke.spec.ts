@@ -176,7 +176,8 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await report.getByRole('button', { name: '직전 프레임 그림 만들기' }).click()
   await expect(report.getByRole('button', { name: '애드온 폴더 열기', exact: true })).toBeVisible()
   await expect(report.getByRole('button', { name: '새 검사 애드온 폴더 열기', exact: true })).toBeVisible()
-  await expect(report.getByText(/앱 저장소의 godot\/addons\/gym/)).toBeVisible()
+  // 656ce16c: the old add-on is replaced from 로직 검사's own button, not by copying the app's folder.
+  await expect(report.getByText('로직 검사에서 [앱 것으로 바꾸기]를 누른 뒤 다시 검사하세요.', { exact: true })).toBeVisible()
   await expect(report.getByText('기록 없음', { exact: true })).toBeVisible()
   // The reproduced failure opens 결과 and supplies the default request.
   const head = item.locator('.screen-head')

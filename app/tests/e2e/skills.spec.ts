@@ -771,14 +771,14 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   await sideTab('값')
   const way = sheet().getByRole('region', { name: '공격 방식' })
   await expect(way.getByRole('heading', { name: '옛 형식 · 바닥에 깔림' })).toBeVisible()
-  await expect(way).toContainText('고쳐도 저장되지 않음')
-  await expect(way).toContainText('새 형식으로 옮길 수 없습니다')
+  // W60h (eb41c158): the card says what saving needs; 「고쳐도 저장되지 않음」 stays in the head line above.
+  await expect(way).toContainText('반복 타격(최대 3번, 240ms 간격)을 쓰는 스킬입니다. 값을 저장하려면 게임 코드에서 새 형식에 맞게 먼저 옮겨 주세요.')
   await expect(way.getByRole('button', { name: '새 형식으로 옮기기' })).toHaveCount(0)
   // With no way written, it names the next step: choosing one.
   await sheet().getByRole('button', { name: '스킬·이펙트' }).click()
   await page.getByRole('button', { name: /방식 없음/ }).first().click()
   await expect(state).toHaveText(/^옛 형식 · 고쳐도 저장되지 않음 · 다음: 공격 방식 고르기/)
-  await expect(sheet().getByRole('region', { name: '공격 방식' })).toContainText('고쳐도 저장되지 않음')
+  await expect(sheet().getByRole('region', { name: '공격 방식' })).toContainText('값을 저장하려면 아래에서 공격 방식을 고르세요.')
 })
 
 test('S2 review: a side-view area draws its radius on both canvases and refreshes the selected distance', async () => {

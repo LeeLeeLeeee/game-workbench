@@ -84,11 +84,12 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await list.getByRole('button', { name: '전체 2', exact: true }).click()
     const start = page.getByRole('button', { name: '방 콘셉트 요청하기' })
     const material = page.getByRole('button', { name: '소품 · 동굴 바위 · 안 씀', exact: true })
-    const tiles = page.getByRole('button', { name: '타일셋 · 동굴 타일 · 안 씀', exact: true })
+    // W60d (f5c4b7bb): a game with one fitting tileset starts the new room with it in use.
+    const tiles = page.getByRole('button', { name: '타일셋 · 동굴 타일 · 씀', exact: true })
     await expect(start).toBeDisabled()
     await expect(start).toHaveAccessibleDescription('방 이름을 적으세요.')
     await expect(material).toHaveAttribute('aria-pressed', 'false')
-    await expect(tiles).toHaveAttribute('aria-pressed', 'false')
+    await expect(tiles).toHaveAttribute('aria-pressed', 'true')
     await capture('1-list')
 
     const draft = list.locator('.room-list-row', { hasNotText: '돌계단 지하실' })
@@ -192,7 +193,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await material.click()
     await expect(material).toHaveCount(0)
     await expect(page.getByRole('button', { name: '소품 · 동굴 바위 · 씀', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(tiles).toHaveAttribute('aria-pressed', 'false')
+    await expect(tiles).toHaveAttribute('aria-pressed', 'true')
     await start.click()
     await expect(page.getByText('개울 방', { exact: true }).first()).toBeVisible()
     await expect.poll(() => readFileSync(join(make, 'gaeul_bang/spec.json'), 'utf8')).toContain('draft_cave_rock')
