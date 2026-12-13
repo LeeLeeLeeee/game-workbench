@@ -83,6 +83,8 @@ it('after 한꺼번에 가져오기 the detail of the picked bundle is compared 
   const settle = async (): Promise<void> => { for (let n = 0; n < 12; n++) { await new Promise((done) => setTimeout(done, 0)); render() } }
   render(); await settle()
   expect(plans.at(-1)).toBe('first-install')
+  const goButton = (): Element | undefined => elements(tree).find((e) => e.type === 'button' && e.props.className === 'ai-go')
+  expect(textOf(goButton())).toBe('가져오기')
 
   const batch = elements(tree).find((e) => e.type === 'button' && textOf(e).includes('한꺼번에 가져오기'))
   expect(batch).toBeDefined()
@@ -92,6 +94,11 @@ it('after 한꺼번에 가져오기 the detail of the picked bundle is compared 
   expect((api.aixelApply as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1)
   // The plan the detail shows now is read after the install: the same version, nothing more to import.
   expect(plans.at(-1)).toBe('same')
+  // Review 8: what the screen shows — the list row and the detail agree, and the detail no longer offers 가져오기.
+  const picked = elements(tree).find((e) => e.type === 'button' && e.props['aria-current'] === 'true')
+  expect(textOf(picked)).toContain('같은 판')
+  expect(textOf(tree)).toContain('aixel과 같은 판입니다 · 가져올 것이 없습니다')
+  expect(goButton()).toBeUndefined()
 })
 
 it('the settings dialog grid starts its rows at the top instead of spreading the spare height between them (U1)', () => {
@@ -101,8 +108,11 @@ it('the settings dialog grid starts its rows at the top instead of spreading the
 })
 
 it('opened again, the settings name the profile version aixel reads, not only right after the pick (L4)', async () => {
+  const listen: { changed: ((event: { gameId: string | null; scope: string }) => void) | null } = { changed: null }
+  const settings = vi.fn(async () => ({ library: '/lib/aixel', profileAuto: true, app: '/apps/aixel', profile: { version: 5, writtenAt: '2026-12-13T02:29:00.000Z' } }))
   vi.stubGlobal('window', { wb: {
-    aixelSettings: vi.fn(async () => ({ library: '/lib/aixel', profileAuto: true, app: '/apps/aixel', profile: { version: 5, writtenAt: '2026-12-13T02:29:00.000Z' } }))
+    aixelSettings: settings,
+    onChanged: (fn: typeof listen.changed) => { listen.changed = fn; return () => { listen.changed = null } }
   } })
   let tree: unknown
   const render = (): void => {
@@ -113,14 +123,20 @@ it('opened again, the settings name the profile version aixel reads, not only ri
   }
   render()
   for (let n = 0; n < 5; n++) { await Promise.resolve(); render() }
-  const status = textOf(elements(tree).find((e) => e.props.role === 'status'))
-  expect(status).toContain('녹슨 종탑 프로필 5판을 aixel에 썼습니다')
+  const status = (): string => textOf(elements(tree).find((e) => e.props.role === 'status'))
+  expect(status()).toContain('녹슨 종탑 프로필 5판을 aixel에 썼습니다')
+  // Review 5: written again by itself while the dialog is open (another setting changed) — the line follows.
+  settings.mockResolvedValue({ library: '/lib/aixel', profileAuto: true, app: '/apps/aixel', profile: { version: 6, writtenAt: '2026-12-13T02:40:00.000Z' } })
+  listen.changed?.({ gameId: 'g', scope: 'settings' })
+  for (let n = 0; n < 5; n++) { await Promise.resolve(); render() }
+  expect(status()).toContain('녹슨 종탑 프로필 6판을 aixel에 썼습니다')
 })
 
-it('a room whose stages are all done reads 완성 in the list, as on 할 일 (T4-e)', async () => {
+it('a room whose stages are all done reads 완성 in the list, and a stopped request before its first stage does not (T4-e, review 4)', async () => {
   const { roomsOf } = await import('../../src/renderer/assets/home/RoomList')
-  const rows = roomsOf({ makes: [{ char: 'copy_room', title: '사본방', kind: 'map', stage: null, state: 'idle', task: '', updatedAt: '', queued: null, inGame: false }], registered: [] } as unknown as Parameters<typeof roomsOf>[0])
-  expect(rows[0]?.stage).toBe('완성')
+  const row = { title: '사본방', kind: 'map', task: '', updatedAt: '', queued: null, inGame: false }
+  const rows = roomsOf({ makes: [{ ...row, char: 'done_room', stage: '완성', state: 'idle' }, { ...row, char: 'stale_room', stage: null, state: 'stopped' }], registered: [] } as unknown as Parameters<typeof roomsOf>[0])
+  expect(rows.map((room) => room.stage)).toEqual(['완성', '방 콘셉트'])
 })
 
 it('an effect piece is named with its effect and where it plays, never its ID or attach code (T4-d)', async () => {

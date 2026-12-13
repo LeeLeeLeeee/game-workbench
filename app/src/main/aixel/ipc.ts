@@ -243,6 +243,8 @@ export function registerAixelIpc(ctx: MainContext): void {
       if (!game?.aixelLibrary || game.aixelProfileAuto === false) return
       const result = writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
       if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
+      // An open 설정 reads the new version and time (W66e review 5). The unwrapped emit does not start another write.
+      if (result.status === 'written') emit(EVENTS.changed, { gameId, scope: 'settings' })
     }, PROFILE_DEBOUNCE_MS))
   }
 }

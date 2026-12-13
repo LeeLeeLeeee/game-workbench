@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { AixelProfileWrite } from '../../shared/aixelImport'
 import { errorText } from '../input'
 import { Button } from '../ui'
@@ -43,6 +43,17 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       setLibrary(settings.library); setAuto(settings.profileAuto); setApp(settings.app); setWritten(settings.profile ?? null); setLoaded(true)
     }, (e: unknown) => setMessage(errorText(e)))
   }, [gameId])
+  // A profile written by itself while the dialog is open (another setting changed): show that version, not the pick's line.
+  const shownVersion = useRef<number | null>(null)
+  shownVersion.current = written?.version ?? null
+  useEffect(() => window.wb.onChanged((event) => {
+    if (event.gameId !== gameId || event.scope !== 'settings') return
+    window.wb.aixelSettings(gameId).then((settings) => {
+      const profile = settings.profile ?? null
+      if (profile === null || profile.version === shownVersion.current) return
+      setWritten(profile); setMessage(null)
+    }, () => undefined)
+  }), [gameId])
   const pick = async (): Promise<void> => {
     try {
       const picked = await window.wb.aixelPickLibrary(gameId)

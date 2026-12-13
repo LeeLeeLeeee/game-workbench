@@ -343,7 +343,8 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   // W65d: a file ID made from the name moves on to a free one (forest_room_2) instead of stopping the form; one typed stays.
   // Any ID in use counts, a registered room's too (review 3): only a typed ID may reuse a registered room's on purpose.
   const autoTaken = typedId === null && usedIds.has(autoId.toLowerCase()) && made?.char !== autoId && !memory.created.has(autoId)
-  const char = typedId ?? (autoTaken ? suggestId(autoId, usedIds) : autoId)
+  // A saved draft keeps its file ID: renaming the room afterwards must not point 만들기 시작 at a new ID (W66e review 1).
+  const char = made?.char ?? typedId ?? (autoTaken ? suggestId(autoId, usedIds) : autoId)
   const singleTaken = takenId(char) && made?.char !== char && !memory.created.has(char)
   // W65d: a listed room of the same name (the list would show two), with 「<이름> 2」 offered as in the quick form.
   const sameName = !batch && roomList ? roomNameSuggestion(title, roomList, made?.char ?? (memory.created.has(char) ? char : undefined)) : null

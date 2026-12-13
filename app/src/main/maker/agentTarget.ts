@@ -140,7 +140,8 @@ function makeEntry(gameId: string, game: string, store: MakeStore, char: string,
     const warning = !active && !progressed && made.group !== 'running' ? run?.warning : undefined
     if (warning && !made.blockedReason && !made.task.includes(warning)) made = { ...made, task: `${made.task} · 주의: ${warning}` }
     if (materialNotice) made = { ...made, task: `${materialNotice} · ${made.task}` }
-    return entry(made, kind, stage.id === 'complete' ? null : stage.label)
+    // A finished make carries 완성 itself: null also means 'not started' or 'stopped before a stage' (W66e review 4).
+    return entry(made, kind, stage.label)
   }
   const blocker = active || run?.state === 'stopped' || progressed ? undefined : run?.blockedReason
   const blocked = (reason: string, next: string): MakeEntry => at({

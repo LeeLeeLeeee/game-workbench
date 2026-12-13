@@ -18,8 +18,8 @@ const stateFilter: Record<MakeOverviewState, Filter> = {
 const stageName = (stage: string | null): string => {
   if (stage === '디자인') return '방 콘셉트'
   if (stage === '픽셀 그림' || stage === '지형 칸') return '칸 색상표'
-  // A make whose stages are all done carries no stage (agentTarget.ts): 할 일 calls it 완성, and so does the list (W66 T4-e).
-  return stage ?? '완성'
+  // A finished make now carries 완성 from agentTarget.ts (W66 T4-e); no stage is a request not started yet.
+  return stage ?? '방 콘셉트'
 }
 const viewName = (view: MapSettings['view']): string => CAMERA_VIEWS.find((item) => item.id === view)?.label ?? view
 const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !check?.sceneOpenedAt ? '아직 안 해 봄'
