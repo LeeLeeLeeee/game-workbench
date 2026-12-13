@@ -105,7 +105,7 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
       <div className="guide-routes" aria-label="하고 싶은 작업">
         <button type="button" onClick={() => setTopic('make')}><b>aixel에서 그림 만들기</b><span>aixel에서 게임에 보내기 → 에셋 → aixel에서 가져오기</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('motion')}><b>동작 확인·추가</b><span>에셋 → 캐릭터 카드 → 동작 · 프레임이 하는 일</span><span aria-hidden="true">→</span></button>
-        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>스킬·이펙트 → 새 이펙트 → 새 스킬</span><span aria-hidden="true">→</span></button>
+        <button type="button" onClick={() => setTopic('skill')}><b>이펙트·공격 조합</b><span>aixel에서 이펙트 만들기 → aixel에서 가져오기 → 새 스킬</span><span aria-hidden="true">→</span></button>
         <button type="button" onClick={() => setTopic('gym')}><b>타격감 다듬기</b><span>스킬 화면 → 에이전트와 다듬기 → 확정</span><span aria-hidden="true">→</span></button>
       </div>
       <p className="caption">게임이 없다면 상단 ‘게임’ 옆 + 버튼으로 게임 폴더를 추가하세요. 이 가이드의 화면은 예제 데이터이며 현재 게임을 바꾸지 않습니다.</p>
@@ -138,15 +138,15 @@ export function GuideDialog({ onClose, request = { topic: 'start' } }: {
     skill: <>
       <p className="guide-lead">이펙트는 재사용할 모양, 스킬은 그 모양을 공격의 어느 순간에 붙일지 정하는 조합입니다.</p>
       <Walkthrough steps={[
-        { title: '이펙트 만들기', screen: 'effect', action: '“스킬·이펙트” → “새 이펙트”에서 시작 모양을 고르고 “이펙트 만들기”를 누르세요.', result: '이펙트 화면이 열립니다. 값을 바꾸면 바로 저장되고, 여러 스킬에서 다시 씁니다. PNG 프레임 시트도 가져올 수 있습니다. 이펙트의 Aseprite 원본이 있으면 이펙트 화면에서 열 수 있습니다.' },
-        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬”에서 캐릭터·동작을 고르고 “스킬 만들기”를 누르세요. “모든 값 펼치기”에서 맞는 프레임을 고르고 “이펙트 붙이기”로 이펙트를 붙이세요.', result: '공격 동작의 어느 순간·위치에 이펙트가 나올지 정해집니다.' },
-        { title: '맞혀 보기', screen: 'skill-preview', action: '스킬 화면 위의 “앱에서 미리 보기”로 공격자와 피격자를 재생하세요. “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봅니다.', result: '타격 정지·밀림·피해량은 “값 직접 고치기”에서 바로 바꿉니다. 에이전트에게 맡기려면 “에이전트와 다듬기”에 적으세요.' }
+        { title: '이펙트 가져오기', screen: 'effect', action: 'aixel에서 이펙트를 만들어 게임에 보낸 뒤, 에셋 화면의 “aixel에서 가져오기”로 가져오세요.', result: '가져온 이펙트는 “스킬·이펙트” 목록에 나오고 여러 스킬에서 다시 씁니다. 모양을 고치려면 aixel에서 고쳐 다시 보냅니다.' },
+        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬”에서 캐릭터·동작을 고르고 “스킬 만들기”를 누르세요. 옆의 “값” 탭에서 맞는 프레임을 고르고 “이펙트 붙이기”로 이펙트를 붙이세요.', result: '공격 동작의 어느 순간·위치에 이펙트가 나올지 정해집니다.' },
+        { title: '맞혀 보기', screen: 'skill-preview', action: '스킬 화면 위의 “앱에서 미리 보기”로 공격자와 피격자를 재생하세요. “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봅니다.', result: '타격 정지·밀림·피해량은 옆의 “값” 탭에서 바로 바꿉니다. 에이전트에게 맡기려면 옆의 “에이전트” 탭에 적으세요.' }
       ]} />
       <Section title="저장한 것들은 이렇게 연결됩니다"><SkillDiagram /></Section>
       <p className="caption">이펙트 하나를 여러 스킬에 붙일 수 있습니다. 이펙트를 고치면 그것을 쓰는 스킬이 모두 바뀌니, 이펙트 화면에서 그 이펙트를 쓰는 스킬을 먼저 보세요.</p>
       <Section title="소리 가져와 붙이기">
         <p>“에셋” → “소리 가져오기”에서 WAV·OGG를 고르세요. 소리 화면에서 파형·길이·앞 무음·최대 크기를 보고 “재생”으로 들어 봅니다. 이름과 “반복 재생”을 바꾼 뒤 “저장”하세요.</p>
-        <p>스킬의 “값 직접 고치기” → “모든 값 펼치기” → “추가할 소리”를 고르고 “소리 붙이기”를 누르세요. 처음에는 “맞는 순간 / 맞았을 때”입니다. “앱에서 미리 보기”의 “붙인 소리 듣기”를 켜고 재생하세요. 게임과 연결한 스킬은 게임에서 쓸 때도 붙인 소리가 함께 납니다. 새로 가져온 소리가 게임에서 들리지 않으면 Godot 에디터로 게임을 한 번 열어 가져오기를 마치세요.</p>
+        <p>스킬의 옆 “값” 탭에서 “추가할 소리”를 고르고 “소리 붙이기”를 누르세요. 처음에는 “맞는 순간 / 맞았을 때”입니다. “앱에서 미리 보기”의 “붙인 소리 듣기”를 켜고 재생하세요. 게임과 연결한 스킬은 게임에서 쓸 때도 붙인 소리가 함께 납니다. 새로 가져온 소리가 게임에서 들리지 않으면 Godot 에디터로 게임을 한 번 열어 가져오기를 마치세요.</p>
       </Section>
     </>,
     gym: <GymGuide />,

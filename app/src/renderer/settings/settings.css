@@ -136,7 +136,8 @@
 .settings > .settings-grid[hidden] { display: none; }
 .settings-help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--pearl); line-height: 1.6; }
 .settings-agents { align-items: center; }
-.settings > .settings-grid { margin-bottom: 0; row-gap: 10px; }
+/* A fixed-height tab keeps its spare height below the last row, not between rows (W66 U1). */
+.settings > .settings-grid { margin-bottom: 0; row-gap: 10px; align-content: start; }
 .settings > .settings-grid .field { gap: 4px; }
 /* A help or warning line under an agent field stays one line; the whole sentence is its title (V4b review P3). */
 .settings .field-help.settings-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -239,7 +239,7 @@ describe('recheck 2: concurrent criteria edits', () => {
 
 describe('recheck 4: game settings save ordering and creation', () => {
   for (const kind of ['map'] as const) {
-    it.each(['만들기 시작', '초안으로 저장하고 자세히 정하기', '요청문 보기'])(`${kind}: blocks %s after a fresh game settings save failure`, async (action) => {
+    it.each(['만들기 시작', '초안으로 저장하고 자세히 정하기', '요청문 보기 · 작성 중으로 저장'])(`${kind}: blocks %s after a fresh game settings save failure`, async (action) => {
       await mount(kind, false); api.makerSaveGameSettings.mockResolvedValueOnce(fail())
       change(tileInput(), '32'); blurTile(); click(action); await drain()
       expect(api.makerCreate).not.toHaveBeenCalled()
@@ -315,11 +315,11 @@ describe('recheck 6: tile size boundaries', () => {
       const valid = value === '8' || value === '64'
       expect(button('만들기 시작').props.disabled).toBe(!valid)
       expect(button('초안으로 저장하고 자세히 정하기').props.disabled).toBe(!valid)
-      expect(button('요청문 보기').props.disabled).toBe(!valid)
+      expect(button('요청문 보기 · 작성 중으로 저장').props.disabled).toBe(!valid)
       change(tileInput(), '16')
       expect(button('만들기 시작').props.disabled).toBe(false)
       expect(button('초안으로 저장하고 자세히 정하기').props.disabled).toBe(false)
-      expect(button('요청문 보기').props.disabled).toBe(false)
+      expect(button('요청문 보기 · 작성 중으로 저장').props.disabled).toBe(false)
     })
   }
 })

@@ -77,7 +77,7 @@ export function bundleDiff(before: PlayBundle, after: PlayBundle): string[] {
     if (sameValue(a, b)) continue
     out.push(`붙인 소리 · ${a ? soundText(a) : '없음'} → ${b ? soundText(b) : '없음'}`)
   }
-  out.push(...feedbackDiff(before.skill, after.skill))
+  out.push(...feedbackDiff(before.skill, after.skill, (id) => [...after.effects, ...before.effects].find((effect) => effect.id === id)?.name || undefined))
   for (const effect of after.effects) {
     const old = before.effects.find((item) => item.id === effect.id)
     if (old && !sameValue(old, effect)) out.push(`${effect.name} 값이 바뀜(이 결과 안에서만, 원래 이펙트는 그대로)`)

@@ -5,7 +5,8 @@ import { place } from '../../shared/arenaGeometry'
 import { effectMirrored } from '../../shared/effectPixels'
 import type { CombatView } from '../../shared/combat'
 import { EFFECT_EVENTS, type EffectLayer, type SkillEffect, type SkillFile } from '../../shared/playAssets'
-import { motionWord, pieceAsEffectRef, pieceText } from '../../shared/skillFeedback'
+import type { MotionEvent } from '../../shared/play/types'
+import { eventWord, motionWord, pieceAsEffectRef, pieceText } from '../../shared/skillFeedback'
 import { effectAttach } from '../../shared/weapon'
 import type { EffectDrawEvent, EffectDrawOptions } from './playDraw'
 
@@ -92,10 +93,15 @@ export const eventName: Record<CombatEvent['kind'], string> = {
   kill: '죽음', miss: '빗나감', wall: '벽에 닿음', ready: '다시 시전 가능', cooldown: '재사용 대기', feedback: '연출 조각'
 }
 
-export function eventTitle(event: CombatEvent): string {
-  const name = event.kind === 'cast' ? `시전 ${event.castId}` : event.motionId ? motionWord(event.motionId) :
+/**
+ * `effects`: the skill's effects, so an effect piece is named, not shown by its ID (W66 T4-d). `motionEvents`: the skill's
+ * motion events, so one named on the skill screen reads by that name (W66e review 6).
+ */
+export function eventTitle(event: CombatEvent, effects: readonly { id: string; name: string }[] = [], motionEvents: readonly MotionEvent[] = []): string {
+  const motion = event.motionId ? motionEvents.find((item) => item.id === event.motionId) : undefined
+  const name = event.kind === 'cast' ? `시전 ${event.castId}` : motion ? eventWord(motion) : event.motionId ? motionWord(event.motionId) :
     event.effectCue ? `이펙트 · ${event.effectCue.at} · ${event.effectCue.effect}` :
-    event.feedback ? pieceText(event.feedback) : eventName[event.kind]
+    event.feedback ? pieceText(event.feedback, motionEvents, (id) => effects.find((effect) => effect.id === id)?.name || undefined) : eventName[event.kind]
   return `${event.targetId ? event.targetId + ' · ' : ''}${name} · ${event.timeMs}ms`
 }
 

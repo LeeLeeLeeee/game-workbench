@@ -130,6 +130,28 @@ describe('final draft adversarial saves with actual persistence', () => {
     setKeep('미저장 설명'); click('요청문 보기'); await drain()
     expect(api.makerPreviewRequests).not.toHaveBeenCalled()
   })
+  it('a draft saved by 요청문 보기 keeps its file ID when the room is renamed before 만들기 시작 (W66e review 1)', async () => {
+    const original = api.makerGet
+    // The draft here is saved under its own file ID, not asset_test.
+    Object.assign(api, { makerGet: async (_id: string, char: string) => ({ ...getMake(store(), char, NOW)!, runCommands: { claude: '', codex: '', agy: '' } }) as MakerView })
+    const named = api as typeof api & { makerRename?: unknown }
+    named.makerRename = vi.fn(async () => ({ ok: true }))
+    try {
+      render(); await drain()
+      change(labeled('보이는 이름'), 'bell room'); change(labeled('설명'), '처음 설명')
+      click('요청문 보기 · 작성 중으로 저장'); await drain()
+      const saved = api.makerCreate.mock.calls[0]?.[1]
+      expect(saved).toBe('bell_room')
+      expect(textOf(harness.tree)).toContain('파일 ID는 이제 바꿀 수 없습니다')
+      change(labeled('보이는 이름'), 'other hall')
+      click('만들기 시작'); await drain()
+      expect(api.makerSend).toHaveBeenCalledWith('g', 'bell_room')
+      expect(opened).toHaveBeenCalledWith('bell_room')
+    } finally {
+      Object.assign(api, { makerGet: original })
+      delete named.makerRename
+    }
+  })
   it('shows the requests in their own panel; 요청문 닫기 closes it', async () => {
     await mount('map'); click('요청문 보기'); await drain()
     expect(api.makerPreviewRequests).toHaveBeenCalled()

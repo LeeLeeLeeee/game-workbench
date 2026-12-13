@@ -105,12 +105,12 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   const [memo, setMemo] = useState<string | null>(null)
   const check = current?.check
   const tried = check?.tried
-  const chip = working ? '여는 중' : tried ? tried.result === 'ok' ? '문제 없음' : '문제 있음' : check?.sceneOpenedAt ? '장면 열었음' : '아직 안 봄'
+  const chip = working ? '여는 중' : tried ? tried.result === 'ok' ? '문제 없음' : '문제 있음' : check?.sceneOpenedAt ? '장면만 열었음' : '아직 안 봄'
   const headline = working ? `${working}`
     : !current ? `${versions.versions.length ? `고친 ${changes}건은` : '이 방은'} 아직 Godot에서 안 봤습니다 · 누르면 ${versions.next}판으로 저장하고 엽니다`
       : stale ? `저장한 방 ${current.version}판 · 재료나 애드온이 바뀌어 장면이 옛것입니다 · 다시 해 보세요`
       : tried ? `저장한 방 ${current.version}판 · 직접 해 봄 · ${triedText(check)}`
-        : check?.sceneOpenedAt ? `저장한 방 ${current.version}판 · 장면 열었음 · 직접 해 본 결과를 남겨 주세요`
+        : check?.sceneOpenedAt ? `저장한 방 ${current.version}판 · 장면만 열었음 · 직접 해 본 결과를 남겨 주세요`
           : `저장한 방 ${current.version}판 · 아직 Godot에서 안 봤습니다`
   const last = versions.versions.find((entry) => entry.check?.tried && entry.version !== current?.version)
   const publishFirst = tried?.result === 'ok' && publish && !publish.disabled

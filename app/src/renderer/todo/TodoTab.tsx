@@ -24,6 +24,13 @@ const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games', 'eff
 const PRODUCTION_STEPS = [
   ['player', '주인공'], ['tileset', '바닥(타일셋)'], ['room', '방'], ['skill', '스킬']
 ] as const
+/** With nothing to check, what the empty 할 일 says to do for the next 만드는 순서 step (W66 T4-a). */
+const NEXT_STEP_TEXT: Record<(typeof PRODUCTION_STEPS)[number][0], string> = {
+  player: '다음은 주인공입니다. aixel에서 주인공 캐릭터를 만들어 게임에 보낸 뒤 「aixel에서 가져오기」를 누르세요.',
+  tileset: '다음은 바닥(타일셋)입니다. aixel에서 타일셋을 만들어 게임에 보낸 뒤 「aixel에서 가져오기」를 누르세요.',
+  room: '다음은 방입니다. 위 메뉴 「방」의 「새 방 만들기」에 이름과 크기를 적고 「방 콘셉트 요청하기」를 누르세요.',
+  skill: '다음은 스킬입니다. 「스킬·이펙트 보기」에서 「새 스킬」을 누르세요.'
+}
 
 /** The game's 할 일, also used for the top-bar count. */
 export function useTodo(gameId: string | null, open: boolean) {
@@ -192,6 +199,8 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
   const autoContinue = useAutoContinue()
   const waiting = items.flatMap((item) => item.group === 'idle' && item.target.kind === 'make'
     ? [{ item, char: item.target.char }] : [])
+  // Work already under way or stopped comes before 「다음」: suggesting a new room then would start a second one (review 3).
+  const inFlight = items.filter((item) => item.group === 'running' || item.group === 'stopped')
   const targets = todo?.gameId === gameId ? todo.items.filter((item) => item.enqueueable).map((item) => item.target) : []
   const batch = useRunBatch(gameId, targets, refresh)
   const [completed, setReceipt] = useState<Receipt>()
@@ -290,7 +299,9 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
     {completed ? <PublicationReceipt gameId={gameId} receipt={completed} next={items.find((item) => item.key === nextAfterPublication.current && item.group === 'review') ?? nextReview(items, null)}
       onNext={(item) => select(item.key)} onClose={() => { setReceipt(undefined); setSelected(null) }}
       onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일"
-        status={waiting.length ? { word: '실행 기다림' } : { word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
+        status={waiting.length ? { word: '실행 기다림' }
+          : inFlight.length ? { word: inFlight.some((item) => item.group === 'stopped') ? '멈춘 것' : '에이전트가 작업 중', rest: '새로 만들기 전에 아래 작업부터' }
+          : next ? { word: '다음', rest: next[1] } : { word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
         actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
         primary={<Button variant="primary" onClick={go.newAsset}>aixel에서 가져오기</Button>} />}>
         {waiting.length ? <section className="todo-waiting" aria-label="실행을 기다리는 제작 작업">
@@ -300,7 +311,15 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
             <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
             <Button onClick={() => onOpenMake(char)} aria-label={`${item.title} 제작 화면 열기`}>제작 화면 열기</Button>
           </li>)}</ul>
-        </section> : <div className="todo-empty"><p className="caption">확인할 것 없음</p></div>}
+        </section> : inFlight.length ? <section className="todo-waiting" aria-label="진행 중이거나 멈춘 작업">
+          <p className="caption">확인할 것 없음 · 아래 작업이 끝나면 결과가 여기에 나타납니다. 멈춘 것은 열어서 이유를 보세요.</p>
+          <ul>{inFlight.map((item) => <li key={item.key}>
+            <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
+            {item.target.kind === 'make'
+              ? <Button onClick={() => item.target.kind === 'make' && onOpenMake(item.target.char)} aria-label={`${item.title} 제작 화면 열기`}>제작 화면 열기</Button>
+              : <Button onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
+          </li>)}</ul>
+        </section> : <div className="todo-empty"><p className="caption">확인할 것 없음{next ? ` · ${NEXT_STEP_TEXT[next[0]]}` : ''}</p></div>}
       </TodoFrame>
       : current.target.kind === 'make' ? current.group === 'notice'
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}

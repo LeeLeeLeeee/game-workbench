@@ -10,7 +10,7 @@ import { controlTarget } from '../ui/decisionKeys'
 import { ASSET_KINDS } from '../../shared/maker/kinds'
 import { combatMotionLine } from '../../shared/motionUse'
 import { RenameDialog } from './maker/MakerActions'
-import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, useStaticState, type StaticView } from './StaticAssetPreview'
+import { STATIC_HELP, StaticProps, StaticReadBar, StaticStage, StaticViewBar, staticFileLabel, useStaticState, type StaticView } from './StaticAssetPreview'
 import { useAssetOverview } from './home/AssetsHome'
 import { NewRoomForm, RoomEditor, type RoomAssetRequest } from './maker/RoomEditor'
 import { useSheetBitmap } from './sprite'
@@ -435,7 +435,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
-      const rowLabel = isCharacter ? characterMotionLabel(entry) : entry.name
+      const rowLabel = isCharacter ? characterMotionLabel(entry) : staticFileLabel(kind, entry.name)
       const row = <button key={entry.name} type="button" className="as-row" aria-current={missing === null && entry.name === motion?.name ? 'true' : undefined}
         onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
         <span className="as-row-name">{rowLabel}</span>
@@ -457,7 +457,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       </button>)}
     </>}
     <span className="as-list-gap" />
-    {rows.length > 1 && <p className="caption as-list-keys"><Keycap>↑</Keycap><Keycap>↓</Keycap> 동작 옮기기</p>}
+    {rows.length > 1 && <p className="caption as-list-keys"><Keycap>↑</Keycap><Keycap>↓</Keycap> {isCharacter ? '동작 옮기기' : '그림 옮기기'}</p>}
   </nav>
 
   const checks = motions.flatMap((motion) => visibleAssetChecks(motion, isCharacter))

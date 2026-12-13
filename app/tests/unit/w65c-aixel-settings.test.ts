@@ -15,6 +15,11 @@ vi.mock('react', async (original) => {
       if (!('value' in state)) state.value = initial
       return [state.value, (next: unknown) => { state.value = typeof next === 'function' ? (next as (v: unknown) => unknown)(state.value) : next }]
     },
+    useRef: (initial: unknown) => {
+      const state = slot()
+      if (!('value' in state)) state.value = { current: initial }
+      return state.value
+    },
     useEffect: (fn: () => void, deps?: readonly unknown[]) => {
       const state = slot()
       if (deps && state.deps && deps.every((d, i) => Object.is(d, state.deps![i]))) return
@@ -48,7 +53,8 @@ const pressPick = async (): Promise<void> => {
 
 const api = {
   aixelSettings: vi.fn(async () => ({ library: null, profileAuto: true, app: '/apps/aixel' })),
-  aixelPickLibrary: vi.fn()
+  aixelPickLibrary: vi.fn(),
+  onChanged: () => () => undefined
 }
 beforeEach(() => {
   hooks.slots = []; hooks.effects = []; onLinked = vi.fn()

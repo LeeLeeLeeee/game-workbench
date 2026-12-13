@@ -472,7 +472,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       events: placementOnly ? <div className="combat-readout"><b>실행 전 배치</b>{arena.targets.map((t) => <span key={t.id}>{t.id} · HP {t.hp}</span>)}</div> : <>
     <div className="combat-readout"><b>{Math.round(hpEvents ? time : state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round((selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, time))} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
     {inspect && !live ? <>
-      <CombatEvents events={listed} selected={selected} compare={comparison} quiet={quiet} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+      <CombatEvents effects={bundle.effects} motionEvents={bundle.skill.version === 2 ? bundle.skill.motionEvents : undefined} events={listed} selected={selected} compare={comparison} quiet={quiet} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
       <CombatHpGraph targets={arena.targets} events={hpEvents ?? events}
         selected={selected} time={Math.min(time, arena.durationMs)} total={arena.durationMs} />
     </> : <div className="arena-log" aria-label="맵 전투 접촉 기록">{state.events.slice(-8).map((e, i) => <span key={`${e.time}-${i}`}>{e.time}ms · {e.label}</span>)}</div>}
@@ -488,7 +488,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     {!live && <input type="range" aria-label={caseView ? '스킬 시점' : '맵 전투 시점'} min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
     <div className="combat-readout"><b>{Math.round(hpEvents ? time : state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round((selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, time))} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
     {inspect && !live ? <>
-      <CombatEvents events={listed} selected={selected} compare={comparison} quiet={quiet} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
+      <CombatEvents effects={bundle.effects} motionEvents={bundle.skill.version === 2 ? bundle.skill.motionEvents : undefined} events={listed} selected={selected} compare={comparison} quiet={quiet} onSelect={(event) => { setPicked(event); playhead.seek(event.timeMs) }} />
       <CombatHpGraph targets={arena.targets} events={hpEvents ?? events}
         selected={selected} time={Math.min(time, arena.durationMs)} total={arena.durationMs} />
     </> : <div className="arena-log" aria-label="맵 전투 접촉 기록">{state.events.slice(-8).map((e, i) => <span key={`${e.time}-${i}`}>{e.time}ms · {e.label}</span>)}</div>}
