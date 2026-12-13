@@ -5,6 +5,7 @@ import { PaletteSwatches } from '../maker/CriteriaForm'
 import { artStylePrompt, ART_STYLES, type ArtStyleId } from '../../../shared/maker/artStyles'
 import type { Criteria, CriteriaPatch, Outline } from '../../../shared/maker/files'
 import { ASSET_KINDS, KIND_POLICY, assetIdTaken, type AssetIds, type CameraView } from '../../../shared/maker/kinds'
+import { roomNameSuggestion, type AssetOverview } from '../../../shared/overview'
 import { MAP_ASSET_FIELDS, isMapSettings, mapAssetChoices, mapSizeProblem, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { reconcileRoomDoodle, roomDoodleInBounds, roomDoodleTerrains, type RoomDoodleDraft } from '../../../shared/maker/roomDoodle'
 import { ASSET_NAME } from '../../../shared/maker/spec'
@@ -146,7 +147,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [batch, setBatch] = useState(false)
   const [title, setTitle] = useState(roomSeed?.title ?? '')
   const [typedId, setChar] = useState<string | null>(null)
-  const char = typedId ?? assetId(title)
+  const autoId = assetId(title)
   const [description, setDescription] = useState(roomSeed?.description ?? '')
   const [lines, setLines] = useState('')
   const [map, setMap] = useState<MapSettings>({ size: [32, 24], tileSize: 16, view: 'side', tilesets: [], props: [], description: '', ...roomSeed?.setup })
@@ -178,6 +179,13 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [assetsLoaded, setAssetsLoaded] = useState(false)
   const [assetIds, setAssetIds] = useState<AssetIds | null>(null)
+  const [roomList, setRoomList] = useState<AssetOverview | null>(null)
+  useEffect(() => {
+    let alive = true
+    // Only to warn of a room name in use: when the list cannot be read, the form goes on without it.
+    Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (alive) setRoomList(overview) }, () => undefined)
+    return () => { alive = false }
+  }, [gameId])
   const [mapAssets, setMapAssets] = useState<MapAssets>({ tilesets: [], props: [] })
   const [problems, setProblems] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -330,7 +338,12 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const stages = KIND_USER_STAGES.map.filter((stage) => stage.id !== 'complete')
   const usedIds = new Set([...(assetIds?.drafts ?? []), ...(assetIds?.registered.map((asset) => asset.name) ?? [])].map((name) => name.toLowerCase()))
   const takenId = (name: string): boolean => assetIds !== null && assetIdTaken(assetIds, name, alternative ? undefined : 'map')
+  // W65d: a file ID made from the name moves on to a free one (forest_room_2) instead of stopping the form; one typed stays.
+  const autoTaken = typedId === null && takenId(autoId) && made?.char !== autoId && !memory.created.has(autoId)
+  const char = typedId ?? (autoTaken ? suggestId(autoId, usedIds) : autoId)
   const singleTaken = takenId(char) && made?.char !== char && !memory.created.has(char)
+  // W65d: a listed room of the same name (the list would show two), with 「<이름> 2」 offered as in the quick form.
+  const sameName = !batch && roomList ? roomNameSuggestion(title, roomList, made?.char ?? (memory.created.has(char) ? char : undefined)) : null
   const singleSuggestion = singleTaken ? suggestId(char, usedIds) : null
   const entries = (() => {
     const parsed = lines.split('\n').flatMap((line, index) => line.trim() ? [{ index, parsed: parseLine(line) }] : [])
@@ -633,11 +646,11 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   }
   const setupProblem = sizeProblem ?? shapeProblem ?? requestSetupProblem()
   const tileProblem = made === null && !tileValid
-  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && description.trim() !== '') && (assetIds !== null || made !== null) && setupProblem === null && !tileProblem
+  const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && !sameName && description.trim() !== '') && (assetIds !== null || made !== null) && setupProblem === null && !tileProblem
   const badName = !batch && char !== '' && !ASSET_NAME.test(char)
   /** A draft needs a usable name (and the game's tile size for the tiled kinds), not a description. */
-  const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && (assetIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
-  const nameReason = char === '' ? '이름을 적으면' : badName ? '파일 ID를 영어 소문자·숫자·밑줄로 고치면' : singleTaken ? '쓰지 않는 파일 ID를 적으면' : null
+  const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && !sameName && (assetIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
+  const nameReason = char === '' ? '이름을 적으면' : badName ? '파일 ID를 영어 소문자·숫자·밑줄로 고치면' : singleTaken ? '쓰지 않는 파일 ID를 적으면' : sameName ? '다른 방 이름을 적으면' : null
   const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : assetIds === null && made === null ? '사용 중인 파일 ID를 확인하는 중입니다.' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
   const ready = valid && style.palette.colors.length >= 2 && style.palette.colors.length <= 64 && !frozen
   const locked = made !== null
@@ -667,12 +680,12 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   } })
   const help = useMemo<ScreenHelp>(() => ({ topic: 'make', items: [...newAssetHelp(batch, autoContinue),
     '쓸 타일셋과 프롭: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.',
-    '그림과 Godot용 배치 초안을 만듭니다. Godot에서 직접 배치하세요.'] }), [batch, autoContinue])
+    '그림과 배치 초안을 만듭니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] }), [batch, autoContinue])
   useScreenHelp(help)
   /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */
   const next = busy ? null : assetIds === null && made === null ? '사용 중인 파일 ID 확인 중' : batch
     ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed || e.suggestion !== null) ? '틀린 줄 고치기' : null
-    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : singleTaken ? '다른 파일 ID 적기' : description.trim() === '' ? '설명 적기' : null
+    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : singleTaken ? '다른 파일 ID 적기' : sameName ? '다른 방 이름 적기' : description.trim() === '' ? '설명 적기' : null
   const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
   // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
   return <SideSlotHost><main className="new-asset review-screen" aria-label="새 방 만들기">
@@ -703,6 +716,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
         {!batch && <div className="na-row">
           <label className="na-field"><span className="na-label">보이는 이름</span>
             <input className="input" value={title} placeholder="숲 속 쉼터" disabled={busy} onChange={(e) => setTitle(e.target.value)} />
+            {sameName && <span className="caption">같은 이름의 방이 있습니다 · 「{sameName}」 <button type="button" className="na-link" disabled={busy} onClick={() => setTitle(sameName)}>이 이름 쓰기</button></span>}
           </label>
           <div className="na-field">
             <label className="na-label" htmlFor={`${id}-file-id`}>파일 ID</label>

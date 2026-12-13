@@ -41,3 +41,14 @@ it('tells the export its start room, its rooms and the saved versions it leaves 
     row('bell', '큰 종 아래', { setup, check: null, inGame: { version: 2, check: null }, latest: 3 })
   ] })).toEqual({ start: { name: 'hall', title: '종탑 1층 입구' }, count: 2, behind: [{ name: 'bell', title: '큰 종 아래', inGame: 2, latest: 3 }] })
 })
+
+it('offers 「<이름> 2」 when a room of that name is already listed (W65d)', async () => {
+  const { roomNameSuggestion } = await import('../../src/shared/overview')
+  const setup: RoomOverview['setup'] = { view: 'side', size: [24, 14] }
+  const overview = { makes: [{ char: 'bell_2', title: '큰 종 아래 2', kind: 'map' as const, stage: null, state: 'review' as const, task: '', updatedAt: '', queued: null, inGame: false }],
+    registered: [{ name: 'bell', title: '큰 종 아래', kind: 'map' as const, detail: '', reviews: 0, working: 0, made: true, room: { setup, check: null } }] }
+  expect(roomNameSuggestion('큰 종 아래', overview)).toBe('큰 종 아래 3')
+  expect(roomNameSuggestion(' 종탑 입구 ', overview)).toBeNull()
+  // A draft being edited does not clash with its own name.
+  expect(roomNameSuggestion('큰 종 아래 2', overview, 'bell_2')).toBeNull()
+})

@@ -16,7 +16,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -799,7 +799,6 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
 
 function nextRoomDisplayName(game: string, source: string, files: RoomFiles): string {
   const original = readAssetInfo(registeredDirectory(game, source)).displayName ?? makeDisplayName(game, source)
-  const base = original.replace(/(?: \d+)+$/, '') || original
   const makerRoot = dirname(resolveInside(game, files.maker))
   const registeredRoot = dirname(registeredDirectory(game, source))
   const names = new Set<string>()
@@ -809,11 +808,7 @@ function nextRoomDisplayName(game: string, source: string, files: RoomFiles): st
   for (const entry of readdirSync(registeredRoot, { withFileTypes: true })) {
     if (entry.isDirectory()) names.add(readAssetInfo(join(registeredRoot, entry.name)).displayName ?? entry.name)
   }
-  for (let number = 2; ; number++) {
-    const suffix = ` ${number}`
-    const candidate = base.slice(0, 80 - suffix.length).trimEnd() + suffix
-    if (!names.has(candidate)) return candidate
-  }
+  return numberedRoomName(original, names)
 }
 
 export function createRoom(game: string, source: string, name: string, size: Point, displayName = '', copyPerimeter = false): ActionResult {

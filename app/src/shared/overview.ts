@@ -4,6 +4,7 @@ import type { QueuePosition } from './agents'
 import type { MapSettings } from './maker/map'
 import type { RoomPlayCheck } from './maker/roomChecks'
 import type { ReadyAssetKind } from './maker/kinds'
+import { numberedRoomName } from './maker/room'
 
 /**
  * 작성 중 is a request not saved yet. The other states follow 할 일, with queued runs shown as 대기
@@ -101,4 +102,14 @@ export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'
     behind: rooms.flatMap(({ name, title, room }) => room?.inGame && room.latest !== undefined && room.latest > room.inGame.version
       ? [{ name, title, inGame: room.inGame.version, latest: room.latest }] : [])
   }
+}
+
+/** W65d: 「큰 종 아래 2」 when a listed room already has this name, else null. `except`: the room being edited itself. */
+export function roomNameSuggestion(title: string, overview: Pick<AssetOverview, 'makes' | 'registered'>, except?: string): string | null {
+  const name = title.trim()
+  const titles = new Set([
+    ...overview.makes.filter((row) => row.kind === 'map' && row.char !== except).map((row) => row.title),
+    ...overview.registered.filter((row) => row.kind === 'map' && row.name !== except).map((row) => row.title)
+  ])
+  return name && titles.has(name) ? numberedRoomName(name, titles) : null
 }

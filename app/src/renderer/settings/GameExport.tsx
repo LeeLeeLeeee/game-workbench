@@ -43,7 +43,7 @@ export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?
   useEffect(() => {
     let current = true
     // The list is only a note before exporting: when it cannot be read, the note is left out.
-    window.wb.assetOverview(gameId).then((overview) => { if (current) setRooms(exportRooms(overview)) }, () => undefined)
+    Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (current) setRooms(exportRooms(overview)) }, () => undefined)
     return () => { current = false }
   }, [gameId])
 

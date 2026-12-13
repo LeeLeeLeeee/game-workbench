@@ -3,7 +3,7 @@ import type { MakerActionResult, NewAssetDefaults } from '../../../shared/contra
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { isRoomSize, mapAssetChoices, mapSizeProblem, MAP_ASSET_FIELDS, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import type { RoomPlayCheck } from '../../../shared/maker/roomChecks'
-import type { AssetOverview, MakeOverviewState, RoomOverview } from '../../../shared/overview'
+import { roomNameSuggestion, type AssetOverview, type MakeOverviewState, type RoomOverview } from '../../../shared/overview'
 import { errorText } from '../../input'
 import { Button, ScreenHeader, Spinner } from '../../ui'
 import { useAssetOverview, useThumb } from './AssetsHome'
@@ -92,7 +92,9 @@ function requireOk(result: MakerActionResult): void {
   if (!result.ok) throw new Error(result.problems.map(({ message }) => message).join(' '))
 }
 
-function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
+function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced }: {
+  /** The listed rooms, whose names a new room should not repeat (W65d). */
+  overview: AssetOverview | null
   gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
@@ -135,8 +137,10 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
   const used: Pick<MapSettings, 'tilesets' | 'wallSets' | 'props'> = {
     ...picked, tilesets: picked.tilesets ?? (choices?.tilesets.length === 1 ? [choices.tilesets[0].name] : [])
   }
+  const sameName = overview ? roomNameSuggestion(title, overview, created) : null
   const blocked = !setup || !defaults ? '게임 설정을 읽는 중입니다.'
     : !title.trim() ? '방 이름을 적으세요.'
+    : sameName ? '같은 이름의 방이 있습니다. 다른 이름을 적으세요.'
     : !isRoomSize(setup.size) ? '가로와 세로를 각각 8–128칸으로 정하세요.'
     : !setup.description ? '어떤 방인지 적으세요.'
     : mapSizeProblem(setup) ?? (!defaults.palette || defaults.palette.colors.length < 2
@@ -174,6 +178,7 @@ function RoomQuickCreate({ gameId, onOpen, onAdvanced }: {
   return <form className="room-list-panel" onSubmit={(event) => void submit(event)}>
     <h2>새 방 만들기</h2>
     <label>방 이름<input className="input" value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} /></label>
+    {sameName && <p className="caption">같은 이름의 방이 있습니다 · 「{sameName}」 <Button variant="text" disabled={busy} onClick={() => setTitle(sameName)}>이 이름 쓰기</Button></p>}
     <fieldset><legend>크기{setup && ` · ${viewName(setup.view)}`}</legend><div className="room-list-size">
       <label>가로<input className="input" type="number" min={8} max={128} value={width} onChange={(event) => setWidth(event.target.value)} /></label>
       <label>세로<input className="input" type="number" min={8} max={128} value={height} onChange={(event) => setHeight(event.target.value)} /></label>
@@ -221,7 +226,7 @@ export function RoomList({ gameId, onOpen, onAdvanced }: {
           {visible.length === 0 && <p className="caption">{filter ? '이 상태의 방이 없습니다.' : '이 게임의 방이 아직 없습니다.'}</p>}</>}
       </section>
       <aside className="room-list-aside">
-        <RoomQuickCreate gameId={gameId} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} />
+        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} />
         {overview && <section className="room-list-panel">
           <h2>이 게임에 가져온 것</h2>
           <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>

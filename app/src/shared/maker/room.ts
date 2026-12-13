@@ -72,6 +72,17 @@ export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 't
 /** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
 export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
 
+/** 「큰 종 아래 2」 (W65d): the name, without a number it already ends in, with the first number from 2 not taken. The
+ * rule 「이 방으로 새 방」 names a copy by, and the one both new-room forms suggest. Display names are at most 80 letters. */
+export function numberedRoomName(original: string, taken: ReadonlySet<string>): string {
+  const base = original.replace(/(?: \d+)+$/, '') || original
+  for (let number = 2; ; number++) {
+    const suffix = ` ${number}`
+    const candidate = base.slice(0, 80 - suffix.length).trimEnd() + suffix
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
 /** Whether the editor gave the exit its name (exit_2) rather than the user. Same rule as room_links.gd door_name, which
  * says plain 「문」 for those in play. */
 export const isEditorExitName = (id: string): boolean => /^exit_[0-9]+$/.test(id)
