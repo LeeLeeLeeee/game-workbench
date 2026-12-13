@@ -603,3 +603,10 @@ W64 앱 분석관(gpt-6.3-astra) 제안 114건을 검증 넷이 코드로 확인
 - 스킬 화면 기준점 고르기(`SkillTrack.tsx`:392)는 기준점 이름(`weapon_tip` 등)을 그대로 보여 줌.
 - 길잡이 「타격감 다듬기」 경로(스킬 화면 → 에이전트와 다듬기 → 확정)가 맞는지 끝 확인 때 볼 것(자유 실험 화면의 「이 장면으로 에이전트와 다듬기」로 맞을 수도 있음).
 - 끝 단위 시험의 실패 1은 `tests/unit/watch.test.ts`「reports path revisions as effects…」(112행, 새 폴더 감시가 `vi.waitFor` 시간 안에 안 붙음). 혼자 세 번 돌리면 모두 통과하고 W66에서 건드리지 않은 파일이라 전체 실행 부하로 늦는 것으로 봄. 첫 전체 실행(aixel 시험과 동시)에서는 `aixel-tile-import.test.ts` 등 3개가 같은 식으로 걸렸다가 혼자 돌리면 통과.
+
+## W68에서 넘긴 것 (2026-12-13)
+
+W60 뒤로 돌리지 않던 화면 시험(e2e)을 처음 다시 돌림(`~/agent-lab/_lead/w68/impl-a.md`). 처음 289개 중 42개 실패 → 합침 aa891275 뒤 289개 모두 통과. 27개는 W60d·e·h, W65c·d, W66e가 일부러 바꾼 화면 글에 시험을 맞춤. 앱 흠 둘 고침: 스킬을 하나도 안 만든 게임에서 방 장면을 열면 Godot가 `res://assets/skills`를 못 열어 ERROR(`side_fight.gd` `read_skills`가 폴더 없으면 빈 목록), 방 미리보기가 한 프레임 이동량 0.01px 이하를 버려 프레임이 아주 잦으면 걷기가 멈춤(`room_preview.gd`). 둘 다 `playAddonVersions.json` 다시 씀. 시험 도구 `preview-text.gd`(조용한 창 Godot를 60fps로 묶음), `room-capture.gd`(방 그림 비교에서 체력 하트만 숨김). 끝 단위 시험 2,311 통과, 9 건너뜀, 실패 0.
+- 스킬 폴더가 심볼릭 링크이고 대상 위 폴더에 권한이 없으면 이제 오류 없이 스킬 없이 전투가 돎(Godot의 폴더 있음 검사가 접근 실패도 false). 읽을 수 없는 폴더의 열거 실패도 빈 목록(전부터).
+- 방 그림 칸 묶음 제목(`RoomPlacementPanel.tsx`의 `RoomPictureFields`)은 아직 파일 ID(`background` 등)를 보임. 단추는 W65d에서 「그림 1」로 바뀜.
+- 시험 정리: `equipment.spec.ts`는 `~/agent-lab/games/.wb-overnight` 아래에 임시 폴더를 만듦(끝나면 빈 폴더만 남음, 이번에 지움).
