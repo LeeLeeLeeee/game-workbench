@@ -88,7 +88,7 @@ function heightDifference(height: number, reference: number, label: string): str
 const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
 /** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
-  '프레임 크기와 개수는 에셋마다 따로 관리합니다. 프롭·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
+  '프레임 크기와 개수는 에셋마다 따로 관리합니다. 소품·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
   'Godot 실행 파일: C# 게임이면 .NET판을 고릅니다.',
   '에셋 폴더: 게임에 넣은 에셋이 있는 곳입니다. 에셋마다 폴더 하나, 동작마다 PNG 하나(<에셋>/<동작>.png)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.',
   '게임 팔레트: aixel 팔레트를 고르면 게임 폴더의 palettes/aixel에 .gpl 사본을 씁니다. 「파일」은 예전 게임용으로, 게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다.',
@@ -507,7 +507,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 aria-invalid={makeProblem !== null || tileHeightProblem !== null} aria-describedby={`${id}-tile-help`} value={make.tileSize}
                 onChange={(e) => updateMake({ ...make, tileSize: e.target.value })} />
               <p id={`${id}-tile-help`} className="field-help" aria-live="polite">
-                {makeProblem ?? tileHeightProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 프롭, 재질, 타일셋, 맵과 쿼터뷰 캐릭터 참조 그림에 적용합니다.')}
+                {makeProblem ?? tileHeightProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 소품, 재질, 타일셋, 맵과 쿼터뷰 캐릭터 참조 그림에 적용합니다.')}
               </p>
             </div>
             <div className="field">

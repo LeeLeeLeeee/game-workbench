@@ -259,7 +259,7 @@ export function RoomDoodleCanvas({ draft, terrains, missing, clipped = 0, compac
           editorFocus={editorFocus && editorFocus[0] < width && editorFocus[1] < height ? editorFocus : null} onHover={hover} />
       </div>}
     </div>
-    <p className="caption">구조는 그림과 프롭 자리의 참고입니다. 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.</p>
+    <p className="caption">구조는 그림과 소품 자리의 참고입니다. 실제 벽, 문, 통행은 배치 초안과 방 편집에서 정합니다.</p>
     {missing > 0 && <p className="caption" role="status">지금 재질 목록에 없는 칸 {missing}개는 회색으로 표시하고 요청에서 뺍니다.</p>}
     {clipped > 0 && <p className="caption" role="status">이 크기로 저장하면 범위 밖의 칸 {clipped}개가 잘립니다.</p>}
   </fieldset>

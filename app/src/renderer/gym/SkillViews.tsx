@@ -409,7 +409,7 @@ export function GodotView({ gameId, bundle, attacker, target, targetName, scene,
     return <details className="combat-common">
       <summary>공통 전투 규칙 6건 · {common6.length ? common6.every((row) => row.passed) ? '모두 통과' : '결과 확인 필요' : '실행 전'}</summary>
       <p className="sk-meta">고정 시험 스킬(probe-dash, 피해 10)로 공통 규칙을 검사합니다.</p>
-      <ul>{(common6.length ? common6 : ['거리 안', '거리 밖', '벽 앞', '경직', '사망', '프롭'].map((name) => ({ name, passed: false, detail: '' }))).map((row) =>
+      <ul>{(common6.length ? common6 : ['거리 안', '거리 밖', '벽 앞', '경직', '사망', '소품'].map((name) => ({ name, passed: false, detail: '' }))).map((row) =>
         <li key={row.name}>{row.name} · {common6.length ? `${row.passed ? '통과' : '실패'} · ${row.detail}` : '실행 전'}</li>)}</ul>
     </details>
   }

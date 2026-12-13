@@ -100,8 +100,8 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
       <h2 id={titleId}>방 크기 바꾸기</h2>
       {isRoomSize(size) && <p className="caption">{roomDimensionLabel({ ...map, size })}</p>}
       {review?.propsToMove.length ? <>
-        <p role="alert">아래 프롭이 새 방 경계에 걸칩니다. 방 편집에서 안쪽으로 옮긴 뒤 다시 시도하세요.</p>
-        <strong>먼저 옮길 프롭</strong>
+        <p role="alert">아래 소품이 새 방 경계에 걸칩니다. 방 편집에서 안쪽으로 옮긴 뒤 다시 시도하세요.</p>
+        <strong>먼저 옮길 소품</strong>
         <ul className="room-resize-removed">{review.propsToMove.map(({name, cell}, i) =>
           <li key={i}>{propName(name)} ({cell.join(', ')})</li>)}</ul>
       </> : null}
@@ -122,7 +122,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
         {review.removed.has('벽') && <p className="caption">잘린 자리에 벽이 필요하면 편집 화면에서 ‘방 둘레에 벽 두르기’를 누르세요.</p>}
       </> : null}
       {review && review.propsKept.length > 0 && <details className="room-resize-removed">
-        <summary>지울 칸을 덮고 있는 프롭 {review.propsKept.length}개도 남깁니다.</summary>
+        <summary>지울 칸을 덮고 있는 소품 {review.propsKept.length}개도 남깁니다.</summary>
         <ul>{review.propsKept.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
       </details>}
       {!review && <>
@@ -132,7 +132,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
           <option value="middle">가운데 줄 늘이기</option>
           <option value="edge">가장자리에 더하기</option>
         </select></label>
-        {mode === 'middle' ? <p className="caption">가운데에서 줄을 복사하거나 지웁니다. 프롭, 출구, 캐릭터는 한 개씩 옮깁니다.</p> : <>
+        {mode === 'middle' ? <p className="caption">가운데에서 줄을 복사하거나 지웁니다. 소품, 출구, 캐릭터는 한 개씩 옮깁니다.</p> : <>
           <label>기준점 <select value={anchor} onChange={(event) => setAnchor(Number(event.target.value))}>
             {anchors.map((label, index) => <option key={label} value={index}>{label}</option>)}
           </select></label>

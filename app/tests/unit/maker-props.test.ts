@@ -50,7 +50,7 @@ describe('prop geometry and specs', () => {
     const next = { ...SETTINGS, footprint: [2, 3] as [number, number], heightAllowance: 1 }
     expect(replaceProp(propSpec(), next)).toMatchObject({ ok: true, value: { prop: next, criteria: { grid: { cols: 32, rows: 64 } } } })
     expect(setCriteria(propSpec(), { ...propSpec().criteria, grid: { cols: 32, rows: 32 } })).toMatchObject({ ok: false, problems: [{ field: 'criteria.grid' }] })
-    expect(sendProblems({ ...propSpec(), criteria: { ...propSpec().criteria, description: '' } })[0].message).toBe('프롭 설명을 한 줄 이상 적습니다.')
+    expect(sendProblems({ ...propSpec(), criteria: { ...propSpec().criteria, description: '' } })[0].message).toBe('소품 설명을 한 줄 이상 적습니다.')
   })
 
   it('uses integer canvas edges, a bottom-centre anchor and the footprint collision box in both languages', () => {

@@ -73,7 +73,7 @@ it('accepts a light only on props that give off light, inside the picture', () =
   expect(isPropSettings(lit)).toBe(true)
   expect(isPropSettings({ ...settings, light: { color: 'blue', range: 'large' } })).toBe(false)
   expect(isPropFix({ light: [8, 4] })).toBe(true)
-  expect(propFixProblem(settings, { light: [8, 4] })).toMatch('빛을 내는 프롭만')
+  expect(propFixProblem(settings, { light: [8, 4] })).toMatch('빛을 내는 소품만')
   expect(propFixProblem(lit, { light: [8, 4] })).toBeNull()
   expect(propFixProblem(lit, { light: [99, 4] })).toMatch('그림 안')
 })

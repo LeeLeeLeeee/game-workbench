@@ -123,7 +123,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     const placementChecks = page.getByRole('region', { name: '자동 검사' })
     const checksTop = (await placementChecks.boundingBox())?.y
     expect(checksTop).toBeDefined()
-    const firstProp = placement.getByRole('button', { name: /^프롭 1 / })
+    const firstProp = placement.getByRole('button', { name: /^소품 1 / })
     await firstProp.press('ArrowRight')
     await expect(page.getByText('반영 안 한 수정 1개', { exact: true })).toBeVisible()
     expect((await placementChecks.boundingBox())?.y).toBe(checksTop)

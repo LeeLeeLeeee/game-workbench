@@ -21,7 +21,7 @@ export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
     criteria: { placeholder: '예: 붉은 보석이 박힌 짧은 철검.', mustKeep: '예: 붉은 보석과 손잡이의 금빛 징', equipment: false }
   },
   prop: {
-    label: '프롭',
+    label: '소품',
     summary: ({ spec }) => `${spec.prop.footprint.join('×')}칸`,
     criteria: { placeholder: '예: 넓은 잎과 굵은 줄기가 있는 참나무.', mustKeep: '예: 줄기에 난 둥근 옹이', equipment: false }
   },

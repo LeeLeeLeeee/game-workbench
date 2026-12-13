@@ -1440,7 +1440,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const resized = [current, placement].some((map) => !equal(base.size, map.size) || !equal(base.resizeChanges, map.resizeChanges))
   if (resized) {
     return chooseWholeRoom('size', '저장한 방과 초안의 좌표가 달라 이어 붙일 수 없습니다.',
-      (map) => `${map.size.join('×')}칸 · 출구 ${map.exits.length}개 · 프롭 ${map.props.length}개`, equal(base, current))
+      (map) => `${map.size.join('×')}칸 · 출구 ${map.exits.length}개 · 소품 ${map.props.length}개`, equal(base, current))
   }
   const previous = isRecord(data.decisions) && data.decisions.revision === room.revision && isRecord(data.decisions.values)
     ? data.decisions.values : {}
@@ -1490,7 +1490,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const describe = (candidate: RoomPlacement) => {
       const height = mapHeight(candidate)
       const raised = height?.heights.join('').replaceAll('0', '').length ?? 0
-      return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출구 ${candidate.exits.length}개 · 프롭 ${candidate.props.length}개`
+      return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출구 ${candidate.exits.length}개 · 소품 ${candidate.props.length}개`
     }
     return chooseWholeRoom('height', heightProblem ?? '두 창에서 방 높이를 다르게 바꿨습니다.', describe, false, pending)
   }
@@ -2023,7 +2023,7 @@ function installedOutsideFloor(game: string): boolean {
   catch { return false }
 }
 
-const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 프롭을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
+const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 소품을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
@@ -2159,7 +2159,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const missingWalls = [...usedWalls].filter((name) => !Object.hasOwn(room.wallSets, name))
       if (missingWalls.length) throw new Error(`벽 세트 ${missingWalls.join(', ')}의 그림을 읽을 수 없습니다.`)
       for (const name of roomPropNames(map)) {
-        if (!room.props[name]?.folder) throw new Error(`${name} 프롭을 먼저 게임에 넣으세요.`)
+        if (!room.props[name]?.folder) throw new Error(`${name} 소품을 먼저 게임에 넣으세요.`)
       }
       const actorAssets = roomActorAssets(map, room.actors)
       const itemAssets = roomItemAssets(map, room.items)

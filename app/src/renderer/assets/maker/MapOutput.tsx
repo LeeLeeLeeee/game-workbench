@@ -368,7 +368,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         onChange={(event) => onDesignBackground?.(event.currentTarget.checked)} /> 디자인 그림을 방 배경으로 쓰기
     </label>}
     <figure className="mk-map-picture">
-      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? reviewingTerrain ? '방 콘셉트 / 칸 색상표' : '방 콘셉트 / 배치 초안' : reviewingTerrain ? '지형 칸' : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 프롭으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? reviewingTerrain ? '방 콘셉트 / 칸 색상표' : '방 콘셉트 / 배치 초안' : reviewingTerrain ? '지형 칸' : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 소품으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
       <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop} data-clear={showClear || undefined}>
         {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <div className="mk-map-comparison-canvas" style={{ width: width * scale }}>
         <svg width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
@@ -407,7 +407,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
             if (!canPaint) return <circle key={index} {...marker} fill="var(--room-accent)" pointerEvents="none"
               role="img" aria-label={`옮긴 소품 ${p.name} · ${p.x}, ${p.y}`} />
             return <circle key={index} {...marker} fill="#ff3b70" fillOpacity={0.7}
-              role="button" aria-label={`프롭 ${index + 1} ${p.name}`} aria-description={`현재 ${p.x}, ${p.y}. 끌거나 방향키로 옮깁니다.`} tabIndex={0} style={{ cursor: 'move' }}
+              role="button" aria-label={`소품 ${index + 1} ${p.name}`} aria-description={`현재 ${p.x}, ${p.y}. 끌거나 방향키로 옮깁니다.`} tabIndex={0} style={{ cursor: 'move' }}
               onPointerDown={(e) => { if (!canPaint) return; e.stopPropagation(); e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) }}
               onPointerMove={(e) => { if (!canPaint || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (cell) moveProp(index, cell) }}
               onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId) }}
@@ -418,7 +418,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       </div>}
       </div>
     </figure>
-    {canPaint && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 프롭입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
+    {canPaint && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 소품입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
     <span className="caption" role="status" aria-live="polite">{(reviewingTerrain ? cellInfo : announcement) || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {comparison && mode !== 'concept' && <div className="mk-room-doodle-read">
       <RoomDoodleToggles drawing={showDoodle} onDrawing={() => setShowDoodle((shown) => !shown)}
@@ -427,7 +427,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         <span>{comparison.compared ? `비교한 재질 칸 ${comparison.compared.toLocaleString()}개` : '비교할 재질 칸 없음'}</span>
         <span>다른 재질 칸 {comparison.different.toLocaleString()}개</span>
         <span>현재 재질 목록에 없는 칸 {comparison.missing.toLocaleString()}개</span>
-        {!reviewingTerrain && <span>프롭이 걸친 구조 칸 {metadata === null && positions.length ? '세는 중' : `${comparison.propOverlap.toLocaleString()}개`}{unreadProps && ' (발판을 읽은 프롭 기준)'}</span>}
+        {!reviewingTerrain && <span>소품이 걸친 구조 칸 {metadata === null && positions.length ? '세는 중' : `${comparison.propOverlap.toLocaleString()}개`}{unreadProps && ' (발판을 읽은 소품 기준)'}</span>}
       </p>
     </div>}
     {/* Why 아래 재질 빼기 is off stays on its own line while the cell line changes (T7 final P3-3), read out as a status

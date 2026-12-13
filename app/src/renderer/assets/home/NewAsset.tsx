@@ -680,7 +680,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     if (view !== null) adopt(view)
   } })
   const help = useMemo<ScreenHelp>(() => ({ topic: 'make', items: [...newAssetHelp(batch, autoContinue),
-    '쓸 타일셋과 프롭: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.',
+    '쓸 타일셋과 소품: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.',
     '그림과 배치 초안을 만듭니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] }), [batch, autoContinue])
   useScreenHelp(help)
   /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */

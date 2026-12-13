@@ -102,7 +102,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   // A placement problem keeps the frame (V4a review P2): the head, the side panel's inputs and the problem at its top;
   // fixing the place brings the stage back.
   await tab('맵과 장애물')
-  await lab.getByLabel('맵 전투 프롭').selectOption('draft_cave_rock')
+  await lab.getByLabel('맵 전투 소품').selectOption('draft_cave_rock')
   await tab('시작과 재생')
   const attackerX = await lab.getByRole('spinbutton', { name: '공격자 X', exact: true }).inputValue()
   const attackerY = await lab.getByRole('spinbutton', { name: '공격자 Y', exact: true }).inputValue()
@@ -117,7 +117,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await expect(replay.getByLabel('맵 전투 화면')).toBeVisible()
   await expect(lab.locator('.side-panel-notice')).toHaveCount(0)
   await tab('맵과 장애물')
-  await lab.getByLabel('맵 전투 프롭').selectOption('')
+  await lab.getByLabel('맵 전투 소품').selectOption('')
   await tab('장면')
   // A real blocked cell stops the projectile before it reaches the targets.
   await tab('맵과 장애물')

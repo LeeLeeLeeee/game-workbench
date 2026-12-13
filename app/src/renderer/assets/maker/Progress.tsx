@@ -732,7 +732,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     picking: picking ? candidateView : null, touch: null }
   const helpItems = [
     ...stageHelp(stageNotes),
-    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 프롭으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 배치 초안을 받습니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] : []),
+    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 소품으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 배치 초안을 받습니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] : []),
     ...(active.id === 'complete' && !registered ? [COPY_NOTE] : [])
   ]
   const helpKey = helpItems.join('\n')

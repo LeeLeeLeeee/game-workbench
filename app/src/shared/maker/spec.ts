@@ -302,7 +302,7 @@ export const SPEC_FACTS: { [K in ReadyAssetKind]: (spec: SpecByKind[K]) => SpecF
     side: null, problems: []
   }),
   prop: (spec) => ({
-    label: '프롭',
+    label: '소품',
     lockedMessage: '에이전트가 시작한 뒤에는 크기와 기준을 바꿀 수 없습니다.',
     staleHint: '저장한 뒤 크기나 기준이 바뀌었습니다. 요청을 다시 저장하세요.',
     side: null, problems: []

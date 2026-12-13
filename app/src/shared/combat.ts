@@ -14,7 +14,7 @@ export function combatPlacementProblems(scene: CombatScene, obstacle: CombatBox 
     const half = i ? Math.max(2, scene.hurtbox.width / 2) : 7
     return x + half > obstacle.x && x - half < obstacle.x + obstacle.width
   })
-  return inside ? ['시작 위치가 충돌 프롭 안에 있습니다. 위치를 바꾸세요.'] : []
+  return inside ? ['시작 위치가 충돌 소품 안에 있습니다. 위치를 바꾸세요.'] : []
 }
 export interface CombatSample {
   time: number; attackerX: number; targetX: number; attackerTime: number; targetTime: number
@@ -133,7 +133,7 @@ export function simulateCombat(skill: SkillFile, scene: CombatScene, durations: 
       const distance = skill.staging.knockback * (1 - scene.resistance / 100) * facing * (c.knockDirection === 'away' ? 1 : -1)
       const next = knockOrigin + distance * eased
       const moved = clampMove(tx, next, bodyHalf)
-      if (Math.abs(moved - next) > 0.01 && wallAt === null) { wallAt = t; events.push({ time: t, label: '벽/프롭 정지' }) }
+      if (Math.abs(moved - next) > 0.01 && wallAt === null) { wallAt = t; events.push({ time: t, label: '벽/소품 정지' }) }
       tx = moved
       hurtbox = worldBox(scene.hurtbox, tx)
     }

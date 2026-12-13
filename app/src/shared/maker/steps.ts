@@ -56,7 +56,7 @@ const FIX_TEXT: Record<FixType, { fixLabel: string | null; unsentMessage: string
   prop: { fixLabel: '이 위치와 영역으로 다시 요청', unsentMessage: '옮긴 위치와 영역을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   tileset: { fixLabel: '표시한 타일 다시 요청', unsentMessage: '표시한 타일을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
   material: { fixLabel: '표시한 이음새 다시 요청', unsentMessage: '표시한 이음새를 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' },
-  map: { fixLabel: '이 배치로 다시 요청', unsentMessage: '칠한 지형과 옮긴 프롭을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' }
+  map: { fixLabel: '이 배치로 다시 요청', unsentMessage: '칠한 지형과 옮긴 소품을 아직 보내지 않았습니다. 다시 요청하거나 되돌리세요.' }
 }
 
 interface StepRule {
@@ -121,7 +121,7 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
     ...step('07-directions', '방향 만들기', '방향 그림', false, '확정한 기준 그림을 보존하고 방향 그림을 다시 만듭니다.'),
     confirmMessage: rules.stepRules['07-directions'].gateMessage
   },
-  '05-prop': { ...step('05-prop', '프롭 저장', '마무리', false, '마무리를 다시 합니다.'), failureRedo: pictureRedo('05-prop') },
+  '05-prop': { ...step('05-prop', '소품 저장', '마무리', false, '마무리를 다시 합니다.'), failureRedo: pictureRedo('05-prop') },
   '05-material': {
     ...step('05-material', '재질 저장', '마무리', false, '확정한 픽셀 그림을 보존하고 이음새와 변형을 다시 만듭니다.'),
     confirmMessage: '크기·색·빈 칸·변형·가장자리 검사를 통과한 뒤 확정하세요.',
@@ -145,9 +145,9 @@ const STEP_DEFS: Readonly<Record<StepId, StepDef>> = {
     reviewTask: '견본 방에서 벽의 이음과 인물 가림을 확인하세요'
   },
   '05-map': {
-    ...step('05-map', '배치 초안', '배치 초안', false, '칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.'),
-    confirmMessage: '크기·지형·프롭 검사를 통과한 뒤 확정하세요.',
-    reviewTaskChecks: ['inputs'], reviewTask: '고른 타일셋·프롭이 제작 뒤 바뀌었습니다. 다시 요청하면 바뀐 에셋으로 다시 만듭니다.'
+    ...step('05-map', '배치 초안', '배치 초안', false, '칠한 칸과 옮긴 소품을 보존합니다. 에이전트가 적은 이유에 맞춰 소품이나 칸을 바꿉니다.'),
+    confirmMessage: '크기·지형·소품 검사를 통과한 뒤 확정하세요.',
+    reviewTaskChecks: ['inputs'], reviewTask: '고른 타일셋·소품이 제작 뒤 바뀌었습니다. 다시 요청하면 바뀐 에셋으로 다시 만듭니다.'
   }
 }
 const MAP_PIXEL = {

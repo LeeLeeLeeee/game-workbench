@@ -156,7 +156,7 @@ export function stepCombatArena(s: ArenaState, scene: ArenaScene, skill: SkillFi
     knock.age++
     if (!knock.wall && Math.hypot(t.x - x, t.y - y) > 1e-7) {
       knock.wall = true
-      record(knock.cast, 'wall', '벽/프롭 정지', {}, t)
+      record(knock.cast, 'wall', '벽/소품 정지', {}, t)
     }
   }
   const last = casts.at(-1)

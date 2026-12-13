@@ -172,11 +172,11 @@ const EFFECT_HELP = [
   '효과의 px는 확대하기 전 그림의 한 픽셀입니다.',
   '적용 순서: 위에서 아래로 켠 효과만 차례로 적용합니다. 빛 번짐은 그 줄까지 만들어진 그림에서 밝은 곳을 찾습니다.',
   '저장: 고치는 대로 asset-effects.json에 저장합니다. 원본 PNG와 Aseprite 파일은 바뀌지 않습니다.',
-  '캐릭터는 고른 동작 하나에, 프롭과 맵은 그림 한 장 전체에 효과가 붙습니다. 다른 동작을 고르면 묻지 않고 그 동작의 효과를 엽니다.',
+  '캐릭터는 고른 동작 하나에, 소품과 맵은 그림 한 장 전체에 효과가 붙습니다. 다른 동작을 고르면 묻지 않고 그 동작의 효과를 엽니다.',
   '열었을 때로 되돌리기는 이 화면을 연 뒤 고른 대상에 한 것을 모두 되돌립니다. 누른 뒤에는 같은 자리의 ‘되돌리기 전으로’로 돌아옵니다.',
   // Godot에서 연결 (design-notes "?에 넣을 글"; the 지원하는 연결 / 지원하지 않음 note at the top of effect.gdshader,
   // effectShader.ts godotEffectShader, F2a-fix3-picks).
-  'Godot에서 연결: 캐릭터는 그 동작을 재생하는 노드의, 맵과 프롭은 그 그림을 보이는 노드의 Material에 effect.tres를 넣습니다.',
+  'Godot에서 연결: 캐릭터는 그 동작을 재생하는 노드의, 맵과 소품은 그 그림을 보이는 노드의 Material에 effect.tres를 넣습니다.',
   '지원하는 연결: Sprite2D(그림 한 장 전체, 또는 region_rect나 hframes/vframes로 고른 한 프레임. 반전, 배율, centered, offset 포함), AnimatedSprite2D(SpriteFrames의 한 프레임. 트림한 AtlasTexture와 margin 포함), 직접 그리기(사각형 하나에 그림 한 장이나 한 프레임. 원본보다 크게 그리면 fx_rect_scale에 그리는 크기 ÷ 원본 크기).',
   '지원하지 않음: 한 사각형에 여러 프레임을 한꺼번에 그리기, 그림보다 넓은 영역에 투명 여백을 더해 그리기, 트림한 아틀라스 프레임에 안개.'
 ]

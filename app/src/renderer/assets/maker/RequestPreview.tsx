@@ -41,7 +41,7 @@ export function RequestPreview({ gameId, view }: { gameId: string; view: MakerVi
   return (
     <>
       {blocked && problems.length === 0 && <p className="mk-tileset-problems" role="alert">{blocked}</p>}
-      <p className="caption">받는 것: 그림과 Godot용 배치 초안. Godot에서 직접 배치하세요.</p>
+      <p className="caption">받는 것: 그림과 배치 초안. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.</p>
       {problems.length > 0 && (
         <div role="alert" className="mk-problems">
           {problems.map((p) => (

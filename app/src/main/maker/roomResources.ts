@@ -276,7 +276,7 @@ export function roomResources(game: string, settings: MapSettings,
         }
       }
     } catch {
-      if (usedProps.has(name)) warnings.push(`${name} 프롭 그림을 읽을 수 없습니다.`)
+      if (usedProps.has(name)) warnings.push(`${name} 소품 그림을 읽을 수 없습니다.`)
     }
   }
 
