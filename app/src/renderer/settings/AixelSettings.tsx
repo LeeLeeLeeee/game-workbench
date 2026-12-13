@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { AixelProfileWrite } from '../../shared/aixelImport'
 import { errorText } from '../input'
 import { Button } from '../ui'
@@ -13,14 +13,15 @@ export function profileWriteText(result: AixelProfileWrite, gameName: string): s
 
 /**
  * 설정 › aixel 라이브러리: where this game imports from and writes its profile (plan 5-5). The profile is written by
- * itself, so only its result is shown; writing by hand, the automatic switch and the app folder sit in a fold.
+ * itself, so `library` (the field and the result line) stays in sight; `details` (the automatic switch, writing by
+ * hand and the app folder) goes into the dialog's 「자세히」.
  */
-export function AixelSettings({ gameId, gameName, onLinked }: {
+export function useAixelSettings({ gameId, gameName, onLinked }: {
   gameId: string
   gameName: string
   /** A library was linked: what read the old one (the 게임 팔레트 tab) reads again. */
   onLinked?: () => void
-}) {
+}): { library: ReactNode; details: ReactNode } {
   const id = useId()
   const [loaded, setLoaded] = useState(false)
   const [library, setLibrary] = useState<string | null>(null)
@@ -62,16 +63,15 @@ export function AixelSettings({ gameId, gameName, onLinked }: {
     setAuto(on)
     try { await window.wb.aixelSetProfileAuto(gameId, on) } catch (e) { setMessage(errorText(e)) }
   }
-  return <div className="field wide">
+  return { library: <div className="field wide">
     <label htmlFor={`${id}-library`} className="field-label">aixel 라이브러리 (가져올 곳, 게임 프로필을 쓸 곳)</label>
     <div className="path-row">
       <input id={`${id}-library`} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />
       <Button onClick={() => void pick()}>폴더 고르기</Button>
     </div>
     <p className="field-help" role="status">{message ?? (library ? 'aixel은 이 게임 프로필의 시점, 한 칸 크기, 팔레트, 기준 키, 참고 그림으로 새 에셋을 만듭니다.' : '라이브러리를 고르면 게임 프로필을 그 안의 profiles 폴더에 씁니다.')}</p>
-    {loaded && app === null && <p className="field-help">aixel 앱 폴더를 찾지 못했습니다. 아래 「프로필 쓰기와 aixel 앱 폴더」에서 고르세요.</p>}
-    <details>
-      <summary>프로필 쓰기와 aixel 앱 폴더</summary>
+    {loaded && app === null && <p className="field-help">aixel 앱 폴더를 찾지 못했습니다. 「자세히」의 aixel 앱 폴더에서 고르세요.</p>}
+  </div>, details: <div className="field wide">
       <label className="field-help"><input type="checkbox" checked={auto} onChange={(e) => void toggle(e.target.checked)} /> 게임 설정이 바뀌거나 캐릭터를 새로 등록하면 게임 프로필을 저절로 다시 씁니다</label>
       <div className="path-row">
         <Button disabled={!library} onClick={() => void write()}>게임 프로필 지금 쓰기</Button>
@@ -83,6 +83,5 @@ export function AixelSettings({ gameId, gameName, onLinked }: {
         <Button onClick={() => void pickApp()}>앱 폴더 고르기</Button>
       </div>
       <p className="field-help" role="status">{appMessage ?? (app ? 'aixel이 떠 있으면 그 창에서, 꺼져 있으면 이 폴더에서 npm run dev로 띄워 엽니다.' : 'aixel 저장소 폴더(package.json이 있는 곳)를 고르세요.')}</p>
-    </details>
-  </div>
+  </div> }
 }

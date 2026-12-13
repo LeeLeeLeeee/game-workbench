@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import type { AixelLibraryEntry } from '../../src/shared/aixelImport'
 import type { JobStep } from '../../src/shared/maker/job'
-import { batchPlan, pickInFilter } from '../../src/renderer/assets/aixel/AixelImport'
+import { batchPlan, nextCharacter, pickInFilter } from '../../src/renderer/assets/aixel/AixelImport'
 import { RedoRequest } from '../../src/renderer/assets/maker/progress/RedoRequest'
 import { heightHelp } from '../../src/renderer/settings/SettingsDialog'
 import { SMALL_CHARACTER_HEIGHT_NOTICE } from '../../src/shared/maker/kinds'
@@ -28,6 +28,15 @@ it('「한꺼번에 가져오기」 counts new bundles and newer room materials,
   expect(batchPlan([entry('knight', 'character', 'new')]).ordered).toEqual([])
 })
 
+it('importing a new character opens the next new one, without 한꺼번에 가져오기 first (W65 review 3)', () => {
+  const entries = [entry('knight', 'character', 'new'), entry('bat', 'character', 'new'), entry('ring', 'effect', 'same')]
+  expect(batchPlan(entries).ordered).toEqual([])
+  expect(nextCharacter(entries, 'knight')).toBe('bat')
+  expect(nextCharacter([entry('bat', 'character', 'new')], 'bat')).toBeNull()
+  // An update of a character already in the game does not walk on.
+  expect(nextCharacter([entry('knight', 'character', 'newer'), entry('bat', 'character', 'new')], 'knight')).toBeNull()
+})
+
 it('a filter with nothing in it leaves nothing picked, so the right side does not keep the last character', () => {
   const entries = [entry('knight', 'character', 'same'), entry('ring', 'effect', 'new')]
   expect(pickInFilter(entries, 'newer', 'knight')).toBeNull()
@@ -40,7 +49,7 @@ const redo = (kind: 'map' | 'tileset', hasFix: boolean): string => renderToStati
   id: 'r', kind, weapon: false, steps: { redo: placement, shown: placement }, withFix: true, hasFix, dropsTouch: false, frozen: false,
   reason: { value: '', set: () => undefined, input: { current: null }, panel: { current: null } },
   actions: { onFix: () => undefined, onRedo: () => undefined },
-  ...(kind === 'map' ? { roomEdits: { cells: 3, props: 1 } } : {})
+  ...(kind === 'map' ? { roomEdits: { cells: 3, props: 1, send: true, setSend: () => undefined } } : {})
 }))
 const buttons = (html: string): string[] => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(([, text]) => text.replace(/<[^>]+>/g, ''))
 

@@ -2,7 +2,7 @@
 // automatic profile write did, with its version or why it failed. The component runs with a small hook stand-in (no DOM).
 import { isValidElement, type ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AixelSettings } from '../../src/renderer/settings/AixelSettings'
+import { useAixelSettings } from '../../src/renderer/settings/AixelSettings'
 
 type Slot = { value?: unknown; deps?: readonly unknown[] }
 const hooks = vi.hoisted(() => ({ cursor: 0, slots: [] as Slot[], effects: [] as (() => void)[] }))
@@ -30,7 +30,8 @@ let onLinked: ReturnType<typeof vi.fn<() => void>>
 let tree: unknown
 const render = (): void => {
   hooks.cursor = 0
-  tree = AixelSettings({ gameId: 'g', gameName: '녹슨 종탑', onLinked })
+  const parts = useAixelSettings({ gameId: 'g', gameName: '녹슨 종탑', onLinked })
+  tree = [parts.library, parts.details]
   for (const effect of hooks.effects.splice(0)) effect()
 }
 const settle = async (): Promise<void> => { for (let n = 0; n < 5; n++) { await Promise.resolve(); render() } }
@@ -39,6 +40,7 @@ const elements = (root: unknown): Element[] => Array.isArray(root) ? root.flatMa
 const textOf = (root: unknown): string => Array.isArray(root) ? root.map(textOf).join('')
   : isValidElement<Record<string, unknown>>(root) ? textOf(root.props.children) : typeof root === 'string' || typeof root === 'number' ? String(root) : ''
 const status = (): string => textOf(elements(tree).find((e) => e.props.role === 'status'))
+const details = (): string => textOf((tree as unknown[])[1])
 const pressPick = async (): Promise<void> => {
   (elements(tree).find((e) => e.type === 'button' && textOf(e) === '폴더 고르기')!.props.onClick as () => void)()
   await settle()
@@ -74,4 +76,12 @@ it('a refused folder links nothing', async () => {
   render(); await settle()
   await pressPick()
   expect(onLinked).not.toHaveBeenCalled()
+})
+
+it('keeps the library in sight and puts the profile switch, writing by hand and the app folder in 자세히 (W65 review 5)', async () => {
+  render(); await settle()
+  expect(textOf((tree as unknown[])[0])).not.toContain('게임 프로필 지금 쓰기')
+  expect(details()).toContain('게임 프로필 지금 쓰기')
+  expect(details()).toContain('저절로 다시 씁니다')
+  expect(details()).toContain('aixel 앱 폴더')
 })

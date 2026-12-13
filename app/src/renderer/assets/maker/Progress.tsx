@@ -215,6 +215,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   )
   const [candidateView, setCandidateView] = useState(candidateViewMemory.view ?? defaultCandidateView)
   const [reason, setReason] = useState('')
+  /** The room placement draft's 「… 함께 보내기」 (decision 4): the button and R both follow it. */
+  const [sendRoomEdits, setSendRoomEdits] = useState(true)
   const [checksByAttempt, setChecksByAttempt] = useState<Record<string, HumanCheckChoices>>({})
   const [confirmReason, setConfirmReason] = useState('')
   const [designBackground, setDesignBackground] = useState<boolean>()
@@ -681,6 +683,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (e.key === 'Enter' && enterAction) { e.preventDefault(); enterAction(); return }
     if (e.code !== 'KeyR' || !canRedo) return
     e.preventDefault()
+    // R is the room's one 다시 요청: with 함께 보내기 on it sends the edits, as the button does.
+    if (roomRedoWithEdits) { if (!unsavedRoomDoodle) sendFix(); return }
     if (reason.trim() !== '' || oddChecks.length > 0) redo()
     else focusReason()
   }
@@ -779,6 +783,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     : redoWithoutProgress && !agentBusy && !view.stale
     ? { word: '멈춤', rest: `${MAKE_NO_PROGRESS} · 고칠 점을 적고 다시 요청하세요`, live: true, wrap: true }
     : blocked ?? { word: interrupted ? '멈춤' : word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
+  const sendFix = (): void => {
+    if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
+      editingPlacement ? () => setPlacementDraft(null) : undefined, true)
+  }
+  const roomEditsShown = job.kind === 'map' && step.id === '05-map'
+  const roomRedoWithEdits = roomEditsShown && !complete && !failedTerrain && fixInRequest && fix !== null && sendRoomEdits
   const redoPanel = canRedo ? <RedoRequest id={reasonId} kind={job.kind} weapon={false} steps={{ redo: redoStep, shown: step }} withFix={!complete && !failedTerrain && fixInRequest} hasFix={fix !== null}
       label={failedTerrain ? redoStep.id === '01-design' ? '방 콘셉트 다시 요청' : '칸 색상표 다시 요청' : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
@@ -792,10 +802,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         ? { label: retryModel.label, step: strongerStep, onRetry: () => redo(strongerStep.id, undefined, { agent: retryAgent, model: retryModel.value, attempt: strongerStep.attempt }) }
         : undefined}
       afterReason={humanCheck && !humanCheck.problem && <HumanCheckRedoNote count={oddChecks.length} />}
-      roomEdits={job.kind === 'map' && step.id === '05-map' ? isMapFix(fix) ? { cells: fix.terrain.length, props: fix.props.length } : { cells: 0, props: 0 } : undefined}
+      roomEdits={roomEditsShown ? { ...(isMapFix(fix) ? { cells: fix.terrain.length, props: fix.props.length } : { cells: 0, props: 0 }), send: sendRoomEdits, setSend: setSendRoomEdits } : undefined}
       dropsTouch={false} reason={{ value: reason, set: setReason, input: reasonInput, panel: requestPanel }} frozen={frozen} actions={{
-        onFix: () => { if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
-          editingPlacement ? () => setPlacementDraft(null) : undefined, true) },
+        onFix: sendFix,
         onRedo: () => redo(redoStep.id, failedTerrain && !reason.trim() ? stage.reason ?? '칸 색상표 검사 문제를 고쳐 주세요.' : withHumanCheckReason(reason, oddChecks)) }} /> : null
   const candidateReview = picking ? <CandidateReview key={JSON.stringify([assetKey, pickStep.attempt])} view={view} pickStep={pickStep} candidateView={candidateView}
     repick={{ on: repick, lastChoice }} frozen={frozen} image={image} roomDoodle={designDoodle}

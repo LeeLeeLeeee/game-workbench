@@ -13,7 +13,7 @@ import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
 import { GameExport } from './GameExport'
-import { AixelSettings } from './AixelSettings'
+import { useAixelSettings } from './AixelSettings'
 import { AixelPaletteField } from './AixelPaletteField'
 import './settings.css'
 
@@ -134,6 +134,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [genreNotice, setGenreNotice] = useState('')
   /** Raised when a library is linked in this window: the 게임 팔레트 tab, mounted since the window opened, reads again. */
   const [paletteRead, setPaletteRead] = useState(0)
+  const aixel = useAixelSettings({ gameId, gameName: view?.name ?? gameName, onLinked: () => setPaletteRead((n) => n + 1) })
   const activeJobs = activeAgentTargets.map((target) => {
     if (target.kind === 'make') return target.char
     if (target.kind === 'animation') return `${target.asset} · ${target.id}`
@@ -427,7 +428,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
           </div>
 
           <GameExport key={gameId + ':' + view.path} gameId={gameId} />
-          <AixelSettings gameId={gameId} gameName={view.name} onLinked={() => setPaletteRead((n) => n + 1)} />
+          {aixel.library}
           <details ref={moreRef} className="wide">
             <summary>자세히</summary>
             <div className="settings-grid">
@@ -465,6 +466,9 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             </div>
           </div>
 
+
+          {/* The profile writes by itself; its switch, writing by hand and the aixel app folder are details. */}
+          {aixel.details}
 
           <div aria-hidden="true" className="settings-divider" />
 

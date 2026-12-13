@@ -1,5 +1,5 @@
 // 다시 요청: why the step should be done again (and, where the step takes fixes, the fix itself), from that step on.
-import { useState, type ReactNode, type RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { canRetryTouch, TOUCH_RETRY_LABEL, type JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { requestStepLabel, type MakerStage } from '../../../../shared/maker/stages'
@@ -52,7 +52,7 @@ interface RedoProps {
   /** 이대로 다시 요청 (with the fix), 다시 요청 (the reason only). */
   actions: { onFix: () => void; onRedo: () => void }
   /** A room's placement draft: what the fix holds, for its one 다시 요청 and the 함께 보내기 box. */
-  roomEdits?: { cells: number; props: number }
+  roomEdits?: { cells: number; props: number; send: boolean; setSend: (on: boolean) => void }
 }
 
 /** What a room's edits are called in 「… 함께 보내기」: 「고친 칸 3개 · 소품 1개」. */
@@ -64,7 +64,8 @@ export function roomEditsText({ cells, props }: { cells: number; props: number }
 export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel, label, dropsTouch, onMarkTouch, reason, frozen, beforeReason, afterReason, hasReason, requestBlocked, stronger, from, actions, roomEdits }: RedoProps) {
   const { onFix, onRedo } = actions
   // Decision 4 (W65): a room's placement draft has one 다시 요청; its edits go along while 함께 보내기 is on (the default).
-  const [sendEdits, setSendEdits] = useState(true)
+  // The choice lives in Progress, so R sends what the button would.
+  const sendEdits = roomEdits?.send ?? true
   const oneRedo = kind === 'map' && withFix && roomEdits !== undefined
   const index = from?.stages.findIndex((stage) => stage.steps.includes(steps.redo.id)) ?? -1
   const chosen = from?.stages[index]
@@ -118,7 +119,7 @@ export function RedoRequest({ id, kind, weapon, steps, withFix, hasFix, fixLabel
       {maskFailure && <span id={`${id}-masks`} className="caption">이유만 적고 다시 요청하면 타일을 조립하는 과정만 반복해서 재질 검사 실패가 그대로 남습니다.</span>}
       {fixOffWhy && <span id={`${id}-fix-off`} className="caption">{fixLabel ?? stepById(steps.shown.id, kind).fixLabel ?? '이대로 다시 요청'}: {fixOffWhy}</span>}
       {redoOffWhy && <span id={`${id}-redo-off`} className="caption">{redoLabel}: {redoOffWhy}</span>}
-      {oneRedo && hasFix && <label className="caption"><input type="checkbox" checked={sendEdits} disabled={frozen} onChange={(e) => setSendEdits(e.target.checked)} /> {roomEditsText(roomEdits)} 함께 보내기</label>}
+      {oneRedo && hasFix && <label className="caption"><input type="checkbox" checked={sendEdits} disabled={frozen} onChange={(e) => roomEdits.setSend(e.target.checked)} /> {roomEditsText(roomEdits)} 함께 보내기</label>}
       <div className="review-redo-actions">
         {oneRedo && <Button keycapAfter="R" aria-describedby={[`${id}-note`, redoOffWhy && `${id}-redo-off`].filter(Boolean).join(' ')}
           disabled={oneRedoDisabled} onClick={withEdits ? onFix : onRedo}>{redoLabel}</Button>}
