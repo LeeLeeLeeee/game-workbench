@@ -25,7 +25,7 @@ import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
-import { roomChangeCount, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
+import { roomChangeCount, roomChangeSummary, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
@@ -536,6 +536,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState(reloadNotice)
+  // W65d: a character or item placed just now, told once how to place another of it.
+  const [justPlaced, setJustPlaced] = useState<RoomItem | null>(null)
+  useEffect(() => {
+    if (justPlaced && (item?.kind !== justPlaced.kind || item.index !== justPlaced.index)) setJustPlaced(null)
+  }, [item, justPlaced])
   const [exitLinkNotice, setExitLinkNotice] = useState('')
   const [heightNotice, setHeightNotice] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -1003,6 +1008,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setItem(selected)
     setSelectedCell(null)
     if (asset.kind !== 'prop') setAsset(null)
+    setJustPlaced(asset.kind === 'prop' ? null : selected)
     setTarget(null)
   }
   function moved(current: RoomPlacement, selected: RoomItem, at: Point, cell: Point | null, snap: boolean) {
@@ -2074,11 +2080,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const publishCaution = publishTried?.result === 'problem'
     ? `${publishTarget}판은 직접 해 보고 「문제 있음」으로 남긴 판입니다(${publishTried.note}). 그래도 넣을까요?`
     : !publishTried ? `${publishTarget}판은 Godot에서 직접 해 본 기록이 없습니다. 그래도 넣을까요?` : ''
+  // W65d: one line under the title, 「게임 2판 → 저장한 3판 · 장면만 열었음」.
+  const publishFrom = !registered ? '게임에 처음 넣음' : versions.inGame === undefined ? '게임에 든 방' : `게임 ${versions.inGame}판`
+  const publishTo = currentVersion ? `저장한 ${publishTarget}판` : `지금 방(넣을 때 ${publishTarget}판으로 저장)`
+  const publishCheck = publishTried ? `직접 해 봄 · ${publishTried.result === 'ok' ? '문제 없음' : '문제 있음'}`
+    : currentVersion?.check?.sceneOpenedAt ? '장면만 열었음' : 'Godot에서 안 봄'
+  const publishLine = `${publishFrom} → ${publishTo} · ${publishCheck}`
   const roleCounts = [...map.actors.reduce((counts, { tag }) => counts.set(tag, (counts.get(tag) ?? 0) + 1), new Map<string, number>())]
     .map(([tag, count]) => `${roomActorTagName(tag)} ${count}`).join(', ')
   const passCounts = useMemo(() => {
     const all = map.pass.join('')
-    return { walk: all.split('.').length - 1, block: all.split('#').length - 1 }
+    return { walk: all.split('.').length - 1, block: all.split('#').length - 1, platform: all.split('=').length - 1, hazard: all.split('!').length - 1 }
   }, [map.pass])
   const problemCells = reachability?.cells ?? noCells
   const problemKeys = useMemo(() => new Set(problemCells.map((cell) => cell.join())), [problemCells])
@@ -2148,6 +2160,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     urgentCard.current?.focus()
   }}>알림 보기</Button>
   const noPlayer = map.view !== 'side' && playerCount === 0
+  // W65d: 「콘셉트 배경」 for the design background, 「그림 1」 by order for imported ones, never the file id.
+  const pictureName = (id: string): string => id === DESIGN_BACKGROUND_ID ? '콘셉트 배경'
+    : `그림 ${(map.pictures ?? []).filter((entry) => entry.id !== DESIGN_BACKGROUND_ID).findIndex((entry) => entry.id === id) + 1}`
+  // W65d: what a room still needs after its layout is confirmed (a top-down room's missing player start has its own line).
+  const placeFirst = [map.actors.length === 0 && !noPlayer && '주인공을 놓으세요', map.exits.length === 0 && '출구를 놓으세요']
+    .filter((line): line is string => !!line)
+  const awaitingResult = !!currentVersion?.check?.sceneOpenedAt && !currentVersion.check.tried
   const playerStartAlert = noPlayer && <div className="room-godot-line room-player-start">
     <span className="room-chip">알림</span>
     <span>주인공 시작이 없습니다 · 통행은 출구에서 갈 수 있는 칸으로 셉니다</span>
@@ -2189,7 +2208,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     </> : map.view !== 'side' && playerCount > 1 ? <>
       <span className="room-chip">알림</span>
       <span>주인공 시작이 {playerCount}곳입니다 · 막지는 않고, 통행은 {playerCount}곳 모두를 출발점으로 셉니다</span>
-    </> : !noPlayer && <span className="room-reason">알릴 것이 없습니다</span>}
+    </> : placeFirst.length ? <>
+      <span className="room-chip">알림</span> <span>{placeFirst.join(' · ')}</span>
+      {map.actors.length === 0 && !noPlayer && <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>}
+      {map.exits.length === 0 && <Button disabled={locked} onClick={() => chooseTool('exit')}>출구 놓기</Button>}
+      {/* While a tried version waits for its result, the Godot row above says so; 「알릴 것이 없습니다」 would contradict it. */}
+    </> : !noPlayer && !awaitingResult && <span className="room-reason">알릴 것이 없습니다</span>}
   </>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem
@@ -2251,10 +2275,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </>}
             <Button disabled={!scene} onClick={() => { if (scene) void window.wb.revealInFinder(gameId, scene.path) }}>Godot 장면 폴더 열기</Button>
             {!scene && <p className="room-reason">「Godot에서 해 보기」를 누르면 장면이 생깁니다</p>}
-            {startRoom?.start ? <p className="room-reason">이 방이 게임 시작 방입니다</p> : startRoom && <>
-              <Button disabled={!!startRoom.blocked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
-              <p className="room-reason">{startRoom.blocked ?? 'Godot의 ▶와 내보낸 게임이 게임에 넣은 이 방에서 시작합니다'}</p>
-            </>}
             <Button onClick={() => onReload()}>최신 방 다시 읽기</Button>
             <p className="room-reason">{reloadHint}</p>
             {tabs && <div onClick={() => setMoreOpen(false)}>{tabs}</div>}
@@ -2292,7 +2312,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         void publishSaved()
       }}>
         <h2 className="h-card" id={publishTitleId}>{title ?? name}{registered ? ' 방을 게임에 다시 넣을까요?' : ' 방을 게임에 넣을까요?'}</h2>
-        <p className="caption" id={publishCopyId}>{currentVersion ? `저장한 방 ${publishTarget}판을` : `지금 방을 ${publishTarget}판으로 저장하고`} 게임에 넣습니다. 넣은 뒤에도 방 편집에서 고쳐 다시 넣을 수 있습니다.</p>
+        <p className="caption" id={publishCopyId}>{publishLine}</p>
         {publishCaution && <p className="room-publish-caution"><span className="room-chip" data-warn>주의</span> <span>{publishCaution}</span></p>}
         {!publishTried && <Button onClick={() => {
           publishDialog.current?.close()
@@ -2305,17 +2325,17 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <dd>{!registered ? '이 방을 게임에 처음 넣습니다'
             : versions.inGame === undefined ? '지금 게임에 든 방을 바꿉니다 · 판 번호를 매기기 전에 넣은 방입니다'
               : versions.inGame === publishTarget ? `게임에 든 ${versions.inGame}판을 같은 판으로 다시 넣습니다`
-                : `지금 게임에 든 ${versions.inGame}판을 바꿉니다${publishBase ? ` · ${versions.inGame}판 뒤로 ${roomChangeCount(publishBase, map)}건 고침` : ''}`}
+                : `지금 게임에 든 ${versions.inGame}판을 바꿉니다${publishBase ? ` · ${versions.inGame}판 뒤로 고친 것: ${roomChangeSummary(publishBase, map)}` : ''}`}
             {registered && materialChanges.length > 0 && <> · {needsMaterialCheck ? '확인할 재료' : '바뀐 재료'}: {roomMaterialSummary(materialChanges)}</>}</dd>
           <dt>들어가는 것</dt>
           <dd>캐릭터 {map.actors.length}{roleCounts && `(${roleCounts})`} · 소품 {map.props.length}개 · {map.exits.length
             ? `출구 ${map.exits.length}개` : <strong className="room-publish-warning">출구 없음</strong>} · 벽 {wallCount}칸 · 그림 {map.pictures?.length ?? 0}장
             {doodleBlockCount > 0 && ` · 낙서로 막은 통행 ${doodleBlockCount}칸`}</dd>
-          <dt>직접 해 봄</dt>
-          <dd>{publishTarget}판 · {roomCheckSummary(currentVersion?.check)}</dd>
-          <dt>통행 확인</dt>
-          <dd>{needsPassCheck ? '넣기 전에 칸 통행을 먼저 확인해야 합니다'
-            : '이번에는 묻지 않습니다 · 예전 방을 이어받았거나 방 크기를 바꾼 뒤에는 넣기 전에 칸 통행을 먼저 확인합니다'}</dd>
+          {/* W65d: without a tried record the caution above already says so; the pass row only when it is asked for. */}
+          {publishTried && <><dt>직접 해 봄</dt>
+            <dd>{publishTarget}판 · {roomCheckSummary(currentVersion?.check)}</dd></>}
+          {needsPassCheck && <><dt>통행 확인</dt>
+            <dd>넣기 전에 칸 통행을 먼저 확인해야 합니다</dd></>}
         </dl>
         {map.resizeChanges?.length ? <RoomResizeNotice size={map.size} changes={map.resizeChanges} pending={!initial.resizeHistoryProblem} /> : null}
         {footingWarning && <p className="caption room-publish-warning" id={publishPassId}>{footingWarning}</p>}
@@ -2650,7 +2670,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             onClick={() => void addPicture('design')}>디자인 그림을 방 배경으로 쓰기</Button>}
           {pictureError && <p role="alert">{pictureError}</p>}
           {map.pictures?.map((picture) => <Button key={picture.id} aria-pressed={picture.id === activePicture}
-            onClick={() => setActivePicture(picture.id)}>{picture.id}</Button>)}
+            onClick={() => setActivePicture(picture.id)}>{pictureName(picture.id)}</Button>)}
           {selectedPicture && <RoomPictureFields picture={selectedPicture} source={pictureSources[selectedPicture.id]}
             disabled={locked} onChange={changePicture} onRemove={removePicture} />}
           {!!map.pictures?.length && <label><input type="checkbox" checked={cameraPreview}
@@ -2747,7 +2767,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     if (!image) return null
                     const { x, y, width, height } = roomPictureRect(picture, image, roomOrigin)
                     return <div key={picture.id} className="room-picture-handle" data-active={picture.id === activePicture || undefined}
-                      title={picture.id} tabIndex={-1} onKeyDown={shortcuts} style={{ left: x * zoom, top: y * zoom, width: width * zoom, height: height * zoom }}
+                      title={pictureName(picture.id)} tabIndex={-1} onKeyDown={shortcuts} style={{ left: x * zoom, top: y * zoom, width: width * zoom, height: height * zoom }}
                       onPointerDown={(event) => picturePointerDown(event, picture)}
                       onPointerMove={(event) => picturePointerMove(event)}
                       onPointerUp={(event) => picturePointerMove(event, true)}
@@ -2794,8 +2814,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             })()}
           </div>
           {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
-          {passOpacity > 0 && map.view !== 'side' && !stageNote && <p className="room-stage-note room-stage-note-right">
-            밝은 칸: 다닐 수 있음 {passCounts.walk}칸 · ×: 막힘 {passCounts.block}칸{problemCells.length > 0 && ` · 노랑 점선: 문제, 갈 수 없는 칸 ${problemCells.length}칸`}
+          {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
+            밝은 칸: 다닐 수 있음 {passCounts.walk}칸 · ×: 막힘 {passCounts.block}칸
+            {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
+            {problemCells.length > 0 && ` · 노랑 점선: 문제, 갈 수 없는 칸 ${problemCells.length}칸`}
           </p>}
           {comparing && versions.latest && newestVersion &&
             <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
@@ -2854,7 +2876,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {tool === 'place' && item ? <RoomItemFields key={`${item.kind}:${item.index}`} map={map} room={initial} item={item}
             at={selectedSprite?.at} cell={pickedItemCell} offCentre={pickedOffCentre}
             move={(at) => updatePlacement(moved(map, item, at, cellAt(at), false))} nudge={nudge}
-            change={updatePlacement} front={changeFront} disabled={locked} duplicate={duplicate} remove={remove} />
+            change={updatePlacement} front={changeFront} disabled={locked} duplicate={duplicate} remove={remove}
+            placedNote={justPlaced?.kind === item.kind && justPlaced.index === item.index
+              ? `방에 놓았습니다 · 같은 ${item.kind === 'actor' ? '캐릭터를' : '아이템을'} 더 놓으려면 「하나 더 놓기」` : undefined} />
             : pickedExit ? <div className="room-picked-body">
               <div className="room-picked-head"><div>
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>

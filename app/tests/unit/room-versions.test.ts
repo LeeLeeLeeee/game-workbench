@@ -8,7 +8,7 @@ import { readMapOutput } from '../../src/shared/maker/map'
 import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomLights } from '../../src/shared/maker/roomLight'
-import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
+import { parseRoomVersions, roomChangeCount, roomChangeSummary, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
@@ -119,6 +119,7 @@ it('numbers saved versions, refuses an unchanged one and counts what changed sin
   const revision = edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
   const working = openRoom(game, room)
   expect(roomChangeCount(working.versions!.latest!, working.placement)).toBe(1)
+  expect(roomChangeSummary(working.versions!.latest!, working.placement)).toBe('출구 1')
   const second = saveRoomVersion(game, room, revision)
   if (!second.ok) throw new Error(second.message)
   expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])

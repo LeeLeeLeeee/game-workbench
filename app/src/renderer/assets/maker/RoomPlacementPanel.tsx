@@ -114,7 +114,7 @@ const steps = {
   flat: [['←', '왼쪽 칸으로', -1, 0], ['↑', '위 칸으로', 0, -1], ['↓', '아래 칸으로', 0, 1], ['→', '오른쪽 칸으로', 1, 0]]
 } as const
 
-export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled }: {
+export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nudge, change, front, duplicate, remove, disabled, placedNote }: {
   map: RoomPlacement; room: RoomSnapshot; item: RoomItem; at?: Point; disabled: boolean
   /** The cell it stands on, or null outside the room. */
   cell: Point | null
@@ -122,6 +122,8 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
   offCentre: Point | null
   move: (at: Point) => void; nudge: (dx: number, dy: number) => void
   change: (next: RoomPlacement) => void; front: (next: boolean) => void; duplicate: () => void; remove: () => void
+  /** Said once, right after placing a character or item (W65d). */
+  placedNote?: string
 }) {
   const prop = item.kind === 'prop' ? map.props[item.index] : undefined
   const actor = item.kind === 'actor' ? map.actors[item.index] : undefined
@@ -229,6 +231,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         </>}
       </div>
     </details>
+    {placedNote && <p className="room-tool-hint" role="status">{placedNote}</p>}
     <div className="room-picked-actions">
       <Button disabled={disabled} onClick={duplicate}>하나 더 놓기</Button>
       <Button disabled={disabled} onClick={remove}>방에서 빼기</Button>

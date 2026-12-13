@@ -108,17 +108,35 @@ function listChanges(a: readonly unknown[], b: readonly unknown[]): number {
   return count
 }
 
+/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로 셉니다. 고친 것이 없는 종류는 빠집니다. */
+export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number }[] {
+  if (sameRoomVersion(before, after)) return []
+  const v3 = before.version === 3 || after.version === 3
+  const changes = [
+    { kind: '캐릭터', count: listChanges(before.actors, after.actors) },
+    { kind: '소품', count: listChanges(before.props, after.props) },
+    { kind: '아이템', count: listChanges(before.items ?? [], after.items ?? []) },
+    { kind: '출구', count: listChanges(before.exits, after.exits) },
+    { kind: '방 그림', count: listChanges(before.pictures ?? [], after.pictures ?? []) },
+    { kind: '통행 칸', count: listChanges(before.passEdits, after.passEdits) },
+    { kind: '지형 종류', count: listChanges(before.terrains, after.terrains) },
+    { kind: '타일셋', count: listChanges(before.tilesets, after.tilesets) },
+    { kind: '지형 칸', count: gridChanges(before.terrain, after.terrain) },
+    { kind: '벽 칸', count: gridChanges(before.walls, after.walls) },
+    { kind: '높이 칸', count: v3 ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]),
+      (after.version === 3 ? after.heights : []).map((row) => [...row])) : 0 },
+    { kind: '계단', count: v3 ? listChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0 }
+  ].filter(({ count }) => count > 0)
+  // Size, brightness, seed and the like: anything the lists and grids above did not explain.
+  return changes.length ? changes : [{ kind: '방 설정', count: 1 }]
+}
+
 /** 판 뒤로 고친 곳의 수: 놓은 것 하나, 칸 하나, 방 설정 하나를 한 건으로 셉니다. */
 export function roomChangeCount(before: RoomPlacement, after: RoomPlacement): number {
-  if (sameRoomVersion(before, after)) return 0
-  const lists = listChanges(before.actors, after.actors) + listChanges(before.props, after.props) +
-    listChanges(before.items ?? [], after.items ?? []) + listChanges(before.exits, after.exits) +
-    listChanges(before.pictures ?? [], after.pictures ?? []) + listChanges(before.passEdits, after.passEdits) +
-    listChanges(before.terrains, after.terrains) + listChanges(before.tilesets, after.tilesets)
-  const cells = gridChanges(before.terrain, after.terrain) + gridChanges(before.walls, after.walls) +
-    (before.version === 3 || after.version === 3
-      ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]), (after.version === 3 ? after.heights : []).map((row) => [...row]))
-      + listChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0)
-  // Size, brightness, seed and the like: anything the lists and grids above did not explain.
-  return Math.max(1, lists + cells)
+  return roomChanges(before, after).reduce((sum, { count }) => sum + count, 0)
+}
+
+/** 「캐릭터 1 · 출구 1 · 지형 칸 4」 */
+export function roomChangeSummary(before: RoomPlacement, after: RoomPlacement): string {
+  return roomChanges(before, after).map(({ kind, count }) => `${kind} ${count}`).join(' · ')
 }
