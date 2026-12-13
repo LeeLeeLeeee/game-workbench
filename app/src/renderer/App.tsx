@@ -326,7 +326,8 @@ export function App() {
       {settingsOpen && game && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} focusAssetFolder={settingsOpen === 'assetFolder'} gameId={game.id} gameName={game.name}
           activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
-          onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)} />
+          onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)}
+          onOpenRoom={(name) => { setSettingsOpen(false); setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, roomList: true } })); setTab('assets') }} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
   )

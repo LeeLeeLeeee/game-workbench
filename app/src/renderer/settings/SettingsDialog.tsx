@@ -106,10 +106,12 @@ interface SettingsDialogProps {
   godotImportNotice: ReactNode
   onClose: () => void
   onRemove: () => Promise<void>
+  /** W65d: 실행 파일로 내보내기 opens a room whose newest saved version is not in the game. */
+  onOpenRoom?: (name: string) => void
 }
 
 /** Settings artboard: one modal dialog. Production fields save as you type. */
-export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove }: SettingsDialogProps) {
+export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, gameId, gameName, activeAgentTargets, globalGodotPath, godotImportNotice, onClose, onRemove, onOpenRoom }: SettingsDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const settingsHub = useAgentSettingsHub()
@@ -419,7 +421,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
             </div>
           </div>
 
-          <GameExport key={gameId + ':' + view.path} gameId={gameId} />
+          <GameExport key={gameId + ':' + view.path} gameId={gameId} onOpenRoom={onOpenRoom} />
           <AixelSettings gameId={gameId} />
           <details ref={moreRef} className="wide">
             <summary>자세히</summary>

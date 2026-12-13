@@ -28,11 +28,15 @@ const checkWords = (check: RoomPlayCheck | null): string => !check?.tried && !ch
 export const labelForRoom = (room?: RoomOverview): string => {
   const check = room?.check
   const inGame = room?.inGame
+  // W65d: a version saved after the one in the game.
+  if (inGame && room?.latest !== undefined && room.latest > inGame.version) {
+    return `게임 ${inGame.version}판 · 저장 ${room.latest}판${check?.version === room.latest ? ` · ${checkWords(check)}` : ''}`
+  }
   if (inGame && inGame.version !== check?.version) return `게임 ${inGame.version}판 · ${checkWords(inGame.check)}`
   return check ? `${check.version}판 · ${checkWords(check)}` : '아직 없음'
 }
 
-interface RoomRow {
+export interface RoomRow {
   name: string
   title: string
   stage: string
@@ -44,15 +48,19 @@ interface RoomRow {
   version: string
 }
 
-function roomsOf(overview: AssetOverview): RoomRow[] {
+export function roomsOf(overview: AssetOverview): RoomRow[] {
+  // W65d: a draft is a request still being written, not a room at its concept stage.
   const makes = overview.makes.filter((row) => row.kind === 'map').map((row): RoomRow => ({
-    name: row.char, title: row.title, stage: stageName(row.stage), state: stateFilter[row.state],
-    note: row.task, room: row.room, draft: row.state === 'draft', registered: false, version: row.updatedAt,
+    name: row.char, title: row.title, stage: row.state === 'draft' ? '요청 작성 중' : stageName(row.stage), state: stateFilter[row.state],
+    note: row.state === 'draft' ? '요청 전 초안 · 열어서 요청하세요' : row.task, room: row.room, draft: row.state === 'draft', registered: false, version: row.updatedAt,
   }))
   const registered = overview.registered.filter((row) => row.kind === 'map').map((row): RoomRow => {
     const tryout = row.room?.check?.tried
+    const latest = row.room?.latest
+    const notInGame = latest !== undefined && row.room?.inGame && latest > row.room.inGame.version ? latest : undefined
     const [state, note]: [Filter, string] = tryout?.result === 'problem' ? ['문제', 'Godot에서 문제가 있었습니다']
       : row.reviews > 0 ? ['내 차례', `확인할 것 ${row.reviews}개`]
+      : notInGame !== undefined ? ['내 차례', `저장한 ${notInGame}판이 게임에 없습니다`]
       : row.working > 0 ? ['작업 중', `진행 중인 작업 ${row.working}개`]
       : ['할 일 없음', '게임에 넣었습니다']
     return {

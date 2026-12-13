@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
+import { assetOverview } from '../../src/main/assets/overview'
 import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomLights } from '../../src/shared/maker/roomLight'
@@ -186,6 +187,12 @@ it('puts a version in the game only while the working room is still that version
   expect(roomVersionPublishProblem(game, room, 1, openRoom(game, room).revision)).toContain('1판 뒤로 방을 고쳤습니다')
   // A window that read the room before that edit gets publishRoom's conflict, which offers the newest room.
   expect(roomVersionPublishProblem(game, room, 1, published.revision)).toBeUndefined()
+  // W65d: a newer saved version than the one in the game shows in the room list's data.
+  const second = saveRoomVersion(game, room, openRoom(game, room).revision)
+  if (!second.ok) throw new Error(second.message)
+  const listed = assetOverview('g', game, () => null)
+  const row = [...listed.registered, ...listed.makes].find((entry) => ('name' in entry ? entry.name : entry.char) === room)
+  expect(row?.room).toMatchObject({ inGame: { version: 1 }, latest: 2 })
 })
 
 it('drops unreadable version records', () => {

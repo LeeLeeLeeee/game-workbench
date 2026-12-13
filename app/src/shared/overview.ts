@@ -26,6 +26,8 @@ export interface RoomOverview {
   check: RoomPlayCheck | null
   /** W60d: the saved version in the game and its own check, when the game has a numbered version. */
   inGame?: { version: number; check: RoomPlayCheck | null }
+  /** W65d: the newest saved version, newer than `inGame` when one was saved after putting the room in the game. */
+  latest?: number
   /** The game starts in this room (its main scene); `tried` when that is an older 「Godot에서 해 보기」 scene of it. */
   start?: { tried?: number }
 }
@@ -77,4 +79,26 @@ export interface AssetOverview {
   /** null: no registered asset folder set; made assets still work. */
   characterDir: string | null
   dirExists: boolean
+}
+
+/** W65d: what 실행 파일로 내보내기 takes, from the asset list: the start room, how many rooms are in the game, and the rooms
+ * with a saved version newer than the one in the game (the export leaves that version out). */
+export interface ExportRooms {
+  start: { name: string; title: string; tried?: number } | null
+  count: number
+  behind: { name: string; title: string; inGame: number; latest: number }[]
+}
+
+export function exportRooms(overview: Pick<AssetOverview, 'makes' | 'registered'>): ExportRooms {
+  const rooms = [
+    ...overview.registered.filter((row) => row.kind === 'map').map((row) => ({ name: row.name, title: row.title, room: row.room })),
+    ...overview.makes.filter((row) => row.kind === 'map' && row.inGame).map((row) => ({ name: row.char, title: row.title, room: row.room }))
+  ]
+  const start = rooms.find(({ room }) => room?.start)
+  return {
+    start: start ? { name: start.name, title: start.title, ...(start.room?.start?.tried !== undefined ? { tried: start.room.start.tried } : {}) } : null,
+    count: rooms.length,
+    behind: rooms.flatMap(({ name, title, room }) => room?.inGame && room.latest !== undefined && room.latest > room.inGame.version
+      ? [{ name, title, inGame: room.inGame.version, latest: room.latest }] : [])
+  }
 }
