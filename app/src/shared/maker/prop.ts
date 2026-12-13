@@ -79,7 +79,7 @@ export function propFixProblem(prop: FinishedPropSettings, fix: PropFix): string
   const [width, height] = propCanvas(prop)
   if (fix.anchor && (fix.anchor[0] < 0 || fix.anchor[0] > width || fix.anchor[1] < 0 || fix.anchor[1] > height)) return '기준점은 그림 안에 놓으세요.'
   const glow = fix.glow !== undefined ? fix.glow : prop.light
-  if (fix.light && !glow) return '빛을 내는 프롭만 빛 자리를 고칠 수 있습니다.'
+  if (fix.light && !glow) return '빛을 내는 소품만 빛 자리를 고칠 수 있습니다.'
   if (fix.light && (fix.light[0] < 0 || fix.light[0] > width || fix.light[1] < 0 || fix.light[1] > height)) return '빛 자리는 그림 안에 놓으세요.'
   const box = fix.collision
   if (box && (box.width < 1 || box.height < 1 || box.x < 0 || box.y < prop.heightAllowance * prop.tileSize || box.x + box.width > width || box.y + box.height > height)) return '부딪히는 영역은 차지하는 칸 안에 놓으세요.'

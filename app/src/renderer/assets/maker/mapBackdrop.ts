@@ -155,7 +155,7 @@ export async function readProps(gameId: string, names: readonly string[], select
     const url = selected.includes(name)
       ? await window.wb.makerImage(gameId, name, `${name}.png`).catch(() => null) ?? await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
       : await window.wb.makerImage(gameId, name, `${name}.png`, 'registered-prop')
-    if (!meta?.anchor || !url) throw new Error(`${name}의 프롭 그림을 읽을 수 없습니다.`)
+    if (!meta?.anchor || !url) throw new Error(`${name}의 소품 그림을 읽을 수 없습니다.`)
     props.set(name, { footprint: meta.footprint, anchor: meta.anchor, url })
   }
   return props
@@ -184,7 +184,7 @@ export function changedProps(status: unknown, current: ReadonlyMap<string, strin
 export function backdropProblem(settings: MapSettings, changed: readonly string[]): string | null {
   // One tileset's lower tile is compared with the whole picture, so it can clear another tileset's ground (P2-4).
   if (settings.tilesets.length > 1) return '타일셋을 둘 이상 쓰는 맵이라 아래 재질 빼기를 끕니다. 한 타일셋의 아래 재질을 빼면 다른 타일셋의 지형도 지워질 수 있습니다'
-  if (changed.length > 0) return `맵을 만든 뒤 프롭 그림(${changed.join(', ')})이 바뀌어 아래 재질 빼기를 끕니다. 배치 초안을 다시 요청하면 켜집니다`
+  if (changed.length > 0) return `맵을 만든 뒤 소품 그림(${changed.join(', ')})이 바뀌어 아래 재질 빼기를 끕니다. 배치 초안을 다시 요청하면 켜집니다`
   return null
 }
 
@@ -204,7 +204,7 @@ export async function previewWithoutBackground(gameId: string, settings: MapSett
   const sprites: { depth: number; sprite: PropSprite }[] = []
   for (const placement of placements) {
     const prop = props.get(placement.name)
-    if (!prop) throw new Error(`${placement.name}의 프롭 그림을 읽을 수 없습니다.`)
+    if (!prop) throw new Error(`${placement.name}의 소품 그림을 읽을 수 없습니다.`)
     const image = pictures.get(placement.name) ?? await pixelsOf(prop.url)
     pictures.set(placement.name, image)
     const [x, y] = propPlace(settings, placement, prop)

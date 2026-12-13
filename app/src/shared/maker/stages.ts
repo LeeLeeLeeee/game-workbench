@@ -271,7 +271,7 @@ export function stageTask(stage: MakerStage, agent: AgentLiveness = null, auto =
   if (stage.state === 'running') return `에이전트가 ${stage.label}${stage.objectParticle} 만들고 있습니다`
   if (stage.state === 'failed') return failedStageUserTask(stage, options) ?? failureRoute(stage.step, stage.kind)?.task
     ?? `에이전트가 ‘${stage.label}’ 단계를 마치지 못했습니다. 아래 이유를 보고 다시 요청하세요`
-  if (stage.state === 'done') return stage.kind === 'map' ? '배치 초안이 완성됐습니다. 그림을 확인하고 Godot에서 직접 배치하세요' : '제작이 끝났습니다. 완성한 그림을 확인하세요'
+  if (stage.state === 'done') return stage.kind === 'map' ? '배치 초안이 완성됐습니다. 그림을 확인하고 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다' : '제작이 끝났습니다. 완성한 그림을 확인하세요'
   if (stage.step?.canPick) return stage.step.candidates.length === 1 ? '후보가 하나입니다. 확인하고 고르세요' : `디자인 후보 ${stage.step.candidates.length}장 중 하나를 고르세요`
   if (stage.step?.id === '05-tileset' && stage.step.checks.some((check) => !check.ok) && stage.step.checks.filter((check) => !check.ok).every((check) => check.id === 'aseprite')) return 'Aseprite 파일을 만들지 못했습니다. Aseprite가 설치돼 있는지 확인하고 마무리를 다시 요청하세요'
   const definition = stage.step && stepById(stage.step.id, stage.kind)

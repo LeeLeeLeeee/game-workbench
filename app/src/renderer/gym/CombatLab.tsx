@@ -41,7 +41,7 @@ export function CombatSettingsFields({ value: c, onChange, showReaction = true }
 /** The sentences 스킬·피격 실험 used to show, moved into "?" (V4, FX-Lab's frame). */
 const COMBAT_HELP: ScreenHelp = { topic: 'skill', items: [
   '여기서 바꾼 값은 저장되지 않습니다. 남기려면 실험으로 남기기를 누르세요. 스킬 화면이 열리면 에이전트에게 맡기고, 제안과 비교해 확정합니다.',
-  '한 번 맞히기는 앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 프롭은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 맵 전투에서 합니다.',
+  '한 번 맞히기는 앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 소품은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 맵 전투에서 합니다.',
   'Godot에서 판정 검사는 검사용 Godot 장면에서 내 스킬의 기대값과 공통 프로브 여섯 건을 확인합니다.',
   'Godot에서 기록 검사는 지금 맵, 캐릭터, 대상, 스킬, 조작 기록을 Godot 검사용 장면으로 보내 앱과 같은 결과가 나오는지 봅니다. 더 보기의 Godot에서 직접 조작으로 Godot에서 직접 움직여 볼 수 있습니다.',
   '맵은 칸 색만 평평하게 보여 줍니다. 벽으로 쓸 칸은 지형 칸 편집을 켜고 눌러서 정합니다. 주황 테두리가 실제로 막히는 곳입니다.',
@@ -303,8 +303,8 @@ function OnceScreen(common: LabCommon) {
       <label>공격 방식<select className="input" value={selectedDelivery?.kind ?? ''} onChange={(e) => patchSkill(withDelivery(skill, e.target.value as Delivery['kind']))}><option value="" disabled>미정</option><option value="melee">근접</option><option value="dash">돌진</option><option value="projectile">투사체</option><option value="area">범위</option></select></label>
       <label>피격자<select className="input" aria-label="판정 피격자" value={targetName} onChange={(e) => common.setTargetName(e.target.value)}>{characters.map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <label>등록 맵<select className="input" aria-label="등록 맵" value={scene.map ?? ''} onChange={(e) => patchScene({ map: e.target.value || null })}><option value="">기본 통로</option>{Object.values(assets).filter((v) => v.kind === 'map').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
-      <label>충돌 프롭<select className="input" aria-label="충돌 프롭" value={scene.prop ?? ''} onChange={(e) => patchScene({ prop: e.target.value || null })}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
-      <div className="combat-fields">{(['attackerX', 'targetX', 'wallX', 'propX'] as const).map((key, i) => (key !== 'propX' || scene.prop) && <NumberField key={key} label={['공격자 위치 (px)', '피격자 위치 (px)', '벽 위치 (px)', '프롭 위치 (px)'][i]} value={scene[key]} min={8} max={312} onChange={(n) => patchScene({ [key]: n })} />)}
+      <label>충돌 소품<select className="input" aria-label="충돌 소품" value={scene.prop ?? ''} onChange={(e) => patchScene({ prop: e.target.value || null })}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <div className="combat-fields">{(['attackerX', 'targetX', 'wallX', 'propX'] as const).map((key, i) => (key !== 'propX' || scene.prop) && <NumberField key={key} label={['공격자 위치 (px)', '피격자 위치 (px)', '벽 위치 (px)', '소품 위치 (px)'][i]} value={scene[key]} min={8} max={312} onChange={(n) => patchScene({ [key]: n })} />)}
       <NumberField label="피격자 HP" value={scene.targetHp} min={1} max={9999} onChange={(n) => patchScene({ targetHp: n })} /><NumberField label="밀림 저항 (%)" value={scene.resistance} max={100} onChange={(n) => patchScene({ resistance: n })} /></div>
       <h3>피격 영역 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`피격 영역 ${AXIS[key]}`} value={scene.hurtbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchScene({ hurtbox: { ...scene.hurtbox, [key]: n } })} />)}</div>
       <h3>맞았을 때 재생할 동작</h3>

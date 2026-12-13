@@ -164,14 +164,14 @@ describe('map requests and stages', () => {
     const status = reviewed()
     const stage = () => currentStage(makerStages(mergeJob(manifest, status, emptyDecisions(CHAR), NOW, 'map'), NOW))
     status.steps['05-map'].checks = [{ id: 'inputs', ok: false, detail: '입력이 바뀜' }]
-    expect(stageTask(stage())).toBe('고른 타일셋·프롭이 제작 뒤 바뀌었습니다. 다시 요청하면 바뀐 에셋으로 다시 만듭니다.')
+    expect(stageTask(stage())).toBe('고른 타일셋·소품이 제작 뒤 바뀌었습니다. 다시 요청하면 바뀐 에셋으로 다시 만듭니다.')
     status.steps['05-map'].checks = [{ id: 'terrain', ok: false, detail: '지형 오류' }]
     expect(stageTask(stage())).toBe('배치 초안을 확인하고 확정하거나 다시 요청하세요')
     status.steps['05-map'].state = 'pending'
     status.steps['02-pixel'].state = 'failed'
     expect(failureRedoStep(stage().step, 'map')).toBe('01-design')
     expect(stageTask(stage())).toBe('칸 색상표를 만들 수 없는 디자인입니다. 디자인을 다시 요청하세요')
-    expect(MAP_STEPS[2].redoNote).toBe('칠한 칸과 옮긴 프롭을 보존합니다. 에이전트가 적은 이유에 맞춰 프롭이나 칸을 바꿉니다.')
+    expect(MAP_STEPS[2].redoNote).toBe('칠한 칸과 옮긴 소품을 보존합니다. 에이전트가 적은 이유에 맞춰 소품이나 칸을 바꿉니다.')
   })
 
   it('uses three steps, describes chosen resources and promises only a Godot draft', () => {
@@ -203,7 +203,7 @@ describe('map requests and stages', () => {
     expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('배치 초안을 만들고')
     expect(currentStage(makerStages(job(), new Date(Date.parse(NOW) + STALL_MS + 1).toISOString())).state).toBe('stale')
     status.steps['05-map'].state = 'done'
-    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('Godot에서 직접 배치')
+    expect(stageTask(currentStage(makerStages(job(), NOW)))).toContain('방 편집기에서 캐릭터, 출구, 소품을 놓습니다')
     expect(currentStage(makerStages(mergeJob(null, null, emptyDecisions(CHAR), NOW, 'map'), NOW)).state).toBe('waiting')
     expect(currentStage(makerStages(mergeJob(manifest, null, emptyDecisions(CHAR), NOW, 'map'), NOW)).state).toBe('before_run')
   })

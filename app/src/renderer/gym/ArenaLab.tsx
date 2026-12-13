@@ -50,7 +50,7 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
 </>,
     map: <>
       <label>등록 맵<select className="input" aria-label="평면 전투 맵" value={scene.map ?? ''} onChange={(e) => patchScene({ map: e.target.value || null })}><option value="">기본 격자</option>{Object.values(assets).filter((v) => v.kind === 'map').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
-      <label>충돌 프롭<select className="input" aria-label="맵 전투 프롭" value={scene.prop ?? ''} onChange={(e) => { const prop = e.target.value || null; patchScene({ prop, arena: { ...arena, obstacles: [...arena.obstacles.filter((b) => b.kind !== 'prop'), ...(prop ? [{ x: 140, y: 144, width: 24, height: 18, kind: 'prop' as const }] : [])] } }) }}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
+      <label>충돌 소품<select className="input" aria-label="맵 전투 소품" value={scene.prop ?? ''} onChange={(e) => { const prop = e.target.value || null; patchScene({ prop, arena: { ...arena, obstacles: [...arena.obstacles.filter((b) => b.kind !== 'prop'), ...(prop ? [{ x: 140, y: 144, width: 24, height: 18, kind: 'prop' as const }] : [])] } }) }}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <label className="fx-check"><input type="checkbox" checked={editTerrain} onChange={(e) => setEditTerrain(e.target.checked)} />지형 칸 편집</label>
       <Button variant="text" onClick={() => change({ obstacles: [] })}>장애물 모두 지우기</Button>
 </>,

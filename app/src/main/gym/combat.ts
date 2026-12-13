@@ -172,7 +172,7 @@ export async function runCombat(game: GymGame, repo: string, input: CombatRunInp
         { caseId: 'wall', name: '벽 앞 · 밀림 정지', scene: { ...DEFAULT_SCENE, wallX: 170 }, obstacle: null, expected: { hp: DEFAULT_SCENE.targetHp - 10, x: 158, state: 'idle', hits: 1, wall: true } },
         { caseId: 'stun', name: '경직 · 행동 불가 후 회복', scene: DEFAULT_SCENE, obstacle: null, expected: { hp: DEFAULT_SCENE.targetHp - 10, x: DEFAULT_SCENE.targetX + 40, state: 'idle', hits: 1, wall: false, blockedAction: true } },
         { caseId: 'death', name: 'HP 0 · 사망 유지', scene: { ...DEFAULT_SCENE, targetHp: 5 }, obstacle: null, expected: { hp: 0, x: DEFAULT_SCENE.targetX + 40, state: 'dead', hits: 1, wall: false } },
-        { caseId: 'prop', name: '프롭 · 밀림 정지', scene: DEFAULT_SCENE, obstacle: { x: 175, y: 143, width: 10, height: 5 }, expected: { hp: DEFAULT_SCENE.targetHp - 10, x: 163, state: 'idle', hits: 1, wall: true } }
+        { caseId: 'prop', name: '소품 · 밀림 정지', scene: DEFAULT_SCENE, obstacle: { x: 175, y: 143, width: 10, height: 5 }, expected: { hp: DEFAULT_SCENE.targetHp - 10, x: 163, state: 'idle', hits: 1, wall: true } }
       ].map((row) => ({ ...row, skill: baseline, durations: Array<number>(8).fill(100), total: 1200 }))
       const probes = selection.caseIds ? fixed.filter((row) => selection.caseIds!.includes(row.caseId)) : fixed
       const probe = readFileSync(join(repo, 'tools/gym/combat_probe.gd'))

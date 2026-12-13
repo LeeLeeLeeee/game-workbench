@@ -140,7 +140,7 @@ it('keeps the current 02 and 05 terrain, explicit walk, prop footprint, exit, an
   const cases: [Partial<RoomPlacement>, string][] = [
     [{ terrainEdits: [{ ...mark, terrain: color }] }, '05 또는 방 편집에서 고친 지형'],
     [{ passEdits: [{ ...mark, pass: 'walk' }] }, '직접 지정한 통행'],
-    [{ props: [{ name: 'large_rock', x: 0, y: 0 }] }, '프롭 발판'],
+    [{ props: [{ name: 'large_rock', x: 0, y: 0 }] }, '소품 발판'],
     [{ exits: [{ id: 'entry', cell: [1, 0] }] }, '출구가 이미 있음'],
     [{ actors: [{ asset: 'knight', at: roomCellFoot(initial, [1, 0]), scale: 1, tag: 'player', order: 0 }] }, '캐릭터 자리']
   ]
@@ -2408,7 +2408,7 @@ it('compares a placed prop light with the light used when the room was installed
   const loader = join(game, 'addons/workbench_play/map.gd')
   const currentLoader = readFileSync(loader)
   writeFileSync(loader, 'extends Node2D\n')
-  expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: false, message: expect.stringContaining('빛 내는 프롭') })
+  expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: false, message: expect.stringContaining('빛 내는 소품') })
   writeFileSync(loader, currentLoader)
   expect(publishRoom(game, 'new_room', relit.revision)).toMatchObject({ ok: true, room: { changedMaterials: [] } })
   writeJsonAtomic(meta, unlit)

@@ -95,7 +95,7 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
     for (let b = y; b < Math.min(rows, y + length); b++) {
       for (let a = x; a < Math.min(cols, x + width); a++) {
         if (stairs.has(stairKey([a, b])) || level(a, b) !== k) {
-          return { kind: 'prop', index, message: `${coordinate(a, b)}의 ${name} 프롭을 계단이 없는 같은 높이의 칸으로 옮기세요.` }
+          return { kind: 'prop', index, message: `${coordinate(a, b)}의 ${name} 소품을 계단이 없는 같은 높이의 칸으로 옮기세요.` }
         }
       }
     }

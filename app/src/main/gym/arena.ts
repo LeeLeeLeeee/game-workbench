@@ -42,7 +42,7 @@ function prepareArena(game: ArenaInput['game'], input: CombatRunInput): ArenaInp
   const map = input.scene.map ? getCharacter(game.path, input.scene.map) : null
   const prop = input.scene.prop ? getCharacter(game.path, input.scene.prop) : null
   if (input.scene.map && map?.presentation?.kind !== 'map') return { ok: false, message: '등록 맵 배치 정보를 찾을 수 없습니다.' }
-  if (input.scene.prop && prop?.presentation?.kind !== 'prop') return { ok: false, message: '등록 프롭을 찾을 수 없습니다.' }
+  if (input.scene.prop && prop?.presentation?.kind !== 'prop') return { ok: false, message: '등록 소품을 찾을 수 없습니다.' }
   return { game, bundle: parsed.bundle, scene: { ...input.scene, arena: input.scene.arena }, attacker, motion, target, map, prop }
 }
 

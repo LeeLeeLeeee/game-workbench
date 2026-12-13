@@ -127,7 +127,7 @@
       "carry": "placement.json",
       "fix": "map",
       "gateChecks": "all",
-      "gateMessage": "지형·프롭·미리보기 검사를 통과한 뒤 확정하세요."
+      "gateMessage": "지형·소품·미리보기 검사를 통과한 뒤 확정하세요."
     }
   }
 }

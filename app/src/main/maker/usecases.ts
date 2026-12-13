@@ -581,7 +581,7 @@ export function requestFix(
     if (!isFixEdits(step, edits)) return { ok: false, problems: [{ field: 'edits', message: '고칠 위치를 먼저 표시하세요.' }] }
     const spec = store.readSpec(char)
     if (spec === null) return { ok: false, problems: [MISSING] }
-    if (spec.kind !== 'map' || !isMapFix(edits)) return { ok: false, problems: [{ field: 'edits', message: '맵의 칸이나 프롭을 표시하세요.' }] }
+    if (spec.kind !== 'map' || !isMapFix(edits)) return { ok: false, problems: [{ field: 'edits', message: '맵의 칸이나 소품을 표시하세요.' }] }
     const problem = mapFixProblem(spec.map, readMapOutput(store.readJson(char, 'map.json'), spec.map), edits)
     if (problem !== null) return { ok: false, problems: [{ field: 'edits', message: problem }] }
     return Job.requestFix(job, step, edits, reason, now)

@@ -172,8 +172,8 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
     finally { setBusy(false) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
-    <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 프롭)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
-    <p>놓은 캐릭터, 프롭, 아이템, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.</p>
+    <p>지형 종류와 쓸 수 있는 재료 목록(타일셋, 벽 세트, 소품)을 이어받습니다. 새 방은 걸을 수 있는 지형으로 채웁니다.</p>
+    <p>놓은 캐릭터, 소품, 아이템, 출구는 비워 둡니다. 아래 상자를 켜면 둘레 벽만 이어받습니다.</p>
     <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
     <div className="room-create-id">
       <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
@@ -2988,7 +2988,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           disabled={locked || saving} disabledReason={lockReason} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
         {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
           <h2>알아 둘 것</h2>
-          {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 프롭 {keptPropCount}개도 남았습니다.</p>}
+          {keptPropCount > 0 && <p role="status">지워진 칸을 덮고 있던 소품 {keptPropCount}개도 남았습니다.</p>}
           {materialChanges.length > 0 && <p>게임에 넣은 뒤 {needsMaterialCheck ? '재료 확인 필요' : '재료가 바뀜'} · 다시 넣기 전</p>}
           {hasCodeHandoff && <div id={compatibilityId}>
             {compatibilityLine && <p className="caption">{compatibilityLine}</p>}
@@ -3023,7 +3023,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <Button disabled={recovering} onClick={() => void recover(recovery.draft,
                   { revision: initial.revision, id: entry.id, use: 'saved' })}>{wholeRoom ? savedLabel : '저장된 값 유지'}</Button>
                 <Button disabled={recovering} onClick={() => void recover(recovery.draft,
-                  { revision: initial.revision, id: entry.id, use: 'mine' })}>{wholeRoom ? mineLabel : entry.kind === 'prop' && !entry.saved ? '내 프롭 추가' : '내 값 적용'}</Button>
+                  { revision: initial.revision, id: entry.id, use: 'mine' })}>{wholeRoom ? mineLabel : entry.kind === 'prop' && !entry.saved ? '내 소품 추가' : '내 값 적용'}</Button>
               </li>
             })}</ul>
           </section>}
@@ -3071,7 +3071,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
 function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
   if (entry.kind === 'placement' || entry.kind === 'room') return { label: entry.name, saved: entry.saved, mine: entry.mine }
   if (entry.kind === 'prop') return { label: `${entry.name} · ${entry.base.join(', ')}`,
-    saved: entry.saved?.join(', ') ?? '같은 프롭을 찾을 수 없음', mine: entry.mine.join(', ') }
+    saved: entry.saved?.join(', ') ?? '같은 소품을 찾을 수 없음', mine: entry.mine.join(', ') }
   if (entry.kind === 'pass') return { label: `통행 · ${entry.x}, ${entry.y}`,
     saved: entry.saved ? passLabels[entry.saved] : '기본 통행', mine: entry.mine ? passLabels[entry.mine] : '기본 통행' }
   if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: entry.saved ?? '벽 없음', mine: entry.mine ?? '벽 없음' }

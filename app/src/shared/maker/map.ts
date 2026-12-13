@@ -20,7 +20,7 @@ export interface MapAssets {
   props: (MapAssetChoice & { tileSize: number; view: CameraView | null; footprint: Point })[]
 }
 export const MAP_ASSET_FIELDS = [
-  { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '프롭' }
+  { key: 'tilesets', label: '타일셋' }, { key: 'wallSets', label: '벽 세트' }, { key: 'props', label: '소품' }
 ] as const
 export function mapAssetChoices(assets: MapAssets, map: MapSettings) {
   return {
@@ -425,7 +425,7 @@ export function writeMapOutput(map: MapOutput, footprints: Readonly<Record<strin
 export function mapFixProblem(s: MapSettings, output: MapOutput | null, fix: MapFix): string | null {
   if (!output) return '배치 초안을 다시 읽어 주세요.'
   if (fix.terrain.some((t) => t.x >= s.size[0] || t.y >= s.size[1] || !output.terrains.some((terrain) => terrain.id === t.terrain))) return '맵 안의 칸과 지형을 고르세요.'
-  if (fix.props.some((p) => p.index >= output.props.length || p.x >= s.size[0] || p.y >= s.size[1])) return '프롭을 맵 안으로 옮기세요.'
+  if (fix.props.some((p) => p.index >= output.props.length || p.x >= s.size[0] || p.y >= s.size[1])) return '소품을 맵 안으로 옮기세요.'
   return null
 }
 

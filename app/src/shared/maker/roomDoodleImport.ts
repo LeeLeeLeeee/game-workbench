@@ -90,7 +90,7 @@ function roomDoodleProtectedCells(map: RoomPlacement, footprints: Readonly<Recor
     const [cols, rows] = Object.hasOwn(footprints, prop.name) ? footprints[prop.name] : [1, 1]
     for (let y = prop.y; y < Math.min(map.size[1], prop.y + rows); y++) {
       for (let x = prop.x; x < Math.min(map.size[0], prop.x + cols); x++) {
-        protectedCells.set(mapCellKey({ x, y }), '프롭 발판')
+        protectedCells.set(mapCellKey({ x, y }), '소품 발판')
       }
     }
   }
@@ -136,7 +136,7 @@ export function roomDoodleImportCells(map: RoomPlacement, snapshot: RoomDoodleSn
     const kept = protectedCells.get(at)
     if (appliedPass.has(at) || appliedExits.has(at)) return { ...entry, status: 'applied', reason: '이 판에서 가져온 칸' }
     if (kept) return { ...entry, status: 'kept', reason: kept }
-    const problem = protection.protectionProblem ?? (unknownProp ? '배치한 프롭의 발판 크기를 확인할 수 없음' : undefined)
+    const problem = protection.protectionProblem ?? (unknownProp ? '배치한 소품의 발판 크기를 확인할 수 없음' : undefined)
     if (problem) return { ...entry, status: 'review', reason: problem }
     if (key === 'structure:entrance') return map.pass[y][x] === '.'
       ? { ...entry, status: 'review', reason: '출구를 놓을 위치', action: 'exit' }

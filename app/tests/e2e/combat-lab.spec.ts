@@ -142,15 +142,15 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await number(lab, '밀림 거리 (px)', 40)
   await tab('장면')
   await lab.getByLabel('등록 맵', { exact: true }).selectOption('draft_cave_arena')
-  await lab.getByLabel('충돌 프롭', { exact: true }).selectOption('draft_cave_rock')
-  await number(lab, '프롭 위치 (px)', 175)
+  await lab.getByLabel('충돌 소품', { exact: true }).selectOption('draft_cave_rock')
+  await number(lab, '소품 위치 (px)', 175)
   await seek(lab, 650)
-  await expect(readout).toContainText('벽·프롭 정지')
+  await expect(readout).toContainText('벽·소품 정지')
   await painted(replay)
   await shot('1440-contact-prop')
   const points = []
   for (const [locator, label] of [
-    [lab.getByLabel('등록 맵', { exact: true }), '등록 맵과 충돌 프롭 선택'],
+    [lab.getByLabel('등록 맵', { exact: true }), '등록 맵과 충돌 소품 선택'],
     [lab.locator('.combat-intent'), '지금 단계와 다음 변화'],
     [lab.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '이동과 피격', exact: true }), '경직·회복·밀림 따로 조정'],
     [lab.getByRole('button', { name: '실험으로 남기기' }), '같은 장면으로 요청·비교 시작']
@@ -166,7 +166,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   await resize(1440, 960)
   // A placement problem: the 상태 줄 says it, the stage says why, and 실험으로 남기기 is off.
   await number(lab, '피격자 위치 (px)', 175)
-  await expect(lab.getByRole('alert').filter({ hasText: '시작 위치가 충돌 프롭 안' })).toBeVisible()
+  await expect(lab.getByRole('alert').filter({ hasText: '시작 위치가 충돌 소품 안' })).toBeVisible()
   await expect(lab.locator('.screen-head-status')).toContainText('배치 문제')
   await expect(lab.getByRole('button', { name: '실험으로 남기기' })).toBeDisabled()
   await number(lab, '피격자 위치 (px)', 140)
