@@ -152,7 +152,7 @@ test('맵의 요청 미리보기에 낙서 첨부를 표시하고 미저장 낙�
     await expect(wall.getByText('뜻', { exact: true })).toBeVisible()
     const drawing = form.getByLabel('방 배치 낙서 캔버스', { exact: true })
     await drawing.click({ position: { x: 1, y: 1 } })
-    await form.getByRole('button', { name: '요청문 보기', exact: true }).click()
+    await form.getByRole('button', { name: '요청문 보기 · 작성 중으로 저장', exact: true }).click()
     await expect(page.getByText('함께 보내는 것', { exact: true })).toBeVisible()
     await expect(page.getByText('방 배치 낙서', { exact: true })).toBeVisible()
     await expect(page.getByRole('img', { name: '배치 참고 그림', exact: true })).toBeVisible()
@@ -313,7 +313,7 @@ test.describe('쿼터뷰 방 배치 낙서', () => {
   }
 
   async function requestPreview(page: Page, form: Locator) {
-    await form.getByRole('button', { name: '요청문 보기', exact: true }).click()
+    await form.getByRole('button', { name: /^요청문 보기( · 작성 중으로 저장)?$/ }).click()
     const attachment = page.getByRole('img', { name: '배치 참고 그림', exact: true })
     await expect(attachment).toHaveAttribute('src', /^data:image\/png;base64,/)
     const url = (await attachment.getAttribute('src'))!

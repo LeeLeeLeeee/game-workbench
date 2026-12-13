@@ -154,7 +154,7 @@ async function tryInGodot(version: number, action = godotRow().getByRole('button
     ipcMain.handle(channel, () => ({ ok: true }))
   }, IPC.playGodotScene)
   await action.click()
-  await expect(godotHeadline()).toHaveText(new RegExp(`^저장한 방 ${version}판 · 장면 열었음`))
+  await expect(godotHeadline()).toHaveText(new RegExp(`^저장한 방 ${version}판 · 장면만 열었음`))
 }
 const tools = () => room().getByRole('complementary', { name: '도구 설정' })
 /** One row of the 넣기 window, such as 「들어가는 것」. */
@@ -907,8 +907,9 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
     await choose('아래 지형').selectOption(lower)
     await roomButton('연결').click()
     await roomButton('출구').click()
-    await choose('닫힌 문틀').selectOption('book_pile')
+    // W60e: a new exit is placed first and its frame is chosen in 「고른 것」.
     await page.mouse.click(...await cell(quarter, [3 + index, 0]))
+    await choose('닫힌 문틀').selectOption('book_pile')
     await roomButton('놓기').click()
     await pickAsset('책 더미')
     await page.mouse.click(...await cell(quarter, [4, 3]))
@@ -1438,7 +1439,7 @@ test('keeps edit history and the Godot scene current when publishing the same ro
   await roomButton('되돌리기').click()
   await expect(roomButton('다시 하기')).toBeEnabled()
   await tryInGodot(1)
-  const opened = '저장한 방 1판 · 장면 열었음 · 직접 해 본 결과를 남겨 주세요'
+  const opened = '저장한 방 1판 · 장면만 열었음 · 직접 해 본 결과를 남겨 주세요'
   await publish().click()
   await confirmPublish().click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
@@ -1487,12 +1488,13 @@ test('uses an existing one-cell registered prop as an exit frame and publishes i
   await roomButton('연결').click()
   await roomButton('통행 확인').click()
   await roomButton('출구').click()
+  // W60e: a new exit is placed first and its frames are chosen in 「고른 것」.
+  await roomCanvas().focus()
+  await roomCanvas().press('Enter')
   await expect(choose('닫힌 문틀').locator('option[value="wide_rock"]')).toHaveCount(0)
   await expect(choose('닫힌 문틀').getByRole('option', { name: 'extra_rock', exact: true })).toBeAttached()
   await choose('닫힌 문틀').selectOption('extra_rock')
   await choose('열린 문틀').selectOption('draft_cave_rock')
-  await roomCanvas().focus()
-  await roomCanvas().press('Enter')
   await publish().click()
   await confirmPublish().click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
@@ -1609,7 +1611,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
     gate.finishOpeningGodot?.()
     delete gate.finishOpeningGodot
   })
-  await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면 열었음/)
+  await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면만 열었음/)
   await expect(godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)
   await openMore()
@@ -2817,10 +2819,13 @@ test('shows the full display names of wall sets and both exit frames', async ({}
   await roomButton('벽').click()
   await expect(choose('벽 세트').locator(':checked')).toHaveText(`${names.gray_wall} · gray_wall`)
   await roomButton('출구').click()
+  // W60e: a new exit is placed first and its frames are chosen in 「고른 것」, by name only (no file ID).
+  await roomCanvas().focus()
+  await roomCanvas().press('Enter')
   await choose('닫힌 문틀').selectOption('gray_door')
   await choose('열린 문틀').selectOption('gray_door_open')
   for (const [field, id] of [['닫힌 문틀', 'gray_door'], ['열린 문틀', 'gray_door_open']] as const) {
-    await expect(choose(field).locator(':checked')).toHaveText(`${names[id]} · ${id}`)
+    await expect(choose(field).locator(':checked')).toHaveText(names[id])
     await expect(choose(field)).toHaveAccessibleDescription(names[id])
   }
   await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
@@ -3373,19 +3378,20 @@ test('drags the selected background through an overlapping foreground', async ()
 
   const picture = new PNG({ width: 40, height: 24 })
   picture.data.fill(255)
-  for (const name of ['background', 'foreground']) {
+  // W65d (c0493fe2): imported pictures are named 「그림 1」, 「그림 2」 by order, never by their file id.
+  for (const [name, label] of [['background', '그림 1'], ['foreground', '그림 2']]) {
     const path = join(root, name + '.png')
     writeFileSync(path, PNG.sync.write(picture))
     await app?.evaluate(({ dialog }, file) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
     }, path)
     await room().getByRole('button', { name: '그림 가져오기' }).click()
-    await expect(room().getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(room().getByRole('button', { name: label, exact: true })).toHaveAttribute('aria-pressed', 'true')
   }
   await choose('그림 층').selectOption('front')
 
-  await room().getByRole('button', { name: 'background', exact: true }).click()
-  const box = await room().locator('.room-picture-handle[title="foreground"]').boundingBox()
+  await room().getByRole('button', { name: '그림 1', exact: true }).click()
+  const box = await room().locator('.room-picture-handle[title="그림 2"]').boundingBox()
   if (!box) throw new Error('The foreground handle is missing')
   const x = box.x + box.width / 2, y = box.y + box.height / 2
   await page.mouse.move(x, y)
@@ -4002,7 +4008,9 @@ async function addStagePicture(name: string, color: number[], layer: 'back' | 'f
   }, file)
   await roomButton('방 그림').click()
   await roomButton('그림 가져오기').click()
-  await expect(roomButton(name)).toHaveAttribute('aria-pressed', 'true')
+  // W65d (c0493fe2): the new picture is selected under its order name (「그림 1」); its fields keep the picture's id.
+  await expect(room().getByRole('button', { name: /^그림 \d+$/, pressed: true })).toBeVisible()
+  await expect(room().getByRole('group', { name, exact: true })).toBeVisible()
   await choose('그림 층').selectOption(layer)
   await setField('왼쪽 X', x)
   await setField('위쪽 Y', y)

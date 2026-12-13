@@ -13,6 +13,10 @@ func _capture() -> void:
 	# Compare the same room coordinates as the app's full-room board.
 	preview.camera_mode = 0
 	root.add_child(preview)
+	# The hero's hearts (W62a) sit on the screen, not in the room: the capture is compared with the app's room board.
+	var life: Variant = preview.get("life")
+	if life != null:
+		(life.get("_hearts") as CanvasItem).visible = false
 	await process_frame
 	await process_frame
 	await RenderingServer.frame_post_draw

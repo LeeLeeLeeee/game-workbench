@@ -69,6 +69,8 @@ static func _read(path: String) -> Variant:
 
 static func read_skills() -> Dictionary:
 	var skills := {}
+	if not DirAccess.dir_exists_absolute(SKILLS):
+		return skills
 	for folder in DirAccess.get_directories_at(SKILLS):
 		var data: Variant = _read(SKILLS.path_join(folder).path_join("skill.json"))
 		if data is Dictionary and data.get("id") == folder:

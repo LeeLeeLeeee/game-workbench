@@ -6,6 +6,9 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	# A quiet window (QUIET_WINDOW=1) is not frame-capped: frames 0.05 ms apart walk too little to reach the next cell
+	# edge, so the last frame would show no 「막힘」. Hold the key at a normal frame rate instead.
+	Engine.max_fps = 60
 	var args := OS.get_cmdline_user_args()
 	var preview: Node = (load(args[0]) as PackedScene).instantiate()
 	root.add_child(preview)
