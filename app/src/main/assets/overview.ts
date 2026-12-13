@@ -35,6 +35,7 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
       let setup: RoomOverview['setup'] = null
       let check: RoomOverview['check'] = null
       let inGame: RoomOverview['inGame']
+      let latest: number | undefined
       try {
         const spec = makeStore.readSpec(name)
         if (spec?.kind === 'map') setup = { view: spec.map.view, size: spec.map.size }
@@ -47,10 +48,12 @@ export function assetOverview(gameId: string, game: string, runOf: RunOf, now = 
         const file = resolveInside(game, roomChecksPath(name), { label: 'Godot에서 확인한 판 기록' })
         const checks = parseRoomChecks(readJsonOptional(file))
         check = latestRoomCheck(checks)
-        const version = readRoomVersionsFile(game, name).inGame
+        const versions = readRoomVersionsFile(game, name)
+        latest = versions.versions.at(-1)?.version
+        const version = versions.inGame
         if (version !== undefined) inGame = { version, check: checks.checks.find((entry) => entry.version === version) ?? null }
       } catch { /* A damaged record leaves the room visible without a recorded check. */ }
-      const shown = { setup, check, ...(inGame ? { inGame } : {}) }
+      const shown = { setup, check, ...(inGame ? { inGame } : {}), ...(latest !== undefined ? { latest } : {}) }
       if (startRoom?.room !== name) return shown
       return { ...shown, start: startRoom.version === undefined ? {} : { tried: startRoom.version } }
     }

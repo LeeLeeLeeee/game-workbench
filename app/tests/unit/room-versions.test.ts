@@ -5,10 +5,11 @@ import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRoom, inspectRoomLayout, noteRoomCheck, openRoom, publishRoom, readRoomVersionPlacement, recordRoomInGame, roomVersionPublishProblem, saveRoom, saveRoomVersion, tryRoomVersion } from '../../src/main/maker/roomEditor'
 import { readMapOutput } from '../../src/shared/maker/map'
+import { assetOverview } from '../../src/main/assets/overview'
 import { roomExitDestination, roomSprites, type RoomActorImage, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { latestRoomCheck, parseRoomChecks, roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomLights } from '../../src/shared/maker/roomLight'
-import { parseRoomVersions, roomChangeCount, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
+import { parseRoomVersions, roomChangeCount, roomChangeSummary, roomVersionsFolder, sameRoomVersion } from '../../src/shared/maker/roomVersions'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, roomTiles } from '../fixtures/rooms'
 
 vi.mock('electron', () => ({ app: { getAppPath: () => resolve('.') } }))
@@ -119,6 +120,11 @@ it('numbers saved versions, refuses an unchanged one and counts what changed sin
   const revision = edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
   const working = openRoom(game, room)
   expect(roomChangeCount(working.versions!.latest!, working.placement)).toBe(1)
+  expect(roomChangeSummary(working.versions!.latest!, working.placement)).toBe('출구 1')
+  // W65d review 8: entries are matched wherever they are, and the room's settings count on their own.
+  const three = { ...working.placement, exits: [{ id: 'a', cell: [0, 1] as [number, number] }, { id: 'b', cell: [0, 2] as [number, number] }, { id: 'c', cell: [0, 3] as [number, number] }] }
+  expect(roomChangeSummary(three, { ...three, exits: three.exits.slice(1) })).toBe('출구 1')
+  expect(roomChangeSummary(three, { ...three, brightness: 60, exits: [...three.exits, { id: 'd', cell: [0, 4] }] })).toBe('출구 1 · 방 설정 1')
   const second = saveRoomVersion(game, room, revision)
   if (!second.ok) throw new Error(second.message)
   expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])
@@ -185,6 +191,12 @@ it('puts a version in the game only while the working room is still that version
   expect(roomVersionPublishProblem(game, room, 1, openRoom(game, room).revision)).toContain('1판 뒤로 방을 고쳤습니다')
   // A window that read the room before that edit gets publishRoom's conflict, which offers the newest room.
   expect(roomVersionPublishProblem(game, room, 1, published.revision)).toBeUndefined()
+  // W65d: a newer saved version than the one in the game shows in the room list's data.
+  const second = saveRoomVersion(game, room, openRoom(game, room).revision)
+  if (!second.ok) throw new Error(second.message)
+  const listed = assetOverview('g', game, () => null)
+  const row = [...listed.registered, ...listed.makes].find((entry) => ('name' in entry ? entry.name : entry.char) === room)
+  expect(row?.room).toMatchObject({ inGame: { version: 1 }, latest: 2 })
 })
 
 it('drops unreadable version records', () => {
@@ -257,6 +269,29 @@ it('saves a link to a room without exits and pairs it with the first exit placed
   expect(openRoom(game, sentDoodleRoom).placement.exits[0].link).toEqual({ room, exit: 'west', roomTitle: '새 방' })
   // Only a link still waiting is paired: a second exit leaves the first pair alone.
   expect(saveExits(room, [{ id: 'west', cell: [0, 3] }, { id: 'north', cell: [3, 0] }])).not.toHaveProperty('pairedLinks')
+})
+
+it('keeps the way back when a linked exit is renamed, and says when the other room is in the game (W65d)', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits'], renames?: { from: string; to: string }[]) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false, undefined, renames)
+  }
+  expect(saveExits(room, [{ id: 'west', cell: [0, 3] }])).toMatchObject({ ok: true })
+  // The other room goes in the game before any link: its copy in the game has no link back (review 1).
+  const other = openRoom(game, room)
+  expect(publishRoom(game, room, other.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
+  const exit = { id: 'east', cell: [31, 3] as [number, number], link: { room, exit: 'west', roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'west' }] })
+  // Renaming east to gate: the other room's west now points at gate, and it has to go in the game again.
+  expect(saveExits(sentDoodleRoom, [{ ...exit, id: 'gate' }], [{ from: 'east', to: 'gate' }])).toMatchObject({ ok: true,
+    renamedLinks: [{ room, exit: 'west', inGame: true }] })
+  expect(openRoom(game, room).placement.exits[0].link).toMatchObject({ room: sentDoodleRoom, exit: 'gate' })
+  // Removing the exit and placing a new one on the same cell is not a rename, even in one save (review 4).
+  expect(saveExits(sentDoodleRoom, [{ id: 'new_gate', cell: [31, 3] }])).not.toHaveProperty('renamedLinks')
+  expect(openRoom(game, room).placement.exits[0].link?.exit).toBe('gate')
 })
 
 it('saves side exit links, fills an unused return exit, and lists only existing destinations', async () => {

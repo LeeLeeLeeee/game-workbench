@@ -79,8 +79,8 @@ export function registerRoomIpc(ctx: MainContext): void {
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'maker' })
     return result
   })
-  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass) =>
-    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass))
+  handle('makerRoomSave', (gameId, room, session, revision, placement, confirm, restorePass, renames) =>
+    saveRoom(getGame(gameId).path, room, session, revision, placement, confirm, restorePass, renames))
   handle('makerRoomImportPicture', async (gameId, room, from) => {
     if (from === 'design') return importRoomPicture(getGame(gameId).path, room, null)
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]

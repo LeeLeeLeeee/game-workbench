@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatBytes } from '../../shared/cleanup'
 import type { GameExportApproval, GameExportPhase, GameExportState } from '../../shared/gameExport'
+import { exportRooms, type ExportRooms } from '../../shared/overview'
 import { errorText } from '../input'
 import { Button } from '../ui'
 
@@ -13,8 +14,10 @@ const progressText: Record<GameExportPhase, string> = {
 }
 const jsonWarning = 'macOS 프리셋의 포함 필터에 *.json이 없습니다. 이대로 내보내면 방이 그려지지 않을 수 있습니다.'
 
-export function GameExport({ gameId }: { gameId: string }) {
+/** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game (W65d). */
+export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?: (name: string) => void }) {
   const [result, setResult] = useState<GameExportState>()
+  const [rooms, setRooms] = useState<ExportRooms | null>(null)
   const [review, setReview] = useState<GameExportApproval | null>(null)
   const [actionError, setActionError] = useState('')
   const phase = result?.kind === 'running' ? result.phase : null
@@ -35,6 +38,13 @@ export function GameExport({ gameId }: { gameId: string }) {
       setActionError(errorText(error))
     })
     return () => { current = false; unsubscribe() }
+  }, [gameId])
+
+  useEffect(() => {
+    let current = true
+    // The list is only a note before exporting: when it cannot be read, the note is left out.
+    Promise.resolve().then(() => window.wb.assetOverview(gameId)).then((overview) => { if (current) setRooms(exportRooms(overview)) }, () => undefined)
+    return () => { current = false }
   }, [gameId])
 
   async function start(approval?: GameExportApproval) {
@@ -68,6 +78,14 @@ export function GameExport({ gameId }: { gameId: string }) {
   }
 
   return <section className="field wide" aria-label="실행 파일로 내보내기">
+    {rooms && <p className="field-help">
+      {rooms.start ? `시작 방 ${rooms.start.title}${rooms.start.tried !== undefined ? `(${rooms.start.tried}판 해 보기 장면)` : ''}` : '시작 방을 정하지 않았습니다'}
+      {` · 게임에 든 방 ${rooms.count}개`}
+    </p>}
+    {rooms?.behind.map((room) => <p key={room.name} className="field-help">
+      「{room.title}」 · 게임 {room.inGame}판을 내보냅니다 · 저장한 {room.latest}판은 아직 게임에 없습니다
+      {onOpenRoom && <> <Button variant="text" onClick={() => onOpenRoom(room.name)}>저장한 {room.latest}판 열기</Button></>}
+    </p>)}
     <div className="path-row">
       <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>실행 파일로 내보내기</Button>
       {phase && <Button onClick={() => void stop()} disabled={phase === 'stopping'}>그만두기</Button>}

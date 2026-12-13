@@ -72,6 +72,17 @@ export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 't
 /** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
 export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
 
+/** 「큰 종 아래 2」 (W65d): the name, without a number it already ends in, with the first number from 2 not taken. The
+ * rule 「이 방으로 새 방」 names a copy by, and the one both new-room forms suggest. Display names are at most 80 letters. */
+export function numberedRoomName(original: string, taken: ReadonlySet<string>): string {
+  const base = original.replace(/(?: \d+)+$/, '') || original
+  for (let number = 2; ; number++) {
+    const suffix = ` ${number}`
+    const candidate = base.slice(0, 80 - suffix.length).trimEnd() + suffix
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
 /** Whether the editor gave the exit its name (exit_2) rather than the user. Same rule as room_links.gd door_name, which
  * says plain 「문」 for those in play. */
 export const isEditorExitName = (id: string): boolean => /^exit_[0-9]+$/.test(id)
@@ -156,9 +167,17 @@ export type RoomConflict = { id: string } & (
 export type RoomRecoveryChoice = { revision: string; id: string; use: 'saved' | 'mine' }
 export type RoomDraftResult = { ok: true; path: string } | { ok: false; message: string }
 
+/** An exit of another room whose link followed an exit renamed in this save (W65d). `inGame`: that room is in the game,
+ * so both rooms need putting in the game again for the pair to match there. */
+export interface RoomRenamedLink { room: string; exit: string; inGame: boolean }
+
+/** An exit renamed in the editor (W65d review 4): said with the save, so removing an exit and placing another on its cell
+ * is never taken for a rename. */
+export interface RoomExitRename { from: string; to: string }
+
 /** pairedLinks: exits placed in this save that took up a link another room left waiting (W60e), with the link back. */
 export type RoomSave = { ok: true; revision: string; returnLinks?: { room: string; exit: string }[]; returnLinkProblem?: string
-  pairedLinks?: { exit: string; link: RoomExitLink }[] } | { ok: false; message: string; draft: string }
+  pairedLinks?: { exit: string; link: RoomExitLink }[]; renamedLinks?: RoomRenamedLink[] } | { ok: false; message: string; draft: string }
 
 export function roomSceneLayout(map: RoomPlacement): string {
   const layout: unknown[] = [map.size, map.tileSize, map.view, map.terrain,
