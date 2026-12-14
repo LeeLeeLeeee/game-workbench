@@ -148,7 +148,7 @@ test('compares tileset classification and keeps existing and new paint through a
     await dialog.getByRole('button', { name: '적용', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await expect(edit).toHaveAttribute('aria-pressed', 'true')
-    await expect(edit).toHaveAccessibleDescription('미확정 칸 62')
+    await expect(edit).toHaveAccessibleDescription('미확정 칸 63')
     const pixelState = () => JSON.parse(readFileSync(join(room, 'status.json'), 'utf8')).steps['02-pixel'].state
     expect(pixelState()).toBe('needs_review')
     expect(readFileSync(terrainPath, 'utf8')).toBe(before)

@@ -126,13 +126,14 @@ export interface RoomFormSeed {
   setup: Pick<MapSettings, 'size' | 'tilesets' | 'wallSets' | 'props'>
 }
 
-export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen }: {
+export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen, onPickPalette }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
   alternative?: string
   roomSeed?: RoomFormSeed
   onOpen: (char: string, notice?: string | null) => void
+  onPickPalette?: () => void
 }) {
   const id = useId()
   const agentSettings = useAgentSettings()
@@ -660,7 +661,8 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const styleLabel = ART_STYLES.find((s) => s.id === style.artStyle)?.label ?? '그림체 지정 안 함'
   const paletteFile = style.palette.file
   const paletteName = (styleFrom?.kind === 'game' || paletteFile === 'palettes/game.gpl') ? '게임 팔레트' : '팔레트'
-  const paletteProblem = style.palette.colors.length < 2 ? '팔레트 선택 필요' : style.palette.colors.length > 64 ? '64색 이하 필요' : null
+  const paletteMissing = style.palette.colors.length < 2
+  const paletteProblem = paletteMissing ? '팔레트 없음' : style.palette.colors.length > 64 ? '64색 이하 필요' : null
   const paletteLabel = `${paletteName} ${style.palette.colors.length}색`
   const outlineLabel = OUTLINED ? OUTLINES.find((o) => o.id === style.outline)?.label : undefined
   const openSettings = (field: string, editor?: StyleEditor): void => {
@@ -752,7 +754,9 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
         </div> : descriptionField}
         <div className="na-summary" role="group" aria-label="제작 설정 요약">
           <button type="button" className="na-link" onClick={() => openSettings('kind-settings')}>{map.tileSize}px</button>
-          <button type="button" className="na-link" aria-describedby={paletteProblem ? `${id}-palette-state` : undefined} title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>
+          {paletteMissing && onPickPalette
+            ? <Button aria-describedby={`${id}-palette-state`} onClick={onPickPalette}>팔레트 고르기</Button>
+            : <button type="button" className="na-link" aria-describedby={paletteProblem ? `${id}-palette-state` : undefined} title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>}
           <span className="caption" id={`${id}-palette-state`}>{paletteProblem}</span>
           {outlineLabel && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'outline')}>{outlineLabel}</button>}
           {style.artStyle !== null && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'style')}>{styleLabel}</button>}
@@ -771,7 +775,8 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
           <span className="na-label">그림체와 색</span>
           <div className="na-style">
             <button type="button" className="na-choice" aria-expanded={editing === 'style'} onClick={() => setEditing(editing === 'style' ? null : 'style')}>{styleLabel} · 바꾸기</button>
-            <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
+            {paletteMissing && onPickPalette && <Button onClick={onPickPalette}>팔레트 고르기</Button>}
+            <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteMissing ? '제작 팔레트 정하기' : `${paletteLabel} · 바꾸기`}</button>
             {OUTLINED && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
           {paletteProblem && <span className="caption">{paletteProblem}</span>}

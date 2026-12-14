@@ -387,14 +387,14 @@ it('requires consent to resize other effect layers and preserves their game sett
   const { dir } = importAixelBundle(bundle, game)
   const effectPath = join(game, dir, 'effect.json')
   const effect = read(effectPath)
-  const trail = { ...effect.layers[0], id: 'trail', sheet: { ...sheet(12, 2), loop: false } }
+  const trail = { ...effect.layers[0], id: 'trail', sheet: { ...sheet(12, 2), durations: [70, 90], loop: false } }
   const alreadyDifferent = { ...trail, id: 'flash', sheet: sheet(6, 4) }
   const original = { ...effect, name: '게임에서 부르는 이름', description: '전투용', layers: [effect.layers[0], trail, alreadyDifferent] }
   writeFileSync(effectPath, data(original))
   publishEffect(2, 8, 3)
   const plan = planAixelImport(bundle, game)
   expect(plan).toMatchObject({ status: 'update', bundleSummary: { detail: '이펙트 8×12 · 3장 · 반복' },
-    choices: [{ kind: 'effect-sheet', layers: ['층 trail: 12×12 2장 → 새 시트 8×12 3장'] }] })
+    choices: [{ kind: 'effect-sheet', layers: ['레이어 2 · 게임 판 12×12 2컷 → aixel 판 8×12 3컷 · 컷 재생 시간 2개 바뀜'] }] })
   expect(apply()).toMatchObject({ status: 'needs-choices', missing: ['effect-sheet'] })
   expect(read(effectPath)).toEqual(original)
   expect(apply({ 'effect-sheet': { kind: 'effect-sheet', pick: 'update' } })).toMatchObject({ status: 'updated', to: 2 })
@@ -407,7 +407,7 @@ it('requires consent to resize other effect layers and preserves their game sett
   writeFileSync(effectPath, data({ ...next, version: 1 }))
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: '옛 형식 이펙트라 바꿀 수 없습니다.' })
   writeFileSync(effectPath, data({ ...next, layers: [{ ...next.layers[0], id: 'different' }, next.layers[1]] }))
-  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('바꿀 시트 층') })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('가져올 시트 레이어') })
 })
 
 it.each(['keep-game', 'take-bundle'] as const)('uses one effect grid for the sheet and its frame metadata when choosing %s', pick => {
