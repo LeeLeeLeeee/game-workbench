@@ -85,6 +85,13 @@ test.beforeAll(async () => {
     games.push({ id, path, name, godotPath: null })
   }
 
+  const knightFile = join(root, 'pixel-knights/assets/characters/knight/asset.json')
+  const knight = JSON.parse(readFileSync(knightFile, 'utf8')) as AssetManifest
+  const walk = knight.motions.walk
+  walk.durations = [80, 80, 80, 80, 1200, 80, 80, 80]
+  walk.frameIntents = Array.from({ length: 8 }, () => ({ intent: '발 딛기', next: '다음 걸음' }))
+  writeFileSync(knightFile, JSON.stringify(knight))
+
   // slime_lava is checked against its own make's palette when that request is there (asset-layout.md); without it,
   // the game palette is its baseline, so the palette test below has colors outside the baseline to highlight.
   rmSync(join(root, 'sprite-lab/art/make/slime_lava'), { recursive: true, force: true })
@@ -159,12 +166,29 @@ test('32px frames keep 4배 / 6배 / 8배, all clear of the overlays', async () 
   await expect(page.getByText(/· 32×32 · /)).toBeVisible()
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
   expect(await checkScales('pixel-knights', 32)).toEqual(['4배', '6배', '8배'])
-  await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
+  const motions = page.getByRole('navigation', { name: '동작' })
+  const walkRow = motions.getByRole('button', { name: /^walk/ })
+  const picked = walkRow.getByText('· 고름')
+  await expect(picked).toBeHidden()
+  expect((await box(walkRow)).height).toBeGreaterThanOrEqual(36)
+  const markerWidth = await picked.evaluate((node) => node.getBoundingClientRect().width)
+  await walkRow.click()
+  await expect(picked).toBeVisible()
+  expect((await box(picked)).width).toBe(markerWidth)
   const paletteCheck = page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /팔레트/ })
   await paletteCheck.click()
   const cut = page.getByRole('group', { name: '컷', exact: true }).getByRole('button', { name: /^컷 5,/ })
   await expect(cut).toHaveAttribute('aria-pressed', 'true')
-  await expect(cut).toContainText('팔레트 밖')
+  await expect(cut.getByText('팔레트 밖')).toBeVisible()
+  await expect(cut.getByText('발 딛기')).toBeVisible()
+  const playback = page.getByRole('button', { name: '재생', exact: true })
+  await paletteCheck.click()
+  await cut.click()
+  await playback.click()
+  await expect(playback).toHaveAttribute('aria-pressed', 'true')
+  await paletteCheck.click()
+  await expect(playback).toHaveAttribute('aria-pressed', 'false')
+  await expect(cut).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('the same game displays a rectangular asset using its own frame layout and pixels', async () => {
@@ -220,6 +244,8 @@ test('palette colors share one compact layout and keep pixel highlighting inside
     expect(await colors.count()).toBeGreaterThan(0)
     for (const color of await colors.all()) {
       const { width, height } = await box(color)
+      expect(width).toBeGreaterThanOrEqual(36)
+      expect(height).toBeGreaterThanOrEqual(36)
       colorSize ??= { width, height }
       expect({ width, height }).toEqual(colorSize)
     }
@@ -235,6 +261,8 @@ test('palette colors share one compact layout and keep pixel highlighting inside
       await expect(color).toHaveAccessibleDescription(/팔레트 밖/)
       // Every motion of slime_lava uses 10 colours, none of them in the 24-colour game palette.
       await expect(palette).toContainText('팔레트 밖 10색')
+      await expect(palette.getByText('점선 · 팔레트 밖 색')).toBeVisible()
+      await expect(color).toHaveCSS('border-top-style', 'dashed')
       // The check names its baseline (scan.ts): 게임 팔레트 here, 제작 팔레트 for a make's own palette.
       await expect(page.getByRole('region', { name: '자동 검사' }).getByRole('button', { name: /^게임 팔레트/ }))
         .toHaveAttribute('aria-pressed', 'true')

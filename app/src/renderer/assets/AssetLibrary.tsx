@@ -143,6 +143,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
         </>}
         {count === 0 && <div className="al-empty">
           <p>{filtered ? '조건에 맞는 스킬·이펙트 없음' : '스킬·이펙트 없음'}</p>
+          {plays && !plays.effects.length && (kind === 'effect' || !filtered) && <p className="caption">이펙트와 경로는 aixel에서 만들어 게임에 보내세요.</p>}
           {filtered && <Button variant="text" onClick={clear}>조건 지우기</Button>}
         </div>}
       </div>

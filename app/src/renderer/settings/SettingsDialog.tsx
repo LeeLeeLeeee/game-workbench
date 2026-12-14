@@ -330,6 +330,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
   const paletteFields = form && view && <>
+    {aixel.profileProblem && <p className="field-help" role="alert">{aixel.profileProblem}</p>}
     <div role="radiogroup" aria-label="게임 팔레트 출처" className="settings-agents">
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'aixel'} disabled={paletteBusy} onChange={() => setPaletteSource('aixel')} /> aixel 팔레트</label>
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>

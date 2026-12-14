@@ -301,7 +301,11 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     setHighlight(next)
     if (!motion || !next) return
     const positions = highlightPixels(next, motion, bitmap)
-    if (positions.length === 0 || positions.some((pixel) => pixel.frame === shown + 1)) return
+    if (positions.length === 0) return
+    if (positions.some((pixel) => pixel.frame === shown + 1)) {
+      setPlaying(false)
+      return
+    }
     showFrame(positions.reduce((first, pixel) => Math.min(first, pixel.frame), count) - 1)
   }
   const step = (delta: number): void => {
@@ -431,7 +435,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       const row = <button key={entry.name} type="button" className="as-row" aria-current={missing === null && entry.name === motion?.name ? 'true' : undefined}
         onClick={() => selectRow(index)} title={`${rowLabel} · 자동 검사 ${entry.autoBadge.text}`}>
         <span className="as-row-name">{rowLabel}</span>
-        <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}</span>
+        <span className="as-row-meta">{meta.filter(Boolean).join(' · ')}{isCharacter &&
+          <span className="as-row-picked" aria-hidden="true">· 고름</span>}</span>
       </button>
       if (summary === null) return row
       return <div key={entry.name}>

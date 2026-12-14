@@ -28,7 +28,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   gameName: string
   /** A library was linked: what read the old one (the 게임 팔레트 tab) reads again. */
   onLinked?: () => void
-}): { library: ReactNode; details: ReactNode; pickLibrary: () => Promise<string | null> } {
+}): { library: ReactNode; details: ReactNode; profileProblem: string | null; pickLibrary: () => Promise<string | null> } {
   const id = useId()
   const [loaded, setLoaded] = useState(false)
   const [library, setLibrary] = useState<string | null>(null)
@@ -36,6 +36,7 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   const [app, setApp] = useState<string | null>(null)
   const [appMessage, setAppMessage] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [profileProblem, setProfileProblem] = useState<string | null>(null)
   /** The profile the library holds for this game, read when the dialog opens (W66 L4: the pick's line goes with the dialog). */
   const [written, setWritten] = useState<{ version: number; writtenAt: string | null } | null>(null)
   useEffect(() => {
@@ -44,14 +45,14 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
     }, (e: unknown) => setMessage(errorText(e)))
   }, [gameId])
   // A profile written by itself while the dialog is open (another setting changed): show that version, not the pick's line.
-  const shownVersion = useRef<number | null>(null)
-  shownVersion.current = written?.version ?? null
+  const shown = useRef({ library, version: written?.version })
+  shown.current = { library, version: written?.version }
   useEffect(() => window.wb.onChanged((event) => {
     if (event.gameId !== gameId || event.scope !== 'settings') return
     window.wb.aixelSettings(gameId).then((settings) => {
       const profile = settings.profile ?? null
-      if (profile === null || profile.version === shownVersion.current) return
-      setWritten(profile); setMessage(null)
+      if (settings.library !== shown.current.library || profile === null || profile.version === shown.current.version) return
+      setWritten(profile); setMessage(null); setProfileProblem(null)
     }, () => undefined)
   }), [gameId])
   const pickLibrary = async (): Promise<string | null> => {
@@ -59,10 +60,13 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       const picked = await window.wb.aixelPickLibrary(gameId)
       if (picked === null) return null
       if ('problem' in picked) { setMessage(picked.problem); return picked.problem }
+      if (picked.library !== shown.current.library) setWritten(null)
       setLibrary(picked.library)
       onLinked?.()
       const profile = picked.profile
-      setMessage(profile ? profileWriteText(profile, gameName) : 'aixel 라이브러리 연결됨')
+      const text = profile ? profileWriteText(profile, gameName) : 'aixel 라이브러리 연결됨'
+      setMessage(text)
+      setProfileProblem(profile?.status === 'failed' ? text : null)
       return null
     } catch (e) {
       const problem = errorText(e)
@@ -81,14 +85,21 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
   }
   const write = async (): Promise<void> => {
     try {
-      setMessage(profileWriteText(await window.wb.aixelWriteProfile(gameId), gameName))
-    } catch (e) { setMessage(errorText(e)) }
+      const result = await window.wb.aixelWriteProfile(gameId)
+      const text = profileWriteText(result, gameName)
+      setMessage(text)
+      setProfileProblem(result.status === 'failed' ? text : null)
+    } catch (e) {
+      const text = errorText(e)
+      setMessage(text)
+      setProfileProblem(text)
+    }
   }
   const toggle = async (on: boolean): Promise<void> => {
     setAuto(on)
     try { await window.wb.aixelSetProfileAuto(gameId, on) } catch (e) { setMessage(errorText(e)) }
   }
-  return { pickLibrary, library: <div className="field wide">
+  return { pickLibrary, profileProblem, library: <div className="field wide">
     <label htmlFor={`${id}-library`} className="field-label">aixel 라이브러리</label>
     <div className="path-row">
       <input id={`${id}-library`} className="input mono" type="text" readOnly value={library ?? ''} placeholder="고르지 않음" />

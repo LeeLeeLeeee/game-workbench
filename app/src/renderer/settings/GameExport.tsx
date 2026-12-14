@@ -12,7 +12,7 @@ const progressText: Record<GameExportPhase, string> = {
   finishing: '실행 파일 확인 중…',
   stopping: '중단 중…'
 }
-const jsonWarning = 'JSON 포함 필터 없음 · 내보낸 게임에서 방이 보이지 않을 수 있습니다.'
+const jsonWarning = '내보낸 게임에서 방이 빠질 수 있습니다. Godot macOS 내보내기 프리셋의 포함 필터에 *.json을 넣으세요.'
 
 /** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game (W65d). */
 export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?: (name: string) => void }) {

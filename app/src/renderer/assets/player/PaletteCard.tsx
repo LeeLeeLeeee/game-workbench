@@ -40,6 +40,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
             aria-pressed={isColor(c.hex)} title={detail} style={{ background: c.hex }} onClick={() => toggleColor(c.hex)} />
         })}
       </div>
+      {off > 0 && <p className="caption as-palette-legend">점선 · 팔레트 밖 색</p>}
       {/* One line of fixed height: picking a colour changes only its words (Asset-Sheet-1100). */}
       <p className="caption as-color-line" aria-live="polite">{selectedLine}</p>
     <div className="as-folds">

@@ -10,6 +10,6 @@ export interface ExportPresetExclusions {
   excludeFilter: string
 }
 
-export interface ExportExclusions {
-  presets: ExportPresetExclusions[]
-}
+export type ExportExclusions =
+  | { status: 'complete'; presets: ExportPresetExclusions[] }
+  | { status: 'incomplete'; presets: [] }

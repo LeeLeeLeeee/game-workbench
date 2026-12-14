@@ -46,7 +46,20 @@ test('게임 설정 diagnoses export presets and copies an exact filter without 
     await expect(dialog.getByRole('textbox', { name: 'Desktop 제외 필터' })).toHaveValue('art/*,' + path)
     await dialog.getByRole('button', { name: 'Desktop 제외 필터 복사' }).click()
     await expect(dialog.getByText('Desktop · 제외 필터 복사됨')).toBeVisible()
+    await expect(dialog.getByText('Godot 내보내기 프리셋의 제외 필터에 붙여 넣으세요.')).toBeVisible()
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('art/*,' + path)
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        value: async () => { throw new Error('clipboard unavailable') }
+      })
+    })
+    await dialog.getByRole('button', { name: 'Desktop 제외 필터 복사' }).click()
+    await expect(dialog.getByText(/입력란의 필터를 직접 선택해 복사하세요/)).toBeVisible()
+    writeFileSync(join(game, 'runtime.res'), 'binary resource')
+    await dialog.getByRole('button', { name: '제외할 파일 확인' }).click()
+    await expect(dialog.getByRole('alert').filter({ hasText: '제외 검사 미완료' })).toBeVisible()
+    await expect(dialog.getByText('제외할 파일 없음')).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Desktop 제외 필터 복사' })).toHaveCount(0)
     expect(readFileSync(join(game, 'export_presets.cfg'), 'utf8')).toBe(preset)
     expect(readFileSync(join(game, path), 'utf8')).toBe(original)
   } finally {
