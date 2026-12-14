@@ -869,7 +869,7 @@ function SkillGameNames({ gameId, id, skills, focus }: { gameId: string; id: str
         onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} />
       <Button type="submit" disabled={!read || !name || badName || owner === id || move || saving}>더하기</Button>
     </form>
-    {badName && <p className="caption">영문 소문자·숫자·_ · 48자 이내</p>}
+    {badName && <p className="caption">영문 소문자로 시작 · 소문자·숫자·_ · 48자 이내</p>}
     {move && ownerName && <div className="pa-row"><span>{name} · 쓰는 중: {ownerName}</span>
       <Button disabled={saving} onClick={() => void save([...names, name], true)}>이 스킬로 옮기기</Button></div>}
     {problem && <p role="alert">{problem}</p>}

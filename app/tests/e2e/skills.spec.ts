@@ -254,7 +254,7 @@ test('에이전트와 다듬기: request → the agent starts by itself → comp
   const help = page.getByRole('region', { name: '이 화면 도움말' })
   const shakeBefore = skill().staging.shake
   await helpButton.click()
-  await help.getByText(/값은 고치는 대로 저장됩니다/).click()
+  await help.getByText(/값 고치기\(바로 저장\)/).click()
   await page.keyboard.press('Enter')
   await page.keyboard.press('r')
   // The shortcut handlers invoke IPC synchronously. Read after those key events have reached main.
@@ -334,7 +334,7 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   await expect(conflict).toBeVisible()
   await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
   await sideTab('에이전트')
-  await expect(refine).toContainText('제안이 온 뒤 내가 고친 값은 확정해도 남습니다')
+  await expect(refine).toContainText('내가 고친 값은 반영해도 남음')
 
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
   await page.getByRole('complementary', { name: '할 일 목록' }).getByRole('button', { name: /용암 폭발 다듬기/ }).click()
@@ -363,7 +363,7 @@ test('an effect opens in the same frame read-only: its layers and where to chang
   const tabs = effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button')
   await expect(tabs).toHaveText(['층', '굽기'])
   const layers = effect.getByRole('region', { name: '층', exact: true })
-  await expect(layers).toContainText('aixel에서 이펙트를 새로 만들어 보내고')
+  await expect(layers).toContainText('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
   await expect(layers.getByRole('spinbutton')).toHaveCount(0)
   await effect.getByRole('button', { name: '더 보기', exact: true }).click()
   await expect(page.getByRole('menuitem')).toHaveText(['삭제', '폴더 열기'])
@@ -414,7 +414,7 @@ test('이펙트 원본 보기 opens the effect read-only in a panel over the ski
   await expect(editor.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
-  await expect(editor.getByRole('region', { name: '층', exact: true })).toContainText('aixel에서 이펙트를 새로 만들어 보내고')
+  await expect(editor.getByRole('region', { name: '층', exact: true })).toContainText('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
   await expect(editor.getByRole('spinbutton', { name: '수명 (ms)' })).toHaveCount(0)
   // Two stages on screen, the skill's and the panel's 거미와 기사 (V2 re-review): Space on the skill's play button plays
   // that stage only (P2-3), and Space on a timeline frame button moves there as before, the play state kept (P2-2).
@@ -744,7 +744,7 @@ test('S5: the 목록 view is a skill table whose 재사용 cell saves; 조건 �
   const cell = sweep.getByRole('button', { name: /^거리 96px · HP 30 · / })
   await cell.click()
   await expect(cell).toHaveAttribute('aria-pressed', 'true')
-  await expect(sheet().getByText(/자리 96px/)).toBeVisible()
+  await expect(sheet().getByText(/자리 96px · /)).toBeVisible()
   const miss = sweep.getByRole('button', { name: /^거리 0px · HP 30 · 빗나감/ })
   await miss.click()
   await expect(sheet().locator('.fx-miss-tag')).toContainText('반경 48px · 이 자리에서는 빗나감')
