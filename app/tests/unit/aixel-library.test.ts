@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -259,6 +259,25 @@ describe('writeProfile', () => {
     json(join(game, '.workbench/settings.json'), { characterDir: 'assets/characters', palette: null, view: 'top' })
     expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 2 })
     expect(profile()).toMatchObject({ name: '잉걸 광산', version: 2, view: 'top' })
+  })
+
+  it('fills a missing folder name and follows a renamed game folder at the same profile version', () => {
+    const path = join(library, 'profiles/g.json')
+    const saved = () => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+    expect(writeProfile(game, 'g', library, '잉걸 광부')).toMatchObject({ status: 'written', version: 1 })
+    const legacy = saved()
+    expect(legacy.folderName).toBe('game')
+    delete legacy.folderName
+    json(path, legacy)
+
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(saved()).toEqual({ ...legacy, folderName: 'game' })
+    expect(writeProfile(game, 'g', library)).toMatchObject({ status: 'unchanged', version: 1 })
+
+    const renamed = join(root, '잉걸 광산')
+    renameSync(game, renamed)
+    expect(writeProfile(renamed, 'g', library)).toMatchObject({ status: 'written', version: 1 })
+    expect(saved()).toEqual({ ...legacy, folderName: '잉걸 광산' })
   })
 
   it('writes the profile with reference pictures in a folder per version and raises the version only when something changed', () => {

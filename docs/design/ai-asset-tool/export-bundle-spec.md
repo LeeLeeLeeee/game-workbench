@@ -195,6 +195,7 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
   "schemaVersion": 1,
   "gameId": "sprite-lab",
   "name": "스프라이트 연구소",
+  "folderName": "sprite-lab",
   "version": 1,
   "view": "side",
   "camera": "side",
@@ -208,7 +209,7 @@ Workbench의 게임 프로필 파일은 라이브러리의 `profiles/<gameId>.js
 }
 ```
 
-`name`은 Workbench가 보이는 게임 이름이고, aixel은 목록에 `gameId` 대신 이 이름을 보입니다. 선택 항목이라 `schemaVersion`은 1 그대로이고, 이름만 바뀌면 `version`을 올리지 않고 파일만 다시 씁니다. `view`는 `"side"` 또는 `"top"`입니다. `camera`에는 세부 시점인 `"side"`, `"top-down"`, `"quarter"` 중 하나를 씁니다. 옛 프로필에는 `camera`가 없을 수 있습니다. `tileSize`는 게임 타일 격자의 가로·세로 픽셀 수입니다. `tileSize`, `palette`, `style`은 게임에서 정한 값이 없으면 `null`로 기록합니다.
+`name`은 Workbench에 보이는 게임 이름이고 `folderName`은 게임 폴더 이름입니다. 둘 다 선택 항목이며 aixel은 `name`, `folderName`, 「이름 없는 게임 · ID 앞 6자」 순으로 표시합니다. 이름만 바뀌면 같은 `version`으로 파일을 다시 씁니다. `view`는 `"side"` 또는 `"top"`입니다. `camera`에는 세부 시점인 `"side"`, `"top-down"`, `"quarter"` 중 하나를 씁니다. 옛 프로필에는 `camera`가 없을 수 있습니다. `tileSize`는 게임 타일 격자의 가로·세로 픽셀 수입니다. `tileSize`, `palette`, `style`은 게임에서 정한 값이 없으면 `null`로 기록합니다.
 
 팔레트의 주인은 aixel입니다. 게임 설정에서 aixel 라이브러리 팔레트를 고르면 Workbench가 그 판을 게임 폴더의 `palettes/aixel/<paletteId>.gpl`에 복사하고, `palette`에 그 색을, `paletteRef`에 팔레트 ID와 판을 씁니다. aixel은 `paletteRef`가 있으면 새 에셋 창에서 그 팔레트를 기본으로 고릅니다. 게임 팔레트가 aixel 팔레트의 사본이 아니면 `paletteRef`를 쓰지 않습니다. 선택 항목이라 `schemaVersion`은 1 그대로입니다. aixel에서 그 팔레트의 판이 오르면 Workbench는 알리기만 하고, 사람이 「게임 팔레트 갱신」을 눌러야 사본과 `paletteRef`가 바뀝니다.
 
