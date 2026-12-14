@@ -111,7 +111,7 @@ describe('attached sound playback', () => {
     expect(sources).toHaveLength(0)
     context.decodeAudioData.mockRejectedValueOnce(new Error('unsupported'))
     await audio.load(['sound-1'], async () => detail)
-    expect(audio.items.get('sound-1')?.problem).toBe('재생할 수 없습니다')
+    expect(audio.items.get('sound-1')?.problem).toBe('재생 실패')
     expect(() => audio.step(windows, 0, { t: 16, wrapped: false, ended: false }, 900, 1, true)).not.toThrow()
     let ready: (value: SoundDetail) => void = () => undefined
     const loading = audio.load(['sound-1'], () => new Promise((resolve) => { ready = resolve }))

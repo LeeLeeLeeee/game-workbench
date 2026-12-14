@@ -193,6 +193,9 @@ export function EffectCanvas({ src, frame, effects, timeMs, scale, probeId, onBr
       display: bitmap && !problem ? 'block' : 'none', flex: 'none', imageRendering: 'pixelated',
       width: (width + 2 * pad) * scale, height: (height + 2 * pad) * scale
     }} />
-    {problem && !onError && <span role="alert">{problem}</span>}
+    {problem && !onError && <div role="alert">
+      <p>미리 보기 실패</p>
+      <details><summary>오류 자세히</summary>{problem}</details>
+    </div>}
   </>
 }

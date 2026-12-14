@@ -864,6 +864,7 @@ def test_unreadable_placement_retires_redo_and_leaves_a_way_forward(map_dir, bad
     assert "처리할 수 없습니다" in prep["stop"] and str(corrupt.relative_to(map_dir)) in prep["stop"]
     rec = status.read_status(map_dir)["steps"]["05-map"]
     assert rec["handled"] == ["d1"]
+    assert rec["placementRecovery"]["file"] == corrupt.relative_to(map_dir).as_posix()
     backup = map_dir / rec["placementRecovery"]["backup"]
     assert backup != corrupt and backup.read_bytes() == bad_bytes and corrupt.read_bytes() == bad_bytes
     assert status.prepare(map_dir)["stop"] == prep["stop"]

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { isMapFix, mapCanvas, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainClassification, type TerrainReviewSettings, type MapSettings, type MapOutput as MapData } from '../../../shared/maker/map'
+import { isMapFix, mapCanvas, mapCellKey, mapCellPosition, mapLine, mergeTerrainCells, mapTerrainName, mapTileHeight, readMapOutput, type MapFix, readTerrainReviewSettings, type TerrainClassification, type TerrainReviewSettings, type MapSettings, type MapOutput as MapData } from '../../../shared/maker/map'
 import { reconcileRoomDoodle } from '../../../shared/maker/roomDoodle'
 import { compareRoomDoodle } from '../../../shared/maker/roomDoodleComparison'
 import { isRecord } from '../../../shared/validators'
@@ -19,6 +19,10 @@ import { quarterReviewCellPath, reviewMapCellAt, RoomDoodleOverlay, RoomDoodleTo
 
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 const NO_CELLS: MapFix['terrain'] = []
+
+function Picked({ on }: { on: boolean }) {
+  return <span aria-hidden="true" style={{ visibility: on ? undefined : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span>
+}
 
 interface MapOutputProps {
   gameId: string
@@ -210,11 +214,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       (e: unknown) => { if (alive) setCleared({ problem: e instanceof Error ? e.message : String(e) }) })
     return () => { alive = false }
   }, [clear, gameId, settings, preview, data, usable])
-  if (!data || (!reviewingTerrain && !preview)) return <div className="mk-empty">{loadProblem ?? (reviewingTerrain ? '칸 색상표를 읽는 중' : '아직 배치 초안이 없습니다')}</div>
+  if (!data || (!reviewingTerrain && !preview)) return <div className="mk-empty">{loadProblem ?? (reviewingTerrain ? '칸 색상표 읽는 중' : '배치 초안 없음')}</div>
   const showClear = clear && mode === 'preview' && usable !== null
-  const offNote = mode === 'preview' && backdropCheck?.reason ? `아래 재질 빼기 꺼짐: ${backdropCheck.reason}` : null
-  const clearNote = cleared === null ? '아래 재질을 빼는 중' : 'problem' in cleared ? cleared.problem
-    : `아래 재질과 같은 픽셀 ${cleared.count.toLocaleString()}개를 빼고 회색 위에 보임. 남은 점은 게임 배경 위에도 보입니다`
+  const offNote = mode === 'preview' && backdropCheck?.reason ? `아래 재질 빼기 불가 · ${backdropCheck.reason}` : null
+  const clearNote = cleared === null ? '아래 재질 빼는 중' : 'problem' in cleared ? cleared.problem
+    : `뺀 픽셀 ${cleared.count.toLocaleString()} · 남은 픽셀은 게임 배경에서도 보임`
   const tw = settings.tileSize, th = mapTileHeight(settings)
   const styleById = new Map(reviewSettings?.styles.map((entry) => [entry.id, entry]))
   const terrains = reviewingTerrain ? data.terrains.map((entry) => {
@@ -239,7 +243,13 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   ].filter(Boolean).join(' · ')
   const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
-  const changed = new Map(draft?.terrain.map((t) => [`${t.x},${t.y}`, t.terrain]))
+  const changed = new Map(draft?.terrain.map((cell) => [mapCellKey(cell), cell.terrain]))
+  const painted = new Set(applied?.selection.cells.map(mapCellKey))
+  const unconfirmed = reviewingTerrain && (applied || changed.size > 0) && storedData ? storedData.terrain.reduce((total, row, y) => total +
+    row.filter((saved, x) => {
+      const key = mapCellKey({ x, y })
+      return painted.has(key) || changed.has(key) || data.terrain[y][x] !== saved
+    }).length, 0) : null
   const sideRows = reviewingTerrain && settings.view === 'side'
     ? data.terrain.map((row, y) => row.map((saved, x) => changed.get(`${x},${y}`) ?? saved)) : null
   const mixed = sideRows && sideRows[0].some((cell) => sideRows[sideRows.length - 1].includes(cell))
@@ -304,20 +314,31 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   }
   return <section aria-label={reviewingTerrain ? "칸 색상표 확인" : "맵 배치 초안"} className="mk-map-output">
     {reviewingTerrain && recoveryMessage && <p role="status" className="caption mk-notice">{recoveryMessage}</p>}
-    <div className="mk-room-map-modes" aria-label="그림 확인 방법" role="group">
-      <Button variant="segment" pressed={!canPaint} onClick={() => {
-        setEditing(false)
-        if (selectedMode === 'concept' && draft?.props.length) setMode('preview')
-      }}>견주기</Button>
-      {editable && <Button variant="segment" pressed={canPaint} onClick={() => setEditing(true)}>
-        {reviewingTerrain ? '칸 고치기' : '칸과 소품을 고쳐서 다시'}
-      </Button>}
+    <div className="light-views" style={{ alignItems: 'center', columnGap: 12 }}>
+      <div className="light-views mk-room-map-modes" style={{ alignItems: 'center' }} aria-label="그림 확인 방법" role="group">
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={!canPaint} onClick={() => {
+          setEditing(false)
+          if (selectedMode === 'concept' && draft?.props.length) setMode('preview')
+        }}>견주기<Picked on={!canPaint} /></Button>
+        {editable && <Button variant="segment" style={{ minHeight: 36 }} pressed={canPaint} aria-describedby={unconfirmed !== null ? `${id}-unconfirmed` : undefined} onClick={() => setEditing(true)}>
+          {reviewingTerrain ? '칸 편집' : '칸과 소품 편집'}<Picked on={canPaint} />
+        </Button>}
+        {unconfirmed !== null && <span id={`${id}-unconfirmed`} role="status" className="caption">미확정 칸 {unconfirmed.toLocaleString()}</span>}
+      </div>
+      {controls && !reviewingTerrain && <div className="light-views" role="group" aria-label="맵 보기">
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview'} disabled={canPaint} onClick={() => setMode('preview')}>배치 초안<Picked on={mode === 'preview'} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'concept'} disabled={canPaint} onClick={() => setMode('concept')}>방 콘셉트<Picked on={mode === 'concept'} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'terrain'} disabled={canPaint} onClick={() => setMode('terrain')}>칸 색상표<Picked on={mode === 'terrain'} /></Button>
+      </div>}
+      {controls && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕">
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview' && !showClear} disabled={mode !== 'preview'} onClick={() => setClear(false)}>그림 그대로<Picked on={mode === 'preview' && !showClear} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={showClear} disabled={mode !== 'preview' || usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>아래 재질 빼기<Picked on={showClear} /></Button>
+      </div>}
     </div>
-    {controls && createPortal(<>
-      {!reviewingTerrain && !canPaint && <div className="light-views" role="group" aria-label="맵 보기"><Button variant="segment" pressed={mode === 'preview'} onClick={() => setMode('preview')}>배치 보기</Button><Button variant="segment" pressed={mode === 'concept'} onClick={() => setMode('concept')}>디자인</Button><Button variant="segment" pressed={mode === 'terrain'} onClick={() => setMode('terrain')}>칸 색상표</Button></div>}
-      {mode === 'preview' && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕"><Button variant="segment" pressed={!showClear} onClick={() => setClear(false)}>그림 그대로</Button><Button variant="segment" pressed={showClear} disabled={usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>아래 재질 빼기</Button></div>}
-      {mode !== 'concept' && <div className="light-views" role="group" aria-label="맵 배율">{[1, 2, 4].map((value) => <Button variant="segment" key={value} pressed={scale === value} onClick={() => setZoom(value)}>{value}배</Button>)}<Button variant="segment" pressed={zoom === 'fit' || (zoom === null && initial < 1)} onClick={() => setZoom('fit')}>맞춤</Button></div>}
-    </>, controls)}
+    {controls && createPortal(<div className="light-views" role="group" aria-label="맵 배율">
+      {[1, 2, 4].map((value) => <Button variant="segment" style={{ minHeight: 36 }} key={value} pressed={scale === value} disabled={mode === 'concept'} onClick={() => setZoom(value)}>{value}배<Picked on={scale === value} /></Button>)}
+      <Button variant="segment" style={{ minHeight: 36 }} pressed={zoom === 'fit' || (zoom === null && initial < 1)} disabled={mode === 'concept'} onClick={() => setZoom('fit')}>맞춤<Picked on={zoom === 'fit' || (zoom === null && initial < 1)} /></Button>
+    </div>, controls)}
     {canPaint && <div className="mk-map-tools">
       <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>
       {reviewingTerrain && comparison && <Button disabled={!editable || comparison.different === 0} onClick={() => {
@@ -348,7 +369,6 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
           setReview({ ...review, settings: choices })
         }
       }} />}
-    {applied && <p role="status" className="caption mk-notice">다시 나눈 칸을 적용했습니다. 남은 칸을 손본 뒤 확정하세요.</p>}
     {review && classification?.session === session && onTerrainClassification && <TerrainComparison
       gameId={gameId} char={view.char} map={settings} revision={review.revision} tileset={classification.tileset}
       current={data} terrains={terrains} cells={draft?.terrain ?? NO_CELLS} settings={review.settings} design={concept} path={path} editable={editable}
@@ -358,8 +378,8 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         update(null)
         setBulkUndo(null)
       }} />}
-    {sideRows && !footing && <p role="status" className="caption mk-notice">발 디딜 곳이 없습니다. 땅 지형의 통행을 막힘이나 발판으로 바꾸세요.</p>}
-    {mixed && <p className="caption">같은 색이 땅과 하늘에 있습니다. 두 곳의 통행이 다르면 다른 색을 칠하세요.</p>}
+    {sideRows && !footing && <p role="status" className="caption mk-notice">발 디딜 곳 없음 · 땅의 통행을 막힘 또는 발판으로 설정</p>}
+    {mixed && <p className="caption">땅과 하늘의 색이 같음 · 통행이 다르면 다른 색으로 칠하기</p>}
     {reviewingTerrain && canPaint && <p id={`${id}-undo`} className="caption mk-map-undo-note">{undoNote}</p>}
     {reviewingTerrain && concept && Math.max(...mapCanvas(settings)) > DISPLAY_EDGE &&
       <p className="caption">방 배경 한 변은 {DISPLAY_EDGE}px 이하여야 합니다.</p>}
@@ -368,9 +388,9 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         onChange={(event) => onDesignBackground?.(event.currentTarget.checked)} /> 디자인 그림을 방 배경으로 쓰기
     </label>}
     <figure className="mk-map-picture">
-      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? reviewingTerrain ? '방 콘셉트 / 칸 색상표' : '방 콘셉트 / 배치 초안' : reviewingTerrain ? '지형 칸' : mode === 'concept' ? '고른 디자인' : mode === 'preview' ? '타일과 소품으로 그린 초안' : '한 칸을 한 색으로 표시한 표'}</figcaption>
+      <figcaption className={reviewingTerrain ? 'caption' : 'sr-only'}>{comparing ? reviewingTerrain ? '방 콘셉트 / 칸 색상표' : '방 콘셉트 / 배치 초안' : reviewingTerrain ? '칸 색상표' : mode === 'concept' ? '방 콘셉트' : mode === 'preview' ? '배치 초안' : '칸 색상표'}</figcaption>
       <div ref={setStage} className="mk-img-stage mk-map-stage" data-backdrop={backdrop} data-clear={showClear || undefined}>
-        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">디자인 그림이 없습니다.</p> : <div className="mk-map-comparison-canvas" style={{ width: width * scale }}>
+        {mode === 'concept' ? concept ? <img className="mk-map-concept" src={concept} alt="고른 맵 디자인" /> : <p className="caption">방 콘셉트 없음</p> : <div className="mk-map-comparison-canvas" style={{ width: width * scale }}>
         <svg width={width * scale} height={height * scale} viewBox={`0 0 ${width} ${height}`} aria-label="맵 편집 그림" style={{ touchAction: 'none' }}
           onPointerDown={(e) => { if (!canPaint) return; const cell = pointerCell(e); if (!cell) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); lastCell.current = cell; paint(cell) }}
           onPointerMove={(e) => { if (!canPaint || !e.currentTarget.hasPointerCapture(e.pointerId)) return; const cell = pointerCell(e); if (!cell) return; paint(cell, lastCell.current ?? cell); lastCell.current = cell }}
@@ -418,7 +438,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
       </div>}
       </div>
     </figure>
-    {canPaint && <p className="caption">칸을 끌어 칠하거나 노란 칸에서 방향키와 Enter를 쓰세요. {reviewingTerrain ? '칸 색상표를 확정하면 수정한 칸이 저장됩니다.' : '빨간 점은 소품입니다. 수정 요청 뒤 새 초안을 확인하세요.'}</p>}
+    {canPaint && <p className="caption">끌어서 칠하기 · 방향키로 칸 이동 · Enter로 칠하기{!reviewingTerrain && ' · 빨간 점은 소품'}</p>}
     <span className="caption" role="status" aria-live="polite">{(reviewingTerrain ? cellInfo : announcement) || [`맵 ${settings.size.join('×')}칸`, showClear ? clearNote : null].filter(Boolean).join(' · ')}</span>
     {comparison && mode !== 'concept' && <div className="mk-room-doodle-read">
       <RoomDoodleToggles drawing={showDoodle} onDrawing={() => setShowDoodle((shown) => !shown)}
@@ -434,9 +454,9 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         and as the button's description (T7 last P3). */}
     {offNote && <p id={`${id}-off`} className="caption" role="status" aria-live="polite">{offNote}</p>}
     {!reviewingTerrain && <p className="caption">{groundSources
-      ? `${groundSources}로 채움${colorBlocks ? ' · 일부는 색 블록' : ''}`
-      : designBackdrop ? '디자인 그림을 방 배경으로 씁니다.'
-        : colorBlocks ? '색 블록으로 그립니다.' : '그리는 지형이 없습니다.'}</p>}
+      ? `${groundSources}${colorBlocks ? ' · 일부는 색 블록' : ''}`
+      : designBackdrop ? '방 배경 · 방 콘셉트'
+        : colorBlocks ? '지형 · 색 블록' : '표시할 지형 없음'}</p>}
     {!reviewingTerrain && tilesetCount > 0 && colorBlocks && missingTransitions &&
       <details><summary>자세히 · 색 블록으로 남은 곳</summary>{data.missingTilesets.map((pair) => <p className="caption" key={`${pair.a},${pair.b}`}>이어 줄 타일셋 없음: {data.terrains.find((t) => t.id === pair.a)?.name} / {data.terrains.find((t) => t.id === pair.b)?.name}</p>)}{data.junctions > 0 && <p className="caption">세 지형 이상이 만나는 곳 {data.junctions}개는 색 블록으로 표시했습니다.</p>}</details>}
   </section>
@@ -535,8 +555,8 @@ function TerrainComparison({ gameId, char, map, revision, tileset, current, terr
         {swatches.map(({ terrain, label, color }) => <li key={terrain}><span className="mk-map-swatch" style={{ background: color }} aria-hidden="true" />{label}</li>)}
       </ul>
       <p className="caption">현재와 다른 칸 {different.toLocaleString()}개</p>
-      <p className="caption">손으로 칠한 {proposal.kept.toLocaleString()}칸을 그대로 둡니다. 같은 지형으로 칠한 칸도 지킵니다.</p>
-    </> : !problem && <p role="status">칸 색상표를 다시 나누는 중입니다.</p>}
+      <p className="caption">손으로 칠한 칸 {proposal.kept.toLocaleString()}개 유지</p>
+    </> : !problem && <p role="status">칸 색상표 다시 나누는 중</p>}
     <div className="mk-map-tools">
       <Button disabled={applying} onClick={onClose}>취소</Button>
       <Button disabled={!editable || !proposal || applying} onClick={() => { void apply() }}>적용</Button>

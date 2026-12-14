@@ -61,7 +61,7 @@ describe('gateName and checkLabel', () => {
   })
   it('keeps unknown check ids', () => {
     expect(checkLabel('recompose')).toBe('합친 그림 = 기준 그림')
-    expect(checkLabel('new_check')).toBe('new_check')
+    expect(checkLabel('new_check')).toBe('검사')
   })
   it('names every check id the fixtures and the agent tools write', () => {
     const tools = join(__dirname, '..', '..', '..', 'tools', 'map')

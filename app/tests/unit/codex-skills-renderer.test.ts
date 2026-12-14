@@ -564,7 +564,7 @@ describe('effect preview notes', () => {
     component = () => EffectSheet({ gameId: 'g', entry: plays.effects[0], characters: [spider], onClose: vi.fn(), onDeleted: vi.fn() })
     render()
     const layout = nodes().find((node) => node.type === ReviewLayout)!
-    expect(text(layout.props.under as ReactNode)).toContain('잔상을 미리 보려면 등록 캐릭터가 필요합니다.')
+    expect(text(layout.props.under as ReactNode)).toContain('잔상 미리 보기 · 등록 캐릭터 없음')
   })
 })
 

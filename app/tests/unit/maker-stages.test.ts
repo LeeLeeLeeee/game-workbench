@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -6,6 +8,8 @@ import { confirmGate, mergeJob, pickCandidate, requestRedo, type MakeJob } from 
 import type { Result } from '../../src/shared/maker/result'
 import { currentStage, failureRedoStep, failureRoute, makerStages, PENDING_GRACE_MS, stageTask } from '../../src/shared/maker/stages'
 import { agentLiveness, makerAgentLiveness, type AgentRunView } from '../../src/shared/agents'
+
+import { StagePills } from '../../src/renderer/assets/maker/progress/StagePills'
 
 const FIXTURE = join(__dirname, 'fixtures', 'maker', 'goblin_sword')
 const NOW = '2026-11-05T09:00:00.000Z'
@@ -36,6 +40,15 @@ describe('user stages over the make protocol', () => {
     const list = stages(job(status('01-pick')))
     expect(list.map((s) => s.state)).toEqual(['review', 'waiting', 'waiting', 'waiting', 'waiting'])
     expect(stageTask(currentStage(list))).toBe('디자인 후보 2장 중 하나를 고르세요')
+  })
+
+  it('offers the candidate stage by name when another stage is shown', () => {
+    const list = stages(job(status('01-pick')))
+    const html = renderToStaticMarkup(createElement(StagePills, {
+      page: true, stages: list, active: currentStage(list), shown: list[1], waiting: false, onSelect: () => undefined
+    }))
+    expect(html).toContain('디자인 · 후보 보기')
+    expect(html).not.toContain('1 디자인')
   })
 
   it('a picked candidate reads as chosen and 픽셀 그림 as the agent turn, even though the old status still says review', () => {

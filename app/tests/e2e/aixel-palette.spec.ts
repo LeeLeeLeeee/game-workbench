@@ -19,7 +19,7 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
   const library = join(root, 'library')
   const userData = join(root, 'userData')
   const config: AppConfig = {
-    games: [{ id: 'fresh', path: game, name: 'Fresh', godotPath: null, aixelLibrary: library }],
+    games: [{ id: 'fresh', path: game, name: 'Fresh', godotPath: null }],
     godotPath: null, agents: MANUAL_AGENTS, last: { gameId: 'fresh', tab: 'assets', item: null }
   }
   mkdirSync(userData)
@@ -59,22 +59,33 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: '게임 팔레트', exact: true }).click()
     await expect(dialog.getByRole('radio', { name: 'aixel 팔레트' })).toBeChecked()
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog
+    }, library)
+    const profiles = join(library, 'profiles')
+    writeFileSync(profiles, 'blocks the profile directory')
+    await dialog.getByRole('button', { name: 'aixel 라이브러리 연결', exact: true }).click()
+    await expect(dialog.getByRole('alert').filter({ hasText: /게임 프로필 저장 실패 · .+/ })).toBeVisible()
+    await expect(dialog.getByLabel('aixel 팔레트 고르기')).toBeVisible()
+    rmSync(profiles)
     const colors = dialog.getByRole('list', { name: '게임 팔레트 색상' }).getByRole('listitem')
 
     // Picking writes the .gpl copy, links the version in the settings and, through the profile, for aixel.
-    await dialog.getByLabel('aixel 팔레트 고르기').selectOption({ label: 'Pixel Knights 기본 v3 · 4색' })
+    await expect(dialog.getByText(/게임 설정.*\.gpl.*덮어씁니다/)).toBeVisible()
+    await dialog.getByLabel('aixel 팔레트 고르기').selectOption({ label: 'Pixel Knights 기본 3판 · 4색' })
     await expect(colors).toHaveCount(4)
-    await expect(dialog.getByText('게임에 v3 사본 · aixel과 같은 판')).toBeVisible()
+    await expect(dialog.getByText('게임 팔레트 3판 · aixel과 같은 판')).toBeVisible()
     expect(settings()).toMatchObject({ palette: 'palettes/aixel/pixel-knights.gpl', aixelPalette: { paletteId: 'pixel-knights', version: 3 } })
     await expect.poll(profile, { timeout: 10_000 }).toMatchObject({ paletteRef: { paletteId: 'pixel-knights', version: 3 } })
+    await expect(dialog.getByRole('alert').filter({ hasText: '게임 프로필 저장 실패' })).toHaveCount(0)
 
     // aixel raises the version: the settings say so and update only on the button.
     palette(4, ['#101018', '#f0f0e0', '#c03030', '#3050c0'])
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect(dialog.getByText(/새 판 v4 있음 \(바뀐 색 1개\)/)).toBeVisible()
+    await expect(dialog.getByText(/aixel 팔레트 4판 · 바뀐 색 1개/)).toBeVisible()
     expect(settings()).toMatchObject({ aixelPalette: { version: 3 } })
     await dialog.getByRole('button', { name: '게임 팔레트 갱신', exact: true }).click()
-    await expect(dialog.getByText('게임 팔레트를 갱신했습니다 · 지금 v4 · 팔레트 밖 색이 있는 에셋 1개: keeper')).toBeVisible()
+    await expect(dialog.getByText('게임 팔레트 4판 · 갱신됨 · 팔레트 밖 색이 있는 에셋 1개: keeper')).toBeVisible()
     expect(settings()).toMatchObject({ aixelPalette: { paletteId: 'pixel-knights', version: 4 } })
     await expect.poll(profile, { timeout: 10_000 }).toMatchObject({ paletteRef: { version: 4 }, palette: ['#101018', '#f0f0e0', '#c03030', '#3050c0'] })
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
@@ -85,7 +96,7 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
     const notice = page.getByText('aixel 팔레트 「Pixel Knights 기본」 새 판 있음 · 게임은 v4, aixel은 v5 (바뀐 색 1개)')
     await expect(notice).toBeVisible()
     await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: '게임 팔레트 갱신', exact: true }).click()
-    await expect(page.getByText('게임 팔레트를 갱신했습니다 · 지금 v5 · 팔레트 밖 색이 있는 에셋 없음')).toBeVisible()
+    await expect(page.getByText('게임 팔레트 5판 · 갱신됨 · 팔레트 밖 색이 있는 에셋 없음')).toBeVisible()
     await expect(notice).toHaveCount(0)
     expect(settings()).toMatchObject({ aixelPalette: { version: 5 } })
   } finally {

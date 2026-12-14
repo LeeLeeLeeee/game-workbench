@@ -326,7 +326,7 @@ export type MigrationBatchCommand =
 
 export type MigrationMakerLock = import('./aixelImport').AixelManagedLock | MigrationDraftOwnership | { state: 'migrating' }
 
-export type MigrationApprovedCopy = { source: MigrationSource; library: MigrationLibrary | null }
+export type MigrationApprovedCopy = { source: MigrationSource; library: MigrationLibrary | null; backupConfirmed?: true }
 export interface MigrationScreenData {
   copies: MigrationApprovedCopy[]
   plans: MigrationPlanView[]

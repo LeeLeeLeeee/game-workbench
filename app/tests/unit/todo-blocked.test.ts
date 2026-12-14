@@ -16,8 +16,8 @@ describe('막힘 in 할 일', () => {
   })
   it('puts 막힘 and its reason on the list row; other short words and tasks stay as they were', () => {
     expect(rowStatus({ ...blocked, queued: { game: 1, total: 1 } })).toBe('막힘')
-    expect(rowStatus({ ...base, queued: { game: 1, total: 1 }, short: '결과 1' })).toBe('대기 · 이 게임에서 1번째 · 전체 1번째')
-    expect(rowStatus({ ...base, group: 'running' })).toBe('작업 중')
+    expect(rowStatus({ ...base, queued: { game: 1, total: 1 }, short: '결과 1' })).toBe('대기 중 · 이 게임에서 1번째 · 전체 1번째')
+    expect(rowStatus({ ...base, group: 'running' })).toBe('실행 중')
     expect(rowTask(blocked)).toBe('Aseprite를 찾을 수 없습니다.')
     expect(rowTask({ ...base, group: 'idle', task: '실행 기다림 · 실행하세요' })).toBe('실행하세요')
     expect(rowTask({ ...base, short: '결과 1' })).toBe('결과 1')

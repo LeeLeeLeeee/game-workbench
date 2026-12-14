@@ -89,7 +89,8 @@ test.afterAll(async () => {
 
 test('sound: import WAV/OGG → list/detail → skill frame → reopen → play and clean up', async () => {
   await pick(wav)
-  await expect(detail().getByRole('status').filter({ hasText: 'Godot 편집기에서 이 게임을 열고 소리 가져오기가 끝난 뒤 게임에서 소리를 확인하세요.' })).toBeVisible()
+  await expect(detail().getByRole('status').filter({ hasText: 'Godot 소리 가져오기 필요' })).toBeVisible()
+  await expect(detail().getByRole('button', { name: 'Godot 편집기 열기' })).toBeEnabled()
   await expect(detail().getByRole('region', { name: '소리 파일' })).toContainText('WAV')
   await expect(detail()).toContainText('2.00초')
   await expect(detail().getByRole('checkbox', { name: '반복 재생' })).not.toBeChecked()
@@ -124,7 +125,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   expect(statSync(join(game, 'assets/sounds/sound-1/sound.json')).mtimeMs).toBe(written)
   await detail().getByRole('button', { name: '재생', exact: true }).click()
   await expect.poll(starts).toBe(1)
-  await detail().getByRole('button', { name: '멈춤', exact: true }).click()
+  await detail().getByRole('button', { name: '멈추기', exact: true }).click()
   await expect.poll(stops).toBe(1)
   await detail().getByRole('button', { name: '에셋', exact: true }).click()
   await pick(ogg)
@@ -166,6 +167,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await attached.getByRole('button', { name: '소리 보기', exact: true }).click()
   const detailPanel = sheet.getByRole('dialog', { name: '소리 상세 · 칼 맞는 소리' })
   await expect(detailPanel.getByRole('img', { name: '소리 파형' })).toBeVisible()
+  await expect(detailPanel.getByText('반복 재생은 미리 보기에만 적용됩니다.')).toBeVisible()
   await expect(detailPanel.getByRole('button', { name: '에셋', exact: true })).toHaveCount(0)
   const played = await starts()
   await detailPanel.getByRole('button', { name: '재생', exact: true }).click()

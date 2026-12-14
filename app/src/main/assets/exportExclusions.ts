@@ -176,7 +176,7 @@ async function checkReferences(game: string, candidates: LegacyFile[]) {
     }
   }
   await walk('')
-  if (unreadable) return []
+  if (unreadable) return null
   // Set iteration also visits dependencies discovered while reading a retained candidate.
   for (const path of used) if (extname(path) === '.json') await inspect(path)
   return candidates.filter(file => !used.has(file.path))
@@ -187,13 +187,15 @@ export async function diagnoseExportExclusions(game: string): Promise<ExportExcl
   const stat = await lstat(file).catch(error => {
     if (!missing(error)) throw error
   })
-  if (!stat) return { presets: [] }
+  if (!stat) return { status: 'complete', presets: [] }
   if (!stat.isFile()) throw new Error('export_presets.cfg를 일반 파일로 읽을 수 없습니다.')
   const presets = parseExportPresets(await optionalText(file) ?? '')
-  if (presets.length === 0) return { presets: [] }
+  if (presets.length === 0) return { status: 'complete', presets: [] }
   const files = await legacyFilesFromRecords(game)
   const candidates = files.length ? await checkReferences(game, files) : []
+  if (candidates === null) return { status: 'incomplete', presets: [] }
   return {
+    status: 'complete',
     presets: presets.map(({ name, platform, excludeFilter }) => {
       const patterns = exclusionPatterns(excludeFilter)
       const additions = candidates.filter(file => !patterns.some(pattern => pattern.test(file.path)))

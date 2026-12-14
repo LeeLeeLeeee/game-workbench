@@ -101,9 +101,9 @@ export function HelpContent() {
   return <section className="help" aria-label="이 화면 도움말" onKeyDown={onKeyDown}>
     <div className="help-head">
       <h2 className="side-panel-title">이 화면 도움말</h2>
-      <Button variant="icon" aria-label="도움말 닫기" icon={<Icon name="close" />} onClick={state.close} />
+      <Button variant="icon" style={{ minWidth: 36, minHeight: 36 }} aria-label="도움말 닫기" icon={<Icon name="close" />} onClick={state.close} />
     </div>
     {state.help.items.map((item) => <p key={item}>{item}</p>)}
-    <div><Button onClick={() => state.openGuide(state.help.topic)}>전체 가이드 열기</Button></div>
+    <div><Button style={{ minHeight: 36 }} onClick={() => state.openGuide(state.help.topic)}>사용자 가이드 열기</Button></div>
   </section>
 }

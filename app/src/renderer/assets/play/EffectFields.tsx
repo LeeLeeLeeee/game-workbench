@@ -23,9 +23,9 @@ const WORLD = { w: 160, h: 112, ground: 92 }
 
 export function LayerTimeline({ layers }: { layers: readonly EffectLayer[] }) {
   const ends = layers.map((layer) => layer.delayMs + materialLife(layer, layer.lasts === 'cast' ? CAST_MS - layer.delayMs : 0))
-  const total = Math.max(...ends)
-  return <section className="fx-layer-timeline" aria-label="층 타임라인">
-    <p className="caption">층 타임라인 · 각 시작 사건 기준 · 0–{total}ms</p>
+  const total = Math.max(1, ...ends)
+  return <section className="fx-layer-timeline" aria-label="레이어별 시간">
+    <p className="caption">레이어별 시간 · 0–{total}ms · 각 레이어의 시작 사건 기준</p>
     {layers.map((layer, i) => {
       const text = `${layer.delayMs}–${ends[i]}ms`
       return <div key={layer.id} className="fx-lane"><span className="fx-lane-lbl" title={STYLE_LABEL[layer.style]}>{STYLE_LABEL[layer.style]}</span>
@@ -125,8 +125,8 @@ export function useEffectPreview({ effect, sheet, layerImages, palettes, attacke
   const view = <>
     <div className="view-tabs" role="group" aria-label="이펙트 보기">
       <button type="button" className="view-tab" aria-pressed={preview === 'original'} onClick={() => setMode('original')}>원본 크기</button>
-      <button type="button" className="view-tab" aria-pressed={preview === 'actors'} disabled={!skills.length} title={skills.length ? undefined : '이 이펙트를 쓰는 스킬이 없습니다'} onClick={() => setMode('actors')}>거미와 기사</button>
-      <button type="button" className="view-tab" aria-pressed={preview === 'map'} disabled={!mapName} title={mapName ? undefined : '등록한 맵이 없습니다'} onClick={() => setMode('map')}>게임 바닥</button>
+      <button type="button" className="view-tab" aria-pressed={preview === 'actors'} disabled={!skills.length} title={skills.length ? undefined : '이펙트를 쓰는 스킬 없음'} onClick={() => setMode('actors')}>거미와 기사</button>
+      <button type="button" className="view-tab" aria-pressed={preview === 'map'} disabled={!mapName} title={mapName ? undefined : '등록한 맵 없음'} onClick={() => setMode('map')}>게임 바닥</button>
     </div>
     <span className="view-gap" />
     {preview === 'actors' ? <>
@@ -149,7 +149,7 @@ export function useEffectPreview({ effect, sheet, layerImages, palettes, attacke
         show={{ scene, seed: 1, profile: stagingToProfile(stagePlay.skill.staging), play: stagePlay, palettes, seekKey: skillId + scene }}
         sound={{ on: false, onSound: () => undefined }}
         extras={{ slot: null }} /></div>
-    : <p className="fx-effect-message" role="status">스킬의 공격 동작과 피격자를 읽을 수 없습니다.</p>
+    : <p className="fx-effect-message" role="status">공격 동작 또는 피격자 읽기 실패</p>
     : <EffectCanvas effect={effect} sources={sheets} palettes={palettes} attacker={attacker} clock={clock} playing={playing} light={light} seed={seed} life={life}
         scale={preview === 'map' ? mapScale : 1} mapImage={preview === 'map' ? mapMotion?.sheet.image ?? null : undefined} />
   const read = canvas ? <>
@@ -163,7 +163,7 @@ export function useEffectPreview({ effect, sheet, layerImages, palettes, attacke
   const under = <div className="fx-effect-under">
     <LayerTimeline layers={layers} />
     {(scattered || layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length) && <div className="pa-preview-notes">
-      {layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length && <span className="caption">잔상을 미리 보려면 등록 캐릭터가 필요합니다.</span>}
+      {layers.some((layer) => layer.style === 'trail') && !attacker?.motions.length && <span className="caption">잔상 미리 보기 · 등록 캐릭터 없음</span>}
       {scattered && canvas && <label className="pa-seed">흩어지는 모양의 시드 <NumberInput value={seed} min={0} max={99999} label="미리보기 시드" onCommit={setSeed} /></label>}
     </div>}
   </div>
@@ -280,6 +280,6 @@ function EffectCanvas({ effect, sources, palettes, attacker, mapImage, scale, cl
 
   return <div className="pa-stage fx-effect-canvas">
     <canvas ref={ref} role="img" aria-label={`${effect.name} 미리보기`} style={{ width, height }} />
-    {mapImage === null && <span className="caption fx-effect-message" role="status">등록한 맵의 그림을 읽을 수 없습니다.</span>}
+    {mapImage === null && <span className="caption fx-effect-message" role="status">맵 그림 읽기 실패</span>}
   </div>
 }

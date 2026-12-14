@@ -56,6 +56,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   const [imports, setImports] = useState<SkillNamesImportSource[]>([])
   const [importMessage, setImportMessage] = useState('')
   const [importProblem, setImportProblem] = useState('')
+  const [nameNeeded, setNameNeeded] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
   const confirm = useRef<HTMLDialogElement>(null)
 
@@ -98,6 +99,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
     setWorking(true)
     setImportProblem('')
     setImportMessage('')
+    setNameNeeded(null)
     try {
       const [file, view] = await Promise.all([window.wb.skillNamesImportPreview(gameId, source), window.wb.skillNames(gameId)])
       if (file.source || file.problems.length) setPreview({ file, sha256: view.sha256 })
@@ -124,15 +126,16 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
     if (working) return
     setWorking(true)
     setImportProblem('')
+    setNameNeeded(null)
     try {
       const assets = await window.wb.listPlayAssets(gameId)
-      if (!assets.skills.some((entry) => entry.gameNames?.length)) {
-        setImportProblem('스킬 대응표에 게임 이름을 먼저 저장하세요.')
-        return
-      }
       const usable = assets.skills.filter((entry) => entry.skill?.version === 2)
       const skill = usable.find((entry) => entry.gameNames?.some((name) => imported.names.includes(name))) ?? usable[0]
-      if (!skill) { setImportProblem('전투 잇기에 쓸 판정 스킬을 먼저 저장하세요.'); return }
+      if (!skill) { setImportProblem('판정 스킬 없음'); return }
+      if (!assets.skills.some((entry) => entry.gameNames?.length)) {
+        setNameNeeded(skill.id)
+        return
+      }
       const { scene } = await window.wb.gymPlayConnection(gameId)
       const want = `\`${imported.source}\`에서 읽던 스킬 경로는 \`Assets.skill_path\`로 찾도록 바꿔 주세요. 소리 설정은 기존 파일에서 계속 읽으세요.`
       const result = await window.wb.gymWiringRequest(gameId, { skill: skill.id, scene, want })
@@ -149,11 +152,14 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
     more={[{ label: '다른 파일에서 이름 가져오기…', onSelect: () => void openImport(''), disabled: working }]}
     skillNotice={<>
       {nameProblems.length > 0 && <p className="al-notice" role="alert">스킬 대응표 · {nameProblems.join(' · ')}</p>}
-      {defaultCount !== null && <div className="al-notice"><span>data/assets.json에 게임 행동 이름 {defaultCount}개가 있습니다</span>
+      {defaultCount !== null && <div className="al-notice"><span>data/assets.json · 게임 행동 이름 {defaultCount}개</span>
         <Button disabled={working} onClick={() => void openImport('data/assets.json')}>대응표로 가져오기</Button></div>}
       {imports.length > 0 && <SkillImportNotices key={gameId} gameId={gameId} imports={imports} working={working}
         onRequest={(entry) => void requestImportWiring(entry)} />}
       {importMessage && <p className="al-notice" role="status">{importMessage}</p>}
+      {nameNeeded && <div className="al-notice"><span role="status">게임 이름 없음</span>
+        <Button onClick={() => { setNameNeeded(null); setPlay({ kind: 'skill', id: nameNeeded, focusGameName: true }) }}>게임 이름 저장</Button>
+      </div>}
       {!preview && importProblem && <p className="al-notice" role="alert">{importProblem}</p>}
     </>}
     plays={plays} characters={rows} onEffect={(id) => setPlay({ kind: 'effect', id })} onSkill={(id, focusGameName) => setPlay({ kind: 'skill', id, focusGameName })} onFree={onFree}
@@ -164,11 +170,11 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
       {preview.file.source && <p className="caption">{preview.file.source}</p>}
       <ul>{Object.entries(preview.file.skills).map(([name, { skill }]) => {
         const label = plays?.skills.find((entry) => entry.id === skill)?.skill?.name
-        return <li key={name}>{name} → {label ? `${label}(${skill})` : skill}</li>
+        return <li key={name}>{name} → {label ?? '스킬 이름 없음'}</li>
       })}
         {preview.file.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
       {preview.file.source && Object.keys(preview.file.skills).length > 0 && <p className="caption">
-        {preview.sha256 === null ? 'workbench-skills.json을 새로 만듭니다.' : 'workbench-skills.json에 이름을 더합니다.'} {preview.file.source}과 게임 코드는 그대로 둡니다.
+        {preview.sha256 === null ? '대응표 만들기' : '대응표에 추가'} · 이름 {Object.keys(preview.file.skills).length}개
       </p>}
       {importProblem && <p role="alert">{importProblem}</p>}
       <div className="pa-row">
@@ -187,5 +193,5 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={plays} characters={rows} focusGameName={play.kind === 'skill' && play.focusGameName} onClose={back}
     onRequestMotion={onRequestMotion} onOpenSettings={onOpenSettings} onCombat={onCombat} onOpenExperiment={onOpenExperiment} onDuplicated={(id) => open({ kind: 'skill', id })} onDeleted={() => { back(); void loadPlays() }} />
   return <main className="detail-col"><Button variant="text" icon={<Icon name="chevronLeft" />} onClick={back}>스킬·이펙트 목록</Button>
-    <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} {play.id}를 찾을 수 없습니다. 파일이 지워졌거나 이동했습니다.</p></main>
+    <p role="alert">{play.kind === 'effect' ? '이펙트' : '스킬'} 파일 없음</p></main>
 }

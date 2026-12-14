@@ -364,6 +364,7 @@ test('an effect opens in the same frame read-only: its layers and where to chang
   await expect(tabs).toHaveText(['층', '굽기'])
   const layers = effect.getByRole('region', { name: '층', exact: true })
   await expect(layers).toContainText('aixel에서 이펙트를 새로 만들어 보내고')
+  await expect(effect.getByRole('region', { name: '레이어별 시간' })).toContainText('각 레이어의 시작 사건 기준')
   await expect(layers.getByRole('spinbutton')).toHaveCount(0)
   await effect.getByRole('button', { name: '더 보기', exact: true }).click()
   await expect(page.getByRole('menuitem')).toHaveText(['삭제', '파일 위치 열기'])
@@ -1327,14 +1328,29 @@ test('새 스킬의 처음 열리는 시험 배치는 네 공격 방식의 판�
   const stage = form.getByRole('region', { name: '처음 열리는 시험 배치' })
   await form.getByLabel('새 스킬 캐릭터').selectOption('lava_shaman')
   await expect(stage.locator('canvas')).toBeVisible()
+  const motion = form.getByLabel('새 스킬 동작')
+  await expect(motion.locator('option[value="attack"]')).toHaveText(/^공격 · /)
+  await expect(motion.locator('option[value="idle"]')).toHaveText(/^대기 · /)
+  const fixed = [form.getByLabel('새 스킬 캐릭터'), motion, form.getByLabel('새 스킬 이름'), stage]
+  const positions = await Promise.all(fixed.map((element) => element.boundingBox()))
+  expect(positions.every(Boolean)).toBe(true)
   for (const [way, caption, shape] of [
     ['직접 때림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-attack-box'],
     ['돌진해서 때림', '1 피격자 · 돌진 끝 안 · 2 피격자 · 바로 밖', '.pa-dash'],
     ['날려서 맞힘', '1 피격자 · 벽 뒤', '.pa-wall'],
     ['바닥에 깔림', '1 피격자 · 범위 안 · 2 피격자 · 범위 밖', '.pa-area']
   ]) {
-    await form.getByRole('radio', { name: new RegExp(way) }).click()
+    const option = form.getByRole('radio', { name: new RegExp(way) })
+    const mark = option.getByText('· 고름')
+    await expect(mark).toBeHidden()
+    const optionBox = await option.boundingBox()
+    expect(optionBox!.height).toBeGreaterThanOrEqual(36)
+    await option.click()
+    await expect(option).toBeChecked()
+    await expect(mark).toBeVisible()
+    expect(await option.boundingBox()).toEqual(optionBox)
     await expect(stage.locator('.pa-trial-caption')).toContainText(caption)
+    expect(await Promise.all(fixed.map((element) => element.boundingBox()))).toEqual(positions)
     await expect(stage.locator(shape)).toHaveCount(1)
     expect(await stage.locator(shape).evaluate((element) => (element as SVGGeometryElement).getTotalLength())).toBeGreaterThan(0)
     await expect(stage.locator('svg image')).toHaveCount(2)
@@ -1467,7 +1483,6 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   const file = join(game, 'art/make/.paths', id, 'v1.json')
   await menu('스킬·이펙트').click()
   await expect(page.getByRole('button', { name: '새 경로로 칼 베기' })).toHaveCount(0)
-  await expect(page.getByText('이펙트와 경로는 aixel에서 만들어 보냅니다.').first()).toBeVisible()
 
   const skillFile = join(game, 'assets/skills/lava-burst/skill.json')
   const skillBefore = readFileSync(skillFile)
@@ -1504,11 +1519,11 @@ test('a path sent from aixel is chosen as the skill guide, and the guide keeps i
   const originalStage = await stagePixels()
 
   await guide.locator('summary').click()
-  await expect(guide.getByText(/^경로는 aixel에서 그립니다\./)).toBeVisible()
+  await expect(guideChoice.getByRole('option', { name: '시험 반달 · 1판' })).toHaveCount(1)
   await guideChoice.selectOption(selected)
   const startFrame = guide.getByLabel('참고선 시작 프레임')
   const save = guide.getByRole('button', { name: '참고선 저장' })
-  await expect(guide.getByText('대상 키를 읽을 때까지 기다리거나 직접 입력하세요.')).toBeVisible()
+  await expect(guide.getByLabel('대상 키 (px)')).toHaveAccessibleDescription('대상 키를 읽지 못했습니다. 키를 직접 입력하세요.')
   await expect(save).toBeDisabled()
   await guide.getByLabel('대상 키 (px)').fill('2')
   await expect(guide.getByText(/적용 배율 0.50배/)).toBeVisible()

@@ -47,7 +47,7 @@ const textOf = (root: unknown): string => Array.isArray(root) ? root.map(textOf)
 const status = (): string => textOf(elements(tree).find((e) => e.props.role === 'status'))
 const details = (): string => textOf((tree as unknown[])[1])
 const pressPick = async (): Promise<void> => {
-  (elements(tree).find((e) => e.type === 'button' && textOf(e) === '폴더 고르기')!.props.onClick as () => void)()
+  (elements(tree).find((e) => e.type === 'button' && textOf(e) === 'aixel 라이브러리 연결')!.props.onClick as () => void)()
   await settle()
 }
 
@@ -67,14 +67,14 @@ it('tells the dialog a library was linked and names the profile version it wrote
   render(); await settle()
   await pressPick()
   expect(onLinked).toHaveBeenCalledTimes(1)
-  expect(status()).toBe('라이브러리를 이었습니다 · 녹슨 종탑 프로필 3판을 aixel에 썼습니다.')
+  expect(status()).toBe('녹슨 종탑 프로필 3판 · aixel에 저장됨')
 })
 
 it('does not claim a profile it failed to write', async () => {
   api.aixelPickLibrary.mockResolvedValue({ library: '/lib/aixel', profile: { status: 'failed', why: '쓸 수 없는 폴더' } })
   render(); await settle()
   await pressPick()
-  expect(status()).toBe('라이브러리를 이었지만 게임 프로필을 쓰지 못했습니다: 쓸 수 없는 폴더')
+  expect(status()).toBe('게임 프로필 저장 실패 · 쓸 수 없는 폴더')
 })
 
 it('a refused folder links nothing', async () => {
@@ -88,6 +88,6 @@ it('keeps the library in sight and puts the profile switch, writing by hand and 
   render(); await settle()
   expect(textOf((tree as unknown[])[0])).not.toContain('게임 프로필 지금 쓰기')
   expect(details()).toContain('게임 프로필 지금 쓰기')
-  expect(details()).toContain('저절로 다시 씁니다')
+  expect(details()).toContain('게임 프로필 자동 갱신')
   expect(details()).toContain('aixel 앱 폴더')
 })

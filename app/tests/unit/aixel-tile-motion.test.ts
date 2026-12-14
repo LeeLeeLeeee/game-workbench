@@ -81,7 +81,22 @@ it('moves between still and moving versions without leaving motion files behind'
 
   const still = tilesetFiles()
   publish(4, still)
+  expect(planAixelImport(bundle, game).choices).toEqual([])
   expect(apply(bundle)).toMatchObject({ status: 'updated', to: 4 })
+  expect(motionPaths(dest)).toEqual([])
+  expect(readFileSync(join(dest, 'tileset.json'))).toEqual(still['tileset.json'])
+  expect(planAixelImport(bundle, game).status).toBe('same')
+})
+
+it('reports and removes motion files when replacing a hand-edited moving tileset with a still one', () => {
+  const bundle = publish(1, motionTilesetFiles())
+  const dest = join(game, importAixelBundle(bundle, game).dir)
+  const still = tilesetFiles()
+  writeFileSync(join(dest, 'tiles.png'), tileImage(128, 96, 77))
+  publish(2, still)
+  const plan = planAixelImport(bundle, game)
+  expect(plan.choices).toMatchObject([{ kind: 'file', tileMotion: { metadataChanged: true, deletedMotionFiles: 2 } }])
+  expect(apply(bundle, { [plan.choices[0].id]: { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated', to: 2 })
   expect(motionPaths(dest)).toEqual([])
   expect(readFileSync(join(dest, 'tileset.json'))).toEqual(still['tileset.json'])
   expect(planAixelImport(bundle, game).status).toBe('same')
@@ -96,7 +111,7 @@ it('keeps a hand-edited tileset whole by default and replaces the entire group b
   publish(2, next)
   const plan = planAixelImport(bundle, game)
   expect(plan.choices).toEqual([expect.objectContaining({ kind: 'file', path: 'tiles.png',
-    related: ['lower.png', 'motion/lower.png', 'motion/tiles.png', 'tileset.json'], tileMotion: { picturesEdited: true, bundleMoves: true } })])
+    related: ['lower.png', 'motion/lower.png', 'motion/tiles.png', 'tileset.json'], tileMotion: { metadataChanged: true, deletedMotionFiles: 0, deletesVariants: false, picturesEdited: true, bundleMoves: true } })])
   expect(apply(bundle)).toMatchObject({ status: 'kept-installed', from: 1, to: 1, received: [],
     kept: ['게임에서 고친 타일 그림이 있어 움직임을 받지 않았습니다'] })
   expect(readFileSync(join(dest, 'tiles.png'))).toEqual(edited)

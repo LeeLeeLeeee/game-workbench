@@ -88,19 +88,17 @@ export function RenameDialog({ asset, name: current, dir, save, onClose }: Renam
       setBusy(false)
     }
   }
-  return <dialog ref={dialogRef} className="mk-manage-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
+  return <dialog ref={dialogRef} className="mk-manage-dialog" aria-labelledby={`${id}-title`} aria-describedby={shared ? `${id}-description` : undefined}
     onClose={onClose} onCancel={(e) => { if (busy) e.preventDefault() }} onKeyDown={(e) => e.stopPropagation()}>
     <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
       <h2 id={`${id}-title`} className="h-card">에셋 이름 변경</h2>
-      <p id={`${id}-description`} className="caption">
-        화면에 보이는 이름만 바꿉니다. 파일 이름(영문)은 그대로입니다.{shared && ' 게임에 넣은 에셋 화면과 제작 화면의 이름이 함께 바뀝니다.'}
-      </p>
-      <label className="field">보이는 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
+      {shared && <p id={`${id}-description`} className="caption">게임 에셋과 제작 화면의 표시 이름이 함께 바뀝니다.</p>}
+      <label className="field">표시 이름<input autoFocus value={name} maxLength={80} onChange={(e) => setName(e.target.value)} disabled={busy} /></label>
       <code className="caption">{dir}</code>
       {error && <p role="alert">{error}</p>}
       <div className="mk-manage-footer">
-        <Button disabled={busy} onClick={() => dialogRef.current?.close()}>취소</Button>
-        <Button type="submit" variant="primary" disabled={busy || name.trim() === ''} icon={busy ? <Spinner /> : undefined}>
+        <Button style={{ minHeight: 36 }} disabled={busy} onClick={() => dialogRef.current?.close()}>취소</Button>
+        <Button style={{ minHeight: 36 }} type="submit" variant="primary" disabled={busy || name.trim() === ''} icon={busy ? <Spinner /> : undefined}>
           {busy ? '처리 중…' : '저장'}
         </Button>
       </div>
@@ -141,9 +139,23 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
       off()
     }
   }, [target, scope, run])
-  const blocked = run?.state === 'running' ? '작업 중에는 지울 수 없습니다. 먼저 멈춰 주세요.'
-    : waiting === 'starting' ? '작업을 시작하는 중이라 지울 수 없습니다. 먼저 멈춰 주세요.'
-    : waiting === 'queued' ? '대기 중에는 지울 수 없습니다. 먼저 대기를 취소해 주세요.' : null
+  const running = run?.state === 'running'
+  const blocked = run?.stopping && running ? '멈추는 중' : running ? '실행 중'
+    : waiting === 'starting' ? '실행 시작 중' : waiting === 'queued' ? '대기 중' : null
+  const stop = async (): Promise<void> => {
+    if (busy || run?.stopping || (!running && waiting === null)) return
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await window.wb.agentRunStop(target)
+      if (result.ok) setWaiting(await window.wb.agentWaiting(target))
+      else setError(result.message)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const title = target.kind === 'make' ? '에셋 삭제' : target.attempt === '' ? '실험 삭제' : '실험 시도 삭제'
   const subject = target.kind === 'make' ? '요청, 생성 이미지, 제작 기록을'
     : previousAttempt ? '최신 시도와 작업 기록을' : '실험 폴더를'
@@ -178,14 +190,18 @@ export function DeleteDialog({ target, name, dir, previousAttempt, beforeAction,
       {dir && <code className="caption">{dir}</code>}
       {target.kind === 'make' && <p className="caption">이미 게임에 넣은 파일은 지우지 않습니다.</p>}
       {previousAttempt && <p id={`${id}-previous-attempt`} className="caption">
-        이전 시도(결과 {previousAttempt.n}){experimentShowsInTodo(previousAttempt.state)
-          ? '가 목록에 다시 나타납니다'
-          : '로 돌아갑니다. 할 일 목록에는 나오지 않습니다.'}
+        이전 시도(결과 {previousAttempt.n})로 돌아갑니다. {experimentShowsInTodo(previousAttempt.state)
+          ? '할 일에 다시 표시됩니다.'
+          : '할 일에서는 숨겨집니다.'}
       </p>}
-      {(error || blocked) && <p role="alert">{error || blocked}</p>}
+      {error && <p role="alert">{error}</p>}
       <div className="mk-manage-footer">
-        <Button disabled={busy} onClick={() => dialog.current?.close()}>취소</Button>
-        <Button type="submit" variant="primary" disabled={busy || blocked !== null} icon={busy ? <Spinner /> : undefined}>
+        <span id={`${id}-state`} role="status" className="caption">{blocked}</span>
+        {blocked && <Button style={{ minHeight: 36 }} disabled={busy || run?.stopping} onClick={() => void stop()}>
+          {!running && waiting === 'queued' ? '대기 취소' : '멈추기'}
+        </Button>}
+        <Button style={{ minHeight: 36 }} disabled={busy} onClick={() => dialog.current?.close()}>취소</Button>
+        <Button style={{ minHeight: 36 }} type="submit" variant="primary" disabled={busy || blocked !== null} aria-describedby={blocked ? `${id}-state` : undefined} icon={busy ? <Spinner /> : undefined}>
           {busy ? '처리 중…' : '휴지통으로 이동'}
         </Button>
       </div>

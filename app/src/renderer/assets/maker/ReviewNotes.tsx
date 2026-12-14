@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { CandidatePreview, StepCheck } from '../../../shared/maker/files'
 import type { ReadyAssetKind } from '../../../shared/maker/kinds'
 import type { JobStep } from '../../../shared/maker/job'
@@ -63,25 +64,51 @@ export function checkIssues(checks: readonly StepCheck[], kind?: ReadyAssetKind)
     return <div key={`${check.id}/${check.candidate ?? ''}`} className="mk-check-issues">
       <p className="mk-preview-problem">{checkLabel(check.id, kind)}에 걸린 곳: </p>
       <ul>{groups.slice(0, SHOWN_ISSUES).map(issueLine)}</ul>
-      {groups.length > SHOWN_ISSUES && <details><summary>나머지 {groups.length - SHOWN_ISSUES}가지</summary><ul>{groups.slice(SHOWN_ISSUES).map(issueLine)}</ul></details>}
+      {groups.length > SHOWN_ISSUES && <details><summary style={{ minHeight: 36 }}>나머지 {groups.length - SHOWN_ISSUES}가지</summary><ul>{groups.slice(SHOWN_ISSUES).map(issueLine)}</ul></details>}
     </div>
   })
 }
 
-/** A failed step's recorded cause in words and the agent's diagnosis (folded when long), with its file. */
-export function FailureNote({ step, diagnosis, onReveal }: { step: JobStep; diagnosis: MakerDiagnosis | null; onReveal: (file: string) => void }) {
+/** A failed step's recorded cause and its diagnosis. */
+export function FailureNote({ step, diagnosis, onReveal, onRead }: {
+  step: JobStep
+  diagnosis: MakerDiagnosis | null
+  onReveal: (file: string) => void
+  onRead: (file: string) => Promise<string | null>
+}) {
   if (step.cause === null && diagnosis === null) return null
-  const lines = diagnosis?.text ? diagnosisLines(diagnosis.text) : []
   return <section aria-label="실패 원인" className="mk-failure">
     {step.cause !== null && <p className="mk-failure-cause">원인: <strong>{CAUSE_WORDS[step.cause]}</strong></p>}
-    {diagnosis !== null && <details className="mk-diagnosis" open={(diagnosis.text ?? '').length <= SHORT_DIAGNOSIS}>
-      <summary>에이전트 진단</summary>
-      {diagnosis.text === null ? <p className="caption">진단 파일을 읽을 수 없습니다.</p> : <div className="mk-diagnosis-text">
-        {lines.map((line, i) => line.kind === 'heading' ? <p key={i} className="mk-diagnosis-head">{line.text}</p>
-          : <p key={i} data-item={line.kind === 'item'}>{line.text}</p>)}
-      </div>}
-      {diagnosis.truncated && <p className="caption">길어서 앞부분만 보입니다. 나머지는 파일에서 보세요.</p>}
-      <Button icon={<Icon name="folder" />} onClick={() => onReveal(diagnosis.file)}>진단 파일 위치 열기</Button>
-    </details>}
+    {diagnosis !== null && <Diagnosis key={diagnosis.file} diagnosis={diagnosis} onReveal={onReveal} onRead={onRead} />}
   </section>
+}
+
+function Diagnosis({ diagnosis, onReveal, onRead }: {
+  diagnosis: MakerDiagnosis
+  onReveal: (file: string) => void
+  onRead: (file: string) => Promise<string | null>
+}) {
+  const [full, setFull] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const readFull = async () => {
+    setState('loading')
+    const text = await onRead(diagnosis.file).catch(() => null)
+    setFull(text)
+    setState(text === null ? 'failed' : 'idle')
+  }
+  const partial = diagnosis.truncated && full === null
+  const text = full ?? diagnosis.text
+  const lines = text === null ? [] : diagnosisLines(text)
+  return <details className="mk-diagnosis" open={!diagnosis.truncated && (diagnosis.text ?? '').length <= SHORT_DIAGNOSIS}>
+    <summary style={{ minHeight: 36 }}>에이전트 진단</summary>
+    {text === null ? <p className="caption">진단 읽기 실패</p> : <div className="mk-diagnosis-text" aria-label={partial ? '진단 일부' : '진단 전문'} tabIndex={0}>
+      {lines.map((line, i) => line.kind === 'heading' ? <p key={i} className="mk-diagnosis-head">{line.text}</p>
+        : <p key={i} data-item={line.kind === 'item'}>{line.text}</p>)}
+    </div>}
+    {partial && <>
+      <span className="caption" role="status">{state === 'failed' ? '진단 전문 읽기 실패' : '진단 일부'}</span>
+      <Button style={{ minHeight: 36 }} disabled={state === 'loading'} onClick={() => void readFull()}>더 보기</Button>
+    </>}
+    <Button style={{ minHeight: 36 }} icon={<Icon name="folder" />} onClick={() => onReveal(diagnosis.file)}>진단 파일 위치 열기</Button>
+  </details>
 }

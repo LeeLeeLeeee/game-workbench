@@ -13,15 +13,10 @@ const STATES: readonly { id: MakeListState; label: string }[] = [
   { id: 'ready', label: '문제 없음' }
 ]
 
-/** Effects and paths are made in aixel and sent to the game (M33, M35c); this list shows and attaches them. */
-const EFFECTS_IN_AIXEL = '이펙트와 경로는 aixel에서 만들어 보냅니다.'
-
 /** The list's sentences, moved off the screen into "?" (ux-redesign U0). */
 const HELP: ScreenHelp = {
-  items: ['타격 시점과 연출을 정하고 시험합니다.', '스킬은 캐릭터 동작에 이펙트와 연출을 붙인 것입니다.', '스킬 화면이나 ‘자유 실험’에서 재생해 봅니다.',
-    // The 목록 view's table sentences (Skill-List.dc.html moves them here).
-    '목록 보기의 스킬 표: 준비/판정/회복, 닿는 거리, 다음 공격까지, 초당 피해는 앱이 계산합니다. 피해와 재사용 칸은 눌러 바로 고치면 저장됩니다. 줄을 누르면 스킬 화면이 열립니다.',
-    '이름 옆에 ‘옛 형식’이 붙은 스킬(v1)은 여기서 고칠 수 없습니다. 스킬 화면에서 새 형식으로 옮기면(방식이 없으면 방식을 고르면) 고칠 수 있습니다.'],
+  items: ['피해와 재사용을 고치면 바로 저장됩니다.',
+    '옛 형식은 스킬 화면에서 새 형식으로 옮긴 뒤 고칠 수 있습니다.'],
   topic: 'skill'
 }
 
@@ -76,8 +71,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
   return (
     <main aria-label="스킬·이펙트 목록" className="asset-library">
       <ScreenHeader title="스킬·이펙트" meta={plays ? `스킬 ${plays.skills.length} · 이펙트 ${plays.effects.length}` : undefined}
-        actions={<>{onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}
-          <span className="caption">{EFFECTS_IN_AIXEL}</span></>}
+        actions={onFree && <Button variant="text" onClick={onFree}>자유 실험</Button>}
         more={more} primary={<Button variant="primary" icon={<Icon name="plus" size={14} />} onClick={onNew}>새 스킬</Button>} />
       <div className="al-workspace">
       <aside className="al-sidebar" aria-label="작업별 에셋">
@@ -105,7 +99,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           </div>
         </div>
       </div>
-      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenAssetFolder}>게임 설정에서 에셋 폴더 정하기</Button></div>}
+      {notice && <div className="al-notice" role="status"><p>{notice}</p><Button onClick={onOpenAssetFolder}>에셋 폴더 설정</Button></div>}
       {skillNotice}
       <div className={`al-scroll al-${view}`}>
         {visibleSkills.length > 0 && <>
@@ -113,7 +107,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           {view === 'list' && skillTable ? skillTable(visibleSkills, grouped) : <div className="al-items">
             {visibleSkills.map((entry) => {
               // A card without a problem has no badge: its kind is already on it.
-              const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '붙인 이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일이 없습니다', tier: 'attention' } : null
+              const badge: BadgeView | null = entry.problem ? { text: '읽기 오류', tier: 'attention' } : entry.missing.length ? { text: '이펙트 파일 없음', tier: 'attention' } : entry.missingSounds?.length ? { text: '소리 파일 없음', tier: 'attention' } : null
               const thumb = entry.skill && skillEffectIds(entry.skill).map((id) => effects.get(id)).find((item) => item?.effect)
               const actor = entry.skill && characterById.get(entry.skill.character)
               const sheet = actor?.thumb
@@ -124,13 +118,14 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const subtitle = entry.skill
                 ? [`이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)}`, description].filter(Boolean).join(' · ')
                 : entry.problem ?? ''
-              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
+              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬 열기" badge={badge} onSelect={() => onSkill(entry.id)}
                 subtitle={subtitle}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
                   : sheet ? <SkillCharacterThumb sheet={sheet} /> : <span className="al-placeholder"><Icon name="play" size={18} /></span>} />
               return names ? card : <div key={entry.id} className="al-card-with-action">{card}
-                <button type="button" className="al-subtitle" onClick={() => onSkill(entry.id, true)}>게임에서 안 씀 · 이름 정하기</button>
+                <span className="al-subtitle">게임에서 안 씀</span>
+                <Button onClick={() => onSkill(entry.id, true)}>이름 정하기</Button>
               </div>
             })}
           </div>}
@@ -147,8 +142,8 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           </div>}
         </>}
         {count === 0 && <div className="al-empty">
-          <p>{filtered ? '조건에 맞는 스킬·이펙트가 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
-          {!filtered && <p className="caption">새 스킬을 만드세요. {EFFECTS_IN_AIXEL}</p>}
+          <p>{filtered ? '조건에 맞는 스킬·이펙트 없음' : '스킬·이펙트 없음'}</p>
+          {plays && !plays.effects.length && (kind === 'effect' || !filtered) && <p className="caption">이펙트와 경로는 aixel에서 만들어 게임에 보내세요.</p>}
           {filtered && <Button variant="text" onClick={clear}>조건 지우기</Button>}
         </div>}
       </div>
@@ -174,7 +169,7 @@ function PlayCard({ name, kindLabel, subtitle, badge, thumb, onSelect, gameNames
       <span className="al-kind">{kindLabel}</span>
       <span className="al-status">{badge && <Badge {...badge} />}</span>
       <span className="al-subtitle">{subtitle}</span>
-      {gameNames && <span className="al-subtitle" title={gameNames}>게임: {gameNames}</span>}
+      {gameNames && <span className="al-subtitle" title={gameNames}>게임에서 사용 중 · {gameNames}</span>}
     </button>
   )
 }

@@ -20,9 +20,9 @@ export function ItemCombatCard({ gameId, item }: { gameId: string; item: WeaponI
   const combat = { damage: { add: Number(draft.add), multiply: Number(draft.multiply) }, skills: draft.skills }
   const addInvalid = draft.add === '' || !Number.isFinite(combat.damage.add)
   const multiplyInvalid = draft.multiply === '' || !Number.isFinite(combat.damage.multiply) || combat.damage.multiply < 0
-  const validation = addInvalid ? '피해 더하기를 수로 적어 주세요.'
-    : multiplyInvalid ? '피해 곱하기를 0 이상의 수로 적어 주세요.'
-      : !isItemCombat(combat) ? '스킬 이름을 확인해 주세요.' : ''
+  const validation = addInvalid ? '피해 더하기 · 수 필요'
+    : multiplyInvalid ? '피해 곱하기 · 0 이상 필요'
+      : !isItemCombat(combat) ? '게임 스킬 이름 오류' : ''
   const patch = (next: Partial<typeof draft>) => {
     setEdit({ ...draft, ...next })
     setSaved('')
@@ -35,7 +35,7 @@ export function ItemCombatCard({ gameId, item }: { gameId: string; item: WeaponI
     try {
       const result = await window.wb.saveItemCombat(gameId, item.name, combat)
       if (!result.ok) { setProblem(result.message); return }
-      setSaved('전투 값을 저장했습니다.')
+      setSaved('전투 값 저장됨')
     } catch (cause) {
       setProblem(errorText(cause))
     } finally {
@@ -53,13 +53,13 @@ export function ItemCombatCard({ gameId, item }: { gameId: string; item: WeaponI
         onChange={(event) => patch({ multiply: event.target.value })} />
     </label>
     <p className="as-combat-validation animation-error" aria-live="polite">{validation}</p>
-    <div className="as-field" role="group" aria-label="게임에서 부르는 스킬 이름">
-      <span>게임에서 부르는 스킬 이름</span>
+    <div className="as-field" role="group" aria-label="게임 스킬 이름">
+      <span>게임 스킬 이름</span>
       {names.map((name) => <label key={name}>
         <input type="checkbox" checked={draft.skills.includes(name)} disabled={busy}
           onChange={(event) => patch({ skills: event.target.checked ? [...draft.skills, name] : draft.skills.filter((key) => key !== name) })} /> {name}
       </label>)}
-      {!names.length && <p className="caption">{loading ? '스킬 대응표 읽는 중' : error || '스킬 대응표에 등록된 이름이 없습니다.'}</p>}
+      {!names.length && <p className="caption">{loading ? '스킬 대응표 읽는 중' : error || '등록된 스킬 이름 없음'}</p>}
     </div>
     <Button disabled={busy || !edit || !!validation || !!saved} onClick={() => void save()}>전투 값 저장</Button>
     {saved && <p className="caption" role="status">{saved}</p>}

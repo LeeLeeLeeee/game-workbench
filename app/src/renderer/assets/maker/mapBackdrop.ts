@@ -183,8 +183,8 @@ export function changedProps(status: unknown, current: ReadonlyMap<string, strin
 /** Why 아래 재질 빼기 is off for this map, or null when it can show what the game shows. */
 export function backdropProblem(settings: MapSettings, changed: readonly string[]): string | null {
   // One tileset's lower tile is compared with the whole picture, so it can clear another tileset's ground (P2-4).
-  if (settings.tilesets.length > 1) return '타일셋을 둘 이상 쓰는 맵이라 아래 재질 빼기를 끕니다. 한 타일셋의 아래 재질을 빼면 다른 타일셋의 지형도 지워질 수 있습니다'
-  if (changed.length > 0) return `맵을 만든 뒤 소품 그림(${changed.join(', ')})이 바뀌어 아래 재질 빼기를 끕니다. 배치 초안을 다시 요청하면 켜집니다`
+  if (settings.tilesets.length > 1) return `타일셋 ${settings.tilesets.length}개 · 다른 지형도 함께 지워질 수 있음`
+  if (changed.length > 0) return `소품 그림 ${changed.length}개 변경됨 · 배치 초안 다시 요청`
   return null
 }
 

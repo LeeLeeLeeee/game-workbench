@@ -113,7 +113,7 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, saves, saving, edi
     <>
       <div className="mk-bar">
         <p role="status">
-          {problems.length > 0 ? problems[0].message : !ready ? view.sendProblems[0].message : view.stale ? view.job.hint : '다 정했습니다. 닫아도 됩니다.'}
+          {problems.length > 0 ? problems[0].message : !ready ? view.sendProblems[0].message : view.stale ? view.job.hint : '저장됨'}
         </p>
         <Button
           variant="primary"
@@ -133,7 +133,7 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, saves, saving, edi
         <section aria-label="직접 정할 것" className="panel">
           <div className="panel-head">
             <span className="eyebrow">직접 정할 것</span>
-            <span className="caption">{view.locked ? '에이전트가 시작해서 바꿀 수 없습니다' : '입력하면 바로 저장합니다'}</span>
+            {view.locked && <span className="caption">편집 잠김</span>}
           </div>
           <fieldset disabled={frozen} className="mk-fieldset">
             {fields.equipment && <LineList
@@ -178,7 +178,7 @@ export function CriteriaForm({ gameId, view, onSaved, onNext, saves, saving, edi
                   onChange={(e) => changeGrid('rows', e.target.value)}
                 />
               </div>
-              <span className="caption">{gridProblem ?? '그림을 이 칸 수로 그리라고 요청합니다. 기본은 캔버스 크기입니다.'}</span>
+              <span className="caption">{gridProblem ?? '기본 · 캔버스 크기'}</span>
             </div>}
 
           </fieldset>
@@ -265,7 +265,7 @@ export function PaletteSwatches({ colors, onChange }: { colors: string[]; onChan
       >
         색 추가
       </Button>
-      {doubled && <p className="caption">같은 색이 두 칸 있습니다. 저장할 때 하나로 합칩니다.</p>}
+      {doubled && <p className="caption">중복 색 · 저장할 때 합침</p>}
     </div>
   )
 }
@@ -333,7 +333,7 @@ function KeepList({ placeholder, items, colors, needsColor, checksColor, problem
       )}
       {choosing !== null && (
         <div className="mk-keep-colors" role="group" aria-label={`${choosing.text}의 색`}>
-          {colors.length === 0 ? <span className="caption">팔레트를 먼저 정하세요.</span> : colors.map((c) => (
+          {colors.length === 0 ? <span className="caption">팔레트 선택 필요</span> : colors.map((c) => (
             <button key={c} type="button" className="mk-swatch" style={{ background: c }} aria-label={c} aria-pressed={choosing.color === c} onClick={() => setColor(choosing.text, c)} />
           ))}
           <Button variant="text" pressed={choosing.color === null} onClick={() => setColor(choosing.text, null)}>색 없음</Button>

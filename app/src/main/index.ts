@@ -115,9 +115,8 @@ app.whenReady().then(() => {
     const running = agents.running()
     if (running > 0) {
       const options: MessageBoxSyncOptions = {
-        type: 'warning', title: 'Workbench 종료', message: '에이전트가 작업 중입니다.',
-        detail: `앱을 종료하면 진행 중인 에이전트 작업 ${running}건이 멈춥니다.`,
-        buttons: ['계속 작업', '앱 종료'], defaultId: 0, cancelId: 0, noLink: true
+        type: 'warning', title: '앱 닫기', message: `앱을 닫으면 에이전트 작업 ${running}건이 멈춥니다.`,
+        buttons: ['계속 작업', '앱 닫기'], defaultId: 0, cancelId: 0, noLink: true
       }
       const response = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options)
       if (response !== 1) return
@@ -136,8 +135,8 @@ app.whenReady().then(() => {
   onRoomRuntimeBackup((directory, files) => {
     const options: MessageBoxOptions = {
       type: 'info',
-      title: '직접 고친 방 실행 파일',
-      message: '직접 고친 방 실행 파일의 원본을 보관했습니다.',
+      title: '방 실행 파일 보관',
+      message: '직접 고친 원본 보관됨',
       detail: `${files.join(', ')}\n\n보관 폴더\n${directory}`
     }
     const win = ctx.getWindow()
@@ -159,7 +158,7 @@ app.whenReady().then(() => {
   const warning = configLoadWarning()
   if (warning) win.webContents.once('did-finish-load', () => {
     void dialog.showMessageBox(win, {
-      type: 'warning', title: 'Workbench 설정', message: '저장된 설정을 확인하세요.', detail: warning
+      type: 'warning', title: '게임 설정', message: '저장된 설정 확인 필요', detail: warning
     }).catch((error: unknown) => console.warn('Workbench 설정 경고를 열지 못했습니다.', error))
   })
   app.on('activate', () => {

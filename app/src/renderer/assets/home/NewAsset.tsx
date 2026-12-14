@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
 import type { PalettePickResult } from '../../../shared/contracts/maker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
@@ -29,10 +29,6 @@ const OUTLINES: readonly { id: Outline; label: string; note: string }[] = [
   { id: 'hue-dark', label: '색마다 어두운 외곽선', note: '재질마다 한 단계 어두운 색' },
   { id: 'none', label: '외곽선 없음', note: '명암만으로 모양을 나눕니다' }
 ]
-const MAP_LINES: Record<string, [string, string]> = { pixel: ['칸 색상표로 줄입니다.', '색상표를 확정합니다.'], finish: ['배치 초안을 만듭니다.', '확정하면 게임에 들어갑니다.'] }
-/** The last stage's confirm puts the asset in the game (a character without parts: its pixel picture). */
-const LAST_LINE = '확정하면 게임에 들어갑니다.'
-
 /** 새 에셋's sentences, moved into "?" (Asset-New.dc.html keeps names, values and state on screen). */
 function newAssetHelp(batch: boolean, autoContinue: boolean): string[] {
   return [
@@ -43,7 +39,6 @@ function newAssetHelp(batch: boolean, autoContinue: boolean): string[] {
     '그림체 참고: 게임에 넣은 에셋 하나를 고르면 그 그림을 그림 AI에게 함께 보냅니다. 그림 AI는 그림체만 따라 그리고 모양·자세는 따르지 않습니다.',
     '팔레트: .gpl 파일을 고르면 색을 읽어 옵니다. 게임 폴더 밖 파일은 palettes/에 복사해서 씁니다. 색을 누르면 바꾸고 ×로 뺍니다. 2–64색을 씁니다.',
     ...(batch ? [`여러 개 한꺼번에: 방 크기와 그림체·색은 모두 같게 씁니다. 자동 실행은 동시에 ${AUTO_RUN_LIMIT}개까지이고, 나머지는 대기했다가 차례로 시작합니다.`] : []),
-    '진행 순서: 에이전트가 하는 일과 내가 하는 일이 번갈아 나옵니다.',
     autoContinue ? '확정하면 다음 단계는 에이전트가 바로 이어서 합니다.' : '확정한 뒤 실행을 누르면 에이전트가 이어서 합니다(설정에서 자동 이어서 실행을 켤 수 있습니다).'
   ].filter((line) => line !== '')
 }
@@ -108,19 +103,19 @@ export function parseLine(line: string): Entry | { problem: string } {
 }
 
 const notice = (auto: AutoRun | undefined): string => {
-  if (auto?.state === 'started') return '에이전트가 시작했습니다'
-  if (auto?.state === 'pending') return '실행 중인 에이전트 다음에 이어서 합니다'
-  if (auto?.state === 'queued') return `대기 · 에이전트 ${AUTO_RUN_LIMIT}건이 끝나는 대로 시작합니다${auto.ahead > 0 ? ` (앞에 ${auto.ahead}건)` : ''}`
-  if (auto?.state === 'failed') return `요청은 저장했지만 실행하지 못했습니다: ${auto.message}`
-  return '요청을 저장했습니다. 실행을 누르면 시작합니다'
+  if (auto?.state === 'started') return '실행 중'
+  if (auto?.state === 'pending') return '실행 대기'
+  if (auto?.state === 'queued') return `실행 대기${auto.ahead > 0 ? ` · 앞에 ${auto.ahead}건` : ''}`
+  if (auto?.state === 'failed') return `요청 저장됨 · 실행 실패 · ${auto.message}`
+  return '요청 저장됨'
 }
 
 const problemsOf = (result: MakerActionResult): string[] => result.ok ? [] : result.problems.map((p) => p.message)
 
 
-function defaultsHint(from: NewAssetDefaults['from']): string {
-  if (from?.kind === 'make') return `같은 게임에서 ${from.title === null ? '지난번 에셋' : `지난번 ‘${from.title}’`}에 쓴 값을 가져왔습니다.`
-  return from?.kind === 'game' ? '게임 설정의 팔레트를 가져왔습니다.' : '팔레트를 고르세요.'
+function defaultsHint(from: NonNullable<NewAssetDefaults['from']>): string {
+  if (from.kind === 'make') return `가져온 설정 · ${from.title ?? '지난번 에셋'}`
+  return '게임 설정의 팔레트'
 }
 
 export type NewAssetLeaveGuard = RefObject<((leave: () => void) => void) | null>
@@ -131,13 +126,14 @@ export interface RoomFormSeed {
   setup: Pick<MapSettings, 'size' | 'tilesets' | 'wallSets' | 'props'>
 }
 
-export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen }: {
+export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGuard, backLabel = '방 목록', onOpen, onPickPalette }: {
   gameId: string; draft: string | null; onBack: () => void
   backLabel?: string
   leaveGuard?: NewAssetLeaveGuard
   alternative?: string
   roomSeed?: RoomFormSeed
   onOpen: (char: string, notice?: string | null) => void
+  onPickPalette?: () => void
 }) {
   const id = useId()
   const agentSettings = useAgentSettings()
@@ -368,6 +364,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [saveErrors, setSaveErrors] = useState<Partial<Record<SaveField, string>>>({})
   const [fileNote, setFileNote] = useState<string | null>(null)
   const [paletteBusy, setPaletteBusy] = useState(false)
+  const [pickingPaletteFor, setPickingPaletteFor] = useState<{ gameId: string; char: string } | null>(null)
   const frozen = busy || (made !== null && (made.locked || made.fileProblem !== null))
   // Keep edits in input order even when a user leaves the form while IPC is still running.
   const saveField = (field: SaveField, write: DraftWrite): void => {
@@ -416,6 +413,32 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     setStyle((s) => ({ ...s, ...patch }))
     saveCriteriaField(field, field === 'style' ? { ...patch, artStyleOverrides: {} } : patch)
   }
+  const chooseGamePalette = (): void => {
+    if (made && !frozen) setPickingPaletteFor({ gameId, char: made.char })
+    onPickPalette?.()
+  }
+  const paletteTarget = pickingPaletteFor?.gameId === gameId && pickingPaletteFor.char === made?.char && !frozen && style.palette.colors.length < 2
+    ? pickingPaletteFor : null
+  const applyGamePalette = useEffectEvent((target: NonNullable<typeof paletteTarget>, palette: Criteria['palette']) => {
+    if (target !== paletteTarget) return
+    changeStyle('palette', { palette })
+    setStyleFrom({ kind: 'game' })
+    setPickingPaletteFor(null)
+  })
+  useEffect(() => {
+    if (!paletteTarget) return
+    let alive = true
+    let latest = 0
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId !== gameId || event.scope !== 'settings') return
+      const read = ++latest
+      void window.wb.getSettings(gameId).then(({ settings, paletteSwatches }) => {
+        if (!alive || read !== latest || settings.palette === null || paletteSwatches.length < 2 || paletteSwatches.length > 64) return
+        applyGamePalette(paletteTarget, { file: settings.palette, colors: paletteSwatches })
+      }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
+    })
+    return () => { alive = false; off() }
+  }, [gameId, paletteTarget])
   /** 자세히 정하기 changed the game's view or tile size: new assets start with them (main snapshots them too). */
   const changeGame = (view: CameraView, tileSize: number): void => {
     gameNow.current = { view, tileSize }
@@ -518,7 +541,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
       const sent = await send(char)
       if (sent.problems.length > 0) { refused(sent.problems); return }
       // A request saved but no agent started: the asset's page says why and offers 실행.
-      const failed = sent.auto?.state === 'failed' ? `요청은 저장했지만 에이전트를 실행하지 못했습니다: ${sent.auto.message} 아래 ‘실행’을 눌러 다시 시도하세요.` : null
+      const failed = sent.auto?.state === 'failed' ? `요청 저장됨 · 실행 실패 · ${sent.auto.message}` : null
       if (failed === null) { onOpen(char); return }
       setProblems([failed])
       onOpen(char, failed)
@@ -610,7 +633,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
       const prepared = await makeOne({ char, title: title.trim(), description: description.trim() }, made)
       if (prepared.view !== null) setMade(prepared.view)
       // W66 A4-4: the button said it saves; once saved, say what that changed.
-      if (first && prepared.view !== null) setSavedNotice('작성 중으로 저장했습니다 · 파일 ID는 이제 바꿀 수 없습니다. 방 목록에서 이 방을 눌러 이어 갑니다.')
+      if (first && prepared.view !== null) setSavedNotice('초안 저장됨 · 파일 ID 고정')
       if (prepared.problems.length > 0) { setProblems(prepared.problems); return }
       const view = await window.wb.makerPreviewRequests(gameId, char)
       if (view && view.problems.length > 0) setProblems(view.problems.map((p) => p.message))
@@ -643,28 +666,31 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   }
 
   const sizeProblem = mapSizeProblem(map)
-  const shapeProblem = !mapValid ? '가로·세로 8–128칸으로 정하세요.' : null
+  const shapeProblem = !mapValid ? '가로·세로 8–128칸 필요' : null
   const requestSetupProblem = (): string | null => {
-    if (!assetsLoaded) return '재료 목록을 불러와야 합니다.'
+    if (!assetsLoaded) return '재료 목록 확인 필요'
     const available = mapAssetChoices(mapAssets, map)
     const missing = MAP_ASSET_FIELDS.flatMap(({ key }) =>
       (map[key] ?? []).filter((name) => !available[key].some((asset) => asset.name === name)))
     return missing.length ? `${missing.join(', ')}을 다시 완성하거나 선택을 해제하세요.` : null
   }
-  const setupProblem = sizeProblem ?? shapeProblem ?? requestSetupProblem()
+  const materialsProblem = requestSetupProblem()
+  const setupProblem = sizeProblem ?? shapeProblem ?? materialsProblem
   const tileProblem = made === null && !tileValid
   const valid = (batch ? runnable.length > 0 && entries.every((e) => !('problem' in e.parsed) && e.suggestion === null) : ASSET_NAME.test(char) && !singleTaken && !sameName && description.trim() !== '') && (assetIds !== null || made !== null) && setupProblem === null && !tileProblem
   const badName = !batch && char !== '' && !ASSET_NAME.test(char)
   /** A draft needs a usable name (and the game's tile size for the tiled kinds), not a description. */
   const draftable = !batch && ASSET_NAME.test(char) && !singleTaken && !sameName && (assetIds !== null || made !== null) && sizeProblem === null && shapeProblem === null && !tileProblem
-  const nameReason = char === '' ? '이름을 적으면' : badName ? '파일 ID를 영어 소문자·숫자·밑줄로 고치면' : singleTaken ? '쓰지 않는 파일 ID를 적으면' : sameName ? '다른 방 이름을 적으면' : null
-  const draftReason = nameReason !== null ? `${nameReason} 켜집니다.` : assetIds === null && made === null ? '사용 중인 파일 ID를 확인하는 중입니다.' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기를 8–64px로 고치면 켜집니다.' : null)
+  const nameReason = char === '' ? '이름 필요' : badName ? '파일 ID 형식 확인' : singleTaken ? '이미 쓰는 파일 ID' : sameName ? '같은 방 이름' : null
+  const draftReason = nameReason ?? (assetIds === null && made === null ? '파일 ID 확인 중' : sizeProblem ?? shapeProblem ?? (tileProblem ? '한 칸 크기 8–64px 필요' : null))
   const ready = valid && style.palette.colors.length >= 2 && style.palette.colors.length <= 64 && !frozen
   const locked = made !== null
   const styleLabel = ART_STYLES.find((s) => s.id === style.artStyle)?.label ?? '그림체 지정 안 함'
   const paletteFile = style.palette.file
   const paletteName = (styleFrom?.kind === 'game' || paletteFile === 'palettes/game.gpl') ? '게임 팔레트' : '팔레트'
-  const paletteLabel = style.palette.colors.length < 2 ? '팔레트 없음' : `${paletteName} ${style.palette.colors.length}색`
+  const paletteMissing = style.palette.colors.length < 2
+  const paletteProblem = paletteMissing ? '팔레트 없음' : style.palette.colors.length > 64 ? '64색 이하 필요' : null
+  const paletteLabel = `${paletteName} ${style.palette.colors.length}색`
   const outlineLabel = OUTLINED ? OUTLINES.find((o) => o.id === style.outline)?.label : undefined
   const openSettings = (field: string, editor?: StyleEditor): void => {
     if (field !== 'kind-settings') setSettingsOpen(true)
@@ -676,9 +702,9 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     <RoomSettings map={map} update={update} mapAssets={mapAssets} />
   </fieldset>
   const descriptionField = <label className="na-field"><span className="na-label">어떤 방인가요?</span>
-    <textarea className="input" aria-label="설명" rows={3} disabled={frozen} maxLength={2000} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
+    <textarea className="input" aria-label="설명" aria-invalid={!description.trim()} aria-describedby={`${id}-description-state`} rows={3} disabled={frozen} maxLength={2000} value={description} placeholder={screen.criteria.placeholder} onChange={(e) => { setDescription(e.target.value); saveCriteriaField('description', { description: e.target.value }) }} />
     {fieldError('description', '설명을')}
-    {made && <span className="caption">{made.locked ? '에이전트가 시작해서 바꿀 수 없습니다' : '입력하면 바로 저장합니다'}</span>}
+    <span id={`${id}-description-state`} className="caption" style={{ minHeight: '1lh' }}>{!description.trim() ? '설명 필요' : made?.locked ? '편집 잠김' : ''}</span>
   </label>
   // A draft is an asset already: it can be renamed, opened in Aseprite or deleted here (에셋 관리), as on its page.
   const manage = useMakerActions({ gameId, view: made, beforeAction: () => Promise.resolve(), onDeleted: onBack, onRenamed: async () => {
@@ -687,17 +713,16 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   } })
   const help = useMemo<ScreenHelp>(() => ({ topic: 'make', items: [...newAssetHelp(batch, autoContinue),
     '쓸 타일셋과 소품: 같은 크기와 시점으로 완성한 에셋입니다. 안 골라도 됩니다.',
-    '그림과 배치 초안을 만듭니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] }), [batch, autoContinue])
+    '그림과 배치 초안을 만듭니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출입구, 소품을 놓습니다.'] }), [batch, autoContinue])
   useScreenHelp(help)
-  /** What turns 만들기 시작 on, said in the 상태 한 줄 (Rules.dc.html: no "…하면 켜집니다" under the button). */
-  const next = busy ? null : assetIds === null && made === null ? '사용 중인 파일 ID 확인 중' : batch
-    ? runnable.length === 0 ? '한 줄에 하나씩 이름: 설명 적기' : entries.some((e) => 'problem' in e.parsed || e.suggestion !== null) ? '틀린 줄 고치기' : null
-    : char === '' ? '이름 적기' : badName ? '이름을 영어 소문자·숫자·밑줄로 고치기' : singleTaken ? '다른 파일 ID 적기' : sameName ? '다른 방 이름 적기' : description.trim() === '' ? '설명 적기' : null
-  const blocker = next ?? setupProblem ?? (style.palette.colors.length < 2 ? '팔레트 고르기' : null) ?? (tileProblem ? '한 칸 크기를 8–64px로 고치기' : null)
+  const blocker = busy ? null : assetIds === null && made === null ? '파일 ID 확인 중'
+    : batch && runnable.length === 0 ? '이름과 설명 필요'
+    : batch && entries.some((e) => 'problem' in e.parsed || e.suggestion !== null) ? '목록 확인 필요'
+    : materialsProblem ?? (tileProblem ? '한 칸 크기 8–64px 필요' : null)
   // 자세히 정하기 opens in the side panel (SideSlotHost), over 진행 순서 while it is open (2026-11-25).
   return <SideSlotHost><main className="new-asset review-screen" aria-label="새 방 만들기">
     <ScreenHeader back={{ label: backLabel, onClick: () => leave(onBack) }} title={locked ? `${made.displayName ?? made.char} · 이어서 만들기` : '새 방 만들기'} meta={screen.label}
-      status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: '다음', rest: blocker } : null}
+      status={busy ? { word: '시작하는 중' } : blocker !== null ? { word: blocker } : null}
       actions={<>{!batch && <Button variant="text" disabled={busy || !valid} onClick={() => void showRequests()}>{locked ? '요청문 보기' : '요청문 보기 · 작성 중으로 저장'}</Button>}</>}
       more={manage.items} moreLabel="에셋 관리"
       primary={<Button variant="primary" disabled={!ready} icon={busy ? <Spinner /> : undefined} onClick={() => void (batch ? startMany() : startOne())}>{busy ? '시작하는 중…' : batch && runnable.length > 0 ? `${runnable.length}개 만들기 시작` : '만들기 시작'}</Button>} />
@@ -721,10 +746,10 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     <section className="na-form" aria-label="만들 것">
       <div className="na-column">
         {!batch && <div className="na-row">
-          <label className="na-field"><span className="na-label">보이는 이름</span>
-            <input className="input" value={title} placeholder="숲 속 쉼터" disabled={busy} onChange={(e) => setTitle(e.target.value)} />
-            {sameName && <span className="caption">같은 이름의 방이 있습니다 · 「{sameName}」 <button type="button" className="na-link" disabled={busy} onClick={() => setTitle(sameName)}>이 이름 쓰기</button></span>}
-          </label>
+          <div className="na-field"><label className="na-label" htmlFor={`${id}-name`}>보이는 이름</label>
+            <input id={`${id}-name`} className="input" value={title} aria-invalid={char === '' || sameName !== null} aria-describedby={`${id}-name-state`} placeholder="숲 속 쉼터" disabled={busy} onChange={(e) => setTitle(e.target.value)} />
+            <span id={`${id}-name-state`} className="caption" style={{ minHeight: '1lh' }}>{char === '' && '이름 필요'}{sameName && <>같은 방 이름 · 「{sameName}」 <button type="button" className="na-link" disabled={busy} onClick={() => setTitle(sameName)}>이 이름 쓰기</button></>}</span>
+          </div>
           <div className="na-field">
             <label className="na-label" htmlFor={`${id}-file-id`}>파일 ID</label>
             <input id={`${id}-file-id`} className="input mono" value={char} disabled={busy || locked} placeholder="forest_room" autoComplete="off" spellCheck={false}
@@ -756,13 +781,15 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
         </div> : descriptionField}
         <div className="na-summary" role="group" aria-label="제작 설정 요약">
           <button type="button" className="na-link" onClick={() => openSettings('kind-settings')}>{map.tileSize}px</button>
-          <button type="button" className="na-link" title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>
+          {paletteMissing && onPickPalette
+            ? <Button aria-describedby={`${id}-palette-state`} onClick={chooseGamePalette}>팔레트 고르기</Button>
+            : <button type="button" className="na-link" aria-describedby={paletteProblem ? `${id}-palette-state` : undefined} title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>}
+          <span className="caption" id={`${id}-palette-state`}>{paletteProblem}</span>
           {outlineLabel && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'outline')}>{outlineLabel}</button>}
           {style.artStyle !== null && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'style')}>{styleLabel}</button>}
           {styleRef !== null && <button type="button" className="na-link" onClick={() => openSettings('style-reference')}>그림체 참고 있음</button>}
           {batch && <button type="button" className="na-link" onClick={() => openSettings('batch')}>여러 개 만들기</button>}
         </div>
-        {setupProblem && <p role="alert" className="na-problems">{setupProblem}</p>}
         {fieldError('setup', '종류별 설정을')}
         {roomSettings}
         <Button className="na-settings-toggle" aria-expanded={settingsOpen} aria-controls={`${id}-settings`}
@@ -775,10 +802,11 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
           <span className="na-label">그림체와 색</span>
           <div className="na-style">
             <button type="button" className="na-choice" aria-expanded={editing === 'style'} onClick={() => setEditing(editing === 'style' ? null : 'style')}>{styleLabel} · 바꾸기</button>
-            <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteLabel} · 바꾸기</button>
+            {paletteMissing && onPickPalette && <Button onClick={chooseGamePalette}>팔레트 고르기</Button>}
+            <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteMissing ? '제작 팔레트 정하기' : `${paletteLabel} · 바꾸기`}</button>
             {OUTLINED && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>
-          {style.palette.colors.length < 2 && <span className="caption">팔레트가 없습니다 · aixel에서 팔레트를 만든 뒤 게임 설정 › 게임 팔레트에서 고르세요. 파일이 있으면 「바꾸기」에서 고릅니다.</span>}
+          {paletteProblem && <span className="caption">{paletteProblem}</span>}
           {fileNote && <span role="status" className="caption">{fileNote}</span>}
           {!OUTLINED && <span className="caption">외곽선 없음</span>}
           {editing === 'style' && <div className="na-style-edit"><label>그림체 <select className="input" disabled={frozen} value={style.artStyle ?? ''} onChange={(e) => changeStyle('style', { artStyle: ART_STYLES.find((a) => a.id === e.target.value)?.id ?? null })}>
@@ -800,7 +828,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
             <input type="radio" name={`${id}-outline`} disabled={frozen} checked={style.outline === o.id} onChange={() => changeStyle('outline', { outline: o.id })} /><span className="mk-option-text"><span>{o.label}</span><span className="caption">{o.note}</span></span>
           </label>)}</div>}
           {fieldError('style', '그림체를')}{editing !== 'palette' && fieldError('palette', '팔레트를')}{fieldError('outline', '외곽선을')}
-          {styleFrom !== undefined && (styleFrom !== null || style.palette.colors.length === 0) && <span className="caption">{defaultsHint(styleFrom)}</span>}
+          {styleFrom != null && <span className="caption">{defaultsHint(styleFrom)}</span>}
         </div>
         <div id={`${id}-style-reference`} tabIndex={-1} className="na-field"><label className="na-label" htmlFor={`${id}-style-ref`}>그림체 참고 (선택)</label>
           <Dropdown id={`${id}-style-ref`} aria-label="그림체 참고" value={styleRef ?? ''} disabled={busy || made?.job.started === true}
@@ -837,7 +865,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
               const previous = doodleUndo.take()
               if (previous) setDoodleChange({ ...previous, meanings: doodle.draft.meanings })
             }} />}
-          {!mapValid && <p className="caption">맵 크기를 정하면 낙서를 그릴 수 있습니다.</p>}
+          {!mapValid && <p className="caption">맵 크기 확인 필요</p>}
           {doodleChange !== undefined && <Button disabled={frozen || !draftable || made?.job.started === true}
             onClick={() => void prepareDraft()}>낙서 저장</Button>}
         </details>}
@@ -846,26 +874,23 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     </section>
 
     <SidePanel label="진행 순서">
-      <section className="review-section na-order">
-        <h2 className="side-panel-title">진행 순서 <span>내가 할 일 {stages.length}번</span></h2>
-        <ol>{stages.map((s, i) => {
-          const [agent, mine] = MAP_LINES[s.id] ?? [`${s.label}${s.objectParticle} 만듭니다.`, '확정합니다.']
-          const action = i === stages.length - 1 ? LAST_LINE : mine
-          return <li key={s.id}><span className="na-who">{agent}<span>에이전트</span></span><b className="na-who">{action}<span>나</span></b></li>
-        })}</ol>
+      <section className="review-section">
+        <h2 className="side-panel-title">진행 순서</h2>
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 'var(--space-2)' }}>
+          {stages.map((stage) => <li key={stage.id}>{stage.label}</li>)}
+        </ul>
       </section>
       {savedNotice && <p role="status" className="caption">{savedNotice}</p>}
       {problems.length > 0 && <div role="alert" className="na-problems">{problems.map((p) => <p key={p}>{p}</p>)}</div>}
       {/* One line per asset is in the form under its input (one scrolling place, U2 review); here only how many. */}
-      {outcomes.length > 0 && <p role="status" className="review-row"><span>한꺼번에 만든 결과</span><b>시작 {outcomes.filter((o) => o.ok).length} · 안 됨 {outcomes.filter((o) => !o.ok).length}</b></p>}
-      {outcomes.length > 0 && !busy && <p className="caption">결과가 나오면 ‘할 일’에 올라옵니다. 에셋 목록에서도 상태를 볼 수 있습니다.</p>}
+      {outcomes.length > 0 && <p role="status" className="review-row"><span>한꺼번에 만든 결과</span><b>저장 {outcomes.filter((o) => o.ok).length} · 실패 {outcomes.filter((o) => !o.ok).length}</b></p>}
     </SidePanel>
     </div>
     {/* On the left, over the form: 진행 순서 and 만들기 시작 stay usable beside it. */}
     {preview && made && <FloatingPanel id="new-asset-request" title="에이전트에게 보낼 요청문" onClose={() => setPreview(false)}
       size={{ x: 24, y: 52, width: Math.min(760, window.innerWidth - 48), height: window.innerHeight - 64 }}>
       <section className="na-preview" aria-label="요청문">
-        <div className="panel-head"><h2 className="h-card">{made.job.sent ? '요청문' : '요청문 (아직 보내지 않았습니다)'}</h2><Button onClick={() => setPreview(false)}>요청문 닫기</Button></div>
+        <div className="panel-head"><h2 className="h-card">{made.job.sent ? '요청문' : '요청문 · 저장 전'}</h2><Button onClick={() => setPreview(false)}>요청문 닫기</Button></div>
         <RequestPreview gameId={gameId} view={made} />
       </section>
     </FloatingPanel>}

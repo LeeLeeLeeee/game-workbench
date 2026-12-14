@@ -104,7 +104,7 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     }, otherPalette)
     const colors = dialog.getByRole('list', { name: '게임 팔레트 색상' }).getByRole('listitem')
     // Without an aixel library the aixel choice says where to link one; the file choice stays while games move over.
-    await expect(dialog.getByText(/aixel 라이브러리를 먼저 이으세요/)).toBeVisible()
+    await expect(dialog.getByRole('button', { name: 'aixel 라이브러리 연결' })).toBeVisible()
     await dialog.getByRole('radio', { name: '파일' }).check()
     await dialog.getByRole('button', { name: '팔레트 파일 고르기' }).click()
     await expect(colors).toHaveCount(2)
@@ -162,7 +162,7 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     expect(readFileSync(sentinel, 'utf8')).toBe('keep')
 
     await pick(empty)
-    await page.getByRole('button', { name: '게임 폴더 추가', exact: true }).click()
+    await page.getByRole('button', { name: '다시 시도', exact: true }).click()
     let settings = page.getByRole('dialog')
     await expect(settings.getByRole('heading', { name: 'New Game' })).toBeVisible()
     const project = join(empty, 'project.godot')
@@ -176,7 +176,7 @@ test('starts a game in an empty folder, renames it in Workbench and removes it f
     await settings.getByRole('button', { name: '이름 바꾸기', exact: true }).click()
     await expect(settings.getByRole('heading', { name: '새 게임 사본' })).toBeVisible()
     await name.fill('아직 저장하지 않은 이름')
-    await expect(settings.getByText('목록 이름은 “이름 바꾸기”를 눌러 저장합니다.')).toBeVisible()
+    await expect(settings.getByRole('button', { name: '이름 바꾸기' })).toBeEnabled()
     await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
 
     await app.close()

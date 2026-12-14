@@ -28,8 +28,8 @@ it('says a saved version is not in the game yet, and a draft is a request still 
   const draft = { char: 'new', title: '새 방', kind: 'map' as const, stage: null, state: 'draft' as const, task: '요청을 아직 저장하지 않았습니다',
     updatedAt: '', queued: null, inGame: false }
   const rows = roomsOf({ gameId: 'g', makes: [draft], registered: [registered], characterDir: 'assets/characters', dirExists: true } as never)
-  expect(rows.find(({ name }) => name === 'bell')).toMatchObject({ state: '내 차례', note: '저장한 3판이 게임에 없습니다' })
-  expect(rows.find(({ name }) => name === 'new')).toMatchObject({ state: '내 차례', stage: '요청 작성 중', note: '요청 전 초안 · 열어서 요청하세요' })
+  expect(rows.find(({ name }) => name === 'bell')).toMatchObject({ state: '내 차례', note: '방 판 3 · 게임 반영 전' })
+  expect(rows.find(({ name }) => name === 'new')).toMatchObject({ state: '내 차례', stage: '요청 작성 중', note: '요청 전' })
 })
 
 it('tells the export its start room, its rooms and the saved versions it leaves out (W65d)', async () => {

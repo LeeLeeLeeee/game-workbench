@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, type MessageBoxOptions } from 'electron'
+import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
 import type { GameEntry } from '../../shared/contracts/shell'
 import type { MigrationApprovedCopy, MigrationBatchCommand, MigrationSource } from '../../shared/migration'
 import { getGame, godotPathFor, loadConfig } from '../config'
@@ -74,11 +74,14 @@ export function registerMigrationIpc(ctx: MainContext) {
     const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
     return result.canceled || !result.filePaths[0] ? null : realpathSync(result.filePaths[0])
   }
-  const approved = (game: GameEntry, root: string) => {
+  const approved = (game: GameEntry, root: string, writing = false) => {
     const copies = approvals()
     const copy = copies.find(item => item.source.root === root && visible(item, game.id))
     if (!copy) throw new Error('현재 게임에서 이전할 사본을 고르거나 원본 이전을 확인하세요.')
     requireSource(game, copy, copies)
+    if (writing && copy.source.mode === 'original' && copy.backupConfirmed !== true) {
+      throw new Error('게임 원본의 백업을 먼저 확인하세요.')
+    }
     return { copies, copy }
   }
   handle('migrationList', gameId => {
@@ -120,14 +123,23 @@ export function registerMigrationIpc(ctx: MainContext) {
     const win = window()
     const options: MessageBoxOptions = {
       type: 'warning', title: '원본에 옮기기', message: root,
-      detail: '게임 폴더의 등록 폴더와 .workbench에 씁니다. 백업을 먼저 만드세요.',
-      buttons: ['취소', '원본에 옮기기'], defaultId: 0, cancelId: 0, noLink: true
+      detail: '이전을 시작하면 원본의 등록 폴더와 .workbench에 씁니다.',
+      buttons: ['취소', '백업했음', '원본 폴더 열기'], defaultId: 0, cancelId: 0, noLink: true
     }
-    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
-    if (response !== 1) return null
+    for (;;) {
+      const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+      if (response === 1) break
+      if (response !== 2) return null
+      validate()
+      const problem = await shell.openPath(root)
+      if (problem) throw new Error(problem)
+    }
     const { copies, previous } = validate()
-    if (!previous) {
-      writeJsonAtomic(approvalFile(), [...copies, { source: { mode: 'original', root, gameId, confirmedAt: new Date().toISOString() }, library: null }])
+    if (previous && previous.backupConfirmed !== true) {
+      previous.backupConfirmed = true
+      writeJsonAtomic(approvalFile(), copies)
+    } else if (!previous) {
+      writeJsonAtomic(approvalFile(), [...copies, { source: { mode: 'original', root, gameId, confirmedAt: new Date().toISOString() }, library: null, backupConfirmed: true }])
     }
     return root
   })
@@ -155,7 +167,7 @@ export function registerMigrationIpc(ctx: MainContext) {
     }
     const run = (root: string, planId: string, action: Exclude<MigrationBatchCommand['action'], 'survey'>) => perform(root, async () => {
       const game = getGame(gameId)
-      const { copies, copy } = approved(game, root)
+      const { copies, copy } = approved(game, root, true)
       const plan = migrationPlans(root).find(item => item.planId === planId)
       if (!plan || !matchesApproval(plan.source, copy.source)) throw new Error('승인된 이전 대상의 계획을 고르세요.')
       requireLibrary(plan.library.root, game, copy.source, copies)
@@ -165,7 +177,7 @@ export function registerMigrationIpc(ctx: MainContext) {
     if (command.action === 'survey') {
       return Promise.all(command.copies.map(({ source }) => perform(source.root, async () => {
         const game = getGame(gameId)
-        const { copies, copy } = approved(game, source.root)
+        const { copies, copy } = approved(game, source.root, true)
         if (!copy.library) throw new Error('이전에 쓸 aixel 라이브러리를 고르세요.')
         requireLibrary(copy.library.root, game, copy.source, copies)
         await service.survey({ source: copy.source, library: copy.library })

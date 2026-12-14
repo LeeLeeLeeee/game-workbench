@@ -8,7 +8,7 @@ import { errorText } from '../../input'
 import './pathGuide.css'
 
 /** 경로를 그리는 곳 안내: 이 앱에서는 경로를 그리지 않습니다. */
-export const PATH_IN_AIXEL = '경로는 aixel에서 그립니다. aixel에서 그린 무기 끝 길과 투사체 길을 게임에 보내면 여기서 고를 수 있습니다.'
+export const PATH_IN_AIXEL = 'aixel에서 보낸 무기 끝 경로와 투사체 경로를 고릅니다.'
 
 const EMPTY: PathListing = { revisions: [], problems: [] }
 export const PATH_VIEW_LABEL = { side: '옆모습', quarter: '쿼터뷰', 'top-down': '탑뷰' }
@@ -108,17 +108,15 @@ export function usePathPose(gameId: string, character: string) {
     }).catch(() => { if (active) setLoaded({ key, pose: null }) })
     return () => { active = false }
   }, [gameId, character, key])
-  return loaded?.key === key ? loaded.pose : null
+  return loaded?.key === key ? loaded.pose : undefined
 }
 
-export function PathPlacementFields({ path, placement, measuredHeightPx, waitingForHeight, blankHeightHelp, onChange }: {
-  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; waitingForHeight: boolean
-  blankHeightHelp?: string
+export function PathPlacementFields({ path, placement, measuredHeightPx, heightHelp, onChange }: {
+  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; heightHelp?: string
   onChange: (placement: PathPlacement) => void
 }) {
   const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
   const heightHelpId = useId()
-  const heightHelp = targetHeightPx === undefined ? blankHeightHelp : undefined
   return <>
     <div className="path-fields">
       <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} aria-describedby={heightHelp ? heightHelpId : undefined} onChange={(e) =>
@@ -130,9 +128,8 @@ export function PathPlacementFields({ path, placement, measuredHeightPx, waiting
       <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
         onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
     </div>
-    {heightHelp && <p className="caption" id={heightHelpId}>{heightHelp}</p>}
-    {waitingForHeight
-      ? <p className="caption" role="status">대상 키를 읽을 때까지 기다리거나 직접 입력하세요.</p>
+    {heightHelp
+      ? <p className="caption" id={heightHelpId} role="status">{heightHelp}</p>
       : <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, { ...placement, targetHeightPx }).toFixed(2)}배</p>}
   </>
 }

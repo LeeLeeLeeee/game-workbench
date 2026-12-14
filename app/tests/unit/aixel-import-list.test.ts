@@ -16,7 +16,7 @@ it('labels an asset update by its send number', () => {
       installedVersion: 2, latestVersion: 3, exportedAt: null },
     onOpen: () => undefined
   }))
-  expect(html).toContain('aixel 3번째 보냄 · 가져오기에서 보기')
+  expect(html).toContain('aixel 판 3 · 가져오기에서 보기')
 })
 
 describe('import list order (1-2, 1-6)', () => {

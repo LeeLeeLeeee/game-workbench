@@ -35,11 +35,11 @@ export function TouchCompare({ review, image, view, onView, room, patches }: {
     {shown.map(([file, caption], index) => file !== null
       ? index === 2 ? image(file, caption, 640, false, undefined, false, undefined, patches ?? null) : image(file, caption, 640) : <figure key={caption} className="mk-figure">
       <figcaption className="caption">{caption}</figcaption>
-      <div className="mk-img-stage mk-image-fit"><span className="caption">그림이 아직 없습니다</span></div>
+      <div className="mk-img-stage mk-image-fit"><span className="caption">그림 없음</span></div>
     </figure>)}
   </div>
   const views = onView && <div role="group" aria-label="픽셀 그림 보기" className="light-views">
-    {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" pressed={view === id} onClick={() => onView(id)}>{label}</Button>)}
+    {TOUCH_VIEWS.map(({ id, label }) => <Button key={id} variant="segment" style={{ minHeight: 36 }} pressed={view === id} onClick={() => onView(id)}>{label}</Button>)}
   </div>
   return room ? <>{room}<details className="mk-wall-pieces"><summary>디자인과 변환 결과 비교</summary>{views}{compare}</details></>
     : <>{views}{compare}</>
@@ -66,11 +66,11 @@ export function TouchNotes({ review, image, marks, onMarks, details }: {
       <img className="mk-sketch-reference" src={review.sketchImage} alt="내 그림" />
     </details>}
     <p className={count === 0 ? 'caption' : 'mk-touch-summary'}>
-      {count === 0 ? '손질 단계에서 고친 칸 없음' : `손질 단계에서 ${count}칸을 고쳤습니다.`}
+      고친 칸 {count.toLocaleString()}
     </p>
     {canMark && <div className="mk-touch-controls">
       <Button pressed={marks != null} onClick={() => onMarks(marks ? null : { reason: null })}>고친 칸 보기</Button>
-      <span className="caption" role="status" title={marks?.reason ?? undefined}>보는 중: {marks?.reason ? shortReason(marks.reason) : '전체'}</span>
+      <span className="caption" role="status" title={marks?.reason ?? undefined}>{marks === null || marks === undefined ? '표시 꺼짐' : marks.reason ? shortReason(marks.reason) : '전체 표시'}</span>
     </div>}
     {review.mustKeep.length > 0 && <fieldset className="mk-keep">
       <legend>꼭 남길 디테일 ({checked.size}/{review.mustKeep.length})</legend>
@@ -89,7 +89,7 @@ export function TouchNotes({ review, image, marks, onMarks, details }: {
       {details}
       {reasons.length > 0 && <ul aria-label="손질 이유">{rankedReasons.map(({ reason, count }) => <li key={reason}><span className="mk-touch-summary">
         {canMark
-          ? <button type="button" aria-pressed={marks?.reason === reason}
+          ? <button type="button" style={{ minHeight: 36 }} aria-pressed={marks?.reason === reason}
             onClick={() => onMarks(marks?.reason === reason ? { reason: null } : { reason })}>{reason}</button>
           : reason}<span className="caption">· {count}칸</span>
       </span></li>)}</ul>}

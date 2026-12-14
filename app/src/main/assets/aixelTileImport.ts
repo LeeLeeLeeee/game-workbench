@@ -88,7 +88,13 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
   // M41: first cuts and motion/ strips of a moving tileset are never mixed across versions.
   const motionTileset = kind === 'tileset' && [...rows.keys()].some(isTilesetMotionPath)
   const editedRows = motionTileset && previous ? [...rows.values()].filter(row => row.game !== row.base) : []
-  const tileMotion = { picturesEdited: editedRows.some(row => ['tiles.png', 'lower.png', TILESET_VARIANTS].includes(row.path)),
+  const meta = rows.get(metadata)
+  const deleted = [...rows.values()].filter(row => row.game !== null && row.bundle === null)
+  const tileMotion = {
+    metadataChanged: meta?.game !== meta?.bundle || JSON.stringify(oldMaterials) !== JSON.stringify(bundle.materials),
+    deletedMotionFiles: deleted.filter(row => isTilesetMotionPath(row.path)).length,
+    deletesVariants: deleted.some(row => row.path === TILESET_VARIANTS),
+    picturesEdited: editedRows.some(row => ['tiles.png', 'lower.png', TILESET_VARIANTS].includes(row.path)),
     bundleMoves: !!readTilesetMotion(tileMetadata(bundle.inputs.get(metadata), metadata)) }
   if (editedRows.length) {
     const first = rows.get('tiles.png')

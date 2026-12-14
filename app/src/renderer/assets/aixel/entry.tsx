@@ -1,6 +1,6 @@
 import './aixel-import.css'
 import { useEffect, useRef, useState } from 'react'
-import { aixelSendNumber, type AixelNewVersion, type AixelNotices } from '../../../shared/aixelImport'
+import type { AixelNewVersion, AixelNotices } from '../../../shared/aixelImport'
 import type { MigrationMakerLock } from '../../../shared/migration'
 import type { AixelOpenTarget } from '../../../shared/aixelOpen'
 import { Button } from '../../ui'
@@ -51,9 +51,9 @@ export function AixelRecoveryNotice({ recovered = [], rolledBack = [], onDismiss
   if (recovered.length === 0 && rolledBack.length === 0) return null
   return <div className="ai-recovered">
     <div className="ai-recovered-items" role="status">
-      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>설치 중 끊긴 「{r.displayName}」 aixel {aixelSendNumber(r.exportVersion)} 묶음을 마저 가져왔습니다</b></span>)}
-      {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>설치 중 끊긴 「{r.displayName}」 가져오기를 되돌렸습니다</b>
-        <span className="ai-sub"> · {r.exportVersion === null ? '게임에는 들어가지 않았습니다' : `게임에 ${aixelSendNumber(r.exportVersion)} 묶음이 남아 있습니다`}</span></span>)}
+      {recovered.map((r) => <span key={`done-${r.assetId}-${r.exportVersion}`}><b>「{r.displayName}」 · aixel 판 {r.exportVersion} 복구 완료</b></span>)}
+      {rolledBack.map((r) => <span key={`undone-${r.assetId}`}><b>「{r.displayName}」 · 가져오기 되돌림</b>
+        <span className="ai-sub"> · {r.exportVersion === null ? '게임에 없음' : `게임 판 ${r.exportVersion} 유지`}</span></span>)}
     </div>
     {onDismiss && <Button onClick={onDismiss}>복구 소식 닫기</Button>}
   </div>
@@ -83,11 +83,11 @@ export function AixelPaletteNotice({ gameId, notice, onDone }: { gameId: string;
   </div>
 }
 
-/** 「aixel 3번째 보냄 · 가져오기에서 보기」 (Editor.src.html). */
+/** 「aixel 판 3 · 가져오기에서 보기」 (Editor.src.html). */
 export function AixelNewVersionLink({ notice, onOpen }: { notice: AixelNewVersion | undefined; onOpen: (assetId: string) => void }) {
   if (!notice) return null
-  return <button type="button" className="aixel-new-link" onClick={(event) => { event.stopPropagation(); onOpen(notice.assetId) }}>
-    aixel {aixelSendNumber(notice.latestVersion)} · 가져오기에서 보기
+  return <button type="button" className="aixel-new-link" style={{ minHeight: 36 }} onClick={(event) => { event.stopPropagation(); onOpen(notice.assetId) }}>
+    aixel 판 {notice.latestVersion} · 가져오기에서 보기
   </button>
 }
 

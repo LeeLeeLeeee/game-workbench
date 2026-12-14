@@ -10,9 +10,9 @@ export interface EffectMaterialState {
    */
   view: EffectMaterialView | null
   making: boolean
-  /** Why the last 머티리얼 만들기 failed; the files made before stay. Cleared by a later read of the state. */
+  /** Why the last 이펙트 재질 만들기 failed; the files made before stay. Cleared by a later read of the state. */
   failure: string | null
-  /** The original error behind a plain failure, shown on hover in the 알림 칸. */
+  /** The original error behind a plain failure, shown in the error details in the 알림 칸. */
   failureDetail: string | null
   make: () => void
   open: () => void
@@ -65,7 +65,7 @@ export function useEffectMaterial(gameId: string, asset: string, target: string 
       redraw()
       void (async () => {
         try {
-          if (!await beforeMake()) throw new Error('효과를 저장하지 못해 머티리얼을 만들지 않았습니다.')
+          if (!await beforeMake()) throw new Error('효과 저장 실패')
           const result = await window.wb.effectMaterialMake(gameId, asset, key)
           book.makeDone(key, seq, result.ok ? { ok: true, view: result.material } : result, madeFrom)
           // What the files are now, after anything that changed while making.

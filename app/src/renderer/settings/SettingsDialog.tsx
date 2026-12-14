@@ -330,11 +330,12 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
   const [tab, setTab] = useState<SettingsTab>(focusAgents ? 'agent' : focusPalette ? 'palette' : 'game')
   const [help, setHelp] = useState(false)
   const paletteFields = form && view && <>
+    {aixel.profileProblem && <p className="field-help" role="alert">{aixel.profileProblem}</p>}
     <div role="radiogroup" aria-label="게임 팔레트 출처" className="settings-agents">
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'aixel'} disabled={paletteBusy} onChange={() => setPaletteSource('aixel')} /> aixel 팔레트</label>
       <label><input type="radio" name={`${id}-palette-source`} checked={paletteSource === 'file'} disabled={paletteBusy} onChange={() => setPaletteSource('file')} /> 파일</label>
     </div>
-    {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} /> : <>
+    {paletteSource === 'aixel' ? <AixelPaletteField key={paletteRead} gameId={gameId} linked={view.settings.aixelPalette} disabled={paletteBusy} onUsed={reloadPalette} onLinkLibrary={aixel.pickLibrary} /> : <>
     <label htmlFor={`${id}-palette`} className="field-label">게임 팔레트 파일</label>
     <input
       id={`${id}-palette`}
@@ -507,7 +508,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 aria-invalid={makeProblem !== null || tileHeightProblem !== null} aria-describedby={`${id}-tile-help`} value={make.tileSize}
                 onChange={(e) => updateMake({ ...make, tileSize: e.target.value })} />
               <p id={`${id}-tile-help`} className="field-help" aria-live="polite">
-                {makeProblem ?? tileHeightProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '새 소품, 재질, 타일셋, 맵과 쿼터뷰 캐릭터 참조 그림에 적용합니다.')}
+                {makeProblem ?? tileHeightProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '')}
               </p>
             </div>
             <div className="field">
@@ -592,7 +593,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
       <div className="settings-foot">
         {gameProblem ? <p className="caption" role="alert">{gameProblem}</p>
           : save.state.kind === 'error' ? <p className="caption" role="alert">{save.state.message}</p>
-          : <p className="caption">{tab === 'game' ? '목록 이름은 “이름 바꾸기”를 눌러 저장합니다.' : '입력하면 바로 저장'}</p>}
+          : <p className="caption">{tab === 'game' ? '' : '자동 저장'}</p>}
         <Button disabled={paletteBusy || gameBusy} onClick={close}>닫기</Button>
       </div>
     </dialog>

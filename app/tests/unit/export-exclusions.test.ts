@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -128,6 +128,13 @@ it.each(['res://' + selected, selected, '../04-touch/base.png', 'base.png'])(
     expect((await diagnoseExportExclusions(game)).presets[0].candidates.map(file => file.path)).toEqual([checks])
   }
 )
+
+it.each(['symbolic link', 'binary resource'])('reports an incomplete scan for a %s', async (obstacle) => {
+  write(presetFile, '[preset.0]\nname="Default"\nplatform="macOS"\nexclude_filter="art/*"\n')
+  if (obstacle === 'symbolic link') symlinkSync('assets/runtime/base.png', join(game, 'runtime-link.png'))
+  else write('runtime.res', 'binary resource')
+  expect(await diagnoseExportExclusions(game)).toEqual({ status: 'incomplete', presets: [] })
+})
 
 it('reports missing presets and refuses malformed filters', async () => {
   expect((await diagnoseExportExclusions(game)).presets).toEqual([])
