@@ -30,7 +30,7 @@ describe('experiment 상태 줄', () => {
   it('says it cannot be confirmed when the pictures changed, not to play and confirm (P2)', () => {
     const blocked = attempt({ adoptBlock: '이 결과를 만든 뒤 그림이 바뀌었습니다: idle.png. 지금 그림으로 다시 요청하세요.' })
     expect(experimentStatus({ view, attempt: blocked, run: null, queued: null, changes: 2 }))
-      .toMatchObject({ word: '확정할 수 없음', rest: '다음: 지금 그림으로 다시 요청' })
+      .toMatchObject({ word: '그림 바뀜', rest: '다음: 지금 그림으로 다시 요청' })
   })
   it('says 실행 전 for a saved experiment request that has not started', () => {
     for (const recent of [null, run('succeeded')]) {

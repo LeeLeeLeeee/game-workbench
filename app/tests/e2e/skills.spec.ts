@@ -302,7 +302,7 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   expect(read<{ base: string }>(join(attemptDir(3), 'input.json')).base).toBe('a2')
   agentResult(3, (b) => { b.skill.damage = 40 }, '피해량을 40으로 올렸습니다.')
   await refine.getByRole('button', { name: '제안 버리기' }).click()
-  await expect(refine).toContainText('버림 · 제안을 쓰지 않기로 했습니다.')
+  await expect(refine).toContainText('버림 · 쓰지 않음')
   expect(skill().damage).not.toBe(40)
 
   await request(refine, '더 고칠 점이 있다면', '밀림을 조금 줄여', 4)
@@ -343,7 +343,7 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   const decision = page.getByRole('region', { name: '스킬 화면' })
   await expect(decision.getByRole('main', { name: '스킬 무대' })).toBeVisible()
   await expect(decision.locator('.screen-head h1')).toHaveText('실험 · 용암 폭발 다듬기')
-  await expect(decision.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 확정')
+  await expect(decision.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 고르기')
   await expect(decision.getByRole('region', { name: '바뀐 곳' })).toContainText('밀림 7→6px')
   await expect(decision.getByRole('region', { name: '값 직접 고치기' })).toHaveCount(0)
   await expect(decision.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true })).toBeVisible()
@@ -534,11 +534,11 @@ test('로직 검사 asks the agent about a scene; its result is decided in 할 �
   const decision = page.getByRole('main', { name: '결정' })
   await expect(decision.getByRole('region', { name: '실제 Godot 검사' })).toContainText('Godot 검사아직 안 함')
   const head = page.locator('.screen-head')
-  await expect(head.locator('.screen-head-status')).toContainText('내 차례 · 다음: 로직 검사에서 Godot으로 검사')
-  await expect(head.getByRole('button', { name: '이 값으로 확정' })).toBeDisabled()
-  await expect(page.getByRole('button', { name: '로직 검사에서 열기' })).toHaveCount(1)
-  await head.getByRole('button', { name: '로직 검사에서 열기' }).click()
-  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(head.locator('.screen-head-status')).toContainText('내 차례 · 다음: 검사에서 열기')
+  await expect(head.getByRole('button', { name: '결과 선택 기록' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '검사에서 열기' })).toHaveCount(1)
+  await head.getByRole('button', { name: '검사에서 열기' }).click()
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
 /** A new-format skill's experiment with a result (as the app writes it: hitboxes only); `remove` takes the skill away after. */
@@ -575,9 +575,9 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
   await expect(todoRow(/지운 스킬 다듬기/)).toContainText('결과 1')
   await todoRow(/지운 스킬 다듬기/).click()
   await expect(page.locator('.screen-head h1')).toHaveText('실험 · 지운 스킬 다듬기')
-  await expect(page.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 확정')
+  await expect(page.locator('.screen-head-status')).toContainText('내 차례 · 다음: 재생해 보고 고르기')
   await expect(page.getByRole('region', { name: '새 스킬로 저장' })).toBeVisible()
-  await expect(page.locator('.side-panel-foot')).toContainText('확정은 고른 기록만 남김 · 스킬 파일은 그대로')
+  await expect(page.locator('.side-panel-foot')).toContainText('스킬 파일은 그대로')
   await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible()
   // The stage as on 스킬 한 장 (V3 lead decision): the result's choices in the 보기 줄, the timeline and 바뀐 점 as tabs
   // under the play line, and a stage that does not scroll.
@@ -588,7 +588,7 @@ test('an experiment whose new-format skill was deleted opens in 할 일 without 
   await expect(under).toContainText('타격 정지')
   expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
   // The 화면 머리's 확정 records the choice only (V3 review P3): the experiment is adopted, no skill file is made.
-  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await page.locator('.screen-head').getByRole('button', { name: '결과 선택 기록', exact: true }).click()
   await expect.poll(() => read<{ adopted: string | null }>(join(game, 'gym/experiments', made.id, 'experiment.json')).adopted).toBe(made.attempt)
   expect(existsSync(made.folder)).toBe(false)
   await expect(todoRow(/지운 스킬 다듬기/)).toHaveCount(0)
@@ -631,7 +631,7 @@ test('a combat experiment whose skill was deleted lays out as 스킬 한 장: �
   await expect(under.locator('.combat-events button').first()).toBeVisible()
   await expect(under.locator('.combat-readout')).toBeVisible()
   expect(await page.locator('.stage-area').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
-  await page.locator('.screen-head').getByRole('button', { name: '이 값으로 확정', exact: true }).click()
+  await page.locator('.screen-head').getByRole('button', { name: '결과 선택 기록', exact: true }).click()
   await expect(todoRow(/지운 전투 스킬 다듬기/)).toHaveCount(0)
 })
 
@@ -654,8 +654,8 @@ test('a target skill whose file cannot be read keeps 할 일 around it: its list
   const made = skillExperiment('broken-skill', '깨진 스킬 다듬기', 'broken')
   await toTodo()
   await todoRow(/깨진 스킬 다듬기/).click()
-  await expect(page.getByRole('alert').filter({ hasText: '대상 스킬 파일을 읽을 수 없습니다' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '파일 위치 열기' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: '대상 스킬 파일 읽기 실패' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '폴더 열기' })).toBeVisible()
   await expect(page.locator('.screen-head h1')).toHaveText('실험 · 깨진 스킬 다듬기')
   await expect(page.getByRole('complementary', { name: '할 일 목록' })).toBeVisible()
   rmSync(made.folder, { recursive: true })
@@ -1635,7 +1635,7 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   await frames.getByRole('button', { name: /^2번/ }).click()
   const proposePart = sheet().getByRole('button', { name: '부위에서 제안', exact: true })
   const proposeWeapon = sheet().getByRole('button', { name: '무기에서 제안', exact: true })
-  const reason = '판정 구간을 상자가 있는 프레임까지 늘리면 제안할 수 있습니다.'
+  const reason = '판정 구간 밖 · 상자가 있는 프레임까지 늘리기'
   await sheet().getByRole('button', { name: '끄기', exact: true }).click()
   await expect(sheet().getByText('저장 못 함 · 판정 구간 밖 상자', { exact: true })).toBeVisible()
   await expect(proposePart).toBeDisabled({ timeout: 4000 })

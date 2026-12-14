@@ -75,13 +75,13 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
   const frame = shell ?? ((body: ReactNode): ReactNode => body)
 
   if (problem) return frame(<p role="alert" className="sk-problem">{problem}</p>)
-  if (!view || !data.plays) return frame(<p className="sk-meta" role="status"><Spinner />결과를 불러오는 중…</p>)
+  if (!view || !data.plays) return frame(<p className="sk-meta" role="status"><Spinner />결과 읽는 중…</p>)
   const skill = view.experiment.kind === 'staging' && view.experiment.target.skill ? data.plays.skills.find((entry) => entry.id === view.experiment.target.skill) ?? null : null
   const attempt = attemptId ?? view.attempts.at(-1)?.record.id ?? ''
   // The target skill's file cannot be read (V3 review P2): why and where, inside the frame (할 일 keeps its list and head).
   if (skill && !skill.skill) return frame(<>
-    <p role="alert" className="sk-problem">대상 스킬 파일을 읽을 수 없습니다: {skill.problem}</p>
-    <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${skill.dir}/skill.json`)}>파일 위치 열기</Button></div>
+    <p role="alert" className="sk-problem">대상 스킬 파일 읽기 실패 · {skill.problem}</p>
+    <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${skill.dir}/skill.json`)}>폴더 열기</Button></div>
   </>)
   if (skill) return <SkillSheet key={skill.id} gameId={gameId} entry={skill} plays={data.plays} characters={data.characters} layout={layout} title={title}
     focus={{ experiment: experimentId, attempt, stage }} onOpenSettings={onOpenSettings} onOpenSkill={() => onOpenSkill(skill.id)} onDecided={onDecided}
@@ -90,7 +90,7 @@ export function ExperimentSheet({ gameId, experimentId, attemptId, layout = 'dec
     back={layout === 'page' ? onClose ?? null : null} onChanged={load} onDecided={onDecided} onLogic={onLogic} decision={layout === 'decision'} />
 }
 
-type PrimaryState = { disabled: boolean; confirm: () => void }
+type PrimaryState = { disabled: boolean; confirm: () => void; label: string }
 type RunState = { disabled: boolean; start: () => void }
 
 /**
@@ -143,12 +143,12 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const saveAsSkill = async (): Promise<void> => {
     if (!attempt) return
     const result = await window.wb.applyExperimentAttempt(gameId, experiment.id, attempt.record.id, 'new', name)
-    setMessage(result.ok ? `새 스킬로 저장했습니다.${result.message ? ` ${result.message}` : ''}` : result.message)
+    setMessage(result.ok ? `새 스킬로 저장함${result.message ? ` · ${result.message}` : ''}` : result.message)
   }
 
   const confirmButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter="Enter" disabled={!confirmState || confirmState.disabled || blocked || checking}
-    title={blocked ? attempt?.adoptBlock ?? undefined : working ? '에이전트 결과가 오면 켜집니다' : undefined} onClick={() => confirmState?.confirm()}>이 값으로 확정</Button>
-  const logicButton = (primary: boolean) => scene ? <Button variant={primary ? 'primary' : 'ghost'} onClick={() => onLogic(scene)}>로직 검사에서 열기</Button> : null
+    title={blocked ? attempt?.adoptBlock ?? undefined : working ? '결과 기다리는 중' : undefined} onClick={() => confirmState?.confirm()}>{confirmState?.label ?? (logic || wiring ? '결과 선택 기록' : '스킬에 반영')}</Button>
+  const logicButton = (primary: boolean) => scene ? <Button variant={primary ? 'primary' : 'ghost'} onClick={() => onLogic(scene)}>검사에서 열기</Button> : null
   const runButton = queued === null && runState ? <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button> : null
   // One white button: 실행 for a request not run, 확정 once it can be decided, else (logic) 로직 검사에서 열기.
   const canDecide = confirmState !== null && !blocked && !checking
@@ -177,7 +177,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
       <ul>{changes.map((change, index) => <li key={index}>{change.frame !== null ? `프레임 ${change.frame} · ` : ''}{change.text}</li>)}</ul>
     </section>}
     {staging && attempt?.result?.bundle && <section className="review-section" aria-label="새 스킬로 저장">
-      <div className="as-section-head"><h2 className="side-panel-title">새 스킬로 저장</h2><span className="caption">대상 스킬 없음 · 결과를 쓰려면</span></div>
+      <div className="as-section-head"><h2 className="side-panel-title">새 스킬로 저장</h2><span className="caption">대상 스킬 없음</span></div>
       <div className="sk-row"><input className="input" aria-label="새 스킬 이름" placeholder="새 스킬 이름" value={name} onChange={(e) => setName(e.target.value)} />
         <Button onClick={() => void saveAsSkill()}>새 스킬로 저장</Button></div>
     </section>}

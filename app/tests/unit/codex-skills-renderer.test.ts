@@ -331,13 +331,13 @@ describe('independent refine panel actions and keyboard', () => {
   })
   it('disables confirmation and rejection while an agent still runs', () => {
     h.run = { state: 'running' }; refine()
-    expect({ confirm: find('이 값으로 확정').props.disabled, discard: find('제안 버리기').props.disabled }).toEqual({ confirm: true, discard: true })
+    expect({ confirm: find('스킬에 반영').props.disabled, discard: find('제안 버리기').props.disabled }).toEqual({ confirm: true, discard: true })
   })
   it('does not confirm while the skill sheet still has an edit to save', async () => {
     // A late autosave would write the values from before 확정 over the adopted proposal.
     component = () => RefinePanel({ gameId: 'g', view, plan: () => ({ experiment: 'exp-1', from: 'a1' }), onChanged: vi.fn(), decision: true, confirmBlocked: true }); render()
-    expect(find('이 값으로 확정').props.disabled).toBe(true)
-    ;(find('이 값으로 확정').props.onClick as () => void)(); press('BODY'); await flush()
+    expect(find('스킬에 반영').props.disabled).toBe(true)
+    ;(find('스킬에 반영').props.onClick as () => void)(); press('BODY'); await flush()
     expect(wb.adoptExperimentAttempt).not.toHaveBeenCalled()
   })
   it('holds 확정 on the skill sheet until its edit is saved', async () => {
@@ -376,17 +376,17 @@ describe('independent refine panel actions and keyboard', () => {
     expect(blocked()).toBe(false)
   })
   it('submits one verdict for a double activation before rerender', async () => {
-    refine(); const handler = find('이 값으로 확정').props.onClick as () => void
+    refine(); const handler = find('스킬에 반영').props.onClick as () => void
     handler(); handler(); await flush(); expect(wb.adoptExperimentAttempt).toHaveBeenCalledOnce()
   })
   it('confirms with one call that writes the skill first, and offers 확정 again when it failed', async () => {
     // (V3 review P1) main writes the skill, then records the adoption: a failure leaves the attempt a proposal.
     wb.adoptExperimentAttempt.mockResolvedValue({ ok: false, message: '스킬 파일에 반영하지 못해 확정하지 않았습니다: disk full' })
-    refine(); click('이 값으로 확정'); await flush(); expect(text()).toContain('disk full')
+    refine(); click('스킬에 반영'); await flush(); expect(text()).toContain('disk full')
     expect(wb.adoptExperimentAttempt).toHaveBeenCalledWith('g', 'exp-1', 'a1', true)
     expect(wb.setExperimentVerdict).not.toHaveBeenCalled(); expect(wb.applyExperimentAttempt).not.toHaveBeenCalled()
     render()
-    expect(nodes().some((node) => typeof node.props.onClick === 'function' && text(node).includes('이 값으로 확정'))).toBe(true)
+    expect(nodes().some((node) => typeof node.props.onClick === 'function' && text(node).includes('스킬에 반영'))).toBe(true)
   })
   it('reports a resolved queue cancellation failure', async () => {
     view.attempts[0].state = 'waiting'; h.queued = { game: 2, total: 2 }; wb.agentRunStop.mockResolvedValue({ ok: false, message: 'cancel failed' })
@@ -478,8 +478,8 @@ describe('independent experiment decision routing', () => {
   it('supports logic experiments and explains absent real run evidence', async () => {
     view.experiment.kind = 'logic'; view.experiment.target.scene = 'arena'; view.experiment.target.skill = null; view.attempts[0].result!.bundle = null
     // (2차 V3, Todo-Experiment-Logic) The stage's check record says it; 로직 검사에서 열기 is the 화면 머리's, once.
-    await open(); other(); expect(text()).toContain('Godot 검사아직 안 함'); expect(find('로직 검사에서 열기')).toBeDefined()
-    expect(nodes().filter((node) => text(node.props.children as ReactNode) === '로직 검사에서 열기' && node.props.onClick)).toHaveLength(1)
+    await open(); other(); expect(text()).toContain('Godot 검사아직 안 함'); expect(find('검사에서 열기')).toBeDefined()
+    expect(nodes().filter((node) => text(node.props.children as ReactNode) === '검사에서 열기' && node.props.onClick)).toHaveLength(1)
   })
   it('reports a malformed experiment read without offering confirmation', async () => {
     wb.getExperiment.mockRejectedValue(new Error('experiment.json 파싱 실패')); await open()
@@ -492,15 +492,16 @@ describe('independent experiment decision routing', () => {
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []
     // In its card (no 화면 머리), its line says 확정 records the choice only (audit-r2 59/68).
     component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], quiet: false, onPrimary: undefined, onRun: undefined, onRequest: undefined, footHost: undefined, onChanged: vi.fn() })
-    render(); expect(text()).toContain('확정은 고른 기록만 남깁니다')
+    render(); expect(find('결과 선택 기록')).toBeDefined(); expect(text()).not.toContain('스킬에 반영')
     // (V3 review P3) The panel as the screen gives it: 확정 handed up to the 화면 머리 (onPrimary), records the choice only.
     // (The screen's own setters are replaced: this harness keeps one component's hooks at a time.)
     for (const slot of h.slots) slot.cleanup?.(); h.slots = []
     const primary = vi.fn()
     component = () => RefinePanel({ ...panel.props as Parameters<typeof RefinePanel>[0], onPrimary: primary, onRun: vi.fn(), onRequest: vi.fn(), onFailure: vi.fn(), onChanged: vi.fn() })
     render()
-    const handed = primary.mock.calls.at(-1)?.[0] as { disabled: boolean; confirm: () => void } | null
+    const handed = primary.mock.calls.at(-1)?.[0] as { disabled: boolean; confirm: () => void; label: string } | null
     expect(handed?.disabled).toBe(false)
+    expect(handed?.label).toBe('결과 선택 기록')
     handed?.confirm(); await flush()
     expect(wb.adoptExperimentAttempt).toHaveBeenCalledWith('g', 'exp-1', 'a1', false)
     expect(wb.applyExperimentAttempt).not.toHaveBeenCalled()
