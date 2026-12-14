@@ -498,10 +498,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
     const active = selectShaderEffects(list).active.length
-    const fxMaterial = materialStatus({ label: targetLabel, isCharacter, effects: list.length, active, making: material.making, failure: material.failure,
+    const fxMaterial = materialStatus({ effects: list.length, active, making: material.making, failure: material.failure,
       saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
     const makeMaterial = <Button variant="primary" disabled={materialTarget === null || !fxMaterial.canMake}
-      onClick={material.make}>머티리얼 만들기</Button>
+      onClick={material.make}>이펙트 재질 만들기</Button>
     // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
@@ -527,13 +527,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
         : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
       <EffectReadout effect={picked} ignored={picked !== null && ignoredGlows.includes(picked.id)} clock={clock} narrow={narrow} />
     </>
-    const failure = material.failure ? `${material.failure} 전에 만든 파일은 그대로 있습니다.` : null
+    const failure = material.failure ? `${material.failure} · 기존 파일 보존` : null
     const problem = effects.problem ?? failure ?? material.openError
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head(fxStatus, makeMaterial)} view={fxView} stage={fxStage} read={fxRead}
         notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="animation-error ae-notice">
-          {/* A plain failure reason keeps the full error on hover (lead, F3). */}
-          {problem && <p title={problem === failure ? material.failureDetail ?? undefined : undefined}>{problem}</p>}
+          {problem && <p>{problem}</p>}
+          {failure && material.failureDetail && <details><summary>오류 자세히</summary>{material.failureDetail}</details>}
           {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}
           {[...effects.saveDropped].map(([target, why]) => <p key={`dropped-${target}`}>{target}: {why} 에셋을 다시 열면 지금 폴더의 효과가 보입니다.</p>)}
         </div> : undefined}

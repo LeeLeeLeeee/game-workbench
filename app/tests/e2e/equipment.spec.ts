@@ -98,15 +98,15 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await expect(weapon).toBeEnabled()
     await expect(weapon.locator('option')).toHaveText(['없음', '광부 곡괭이', 'sword'])
     const player = page.getByRole('main', { name: '그림 작업 공간' })
-    await player.getByRole('button', { name: /^프레임 1,/ }).click()
-    const canvas = player.getByRole('img', { name: /번 프레임/ })
+    await player.getByRole('button', { name: /^컷 1,/ }).click()
+    const canvas = player.getByRole('img', { name: /번 컷/ })
     await expect(player.locator('.as-actual canvas')).toHaveAttribute('width', '72')
     const boxes = async () => Promise.all([
       player.locator('.as-stage').boundingBox(),
       canvas.boundingBox(),
       player.locator('.as-actual canvas').boundingBox(),
     ])
-    await expect(side).toContainText('손 정보 1/2')
+    await expect(side).toContainText('잡는 점 1/2')
     const pixel = (x: number, y: number) => canvas.evaluate((element, point) => {
       const image = element as HTMLCanvasElement
       const scale = image.width / 72 // 8px frame, plus the largest registered item (32px) on each side
@@ -124,19 +124,19 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     const equipmentFile = join(game, '.workbench/equipment.json')
     expect(JSON.parse(readFileSync(equipmentFile, 'utf8'))).toEqual({ version: 1, held: { hero: 'sword' } })
 
-    await side.getByRole('button', { name: '손 위치 고치기' }).click()
+    await side.getByRole('button', { name: '잡는 점 고치기' }).click()
     await side.getByRole('button', { name: '몸 뒤' }).click()
     await side.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(side.getByRole('button', { name: '손 위치 고치기' })).toBeVisible()
+    await expect(side.getByRole('button', { name: '잡는 점 고치기' })).toBeVisible()
     await expect.poll(() => pixel(2, 3)).toEqual(body)
-    await player.getByRole('button', { name: /^프레임 2,/ }).click()
-    await expect(side).toContainText('손 정보 없음')
+    await player.getByRole('button', { name: /^컷 2,/ }).click()
+    await expect(side).toContainText('잡는 점 없음')
     await expect.poll(() => pixel(3, 4)).toEqual(body)
     expect(await boxes()).toEqual(original)
 
-    await side.getByRole('button', { name: '손 위치 고치기' }).click()
-    await side.getByRole('button', { name: '앞 프레임과 같게' }).click()
-    await expect(side).toContainText('손 정보 2/2')
+    await side.getByRole('button', { name: '잡는 점 고치기' }).click()
+    await side.getByRole('button', { name: '앞 컷과 같게' }).click()
+    await expect(side).toContainText('잡는 점 2/2')
     await expect(side.getByRole('button', { name: '몸 뒤' })).toHaveAttribute('aria-pressed', 'true')
     const scale = (await canvas.boundingBox())!.width / 72
     await canvas.click({ position: { x: 35.5 * scale, y: 36.5 * scale } })
@@ -144,7 +144,7 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     await side.getByRole('button', { name: '몸 앞' }).click()
     expect(await boxes()).toEqual(original)
     await side.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(side).toContainText('2번 프레임 · 치켜들기, 몸 앞')
+    await expect(side).toContainText('컷 2 · 치켜들기, 몸 앞')
     await expect.poll(() => pixel(3, 4)).toEqual(sword)
     expect(JSON.parse(readFileSync(manifest, 'utf8')).motions.attack.hand).toEqual({
       version: 1, source: 'marked', frames: [
@@ -162,17 +162,17 @@ test('equipment swaps and edits a moving grip without moving the stage', async (
     })
     await page.reload()
     await side.getByRole('button', { name: '장비', exact: true }).click({ timeout: 5000 })
-    await player.getByRole('button', { name: /^프레임 1,/ }).click()
+    await player.getByRole('button', { name: /^컷 1,/ }).click()
     await weapon.selectOption({ label: '광부 곡괭이' })
-    await expect(side).toContainText('손 정보 0/2')
-    await expect(side.getByText(/손 위치를 찍으면/)).toBeVisible()
+    await expect(side).toContainText('잡는 점 0/2')
+    await expect(side.getByRole('button', { name: '잡는 점 선택' })).toBeVisible()
     await expect.poll(() => pixel(2, 3)).toEqual(body)
     const unmarked = await boxes()
 
-    await side.getByRole('button', { name: '손 위치 찍기' }).click()
+    await side.getByRole('button', { name: '잡는 점 선택' }).click()
     await canvas.click({ position: { x: 34.5 * scale, y: 35.5 * scale } })
     await side.getByRole('button', { name: '저장', exact: true }).click()
-    await expect(side).toContainText('1번 프레임 · 들기, 몸 앞')
+    await expect(side).toContainText('컷 1 · 들기, 몸 앞')
     await expect.poll(() => pixel(2, 3)).toEqual(pick)
     expect(await boxes()).toEqual(unmarked)
     expect(JSON.parse(readFileSync(join(imported, 'asset.json'), 'utf8')).motions.attack.hand).toEqual({

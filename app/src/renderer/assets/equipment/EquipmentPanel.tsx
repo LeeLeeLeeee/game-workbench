@@ -24,7 +24,7 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
       if (!active) return
       setSelection(Object.hasOwn(equipment.held, character) ? equipment.held[character] : null)
       setLoading(false)
-    }, () => { if (active) setError('저장한 장비를 읽을 수 없습니다.') })
+    }, () => { if (active) setError('장비 읽기 실패') })
     return () => { active = false }
   }, [gameId, character])
 
@@ -45,7 +45,7 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
       if (result.ok) setSelection(name)
       else setError(result.message)
     } catch {
-      setError('고른 무기를 저장할 수 없습니다.')
+      setError('무기 저장 실패')
     } finally {
       setBusy(false)
     }
@@ -70,12 +70,12 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
       onSaved(draft.motion, value)
       setDraft(null)
     } catch {
-      setError('손 정보를 저장할 수 없습니다.')
+      setError('잡는 점 저장 실패')
     } finally {
       setBusy(false)
     }
   }
-  const message = weapons === null ? '등록된 무기 목록을 읽을 수 없습니다.' : error || (failed ? '무기 자세 그림을 읽을 수 없습니다.' : '')
+  const message = weapons === null ? '무기 목록 읽기 실패' : error || (failed ? '무기 그림 읽기 실패' : '')
   return { items, item, held, pad, loading: loading || weapons === null, busy, error: message, hand, frames, editing, choose, start, pick, setFrame, save, cancel: () => setDraft(null) }
 }
 
@@ -92,14 +92,14 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, rece
         <option value="">없음</option>
         {items.map(({ name }) => <option key={name} value={name}>{registeredAssets.find((asset) => asset.name === name)?.displayName ?? name}</option>)}
       </select></label>
-      <p aria-live="polite" className="caption as-color-line">{frame + 1}번 프레임 · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '손 정보 없음'}</p>
-      <p className="caption as-color-line">손 정보 {handCount}/{count}</p>
+      <p aria-live="polite" className="caption as-color-line">컷 {frame + 1} · {hand ? `${poseLabel[hand.pose]}, ${layerLabel[hand.layer]}` : '잡는 점 없음'}</p>
+      <p className="caption as-color-line">잡는 점 {handCount}/{count}</p>
       {(hand || editing) && <div className="as-section-head">
-        <span className="caption">손 위치{receivedHand && !editing && ' · aixel에서 받음'}</span>
+        <span className="caption">잡는 점{receivedHand && !editing && ' · aixel에서 받음'}</span>
         <span className="caption">{hand ? hand.at.join(', ') : '고르지 않음'}</span>
       </div>}
       {editing ? <>
-        <p className="caption">그림에서 무기를 쥘 위치를 누르세요.</p>
+        <p className="caption">그림에서 잡는 점 선택</p>
         <div className="as-fps" style={{ flexWrap: 'wrap' }} role="group" aria-label="무기 자세">
           {WEAPON_POSES.map((pose) => <Button key={pose} variant="segment" disabled={busy || !hand} pressed={hand?.pose === pose}
             onClick={() => hand && setFrame({ ...hand, pose })}>{poseLabel[pose]}</Button>)}
@@ -108,15 +108,14 @@ export function EquipmentPanel({ equipment, registeredAssets, frame, count, rece
           {layers.map((layer) => <Button key={layer} variant="segment" disabled={busy || !hand} pressed={hand?.layer === layer}
             onClick={() => hand && setFrame({ ...hand, layer })}>{layerLabel[layer]}</Button>)}
         </div>
-        <Button disabled={busy || frame === 0} onClick={() => setFrame(frames?.[frame - 1] ?? null)}>앞 프레임과 같게</Button>
-        <Button disabled={busy || !hand} onClick={() => setFrame(null)}>이 프레임 손 정보 지우기</Button>
+        <Button disabled={busy || frame === 0} onClick={() => setFrame(frames?.[frame - 1] ?? null)}>앞 컷과 같게</Button>
+        <Button disabled={busy || !hand} onClick={() => setFrame(null)}>이 컷 잡는 점 지우기</Button>
         <div className="as-fps">
           <Button variant="primary" disabled={busy} onClick={() => void save()}>저장</Button>
           <Button disabled={busy} onClick={cancel}>취소</Button>
         </div>
       </> : <>
-        <Button disabled={busy} onClick={onEdit}>{handCount === 0 ? '손 위치 찍기' : '손 위치 고치기'}</Button>
-        {!hand && <p className="caption">무기를 고르고 손 위치를 찍으면 이 프레임에서 쥔 모습이 보입니다.</p>}
+        <Button disabled={busy} onClick={onEdit}>{handCount === 0 ? '잡는 점 선택' : '잡는 점 고치기'}</Button>
       </>}
       {error && <p role="alert" className="animation-error">{error}</p>}
     </section>

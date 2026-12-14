@@ -54,21 +54,21 @@ describe('MaterialBook (F2b P2-5: late answers)', () => {
 })
 
 describe('materialStatus (AssetFx-Export, F2b P3-6/7/8)', () => {
-  const base = { label: 'idle', isCharacter: true, effects: 1, active: 1, making: false, failure: null, saveFailed: false }
+  const base = { effects: 1, active: 1, making: false, failure: null, saveFailed: false }
   it('says what is true now before an earlier failure: nothing on with a material made', () => {
     const r = materialStatus({ ...base, active: 0, failure: '폴더에 쓸 수 없습니다', view: view('same') })
-    expect(r.status).toEqual({ word: '머티리얼이 지금 효과와 다름', rest: '켠 효과 없음' })
+    expect(r.status).toEqual({ word: '이펙트 재질 갱신 필요', rest: '켠 효과 없음' })
     expect(r.canMake).toBe(false)
   })
   it('shows different and turns the button on when the state is different (one file left, or effects not saved yet)', () => {
     const r = materialStatus({ ...base, view: view('different') })
-    expect(r.status.word).toBe('머티리얼이 지금 효과와 다름')
+    expect(r.status.word).toBe('이펙트 재질 갱신 필요')
     expect(r.canMake).toBe(true)
   })
   it('keeps the button off while making, for a failed save, or when the same', () => {
     expect(materialStatus({ ...base, making: true, view: view('different') }).canMake).toBe(false)
     expect(materialStatus({ ...base, saveFailed: true, view: view('different') }).canMake).toBe(false)
-    expect(materialStatus({ ...base, view: view('same') })).toEqual({ status: { word: '머티리얼 만들어짐', rest: '지금 효과와 같음 · Godot에서 idle 동작을 재생할 때 연결' }, canMake: false })
+    expect(materialStatus({ ...base, view: view('same') })).toEqual({ status: { word: '이펙트 재질 저장됨', rest: '현재 효과와 같음' }, canMake: false })
     expect(materialStatus({ ...base, failure: '실패', view: view('same') }).canMake).toBe(true)
   })
 })
