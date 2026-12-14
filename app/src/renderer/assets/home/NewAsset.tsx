@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
 import type { PalettePickResult } from '../../../shared/contracts/maker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
@@ -419,11 +419,15 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   }
   const paletteTarget = pickingPaletteFor?.gameId === gameId && pickingPaletteFor.char === made?.char && !frozen && style.palette.colors.length < 2
     ? pickingPaletteFor : null
-  const applyGamePalette = useEffectEvent((target: NonNullable<typeof paletteTarget>, palette: Criteria['palette']) => {
-    if (target !== paletteTarget) return
-    changeStyle('palette', { palette })
-    setStyleFrom({ kind: 'game' })
-    setPickingPaletteFor(null)
+  // Keep the settings listener while this draft is waiting, but apply its result to the latest form.
+  const applyGamePalette = useRef<((target: NonNullable<typeof paletteTarget>, palette: Criteria['palette']) => void) | null>(null)
+  useEffect(() => {
+    applyGamePalette.current = (target, palette) => {
+      if (target !== paletteTarget) return
+      changeStyle('palette', { palette })
+      setStyleFrom({ kind: 'game' })
+      setPickingPaletteFor(null)
+    }
   })
   useEffect(() => {
     if (!paletteTarget) return
@@ -434,7 +438,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
       const read = ++latest
       void window.wb.getSettings(gameId).then(({ settings, paletteSwatches }) => {
         if (!alive || read !== latest || settings.palette === null || paletteSwatches.length < 2 || paletteSwatches.length > 64) return
-        applyGamePalette(paletteTarget, { file: settings.palette, colors: paletteSwatches })
+        applyGamePalette.current?.(paletteTarget, { file: settings.palette, colors: paletteSwatches })
       }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
     })
     return () => { alive = false; off() }

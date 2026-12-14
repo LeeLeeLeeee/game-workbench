@@ -1,6 +1,7 @@
 /* 스킬 한 장 · 이펙트 한 장 (Skill.dc.html): spacing and type tokens only. */
 .sk-sheet { flex: 1; min-width: 0; height: 100%; overflow-y: auto; box-sizing: border-box; padding: var(--space-5) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .sk-head { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: var(--space-4); }
+.sk-head-addon[aria-hidden="true"] { visibility: hidden; }
 .sk-title { margin: var(--space-1) 0 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .sk-sub { margin: var(--space-1) 0 0; color: var(--fog); }
 

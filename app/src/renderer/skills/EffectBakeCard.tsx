@@ -36,7 +36,9 @@ export function EffectBakeBody({ bake }: { bake: EffectBake }) {
       <p className="sk-meta">마지막으로 구운 시각 <time dateTime={latest.bakedAt}>{new Date(latest.bakedAt).toLocaleString()}</time></p>
       <ul className="sk-meta">
         {latest.layers.map((layer) => <li key={layer.id}>{layer.id} · {layer.frameCount}칸 · {layer.cellWidth}×{layer.cellHeight}px · 기준점 ({layer.anchor.x}, {layer.anchor.y})</li>)}
-        {latest.warnings.map(({ layerId, reason }) => <li key={layerId}>{layerId} · {reason}</li>)}
+        {latest.warnings.map(({ layerId, reason }) => <li key={layerId}>{layerId} · {
+          reason === '피격자 색을 실행 중에 결정하는 층입니다.' ? '피격자 색은 실행 중에 정합니다.' : reason
+        }</li>)}
       </ul>
     </>}
     {bake.readError && <p className="sk-problem" role="alert">{bake.readError}</p>}

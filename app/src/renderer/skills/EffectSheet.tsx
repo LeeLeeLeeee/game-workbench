@@ -10,7 +10,7 @@ import { EffectBakeBody, EffectBakeCard, useEffectBake } from './EffectBakeCard'
 import './skills.css'
 
 type EffectTab = 'layers' | 'bake'
-const EFFECT_TABS: readonly { id: EffectTab; label: string }[] = [{ id: 'layers', label: '층' }, { id: 'bake', label: '굽기' }]
+const EFFECT_TABS: readonly { id: EffectTab; label: string }[] = [{ id: 'layers', label: '레이어' }, { id: 'bake', label: '굽기' }]
 
 /** Effects are made and changed in aixel (M33, M35c); this sheet plays one, shows its bake record and says where to change it. */
 const AIXEL_MANAGED = 'aixel에서 고치기 → 게임에 보내기'
@@ -91,6 +91,8 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   }
 
   const layers = [...effectLayers(effect)].sort((a, b) => a.order - b.order)
+  const layerCount = `레이어 ${layers.length}개`
+  const meta = `이펙트${entry.aixelManaged ? ' · aixel에서 관리' : ''} · ${layerCount} · 쓰는 스킬 ${entry.usedBy.length}개`
   // aixel owns the sheet of its layer (contract 6-4: the `aixel` sheet layer, or the only one); the rest is the game's.
   const sheetLayers = layers.filter((item) => item.style === 'sheet')
   const layered = sheetLayers.some(item => item.sheet.file !== 'sheet.png')
@@ -118,14 +120,14 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   // M38: a layer effect (layers/ sheets) asks for the add-on that plays add blending and timed loops.
   const addonNotice = <PlayAddonUpdate gameId={gameId} feature={layered ? 'effectLayers' : 'effects'} inline />
   if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">
-    <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">이펙트{entry.aixelManaged ? ' · aixel에서 관리' : ''} · 층 {layers.length}개 · 쓰는 스킬 {entry.usedBy.length}개</p><div className="screen-head-notice">{addonNotice}</div></div></header>
+    <header className="sk-head"><div className="screen-head-main"><p className="sk-sub">{meta}</p><div className="screen-head-notice">{addonNotice}</div></div></header>
     <div className="sk-body">
       <section className="sk-stage" aria-label="무대"><EffectPreview effect={effect} sheet={sheet} layerImages={entry.layerImages} palettes={palettes}
         attacker={attacker ?? null} target={target ?? null} map={map ?? null} mapName={mapName} skill={skill}
         skills={entry.usedBy} skillId={skillId} onSkill={setSkillId} /></section>
       <aside className="sk-side" aria-label="살펴보기">
-        <section className="sk-card" aria-label="층">
-          <div className="sk-card-head"><h2 className="sk-card-title">층 {layers.length}개</h2></div>
+        <section className="sk-card" aria-label="레이어">
+          <div className="sk-card-head"><h2 className="sk-card-title">{layerCount}</h2></div>
           {layerList}
           {changeHere}
           {problemLine}
@@ -135,7 +137,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     </div>
   </section>
 
-  // 이펙트 한 장 (Effect-Sheet .dc.html): no 주 버튼 (bakes are automatic). The side panel's tabs are 층 · 굽기.
+  // 이펙트 한 장 (Effect-Sheet .dc.html): no 주 버튼 (bakes are automatic). The side panel's tabs are 레이어 · 굽기.
   const more: MoreItem[] = [
     { label: '삭제', onSelect: remove },
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) }
@@ -143,15 +145,15 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const status: ScreenStatus = entry.problem ? { word: '확인 필요', rest: entry.problem }
     : { word: bake.state }
   const head = <ScreenHeader back={{ label: '스킬·이펙트', onClick: () => onClose?.() }} title={effect.name} status={status} notice={addonNotice}
-    meta={`이펙트${entry.aixelManaged ? ' · aixel에서 관리' : ''} · 층 ${layers.length}개 · 쓰는 스킬 ${entry.usedBy.length}개`} more={more} />
+    meta={meta} more={more} />
   const sideHead = <div className="view-tabs" role="group" aria-label="옆 패널 탭">
     {EFFECT_TABS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={tab === item.id}
       onClick={() => setTab(item.id)}>{item.label}</button>)}
   </div>
   const side = <div className="review-side fx-sheet-side">
     <div className="sk-tab" hidden={tab !== 'layers'}>
-      <section aria-label="층" className="review-section">
-        <div className="as-section-head"><h2 className="side-panel-title">층 {layers.length}</h2></div>
+      <section aria-label="레이어" className="review-section">
+        <div className="as-section-head"><h2 className="side-panel-title">{layerCount}</h2></div>
         {layerList}
         {changeHere}
         {problemLine}

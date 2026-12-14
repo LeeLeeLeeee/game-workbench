@@ -142,7 +142,7 @@ describe('final draft adversarial saves with actual persistence', () => {
       click('요청문 보기 · 작성 중으로 저장'); await drain()
       const saved = api.makerCreate.mock.calls[0]?.[1]
       expect(saved).toBe('bell_room')
-      expect(textOf(harness.tree)).toContain('파일 ID는 이제 바꿀 수 없습니다')
+      expect(labeled('파일 ID').props).toMatchObject({ value: 'bell_room', disabled: true })
       change(labeled('보이는 이름'), 'other hall')
       click('만들기 시작'); await drain()
       expect(api.makerSend).toHaveBeenCalledWith('g', 'bell_room')
@@ -194,10 +194,10 @@ describe('final draft adversarial saves with actual persistence', () => {
   it('draws the new map dimensions and blocks sizes below eight', async () => {
     await mount('map')
     change(labeled('가로 칸'), '8'); change(labeled('세로 칸'), '10'); await drain()
-    const preview = elements(harness.tree).find((node) => node.props['aria-label'] === '맵 칸 구성')
+    const preview = elements(harness.tree).find((node) => node.type === 'svg' && node.props.role === 'img')
     expect(elements(preview).filter((node) => node.type === 'path')).toHaveLength(80)
     change(labeled('가로 칸'), '7'); await drain()
-    expect(textOf(harness.tree)).toContain('가로·세로 8–128칸')
+    expect(labeled('가로 칸').props['aria-invalid']).toBe(true)
     expect(button('만들기 시작').props.disabled).toBe(true)
     expect(view().spec).toMatchObject({ map: { size: [8, 10] } })
   })

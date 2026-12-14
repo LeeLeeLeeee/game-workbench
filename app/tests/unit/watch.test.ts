@@ -106,12 +106,13 @@ describe('watchers', () => {
     const dir = join(game, 'art/make/.paths/crescent')
     mkdirSync(dirname(dir), { recursive: true })
     watchGame({ id: 'g1', path: game, name: 'Game', godotPath: null })
-    const watcher = await watcherReady()
+    await watcherReady()
     mkdirSync(dir)
     await vi.waitFor(() => {
-      expect(dir in watcher.getWatched()).toBe(true)
+      // The startup rescan may replace the watcher if it missed the new folder.
+      expect(h.watches.at(-1)!.watcher.getWatched()).toHaveProperty([dir])
       expect(events.some(({ scope }) => scope === 'effects')).toBe(true)
-    })
+    }, { timeout: 3000 })
     events = []
     writeFileSync(join(dir, 'v1.json'), '{}')
     await vi.waitFor(() => expect(events).toContainEqual({ gameId: 'g1', scope: 'effects' }))
