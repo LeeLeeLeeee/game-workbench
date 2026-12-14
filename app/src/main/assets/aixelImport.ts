@@ -14,6 +14,8 @@ import { sha256 } from '../infra/jsonStore'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
+import { getGameMake, productionSettings } from '../productionFiles'
+import { gameReferenceHeight } from '../../shared/maker/kinds'
 import { migrationHandEditNote } from '../../shared/migration'
 import { buildKindPlan, persistKind } from './aixelKindImport'
 import { buildTilePlan, persistTileKind } from './aixelTileImport'
@@ -264,9 +266,11 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
   // W75 size: a body aixel fitted by its game size is scaled so its measured side is `times` the reference height
   // (a seal one person long stays 1×, not stretched until its height is a person's).
-  const sized = bundle.bodySize
+  const sized = 'bodySize' in bundle ? bundle.bodySize : undefined
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
+  // 두 번째 리뷰 3: made without a profile, a sized body still takes this game's 사람 기준 키 (the settings show it).
+  if (sized && !isGameScale(referenceHeight)) referenceHeight = gameReferenceHeight(getGameMake(productionSettings(game)))
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,

@@ -103,7 +103,9 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
   const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, bodySize: parseBodySize(manifest.bodySize) }
+  // W75 size 두 번째 리뷰 2: bodySize only when the bundle has one, so every bundle before it keeps its hash.
+  const bodySize = parseBodySize(manifest.bodySize)
+  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...(bodySize ? { bodySize } : {}) }
   const layout = read('asset.json')
   if (kind !== 'character') {
     if (rig.body !== null || rig.weaponPart || rig.hasPartRig ||
@@ -196,7 +198,9 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
     : null
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
+  // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
+    ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
 }

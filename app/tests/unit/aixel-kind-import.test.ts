@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { aixelMaker } from '../../src/main/assets/aixelInstalled'
 import { assetOverview } from '../../src/main/assets/overview'
 import { listPlayAssets, readEffect } from '../../src/main/assets/playAssets'
@@ -71,6 +72,13 @@ function apply(answers: AixelImportApply['answers'] = {}) {
   const plan = planAixelImport(bundle, game)
   return applyAixelImport(game, { bundle, planHash: plan.planHash, answers })
 }
+
+it('W75 두 번째 리뷰 2: an item, prop or effect bundle has no bodySize, so its hash is the one it was installed with', () => {
+  const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 },
+    light: { color: '#ffcc88', radius: 12, at: [16, 4] } }
+  publish('prop', 1, { 'prop.json': data(prop), 'prop.png': image(32, 16) })
+  expect(readAixelBundle(realpathSync(bundle))).not.toHaveProperty('bodySize')
+})
 
 it('installs a prop in the sprite directory and offers a choice for a prop file edited on both sides', () => {
   const prop = { footprint: [2, 1], tileSize: 16, anchor: [16, 16], collision: { x: 0, y: 8, width: 32, height: 8 },
