@@ -82,8 +82,7 @@ export function DetailSettings({ gameId, view, onSaved, onPrepare, onGame, onTil
   }
   const editors = (
       <div className="na-detail-body">
-        {view === null ? <p className="caption">자세히 정하려면 지금 적은 내용을 먼저 초안으로 저장해야 합니다. 저장만 하고 에이전트는 시작하지 않습니다.
-          {' '}<Button disabled={onPrepare === null} disabledReason={prepareReason} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button></p> : <CriteriaForm gameId={gameId} view={view} onSaved={onSaved} onNext={() => setOpen(false)} saves={criteriaSave} saving={saving} edits={criteriaEdits} />}
+        {view === null ? <Button disabled={onPrepare === null} disabledReason={prepareReason} onClick={() => onPrepare?.()}>초안으로 저장하고 자세히 정하기</Button> : <CriteriaForm gameId={gameId} view={view} onSaved={onSaved} onNext={() => setOpen(false)} saves={criteriaSave} saving={saving} edits={criteriaEdits} />}
         <KindPicker gameId={gameId} kind="map" fixed={fixed} onSaved={onGame} saves={gameSave} kept={gameEdit} onTileValid={onTileValid} />
       </div>
   )

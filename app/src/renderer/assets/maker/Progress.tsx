@@ -98,10 +98,9 @@ export interface AssetFrame {
   overlay: ReactNode
 }
 
-const COPY_NOTE = '완성 파일을 게임의 에셋 폴더로 복사합니다. 여기 있는 제작 원본과 기록은 그대로 남습니다.'
-
 function RegistrationPictures({ gameId, char, path, approval }: { gameId: string; char: string; path: string; approval: string }) {
   const [images, setImages] = useState<RegistrationChoiceImages | null>()
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
     let active = true
     void window.wb.makerRegistrationImages(gameId, char, path, approval).then(
@@ -109,15 +108,18 @@ function RegistrationPictures({ gameId, char, path, approval }: { gameId: string
       () => { if (active) setImages(null) }
     )
     return () => { active = false }
-  }, [gameId, char, path, approval])
-  if (!images) return <p className="caption">{images === null ? '비교 그림을 읽을 수 없습니다.' : '비교 그림을 읽고 있습니다.'}</p>
+  }, [gameId, char, path, approval, retry])
+  if (!images) return <div>
+    <span role="status" className="caption">{images === null ? '비교 그림 읽기 실패' : '비교 그림 읽는 중'}</span>{' '}
+    <Button disabled={images !== null} onClick={() => { setImages(undefined); setRetry((attempt) => attempt + 1) }}>다시 시도</Button>
+  </div>
   return <>
     <div className="mk-registration-pictures">
       <figure><img src={images.game} alt="현재 게임 그림" /><figcaption>현재 게임 그림</figcaption></figure>
       <figure><img src={images.maker} alt="새 제작 그림" /><figcaption>새 제작 그림</figcaption></figure>
     </div>
-    <p className="caption">{images.changedPixels === undefined ? '비교 그림을 읽을 수 없습니다.'
-      : images.changedPixels === null ? '두 그림의 크기가 달라 바뀐 픽셀 수를 셀 수 없습니다.'
+    <p className="caption">{images.changedPixels === undefined ? '비교 그림 읽기 실패'
+      : images.changedPixels === null ? '그림 크기가 다름 · 픽셀 수 비교 불가'
         : `바뀐 픽셀 ${images.changedPixels.toLocaleString('ko-KR')}개`}</p>
   </>
 }
@@ -140,8 +142,7 @@ function WorkingStageNote({ task, progress }: { task: string; progress?: string 
     }
   }
   return <div className="mk-working-note">
-    <span role="status">{task} 다른 에셋을 작업해도 됩니다. {view?.settings.notify
-      ? '끝나면 할 일에 올라오고 알림이 뜹니다.' : '끝나면 할 일에 올라옵니다.'}</span>
+    <span role="status">{task}{view?.settings.notify && ' · 완료 알림 켜짐'}</span>
     {view?.settings.notify === false && <Button disabled={saving} onClick={() => void enable()}>알림 켜기</Button>}
     {problem && <span role="alert">{problem}</span>}
     {progress !== undefined && <span className="caption" style={{ flexBasis: '100%' }}>{progress}</span>}
@@ -169,8 +170,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const onlyPictureChoices = choicePaths?.every(path => path.endsWith('.png'))
   const replaceChoiceLabel = onlyPictureChoices ? '옛 그림 보관하고 새 그림으로 바꾸기'
     : onlyEditorChoices ? '옛 편집본 보관하고 새 편집본으로 바꾸기' : '게임 파일 보관하고 새 파일로 바꾸기'
-  const keepChoiceLabel = onlyPictureChoices ? '게임 그림 그대로 두기(새 그림은 넣지 않음)'
-    : onlyEditorChoices ? '게임 편집본 그대로 두기' : '선택한 게임 파일 그대로 두기(새 버전은 넣지 않음)'
+  const keepChoiceLabel = onlyPictureChoices ? '게임 그림 유지'
+    : onlyEditorChoices ? '게임 편집본 유지' : '선택한 게임 파일 유지'
   const pictureApproval = fileChoices?.token ?? registration?.approval ?? registration?.keepApproval
   const registrationLabel = registered ? (room ? '방 편집기에서 열기' : job.kind === 'material' ? '등록한 재질 보기' : '게임에 넣은 에셋 보기') : registration?.state === 'migrate' ? '등록 기록 이전'
     : registration?.state === 'repair' ? '누락 파일 복구'
@@ -178,7 +179,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         ? registration.replacesReferencedPose ? '선택 자세를 새 그림으로 교체하고 다시 넣기'
           : registration.replacesPreserved ? '게임 파일 보관하고 새 파일로 바꾸기'
             : registration.approval ? '인수하고 게임에 다시 넣기' : '게임에 다시 넣기'
-        : job.kind === 'material' ? '등록하기' : '게임에 넣기'
+        : '게임에 넣기'
   /** 에셋 한 장 (AssetRunning.dc.html): the same decision screen under numbered stages and one 지금 상태 box with the run. */
   const page = layout === 'page'
   // 할 일 shows one asset after another: its confirm button and candidates name the asset (Wave 27 D2).
@@ -189,6 +190,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const manualAgent = useState<AgentId | null>(null)
   const destination = useDestination()
   const [notice, setNotice] = useState<string | AutoRun>()
+  const [promptCopy, setPromptCopy] = useState<'복사됨' | '복사 실패'>()
   const assetKey = JSON.stringify([gameId, view.char])
   const [markupDialog, setMarkupDialog] = useState<{ assetKey: string; file: string; comparing: boolean } | null>(null)
   const [motionNotice, setMotionNotice] = useState<{ assetKey: string; message: string }>()
@@ -302,7 +304,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? (unrestored?.props?.length ?? 0) - restoredProps.length : 0
   const fix = editingPlacement ? placementFix : stepFix
   const rebaseNotice = step.canFix && rebasedCells?.length
-    ? `다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${rebasedCells.length}개를 새 배치 위에 다시 올렸습니다.`
+    ? `미반영 칸 ${rebasedCells.length}개를 새 배치로 옮겼습니다.`
     : ''
   const editPlacement = useMemo(() => (edits: FixEdits | null): void => {
     const mapFix = isMapFix(edits) ? edits : null
@@ -361,9 +363,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const retryModel = repeatedFailure && retryModels && destination && retryAgent
     ? strongerRetryModel(destination.settings, retryAgent, retryModels) : undefined
   const checkingWaiting = !waitingKnown && !agentBusy
-  const queueNotice = queued !== null ? agentQueueNotice(queued) : '에이전트 실행 차례를 기다리고 있습니다.'
+  const queueNotice = queued !== null ? agentQueueNotice(queued) : '대기 중'
   const queueLine = <div className="mk-queue" role="status" data-queue-space={agentQueueNotice({ game: 1, total: 1 })}>
-    <p>{checkingWaiting ? waitingProblem ?? '실행 상태를 읽고 있습니다.' : preparing ? '에이전트 실행을 준비하고 있습니다.'
+    <p>{checkingWaiting ? waitingProblem ?? '실행 상태 읽는 중' : preparing ? '실행 준비 중'
       : queueNotice}</p>
     {checkingWaiting ? <span className="btn btn-ghost mk-run-placeholder" aria-hidden="true">대기 취소</span>
       : <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).catch((e: unknown) => setProblems([{ field: 'ipc', message: errorText(e) }]))}>{preparing ? '멈추기' : '대기 취소'}</Button>}
@@ -439,11 +441,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   // Failures the user can resolve here are still their turn.
   const failureOptions = { canPickRejected: Object.keys(view.rejectedPickReasons ?? {}).length > 0, partEdit: view.partEdit ?? null }
   const userFix = failedStageUserTask(active, failureOptions)
-  const task = view.fileProblem || job.broken ? '제작 기록을 읽을 수 없습니다' : view.stale ? job.hint
+  const task = view.fileProblem || job.broken ? '제작 기록 읽기 실패' : view.stale ? job.hint
     : stageTask(active, agent, autoContinue, waiting, startFailed(blocking), failureOptions)
   const canPickAfterVisualFailure = active.step?.id === '01-design' && !rejectedPickDisabled
     && failureOptions.canPickRejected && task === userFix
-  const pickHint = '후보의 「이대로 쓰기」를 눌러 직접 고를 수도 있습니다.'
+  const pickHint = '다시 요청 또는 후보 선택'
   const failureHint = stage.id === active.id && canPickAfterVisualFailure ? pickHint : undefined
   const resultSteps = stageSteps.slice(0, stageSteps.indexOf(step) + 1)
   const mainImage = resultSteps.flatMap((s) => s.outputs.filter((o) => isImage(o.file)).slice(0, 1)).at(-1)
@@ -499,6 +501,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     // A message about the last decision (e.g. 게임에 넣지 못했습니다) belongs to that step, not the next one.
     setProblems([])
     setNotice(undefined)
+    setPromptCopy(undefined)
     setCandidateView(candidateViewMemory.view ?? defaultCandidateView)
   }, [view.char, held?.id, held?.attempt, defaultCandidateView, candidateViewMemory])
 
@@ -517,7 +520,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     if (latestAttempt !== previous.attempt || previous.id !== step.id) {
       const count = isMapFix(stepFix) ? stepFix.terrain.length : 0
       if (latestAttempt !== previous.attempt && count > 0) {
-        setPaintNotice(`다른 곳에서 단계가 바뀌어 보내지 않은 칸 ${count}개를 버렸습니다.`)
+        setPaintNotice(`단계 변경으로 미반영 칸 ${count}개가 사라졌습니다.`)
       }
       setFix(null)
       setTerrainClassification(undefined)
@@ -612,6 +615,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const startPlacementRecovery = (): void => {
     void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
       () => setSelected('finish'), true)
+  }
+  const openPlacementFile = (): void => {
+    void window.wb.makerOpenPlacementFile(gameId, view.char).then((result) => {
+      if (!result.ok) setProblems([{ field: 'placement', message: result.message }])
+    }, (error: unknown) => setProblems([{ field: 'placement', message: errorText(error) }]))
   }
   const rebuildPlacement = (): void => {
     if (!placementRecovery) return
@@ -732,8 +740,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     picking: picking ? candidateView : null, touch: null }
   const helpItems = [
     ...stageHelp(stageNotes),
-    ...(showFinal && job.kind === 'map' ? ['배치 보기는 타일과 소품으로 그린 초안입니다. 칸 색상표는 지형마다 다른 색을 씁니다.', '그림과 배치 초안을 받습니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.'] : []),
-    ...(active.id === 'complete' && !registered ? [COPY_NOTE] : [])
+    ...(showFinal && room ? ['배치 초안을 확정하면 방 편집기에서 캐릭터, 출입구, 소품을 놓습니다.'] : [])
   ]
   const helpKey = helpItems.join('\n')
   const help = useMemo<ScreenHelp>(() => ({ items: helpItems, topic: 'make' }), [helpKey])
@@ -761,10 +768,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const summary = checkSummary(step.checks, job.kind, !showingFailure && ['needs_review', 'done'].includes(step.state))
   const showRegistration = !terrainView && active.id === 'complete' && !view.stale && !frozen && !registrationBlocked && !needsChoice && !fileChoices
   const showMigrationNotice = showRegistration && registration?.state === 'migrate'
+  const requestSaved = room && job.sent && active.state === 'before_run' && runInHead && !waiting && !interrupted && !startFailed(blocking)
   const status = room && registered && (stage.id === 'complete' || step.id === '05-map' && step.state === 'done')
-    ? { word: '배치 초안을 게임에 넣었습니다', wrap: true }
+    ? { word: '배치 초안 · 게임에 넣음' }
     : materialChanges.length ? { word: roomMaterialNotice(materialChanges), live: true, wrap: true }
-    : fileChoices ? { word: '게임 파일을 경로마다 확인하세요.', live: true, wrap: true }
+    : fileChoices ? { word: '게임 파일 처리 선택', live: true }
     : needsChoice && !registrationBlocked && migratedAsset === assetKey
     ? { word: '등록 기록을 옮겼습니다', live: true, wrap: true,
       rest: (choicePaths.some(path => path.endsWith('.png')) ? '새 그림은' : onlyEditorChoices ? '새 편집본은' : '새 제작 파일은')
@@ -782,7 +790,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     ? { word, rest: stepFailure, live: true, wrap: true }
     : redoWithoutProgress && !agentBusy && !view.stale
     ? { word: '멈춤', rest: `${MAKE_NO_PROGRESS} · 고칠 점을 적고 다시 요청하세요`, live: true, wrap: true }
-    : blocked ?? { word: interrupted ? '멈춤' : word, rest: terrainView ? '고른 디자인과 지형 칸을 비교하세요' : choosing ? `후보 하나 고르기 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task }
+    : blocked ?? (requestSaved ? { word: '요청 저장됨', live: true }
+      : { word: interrupted ? '멈춤' : word, rest: terrainView ? undefined : choosing ? `후보 선택 (1–${pickStep.candidates.length})` : offered && repick ? `${task} · 후보 다시 고르기 (1–${pickStep.candidates.length})` : next ? `${currentTask} · ${next}${working?.redo && registered ? ' · 게임에는 지난 그림' : ''}` : task })
   const sendFix = (): void => {
     if (fix !== null) void act(() => window.wb.makerFix(gameId, view.char, step.id, fix, withHumanCheckReason(reason, oddChecks)),
       editingPlacement ? () => setPlacementDraft(null) : undefined, true)
@@ -836,14 +845,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <div className="mk-basis-actions">
             <Button autoFocus onClick={() => rejectedPickDialog.current?.close()}>취소</Button>
             <Button disabled={!canConfirmRejectedPick}
-              onClick={confirmRejectedPick}>이대로 쓰기</Button>
+              onClick={confirmRejectedPick}>받기</Button>
           </div>
         </>}
       </dialog>
       <dialog ref={doodlePickDialog} className="mk-manage-dialog" aria-labelledby={reasonId + '-doodle-pick-title'}
         aria-describedby={reasonId + '-doodle-pick-note'} onKeyDown={event => event.stopPropagation()}>
         <h2 id={reasonId + '-doodle-pick-title'}>저장하지 않은 낙서가 있습니다</h2>
-        <p id={reasonId + '-doodle-pick-note'}>이 후보로 진행하면 저장하지 않은 수정이 사라집니다.</p>
+        <p id={reasonId + '-doodle-pick-note'}>이 후보를 쓰면 저장하지 않은 수정이 사라집니다.</p>
         <div className="mk-basis-actions">
           <Button autoFocus onClick={() => doodlePickDialog.current?.close()}>편집 계속</Button>
           <Button onClick={() => {
@@ -861,12 +870,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {!roomConceptDone && !terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
           <Button variant="primary" disabled={frozen} onClick={() => select(active.id)}>결과 확인</Button>
         )}
-        {roomConceptDone && !view.stale && <Button variant="primary" disabled={frozen} onClick={() => select('pixel')}>칸 색상표 확인하기</Button>}
+        {roomConceptDone && !view.stale && <Button variant="primary" disabled={frozen} onClick={() => select('pixel')}>칸 색상표 보기</Button>}
         {terrainConfirmed && !view.stale && <Button variant="primary" onClick={() => select('finish')}>배치 초안 보기</Button>}
         {failedTerrain && <Button variant="primary" disabled aria-describedby={reasonId + '-terrain-failure'}>칸 색상표 확정</Button>}
         {gateStep && (terrainView || stage.id === active.id) && !view.stale && (
           <div className={placementConfirmNote ? 'mk-room-placement-confirm' : undefined}>
-            {placementConfirmNote && <p id={`${reasonId}-unsent`} className="caption">반영 안 한 수정이 있습니다. 다시 요청으로 함께 보내거나 수정을 되돌리세요.</p>}
+            {placementConfirmNote && <p id={`${reasonId}-unsent`} className="caption">미반영 수정 · 다시 요청 또는 되돌리기</p>}
             <Button variant="primary" keycapAfter={lastGate ? undefined : 'Enter'} disabled={!canConfirmNow}
               aria-describedby={[materialBlockers.length > 0 && `${reasonId}-materials`, hasUnsentEdits && `${reasonId}-unsent`,
                 requiredReason && `${reasonId}-confirm`, lastGate && publishHint && compatibilityId].filter(Boolean).join(' ') || undefined}
@@ -918,18 +927,18 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     stage={<section aria-labelledby="mk-result-title" className="mk-result review-result" data-kind={job.kind} data-review={['finish', 'complete'].includes(stage.id)}>
       <h2 id="mk-result-title" className="sr-only">{stage.label}</h2>
       {reserveAgyDesignNote && <p className="caption mk-lines-2 mk-agy-design-note" role="status" title={agyDesignWarning}>{agyDesignWarning}</p>}
-      {stage.id === active.id && stage.state === 'running' && <WorkingStageNote progress={view.workingStage?.progress} task={`에이전트가 ‘${stage.label}’ 단계에서 작업 중입니다.`} />}
+      {stage.id === active.id && stage.state === 'running' && <WorkingStageNote progress={view.workingStage?.progress} task={`${stage.label} · 작업 중`} />}
       <div className="mk-picture" data-working={working ? true : undefined}>
         {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {picking && !failedConcept && candidatesTitle}
         {failedConcept && <figure className="mk-room-failure-picture">
           {image(failedConcept.file, '칸 색상표의 원본 방 콘셉트', 640, false, undefined, false)}
-          <figcaption>{redoStep.id === '01-design' ? '이 그림으로 칸 색상표를 만들 수 없습니다.' : '이 그림을 변환하는 중 작업이 멈췄습니다.'}</figcaption>
+          <figcaption>{redoStep.id === '01-design' ? '칸 색상표 만들기 실패' : '변환 멈춤'}</figcaption>
         </figure>}
         {failedConcept && candidateReview ? <details className="mk-room-redo">
           <summary>다른 콘셉트 후보 보기</summary>{candidateReview}
         </details> : candidateReview}
-        {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">앞 단계를 마치면 완성한 그림이 나타납니다</div>}
+        {stage.id === 'complete' && stage.state === 'waiting' && <div className="mk-empty">완성 전</div>}
         {showFinal && view.spec.kind === 'map' && <MapOutput controls={outputControls} gameId={gameId}
           view={view as MakerViewOf<'map'>} version={reviewVersion} editable={stage.id === 'finish' && step.canFix && !frozen}
           backdrop="dark" edits={fix} onEdits={editingPlacement ? editPlacement : setFix} roomDoodle={roomDoodle} />}
@@ -944,32 +953,32 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
             {image(displayImage.file, stage.label, 640, false, undefined, undefined, designDoodle)}
             {editDesign && <Button onClick={() => editDesign(displayImage.file)}>고칠 곳 표시</Button>}
             {compareDesign && <Button onClick={() => compareDesign(displayImage.file)}>결과 위에 표시</Button>}
-          </> : <div className="mk-empty">아직 결과가 없습니다</div>
+          </> : <div className="mk-empty">결과 없음</div>
         )}
         </>}
       </div>
     </section>}
     read={<>
       {requestedDoodle?.ok === false && <span className="secondary" role="status">{ROOM_DOODLE_READ_PROBLEM}</span>}
-      {working && <span className="secondary">아직 결과가 없습니다</span>}
+      {working && <span className="secondary">결과 없음</span>}
       {!working && summary && <span className="secondary read-shrink" title={summary}>{summary}</span>}
       <span className="read-gap" />
     </>}
     notice={paintNotice || rebaseNotice || recoveredCells > 0 || restoredProps.length > 0 || problems.length > 0 ? <div className="mk-problems">
       {paintNotice && <p role="status">{paintNotice}</p>}
       {rebaseNotice && <p role="status">{rebaseNotice}</p>}
-      {recoveredCells > 0 && <p role="status">처리하지 못한 요청에서 칠한 칸 {recoveredCells}개를 초안에 다시 올렸습니다.</p>}
-      {restoredProps.length > 0 && <p role="status">처리하지 못한 요청에서 소품 이동 {restoredProps.length}개를 초안에 다시 올렸습니다.</p>}
+      {recoveredCells > 0 && <p role="status">복구한 칸 {recoveredCells}개</p>}
+      {restoredProps.length > 0 && <p role="status">복구한 소품 이동 {restoredProps.length}개</p>}
       {problems.map((p) => <p key={p.field + p.message}>{p.message}</p>)}
     </div> : undefined}
     side={<div className="mk-side review-side">
       {failedTerrain && <p id={reasonId + '-terrain-failure'} className="mk-room-failure-note">
-        {redoStep.id === '01-design' ? '방 콘셉트를 다시 요청한 뒤 확인하세요.' : '칸 색상표를 다시 요청한 뒤 확인하세요.'}
+        {redoStep.id === '01-design' ? '방 콘셉트 다시 요청 필요' : '칸 색상표 다시 요청 필요'}
       </p>}
       {room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 &&
         <section className="review-section mk-room-checks" aria-label="자동 검사">
           <h3>자동 검사</h3>
-          <CheckList step={step} kind={job.kind} />
+          <CheckList step={step} kind={job.kind} view={view} />
         </section>}
       {mapConfirmHint && <div id={compatibilityId}>
         {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}
@@ -984,7 +993,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
         <p>{placementRecovery.message}</p>
         {placementRecovery.backup && <p>원본 보관 위치 <code>{placementRecovery.backup}</code></p>}
-        <p>파일을 고친 뒤 해당 단계에서 다시 요청할 수 있습니다.</p>
+        <Button onClick={openPlacementFile}>배치 파일 열기</Button>
+        <Button disabled={frozen || !recoveryStage?.step?.canRedo} onClick={() => redo(placementRecovery.step, '배치 파일 복구')}>배치 다시 요청</Button>
         <Button disabled={frozen || !recoveryStage?.step?.canRedo} onClick={rebuildPlacement}>배치를 버리고 다시 만들기</Button>
       </section>}
       {requiredReason && stage.id === active.id && <div className="mk-field">
@@ -1005,10 +1015,9 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
           <p>{conflict.cancelRegistration
-            ? '편집본을 보관 폴더에 남기고 이번 등록을 취소합니다. 그 뒤 다시 등록할 수 있습니다.'
-            : conflict.original ? '게임에서 쓸 파일을 고르세요. 두 파일은 모두 보관됩니다.'
-              : '게임에서 편집한 파일을 유지하면 복구를 마칩니다.'}</p>
-          {conflict.current !== conflict.target && <p>게임 경로가 비어 있습니다. <code>{conflict.target}</code></p>}
+            ? '편집본 보관 후 다시 등록할 수 있습니다.'
+            : conflict.original ? '복구하면 두 파일을 모두 보관합니다.' : '게임에서 편집한 파일을 유지하면 복구를 마칩니다.'}</p>
+          {conflict.current !== conflict.target && <p>게임 파일 없음 <code>{conflict.target}</code></p>}
           <p>{conflict.current === conflict.target ? '현재 파일' : '편집기가 늦게 저장한 파일'} <code>{conflict.current}</code></p>
           {conflict.original && <p>원본 보관 파일 <code>{conflict.original}</code></p>}
           {conflict.cancelRegistration
@@ -1029,7 +1038,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           <li key={file.path}>
             <code>{file.path}</code> · {choicePaths?.includes(file.path) ? '유지 또는 보관 후 교체' : file.detail}
             {choicePaths?.includes(file.path) && file.path.endsWith('.aseprite') && <>
-              <p className="caption">게임 폴더의 편집본이 새 제작 편집본과 다릅니다. 게임 편집본을 고쳤거나, 이전 등록의 편집본을 확인할 수 없는 경우입니다.</p>
+              <p className="caption">게임 편집본이 제작 편집본과 다름</p>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
               </div>
             </>}
@@ -1041,13 +1050,12 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
           disabled={busy || frozen || !!view.stale} onApprove={registerWithApproval} />}
         {needsChoice && <div role="group" aria-label="게임 파일 처리 선택">
           {onlyEditorChoices && <>
-            <p className="caption">유지하면 새 PNG가 게임에 들어가도 기존 편집본은 남습니다. 그 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>
-            <p className="caption">교체하면 게임 편집본을 등록 보관 폴더에 저장하고 새 제작 편집본을 넣습니다. 보관 위치는 등록 뒤에 열 수 있습니다.</p>
+            <p className="caption">기존 편집본에서 다시 내보내면 새 PNG를 덮어쓸 수 있습니다.</p>
           </>}
           {!onlyEditorChoices && registration.keepApproval && otherRegistrationPaths.length > 0 &&
-            <p className="caption">그대로 두기를 골라도 {otherRegistrationPaths.join(', ')} 파일은 등록합니다.</p>}
-          {registration.keepProblem && <p className="caption">유지할 수 없습니다. {registration.keepProblem}</p>}
-          {registration.replaceProblem && <p className="caption">교체할 수 없습니다. {registration.replaceProblem}</p>}
+            <p className="caption">유지를 골라도 {otherRegistrationPaths.join(', ')} 파일은 게임에 넣습니다.</p>}
+          {registration.keepProblem && <p className="caption">유지 불가 · {registration.keepProblem}</p>}
+          {registration.replaceProblem && <p className="caption">교체 불가 · {registration.replaceProblem}</p>}
           {publishHint}
           {registration.keepApproval && <Button aria-describedby={publishHint ? compatibilityId : undefined} disabled={frozen || view.stale} onClick={() => registerWithApproval(registration.keepApproval)}>
             {keepChoiceLabel}
@@ -1065,7 +1073,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {showRun && <section aria-label="이어 가기" className="review-section mk-handoff">
         {/* Asked to give the agent the work by hand (자동 실행 off): its words are right here, not only under 직접 실행하기 (2026-11-22). */}
         {page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt && <div>
-          <Button onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setNotice('작업 지시를 복사했습니다. 에이전트에게 붙여 넣으세요.'), () => setNotice('클립보드에 복사하지 못했습니다. ‘직접 실행하기’의 상세 보기에서 직접 복사하세요.'))}>작업 지시 복사</Button>
+          <Button style={{ minHeight: 36 }} onClick={() => void navigator.clipboard.writeText(view.runCommands.prompt ?? '').then(() => setPromptCopy('복사됨'), () => setPromptCopy('복사 실패'))}>작업 지시 복사</Button>{' '}
+          <span role="status" className="caption">{promptCopy}{promptCopy === '복사 실패' && ' · 직접 실행하기에서 복사'}</span>
         </div>}
         {waitingInSide ? queueLine : <RunPanel hidePromptCopy={Boolean(page && !autoContinue && needsRun && run?.state !== 'running' && view.runCommands.prompt)} selection={manualAgent} showDestination={!showDecisionDestination} gameId={gameId} char={view.char} commands={view.runCommands} compact progressed={progressed} makerStep={active.step} onOpenSettings={onOpenSettings} startInHead={runInHead} startBlocked={active.state === 'failed' || redoWithoutProgress} />}
       </section>}
@@ -1085,7 +1094,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </details>
       {frame?.sideEnd}
       {placementEditCount > 0 && <p className="mk-room-edits" role="status">반영 안 한 수정 {placementEditCount}개</p>}
-      {unmatchedProps > 0 && <p className="mk-room-failure-note">이전 요청의 소품 이동 {unmatchedProps}개를 남겼습니다. 새 배치에서 같은 소품을 찾을 수 없어 직접 다시 옮겨야 합니다.</p>}
+      {unmatchedProps > 0 && <p className="mk-room-failure-note">새 배치에서 찾지 못한 소품 {unmatchedProps}개 · 다시 배치 필요</p>}
     </div>}
     foot={redoPanel && (roomConceptDone || room && (complete || editingPlacement && step.state === 'done')
       ? <details key={stage.id} className="mk-room-redo"><summary>다시 요청</summary>{redoPanel}</details> : redoPanel)}

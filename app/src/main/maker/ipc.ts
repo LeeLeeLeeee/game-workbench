@@ -2,6 +2,7 @@ import { assertMakerWritable } from '../aixel/migrationFiles'
 import type { InvokeArgs, InvokeMethod, InvokeResult } from '../../shared/ipc'
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
@@ -74,6 +75,13 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return fn(...args)
     })
   }
+  handle('makerReadDiagnosis', async (gameId, char, step, file) => {
+    const game = getGame(gameId).path
+    const recorded = store(gameId).readStatus(char)?.steps[step]?.diagnosis
+    if (!recorded || recorded !== file || !recorded.toLowerCase().endsWith('.md')) return null
+    const { path, stat } = registrationPath(game, `art/make/${char}/${recorded}`)
+    return stat?.isFile() ? readFile(path, 'utf8') : null
+  })
   handle('makerMapAssets', (gameId) => roomMaterialChoices(getGame(gameId).path))
   handle('makerGet', (gameId, char) => {
     const make = store(gameId)
@@ -339,6 +347,19 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       const bytes = make.readRegisteredMapMaterial(char, relPath)
       return bytes ? `data:image/png;base64,${bytes.toString('base64')}` : null
     } catch { return null }
+  })
+  handle('makerOpenPlacementFile', async (gameId, char): Promise<InvokeResult<'makerOpenPlacementFile'>> => {
+    if (!ASSET_NAME.test(char)) return { ok: false, message: '방 이름을 확인하세요.' }
+    const recovery = getMake(store(gameId), char, now())?.job.steps.find(step => step.id === '05-map')?.placementRecovery
+    // Older recovery records include the original file path at the start of the diagnostic.
+    const file = recovery?.file ?? recovery?.message.match(/^다시 요청을 처리할 수 없습니다\. ([^\s]+\.json)에서 /)?.[1]
+    if (!file || !['placement.json', 'map.json'].includes(file.split('/').at(-1) ?? '')) {
+      return { ok: false, message: '복구할 배치 파일을 찾을 수 없습니다.' }
+    }
+    const { path, stat } = registrationPath(getGame(gameId).path, `art/make/${char}/${file}`)
+    if (!stat?.isFile()) return { ok: false, message: '복구할 배치 파일을 찾을 수 없습니다.' }
+    const message = await shell.openPath(path)
+    return message ? { ok: false, message } : { ok: true }
   })
   handle('makerJson', (gameId, char, relPath, source) => {
     const make = store(gameId)

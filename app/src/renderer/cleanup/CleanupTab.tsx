@@ -82,7 +82,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     try {
       const r = await window.wb.cleanupTrash(gameId, chosen.map((item) => ({ id: item.id, group: item.group })))
       if (!r.ok) throw new Error(r.message)
-      setNotice(`${r.trashed}개(${formatBytes(r.bytes)})를 휴지통으로 옮겼습니다.${r.skipped > 0 ? ` ${r.skipped}개는 그사이 목록에서 빠져 건너뛰었습니다.` : ''}`)
+      setNotice(`휴지통으로 옮김 ${r.trashed}개 · ${formatBytes(r.bytes)}${r.skipped > 0 ? ` · 건너뜀 ${r.skipped}개` : ''}`)
       setError(null)
     } catch (e) { setError(errorText(e)) } finally {
       setBusy(false)
@@ -92,20 +92,20 @@ export function CleanupTab({ gameId }: { gameId: string }) {
 
   const items = view?.items ?? []
   useScreenHelp(useMemo(() => ({ topic: 'help', items: [
-    '정리는 에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것입니다. 지우면 Mac 휴지통으로 가서 되살릴 수 있습니다. 에이전트가 작업 중인 것은 보이지 않습니다.',
+    '고른 작업 폴더는 Mac 휴지통에서 되살릴 수 있습니다.',
     ...CLEANUP_GROUPS.map((group) => `${group.label}: ${group.note}`)
   ] }), []))
   const chosenSize = formatBytes(total(chosen))
-  const head = <ScreenHeader title="정리" meta={`에이전트 작업이 남긴 폴더 중 다시 쓰이지 않는 것 · ${items.length}개`}
+  const head = <ScreenHeader title="정리" meta={`정리할 작업 폴더 · ${items.length}개`}
     status={{ word: `${chosen.length}개 고름`, rest: chosenSize, live: true }}
     primary={confirming && chosen.length > 0 ? <div className="cleanup-confirm">
-      <span>{chosen.length}개({chosenSize})를 휴지통으로 옮길까요?</span>
+      <span>고른 폴더 {chosen.length}개를 휴지통으로 옮깁니다.</span>
       <Button onClick={() => void trash()}>휴지통으로 옮기기</Button>
       <Button variant="text" onClick={() => setConfirming(false)}>취소</Button>
     </div> : <Button variant="primary" disabled={busy || chosen.length === 0} title={busy ? '옮기는 중입니다' : chosen.length === 0 ? '지울 것을 고르세요' : undefined}
       onClick={() => setConfirming(true)}>{busy ? '옮기는 중…' : '고른 것 휴지통으로'}</Button>} />
   if (view === null && error === null) return <div className="review-screen" role="region" aria-label="정리">{head}
-    <p className="caption cleanup-loading" role="status"><Spinner />작업 파일을 살펴보는 중…</p></div>
+    <p className="caption cleanup-loading" role="status"><Spinner />작업 폴더 읽는 중…</p></div>
 
   // Cleanup.dc.html (V4): the kinds are the 목록 칸; the 보기 줄 ticks the kind shown; each folder is one 32px row with
   // why it can go. A kind's own sentence is in "?".
@@ -129,7 +129,6 @@ export function CleanupTab({ gameId }: { gameId: string }) {
     <span className="caption">{(single?.rows ?? shownRows).length}개 · {formatBytes(total(single?.rows ?? shownRows))}</span>
     <span className="view-gap" />
     {notice && <span role="status" className="caption">{notice}</span>}
-    <span className="caption">지우면 Mac 휴지통으로</span>
   </>
   const rowsOf = (rows: readonly CleanupItem[]) => rows.map((item) => <div key={item.id} className="cleanup-row">
     <input type="checkbox" aria-label={item.title} checked={picked.has(item.id)} onChange={(e) => pick([item.id], e.target.checked)} />
@@ -142,7 +141,7 @@ export function CleanupTab({ gameId }: { gameId: string }) {
   </div>)
   const stage = <div className="cleanup-table">
     {error && <p role="alert" className="sk-problem">{error}</p>}
-    {view !== null && shownRows.length === 0 ? <p className="cleanup-empty">정리할 것 없음</p> : <>
+    {view !== null && shownRows.length === 0 ? <p className="cleanup-empty">정리할 작업 폴더 없음</p> : <>
       <div className="cleanup-row cleanup-row-head" aria-hidden="true"><span /><span>폴더</span><span>왜 지워도 되나</span><span>크기</span><span>파일</span><span>옮긴 날</span><span /></div>
       <div className="cleanup-rows">
         {shown.map((group) => <section key={group.id} aria-label={group.label}>

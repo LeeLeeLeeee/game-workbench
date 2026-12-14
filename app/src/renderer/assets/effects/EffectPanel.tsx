@@ -138,18 +138,19 @@ function EffectFields({ effect, disabled, onChange }: { effect: AssetEffect; dis
 }
 
 /**
- * 옆 패널 맨 아래의 고정 칸 "Godot 머티리얼" (AssetFx-Export): the state in a word, the folder the files go to, the
+ * 옆 패널 맨 아래의 고정 칸 "이펙트 재질" (AssetFx-Export): the state in a word, the folder the files go to, the
  * files or what is happening, and 폴더 열기. It keeps one height whatever the state.
  */
 export function MaterialBox({ label, material }: { label: string; material: EffectMaterialState }) {
   const { view, making } = material
-  const word = making ? '만드는 중' : view === null ? '' : view.problem !== null ? '읽을 수 없음'
-    : view.state === 'missing' ? '없음' : view.state === 'same' ? '지금 효과와 같음' : '지금 효과와 다름'
+  const word = making ? '만드는 중' : view === null ? '' : view.problem !== null ? '읽기 실패'
+    : view.state === 'missing' ? '없음' : view.state === 'same' ? '현재 효과와 같음' : '갱신 필요'
   // Only the files that are there are named (F2b P3-8).
-  const files = making ? '만드는 중' : view?.state === 'missing' ? '아직 만들지 않음' : view?.state ? view.files.join(' · ') : ''
-  return <section className="ae-material" aria-label="Godot 머티리얼">
-    <div className="ae-material-head"><h2 className="side-panel-title">Godot 머티리얼 · {label}</h2><b>{word}</b></div>
-    <div className="ae-material-path mono" title={view?.resFolder ?? view?.problem ?? undefined}>{view?.resFolder ?? view?.problem ?? ''}</div>
+  const files = making || view?.state === 'missing' ? '' : view?.files.join(' · ') ?? ''
+  return <section className="ae-material" aria-label="이펙트 재질">
+    <div className="ae-material-head"><h2 className="side-panel-title">이펙트 재질 · {label}</h2><b>{word}</b></div>
+    <div className="ae-material-path mono" title={view?.resFolder ?? undefined}>{view?.resFolder ?? ''}</div>
+    {view?.problem && <details><summary>오류 자세히</summary>{view.problem}</details>}
     <div className="ae-material-row">
       <span className="ae-material-files">{files}</span>
       <Button disabled={making || view?.state === 'missing' || !view?.state} onClick={material.open}>폴더 열기</Button>

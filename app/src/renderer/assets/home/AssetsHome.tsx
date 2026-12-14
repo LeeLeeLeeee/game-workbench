@@ -6,9 +6,8 @@ import { MAKE_OVERVIEW_STATES, type AssetOverview, type MakeOverviewRow, type Re
 import type { SpriteSheet } from '../../../shared/types'
 import type { SoundEntry } from '../../../shared/sounds'
 import { errorText } from '../../input'
-import { Button, HelpSlot, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp } from '../../ui'
+import { Button, ScreenHeader, Spinner } from '../../ui'
 import { AixelImportButton, AixelPaletteNotice, AixelRecoveryNotice, useAixelNotices } from '../aixel/entry'
-import { MigrationScreen } from '../aixel/MigrationScreen'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import './home.css'
 
@@ -22,10 +21,6 @@ const FILTERS: readonly { id: string; label: string; kinds: readonly ReadyAssetK
   { id: 'wall', label: '벽 세트', kinds: ['wall'] },
   { id: 'map', label: '방', kinds: ['map'] }
 ]
-const HELP: ScreenHelp = { items: ['같은 에셋은 한 번만 보입니다.'], topic: 'make' }
-const HELP_WITH_MIGRATION: ScreenHelp = {
-  ...HELP, items: [...HELP.items, '방 외에 아직 옮기지 않은 제작 작업은 「더 보기」 → 「aixel 일괄 이전」에 있습니다.']
-}
 /**
  * 3-12: 「aixel 일괄 이전」 shows only when something is left to move: a made asset not yet moved, or a registered one
  * aixel does not manage (the survey reads every registered folder, made here or by hand). Rooms stay in game-workbench.
@@ -81,14 +76,14 @@ export function useAssetOverview(gameId: string): { overview: AssetOverview | nu
  * 에셋 (Assets.dc.html): every asset as one card, made ones by 할 일's state (내 차례 · 작업 중 · 실행 기다림 · 문제 있음 · 작성 중) and the
  * ones already in the game. A made asset opens as one page; a registered one opens its player.
  */
-export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport }: {
+export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onOpenSettings, memory, onAixelImport, onMigration }: {
   gameId: string; onMake: (char: string) => void; onDraft: (char: string) => void
   onRegistered: (name: string) => void; onSound?: (id: string, godotImportRequired?: boolean) => void; onOpenSettings: (tab?: 'assetFolder') => void; memory?: ListMemory
+  onMigration?: () => void
   onAixelImport?: (focus: string | null) => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   const toMove = hasMigrationWork(overview?.makes ?? [], overview?.registered ?? [])
-  useScreenHelp(toMove ? HELP_WITH_MIGRATION : HELP)
   const [own] = useState<ListMemory>({ query: '', filter: 'all', card: null })
   const saved = memory ?? own
   const [query, setQueryState] = useState(saved.query)
@@ -128,14 +123,12 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
 
   // After the list's own hooks: tests that seed hook slots by order keep their places.
   const { notices: aixel, dismissRecovery } = useAixelNotices(gameId)
-  const [migration, setMigration] = useState(false)
-  if (migration) return <MigrationScreen key={gameId} gameId={gameId} onBack={() => setMigration(false)} />
   const aixelNew = new Map(aixel?.newVersions.map((entry) => [entry.asset, entry.latestVersion]))
   if (overview === null) return <main className="assets-home placeholder" role="status">{error ?? <><Spinner />에셋을 불러오는 중…</>}</main>
 
   return <main className="assets-home" aria-label="에셋 목록">
     <ScreenHeader title="에셋" meta={`${count(null)}개`}
-      more={toMove ? [{ label: 'aixel 일괄 이전', onSelect: () => setMigration(true) }] : undefined}
+      more={toMove && onMigration ? [{ label: 'aixel 일괄 이전', onSelect: onMigration }] : undefined}
       actions={<><GameCodeHandoff key={gameId} gameId={gameId} /><Button disabled={importing} onClick={() => void importSound()}>소리 가져오기</Button></>}
       primary={onAixelImport && <AixelImportButton notices={aixel} onOpen={() => onAixelImport(null)} primary />} />
     <div className="workspace"><div className="ah-body">
@@ -150,7 +143,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
     </div>
     {error && <p role="alert" className="caption">{error}</p>}
     {notice && <p role="alert" className="caption">{notice}</p>}
-    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>설정한 에셋 폴더를 찾을 수 없습니다. 폴더 위치를 확인하세요.</p><Button onClick={() => onOpenSettings('assetFolder')}>에셋 폴더 설정</Button></div>}
+    {overview.characterDir !== null && !overview.dirExists && <div className="ah-notice" role="status"><p>에셋 폴더를 찾을 수 없음</p><Button onClick={() => onOpenSettings('assetFolder')}>에셋 폴더 설정</Button></div>}
     <AixelRecoveryNotice recovered={aixel?.recovered} rolledBack={aixel?.rolledBack} onDismiss={dismissRecovery} />
     <AixelPaletteNotice gameId={gameId} notice={aixel?.palette} onDone={setNotice} />
     <div className="ah-scroll">
@@ -173,7 +166,7 @@ export function AssetsHome({ gameId, onMake, onDraft, onRegistered, onSound, onO
       </div>}
       {overview.migrationWarnings?.map(({ id, reason }) => <p key={id} role="status" className="caption">{reason} ({id})</p>)}
     </div>
-    </div><HelpSlot /></div>
+    </div></div>
   </main>
 }
 

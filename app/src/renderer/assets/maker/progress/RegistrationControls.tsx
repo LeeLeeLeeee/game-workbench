@@ -18,7 +18,7 @@ export function RegistrationFileChoiceForm({ review, disabled, onApprove }: {
           const decision = event.target.value
           setFiles(previous => ({ ...previous, [path]: decision }))
         }}>
-          <option value="">선택하세요</option>
+          <option value="">처리 선택</option>
           <option value="keep" disabled={!keep}>지금 게임 파일 유지</option>
           <option value="replace" disabled={!replace}>{removes ? '게임 파일 보관 후 삭제' : '다음부터 제작본으로 교체'}</option>
         </select>
@@ -72,14 +72,14 @@ export function RegistrationFinder({ gameId, char, previous, onChanged }: {
     finally { setBusy(false) }
   }
   return <div role="group" aria-label="이동한 등록본 찾기">
-    {previous && <p className="caption">기록에 있는 경로 <code>{previous}</code></p>}
+    {previous && <p className="caption">기록된 경로 <code>{previous}</code></p>}
     {result?.message && <p role="status">{result.message}</p>}
     {error && <p role="alert">{error}</p>}
-    {result?.expected && <p>현재 설정의 경로 <code>{result.expected}</code></p>}
+    {result?.expected && <p>설정 경로 <code>{result.expected}</code></p>}
     {!!result?.found?.length && <div>찾은 경로<ul>{result.found.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
-    {!!result?.remaining?.length && <div>확인하지 못한 경로{result.pending ? ` · 대기 폴더 ${result.pending}개` : ''}<ul>
+    {!!result?.remaining?.length && <div>확인 전 경로{result.pending ? ` · 대기 폴더 ${result.pending}개` : ''}<ul>
       {result.remaining.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
-    {!!result?.changedPaths?.length && <div>마지막 등록 이후 달라진 파일<ul>
+    {!!result?.changedPaths?.length && <div>등록 뒤 변경된 파일<ul>
       {result.changedPaths.map(path => <li key={path}><code>{path}</code></li>)}</ul></div>}
     {result?.state === 'more' ? <>
       <Button disabled={busy} onClick={() => void search('continue')}>이어서 찾기</Button>

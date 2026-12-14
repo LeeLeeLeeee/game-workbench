@@ -164,6 +164,7 @@ export interface MakerApi extends RoomDoodleApi {
   makerRoomSetStart(gameId: string, room: string, replaceChosen?: boolean): Promise<RoomStartSet>
   /** readProgress included (mergeJob); null when the character folder has no readable spec.json. */
   makerGet(gameId: string, char: string): Promise<MakerView | null>
+  makerReadDiagnosis(gameId: string, char: string, step: StepId, file: string): Promise<string | null>
   /**
    * newSpec → spec.json. Fails with `이미 있는 이름입니다.` or a name / template / preset problem. `options`: 부위로 움직일
    * 캐릭터 (characters; the new-asset default is false) and 그림체 참고, as makerSaveOptions checks them.
@@ -225,6 +226,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
+  makerOpenPlacementFile(gameId: string, char: string): Promise<ActionResult>
   makerJson(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<unknown>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
   makerPickPalette(gameId: string, forGame?: boolean): Promise<PalettePickResult | null>

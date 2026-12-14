@@ -1,5 +1,4 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ReadyAssetKind } from '../../shared/maker/kinds'
 import { queuePositionLabel } from '../../shared/agents'
 import { TODO_GROUPS, nextReview, type TodoItem, type TodoView } from '../../shared/todo'
 import type { MakerRegistrationBackup } from '../../shared/contracts/maker'
@@ -24,13 +23,6 @@ const TODO_SCOPES = new Set(['maker', 'assets', 'gym', 'settings', 'games', 'eff
 const PRODUCTION_STEPS = [
   ['player', '주인공'], ['tileset', '바닥(타일셋)'], ['room', '방'], ['skill', '스킬']
 ] as const
-/** With nothing to check, what the empty 할 일 says to do for the next 만드는 순서 step (W66 T4-a). */
-const NEXT_STEP_TEXT: Record<(typeof PRODUCTION_STEPS)[number][0], string> = {
-  player: '다음은 주인공입니다. aixel에서 주인공 캐릭터를 만들어 게임에 보낸 뒤 「aixel에서 가져오기」를 누르세요.',
-  tileset: '다음은 바닥(타일셋)입니다. aixel에서 타일셋을 만들어 게임에 보낸 뒤 「aixel에서 가져오기」를 누르세요.',
-  room: '다음은 방입니다. 위 메뉴 「방」의 「새 방 만들기」에 이름과 크기를 적고 「방 콘셉트 요청하기」를 누르세요.',
-  skill: '다음은 스킬입니다. 「스킬·이펙트 보기」에서 「새 스킬」을 누르세요.'
-}
 
 /** The game's 할 일, also used for the top-bar count. */
 export function useTodo(gameId: string | null, open: boolean) {
@@ -91,10 +83,10 @@ export function useTodo(gameId: string | null, open: boolean) {
 
 
 /** The list's own sentence, moved into "?" (Todo-Review.dc.html keeps only ↑↓ 옮기기). */
-const HELP: ScreenHelp = { items: ['게임에 넣으면 결과에서 다음 내 차례를 열 수 있습니다. 에셋 제작 항목에서 후보를 고르거나 확정하거나 다시 요청하면 그 항목에 머뭅니다. 새 동작을 다시 요청하면 바로 그 동작의 새 요청을 엽니다. 위아래 화살표로 옮길 수 있습니다.'], topic: 'start' }
+const HELP: ScreenHelp = { items: ['후보를 받거나 다시 요청한 뒤에도 검토하던 항목이 열린 채로 남습니다.'], topic: 'start' }
 
 /** The state word of a list group, for the 상태 한 줄. */
-const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '에이전트 작업 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
+const GROUP_WORDS: Record<TodoItem['group'], string> = { review: '내 차례', running: '실행 중', idle: '실행 기다림', stopped: '멈춤', notice: '알림' }
 
 function taskWithoutCommand(task: string): string {
   // Older run records may still contain the failed or refused command.
@@ -104,23 +96,27 @@ function taskWithoutCommand(task: string): string {
 }
 
 /** 상태 한 줄: an agent stopped for a missing tool or a refused command says 막힘 (U2-3, G-077); its task has the reason and what to do. */
-export const itemStatus = (item: TodoItem): ScreenStatus => ({ word: item.queued !== undefined ? '대기' : item.blockedReason ? item.short ?? '막힘' : GROUP_WORDS[item.group], rest: taskWithoutCommand(item.task) })
+export const itemStatus = (item: TodoItem): ScreenStatus => ({
+  word: item.blockedReason ? item.short ?? '막힘' : item.queued !== undefined ? '대기 중' : GROUP_WORDS[item.group],
+  rest: item.queued !== undefined && !item.blockedReason ? queuePositionLabel(item.queued) : taskWithoutCommand(item.task)
+})
 export function rowStatus(item: TodoItem): string {
   if (item.blockedReason) return '막힘'
-  if (item.queued !== undefined) return `대기 · ${queuePositionLabel(item.queued)}`
-  return item.group === 'running' ? '작업 중' : GROUP_WORDS[item.group]
+  if (item.queued !== undefined) return `대기 중 · ${queuePositionLabel(item.queued)}`
+  return GROUP_WORDS[item.group]
 }
 
 export function rowTask(item: TodoItem): string {
   const task = taskWithoutCommand(item.blockedReason ? `${item.short ?? '막힘'} · ${item.blockedReason}` : item.short ?? item.task)
-  const status = item.queued !== undefined ? '대기' : rowStatus(item)
-  if (task === status) return ''
+  const status = item.queued !== undefined && !item.blockedReason ? '대기 중' : rowStatus(item)
+  if (task === status || (item.group === 'running' && task === '에이전트가 작업 중입니다')) return ''
   const rest = task.slice(status.length)
   return task.startsWith(status) && /^[\s·:]/.test(rest) ? rest.replace(/^[\s·:]+/, '') : task
 }
 
 function StatusChip({ status }: { status: string }) {
-  return <span className="todo-chip" data-status={status.startsWith('대기 ') ? '대기' : status}>{status}</span>
+  const styleKey = status.startsWith('대기 중 ·') ? '대기' : status === '실행 중' ? '작업 중' : status
+  return <span className="todo-chip" data-status={styleKey}>{status}</span>
 }
 
 function RowMeta({ item }: { item: TodoItem }) {
@@ -168,14 +164,14 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
         menu.current?.hidePopover()
         trigger.current?.focus()
       }}>
-      <button type="button" role="menuitem" onClick={() => { menu.current?.hidePopover(); trigger.current?.focus(); onDelete() }}>삭제</button>
+      <button type="button" role="menuitem" style={{ minHeight: 36 }} onClick={() => { menu.current?.hidePopover(); trigger.current?.focus(); onDelete() }}>삭제</button>
     </div>
   </div>
 }
 
 type Receipt = { char: string; title: string } & (
   | { kind: 'migration' }
-  | { kind: 'asset'; assetKind: ReadyAssetKind; picture: string; backups: MakerRegistrationBackup[]; notice?: string }
+  | { kind: 'asset'; picture: string; backups: MakerRegistrationBackup[]; notice?: string }
 )
 
 /**
@@ -276,12 +272,13 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
   const progress = todo.production
   const finished = progress ? PRODUCTION_STEPS.filter(([key]) => progress[key]).map(([, label]) => label) : []
   const next = progress && PRODUCTION_STEPS.find(([key]) => !progress[key])
+  const canStartNext = waiting.length === 0 && inFlight.length === 0
+  const nextSkill = canStartNext && next?.[0] === 'skill'
   const listColumn = <aside ref={list} aria-label="할 일 목록" tabIndex={-1} className="todo-list workspace-list">
       <section className="todo-production">
         <h2 className="todo-group-head">만드는 순서</h2>
         <p>{PRODUCTION_STEPS.map(([, label]) => label).join(' → ')}</p>
-        <p className="caption">{progress ? (finished.length ? `완료 · ${finished.join(', ')}` : '완료 0/4') : '제작 상태를 읽을 수 없습니다.'}
-          {next && <> · 다음은 {next[1]}</>}</p>
+        <p className="caption">{progress ? (finished.length ? `완료 · ${finished.join(', ')}` : '완료 0/4') : '제작 상태 읽기 실패'}</p>
       </section>
       {TODO_GROUPS.map((group) => {
         const rows = items.filter((item) => item.group === group.id)
@@ -299,34 +296,37 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
     {completed ? <PublicationReceipt gameId={gameId} receipt={completed} next={items.find((item) => item.key === nextAfterPublication.current && item.group === 'review') ?? nextReview(items, null)}
       onNext={(item) => select(item.key)} onClose={() => { setReceipt(undefined); setSelected(null) }}
       onOpenMake={onOpenMake} onOpenAsset={onOpenAsset} /> : current === null ? <TodoFrame head={<ScreenHeader title="할 일"
-        status={waiting.length ? { word: '실행 기다림' }
-          : inFlight.length ? { word: inFlight.some((item) => item.group === 'stopped') ? '멈춘 것' : '에이전트가 작업 중', rest: '새로 만들기 전에 아래 작업부터' }
-          : next ? { word: '다음', rest: next[1] } : { word: '확인할 것 없음', rest: '에이전트가 결과를 올리면 여기에 나타남' }}
-        actions={<><Button onClick={go.assets}>에셋 보기</Button><Button onClick={go.skills}>스킬·이펙트 보기</Button></>}
-        primary={<Button variant="primary" onClick={go.newAsset}>aixel에서 가져오기</Button>} />}>
+        status={waiting.length ? { word: waiting.every(({ item }) => item.queued !== undefined) ? '대기 중' : '실행 기다림' }
+          : inFlight.length ? { word: inFlight.some((item) => item.group === 'stopped') ? '멈춤' : '실행 중' }
+          : next ? { word: '다음', rest: next[1] } : { word: '확인할 것 없음' }}
+        actions={<><Button style={{ minHeight: 36 }} onClick={go.assets}>에셋 보기</Button>{nextSkill
+          ? <Button style={{ minHeight: 36 }} onClick={go.newAsset}>aixel에서 가져오기</Button>
+          : <Button style={{ minHeight: 36 }} onClick={go.skills}>스킬·이펙트 보기</Button>}</>}
+        primary={nextSkill
+          ? <Button variant="primary" style={{ minHeight: 36 }} onClick={go.skills}>스킬·이펙트 보기</Button>
+          : <Button variant="primary" style={{ minHeight: 36 }} onClick={go.newAsset}>aixel에서 가져오기</Button>} />}>
         {waiting.length ? <section className="todo-waiting" aria-label="실행을 기다리는 제작 작업">
           {!autoContinue && waiting.some(({ item }) => !item.queued) &&
-            <p className="caption">자동 실행이 꺼져 있습니다. 제작 화면에서 실행을 누르세요.</p>}
+            <p className="caption">자동 실행 꺼짐</p>}
           <ul>{waiting.map(({ item, char }) => <li key={item.key}>
             <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
-            <Button onClick={() => onOpenMake(char)} aria-label={`${item.title} 제작 화면 열기`}>제작 화면 열기</Button>
+            <Button style={{ minHeight: 36 }} onClick={() => onOpenMake(char)} aria-label={`${item.title} 제작 열기`}>제작 열기</Button>
           </li>)}</ul>
         </section> : inFlight.length ? <section className="todo-waiting" aria-label="진행 중이거나 멈춘 작업">
-          <p className="caption">확인할 것 없음 · 아래 작업이 끝나면 결과가 여기에 나타납니다. 멈춘 것은 열어서 이유를 보세요.</p>
           <ul>{inFlight.map((item) => <li key={item.key}>
             <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
             {item.target.kind === 'make'
-              ? <Button onClick={() => item.target.kind === 'make' && onOpenMake(item.target.char)} aria-label={`${item.title} 제작 화면 열기`}>제작 화면 열기</Button>
-              : <Button onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
+              ? <Button style={{ minHeight: 36 }} onClick={() => item.target.kind === 'make' && onOpenMake(item.target.char)} aria-label={`${item.title} 제작 열기`}>제작 열기</Button>
+              : <Button style={{ minHeight: 36 }} onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
           </li>)}</ul>
-        </section> : <div className="todo-empty"><p className="caption">확인할 것 없음{next ? ` · ${NEXT_STEP_TEXT[next[0]]}` : ''}</p></div>}
+        </section> : next?.[0] === 'room' && <div className="todo-empty"><p className="caption">방 메뉴 · 새 방 만들기</p></div>}
       </TodoFrame>
       : current.target.kind === 'make' ? current.group === 'notice'
         ? <TodoFrame head={<ScreenHeader title={current.title} status={{ ...itemStatus(current), wrap: true }}
-          actions={<Button onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 화면 열기</Button>} />} />
+          actions={<Button style={{ minHeight: 36 }} onClick={() => current.target.kind === 'make' && onOpenMake(current.target.char)}>제작 열기</Button>} />} />
         : <MakeDecision key={current.key} item={current} gameId={gameId} char={current.target.char} onDecided={decided} onRequested={setSelected}
           onRegistrationReceipt={(view, backups, notice) => recordPublication(current, { char: view.char, title: view.displayName ?? view.char,
-            kind: 'asset', assetKind: view.job.kind, picture: receiptPictureFile(view), backups, notice })}
+            kind: 'asset', picture: receiptPictureFile(view), backups, notice })}
           onRegistrationMigrated={(char) => setReceipt({ char, title: current.title, kind: 'migration' })}
           onOpen={() => current.target.kind === 'make' && onOpenMake(current.target.char)} onOpenMaterial={onOpenMake} onOpenSettings={onOpenSettings} />
       : current.target.kind === 'experiment' ? <ExperimentDecision key={current.key} item={current} gameId={gameId} experiment={current.target.experiment} attempt={current.target.attempt} onDecided={decided}
@@ -354,16 +354,15 @@ function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake
   onOpenMake: (char: string) => void; onOpenAsset: (location: AssetLocation) => void
 }) {
   if (receipt.kind === 'migration') return <TodoFrame head={<ScreenHeader title={receipt.title}
-    status={{ word: '등록 기록을 옮겼습니다', rest: '제작 화면을 열어 게임에 다시 넣을 변경이 있는지 확인하세요', live: true, wrap: true }}
-    actions={<><Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button><Button onClick={onClose}>닫기</Button></>} />} />
+    status={{ word: '등록 기록 옮김', live: true, wrap: true }}
+    actions={<><Button style={{ minHeight: 36 }} onClick={() => onOpenMake(receipt.char)}>제작 열기</Button><Button style={{ minHeight: 36 }} onClick={onClose}>닫기</Button></>} />} />
   const word = '게임에 넣었습니다'
   return <TodoFrame head={<ScreenHeader title={receipt.title} status={{ word, live: true }}
-    primary={next && <Button variant="primary" onClick={() => onNext(next)}>다음 내 차례</Button>}
+    primary={next && <Button variant="primary" style={{ minHeight: 36 }} onClick={() => onNext(next)}>다음 내 차례</Button>}
     actions={<>
-      {receipt.kind === 'asset' && receipt.assetKind === 'character' && <span className="caption">동작은 aixel에서 만듭니다.</span>}
-      <Button onClick={() => onOpenAsset({ name: receipt.char, motion: 'base', frame: 0 })}>에셋에서 보기</Button>
-      {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button onClick={() => onOpenMake(receipt.char)}>제작 화면 열기</Button>}
-      <Button onClick={onClose}>닫기</Button>
+      <Button style={{ minHeight: 36 }} onClick={() => onOpenAsset({ name: receipt.char, motion: 'base', frame: 0 })}>에셋에서 보기</Button>
+      {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button style={{ minHeight: 36 }} onClick={() => onOpenMake(receipt.char)}>제작 열기</Button>}
+      <Button style={{ minHeight: 36 }} onClick={onClose}>닫기</Button>
     </>} />}>
     <ReceiptStage gameId={gameId} receipt={receipt} />
     {receipt.kind === 'asset' && <>
@@ -430,9 +429,16 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
-  // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
-  if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">파일이 깨져 이 에셋을 열 수 없습니다. 위 제목에 적힌 파일을 고치면 다시 열립니다.</p></TodoFrame>
-  if (view.spec.kind !== 'map') return <TodoFrame head={<Head item={item} />}><p className="caption">이 에셋 제작은 aixel에서 이어서 진행하세요.</p></TodoFrame>
+  if (view === null) return <TodoFrame head={<Head item={item} />}>
+    <p className="caption" role="alert">제작 파일 읽기 실패 · spec.json을 고쳐 다시 여세요.</p>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+      <Button style={{ minHeight: 36 }} onClick={() => void window.wb.revealInFinder(gameId, `art/make/${char}/spec.json`)}>spec.json 위치 열기</Button>
+      <Button style={{ minHeight: 36 }} onClick={() => void reload()}>다시 열기</Button>
+    </div>
+  </TodoFrame>
+  if (view.spec.kind !== 'map') return <TodoFrame head={<Head item={item} />}><div className="todo-empty">
+    <p className="caption">aixel 이전 필요</p><Button style={{ minHeight: 36 }} onClick={onOpen}>제작 열기</Button>
+  </div></TodoFrame>
   return <Progress gameId={gameId} view={view} layout="decision" onChanged={reload} onRequests={onOpen} onOpenAsset={onOpen} onOpenMaterial={onOpenMaterial} registered={false}
     onRegistrationReceipt={(backups, notice) => onRegistrationReceipt(view, backups, notice)}
     onRegistered={async (name, completion) => { if (completion === 'migration') onRegistrationMigrated(name) }}

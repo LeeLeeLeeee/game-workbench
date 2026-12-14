@@ -83,7 +83,7 @@ test('shows repeated materials, tile indices, map placements and prop collision 
     }
     if (kind === '소품') {
       await expect(preview.locator('.static-collision')).toHaveCount(1)
-      await expect(screen.getByLabel('게임에서 쓰는 역할').locator('option[value="prop"]')).toHaveText('소품')
+      await expect(screen.getByLabel('게임 역할').locator('option[value="prop"]')).toHaveText('소품')
     }
     if (kind === '재질') {
       await expect(preview.locator('pattern')).toHaveCount(1)

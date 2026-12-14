@@ -91,6 +91,24 @@ async function register() {
   return { ...config, gamesChanged, invoke }
 }
 
+it('starts a folder retry in the rejected folder and clears it on cancel', async () => {
+  const folder = join(h.dir, 'photos')
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'keep.txt'), 'keep')
+  const picker = vi.mocked(dialog.showOpenDialog)
+  picker.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+    .mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    .mockResolvedValueOnce({ canceled: true, filePaths: [] })
+  const { invoke } = await register()
+
+  await expect(invoke('addGame')).resolves.toEqual({ problem: 'photos · Godot 게임 폴더 또는 빈 폴더 필요' })
+  expect(picker.mock.calls[0]?.[0]).toMatchObject({ defaultPath: undefined })
+  await expect(invoke('addGame')).resolves.toBeNull()
+  expect(picker.mock.calls[1]?.[0]).toMatchObject({ defaultPath: folder })
+  await expect(invoke('addGame')).resolves.toBeNull()
+  expect(picker.mock.calls[2]?.[0]).toMatchObject({ defaultPath: undefined })
+})
+
 it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
   const game = { id: 'mine', path: join(h.dir, 'game'), name: 'Mine', godotPath: join(h.dir, 'Godot') }
   const runtime = join(game.path, 'generated/rooms/_runtime')

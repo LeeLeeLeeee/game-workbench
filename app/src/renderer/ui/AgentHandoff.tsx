@@ -28,21 +28,21 @@ function resultOf(run: AgentRunView, progressed: boolean, stepFailure: string | 
   return { text: blocked ? '막힘' : '진행 없음', tier: 'attention' }
 }
 
-function Ended({ run, progressed, stepFailure, startBlocked, onOpenSettings }: { run: AgentRunView; progressed: boolean; stepFailure: string | null; startBlocked: boolean; onOpenSettings?: () => void }) {
+function Ended({ run, progressed, stepFailure, onOpenSettings }: { run: AgentRunView; progressed: boolean; stepFailure: string | null; onOpenSettings?: () => void }) {
   const result = resultOf(run, progressed, stepFailure)
   const minutes = run.endedAt ? Math.max(0, Math.round((Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 60_000)) : 0
   const denial = run.denied.length > 0 ? deniedText(run.denied.length, progressed) : null
   const noProgress = makeDidNotAdvance(run)
   const reason = stepFailure ?? run.blockedReason ?? (result.text === '막힘' && denial ? denial
-    : run.reason === run.warning || /^종료 코드 /.test(run.reason ?? '') ? '작업 중 오류가 났습니다.'
-      : run.reason ?? (run.warning ? '작업 중 오류가 났습니다.' : startBlocked ? '제작 화면에서 실패 이유를 확인하세요.' : '실행을 눌러 다시 시작하세요.'))
+    : (run.warning && run.reason === run.warning) || /^종료 코드 /.test(run.reason ?? '') ? '실행 오류'
+      : run.reason ?? (run.warning ? '실행 오류' : '이유 없음'))
   const report = run.report ?? (/^(끝|실패): /.test(run.activity) ? run.activity : null)
   return <div className="handoff-result">
     <span className="caption">지난 실행</span>
     <Badge text={result.text} tier={result.tier} />
     <div className="handoff-reason-row">
-      <p className="handoff-reason">{stepFailure ?? (progressed ? `${readyText[run.target.kind]}가 준비됐습니다 · 확인하세요` : noProgress ? MAKE_NO_PROGRESS : `단계가 끝나지 않았습니다 · ${reason}`)}</p>
-      {!progressed && onOpenSettings && startFailed(run) && <Button onClick={onOpenSettings}>설정 열기</Button>}
+      <p className="handoff-reason">{stepFailure ?? (progressed ? `${readyText[run.target.kind]} 준비됨` : noProgress ? MAKE_NO_PROGRESS : reason)}</p>
+      {!progressed && onOpenSettings && startFailed(run) && <Button style={{ minHeight: 36 }} onClick={onOpenSettings}>설정 열기</Button>}
     </div>
     <details className="handoff-result-details">
       <summary>자세히</summary>
@@ -57,7 +57,7 @@ function Ended({ run, progressed, stepFailure, startBlocked, onOpenSettings }: {
 }
 
 function Log({ log }: { log: AgentRunLog | null }) {
-  if (log === null) return <p className="caption">작업 기록이 없습니다.</p>
+  if (log === null) return <p className="caption">작업 기록 없음</p>
   return <div className="handoff-log-box">
     <ol className="handoff-log" aria-label="작업 기록">
       {log.lines.map((line, i) => <li key={i}><time>{clock(line.at)}</time>{line.text}</li>)}
@@ -95,7 +95,7 @@ export function useStartRun(target: AgentTarget, selection: AgentSelection): { a
  * 실행 starts the default (or chosen) agent in the app and follows it here; 직접 실행하기 keeps the copyable
  * commands for running it yourself. Saving a request never starts an agent.
  */
-export function AgentHandoff({ commands, target, returnTo = '결과가 저장되면 이 화면으로 돌아와 그림을 확인하세요.', compact = false, progressed = true, makerStep = null, onOpenSettings, selection, showDestination = true, startInHead = false, startBlocked = false, hidePromptCopy = false, queued }: {
+export function AgentHandoff({ commands, target, returnTo, compact = false, progressed = true, makerStep = null, onOpenSettings, selection, showDestination = true, startInHead = false, startBlocked = false, hidePromptCopy = false, queued }: {
   selection?: AgentSelection; showDestination?: boolean; hidePromptCopy?: boolean
   /** 실행 is the screen's 주 버튼 in its 화면 머리 (useStartRun): not repeated here. */
   startInHead?: boolean
@@ -123,7 +123,7 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
   const [override, setAgent] = selection ?? localSelection
   const agent = override ?? view?.settings.defaultAgent ?? null
   const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
+  const [problem, setProblem] = useState<{ action: 'start' | 'stop'; message: string } | null>(null)
   const [notice, setNotice] = useState('')
   const [showLog, setShowLog] = useState(false)
   const [log, setLog] = useState<AgentRunLog | null>(null)
@@ -136,78 +136,78 @@ export function AgentHandoff({ commands, target, returnTo = '결과가 저장되
     // Re-read while the run writes new lines; distinct commands can share the same screen text.
   }, [showLog, run])
 
-  const act = async (call: () => Promise<{ ok: true } | { ok: false; message: string }>): Promise<void> => {
+  const act = async (action: 'start' | 'stop', call: () => Promise<{ ok: true } | { ok: false; message: string }>): Promise<void> => {
     setBusy(true)
-    setProblem('')
+    setProblem(null)
     try {
       const result = await call()
-      if (!result.ok) setProblem(result.message)
+      if (!result.ok) setProblem({ action, message: result.message })
     } catch (e) {
-      setProblem(errorText(e))
+      setProblem({ action, message: errorText(e) })
     } finally {
       setBusy(false)
     }
   }
 
   const copy = async (value: string): Promise<void> => {
-    try { await navigator.clipboard.writeText(value); setNotice('복사했습니다. 에이전트에 전달해 실행하세요.') }
-    catch { setNotice(commands.prompt ? '클립보드에 복사하지 못했습니다. 상세 보기에서 직접 복사하세요.' : '클립보드에 복사하지 못했습니다.') }
+    try { await navigator.clipboard.writeText(value); setNotice('복사됨') }
+    catch { setNotice(commands.prompt ? '복사 실패 · 상세 보기' : '복사 실패') }
   }
 
   const picker = <AgentPicker agent={agent} busy={busy} onSelect={setAgent} />
-  const logButton = <Button pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
+  const logButton = <Button style={{ minHeight: 36 }} pressed={showLog} onClick={() => setShowLog((v) => !v)}>작업 기록 보기</Button>
 
   const { prompt } = commands
   const availableCommands = (['codex', 'claude', 'agy'] as const).filter((id) => commands[id])
   const terminalCopies = <div className="handoff-actions">
-    {availableCommands.map((id) => <Button key={id} onClick={() => void copy(commands[id])}>{id === 'claude' ? 'Claude' : AGENT_LABELS[id]} 명령 복사</Button>)}
+    {availableCommands.map((id) => <Button key={id} style={{ minHeight: 36 }} onClick={() => void copy(commands[id])}>{id === 'claude' ? 'Claude' : AGENT_LABELS[id]} 명령 복사</Button>)}
   </div>
 
   return <section className={compact ? 'agent-handoff compact' : 'agent-handoff'} aria-label="에이전트 실행">
-    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2><span className="caption">{running ? <><Spinner />에이전트 작업 중</> : run ? `지난 실행 · ${resultOf(run, progressed, stepFailure).text}` : '요청 저장됨 · 아직 실행 안 함'}</span></div>}
+    {!compact && <div className="handoff-head"><h2 className="h-card">에이전트 실행</h2>{!run && queued === undefined && <span className="caption">요청 저장됨</span>}</div>}
     {running ? <div className="handoff-run" role="status" aria-label="에이전트 실행 상태">
-      <p><Spinner /><strong>{AGENT_LABELS[run.agent]} 작업 중</strong><span className="caption">{run.stage ? ` · ${run.stage}` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}{run.stopping ? ' · 멈추는 중' : ''}</span></p>
+      <p><Spinner /><strong>{run.stopping ? '멈추는 중' : '실행 중'}</strong><span className="caption"> · {AGENT_LABELS[run.agent]}{run.stage ? ` · ${run.stage}` : ''} · {minutes < 1 ? '1분 미만' : `${minutes}분째`}{run.typicalMinutes ? ` · 보통 ${run.typicalMinutes}분` : ''}</span></p>
       <p className="handoff-activity">{run.activity}{waitMinutes >= 1 ? ` · ${waitMinutes}분째` : ''}</p>
       <p className="caption handoff-last-output">{quietMinutes >= 5 ? `마지막 출력 ${quietMinutes}분 전` : ''}</p>
       <div className="handoff-actions">
         {logButton}
-        <Button disabled={busy || run.stopping} onClick={() => void act(() => window.wb.agentRunStop(target))}>멈추기</Button>
+        <Button style={{ minHeight: 36 }} disabled={busy || run.stopping} onClick={() => void act('stop', () => window.wb.agentRunStop(target))}>멈추기</Button>
       </div>
     </div> : queued !== undefined ? <div className="handoff-run">
-      <p role="status">{queuePositionLabel(queued)} · 앞 작업이 끝나면 시작합니다.</p>
+      <p role="status">대기 중 · {queuePositionLabel(queued)}</p>
       <div className="handoff-actions">
-        <Button disabled={busy} onClick={() => void act(() => window.wb.agentRunStop(target))}>대기 취소</Button>
+        <Button style={{ minHeight: 36 }} disabled={busy} onClick={() => void act('stop', () => window.wb.agentRunStop(target))}>대기 취소</Button>
       </div>
     </div> : <div className="handoff-run">
-      {run && <Ended run={run} progressed={progressed} stepFailure={stepFailure} startBlocked={startBlocked} onOpenSettings={onOpenSettings} />}
+      {run && <Ended run={run} progressed={progressed} stepFailure={stepFailure} onOpenSettings={onOpenSettings} />}
       {showDestination && view && <Destination view={view} manual={agent} picker={picker} onChange={settingsHub.openAgentSettings} />}
       <div className="handoff-actions">
         {/* 실행 in the 화면 머리 is the screen's white button (U2 decision); here, beside the agent's choice, it is outlined
             so the screen keeps one white button (remeasure 29, U2-9). */}
-        {!startInHead && !startBlocked && <Button disabled={busy || agent === null} onClick={() => void act(() => window.wb.agentRunStart(target, agent ?? 'claude'))}>실행</Button>}
+        {!startInHead && !startBlocked && <Button style={{ minHeight: 36 }} disabled={busy || agent === null} onClick={() => void act('start', () => window.wb.agentRunStart(target, agent ?? 'claude'))}>
+          {problem?.action === 'start' || (run && !progressed) ? '다시 시도' : '실행'}
+        </Button>}
         {!view && picker}
         {run && logButton}
       </div>
     </div>}
-    {problem && <p role="alert" className="caption handoff-problem">{problem}</p>}
+    {problem && <p role="alert" className="caption handoff-problem">{problem.message}</p>}
     {/* The log floats over the screen (2026-11-17); it closes with the screen that owns this handoff. */}
     {showLog && <FloatingPanel id="agent-log" title="에이전트 작업 기록" onClose={() => setShowLog(false)}
       size={{ width: 560, height: 420, y: Math.max(64, window.innerHeight - 444) }}><Log log={log} /></FloatingPanel>}
     <div className="handoff-options"><details className="handoff-manual">
       <summary>직접 실행하기</summary>
       {prompt
-        ? !hidePromptCopy && <div className="handoff-actions"><span className="handoff-number">A</span><Button onClick={() => void copy(prompt)}>작업 지시 복사</Button></div>
-        : <div className="handoff-actions"><span className="handoff-number">A</span>{terminalCopies}</div>}
-      <details className="handoff-details">
+        ? !hidePromptCopy && <div className="handoff-actions"><Button style={{ minHeight: 36 }} onClick={() => void copy(prompt)}>작업 지시 복사</Button></div>
+        : terminalCopies}
+      {(prompt || returnTo) && <details className="handoff-details">
         <summary>상세 보기</summary>
-        <div className="handoff-grid">
-          {prompt && <div><span className="handoff-number">B</span><strong>터미널에서 실행</strong>{terminalCopies}</div>}
-          <div><span className="handoff-number">↳</span><strong>실행 후 돌아오기</strong><p className="caption">{returnTo}</p><p className="caption">저장·복사만으로 에이전트가 실행되지는 않습니다.</p></div>
-        </div>
+        {prompt && terminalCopies}
+        {returnTo && <p className="caption">{returnTo}</p>}
         {prompt && <div className="handoff-text"><pre>{prompt}</pre>{availableCommands.map((id) => (
           <div key={id}><p className="caption">{AGENT_LABELS[id]}</p><pre>{commands[id]}</pre></div>
         ))}</div>}
-      </details>
+      </details>}
       {notice && <p role="status" className="caption">{notice}</p>}
     </details>
     {commands.prompt && <TeamHandoff key={commands.prompt} prompt={commands.prompt} />}</div>

@@ -54,6 +54,7 @@ interface AssetsTabProps {
   /** Opens the make page of an asset made in this game (관절·부위 다시 요청). */
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
+  onMigration?: () => void
   onAixelImport?: (assetId: string | null) => void
   /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
   onRoomShown?: () => void
@@ -75,7 +76,7 @@ function supportsEquipment(view: CharacterView): boolean {
 }
 
 /** A registered asset (에셋 › 게임에 들어간 것): loads it, then shows its sheet (AssetSheet). */
-export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onRoomShown }: AssetsTabProps) {
+export function AssetsTab({ gameId, initialCharacter, initialLocation, registrationMigrated, onGym, onOpenSettings, onLibrary, backLabel = '에셋', initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration, onRoomShown }: AssetsTabProps) {
   const [initial] = useState(initialCharacter)
   const [list, setList] = useState<CharacterListView | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
@@ -147,7 +148,7 @@ export function AssetsTab({ gameId, initialCharacter, initialLocation, registrat
     registeredAssets={list.characters} initialLocation={initialLocation ?? null}
     registrationMigrated={registrationMigrated && character.name === initialCharacter}
     onCharacter={setCharacter} onReload={() => { setRevision((r) => r + 1); void loadList() }}
-    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} />
+    onGym={onGym} onOpenSettings={onOpenSettings} onLibrary={onLibrary} backLabel={backLabel} initialRoomTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onMake={onMake} onAixelImport={onAixelImport} onMigration={onMigration} />
 }
 
 /** A failing check's words for the 상태 한 줄: how many fail across the asset, then the first one. */
@@ -157,23 +158,10 @@ function checkStatus(checks: MotionView['checks']): ScreenStatus | null {
   return { word: `자동 검사 실패 ${failing.length}`, rest: `${failing[0].label} · ${failing[0].detail}` }
 }
 
-const SHEET_HELP = [
-  '자동 검사는 그림 파일을 저장하면 바로 다시 합니다. 실패한 팔레트·투명 배경 줄을 누르면 그 픽셀을 그림에 표시합니다.',
-  '쓴 색을 누르면 그림에서 그 색이 쓰인 자리를 표시합니다. 비교 팔레트에 없는 색은 점선으로 보이고 ‘팔레트 밖’으로 셉니다.',
-  '게임 팔레트와 비교는 알려 주기만 하고 검사 실패로 치지 않습니다.'
-]
-const KEYS_HELP = 'Space 재생과 일시정지, ← → 프레임, ↑ ↓ 동작을 옮깁니다.'
-const PLAYER_HELP = [
-  '프레임 줄 위의 가는 띠는 프레임마다 재생 시간의 비율입니다. 프레임 그림을 누르면 그 프레임에서 멈춥니다.',
-  KEYS_HELP
-]
+const KEYS_HELP = 'Space 재생·멈추기, ← → 컷, ↑ ↓ 동작'
 /** The effects tab's sentences (design-notes "?에 넣을 글"). */
 const EFFECT_HELP = [
-  '효과의 px는 확대하기 전 그림의 한 픽셀입니다.',
-  '적용 순서: 위에서 아래로 켠 효과만 차례로 적용합니다. 빛 번짐은 그 줄까지 만들어진 그림에서 밝은 곳을 찾습니다.',
-  '저장: 고치는 대로 asset-effects.json에 저장합니다. 원본 PNG와 Aseprite 파일은 바뀌지 않습니다.',
-  '캐릭터는 고른 동작 하나에, 소품과 맵은 그림 한 장 전체에 효과가 붙습니다. 다른 동작을 고르면 묻지 않고 그 동작의 효과를 엽니다.',
-  '열었을 때로 되돌리기는 이 화면을 연 뒤 고른 대상에 한 것을 모두 되돌립니다. 누른 뒤에는 같은 자리의 ‘되돌리기 전으로’로 돌아옵니다.',
+  '켜진 효과를 위에서부터 적용합니다. 빛 번짐은 그 줄까지 만든 그림에 적용합니다.',
   // Godot에서 연결 (design-notes "?에 넣을 글"; the 지원하는 연결 / 지원하지 않음 note at the top of effect.gdshader,
   // effectShader.ts godotEffectShader, F2a-fix3-picks).
   'Godot에서 연결: 캐릭터는 그 동작을 재생하는 노드의, 맵과 소품은 그 그림을 보이는 노드의 Material에 effect.tres를 넣습니다.',
@@ -186,7 +174,7 @@ const EFFECT_HELP = [
  * not yet in the game) in the 목록 칸, the stage with its 보기 줄 and 읽는 줄, and checks and colours in the side panel.
  * 애니메이션 만들기 opens its form in the side panel (Asset-AnimNew); a request opens its review (Asset-MotionReview).
  */
-function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onAixelImport }: {
+function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocation, registrationMigrated, onCharacter, onReload, onGym, onOpenSettings, onLibrary, backLabel, initialRoomTool, onNewRoomAsset, onMake, onAixelImport, onMigration }: {
   registrationMigrated?: boolean
   gameId: string; character: CharacterView; initialLocation: AssetLocation | null
   weapons: WeaponItem[] | null
@@ -194,6 +182,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   onCharacter: (update: (view: CharacterView | null) => CharacterView | null) => void
   onReload: () => void
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
+  onMigration?: () => void
   onAixelImport?: (assetId: string | null) => void
 }) {
   const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
@@ -308,6 +297,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     setFrame(index)
     clock.set(durations.slice(0, index).reduce((sum, ms) => sum + ms, 0))
   }
+  const selectHighlight = (next: Highlight): void => {
+    setHighlight(next)
+    if (!motion || !next) return
+    const positions = highlightPixels(next, motion, bitmap)
+    if (positions.length === 0 || positions.some((pixel) => pixel.frame === shown + 1)) return
+    showFrame(positions.reduce((first, pixel) => Math.min(first, pixel.frame), count) - 1)
+  }
   const step = (delta: number): void => {
     showFrame((shown + delta + count) % count)
   }
@@ -362,10 +358,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const materialTarget = effectsTab && missing === null && !isReference ? effectTarget : null
   const material = useEffectMaterial(gameId, character.name, materialTarget, effects.savedVersion, materialTarget !== null && effects.unsaved(materialTarget),
     materialTarget === null ? '' : JSON.stringify(effects.list(materialTarget)), () => materialTarget === null ? Promise.resolve(false) : effects.whenSaved(materialTarget))
-  const madeAt = material.view?.madeAt ?? null
-  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: effectsTab
-    ? [...EFFECT_HELP, ...(madeAt ? [`머티리얼을 만든 시각: ${new Date(madeAt).toLocaleString('ko-KR')}`] : []), ...(isCharacter ? [PLAYER_HELP[0], KEYS_HELP] : [])]
-    : [...SHEET_HELP, ...(isCharacter ? PLAYER_HELP : STATIC_HELP)] }), [isCharacter, effectsTab, madeAt])
+  const help = useMemo<ScreenHelp>(() => ({ topic: 'motion', items: [
+    ...(effectsTab ? EFFECT_HELP : isCharacter ? [] : STATIC_HELP),
+    ...(isCharacter ? [KEYS_HELP] : [])
+  ] }), [isCharacter, effectsTab])
 
   // The effects' clock (impl-plan F1 "시간"): a character's runs while its frames play and stops where it is when paused
   // (the stage never moves on pausing); a picked frame sets it (showFrame). A static picture's runs on its own 재생.
@@ -388,10 +384,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const aixelGuide = !isMap && (character.aixelManaged ? <>
     {character.aixelAssetId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: character.aixelAssetId }} />}
     {onAixelImport && character.aixelAssetId && <Button onClick={() => onAixelImport(character.aixelAssetId ?? null)}>aixel에서 가져오기</Button>}
-  </> : <span className="caption">그림이나 동작을 고치려면 먼저 aixel로 이전하세요.</span>)
-  const mapGuide = mapPicture && overview ? registered?.mapDesign
-    ? '다시 요청하면 방 편집에서 저장한 배치를 이어 씁니다.'
-    : '인물·벽·출구 배치는 방 편집 탭에서 고칩니다.' : null
+  </> : onMigration && <Button onClick={onMigration}>aixel로 옮기기</Button>)
   const more: MoreItem[] = [
     { label: '이름 변경', onSelect: () => setRenaming(true) },
     { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, character.dir) },
@@ -430,9 +423,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     <h2 className="as-list-head">{isCharacter ? <span>{characterMotionSummary(motions)}</span> : <><span>이미지 파일</span><span>{motions.length}</span></>}</h2>
     {directionNotice && <p className="caption as-list-keys">{directionNotice}</p>}
     {motionRows.map(({ entry, summary }, index) => {
-      // `8프레임 · 효과 2` on both tabs; a picture with effects drops its size, which the 화면 머리 says (AssetFx-Map).
       const fx = effectKinds.length > 0 ? effectCount(entry.name) : 0
-      const meta = [isCharacter ? `${entry.sheet.frameCount}프레임` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
+      const meta = [isCharacter ? `${entry.sheet.frameCount}컷` : fx > 0 ? null : `${entry.sheet.sheetWidth}×${entry.sheet.sheetHeight}`,
         entry.autoBadge.text !== '통과' ? entry.autoBadge.text : null, fx > 0 ? `효과 ${fx}` : null,
         effects.saveFailures.has(effectTargetKey(kind, entry.name)) ? '저장 실패' : null]
       const rowLabel = isCharacter ? characterMotionLabel(entry) : staticFileLabel(kind, entry.name)
@@ -462,16 +454,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
 
   const checks = motions.flatMap((motion) => visibleAssetChecks(motion, isCharacter))
   const status: ScreenStatus = registrationMigrated ? { word: '등록 기록을 옮겼습니다',
-    rest: isMap ? '방 편집을 열어 방을 고치고 다시 넣을 수 있습니다' : '이 화면에서 게임에 들어간 파일을 확인하세요', live: true, wrap: true }
-    : character.aixelManaged ? { word: 'aixel에서 관리', rest: isCharacter ? '동작은 aixel에서 만듭니다' : undefined }
-    : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만', rest: '먼저 aixel로 이전해 동작을 만드세요' }
+    live: true }
+    : character.aixelManaged ? { word: 'aixel에서 관리' }
+    : checkStatus(checks) ?? (isCharacter && motions.every((m) => m.sheet.frameCount === 1) ? { word: '기준 그림만' }
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
-  const usage = kind === 'material' ? '타일셋의 위·아래 재질로 고를 수 있습니다'
-    : kind === 'prop' ? '맵 배치 초안과 방 편집에서 놓을 수 있습니다' : null
   const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy') ? combatMotionLine(motions) : ''
   const head = (headerStatus = status, primary?: ReactNode): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
     notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
-    status={(mapGuide ?? usage) ? { ...headerStatus, wrap: true, rest: <>{headerStatus.rest} · <span>{mapGuide ?? usage}</span></> } : headerStatus} more={more}
+    status={headerStatus} more={more}
     primary={primary}
     actions={<>
       {renaming && <RenameDialog asset={{ gameId, name: character.name, source: 'registered' }} name={title} dir={character.dir} onClose={() => setRenaming(false)} save={async (name) => {
@@ -508,10 +498,10 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
     const removeOnly = effects.loaded && effects.problem === null && missing !== null
     // What the material is for (AssetFx-Export): 효과 없음, 없음, 만드는 중, 만들어짐, 다시 만들기 필요, 실패.
     const active = selectShaderEffects(list).active.length
-    const fxMaterial = materialStatus({ label: targetLabel, isCharacter, effects: list.length, active, making: material.making, failure: material.failure,
+    const fxMaterial = materialStatus({ effects: list.length, active, making: material.making, failure: material.failure,
       saveFailed: materialTarget !== null && effects.saveFailures.has(materialTarget), view: material.view })
     const makeMaterial = <Button variant="primary" disabled={materialTarget === null || !fxMaterial.canMake}
-      onClick={material.make}>머티리얼 만들기</Button>
+      onClick={material.make}>이펙트 재질 만들기</Button>
     // A list that did not save stays on screen as changed; the 상태 한 줄 names the targets, the 알림 칸 says why (F1 review P2-1).
     const failed = [...effects.saveFailures]
     const fxStatus: ScreenStatus = effects.problem ? { word: '효과 파일을 읽을 수 없음', rest: `다음: ${character.dir}/asset-effects.json 고치기` }
@@ -537,13 +527,13 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
         : <EffectClockRead playing={effectPlaying} onPlaying={setEffectPlaying} clock={clock} />}
       <EffectReadout effect={picked} ignored={picked !== null && ignoredGlows.includes(picked.id)} clock={clock} narrow={narrow} />
     </>
-    const failure = material.failure ? `${material.failure} 전에 만든 파일은 그대로 있습니다.` : null
+    const failure = material.failure ? `${material.failure} · 기존 파일 보존` : null
     const problem = effects.problem ?? failure ?? material.openError
     return <ReviewListContext.Provider value={listColumn}>
       <ReviewLayout rootLabel="게임에 넣은 에셋" label="그림 작업 공간" head={head(fxStatus, makeMaterial)} view={fxView} stage={fxStage} read={fxRead}
         notice={problem || failed.length > 0 || effects.saveDropped.size > 0 ? <div className="animation-error ae-notice">
-          {/* A plain failure reason keeps the full error on hover (lead, F3). */}
-          {problem && <p title={problem === failure ? material.failureDetail ?? undefined : undefined}>{problem}</p>}
+          {problem && <p>{problem}</p>}
+          {failure && material.failureDetail && <details><summary>오류 자세히</summary>{material.failureDetail}</details>}
           {failed.map(([target, why]) => <p key={target}>{target}의 효과를 저장하지 못했습니다. 화면의 목록은 파일과 다릅니다. {why}</p>)}
           {[...effects.saveDropped].map(([target, why]) => <p key={`dropped-${target}`}>{target}: {why} 에셋을 다시 열면 지금 폴더의 효과가 보입니다.</p>)}
         </div> : undefined}
@@ -568,14 +558,14 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       handPoint={sideTab === 'equipment' && (equipment.editing || receivedHand) ? equipment.hand?.at : undefined}
       onHandPick={sideTab === 'equipment' && equipment.editing ? equipment.pick : undefined}
       stripPlace={motions.some((m) => m.sheet.frameCount > 1)} narrow={narrow} durations={durations} onFrame={showFrame}
-      overlay={{ stageOutline: frameOutline, highlight }} />
+      overlay={{ stageOutline: frameOutline, highlight, pixels }} />
   const read = staticView ? <StaticReadBar view={staticView} pixels={pixels} />
     : <PlayerReadBar motion={motion} frame={shown} playing={playing} durations={durations} narrow={narrow} fps={{ draft: fpsDraft, onChange: changeFps }}
       onPlaying={(play) => { if (play && motion.loop === false && shown === count - 1) setFrame(0); setPlaying(play) }} onStep={step} />
   const combatItem = character.kind === 'item' ? weapons?.find((item) => item.name === character.name) : undefined
   const checksSide = <div className="review-side as-side">
-    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
-    <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={setHighlight} onOpenSettings={onOpenSettings} />
+    <AutoChecks motion={motion} label={isCharacter ? characterMotionLabel(motion) : motion.name} isCharacter={isCharacter} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
+    <PaletteCard character={character} motion={motion} highlight={highlight} onHighlight={selectHighlight} onOpenSettings={onOpenSettings} />
     {staticView && <StaticProps view={staticView} />}
     {combatItem && <ItemCombatCard gameId={gameId} item={combatItem} />}
     {/* Keyed by the request: a 삭제 confirmation never moves on to another motion's request (V1 review P2-1). */}

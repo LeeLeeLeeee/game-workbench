@@ -136,8 +136,5 @@ export function StaticProps({ view }: { view: StaticView }) {
 
 /** The sentences the static stage used to show, for "?". */
 export const STATIC_HELP = [
-  '붉은 칸은 고른 검사나 색이 쓰인 자리입니다.',
-  '타일셋의 숫자는 타일 번호입니다.',
-  '방은 배치 초안입니다. 배치 초안을 확정하면 방 편집기에서 캐릭터, 출구, 소품을 놓습니다.',
-  '소품의 민트색 십자는 바닥 기준점(게임에서 이 소품을 놓는 자리), 주황 영역은 부딪히는 영역입니다.'
+  '소품 기준선 · 십자는 바닥 기준점, 주황 영역은 충돌 범위'
 ]

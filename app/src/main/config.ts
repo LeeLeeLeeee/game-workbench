@@ -383,18 +383,24 @@ export function registerConfigIpc(
     }
   })
 
+  let addRetryFolder: string | undefined
   handle('addGame', async () => {
     const folder = await pick({
       title: '게임 폴더 추가',
       message: '기존 Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.',
-      properties: ['openDirectory', 'createDirectory']
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: addRetryFolder
     })
+    addRetryFolder = undefined
     if (folder === null) return null
     const project = readProject(folder)
     if (project === null) {
       const occupied = readdirSync(folder, { withFileTypes: true })
         .some((entry) => !entry.isFile() || (entry.name !== '.DS_Store' && !entry.name.startsWith('._')))
-      if (occupied) return { problem: 'Godot 게임 폴더나 새 게임을 만들 빈 폴더를 고르세요.' }
+      if (occupied) {
+        addRetryFolder = folder
+        return { problem: `${basename(folder) || folder} · Godot 게임 폴더 또는 빈 폴더 필요` }
+      }
       writeFileSync(join(folder, 'project.godot'), newGameProject(basename(folder)), { flag: 'wx' })
     }
     const current = loadConfig()

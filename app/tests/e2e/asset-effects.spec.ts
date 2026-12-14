@@ -88,29 +88,29 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await screen.getByRole('tab', { name: '효과' }).click()
   await list.getByRole('button', { name: /^walk/ }).click()
   const status = screen.locator('.screen-head-status')
-  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · walk')
+  await expect(status).toContainText('효과 없음')
   const side = screen.getByRole('complementary', { name: '옆 패널' })
   await side.getByRole('button', { name: '떨기', exact: true }).click()
   await expect(side.getByRole('list', { name: 'walk의 효과' }).getByRole('listitem')).toHaveCount(1)
   await expect(side.getByRole('status')).toHaveText('저장됨')
-  await expect(status).toContainText('머티리얼 없음 · 다음: 머티리얼 만들기 · walk에 효과 1개 켬')
+  await expect(status).toContainText('이펙트 재질 없음 · 효과 1개 켬')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('2')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
-  await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8프레임 · 효과 1')
+  await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8컷 · 효과 1')
   // A pressed frame shows the effects at its start: frame 3 starts at 110 + 70 = 180ms, where a 2px shake at 4회/초 is at
   // floor(2 · sin(2π · 4 · 0.18) + 0.5) = -2px.
-  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
+  await screen.getByRole('group', { name: '컷' }).getByRole('button', { name: /^컷 3,/ }).click()
   await expect(screen.getByText('지금 x -2px')).toBeVisible()
   // A frame picked on the picture tab sets the clock too: frame 5 starts at 320ms, where the shake is at +2px.
   await screen.getByRole('tab', { name: '그림' }).click()
-  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 5,/ }).click()
+  await screen.getByRole('group', { name: '컷' }).getByRole('button', { name: /^컷 5,/ }).click()
   await screen.getByRole('tab', { name: '효과' }).click()
   await expect(screen.getByText('지금 x +2px')).toBeVisible()
 
   // Another motion opens without asking; walk keeps its last value; idle has nothing.
   await list.getByRole('button', { name: /^idle/ }).click()
-  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · idle')
+  await expect(status).toContainText('효과 없음')
   await list.getByRole('button', { name: /^walk/ }).click()
   await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('2')
   expect(Object.keys(effectsFile('bat_cave').targets).sort()).toEqual(['attack', 'run', 'walk'])
@@ -213,7 +213,7 @@ test('F1 review: own-name targets and an asset with no picture left', async () =
   await expect(list.getByRole('button', { name: /^__proto__/ })).toBeVisible()
   await expect(list.getByRole('button', { name: /^toString/ })).toBeVisible()
   await list.getByRole('button', { name: /^constructor/ }).click()
-  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · constructor')
+  await expect(status).toContainText('효과 없음')
   await side.getByRole('button', { name: '떨기', exact: true }).click()
   await expect.poll(() => Object.keys(keysFile())).toEqual(['__proto__', 'toString', 'constructor'])
 
@@ -229,31 +229,31 @@ test('F1 review: own-name targets and an asset with no picture left', async () =
   await back()
 })
 
-test('F2: 머티리얼 만들기 follows the effects: none, made and the same, different after a change, a failure keeps the files', async ({}, testInfo) => {
+test('F2: 이펙트 재질 만들기 follows the effects: none, made and the same, different after a change, a failure keeps the files', async ({}, testInfo) => {
   await open('bat_cave')
   const screen = page.getByRole('region', { name: '게임에 넣은 에셋' })
   const status = screen.locator('.screen-head-status')
   const side = screen.getByRole('complementary', { name: '옆 패널' })
-  const box = side.getByRole('region', { name: 'Godot 머티리얼' })
-  const make = screen.getByRole('button', { name: '머티리얼 만들기' })
+  const box = side.getByRole('region', { name: '이펙트 재질' })
+  const make = screen.getByRole('button', { name: '이펙트 재질 만들기' })
   const out = join(game, 'generated/asset-effects/character/bat_cave/idle')
   await screen.getByRole('tab', { name: '효과' }).click()
   await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
-  await expect(status).toContainText('효과 없음 · 다음: 효과 더하기 · idle')
+  await expect(status).toContainText('효과 없음')
   await expect(make).toBeDisabled()
   await side.getByRole('button', { name: '떨기', exact: true }).click()
-  await expect(status).toContainText('머티리얼 없음 · 다음: 머티리얼 만들기 · idle에 효과 1개 켬')
-  await expect(box).toContainText('Godot 머티리얼 · idle')
+  await expect(status).toContainText('이펙트 재질 없음 · 효과 1개 켬')
+  await expect(box).toContainText('이펙트 재질 · idle')
   await expect(box).toContainText('res://generated/asset-effects/character/bat_cave/idle/')
-  await expect(box).toContainText('아직 만들지 않음')
+  await expect(box).toContainText('없음')
   await expect(box.getByRole('button', { name: '폴더 열기' })).toBeDisabled()
   // A new file, so no Enter on it (2차 rule).
   await expect(make).not.toHaveAttribute('aria-keyshortcuts')
 
   await make.click()
-  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음 · Godot에서 idle 동작을 재생할 때 연결')
+  await expect(status).toContainText('이펙트 재질 저장됨 · 현재 효과와 같음')
   await expect(make).toBeDisabled()
-  await expect(box).toContainText('지금 효과와 같음')
+  await expect(box).toContainText('현재 효과와 같음')
   await expect(box).toContainText('effect.tres · effect.gdshader')
   await expect(box.getByRole('button', { name: '폴더 열기' })).toBeEnabled()
   const made = readFileSync(join(out, 'effect.gdshader'), 'utf8')
@@ -261,47 +261,49 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
 
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('3')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
-  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
-  await expect(box).toContainText('지금 효과와 다름')
+  await expect(status).toContainText('이펙트 재질 갱신 필요')
+  await expect(box).toContainText('갱신 필요')
 
   // The folder cannot be written: the reason goes to the 알림 칸, the files made before stay, the same button tries again.
   chmodSync(out, 0o555)
   try {
     await make.click()
-    // The reason in plain words; the full file error stays on hover (lead, F3).
-    await expect(status).toContainText('머티리얼 만들기 실패 · 다음: 머티리얼 만들기 · 폴더에 쓸 수 없습니다')
-    await expect(side.getByRole('alert')).toContainText('폴더에 쓸 수 없습니다 전에 만든 파일은 그대로 있습니다.')
-    await expect(side.getByRole('alert').locator('p').first()).toHaveAttribute('title', /^EACCES: permission denied/)
+    // The notice shows a short reason and opens the full error.
+    await expect(status).toContainText('이펙트 재질 만들기 실패')
+    await expect(side.getByRole('alert')).toContainText('폴더에 쓸 수 없습니다 · 기존 파일 보존')
+    await side.getByText('오류 자세히', { exact: true }).click()
+    const details = side.locator('details[open]').filter({ hasText: '오류 자세히' })
+    await expect(details).toContainText('EACCES: permission denied')
     await expect(make).toBeEnabled()
     expect(readFileSync(join(out, 'effect.gdshader'), 'utf8')).toBe(made)
   } finally {
     chmodSync(out, 0o755)
   }
   await make.click()
-  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+  await expect(status).toContainText('이펙트 재질 저장됨 · 현재 효과와 같음')
 
   // F2b P2-4: a picture redrawn outside makes the material different, with the button on.
   const png = PNG.sync.read(readFileSync(join(chars, 'bat_cave/idle.png')))
   png.data[3] = png.data[3] === 255 ? 254 : 255
   writeFileSync(join(chars, 'bat_cave/idle.png'), PNG.sync.write(png))
-  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
+  await expect(status).toContainText('이펙트 재질 갱신 필요')
   await expect(make).toBeEnabled()
   await make.click()
-  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+  await expect(status).toContainText('이펙트 재질 저장됨 · 현재 효과와 같음')
   // The same for asset-effects.json changed outside.
   const fx = JSON.parse(readFileSync(join(chars, 'bat_cave/asset-effects.json'), 'utf8')) as { targets: Record<string, { values: Record<string, unknown> }[]> }
   fx.targets.idle[0].values.amount = 4
   writeFileSync(join(chars, 'bat_cave/asset-effects.json'), JSON.stringify(fx))
   await expect(side.getByRole('spinbutton', { name: '폭 값 (px)' })).toHaveValue('4')
-  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 다음: 머티리얼 만들기')
+  await expect(status).toContainText('이펙트 재질 갱신 필요')
   await make.click()
-  await expect(status).toContainText('머티리얼 만들어짐 · 지금 효과와 같음')
+  await expect(status).toContainText('이펙트 재질 저장됨 · 현재 효과와 같음')
 
   // F2b P3-8: with one file left, only that file is named and the material is different.
   rmSync(join(out, 'effect.tres'))
   await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
   await screen.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^idle/ }).click()
-  await expect(box).toContainText('지금 효과와 다름')
+  await expect(box).toContainText('갱신 필요')
   await expect(box).toContainText('effect.gdshader')
   await expect(box).not.toContainText('effect.tres')
   await expect(make).toBeEnabled()
@@ -310,7 +312,7 @@ test('F2: 머티리얼 만들기 follows the effects: none, made and the same, d
 
   // Nothing on with a material made before (lead decision 2): nothing to make, and the files stay.
   await side.getByRole('checkbox', { name: '떨기 켬' }).uncheck()
-  await expect(status).toContainText('머티리얼이 지금 효과와 다름 · 켠 효과 없음')
+  await expect(status).toContainText('이펙트 재질 갱신 필요 · 켠 효과 없음')
   await expect(make).toBeDisabled()
   expect(existsSync(join(out, 'effect.tres'))).toBe(true)
 

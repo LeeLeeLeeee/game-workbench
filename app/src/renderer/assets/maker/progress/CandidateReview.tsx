@@ -115,29 +115,26 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
   const cards = pickStep.candidates.map((file, i) => {
     const preview = view.previews[file] ?? null
     const number = i + 1
-    const particle = [0, 3, 6].includes(number % 10) ? '으로' : '로'
     const name = candidateName(view, file, number)
-    const proceed = `${name}${particle} ${repick.on ? '다시 ' : ''}진행`
     const action = pickStep.state === 'failed' || pickStep.waiting?.kind === 'pick' ? undefined
       // Decision 3 (W65): the toolbar names the same action as the card's button below.
-      : { label: proceed, primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
+      : { label: '받기', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
     const content = <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, pickStep.state === 'failed', roomDoodle, undefined, overlay?.(file, name, action, undefined, stageMarkup))}
       <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />
       <WallOutline file={preview?.wallOutline?.file} image={image} />
       {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
-        이 후보는 픽셀 변환 단계에서 실패합니다. {preview.wallOutline?.repairable
-          ? '변환 뒤 표시된 조각을 손질할 수 있습니다.' : '다른 후보를 고르거나 디자인을 다시 요청하세요.'}
+        픽셀 변환 실패 예상{preview.wallOutline?.repairable && ' · 변환 뒤 손질 가능'}
       </p>}
       {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
-        ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
+        ? pickStep.waiting.choice === file && <Badge text="받음" tier="done" />
         // A candidate is picked with one click or its number; the white button is the screen's own (Rules.dc.html).
-        : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
-          {proceed}</Button>)}
+        : <Button style={{ minHeight: 36 }} keycapAfter={String(number)} aria-label={`${name} 받기 (${number})`} disabled={frozen || !pickStep.canPick} onClick={() => onPick(file)}>
+          받기</Button>)}
       {overlay && stageMarkup && !stageMarkup.disabled &&
-        <Button aria-label={`${name} 고칠 곳 표시`} onClick={() => openMarkup(file)}>고칠 곳 표시</Button>}
-      {onCompareMarkup && <Button aria-label={`${name} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
-      {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">지난번에 고른 후보</span>}
+        <Button style={{ minHeight: 36 }} aria-label={`${name} 고칠 곳 표시`} onClick={() => openMarkup(file)}>고칠 곳 표시</Button>}
+      {onCompareMarkup && <Button style={{ minHeight: 36 }} aria-label={`${name} 결과 위에 표시`} onClick={() => onCompareMarkup(file)}>결과 위에 표시</Button>}
+      {repick.on && pickStep.waiting === null && file === repick.lastChoice && <span className="caption">픽셀 변환 실패</span>}
     </div>
     return { file, name, content }
   })
@@ -146,9 +143,6 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
   return (
     <CandidateGrid view={view} candidateView={candidateView} cards={allCards} warnings={warnings}>
       <CandidateQualityDetails view={view} cards={allCards} />
-      {pickStep.state === 'failed' && <p className="caption">{hasVisualExclusion(view, rejected)
-        ? '후보별로 제외 이유와 검사 결과를 확인하세요.' : '실패한 후보입니다. 문제 위치와 검사 결과를 확인한 뒤 다시 요청하세요.'}</p>}
-      {repick.on && pickStep.waiting === null && <p className="caption">이 디자인을 픽셀 그림으로 옮기지 못했습니다. 다른 후보를 고르면 픽셀 변환부터 다시 합니다. 지난 시도는 보관됩니다.</p>}
     </CandidateGrid>
   )
 }
@@ -159,44 +153,44 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
   const cards = files.map((file, i) => {
     const number = i + 1
     const name = candidateName(view, file, number)
-    const proceed = `${name}${[0, 3, 6].includes(number % 10) ? '으로' : '로'} 진행`
     const preview = view.previews[file] ?? null
     const summary = previewSummary(preview)
     const passed = pickStep.state === 'needs_review' && pickStep.candidates.includes(file)
     const problems = [...(summary?.problems ?? []), ...(view.rejectedChecks?.[file] ?? []).map(check => check.detail)]
-    const reasons = [...new Set(problems)]
-    const result = passed ? '검사 통과' : problems.length || preview?.ok === false || preview?.fits === false ? '검사에 떨어짐'
+    const reason = view.rejectedPickReasons?.[file]
+    const reasons = [...new Set(reason ? [reason, ...problems] : problems)]
+    const excluded = view.rejected?.includes(file) || reasons.length > 0 || preview?.ok === false || preview?.fits === false
+    const result = passed ? '검사 통과' : excluded ? (reasons.length ? '제외됨' : '제외됨 · 이유 없음')
       : preview ? '미리보기 통과 · 후보 선택 대기' : '검사 결과 없음'
     const { drawnSize, logicalSize } = preview ?? {}
     const reduction = passed && drawnSize && logicalSize && drawnSize.some((size, i) => size !== logicalSize[i])
       ? `${drawnSize.join('×')}칸으로 읽어 ${logicalSize.join('×')}칸으로 줄임` : undefined
-    const reason = view.rejectedPickReasons?.[file]
     const rejectedSaved = rejectedPick?.step.waiting
     const rejectedChosen = rejectedSaved?.fromRejected && rejectedSaved.choice === file
     const useRejected = !passed && reason && rejectedPick && !rejectedChosen
-      ? { label: '이대로 쓰기', disabled: rejectedPick.disabled || rejectedSaved != null, onClick: () => rejectedPick.onPick(file, name, reason) }
+      ? { label: '받기', disabled: rejectedPick.disabled || rejectedSaved != null, onClick: () => rejectedPick.onPick(file, name, reason) }
       : undefined
     const action = passed && pickStep.waiting?.kind !== 'pick'
-      ? { label: proceed, primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
+      ? { label: '받기', primary: true, disabled: frozen || !pickStep.canPick, onClick: () => onPick(file) }
       : useRejected
     const note = [result, reduction, ...reasons, summary?.line].filter(Boolean).join(' · ')
     return { file, content: <div key={file} className="mk-candidate">
       {image(file, name, 640, false, undefined, false, undefined, undefined, overlay(file, name, action, passed ? undefined : note))}
-      <p className="caption mk-lines-2 mk-material-candidate-check" title={note}>{note}</p>
+      <p className={`caption mk-material-candidate-check${excluded && !passed ? '' : ' mk-lines-2'}`} title={note}>{note}</p>
       <div className="mk-material-candidate-action">
         {passed && (pickStep.waiting?.kind === 'pick'
-          ? pickStep.waiting.choice === file && <Badge text="고름" tier="done" />
-          : <Button keycapAfter={String(number)} aria-label={`${proceed} (${number})`} disabled={frozen || !pickStep.canPick}
-            onClick={() => onPick(file)}>{proceed}</Button>)}
-        {rejectedChosen && <Badge text="고름" tier="done" />}
-        {useRejected && <Button disabled={useRejected.disabled} onClick={useRejected.onClick}>{useRejected.label}</Button>}
+          ? pickStep.waiting.choice === file && <Badge text="받음" tier="done" />
+          : <Button style={{ minHeight: 36 }} keycapAfter={String(number)} aria-label={`${name} 받기 (${number})`} disabled={frozen || !pickStep.canPick}
+            onClick={() => onPick(file)}>받기</Button>)}
+        {rejectedChosen && <Badge text="받음" tier="done" />}
+        {useRejected && <Button aria-label={`${name} 받기`} style={{ minHeight: 36 }} disabled={useRejected.disabled} onClick={useRejected.onClick}>{useRejected.label}</Button>}
       </div>
     </div> }
   })
   return <CandidateGrid view={view} candidateView={candidateView} cards={cards}>{null}</CandidateGrid>
 }
 
-function candidateName(view: MakerView, file: string, number: number): string {
+export function candidateName(view: Pick<MakerView, 'designSources'>, file: string, number: number): string {
   const label = `후보 ${number}`
   return view.designSources ? `${view.designSources[file] === 'agy' ? 'agy' : 'Codex'} ${label}` : label
 }
@@ -244,23 +238,18 @@ function CandidateQualityDetails({ view, cards }: { view: MakerView; cards: { fi
   const measurements = cards.flatMap(({ file, name }) => {
     const clusters = view.previews[file]?.clusters
     if (!clusters) return []
-    const line = `외톨이 칸 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}칸`
+    const line = `외톨이 픽셀 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}픽셀`
     return [<li key={file}>{name} · {line}</li>]
   })
   if (!measurements.length) return null
   return <div className="caption">
-    <Button variant="text" aria-label="후보 검사 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>자세히</Button>
+    <Button variant="text" style={{ minHeight: 36 }} aria-label="후보 검사 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>자세히</Button>
     <dialog ref={dialog} role="dialog" className="mk-manage-dialog" aria-labelledby={title}>
       <h2 id={title}>후보 검사 자세히</h2>
       <ul>{measurements}</ul>
-      <p>외톨이 칸이 8%를 넘으면 주의가 뜹니다. 불투명 칸이 400칸 이상이면 덩어리당 6칸 미만일 때도 주의가 뜹니다.</p>
-      <form method="dialog"><Button type="submit">닫기</Button></form>
+      <form method="dialog"><Button type="submit" style={{ minHeight: 36 }}>닫기</Button></form>
     </dialog>
   </div>
-}
-
-function hasVisualExclusion(view: MakerView, files: readonly string[]): boolean {
-  return files.some(file => view.rejectedChecks?.[file]?.some(check => check.id === 'visualExclusion'))
 }
 
 export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejectedPick }: {
@@ -272,51 +261,57 @@ export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejec
       {view.designSheet && image(view.designSheet, 'Codex 원본 시트', 640, false, undefined, false)}
       {view.agyDesignSheet && image(view.agyDesignSheet, 'agy 원본 시트', 640, false, undefined, false)}
     </div> : view.designSheet && image(view.designSheet, '자르기 전 원본 시트', 640, false, undefined, false)}
-    <p className="caption">{view.designSources && !view.designSheet
-      ? '자른 후보가 없어 agy 원본 시트만 보여 줍니다.'
-      : view.designSources && !view.agyDesignSheet
-        ? '자른 후보가 없어 Codex 원본 시트만 보여 줍니다.'
-        : '자른 후보가 없어 원본 시트를 보여 줍니다.'}</p>
   </>
   const warnings = sharedWarnings(view, files)
   const cards = files.map((file, i) => rejectedTry(view, file, i + 1, image, warnings, roomDoodle, rejectedPick, overlay))
   return (
     <CandidateGrid view={view} cards={cards} warnings={warnings}>
       <CandidateQualityDetails view={view} cards={cards} />
-      <p className="caption">{hasVisualExclusion(view, files) ? '후보별로 제외 이유와 검사 결과를 확인하세요.'
-        : '검사에 떨어져 후보로 올라오지 않은 그림입니다. 이유를 보고 디자인을 다시 요청하세요.'}</p>
     </CandidateGrid>
   )
+}
+
+function visuallyExcluded(view: Pick<MakerView, 'previews' | 'rejectedChecks'>, file: string): boolean {
+  const preview = view.previews[file]
+  const checks = view.rejectedChecks?.[file] ?? []
+  const exclusion = checks.find(check => check.id === 'visualExclusion')
+  return preview?.ok !== false && preview?.fits !== false && exclusion !== undefined
+    && checks.every(check => check === exclusion || check.severity === 'warning')
+}
+
+export function rejectedCandidateName(view: Pick<MakerView, 'designSources' | 'previews' | 'rejectedChecks'>,
+  file: string, number: number, accepted: number): string {
+  return visuallyExcluded(view, file) || view.designSources ? candidateName(view, file, accepted + number) : `제외된 후보 ${number}`
 }
 
 function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, warnings: ReadonlySet<string>, roomDoodle?: ImageDoodle, pick?: RejectedPick, overlay?: CandidateOverlay, accepted = 0) {
   const preview = view.previews[file] ?? null
   const checks = view.rejectedChecks?.[file] ?? []
-  const exclusion = checks.find(check => check.id === 'visualExclusion')
-  const visualOnly = exclusion && preview?.ok !== false && preview?.fits !== false && checks.every(check => check === exclusion || check.severity === 'warning')
-  const unreadable = !exclusion && checks.length === 0 && preview?.ok !== false && preview?.fits !== false
+  const visualOnly = visuallyExcluded(view, file)
   const reason = view.rejectedPickReasons?.[file]
-  const candidateNumber = accepted + number
-  const name = visualOnly || view.designSources ? candidateName(view, file, candidateNumber) : `떨어진 후보 ${number}`
+  const name = rejectedCandidateName(view, file, number, accepted)
   const saved = pick?.step.waiting
   const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
   const action = visualOnly && reason && pick && !chosen
-    ? { label: '이대로 쓰기', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
-  const explanation = reason ?? [...new Set([...checks.map(check => check.detail), ...(previewSummary(preview)?.problems ?? [])])].join(' · ')
+    ? { label: '받기', disabled: pick.disabled || saved != null, onClick: () => pick.onPick(file, name, reason) } : undefined
+  const problems = previewSummary(preview)?.problems ?? []
+  const explanation = [...new Set([reason ?? '', ...checks.map(check => check.detail), ...problems])].filter(Boolean).join(' · ')
   const more = checks.filter((c) => !said(c.id, c.detail))
   const content = <div key={file} className="mk-candidate">
     {/* No alpha marks: a drawing model's semi-transparent edges cover the whole picture; the reason is the dry run's. */}
     {image(file, name, 640, false, undefined, false, roomDoodle?.doodle.view === 'quarter' ? roomDoodle : undefined, undefined,
-      overlay?.(file, name, action, explanation || (unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐')))}
-    <p className="mk-rejected-word">{visualOnly ? '그림 판단 제외' : unreadable ? '확인할 제외 기록 없음' : '검사에 떨어짐'}</p>
+      overlay?.(file, name, action, explanation || '제외 이유 없음'))}
+    <p className="mk-rejected-word">제외됨{!explanation && ' · 이유 없음'}</p>
+    {reason && !problems.includes(reason) && !more.some(check => check.detail === reason) &&
+      <p className="mk-preview-problem">{reason}</p>}
     {preview && <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />}
     <WallOutline file={preview?.wallOutline?.file} image={image} />
     {more.map((c) => <p key={c.id} className="mk-preview-problem">{c.detail}</p>)}
     {checkIssues(more, view.job.kind)}
     {visualOnly && <div className="mk-rejected-action">
-      {chosen ? <Badge text="고름" tier="done" /> : pick && reason
-        ? <Button disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>이대로 쓰기</Button> : null}
+      {chosen ? <Badge text="받음" tier="done" /> : pick && reason
+        ? <Button aria-label={`${name} 받기`} style={{ minHeight: 36 }} disabled={pick.disabled || saved != null} onClick={() => pick.onPick(file, name, reason)}>받기</Button> : null}
     </div>}
   </div>
   return { file, name, content }
@@ -324,7 +319,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
 
 function WallOutline({ file, image }: { file?: string; image: ImageFn }) {
   return file ? <details className="mk-wall-outline">
-    <summary>윤곽이 다른 칸 보기</summary>
+    <summary style={{ minHeight: 36 }}>윤곽이 다른 픽셀 보기</summary>
     {image(file, '분홍색으로 표시한 윤곽 차이', 360, false, 220, false)}
   </details> : null
 }

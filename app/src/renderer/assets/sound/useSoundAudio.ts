@@ -37,14 +37,14 @@ export class SoundAudio {
       let detail: SoundDetail | null = null
       try {
         detail = await read(id)
-        if (!detail.sound || !detail.audio || detail.problem) throw new Error('소리 파일이 없습니다')
+        if (!detail.sound || !detail.audio || detail.problem) throw new Error('소리 파일 없음')
         if (generation !== this.generation || this.closed) return [id, { detail, buffer: null, analysis: null, problem: null }]
         const bytes = Uint8Array.from(atob(detail.audio.slice(detail.audio.indexOf(',') + 1)), (c) => c.charCodeAt(0))
         const buffer = await this.audio().decodeAudioData(bytes.buffer)
         const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel))
         return [id, { detail, buffer, analysis: analyzePcm(channels, buffer.sampleRate), problem: null }]
       } catch {
-        return [id, { detail, buffer: null, analysis: null, problem: detail?.audio ? '재생할 수 없습니다' : '소리 파일이 없습니다' }]
+        return [id, { detail, buffer: null, analysis: null, problem: detail?.audio ? '재생 실패' : '소리 파일 없음' }]
       }
     }))
     if (generation !== this.generation || this.closed) return
@@ -68,7 +68,7 @@ export class SoundAudio {
       source.start()
       return true
     } catch {
-      item.problem = '재생할 수 없습니다'
+      item.problem = '재생 실패'
       this.changed()
       return false
     }

@@ -106,10 +106,10 @@ afterEach(() => { hooks.instance!.alive = false; vi.unstubAllGlobals() })
 describe('the model select', () => {
   it('lists the kept models, keeps a saved one the list lacks, and runs nothing on opening', async () => {
     render(); await settle()
-    expect(options('Claude Code 모델')).toEqual(['기본값 (비워 두면 프로그램 기본)', 'fable', 'opus', 'sonnet', 'my-model (저장된 값)', '직접 입력…'])
+    expect(options('Claude Code 모델')).toEqual(['기본값', 'fable', 'opus', 'sonnet', 'my-model (저장된 값)', '직접 입력…'])
     expect(field('Claude Code 모델')!.props.value).toBe('my-model')
-    expect(options('Codex 모델')).toEqual(['기본값 (비워 두면 프로그램 기본)', '직접 입력…'])
-    expect(help('Claude Code 모델')).toBe('목록: 11월 17일 23:51 · 3개')
+    expect(options('Codex 모델')).toEqual(['기본값', '직접 입력…'])
+    expect(help('Claude Code 모델')).toBe('모델 3개 · 11월 17일 23:51')
     expect(help('Codex 모델')).toBe('Codex 목록을 불러오지 못했습니다: 30초 안에 끝나지 않았습니다.')
     expect(field('Claude Code 모델 직접 입력')).toBeUndefined()
     expect(api.agentModelsRefresh).not.toHaveBeenCalled()
@@ -129,7 +129,7 @@ describe('the model select', () => {
     render(); await settle()
     expect(options('agy 모델')).toContain('Gemini 4')
     choose('agy 모델', 'gemini-4-hydrogen-low'); await settle()
-    choose('agy 생각하는 깊이(effort)', 'xhigh'); await settle()
+    choose('agy 생각하는 깊이', 'xhigh'); await settle()
     expect(api.saveAgentSettings).toHaveBeenLastCalledWith(expect.objectContaining({ agyModel: 'gemini-4-hydrogen-low', agyEffort: 'xhigh' }))
   })
 
@@ -143,7 +143,7 @@ describe('the model select', () => {
     type('Claude Code 모델 직접 입력', '  gpt-x '); await settle()
     expect(api.saveAgentSettings).toHaveBeenLastCalledWith(expect.objectContaining({ claudeModel: 'gpt-x' }))
     expect(field('Claude Code 모델 직접 입력')!.props.value).toBe('gpt-x')
-    expect(help('Claude Code 모델')).toBe('목록: 11월 17일 23:51 · 3개')
+    expect(help('Claude Code 모델')).toBe('모델 3개 · 11월 17일 23:51')
     // Picking from the list again hides it.
     choose('Claude Code 모델', 'sonnet'); await settle()
     expect(field('Claude Code 모델 직접 입력')).toBeUndefined()
@@ -161,14 +161,14 @@ describe('목록 새로 받기', () => {
     refreshed[0].resolve(KEPT); await settle()
     expect(textOf(button())).toBe('모델 목록 새로 받기')
     expect(options('Claude Code 모델')).toContain('sonnet')
-    expect(help('Claude Code 모델')).toBe('목록: 11월 17일 23:51 · 3개')
+    expect(help('Claude Code 모델')).toBe('모델 3개 · 11월 17일 23:51')
 
     ;(button().props.onClick as () => void)(); render()
     expect(api.agentModelsRefresh).toHaveBeenCalledTimes(2)
     expect(textOf(button())).toBe('불러오는 중…')
     refreshed[1].resolve({ ...KEPT, lists: { ...KEPT.lists, codex: { models: [{ value: 'gpt-6.1-sol', label: 'GPT-6.1-Sol (gpt-6.1-sol)' }], problem: null } } }); await settle()
-    expect(options('Codex 모델')).toEqual(['기본값 (비워 두면 프로그램 기본)', 'GPT-6.1-Sol (gpt-6.1-sol)', '직접 입력…'])
-    expect(help('Codex 모델')).toBe('목록: 11월 17일 23:51 · 1개')
+    expect(options('Codex 모델')).toEqual(['기본값', 'GPT-6.1-Sol (gpt-6.1-sol)', '직접 입력…'])
+    expect(help('Codex 모델')).toBe('모델 1개 · 11월 17일 23:51')
   })
 })
 
@@ -178,7 +178,7 @@ it('names the explicit or inherited account in the destination and the account p
   api.getAgentSettings.mockResolvedValueOnce(view)
   render(); await settle()
   expect(options('Claude Code 계정')).toEqual(['claude-a (따로 고르지 않음)', 'claude-a', 'claude-b'])
-  expect(textOf(AgentSettingsDescription({ view }))).toContain('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
+  expect(textOf(AgentSettingsDescription({ view }))).toContain('자동 실행 켜짐 · Claude Code · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
   view.settings.claudeAccount = 'claude-b'
   expect(textOf(Destination({ view, manual: 'codex' }))).toMatch(/자동 실행 켜짐.*Codex.*기본 계정.*모델 기본값.*깊이 기본값/)
   view.settings.autoContinue = false
@@ -191,7 +191,7 @@ it('shows team controls only when the roster has a team member', async () => {
   render()
   expect(tree).toBeNull()
   await settle()
-  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(false)
+  expect(field('팀원')?.props.disabled).toBe(false)
 })
 
 it('hides team controls when the roster is empty', async () => {

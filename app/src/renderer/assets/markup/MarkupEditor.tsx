@@ -84,7 +84,7 @@ export function MarkupComparisonPictures({ original, result, marks, overlay, hig
   </>
 }
 
-export function MarkupEditor({ picture, marks, onChange, disabled = false, limit = 16, screenBrush = false, sendFromReview = false, stage }: MarkupEditorProps) {
+export function MarkupEditor({ picture, marks, onChange, disabled = false, limit = 16, screenBrush = false, stage }: MarkupEditorProps) {
   const [tool, setTool] = useState<MarkupMark['tool']>('lasso')
   const [zoom, setZoom] = useState(100)
   const [active, setActive] = useState<number | null>(null)
@@ -191,13 +191,9 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
     {marks.map((mark, i) => <MarkShape key={i} mark={mark} number={i + 1} fontSize={picture.width / 36} />)}
     {stroke && <MarkShape mark={{ ...stroke, text: '' }} />}
   </svg>
-  const instructions = <p className="caption">올가미로 둘러 그리거나 붓으로 칠하고, 표시마다 고칠 점을 적으면 {sendFromReview
-    ? '저장한 뒤 [표시대로 다시 요청]을 누를 수 있습니다.'
-    : stage ? '[표시하고 다시 요청]을 누를 수 있습니다.'
-      : '[표시대로 다시 요청]을 누를 수 있습니다.'}</p>
   const notes = <>
-    {replacing && <p className="caption">그림 위에 표시 {active + 1}의 영역을 그리세요.</p>}
-    {!replacing && marks.length >= limit && <p className="caption">이 요청에는 표시를 {limit}개까지 보낼 수 있습니다.</p>}
+    {replacing && <p className="caption">표시 {active + 1} 영역 다시 그리기</p>}
+    {!replacing && marks.length >= limit && <p className="caption">표시 {marks.length} / 최대 {limit}개</p>}
     <ol className="markup-notes">
       {marks.map((mark, i) => <li key={i} data-mark-tone={i % 4}>
         <label><span>표시 {i + 1}</span> <input value={mark.text} maxLength={1000} disabled={disabled} placeholder="예: 이마 띠를 파란색으로"
@@ -208,14 +204,13 @@ export function MarkupEditor({ picture, marks, onChange, disabled = false, limit
       </li>)}
     </ol>
   </>
-  if (stage) return stage.render({ drawing: drawingLayer, tools, notes: <>{instructions}{notes}</> })
+  if (stage) return stage.render({ drawing: drawingLayer, tools, notes })
   return <div className="markup-editor">
     <div className="markup-tools">
       {tools.map(action => <button key={action.label} type="button" disabled={action.disabled} aria-pressed={action.pressed}
         onClick={action.onClick}>{action.label}</button>)}
       <MarkupZoom zoom={zoom} onChange={setZoom} />
     </div>
-    {instructions}
     <div className="markup-scroll" tabIndex={0} aria-label="그림 스크롤">{drawingLayer}</div>
     {notes}
   </div>

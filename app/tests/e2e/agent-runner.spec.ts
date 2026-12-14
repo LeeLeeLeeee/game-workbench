@@ -51,17 +51,17 @@ test('설정: each agent\'s model is picked from its CLI\'s list or typed, kept 
   let dialog = await open()
   const model = (): Locator => dialog.getByLabel('Claude Code 모델', { exact: true })
   const typed = (): Locator => dialog.getByLabel('Claude Code 모델 직접 입력', { exact: true })
-  const effort = (): Locator => dialog.getByLabel('Claude Code 생각하는 깊이(effort)', { exact: true })
+  const effort = (): Locator => dialog.getByLabel('Claude Code 생각하는 깊이', { exact: true })
   // No list kept yet: opening 설정 asks both CLIs once (the fake answers like `claude --help` / `codex debug models`).
-  await expect(model().locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'fable', 'opus', 'sonnet', '직접 입력…'])
-  await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'GPT Fake (gpt-fake)', '직접 입력…'])
-  await expect(dialog.getByLabel('agy 모델', { exact: true }).locator('option')).toHaveText(['기본값 (비워 두면 프로그램 기본)', 'Gemini Fake (gemini-fake)', '직접 입력…'])
-  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 3개$/)).toBeVisible()
+  await expect(model().locator('option')).toHaveText(['기본값', 'fable', 'opus', 'sonnet', '직접 입력…'])
+  await expect(dialog.getByLabel('Codex 모델', { exact: true }).locator('option')).toHaveText(['기본값', 'GPT Fake (gpt-fake)', '직접 입력…'])
+  await expect(dialog.getByLabel('agy 모델', { exact: true }).locator('option')).toHaveText(['기본값', 'Gemini Fake (gemini-fake)', '직접 입력…'])
+  await expect(dialog.getByText(/^모델 3개 · \d+월 \d+일 \d\d:\d\d$/)).toBeVisible()
   expect(existsSync(join(root, 'userData', 'agent-models.json'))).toBe(true)
   await dialog.getByRole('button', { name: '모델 목록 새로 받기', exact: true }).click()
-  // W65c (24c883f3): Codex and agy sit in the folded 「다른 AI 설정」.
-  await dialog.getByText('다른 AI 설정 (Codex, agy)', { exact: true }).click()
-  await expect(dialog.getByText(/^목록: \d+월 \d+일 \d\d:\d\d · 1개$/).first()).toBeVisible()
+  // W65c (24c883f3): Codex and agy sit in the folded 「다른 에이전트 설정」.
+  await dialog.getByText('다른 에이전트 설정 (Codex, agy)', { exact: true }).click()
+  await expect(dialog.getByText(/^모델 1개 · \d+월 \d+일 \d\d:\d\d$/).first()).toBeVisible()
 
   await model().selectOption('직접 입력')
   await typed().fill('opus --permission-mode')

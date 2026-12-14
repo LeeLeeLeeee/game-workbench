@@ -12,7 +12,7 @@ interface KindScreen<K extends ReadyAssetKind = ReadyAssetKind> {
 export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
   character: {
     label: '캐릭터',
-    summary: ({ spec, skeleton }) => `${templateById(spec.skeleton.from.template)?.label ?? spec.skeleton.from.template} 뼈대${skeleton ? ` · ${skeleton.canvas[0]}×${skeleton.canvas[1]}` : ''}`,
+    summary: ({ spec, skeleton }) => `${templateById(spec.skeleton.from.template)?.label ?? '맞춤'} 뼈대${skeleton ? ` · ${skeleton.canvas[0]}×${skeleton.canvas[1]}` : ''}`,
     criteria: { placeholder: '예: 초록 피부 고블린 검사. 가죽 조끼, 앞손에 짧은 칼.', mustKeep: '예: 주황 눈과 검은 눈동자', equipment: true }
   },
   item: {
@@ -36,7 +36,7 @@ export const KIND_SCREENS: { [K in ReadyAssetKind]: KindScreen<K> } = {
     criteria: { placeholder: '예: 따뜻한 숯빛 돌로 쌓은 벽. 윗면은 얕고 장식은 적게.', mustKeep: '예: 모서리에서도 이어지는 돌 줄눈', equipment: false }
   },
   map: {
-    label: '맵',
+    label: '방',
     summary: ({ spec }) => `${spec.map.size.join('×')}칸`,
     criteria: { placeholder: '예: 숲 가운데 작은 마을. 흙길이 광장으로 모입니다.', mustKeep: '예: 북쪽 연못과 중앙 광장', equipment: false }
   },

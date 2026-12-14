@@ -6,13 +6,13 @@ import { errorText } from '../input'
 import { Button } from '../ui'
 
 const progressText: Record<GameExportPhase, string> = {
-  checking: 'Godot과 내보내기 설정을 확인하는 중…',
-  choosing: '실행 파일을 저장할 곳을 고르세요.',
-  exporting: 'Godot이 macOS 실행 파일을 만드는 중…',
-  finishing: '실행 파일의 크기를 확인하는 중…',
-  stopping: '내보내기를 그만두는 중…'
+  checking: '설정 확인 중…',
+  choosing: '저장 위치 선택 중…',
+  exporting: '내보내는 중…',
+  finishing: '실행 파일 확인 중…',
+  stopping: '중단 중…'
 }
-const jsonWarning = 'macOS 프리셋의 포함 필터에 *.json이 없습니다. 이대로 내보내면 방이 그려지지 않을 수 있습니다.'
+const jsonWarning = 'JSON 포함 필터 없음 · 내보낸 게임에서 방이 보이지 않을 수 있습니다.'
 
 /** `onOpenRoom`: opens a room's editor, offered beside a room whose newest saved version is not in the game (W65d). */
 export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?: (name: string) => void }) {
@@ -77,23 +77,24 @@ export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?
     }
   }
 
-  return <section className="field wide" aria-label="실행 파일로 내보내기">
+  return <section className="field wide" aria-label="게임 내보내기">
+    <p className="field-help">대상 · macOS 실행 파일</p>
     {rooms && <p className="field-help">
       {rooms.start ? `시작 방 ${rooms.start.title}${rooms.start.tried !== undefined ? `(${rooms.start.tried}판 해 보기 장면)` : ''}` : '시작 방을 정하지 않았습니다'}
       {` · 게임에 든 방 ${rooms.count}개`}
     </p>}
     {rooms?.behind.map((room) => <p key={room.name} className="field-help">
-      「{room.title}」 · 게임 {room.inGame}판을 내보냅니다 · 저장한 {room.latest}판은 아직 게임에 없습니다
+      「{room.title}」 · 내보낼 판 {room.inGame}판 · 저장한 판 {room.latest}판
       {onOpenRoom && <> <Button variant="text" onClick={() => onOpenRoom(room.name)}>저장한 {room.latest}판 열기</Button></>}
     </p>)}
     <div className="path-row">
-      <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>실행 파일로 내보내기</Button>
+      <Button onClick={() => void start()} disabled={result === undefined || phase !== null || review !== null}>게임 내보내기</Button>
       {phase && <Button onClick={() => void stop()} disabled={phase === 'stopping'}>그만두기</Button>}
     </div>
     {phase && <p role="status" className="field-help">{progressText[phase]}</p>}
-    {result?.kind === 'stopped' && <p role="status" className="field-help">그만뒀습니다</p>}
+    {result?.kind === 'stopped' && <p role="status" className="field-help">중단됨</p>}
     {review && <>
-      {review.enableEtc2 && <p className="field-help" role="status">이 게임은 ETC2 ASTC 텍스처 가져오기가 꺼져 있습니다. 프로젝트 설정을 켜고 계속할까요?</p>}
+      {review.enableEtc2 && <p className="field-help" role="status">계속하면 게임의 ETC2 ASTC 텍스처 가져오기가 켜집니다.</p>}
       {review.withoutJson && <p className="field-help">{jsonWarning}</p>}
       <div className="path-row">
         <Button onClick={() => void start(review)}>{review.enableEtc2 ? '설정을 켜고 계속' : '이대로 내보내기'}</Button>
@@ -108,12 +109,12 @@ export function GameExport({ gameId, onOpenRoom }: { gameId: string; onOpenRoom?
     {result?.kind === 'error' && <>
       <p role="alert" className="field-help">{result.message}</p>
       {result.details && <details className="field-help">
-        <summary>Godot 오류 기록 보기</summary>
+        <summary>오류 자세히</summary>
         <pre style={{ whiteSpace: 'pre-wrap' }}>{result.details}</pre>
       </details>}
     </>}
     {result?.kind === 'done' && <>
-      <p role="status" className="field-help">내보냈습니다 · {formatBytes(result.bytes)}<br />{result.path}</p>
+      <p role="status" className="field-help">내보내기 완료 · {formatBytes(result.bytes)}<br />{result.path}</p>
       <div><Button onClick={() => void window.wb.revealInFinder(gameId, result.path).catch((error) => setActionError(errorText(error)))}>폴더 열기</Button></div>
     </>}
     {actionError && <p role="alert" className="field-help">{actionError}</p>}

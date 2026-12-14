@@ -31,7 +31,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
   const off = motion.offPalette.length
   return <section aria-label="팔레트" className="review-section as-palette">
       <div className="as-section-head"><h2 className="side-panel-title">쓴 색 {motion.colors.length}</h2>
-        <span className="caption">{paletteCaption(character)}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 점선 = 팔레트 밖 ${off}` : ''}</span></div>
+        <span className="caption">{paletteCaption(character)}{character.paletteIssue && ` (${character.paletteIssue})`}{off > 0 ? ` · 팔레트 밖 ${off}색` : ''}</span></div>
       <div className="swatches">
         {motion.colors.map((c) => {
           const outside = offColors.get(c.hex)
@@ -50,7 +50,7 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
           {character.paletteSwatches.length > 0 ? <>
             {character.paletteOrigin && <p className="caption">{character.paletteOrigin}</p>}
             <PaletteColors colors={character.paletteSwatches} />
-          </> : <p className="caption">{character.paletteIssue ?? '게임 설정에서 게임 팔레트를 지정할 수 있습니다.'}</p>}
+          </> : <p className="caption">{character.paletteIssue ?? '게임 팔레트 미지정'}</p>}
           {character.paletteSource !== 'production' && <div><Button onClick={() => onOpenSettings('palette')}>게임 팔레트 설정</Button></div>}
         </div>
       </details>
@@ -58,8 +58,8 @@ export function PaletteCard({ character, motion, highlight, onHighlight, onOpenS
         <summary><span>게임 팔레트와 비교</span><span className="caption">{character.gamePalette.name ?? '미지정'}</span></summary>
         <div className="as-fold-body">
           <p className="caption">{character.gamePalette.issue ?? (motion.gamePaletteDifference
-            ? `게임 팔레트 밖 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀 · 알림만, 실패 아님`
-            : '게임 팔레트를 지정하면 제작 색과 비교할 수 있습니다.')}</p>
+            ? `게임 팔레트 밖 색 ${motion.gamePaletteDifference.colors}개 · ${motion.gamePaletteDifference.pixels}픽셀`
+            : '게임 팔레트 미지정')}</p>
           <PaletteColors colors={character.gamePalette.swatches} />
           <div><Button onClick={() => onOpenSettings('palette')}>게임 팔레트 설정</Button></div>
         </div>

@@ -127,7 +127,7 @@ export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileVa
     }
   }, [saves])
 
-  if (fixed) return <p className="caption">이 초안의 시점 · {CAMERA_VIEWS.find((v) => v.id === (fixed.view ?? view))?.label ?? '불러오는 중'} / 한 칸 크기 · {fixed.tileSize}px</p>
+  if (fixed) return <p className="caption">초안 시점 · {CAMERA_VIEWS.find((v) => v.id === (fixed.view ?? view))?.label ?? '불러오는 중'} / 한 칸 크기 · {fixed.tileSize}px</p>
   return (
     <>
       <section aria-labelledby={`${id}-view`} className="panel">
@@ -148,10 +148,10 @@ export function KindPicker({ gameId, kind, fixed, onSaved, saves, kept, onTileVa
             </label>
           ))}
         </div>
-        {kind === 'item' ? <p className="caption">이 시점은 게임 전체에서 써서 다른 아이템에도 적용됩니다. 시점을 바꾸면 이미 요청을 저장한 아이템은 요청을 다시 저장하세요.</p> : <>
-        <label className="mk-field">한 칸 크기 (px)<input className="input" type="number" min={8} max={64} step={view === 'quarter' ? 2 : 1} value={tileSize} disabled={view === null} onChange={(e) => { setTileSize(e.target.value); setProblem(null); kept.current.problem = null; kept.current.typed = e.target.value === savedTile ? null : e.target.value }} onBlur={() => { if (view !== null && validSize && (tileSize !== savedTile || kept.current.unsaved.view !== undefined)) void save({ view, tile: Number(tileSize) }) }} /></label>
+        {kind === 'item' ? <p className="caption">게임 공통 시점 · 바꾸면 아이템 요청 다시 저장</p> : <>
+        <label className="mk-field">한 칸 크기 (px)<input className="input" type="number" min={8} max={64} step={view === 'quarter' ? 2 : 1} value={tileSize} aria-invalid={!tileOk || oddQuarterTile} aria-describedby={`${id}-tile-state`} disabled={view === null} onChange={(e) => { setTileSize(e.target.value); setProblem(null); kept.current.problem = null; kept.current.typed = e.target.value === savedTile ? null : e.target.value }} onBlur={() => { if (view !== null && validSize && (tileSize !== savedTile || kept.current.unsaved.view !== undefined)) void save({ view, tile: Number(tileSize) }) }} /></label>
         {/* Same line either way: a message that pushes the cards down would swallow the click that blurred the field. */}
-        <p className="caption" aria-live="polite">{!tileOk ? '한 칸 크기는 8–64px 정수로 정하세요. 타일을 쓰는 에셋은 이 값이 맞아야 만들 수 있습니다.' : oddQuarterTile ? QUARTER_TILE_SIZE_MESSAGE : '소품·재질·타일셋·벽 세트·맵에 쓰는 타일 크기입니다. 이미 만든 에셋의 크기는 바뀌지 않습니다.'}</p></>}
+        <p id={`${id}-tile-state`} className="caption" aria-live="polite">{!tileOk ? '8–64px 정수 필요' : oddQuarterTile ? QUARTER_TILE_SIZE_MESSAGE : '게임 공통 · 새 에셋에 적용'}</p></>}
         {problem && (kind === 'item' || problem !== QUARTER_TILE_SIZE_MESSAGE || !oddQuarterTile) && (
           <p role="alert" className="mk-message">
             {problem}

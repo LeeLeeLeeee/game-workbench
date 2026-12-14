@@ -60,7 +60,7 @@ export function useMakerView(gameId: string, char: string): { view: MakerView | 
  * 에셋 한 장 (Make-Progress, Make-Confirm, Make-Done .dc.html): the same review screen as 할 일 (Progress), without the
  * list, with 에셋 관리 in its 화면 머리 and 자세히 정하기 in its side panel.
  */
-export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', initialRoomTool, onEdit, onRegistered, onDeleted, onNewAssetName, onNewRoomAsset, onOpenMaterial, onOpenSettings, onAixelImport }: {
+export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', initialRoomTool, onEdit, onRegistered, onDeleted, onNewAssetName, onNewRoomAsset, onOpenMaterial, onOpenSettings, onAixelImport, onMigration }: {
   gameId: string; char: string; notice: string | null; onBack: () => void; onEdit: () => void; onRegistered: (name: string, completion?: 'migration') => void; onDeleted: () => void
   onNewAssetName: (kind: ReadyAssetKind) => void
   onNewRoomAsset: (request: RoomAssetRequest) => void
@@ -70,6 +70,7 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
   /** Opens 설정, beside a failed start's reason. */
   onOpenSettings?: () => void
   /** aixel에서 가져오기, opened at this asset when it came from aixel. */
+  onMigration: () => void
   onAixelImport?: (assetId: string | null, title: string) => void
 }) {
   const { view, error, reload } = useMakerView(gameId, char)
@@ -101,23 +102,22 @@ export function AssetPage({ gameId, char, notice, onBack, backLabel = '에셋', 
         primary={registeredName && <Button variant="primary" onClick={() => onOpenMaterial(registeredName, true)}>게임에 들어간 에셋 보기</Button>} />
       <div className="ap-message ap-locked">
         {owner && <p className="caption">aixel ID <code>{owner.assetId}</code></p>}
-        {owner && <p>그림을 고치려면 aixel에서 손질한 뒤 「게임에 보내기」를 누르고, 이 게임에서 「aixel에서 가져오기」로 새 판을 받으세요.</p>}
         <p className="caption ap-aixel-version" role="status">{aixelNew ? `aixel ${aixelSendNumber(aixelNew.latestVersion)} 묶음을 가져올 수 있습니다.` : ''}</p>
       </div>
     </div>
   }
   if (error) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p role="alert" className="ap-message">{error}</p></div>
   if (view === undefined) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message" role="status"><Spinner />불러오는 중…</p></div>
-  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">이 에셋의 설정 파일(spec.json)을 읽을 수 없습니다. 에셋 폴더에서 설정을 확인하세요.</p></div>
+  if (view === null) return <div className="review-screen" role="region" aria-label="에셋 한 장">{head(char)}<p className="caption ap-message">에셋 설정 읽기 실패 · spec.json</p></div>
   if (view.spec.kind !== 'map') {
     const title = view.displayName ?? char
     return <div className="review-screen" role="region" aria-label="에셋 한 장">
       <ScreenHeader back={{ label: backLabel, onClick: onBack }} title={title}
-        status={{ word: '제작 기록', rest: '이어서 만들려면 먼저 aixel로 이전하세요.' }}
+        status={{ word: '제작 기록' }}
+        primary={<Button variant="primary" onClick={onMigration}>aixel로 옮기기</Button>}
         actions={onAixelImport && <Button onClick={() => onAixelImport(null, title)}>aixel에서 가져오기</Button>} />
       <div className="ap-message ap-locked">
-        <p>에셋 목록의 「더 보기」 → 「aixel 일괄 이전」에서 이 작업을 옮기세요. 새 그림과 동작도 aixel에서 만듭니다.</p>
-        <p className="caption">기존 제작 파일은 <code>art/make/{char}</code>에 있습니다.</p>
+        <p className="caption">제작 파일 · <code>art/make/{char}</code></p>
       </div>
     </div>
   }

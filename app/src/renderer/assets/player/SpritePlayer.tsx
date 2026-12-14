@@ -50,7 +50,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
   compare: Compare | null
   /** The room one picture has (CSS px), measured from the stage, for the 보기 줄's 배율. */
   onRoom: (room: { width: number; height: number }) => void
-  overlay: { stageOutline: PixelPos[]; highlight: Highlight }
+  overlay: { stageOutline: PixelPos[]; highlight: Highlight; pixels?: PixelPos[] }
   /** The frame row's place is kept for a one-frame motion of a character that has motions (no size change on switching). */
   stripPlace: boolean
   narrow: boolean
@@ -97,7 +97,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
   }, [hasReference])
   const motionLabel = characterMotionLabel(motion)
   const stageLabel =
-    `${characterName} ${motionLabel} ${frame + 1}번 프레임` +
+    `${characterName} ${motionLabel} ${frame + 1}번 컷` +
     (overlay.highlight ? `. ${highlightName(overlay.highlight)} 픽셀에 테두리 표시` : '')
   return <>
     <div ref={stageRef} className="as-stage" tabIndex={-1}>
@@ -110,8 +110,8 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
       </figure>
       {hasReference && <figure className="as-picture as-reference">
         <FrameCanvas bitmap={referenceBitmap} sheet={showPoses ? motion.sheet : shownReference!.sheet} frame={0} scale={scale} pad={1} sourceRect={sourceRect}
-          label={showPoses ? `${characterName} ${motion.name} 핵심 자세 ${poseIndex + 1}, 프레임 ${poseFrame} 기준` : `${characterName} 기준 그림`} />
-        <figcaption className="caption">{showPoses ? `핵심 자세 ${poseIndex + 1} / ${poses.frames.length} · 프레임 ${poseFrame}의 바탕${poseFrame === frame + 1 ? '' : ' · 지금 프레임은 그 사이'}`
+          label={showPoses ? `${characterName} ${motion.name} 핵심 자세 ${poseIndex + 1}, 컷 ${poseFrame} 기준` : `${characterName} 기준 그림`} />
+        <figcaption className="caption">{showPoses ? `핵심 자세 ${poseIndex + 1} / ${poses.frames.length} · 컷 ${poseFrame}의 바탕${poseFrame === frame + 1 ? '' : ' · 지금 컷은 그 사이'}`
           : `기준 그림 · ${shownReference!.sheet.frameWidth}×${shownReference!.sheet.frameHeight}`}</figcaption>
       </figure>}
       <figure ref={actualRef} className="as-picture as-actual">
@@ -119,7 +119,7 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
         <figcaption className="caption">실제 크기</figcaption>
       </figure>
     </div>
-    {(count > 1 || stripPlace) && <FrameStrip motion={motion} bitmap={bitmap} frame={frame} narrow={narrow} durations={durations} onFrame={onFrame} />}
+    {(count > 1 || stripPlace) && <FrameStrip motion={motion} bitmap={bitmap} frame={frame} narrow={narrow} durations={durations} onFrame={onFrame} pixels={overlay.pixels} />}
   </>
 }
 
@@ -127,28 +127,35 @@ export function SpriteStage({ asset, frame, scale, compare, onRoom, overlay, str
  * The frames in one row (design-notes-r2 3번): a thin band above shows each frame's share of the play time, the frame
  * pictures below are what is pressed. Past 8 frames the row keeps its height and scrolls sideways by itself.
  */
-export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame }: {
-  motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void
+export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame, pixels }: {
+  motion: MotionView; bitmap: ImageBitmap | null; frame: number; narrow: boolean; durations: number[]; onFrame: (index: number) => void; pixels?: PixelPos[]
 }) {
   const count = motion.sheet.frameCount
   const offFrames = new Set(motion.offPixels.map((p) => p.frame))
+  const normalFrames = new Set(motion.normalIssuePixels.map((p) => p.frame))
+  const markedFrames = new Set(pixels?.map((p) => p.frame))
   const thumb = fitScale(motion.sheet, narrow ? 44 : 50)
   return <div className="as-strip" data-many={count > 8 || undefined}>
     {/* With fewer than 8 frames the cells keep an eighth each; the band spans only those cells. */}
     <div className="as-strip-band" aria-hidden="true" style={count < 8 ? { width: `calc((100% + 6px) * ${count} / 8 - 6px)` } : undefined}>
       {durations.map((ms, i) => <span key={i} style={{ flexGrow: ms }} data-on={i === frame || undefined} />)}
     </div>
-    <div role="group" aria-label="프레임" className="as-frames">
+    <div role="group" aria-label="컷" className="as-frames">
       {Array.from({ length: count }, (_, i) => {
         const note = motion.frameIntents?.[i]
-        const marked = offFrames.has(i + 1)
-        const label = `프레임 ${i + 1}` + (note ? `, ${note.intent}` : '') + `, ${durations[i]}ms` + (marked ? ', 팔레트 밖 색 있음' : '')
+        const check = [
+          offFrames.has(i + 1) && '팔레트 밖', normalFrames.has(i + 1) && '노멀맵 오류',
+          markedFrames.has(i + 1) && !offFrames.has(i + 1) && !normalFrames.has(i + 1) && '표시할 픽셀'
+        ].filter(Boolean).join(' · ')
+        const label = `컷 ${i + 1}` + (note ? `, ${note.intent}` : '') + `, ${durations[i]}ms` + (check ? `, ${check}` : '')
         return <button key={i} type="button" className="as-frame" aria-label={label} aria-pressed={i === frame}
-          title={note ? `${i + 1}. ${note.intent} · ${note.next}` : `${i + 1}번 · ${durations[i]}ms`} onClick={() => onFrame(i)}>
+          title={note ? `${label} · ${note.next}` : label} onClick={() => onFrame(i)}>
           <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={i} scale={thumb} />
-          <span className="as-frame-time">{i + 1} · {durations[i]}ms{marked && <span aria-hidden="true" className="frame-dot" />}</span>
+          <span className="as-frame-time">{i + 1} · {durations[i]}ms</span>
           {/* The line is there with or without a note, so motions with and without notes keep one stage height (V1 review P2-10). */}
-          {!narrow && <span className="as-frame-intent">{note?.intent ?? ''}</span>}
+          {narrow
+            ? <span className="caption" style={{ minHeight: '2em', lineHeight: '1em', textAlign: 'center' }}>{check}</span>
+            : <span className="as-frame-intent">{check || note?.intent || ''}</span>}
         </button>
       })}
     </div>
@@ -186,16 +193,16 @@ export function PlayerReadBar({ motion, frame, playing, durations, fps, narrow, 
 }) {
   const fpsId = useId()
   const count = motion.sheet.frameCount
-  if (count < 2) return <><b>{characterMotionLabel(motion)}</b><span className="secondary">1프레임 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
+  if (count < 2) return <><b>{characterMotionLabel(motion)}</b><span className="secondary">1컷 · {motion.sheet.frameWidth}×{motion.sheet.frameHeight}</span></>
   const intent = intents ? motion.frameIntents?.[frame] : undefined
   const total = durations.reduce((sum, ms) => sum + ms, 0)
   const loop = motion.loop === false ? '한 번' : '반복'
   return <>
-    <Button variant="icon" aria-label="이전 프레임" title="이전 프레임" icon={<Icon name="chevronLeft" size={16} />} onClick={() => onStep(-1)} />
+    <Button variant="icon" aria-label="이전 컷" title="이전 컷" icon={<Icon name="chevronLeft" size={16} />} onClick={() => onStep(-1)} />
     <Button className="as-play" aria-label="재생" pressed={playing} icon={<Icon name={playing ? 'pause' : 'play'} size={14} />} onClick={() => onPlaying(!playing)}>
       {playing ? '일시정지' : '재생'}<Keycap hidden>Space</Keycap>
     </Button>
-    <Button variant="icon" aria-label="다음 프레임" title="다음 프레임" icon={<Icon name="chevronRight" size={16} />} onClick={() => onStep(1)} />
+    <Button variant="icon" aria-label="다음 컷" title="다음 컷" icon={<Icon name="chevronRight" size={16} />} onClick={() => onStep(1)} />
     <b>{frame + 1} / {count}</b>
     {motion.durations ? <span className="secondary">{durations[frame]}ms{narrow ? '' : ` · 전체 ${total}ms`} · {loop}</span>
       : fps.onChange === null ? <span className="secondary">{fps.draft} FPS · {loop}</span>

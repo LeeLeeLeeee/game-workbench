@@ -225,10 +225,10 @@ export type AixelImportChoice =
       motion: string | null
       pixels: AixelPixelCounts | null
       related?: string[]
-      propLayers?: { firstCutEdited: boolean }
+      propLayers?: { firstCutEdited: boolean; metadataChanged: boolean; deletedLayers: number }
       effectLayers?: true
       /** M41: a moving tileset is chosen as one group. `bundleMoves` = the arriving version has water cuts. */
-      tileMotion?: { picturesEdited: boolean; bundleMoves: boolean }
+      tileMotion?: { picturesEdited: boolean; bundleMoves: boolean; metadataChanged: boolean; deletedMotionFiles: number; deletesVariants: boolean }
       keepGameDisabledReason?: string
     }
   /** 4-1 ② the new sheet loses frames that game values point at. */
