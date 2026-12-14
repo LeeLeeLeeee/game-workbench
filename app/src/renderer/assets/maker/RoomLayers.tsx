@@ -3,7 +3,7 @@ import type { RoomPlacement } from '../../../shared/maker/room'
 const groups = [
   { label: '그림', layers: [
     ['ground', '지형 바닥'], ['outside', '방 밖 바닥'], ['back', '방 그림 뒤'], ['wall', '벽'],
-    ['prop', '소품'], ['actor', '캐릭터·아이템'], ['exit', '출구'], ['height', '높은 바닥·계단'], ['front', '방 그림 앞']
+    ['prop', '소품'], ['actor', '캐릭터·아이템'], ['exit', '출입구'], ['height', '높은 바닥·계단'], ['front', '방 그림 앞']
   ] },
   { label: '조명', layers: [['light', '조명 미리보기']] },
   { label: '안내선', layers: [
@@ -45,7 +45,7 @@ export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceView
   return <details className="room-layers">
     <summary>레이어{hidden > 0 && ` · ${hidden}개 숨김`}</summary>
     <div className="room-layer-list">
-      {baked && <p className="caption">잠긴 레이어는 등록된 방 그림에 합쳐져 있습니다.</p>}
+      {baked && <p className="caption">잠김 · 게임에 넣은 방 그림에 합쳐짐</p>}
       {shownGroups.map(({ label, rows }) => <fieldset key={label}>
         <legend>{label}</legend>
         {rows.map(([id, name, toggleOnly]) => {

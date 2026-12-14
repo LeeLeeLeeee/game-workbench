@@ -141,7 +141,7 @@ it('keeps the current 02 and 05 terrain, explicit walk, prop footprint, exit, an
     [{ terrainEdits: [{ ...mark, terrain: color }] }, '05 또는 방 편집에서 고친 지형'],
     [{ passEdits: [{ ...mark, pass: 'walk' }] }, '직접 지정한 통행'],
     [{ props: [{ name: 'large_rock', x: 0, y: 0 }] }, '소품 발판'],
-    [{ exits: [{ id: 'entry', cell: [1, 0] }] }, '출구가 이미 있음'],
+    [{ exits: [{ id: 'entry', cell: [1, 0] }] }, '출입구가 이미 있음'],
     [{ actors: [{ asset: 'knight', at: roomCellFoot(initial, [1, 0]), scale: 1, tag: 'player', order: 0 }] }, '캐릭터 자리']
   ]
   for (const [patch, reason] of cases) {
@@ -2643,7 +2643,7 @@ it('lists cut placements and stairs with a cut landing, and keeps an outside pic
   expect(result.terrainCut).toEqual({ count: 112, columns: [5, 6, 7, 8, 9, 10], rows: [4, 5, 6, 7] })
   expect(removed.get('계단')).toEqual(['6, 4', '3, 6'])
   expect(removed.get('높이')).toEqual(['1 (6, 3)'])
-  expect(removed.get('출구')).toEqual(['east (5, 6)'])
+  expect(removed.get('출입구')).toEqual(['east (5, 6)'])
   expect(removed.get('캐릭터')).toEqual(['guard (6, 5)'])
   expect(removed.get('방 그림')).toEqual(['near (6, 5)'])
   expect(removed.get('소품')).toEqual(['test_prop (5, 5)'])

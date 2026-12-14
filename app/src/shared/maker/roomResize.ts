@@ -12,7 +12,7 @@ export interface RoomResizeReceipt {
   changes: RoomResizeChange[]
   acknowledged?: true
 }
-type RemovedKind = '벽' | '높이' | '출구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
+type RemovedKind = '벽' | '높이' | '출입구' | '소품' | '캐릭터' | '아이템' | '방 그림' | '계단' | '지형 고침' | '통행 고침' | '벽 조각 고정'
 
 export function roomResizeSteps(size: Point, changes: readonly RoomResizeChange[]) {
   let before = changes.reduce<Point>(([w, h], { added: [x, y] }) => [w - x, h - y], size)
@@ -181,7 +181,7 @@ export function resizeRoom(room: RoomPlacement, size: Point, mode: RoomResizeMod
     terrainEdits: atCell(room.terrainEdits ?? [], cellOf, '지형 고침', (entry, [x, y]) => ({ ...entry, x, y })),
     passEdits: atCell(room.passEdits, cellOf, '통행 고침', (entry, [x, y]) => ({ ...entry, x, y })),
     props,
-    exits: atCell(room.exits, ({ cell }) => cell, '출구', (entry, cell) => ({ ...entry, cell }), ({ id }) => id),
+    exits: atCell(room.exits, ({ cell }) => cell, '출입구', (entry, cell) => ({ ...entry, cell }), ({ id }) => id),
     actors: room.actors.flatMap((actor) => {
       const at = pixels(actor.at, '캐릭터', actor.tag || actor.asset)
       return at ? [{ ...actor, at }] : []

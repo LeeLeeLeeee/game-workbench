@@ -87,11 +87,10 @@ export function RoomPictureFields({ picture, source, disabled, onChange, onRemov
       }} /></label>}
     {size && <p>게임에서 {Number(size.width.toFixed(2))}×{Number(size.height.toFixed(2))} px</p>}
     {picture.layer === 'back' && <label>패럴랙스 <input type="number" min="0" max="1" step="any"
-      value={parallax ?? 1} title="0은 화면 고정, 1은 방과 함께 움직입니다." onChange={({ currentTarget }) => {
+      value={parallax ?? 1} title="0 화면 고정 · 1 방과 함께" onChange={({ currentTarget }) => {
         const value = currentTarget.valueAsNumber
         if (value >= 0 && value <= 1) onChange({ ...picture, parallax: value === 1 ? undefined : value })
       }} /></label>}
-    {picture.layer === 'front' && <p>전경은 캐릭터보다 앞에 그려집니다.</p>}
     <Button onClick={onRemove}>방에서 그림 빼기</Button>
   </fieldset>
 }

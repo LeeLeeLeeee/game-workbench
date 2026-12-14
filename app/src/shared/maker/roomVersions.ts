@@ -134,7 +134,7 @@ export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind
     { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
     { kind: '소품', count: entryChanges(before.props, after.props) },
     { kind: '아이템', count: entryChanges(before.items ?? [], after.items ?? []) },
-    { kind: '출구', count: entryChanges(before.exits, after.exits) },
+    { kind: '출입구', count: entryChanges(before.exits, after.exits) },
     { kind: '방 그림', count: entryChanges(before.pictures ?? [], after.pictures ?? []) },
     { kind: '통행 칸', count: entryChanges(before.passEdits, after.passEdits) },
     { kind: '지형 종류', count: entryChanges(before.terrains, after.terrains) },
@@ -155,7 +155,7 @@ export function roomChangeCount(before: RoomPlacement, after: RoomPlacement): nu
   return roomChanges(before, after).reduce((sum, { count }) => sum + count, 0)
 }
 
-/** 「캐릭터 1 · 출구 1 · 지형 칸 4」 */
+/** 「캐릭터 1 · 출입구 1 · 지형 칸 4」 */
 export function roomChangeSummary(before: RoomPlacement, after: RoomPlacement): string {
   return roomChanges(before, after).map(({ kind, count }) => `${kind} ${count}`).join(' · ')
 }

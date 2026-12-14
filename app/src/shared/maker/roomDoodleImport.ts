@@ -100,7 +100,7 @@ function roomDoodleProtectedCells(map: RoomPlacement, footprints: Readonly<Recor
   map.walls.forEach((row, y) => row.forEach((wall, x) => {
     if (wall !== null) protectedCells.set(mapCellKey({ x, y }), '벽이 이미 있음')
   }))
-  for (const { cell: [x, y] } of map.exits) protectedCells.set(mapCellKey({ x, y }), '출구가 이미 있음')
+  for (const { cell: [x, y] } of map.exits) protectedCells.set(mapCellKey({ x, y }), '출입구가 이미 있음')
   for (const { at } of map.actors) {
     const cell = mapCellAt(map, at[0], at[1] - (map.view === 'side' ? 0.5 : 0))
     if (cell) protectedCells.set(mapCellKey({ x: cell[0], y: cell[1] }), '캐릭터 자리')
@@ -139,7 +139,7 @@ export function roomDoodleImportCells(map: RoomPlacement, snapshot: RoomDoodleSn
     const problem = protection.protectionProblem ?? (unknownProp ? '배치한 소품의 발판 크기를 확인할 수 없음' : undefined)
     if (problem) return { ...entry, status: 'review', reason: problem }
     if (key === 'structure:entrance') return map.pass[y][x] === '.'
-      ? { ...entry, status: 'review', reason: '출구를 놓을 위치', action: 'exit' }
+      ? { ...entry, status: 'review', reason: '출입구를 놓을 위치', action: 'exit' }
       : { ...entry, status: 'review', reason: '현재 통행이 열려 있지 않은 출입구' }
     if (key === 'structure:hole' && map.view === 'side') return { ...entry, status: 'review', reason: '옆모습 구멍의 통행 방식 확인', action: 'side-pass' }
     return map.pass[y][x] === '.' ? { ...entry, status: 'available', reason: '통행을 막을 수 있는 빈 칸' }

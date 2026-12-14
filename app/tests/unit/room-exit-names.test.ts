@@ -10,14 +10,14 @@ describe('exit names', () => {
   })
 
   it('shows an editor-given exit by its place and a typed one by its name', () => {
-    expect(roomExitLabel('exit_1', 0)).toBe('출구 1')
-    expect(roomExitLabel('exit_7', 2)).toBe('출구 3')
+    expect(roomExitLabel('exit_1', 0)).toBe('출입구 1')
+    expect(roomExitLabel('exit_7', 2)).toBe('출입구 3')
     expect(roomExitLabel('back', 1)).toBe('back')
   })
 
   it('names another room\'s exit in a link notice', () => {
-    expect(roomExitMention('exit_3', ['back', 'exit_3'])).toBe('출구 2')
-    expect(roomExitMention('exit_3', ['back'])).toBe('출구')
-    expect(roomExitMention('back', ['back', 'exit_3'])).toBe('출구 「back」')
+    expect(roomExitMention('exit_3', ['back', 'exit_3'])).toBe('출입구 2')
+    expect(roomExitMention('exit_3', ['back'])).toBe('출입구')
+    expect(roomExitMention('back', ['back', 'exit_3'])).toBe('출입구 「back」')
   })
 })
