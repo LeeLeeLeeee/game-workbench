@@ -59,8 +59,8 @@ async function intoView(): Promise<void> {
 }
 
 /** 2026-11-25 (ux-redesign U0): the top menu's "?" opens this screen's help in the side panel; the full guide opens from there.
- * W77 G-bundles rename its button 「전체 가이드 열기」 → 「사용자 가이드 열기」 on another branch: either name until they meet. */
-const GUIDE_BUTTON = /^(전체|사용자) 가이드 열기$/
+ * W77 renamed its button 「전체 가이드 열기」 → 「사용자 가이드 열기」. */
+const GUIDE_BUTTON = '사용자 가이드 열기'
 async function openGuide(): Promise<void> {
   const help = page.getByRole('region', { name: '이 화면 도움말' })
   if (await help.count() === 0) await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()

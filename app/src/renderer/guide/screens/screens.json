@@ -6,21 +6,21 @@
       {
         "x": 116,
         "y": 0,
-        "width": 318,
+        "width": 265,
         "height": 43,
         "label": "할 일 · 에셋 · 스킬·이펙트 · 검사"
       },
       {
-        "x": 905,
+        "x": 1085,
         "y": 9,
-        "width": 176,
+        "width": 106,
         "height": 26,
         "label": "작업할 게임 선택"
       },
       {
-        "x": 1090,
-        "y": 8,
-        "width": 102,
+        "x": 1130,
+        "y": 66,
+        "width": 130,
         "height": 28,
         "label": "aixel에서 가져오기"
       },
@@ -28,8 +28,21 @@
         "x": 20,
         "y": 232,
         "width": 197,
-        "height": 224,
+        "height": 198,
         "label": "카드를 눌러 열기"
+      }
+    ]
+  },
+  "aixel-import": {
+    "width": 1280,
+    "height": 800,
+    "points": [
+      {
+        "x": 384,
+        "y": 439,
+        "width": 156,
+        "height": 40,
+        "label": "aixel 라이브러리 고르기"
       }
     ]
   },
@@ -53,392 +66,6 @@
       }
     ]
   },
-  "effect": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 183,
-        "width": 767,
-        "height": 440,
-        "label": "움직임 미리보기"
-      },
-      {
-        "x": 823,
-        "y": 331,
-        "width": 505,
-        "height": 209,
-        "label": "값을 바꾸면 바로 저장"
-      },
-      {
-        "x": 840,
-        "y": 495,
-        "width": 185,
-        "height": 28,
-        "label": "색·모양까지 모두"
-      }
-    ]
-  },
-  "skill": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 907,
-        "y": 150,
-        "width": 389,
-        "height": 28,
-        "label": "공격이 맞는 프레임"
-      },
-      {
-        "x": 840,
-        "y": 732,
-        "width": 447,
-        "height": 28,
-        "label": "붙일 이펙트"
-      },
-      {
-        "x": 840,
-        "y": 788,
-        "width": 220,
-        "height": 28,
-        "label": "언제 붙일지"
-      }
-    ]
-  },
-  "skill-preview": {
-    "width": 1360,
-    "height": 850,
-    "points": [
-      {
-        "x": 32,
-        "y": 183,
-        "width": 381,
-        "height": 38,
-        "label": "앱 · Godot · 맵에서 맞혀 보기"
-      },
-      {
-        "x": 536,
-        "y": 183,
-        "width": 254,
-        "height": 38,
-        "label": "현재 값 · 제안 값"
-      },
-      {
-        "x": 814,
-        "y": 183,
-        "width": 499,
-        "height": 257,
-        "label": "에이전트에게 맡기기"
-      },
-      {
-        "x": 814,
-        "y": 451,
-        "width": 499,
-        "height": 209,
-        "label": "자주 쓰는 값"
-      }
-    ]
-  },
-  "arena-start": {
-    "width": 1440,
-    "height": 960,
-    "points": [
-      {
-        "x": 102,
-        "y": 192,
-        "width": 108,
-        "height": 28,
-        "label": "맵 전투 열기"
-      },
-      {
-        "x": 244,
-        "y": 232,
-        "width": 97,
-        "height": 28,
-        "label": "용암탄 예제 시작"
-      },
-      {
-        "x": 35,
-        "y": 298,
-        "width": 184,
-        "height": 29,
-        "label": "스킬 고르기"
-      },
-      {
-        "x": 1295,
-        "y": 144,
-        "width": 108,
-        "height": 28,
-        "label": "현재 장면을 실험으로 저장"
-      }
-    ]
-  },
-  "arena-contact": {
-    "width": 1440,
-    "height": 960,
-    "points": [
-      {
-        "x": 244,
-        "y": 360,
-        "width": 74,
-        "height": 28,
-        "label": "기록 재생 · 일시정지"
-      },
-      {
-        "x": 246,
-        "y": 416,
-        "width": 907,
-        "height": 16,
-        "label": "문제 순간으로 이동"
-      },
-      {
-        "x": 244,
-        "y": 449,
-        "width": 907,
-        "height": 17,
-        "label": "HP와 접촉 횟수"
-      },
-      {
-        "x": 244,
-        "y": 476,
-        "width": 907,
-        "height": 34,
-        "label": "명중 · 피해량 기록"
-      }
-    ]
-  },
-  "arena-record": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 378,
-        "y": 285,
-        "width": 640,
-        "height": 416,
-        "label": "클릭해서 이동 · 조준"
-      },
-      {
-        "x": 379,
-        "y": 711,
-        "width": 108,
-        "height": 28,
-        "label": "직접 조작 기록 시작 · 종료"
-      },
-      {
-        "x": 244,
-        "y": 711,
-        "width": 74,
-        "height": 28,
-        "label": "기록 다시 재생"
-      },
-      {
-        "x": 246,
-        "y": 767,
-        "width": 907,
-        "height": 16,
-        "label": "기록의 시점 선택"
-      }
-    ]
-  },
-  "arena-terrain": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 35,
-        "y": 941,
-        "width": 115,
-        "height": 28,
-        "label": "지형 칸 편집 켜기 · 끄기"
-      },
-      {
-        "x": 378,
-        "y": 285,
-        "width": 640,
-        "height": 416,
-        "label": "클릭으로 만든 충돌 칸 (주황 테두리)"
-      },
-      {
-        "x": 244,
-        "y": 800,
-        "width": 907,
-        "height": 17,
-        "label": "벽에 막혀 HP 유지"
-      },
-      {
-        "x": 244,
-        "y": 827,
-        "width": 907,
-        "height": 34,
-        "label": "지형에서 소멸한 기록"
-      }
-    ]
-  },
-  "arena-hits": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 347,
-        "y": 232,
-        "width": 138,
-        "height": 28,
-        "label": "폭발 · 방어 · 다단히트 예제"
-      },
-      {
-        "x": 35,
-        "y": 417,
-        "width": 184,
-        "height": 29,
-        "label": "공격 방식"
-      },
-      {
-        "x": 1185,
-        "y": 690,
-        "width": 196,
-        "height": 29,
-        "label": "B의 방어와 피해 감소"
-      },
-      {
-        "x": 1185,
-        "y": 996,
-        "width": 196,
-        "height": 29,
-        "label": "C의 일정 시간 무적 · 600ms 칸은 바로 아래"
-      },
-      {
-        "x": 244,
-        "y": 800,
-        "width": 907,
-        "height": 17,
-        "label": "대상별 HP · 접촉 결과"
-      }
-    ]
-  },
-  "arena-godot": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 257,
-        "y": 619,
-        "width": 139,
-        "height": 28,
-        "label": "Godot에서 해 보기 · 별도 창"
-      },
-      {
-        "x": 402,
-        "y": 619,
-        "width": 139,
-        "height": 28,
-        "label": "기록과 판정 대조"
-      }
-    ]
-  },
-  "combat": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 35,
-        "y": 445,
-        "width": 184,
-        "height": 29,
-        "label": "등록 맵 선택"
-      },
-      {
-        "x": 244,
-        "y": 933,
-        "width": 907,
-        "height": 58,
-        "label": "지금 단계와 다음 변화"
-      },
-      {
-        "x": 1176,
-        "y": 357,
-        "width": 103,
-        "height": 28,
-        "label": "경직·회복·밀림 따로 조정"
-      },
-      {
-        "x": 1295,
-        "y": 144,
-        "width": 108,
-        "height": 28,
-        "label": "같은 장면으로 요청·비교 시작"
-      }
-    ]
-  },
-  "refine-request": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 879,
-        "y": 324,
-        "width": 497,
-        "height": 28,
-        "label": "에이전트에게 맡길 것"
-      },
-      {
-        "x": 879,
-        "y": 364,
-        "width": 48,
-        "height": 28,
-        "label": "요청"
-      }
-    ]
-  },
-  "refine-compare": {
-    "width": 1440,
-    "height": 1052,
-    "points": [
-      {
-        "x": 584,
-        "y": 183,
-        "width": 254,
-        "height": 38,
-        "label": "현재 값 ↔ 제안 값"
-      },
-      {
-        "x": 32,
-        "y": 232,
-        "width": 806,
-        "height": 87,
-        "label": "바뀐 값"
-      },
-      {
-        "x": 879,
-        "y": 362,
-        "width": 497,
-        "height": 44,
-        "label": "스킬에 반영"
-      },
-      {
-        "x": 879,
-        "y": 489,
-        "width": 74,
-        "height": 28,
-        "label": "이전 결과를 남기고 다시 요청"
-      }
-    ]
-  },
-  "aixel-import": {
-    "width": 1280,
-    "height": 800,
-    "points": [
-      {
-        "x": 384,
-        "y": 479,
-        "width": 126,
-        "height": 40,
-        "label": "aixel 라이브러리 고르기"
-      }
-    ]
-  },
   "room-new": {
     "width": 1280,
     "height": 800,
@@ -452,10 +79,383 @@
       },
       {
         "x": 922,
-        "y": 344,
+        "y": 390,
         "width": 319,
         "height": 77,
         "label": "어떤 방인가요? · 방 콘셉트에 씀"
+      }
+    ]
+  },
+  "effect": {
+    "width": 1280,
+    "height": 800,
+    "points": [
+      {
+        "x": 0,
+        "y": 116,
+        "width": 920,
+        "height": 684,
+        "label": "움직임 미리보기"
+      },
+      {
+        "x": 16,
+        "y": 116,
+        "width": 205,
+        "height": 39,
+        "label": "원본 크기 · 캐릭터와 함께 · 게임 바닥"
+      },
+      {
+        "x": 16,
+        "y": 704,
+        "width": 888,
+        "height": 86,
+        "label": "레이어별 시간"
+      }
+    ]
+  },
+  "skill": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 1106,
+        "y": 160,
+        "width": 301,
+        "height": 28,
+        "label": "붙일 이펙트"
+      },
+      {
+        "x": 1106,
+        "y": 216,
+        "width": 148,
+        "height": 28,
+        "label": "언제 붙일지"
+      },
+      {
+        "x": 1173,
+        "y": 812,
+        "width": 243,
+        "height": 28,
+        "label": "공격이 맞는 프레임"
+      }
+    ]
+  },
+  "skill-preview": {
+    "width": 1360,
+    "height": 850,
+    "points": [
+      {
+        "x": 16,
+        "y": 116,
+        "width": 354,
+        "height": 39,
+        "label": "앱 · 공격 범위 · Godot · 맵에서 맞혀 보기"
+      },
+      {
+        "x": 756,
+        "y": 121,
+        "width": 208,
+        "height": 30,
+        "label": "현재 값 · 제안 값"
+      },
+      {
+        "x": 997,
+        "y": 116,
+        "width": 141,
+        "height": 39,
+        "label": "값 · 범위 값 · 에이전트"
+      },
+      {
+        "x": 997,
+        "y": 231,
+        "width": 347,
+        "height": 28,
+        "label": "에이전트에게 맡길 것"
+      }
+    ]
+  },
+  "arena-start": {
+    "width": 1440,
+    "height": 960,
+    "points": [
+      {
+        "x": 16,
+        "y": 116,
+        "width": 126,
+        "height": 39,
+        "label": "한 번 맞히기 · 맵 전투"
+      },
+      {
+        "x": 690,
+        "y": 122,
+        "width": 93,
+        "height": 28,
+        "label": "용암탄 예제 시작"
+      },
+      {
+        "x": 1077,
+        "y": 194,
+        "width": 347,
+        "height": 29,
+        "label": "스킬 고르기"
+      },
+      {
+        "x": 1308,
+        "y": 66,
+        "width": 112,
+        "height": 28,
+        "label": "지금 장면을 실험으로 저장"
+      }
+    ]
+  },
+  "arena-contact": {
+    "width": 1440,
+    "height": 960,
+    "points": [
+      {
+        "x": 16,
+        "y": 630,
+        "width": 70,
+        "height": 28,
+        "label": "기록 재생 · 일시정지"
+      },
+      {
+        "x": 301,
+        "y": 636,
+        "width": 643,
+        "height": 16,
+        "label": "문제 순간으로 이동"
+      },
+      {
+        "x": 16,
+        "y": 702,
+        "width": 1028,
+        "height": 17,
+        "label": "HP와 접촉 횟수"
+      },
+      {
+        "x": 16,
+        "y": 735,
+        "width": 1028,
+        "height": 53,
+        "label": "명중 · 피해량 기록"
+      }
+    ]
+  },
+  "arena-record": {
+    "width": 1440,
+    "height": 960,
+    "points": [
+      {
+        "x": 186,
+        "y": 165,
+        "width": 688,
+        "height": 447,
+        "label": "장면 누르고 이동 · 조준"
+      },
+      {
+        "x": 159,
+        "y": 630,
+        "width": 130,
+        "height": 28,
+        "label": "직접 조작 기록 시작 · 끝내기"
+      },
+      {
+        "x": 16,
+        "y": 630,
+        "width": 70,
+        "height": 28,
+        "label": "기록 다시 재생"
+      },
+      {
+        "x": 301,
+        "y": 636,
+        "width": 643,
+        "height": 16,
+        "label": "기록의 시점 고르기"
+      }
+    ]
+  },
+  "arena-terrain": {
+    "width": 1440,
+    "height": 960,
+    "points": [
+      {
+        "x": 1077,
+        "y": 291,
+        "width": 14,
+        "height": 14,
+        "label": "지형 칸 편집 켜기 · 끄기"
+      },
+      {
+        "x": 186,
+        "y": 165,
+        "width": 688,
+        "height": 447,
+        "label": "누른 칸 = 충돌 칸 (주황 테두리)"
+      },
+      {
+        "x": 16,
+        "y": 702,
+        "width": 1028,
+        "height": 17,
+        "label": "벽에 막혀 HP 그대로"
+      },
+      {
+        "x": 16,
+        "y": 735,
+        "width": 1028,
+        "height": 53,
+        "label": "지형에서 소멸한 기록"
+      }
+    ]
+  },
+  "arena-hits": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 785,
+        "y": 122,
+        "width": 134,
+        "height": 28,
+        "label": "폭발 · 방어 · 다단히트 예제"
+      },
+      {
+        "x": 1086,
+        "y": 605,
+        "width": 321,
+        "height": 29,
+        "label": "B의 방어와 피해 감소"
+      },
+      {
+        "x": 1086,
+        "y": 971,
+        "width": 52,
+        "height": 26,
+        "label": "C의 무적 시간 600ms"
+      },
+      {
+        "x": 16,
+        "y": 794,
+        "width": 1028,
+        "height": 17,
+        "label": "대상별 HP · 접촉 결과"
+      }
+    ]
+  },
+  "arena-godot": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 1137,
+        "y": 135,
+        "width": 158,
+        "height": 30,
+        "label": "Godot에서 해 보기 · 별도 창"
+      },
+      {
+        "x": 1129,
+        "y": 56,
+        "width": 135,
+        "height": 28,
+        "label": "기록과 판정 대조"
+      }
+    ]
+  },
+  "combat": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 1077,
+        "y": 372,
+        "width": 339,
+        "height": 29,
+        "label": "등록 맵 고르기"
+      },
+      {
+        "x": 0,
+        "y": 753,
+        "width": 1060,
+        "height": 299,
+        "label": "단계별 사건 · 지금과 다음"
+      },
+      {
+        "x": 1077,
+        "y": 116,
+        "width": 224,
+        "height": 39,
+        "label": "경직·회복·밀림은 「이동과 피격」"
+      },
+      {
+        "x": 1077,
+        "y": 876,
+        "width": 339,
+        "height": 29,
+        "label": "피격 동작 연결"
+      },
+      {
+        "x": 1308,
+        "y": 66,
+        "width": 112,
+        "height": 28,
+        "label": "같은 장면으로 요청·비교 시작"
+      }
+    ]
+  },
+  "refine-request": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 1077,
+        "y": 259,
+        "width": 347,
+        "height": 28,
+        "label": "에이전트에게 맡길 것"
+      },
+      {
+        "x": 1077,
+        "y": 297,
+        "width": 44,
+        "height": 28,
+        "label": "요청"
+      }
+    ]
+  },
+  "refine-compare": {
+    "width": 1440,
+    "height": 1100,
+    "points": [
+      {
+        "x": 836,
+        "y": 121,
+        "width": 208,
+        "height": 30,
+        "label": "현재 값 ↔ 제안 값"
+      },
+      {
+        "x": 1077,
+        "y": 172,
+        "width": 347,
+        "height": 20,
+        "label": "바뀐 값"
+      },
+      {
+        "x": 1276,
+        "y": 66,
+        "width": 144,
+        "height": 28,
+        "label": "스킬에 반영"
+      },
+      {
+        "x": 1077,
+        "y": 469,
+        "width": 70,
+        "height": 28,
+        "label": "이전 결과를 남기고 다시 요청"
       }
     ]
   }

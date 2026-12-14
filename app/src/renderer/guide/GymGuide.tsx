@@ -16,8 +16,8 @@ const WALKS: Record<Task, { lead: string; steps: WalkStep[] }> = {
   start: {
     lead: '예제: Sprite Lab의 용암 주술사 · 공격자, 대상, 스킬이 준비된 장면',
     steps: [
-      { title: '시험 화면 열기', screen: 'arena-start', action: '“스킬·이펙트” → “용암탄” → “맵에서 싸워 보기” → “맵 장면 자세히 고치기” → “맵 전투”', result: '왼쪽 공격 설정 · 가운데 전투 장면 · 오른쪽 맞는 대상의 조건' },
-      { title: '용암탄 선택', screen: 'arena-start', action: '“용암탄 테스트” → 왼쪽 스킬과 대상 그림 확인', result: '용암탄과 A·B·C 대상 준비 · 다른 게임은 내 스킬, 대상 그림, 공격 방식을 직접 고르기' },
+      { title: '시험 화면 열기', screen: 'arena-start', action: '“스킬·이펙트” → “용암탄” → “맵에서 싸워 보기” → “맵 장면 자세히 고치기” → “맵 전투”', result: '가운데 전투 장면 · 오른쪽 탭: 장면, 맵과 장애물, 대상, 시작과 재생' },
+      { title: '용암탄 선택', screen: 'arena-start', action: '“용암탄 테스트” → 오른쪽 「장면」 탭의 스킬과 대상 그림 확인', result: '용암탄과 A·B·C 대상 준비 · 다른 게임은 내 스킬, 대상 그림, 공격 방식을 직접 고르기' },
       { title: '맞았는지 확인', screen: 'arena-contact', action: '“기록 재생” → 투사체가 A에 닿는 순간 “일시정지” → HP와 아래 접촉 기록', result: '예제: A의 HP 60 → 48, 접촉 1회 · 판정은 이펙트가 아니라 HP와 “명중 −12” 기록으로' }
     ]
   },
@@ -26,15 +26,15 @@ const WALKS: Record<Task, { lead: string; steps: WalkStep[] }> = {
     steps: [
       { title: '직접 움직이고 발사', screen: 'arena-record', action: '“직접 조작해 기록하기” → 장면 한 번 누르기 → WASD·방향키 이동, 마우스 조준, Space 발사', result: '이동·조준·발사 기록 · Space를 누르고 있으면 다시 공격할 수 있을 때마다 발사' },
       { title: '기록 끝내고 재생', screen: 'arena-record', action: '“조작 끝내기 (기록 저장)” → “기록 재생” · “처음”이나 아래 시간 막대로 문제 순간 찾기', result: '15초 뒤 자동으로 끝남 · 다시 기록하면 지금 기록을 바꿈 · 오래 남기려면 “비교·저장”' },
-      { title: '벽에 막히는지 확인', screen: 'arena-terrain', action: '왼쪽 아래 “지형 칸 편집” 켜기 → 발사 경로의 빈 칸 누르기 → 편집 끄고 처음부터 재생', result: '주황 테두리 칸 = 이동과 투사체를 막는 칸 · HP 그대로이고 “투사체 · 지형에서 소멸”이면 막힘 · 같은 칸을 다시 누르면 지움' }
+      { title: '벽에 막히는지 확인', screen: 'arena-terrain', action: '오른쪽 「맵과 장애물」 탭의 “지형 칸 편집” 켜기 → 발사 경로의 빈 칸 누르기 → 편집 끄고 처음부터 재생', result: '주황 테두리 칸 = 이동과 투사체를 막는 칸 · HP 그대로이고 “투사체 · 지형에서 소멸”이면 막힘 · 같은 칸을 다시 누르면 지움' }
     ]
   },
   hit: {
     lead: '같은 공격을 일반·방어·무적 대상에게 · 한 번에 한 설정만 바꾸기',
     steps: [
-      { title: '폭발과 연타 준비', screen: 'arena-hits', action: '“폭발 · 방어 · 다단히트” → 왼쪽 판정 반경 48, 유지 시간 900ms, 대상당 최대 타수 3, 재타격 간격 240ms 확인', result: '조준 위치의 폭발 범위 안에서 대상마다 최대 3번 접촉' },
-      { title: '방어와 무적 비교', screen: 'arena-hits', action: '오른쪽 B의 피해 감소 75%, C의 무적 시간 600ms → 처음부터 재생 → 약 1100ms에서 멈추기', result: 'HP 60에서 A 36, B 54, C 52 · 예제의 C는 기본 1500ms라 600으로 바꿔야 같은 결과' },
-      { title: '맞는 반응 조정', screen: 'combat', action: '“한 번 맞히기” → 오른쪽 경직·공격 회복·밀림, 왼쪽 아래 피격 동작 연결 바꾸고 재생', result: '피격 동작이 “미연결”이면 원래 그림을 씀' }
+      { title: '폭발과 연타 준비', screen: 'arena-hits', action: '“폭발 · 방어 · 다단히트” → 「장면」 탭의 판정 반경 48, 유지 시간 900ms, 대상당 최대 타수 3, 재타격 간격 240ms 확인', result: '조준 위치의 폭발 범위 안에서 대상마다 최대 3번 접촉' },
+      { title: '방어와 무적 비교', screen: 'arena-hits', action: '「대상」 탭에서 B의 피해 감소 75%, C의 무적 시간 600ms → 처음부터 재생 → 약 1100ms에서 멈추기', result: 'HP 60에서 A 36, B 54, C 52 · 예제의 C는 기본 1500ms라 600으로 바꿔야 같은 결과' },
+      { title: '맞는 반응 조정', screen: 'combat', action: '“한 번 맞히기” → 「이동과 피격」 탭의 경직·회복·밀림, 「장면」 탭의 피격 동작 연결 바꾸고 재생', result: '피격 동작이 “미연결”이면 원래 그림을 씀' }
     ]
   },
   save: {
@@ -49,7 +49,7 @@ const WALKS: Record<Task, { lead: string; steps: WalkStep[] }> = {
   godot: {
     lead: '앱의 전투 장면을 Godot 창에서 · 게임 설정의 ‘Godot 실행 파일’ 먼저',
     steps: [
-      { title: '게임 창에서 조작', screen: 'arena-godot', action: '맵 전투 장면 아래 “Godot에서 해 보기” → WASD·방향키, 마우스 조준, Space 발사, R 초기화', result: '지금 조건의 검사용 장면이 별도 창으로 열림(내 게임 장면과 따로) · 창을 닫으면 돌아옴 · 비교용 조작 기록은 앱의 “직접 조작해 기록하기”로' },
+      { title: '게임 창에서 조작', screen: 'arena-godot', action: '맵 전투 머리의 “더 보기” → “Godot에서 해 보기” → WASD·방향키, 마우스 조준, Space 발사, R 초기화', result: '지금 조건의 검사용 장면이 별도 창으로 열림(내 게임 장면과 따로) · 창을 닫으면 돌아옴 · 비교용 조작 기록은 앱의 “직접 조작해 기록하기”로' },
       { title: '앱과 같은 판정인지 확인', screen: 'arena-godot', action: '“Godot에서 기록 검사” → “앱 ↔ Godot 재생 일치”와 세 검사 항목 확인', result: '현재 기록, 벽 충돌, 방어·무적·다단히트의 HP·타수·접촉 시점·위치 대조 · 실패하면 “검사 파일 보기”의 보고서를 AI에게 · 동작 품질은 재생 화면에서 따로' }
     ]
   }
@@ -138,10 +138,10 @@ export function GymGuide({ onOpen }: { onOpen?: (target: MenuTarget) => void }) 
         <ControlsDiagram />
         <details className="guide-details"><summary>맵·소품·대상을 배치하는 방법</summary>
           <table className="guide-table"><tbody>
-            <tr><th scope="row">등록 맵</th><td>왼쪽 아래에서 고릅니다. 현재는 맵의 칸 색상을 평면 격자로 보여줍니다. 타일 그림·쿼터뷰를 그대로 재현하는 화면은 아닙니다. 막히는 칸은 지형 편집으로 지정하세요.</td></tr>
+            <tr><th scope="row">등록 맵</th><td>「맵과 장애물」 탭에서 고릅니다. 현재는 맵의 칸 색상을 평면 격자로 보여줍니다. 타일 그림·쿼터뷰를 그대로 재현하는 화면은 아닙니다. 막히는 칸은 지형 편집으로 지정하세요.</td></tr>
             <tr><th scope="row">충돌 소품</th><td>등록한 소품을 고르면 그림과 충돌 상자가 장면에 들어갑니다. 주황 테두리가 실제 충돌 범위입니다. 현재 소품을 마우스로 옮기는 기능은 없습니다.</td></tr>
             <tr><th scope="row">지형 칸</th><td>편집을 켜고 빈 칸을 눌러 추가·제거합니다. 공격자·대상의 시작 위치에는 놓을 수 없습니다. “장애물 모두 지우기”는 지형 칸과 소품 충돌 상자를 함께 지웁니다.</td></tr>
-            <tr><th scope="row">대상 위치와 수</th><td>오른쪽 각 대상의 X·Y를 바꾸고 “대상 추가”로 최대 8명까지 늘립니다. 아래로 스크롤하면 공격자의 시작 위치와 재생 길이도 바꿀 수 있습니다. 좌표는 전투장 320×208 기준이며 에셋 그림 크기와 다릅니다.</td></tr>
+            <tr><th scope="row">대상 위치와 수</th><td>「대상」 탭에서 각 대상의 X·Y를 바꾸고 “대상 추가”로 최대 8명까지 늘립니다. 공격자의 시작 위치와 재생 길이는 「시작과 재생」 탭에 있습니다. 좌표는 전투장 320×208 기준이며 에셋 그림 크기와 다릅니다.</td></tr>
           </tbody></table>
           <p>범위 공격은 조준한 위치에 바로 생성됩니다. 투사체처럼 벽까지 날아가며 막히는 방식이 아닙니다.</p>
         </details>
