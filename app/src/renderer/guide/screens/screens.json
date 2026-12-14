@@ -52,16 +52,16 @@
     "points": [
       {
         "x": 8,
-        "y": 192,
+        "y": 196,
         "width": 223,
-        "height": 32,
+        "height": 36,
         "label": "확인할 동작"
       },
       {
         "x": 665,
-        "y": 640,
+        "y": 608,
         "width": 76,
-        "height": 104,
+        "height": 136,
         "label": "이 컷이 하는 일"
       }
     ]
@@ -115,7 +115,7 @@
   },
   "skill": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 1106,
@@ -312,7 +312,7 @@
   },
   "arena-hits": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 785,
@@ -346,7 +346,7 @@
   },
   "arena-godot": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 1137,
@@ -366,7 +366,7 @@
   },
   "combat": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 1077,
@@ -407,7 +407,7 @@
   },
   "refine-request": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 1077,
@@ -427,7 +427,7 @@
   },
   "refine-compare": {
     "width": 1440,
-    "height": 1100,
+    "height": 1052,
     "points": [
       {
         "x": 836,

@@ -501,9 +501,9 @@ test('effects: an unused one has no skill view, its bake record shows without a 
   await expect(effect.getByRole('heading', { level: 1, name: '작은 고리' })).toBeVisible()
   const views = effect.getByRole('group', { name: '이펙트 보기' })
   await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toBeDisabled()
-  await expect(views).not.toContainText('이 이펙트를 쓰는 스킬이 없습니다')
+  await expect(views).not.toContainText('이펙트를 쓰는 스킬 없음')
   // Why it is off is the button's own title (the sentence under the 보기 줄 went to it and to "?").
-  await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toHaveAttribute('title', '이 이펙트를 쓰는 스킬이 없습니다')
+  await expect(views.getByRole('button', { name: '거미와 기사', exact: true })).toHaveAttribute('title', '이펙트를 쓰는 스킬 없음')
   await expect(effect.getByText('1배', { exact: true })).toBeVisible()
   const effectTab = (name: string) => effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
   // Bakes are automatic (M35a), so the head has no 굽기 button; the record is the 굽기 tab.

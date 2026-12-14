@@ -83,12 +83,9 @@ test.afterEach(async () => {
 test('screen guide works without a game and preserves real MCP connection commands and status', async () => {
   await launch({ games: [], godotPath: null, agents: MANUAL_AGENTS, last: { gameId: null, tab: 'assets', item: null } })
   await resize(1440, 960)
-  const startSteps = page.getByRole('list', { name: '이 앱에서 하는 일' }).getByRole('listitem')
-  await expect(startSteps).toHaveText([
-    /^게임에 보내기.*aixel에서/,
-    /^가져와 놓기.*「aixel에서 가져오기」.*방에 놓/,
-    /^Godot에서 해 보기.*방을 실행/
-  ])
+  // W77 G10: the start screen is one step, 게임 폴더 추가; the aixel → 가져오기 → Godot flow lives in the guide.
+  await expect(page.getByRole('heading', { name: '게임 폴더 추가' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '게임 폴더 추가' })).toBeVisible()
   await openGuide()
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })

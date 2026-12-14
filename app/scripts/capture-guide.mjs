@@ -33,6 +33,8 @@ async function resize(width, height) {
   size = { width, height }
   await app.evaluate(({ BrowserWindow }, next) => BrowserWindow.getAllWindows()[0].setContentSize(next.width, next.height), size)
   await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+  // The screen can be shorter than the asked height; the picture's size is what the window really got.
+  size = { width, height: await page.evaluate(() => window.innerHeight) }
 }
 const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 /** The window as it is (scrolled where the steps left it), with numbered marks; every mark must be inside it. */

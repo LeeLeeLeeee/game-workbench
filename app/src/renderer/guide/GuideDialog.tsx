@@ -23,7 +23,7 @@ function Copyable({ label, text, prose = false }: { label: string; text: string;
   return <div className="guide-copy">
     <div className="guide-copy-head"><span className="fx-lbl">{label}</span>
       <Button onClick={() => void copy()} aria-label={`${label} 복사`}>복사</Button>
-      <span className="caption" role="status">{copied === 'ok' ? '복사됨' : copied === 'fail' ? '복사 실패 · 다시 복사' : ''}</span></div>
+      <span className="caption" role="status">{copied === 'ok' ? '복사됨' : copied === 'fail' ? '복사 실패 · 아래 글을 직접 골라 복사' : ''}</span></div>
     <pre className={prose ? 'guide-code guide-prose' : 'guide-code'}>{text}</pre>
   </div>
 }
@@ -133,12 +133,11 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       <Screen name="room-new" description="새 방 만들기" />
       <p>게임에서 방을 열려면 Godot 방 장면에 연결</p>
       <ol>
-        <li>검사 → 게임과 연결: ‘검사 애드온 넣기’ → ‘Godot 편집기 열기’ → 프로젝트 설정 › 플러그인에서 Gym 켜기 → ‘다시 확인’ · Gym이 켜져 있으면 건너뜀</li>
-        <li>검사 → 게임과 연결: ‘실행 애드온 넣기’ → 게임에 <code>addons/workbench_play</code></li>
+        <li>스킬 화면 → “Godot 검사” 보기 → ‘실행 애드온 넣기’ → 게임에 <code>addons/workbench_play</code> · 넣었는지는 설정 › 게임 › 게임 연결의 「실행 애드온」 줄</li>
         <li>Godot 방 장면의 <code>Node2D</code>에 <code>addons/workbench_play/map.gd</code> 연결 · 게임 코드의 <code>open()</code>에 <code>map.json</code>이 있는 방 폴더 넘기기 · 이동 코드가 방의 통행 규칙이나 충돌을 쓰게 잇기</li>
         <li>실제 게임에서 방 열기 → 벽·빛·통행 확인 → 확인한 맵 판만 게임 폴더 <code>workbench-map.json</code>에 적기 · 2판과 3판이면 <code>{'{"version":1,"maps":[2,3]}'}</code></li>
       </ol>
-      <div className="guide-open">{open('rooms', '방')}{open('logic', '검사')}</div>
+      <div className="guide-open">{open('rooms', '방')}{open('skills', '스킬·이펙트')}</div>
     </>,
     motion: <>
       <p className="guide-lead">재생과 함께 볼 것: 컷마다 하는 일, 기준 그림</p>
@@ -146,7 +145,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
         { title: '컷 살펴보기', screen: 'character', action: '에셋 → 캐릭터 카드 → 왼쪽 동작 → 아래 컷', result: '지금 컷의 의도, 다음 변화, 기준 그림 비교 · 재생과 정지를 번갈아' }
       ]} />
       <div className="guide-checks"><span><b>기준 그림</b> 얼굴·손·몸의 특징 유지</span><span><b>컷이 하는 일</b> 준비 → 행동 → 회복 연결</span><span><b>재생</b> 끊김·누락·반복 연결 확인</span></div>
-      <p className="caption">그림 고치기·동작 추가는 aixel에서 · 카드의 aixel 에셋 ID로 찾기 · aixel로 안 옮긴 캐릭터는 에셋 「더 보기」 → 「aixel 일괄 이전」 먼저</p>
+      <p className="caption">그림 고치기·동작 추가는 aixel에서 · 캐릭터를 열고 「aixel에서 열기」, 또는 「더 보기」 → 「aixel ID 복사」 · aixel로 안 옮긴 캐릭터는 「aixel로 옮기기」 먼저</p>
       {open('assets', '에셋')}
     </>,
     skill: <>

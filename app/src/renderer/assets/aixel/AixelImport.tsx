@@ -215,6 +215,12 @@ function motionLabel(name: string | null): string {
   return use ? MOTION_USE_LABEL[use] : name ?? ''
 }
 
+/** A choice's title also names the motion as the bundle does when the two differ: `idle` and `대기` can both be in one bundle (W77 GG review). */
+function choiceMotionLabel(name: string | null): string {
+  const label = motionLabel(name)
+  return name && name !== label ? `${label} · ${name}` : label
+}
+
 function Picked({ on }: { on: boolean }) {
   return <span aria-hidden="true" style={{ visibility: on ? undefined : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span>
 }
@@ -325,7 +331,7 @@ function FileChoice({ gameId, plan, choice, answer, onAnswer }: {
   const wallPair = plan.kind === 'wall' && choice.path === 'walls.png'
   const remove = plan.kind === 'tileset' && file?.state === 'bundle-removed'
   const label = choice.propLayers ? '소품 첫 컷과 레이어' : choice.effectLayers ? '이펙트 정보와 레이어 그림'
-    : tileMotion ? '타일 그림과 물결' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? motionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
+    : tileMotion ? '타일 그림과 물결' : wallPair ? '높은 벽과 낮은 벽' : remove ? '변형 그림' : choice.motion ? choiceMotionLabel(choice.motion) : file?.images ? '기준 그림' : '에셋 정보'
   const message = choice.propLayers?.firstCutEdited ? '게임에서 첫 컷 수정'
     : tileMotion?.picturesEdited ? '게임에서 타일 그림 수정'
     : remove ? 'aixel 판에 변형 그림 없음'
@@ -439,7 +445,7 @@ function LostFramesChoice({ gameId, plan, choice, answer, onAnswer }: {
   answer: AixelImportAnswer | undefined; onAnswer: (a: AixelImportAnswer) => void
 }) {
   const v = `판 ${plan.source.exportVersion}`
-  const label = motionLabel(choice.gameName)
+  const label = choiceMotionLabel(choice.gameName)
   const pair = plan.motions.find((m) => m.motionId === choice.motionId)
   const sheetFile = plan.files.find((f) => f.motion !== null && (f.motion === pair?.gameName || f.motion === choice.gameName) && f.images)
   // Old cuts come from the game's sheet; the cuts to move to come from the new version's sheet.
@@ -523,7 +529,7 @@ function AskRows({ plan, choices, answers, onAnswer }: {
       // M3-merge: keep-game is off when the game's hand no longer fits the new motion; the reason sits beside it.
       const offWhy = choice.kind === 'hand' ? choice.keepGameDisabledReason ?? null : null
       return <div key={choice.id} className="ai-ask">
-        <b>{choice.kind === 'hand' ? `손 위치 · ${motionLabel(choice.gameName)}` : motionLabel(choice.gameName)}</b>
+        <b>{choice.kind === 'hand' ? `손 위치 · ${choiceMotionLabel(choice.gameName)}` : choiceMotionLabel(choice.gameName)}</b>
         <span>{text}{offWhy && <span className="ai-warn ai-block">게임 판 유지 불가 · {offWhy}</span>}</span>
         {opts.map((opt) => {
           const on = a !== undefined && JSON.stringify(a) === JSON.stringify(opt.answer)
