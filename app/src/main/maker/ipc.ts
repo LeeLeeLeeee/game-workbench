@@ -2,6 +2,7 @@ import { assertMakerWritable } from '../aixel/migrationFiles'
 import type { InvokeArgs, InvokeMethod, InvokeResult } from '../../shared/ipc'
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
@@ -74,6 +75,13 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return fn(...args)
     })
   }
+  handle('makerReadDiagnosis', async (gameId, char, step, file) => {
+    const game = getGame(gameId).path
+    const recorded = store(gameId).readStatus(char)?.steps[step]?.diagnosis
+    if (!recorded || recorded !== file || !recorded.toLowerCase().endsWith('.md')) return null
+    const { path, stat } = registrationPath(game, `art/make/${char}/${recorded}`)
+    return stat?.isFile() ? readFile(path, 'utf8') : null
+  })
   handle('makerMapAssets', (gameId) => roomMaterialChoices(getGame(gameId).path))
   handle('makerGet', (gameId, char) => {
     const make = store(gameId)

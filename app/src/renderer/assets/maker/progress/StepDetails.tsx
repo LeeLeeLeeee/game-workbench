@@ -2,24 +2,38 @@
 import type { JobStep } from '../../../../shared/maker/job'
 import type { ReadyAssetKind } from '../../../../shared/maker/kinds'
 import { stepName, type StepId } from '../../../../shared/maker/steps'
+import { directionView, type DrawDirection } from '../../../../shared/maker/directions'
 import type { MakerView } from '../../../../shared/types'
 import { Badge, Button, Icon } from '../../../ui'
 import { checkDetail, checkLabel, checkNote, stageImages } from '../helpers'
 import type { ImageFn } from './MakerImage'
+import { candidateName, rejectedCandidateName } from './CandidateReview'
 
-export function CheckList({ step, kind }: { step: JobStep; kind: ReadyAssetKind }) {
+export function CheckList({ step, kind, view }: {
+  step: JobStep
+  kind: ReadyAssetKind
+  view?: Pick<MakerView, 'designSources' | 'previews' | 'rejected' | 'rejectedChecks'>
+}) {
+  const candidateNames = new Map(step.candidates.map((file, i) => [file, candidateName(view ?? {}, file, i + 1)]))
+  if (step.id === '01-design' && view) {
+    view.rejected?.forEach((file, i) => {
+      if (!candidateNames.has(file)) candidateNames.set(file, rejectedCandidateName(view, file, i + 1, step.candidates.length))
+    })
+  }
   if (step.checks.length === 0) return <p className="caption">{step.id === '06-parts' && step.state === 'failed'
     ? '검사 결과 없음' : '자동 검사 없음'}</p>
   return (
     <ul className="mk-checks">
       {/* 01 checks each candidate (U-format `candidate`): its name tells the rows apart (U2 review P3-1). */}
-      {step.checks.map((c) => (
-        <li key={`${c.candidate ?? ''}/${c.id}`}>
+      {step.checks.map((c) => {
+        const direction = step.id === '07-directions' && c.candidate?.match(/^07-directions\/(e|s|n|ne)\.png$/)?.[1]
+        const label = direction ? directionView(direction as DrawDirection).label : c.candidate && candidateNames.get(c.candidate)
+        return <li key={`${c.candidate ?? ''}/${c.id}`}>
           <Badge text={c.severity === 'warning' || (kind === 'map' && step.id === '01-design' && !c.ok) ? '주의' : c.ok ? '통과' : '안 맞음'} tier={c.ok && c.severity !== 'warning' ? 'done' : 'attention'} />
-          <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}{c.candidate && ` · ${c.candidate.split('/').at(-1)?.replace(/\.png$/i, '')}`}</span>
+          <span className="check-label" title={checkNote(c.id)}>{checkLabel(c.id, kind)}{c.candidate && ` · ${label ?? '후보 번호 없음'}`}</span>
           <span className="check-detail">{checkDetail(c)}</span>
         </li>
-      ))}
+      })}
     </ul>
   )
 }
@@ -71,10 +85,10 @@ export function StepDetails({ gameId, view, label, steps, image, canRedo, frozen
             {s.id !== '06-parts' && <StepImages step={s} steps={job.steps} image={image} />}
             {spec.kind === 'material' && s.id === '05-material' && ['done', 'needs_review'].includes(s.state) &&
               <MaterialReviewImages count={spec.material.variants} image={image} />}
-            {s.id !== checksShown && <CheckList step={s} kind={job.kind} />}
+            {s.id !== checksShown && <CheckList step={s} kind={job.kind} view={view} />}
             {/* Paths stay behind 「파일 위치 열기」 (and its tooltip); the fold keeps them out of the way. */}
             {files.length > 0 && <details aria-label="만든 파일" className="mk-files">
-              <summary>만든 파일 {files.length}개</summary>
+              <summary style={{ minHeight: 36 }}>만든 파일 {files.length}개</summary>
               {files.map((o) => (
                 <div key={o.file} className="mk-file" title={o.file}>
                   <span>{o.label}</span>

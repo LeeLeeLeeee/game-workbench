@@ -978,7 +978,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 &&
         <section className="review-section mk-room-checks" aria-label="자동 검사">
           <h3>자동 검사</h3>
-          <CheckList step={step} kind={job.kind} />
+          <CheckList step={step} kind={job.kind} view={view} />
         </section>}
       {mapConfirmHint && <div id={compatibilityId}>
         {view.mapRegistrationProblem && <p className="caption">{view.mapRegistrationProblem}</p>}

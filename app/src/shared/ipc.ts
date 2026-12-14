@@ -117,6 +117,7 @@ export const IPC = {
   makerRoomSetStart: 'wb:maker-room-set-start',
   makerDefaults: 'wb:maker-defaults',
   makerGet: 'wb:maker-get',
+  makerReadDiagnosis: 'wb:maker-read-diagnosis',
   makerReadRoomDoodle: 'wb:maker-read-room-doodle',
   makerSaveRoomDoodle: 'wb:maker-save-room-doodle',
   makerCreate: 'wb:maker-create',

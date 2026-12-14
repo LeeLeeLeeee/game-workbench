@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { type DesignMarkupComparison, type DesignMarkupView, type MarkupMark, type MarkupPicture } from '../../../../shared/markup'
 import type { MakerActionResult } from '../../../../shared/types'
@@ -40,6 +40,7 @@ export function DesignMarkup({ gameId, char, file, comparing, confirmsLaterSteps
   const [busy, setBusy] = useState(false)
   const [confirmingRedo, setConfirmingRedo] = useState(false)
   const [showOverlay, setShowOverlay] = useState(false)
+  const overlayNote = useId()
   const refreshPicture = stage?.refreshPicture
 
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -190,8 +191,11 @@ export function DesignMarkup({ gameId, char, file, comparing, confirmsLaterSteps
       </> : !problem && <p role="status">그림 여는 중</p>}
     </>}
     {comparison && <>
-      {comparison.outside && <p>표시 밖에서 바뀐 칸 {comparison.outside.count}개</p>}
-      {sameSize ? <label><input type="checkbox" checked={showOverlay} onChange={event => setShowOverlay(event.target.checked)} /> 결과에 겹쳐 보기</label>
+      {comparison.outside && <p>표시 밖에서 바뀐 픽셀 {comparison.outside.count}개</p>}
+      {sameSize ? <>
+        <label><input type="checkbox" checked={showOverlay} aria-describedby={overlayNote} onChange={event => setShowOverlay(event.target.checked)} /> 결과에 겹쳐 보기</label>
+        <p id={overlayNote} className="caption">구도와 자른 위치가 같아야 정확히 겹칩니다.</p>
+      </>
         : <p className="caption">그림 크기가 달라 겹쳐 볼 수 없음</p>}
       <MarkupComparisonPictures original={comparison.original} result={comparison.result} marks={comparison.marks}
         overlay={showOverlay && sameSize} resultLabel="디자인 결과" highlight={comparison.outside?.highlight} />

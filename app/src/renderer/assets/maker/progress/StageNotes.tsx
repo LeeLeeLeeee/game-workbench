@@ -56,6 +56,7 @@ const PICKING = {
 
 export function StageNotes({ gameId, view, stage, step, image, partsShown, notes, touchControls, saved, humanCheck, failureHint }: NotesProps) {
   const { job } = view
+  const failedStep = stage.state === 'failed' ? stage.step : undefined
   const reason = stage.reason ?? '이유 없음'
   const failureReason = stage.step?.id === '06-parts' && reason.startsWith('부스러기: ')
     ? translatePartNames(reason) : reason
@@ -65,7 +66,7 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
   const checks = review && <>
     <p className="mk-message mk-review-opinion">검토 · {opinion.slice(0, 3).join('\n')}</p>
     {opinion.length > 3 && <details className="mk-review-opinion">
-      <summary>더 보기</summary>
+      <summary style={{ minHeight: 36 }}>더 보기</summary>
       <p>{opinion.slice(3).join('\n')}</p>
     </details>}
   </>
@@ -75,10 +76,12 @@ export function StageNotes({ gameId, view, stage, step, image, partsShown, notes
     {stage.state === 'failed' && <p role="alert" className="mk-message">
       실패 · {userMessage(failureReason, job.steps, job.kind)}{failureHint && ` ${failureHint}`}
     </p>}
-    {stage.state === 'failed' && stage.step && <FailureNote step={stage.step} diagnosis={view.diagnoses[stage.step.id] ?? null}
+    {failedStep && <FailureNote key={JSON.stringify([gameId, view.char, failedStep.id, failedStep.attempt])}
+      step={failedStep} diagnosis={view.diagnoses[failedStep.id] ?? null}
+      onRead={(file) => window.wb.makerReadDiagnosis(gameId, view.char, failedStep.id, file)}
       onReveal={(file) => void window.wb.revealInFinder(gameId, `${view.dir}/${file}`)} />}
     {partsShown ? <details className="mk-work-notes">
-      <summary>작업 메모와 자동 검사</summary>
+      <summary style={{ minHeight: 36 }}>작업 메모와 자동 검사</summary>
       {checks}
     </details> : checks}
     {notes.touch && <TouchNotes key={`${view.char}-${step.attempt}`} review={notes.touch} image={image} {...touchControls} />}

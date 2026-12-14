@@ -2162,7 +2162,7 @@
 .mk-diagnosis summary { cursor: pointer; }
 .mk-diagnosis[open] { display: flex; flex-direction: column; gap: var(--space-2); }
 .mk-diagnosis-text { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; color: var(--pearl); }
-.mk-diagnosis-text p { margin: 0; }
+.mk-diagnosis-text p { margin: 0; overflow-wrap: anywhere; }
 .mk-diagnosis-text .mk-diagnosis-head { margin-top: var(--space-1); color: var(--white); font-weight: 600; }
 .mk-diagnosis-text p[data-item='true']::before { content: '· '; }
 .mk-touch-compare { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }

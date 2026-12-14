@@ -19,8 +19,8 @@ const GRASS = 'color:#205020'
 const DIRT = 'color:#805030'
 const ABSENT = 'color:#c0a0a0'
 const TERRAINS = [{ id: GRASS, name: '풀', color: '#205020' }, { id: DIRT, name: '흙', color: '#805030' }]
-const STRETCHED_NOTE = '낙서를 그림 전체에 맞춤'
-const BOUNDARY_PROBLEM = "낙서를 맞출 경계 없음"
+const STRETCHED_NOTE = '가로세로 비율 다름 · 낙서를 늘려 겹침'
+const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음 · 마름모 경계가 잘리지 않게 다시 요청'
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 let root: string | undefined
@@ -45,7 +45,7 @@ function image(file: string, width: number, height: number, rgba = 0xffffffff) {
 }
 
 async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: string[] = [],
-  options: { failedPixel?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean; delayCandidateHash?: boolean } = {}) {
+  options: { failedPixel?: boolean; diagnosis?: string; finished?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean; delayCandidateHash?: boolean } = {}) {
   root = mkdtempSync(join(tmpdir(), 'wb-doodle-review-'))
   const game = join(root, 'game')
   const dir = join(game, 'art', 'make', CHAR)
@@ -87,7 +87,7 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   const status: StatusFile = { version: 1, char: CHAR, manifestSha256: sha256(manifest), updatedAt: now, steps: {} }
   for (const id of ['01-design', '02-pixel', '05-map'] as const) {
     status.steps[id] = {
-      state: id === step ? options.failedPixel || options.rejectedDesign ? 'failed' : 'needs_review' : id < step ? 'done' : 'pending',
+      state: id === step ? options.failedPixel || options.rejectedDesign ? 'failed' : options.finished ? 'done' : 'needs_review' : id < step ? 'done' : 'pending',
       attempt: 1, startedAt: null, endedAt: null, handled: [], outputs: [], candidates: [], checks: [], message: null
     }
   }
@@ -123,6 +123,11 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
     status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
     image(join(dir, '02-pixel/pixel.png'), ...settings.size)
+  }
+  if (options.diagnosis) {
+    status.steps['02-pixel'].cause = 'size'
+    status.steps['02-pixel'].diagnosis = '02-pixel/diagnosis.md'
+    write(join(dir, '02-pixel/diagnosis.md'), options.diagnosis)
   }
   const terrain = Array.from({ length: settings.size[1] }, () => Array<string>(settings.size[0]).fill(GRASS))
   if (options.terrainMatches) terrain[0][0] = DIRT
@@ -229,6 +234,48 @@ test('01 starts with the original picture and outlines doodle cells without movi
   await toggle.click()
   await expect(overlays).toHaveCount(0)
   expect(await first.boundingBox()).toEqual(before)
+})
+
+test('a truncated diagnosis expands in the review and keeps its file action', async () => {
+  const tail = '진단 마지막 원인'
+  const diagnosis = '# 원인\n' + '- 중간 줄\n'.repeat(850) + tail
+  const { page } = await openReview('02-pixel', [], { failedPixel: true, diagnosis })
+  const failure = page.getByRole('region', { name: '실패 원인', exact: true })
+  await failure.getByText('에이전트 진단', { exact: true }).click()
+  await expect(failure.getByRole('status')).toHaveText('진단 일부')
+  await expect(failure.getByText(tail, { exact: true })).toHaveCount(0)
+  await failure.getByRole('button', { name: '더 보기', exact: true }).click()
+  await expect(failure.getByText(tail, { exact: true })).toBeVisible()
+  await expect(failure.getByRole('button', { name: '진단 파일 위치 열기', exact: true })).toBeVisible()
+  const otherFile = await page.evaluate((char) => window.wb.makerReadDiagnosis('doodle', char, '02-pixel', 'spec.json'), CHAR)
+  expect(otherFile).toBeNull()
+})
+
+test('the selected restart stage and its warning leave the request button in place', async () => {
+  const { page } = await openReview('05-map', [], { finished: true })
+  await page.locator('.mk-room-redo summary').filter({ hasText: /^다시 요청$/ }).click()
+  const panel = page.getByRole('region', { name: '다시 요청' })
+  const stages = panel.getByRole('group', { name: '어디부터 다시' })
+  const first = stages.getByRole('button', { name: '방 콘셉트', exact: true })
+  const last = stages.getByRole('button', { name: '배치 초안', exact: true })
+  const warning = panel.getByText('뒤 단계 확정이 풀립니다.', { exact: true })
+  const request = panel.getByRole('button', { name: '다시 요청', exact: true })
+  await last.click()
+  await expect(last.getByText('· 고름', { exact: true })).toBeVisible()
+  await expect(warning).toBeHidden()
+  const positions = () => panel.evaluate(element => [...element.querySelectorAll('.mk-redo-from button, .review-redo-actions button')]
+    .map(node => {
+      const { x, y } = node.getBoundingClientRect()
+      const frame = element.getBoundingClientRect()
+      return [x - frame.x, y - frame.y]
+    }))
+  const before = await positions()
+  await first.click()
+  await expect(first.getByText('· 고름', { exact: true })).toBeVisible()
+  await expect(last.getByText('· 고름', { exact: true })).toBeHidden()
+  await expect(warning).toBeVisible()
+  await expect(request).toBeVisible()
+  expect(await positions()).toEqual(before)
 })
 
 test('02 failure offers the 01 candidate overlay when picking again', async () => {

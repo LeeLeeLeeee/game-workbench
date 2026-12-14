@@ -191,8 +191,8 @@ describe('helpers', () => {
     const failure = { id: 'held.palette', ok: false, detail: 'held · 팔레트 밖 색 1개' }
     const skipped = { id: 'directionLook', ok: true, severity: 'warning', detail: '다른 모델 검사 안 함' } as const
     const pass = { id: 'canvas', ok: true, detail: '64×64' }
-    expect(checkSummary([warning, failure, skipped, pass])).toBe('자동 검사 3개 중 안 맞음 1 · 주의 1 · 들기에서 팔레트 밖 1칸')
-    expect(checkSummary([warning, skipped, pass])).toBe('자동 검사 2개 중 안 맞음 0 · 주의 1 · 오른쪽 위 · 뒷모습에서 외곽선 빠진 곳 1칸')
+    expect(checkSummary([warning, failure, skipped, pass])).toBe('자동 검사 3개 중 안 맞음 1 · 주의 1 · 들기에서 팔레트 밖 색 1개')
+    expect(checkSummary([warning, skipped, pass])).toBe('자동 검사 2개 중 안 맞음 0 · 주의 1 · 오른쪽 위 · 뒷모습에서 외곽선 빠진 곳 1픽셀')
     expect(checkSummary([skipped, pass])).toBe('자동 검사 1개 모두 통과')
     expect(checkSummary([skipped])).toBeNull()
     expect(checkSummary([{ id: 'n.height', ok: false, detail: '' }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 위 · 뒷모습에서 키')
@@ -204,7 +204,7 @@ describe('helpers', () => {
     const editor = { id: 'n.aseprite', ok: false, detail: raw }
     const palette = { id: 'n.palette', ok: false, detail: '위 · 뒷모습 · 팔레트 밖 1칸' }
     expect([editor, palette].map(check => directionCheckDetail(check, 'n')).join(' · '))
-      .toBe('편집 파일에서 그림을 확인하지 못했습니다 · 팔레트 밖 1칸')
+      .toBe('편집 파일에서 그림을 확인하지 못했습니다 · 팔레트 밖 1픽셀')
     expect(checkSummary([editor, palette]))
       .toBe('자동 검사 2개 중 안 맞음 2 · 주의 0 · 위 · 뒷모습 · 편집 파일에서 그림을 확인하지 못했습니다')
     expect(directionCheckDetail({ ...editor, detail: 'Aseprite와 PNG가 다릅니다.' }, 'n'))
@@ -218,9 +218,9 @@ describe('helpers', () => {
     expect(directionVerdict([skipped, { ...warning, id: 's.outlineGaps' }], 'n'))
       .toEqual({ text: '통과', tier: 'done', detail: '다른 모델 검사 안 함' })
     expect(directionVerdict([warning, skipped], 'n'))
-      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+      .toEqual({ text: '주의', tier: 'attention', detail: '외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
     expect(directionVerdict([warning, failed], 'n'))
-      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1칸 · 외곽선 빠진 곳 1칸 · 다른 모델 검사 안 함' })
+      .toEqual({ text: '안 맞음', tier: 'stopped', detail: '팔레트 밖 1픽셀 · 외곽선 빠진 곳 1픽셀 · 다른 모델 검사 안 함' })
     expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
       .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
   })
@@ -229,17 +229,22 @@ describe('helpers', () => {
       expect(checkLabel(id)).toBe('검사')
       expect(checkSummary([{ id, ok: false, detail: id }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 이유 없음')
     }
+    for (const detail of ['왼쪽 경계\n오른쪽 경계', '그림을 읽지 못함: design-v1.png']) {
+      expect(checkSummary([{ id: 'unknown', ok: false, detail }]))
+        .toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 자세히에서 이유 보기')
+    }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
     expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('검사에 걸린 곳: 타일 1')
   })
   it('names the candidate of each 01 check in 자세히, one row each; old checks without one read as before (U2 review P3-1)', () => {
-    const step = { ...viewOf(load('status.01-pick.json', parseStatus), 0).job.steps[0], checks: [
+    const step = { ...viewOf(load('status.01-pick.json', parseStatus), 0).job.steps[0],
+      candidates: ['01-design/design-v2.png', '01-design/design-v1.png'], checks: [
       { id: 'alpha', ok: true, detail: '통과', candidate: '01-design/design-v1.png' },
       { id: 'alpha', ok: false, detail: '투명 칸 3개', candidate: '01-design/design-v2.png' },
       { id: 'size', ok: true, detail: '416×208' }] }
     const rows = elements(CheckList({ step, kind: 'tileset' })).filter((e) => e.type === 'li')
     expect(rows.map((r) => r.key)).toEqual(['01-design/design-v1.png/alpha', '01-design/design-v2.png/alpha', '/size'])
-    expect(rows.map((r) => textOf(r))).toEqual(['투명 칸 · design-v1통과', '투명 칸 · design-v2투명 칸 3개', '크기416×208'])
+    expect(rows.map((r) => textOf(r))).toEqual(['투명 칸 · 후보 2통과', '투명 칸 · 후보 1투명 칸 3개', '크기416×208'])
   })
   it('labels 04 review sheets', () => {
     expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')
@@ -267,17 +272,15 @@ describe('notes', () => {
     }
     expect(textOf(CandidateNote({ preview: SHRUNK }))).not.toContain('걸린 곳')
   })
-  it('says the cause and folds a long diagnosis, which opens its file', () => {
+  it('shows the failure cause and keeps the diagnosis preview and actions together', () => {
     const step = viewOf(failedConversion('size'), 1).job.steps[1]
-    const short = FailureNote({ step, diagnosis: { file: '02-pixel/diagnosis.md', text: '- 왼쪽으로 넘칩니다', truncated: false }, onReveal: h.reveal }) as Element
-    expect(textOf(short)).toContain('원인: 크기·뼈대 문제')
-    expect(elements(short).find((e) => e.type === 'details')?.props.open).toBe(true)
-    const long = FailureNote({ step, diagnosis: { file: '02-pixel/diagnosis.md', text: '가'.repeat(400), truncated: true }, onReveal: h.reveal }) as Element
-    expect(elements(long).find((e) => e.type === 'details')?.props.open).toBe(false)
-    expect(textOf(long)).toContain('더 보기')
-    ;(elements(long).find((e) => e.type === 'button')!.props.onClick as () => void)()
-    expect(h.reveal).toHaveBeenCalledWith('02-pixel/diagnosis.md')
-    expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal })).toBeNull()
+    const diagnosis = { file: '02-pixel/diagnosis.md', text: '- 왼쪽으로 넘칩니다', truncated: true }
+    const onRead = vi.fn(async () => '진단 전문')
+    const note = FailureNote({ step, diagnosis, onReveal: h.reveal, onRead }) as Element
+    expect(textOf(note)).toContain('원인: 크기·뼈대 문제')
+    expect(elements(note).find((e) => typeof e.type === 'function')?.props)
+      .toMatchObject({ diagnosis, onReveal: h.reveal, onRead })
+    expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal, onRead })).toBeNull()
   })
   it('puts the three pictures side by side and a missing one as a placeholder', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)

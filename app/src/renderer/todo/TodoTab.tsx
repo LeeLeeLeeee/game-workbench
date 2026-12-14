@@ -164,7 +164,7 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
         menu.current?.hidePopover()
         trigger.current?.focus()
       }}>
-      <button type="button" role="menuitem" onClick={() => { menu.current?.hidePopover(); trigger.current?.focus(); onDelete() }}>삭제</button>
+      <button type="button" role="menuitem" style={{ minHeight: 36 }} onClick={() => { menu.current?.hidePopover(); trigger.current?.focus(); onDelete() }}>삭제</button>
     </div>
   </div>
 }
@@ -299,7 +299,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
         status={waiting.length ? { word: waiting.every(({ item }) => item.queued !== undefined) ? '대기 중' : '실행 기다림' }
           : inFlight.length ? { word: inFlight.some((item) => item.group === 'stopped') ? '멈춤' : '실행 중' }
           : next ? { word: '다음', rest: next[1] } : { word: '확인할 것 없음' }}
-        actions={<><Button onClick={go.assets}>에셋 보기</Button>{nextSkill
+        actions={<><Button style={{ minHeight: 36 }} onClick={go.assets}>에셋 보기</Button>{nextSkill
           ? <Button style={{ minHeight: 36 }} onClick={go.newAsset}>aixel에서 가져오기</Button>
           : <Button style={{ minHeight: 36 }} onClick={go.skills}>스킬·이펙트 보기</Button>}</>}
         primary={nextSkill
@@ -317,7 +317,7 @@ export function TodoTab({ gameId, todo, refresh, onOpenMake, onOpenAsset, onLogi
             <div><strong>{item.title}</strong><span className="caption">{itemStatus(item).word}</span></div>
             {item.target.kind === 'make'
               ? <Button style={{ minHeight: 36 }} onClick={() => item.target.kind === 'make' && onOpenMake(item.target.char)} aria-label={`${item.title} 제작 열기`}>제작 열기</Button>
-              : <Button onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
+              : <Button style={{ minHeight: 36 }} onClick={() => select(item.key)} aria-label={`${item.title} 보기`}>보기</Button>}
           </li>)}</ul>
         </section> : next?.[0] === 'room' && <div className="todo-empty"><p className="caption">방 메뉴 · 새 방 만들기</p></div>}
       </TodoFrame>
@@ -355,14 +355,14 @@ function PublicationReceipt({ gameId, receipt, next, onNext, onClose, onOpenMake
 }) {
   if (receipt.kind === 'migration') return <TodoFrame head={<ScreenHeader title={receipt.title}
     status={{ word: '등록 기록 옮김', live: true, wrap: true }}
-    actions={<><Button style={{ minHeight: 36 }} onClick={() => onOpenMake(receipt.char)}>제작 열기</Button><Button onClick={onClose}>닫기</Button></>} />} />
+    actions={<><Button style={{ minHeight: 36 }} onClick={() => onOpenMake(receipt.char)}>제작 열기</Button><Button style={{ minHeight: 36 }} onClick={onClose}>닫기</Button></>} />} />
   const word = '게임에 넣었습니다'
   return <TodoFrame head={<ScreenHeader title={receipt.title} status={{ word, live: true }}
-    primary={next && <Button variant="primary" onClick={() => onNext(next)}>다음 내 차례</Button>}
+    primary={next && <Button variant="primary" style={{ minHeight: 36 }} onClick={() => onNext(next)}>다음 내 차례</Button>}
     actions={<>
-      <Button onClick={() => onOpenAsset({ name: receipt.char, motion: 'base', frame: 0 })}>에셋에서 보기</Button>
+      <Button style={{ minHeight: 36 }} onClick={() => onOpenAsset({ name: receipt.char, motion: 'base', frame: 0 })}>에셋에서 보기</Button>
       {receipt.kind === 'asset' && (receipt.backups.length > 0 || receipt.notice) && <Button style={{ minHeight: 36 }} onClick={() => onOpenMake(receipt.char)}>제작 열기</Button>}
-      <Button onClick={onClose}>닫기</Button>
+      <Button style={{ minHeight: 36 }} onClick={onClose}>닫기</Button>
     </>} />}>
     <ReceiptStage gameId={gameId} receipt={receipt} />
     {receipt.kind === 'asset' && <>
@@ -429,8 +429,13 @@ function MakeDecision({ item, gameId, char, onDecided, onRequested, onOpen, onOp
   const pinItem = useCallback(() => onRequested(item.key), [onRequested, item.key])
   if (error) return <TodoFrame head={<Head item={item} />}><p role="alert">{error}</p></TodoFrame>
   if (view === undefined) return <TodoFrame head={<Head item={item} />}><p className="caption" role="status"><Spinner />불러오는 중…</p></TodoFrame>
-  // An unreadable spec.json: the asset screen cannot open it either, so the reason and the file are all there is.
-  if (view === null) return <TodoFrame head={<Head item={item} />}><p className="caption">제작 파일 읽기 실패</p></TodoFrame>
+  if (view === null) return <TodoFrame head={<Head item={item} />}>
+    <p className="caption" role="alert">제작 파일 읽기 실패 · spec.json을 고쳐 다시 여세요.</p>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+      <Button style={{ minHeight: 36 }} onClick={() => void window.wb.revealInFinder(gameId, `art/make/${char}/spec.json`)}>spec.json 위치 열기</Button>
+      <Button style={{ minHeight: 36 }} onClick={() => void reload()}>다시 열기</Button>
+    </div>
+  </TodoFrame>
   if (view.spec.kind !== 'map') return <TodoFrame head={<Head item={item} />}><div className="todo-empty">
     <p className="caption">aixel 이전 필요</p><Button style={{ minHeight: 36 }} onClick={onOpen}>제작 열기</Button>
   </div></TodoFrame>

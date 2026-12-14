@@ -26,12 +26,12 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
               ? onFrame && [...new Set(location.frames)].map(frame =>
                 <Button style={{ minHeight: 36 }} key={frame} className="mk-human-check-frame" aria-label={`${frame}번 프레임 보기`} onClick={() => onFrame(frame)}>{frame}</Button>)
               : onBox && !review.stale && location.box && location.image === '04-touch/base.png' &&
-                <Button style={{ minHeight: 36 }} pressed={locationSelected === id} onClick={() => onBox(id, location)}>위치 보기</Button>}
+                <Button style={{ minHeight: 36 }} pressed={locationSelected === id} onClick={() => onBox(id, location)}>위치 보기<span aria-hidden="true" style={{ visibility: locationSelected === id ? 'visible' : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span></Button>}
           </div>
         })}
         <div className="mk-human-check-actions">
-          <Button style={{ minHeight: 36 }} pressed={choices[item.id] === 'ok'} onClick={() => onChoose(item.id, 'ok')}>괜찮음</Button>
-          <Button style={{ minHeight: 36 }} pressed={choices[item.id] === 'odd'} onClick={() => onChoose(item.id, 'odd')}>이상함</Button>
+          <Button style={{ minHeight: 36 }} pressed={choices[item.id] === 'ok'} onClick={() => onChoose(item.id, 'ok')}>괜찮음<span aria-hidden="true" style={{ visibility: choices[item.id] === 'ok' ? 'visible' : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span></Button>
+          <Button style={{ minHeight: 36 }} pressed={choices[item.id] === 'odd'} onClick={() => onChoose(item.id, 'odd')}>이상함<span aria-hidden="true" style={{ visibility: choices[item.id] === 'odd' ? 'visible' : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span></Button>
         </div>
       </li>)}</ul>
     </>}
@@ -40,6 +40,6 @@ export function HumanCheck({ review, choices, onChoose, onFrame, onBox, location
 
 export function HumanCheckRedoNote({ count }: { count: number }) {
   return <div className="mk-human-check-redo-note">
-    <p className="caption">{count > 0 ? `함께 보낼 확인 항목 ${count}개` : '함께 보낼 확인 항목 없음'}</p>
+    <p className="caption">다시 요청에 보낼 이상함 {count}개</p>
   </div>
 }

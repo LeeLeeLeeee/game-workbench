@@ -420,7 +420,7 @@ roomTest('finishes migration and publication from a v1 registration of a v2 room
   }
   await expect(saved.getByText(archivedGround!.slice(game.length + 1), { exact: true })).toBeVisible()
   await expect(saved.getByRole('button', { name: 'map-ground.png 보관본 열기', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '제작 화면 열기', exact: true }).click()
+  await page.getByRole('button', { name: '제작 열기', exact: true }).click()
   const reopened = preview.getByRole('region', { name: '게임 원본 보관본' })
   await expect(reopened.getByText(archivedGround!.slice(game.length + 1), { exact: true })).toBeVisible()
   await expect(reopened.getByRole('button', { name: 'map-ground.png 보관본 열기', exact: true })).toBeVisible()

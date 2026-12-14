@@ -8,9 +8,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { PNG } from 'pngjs'
 import { createExperiment, saveRequest, setVerdict } from '../../src/main/gym/experiments'
-import { AUTO_RUN_LIMIT, type AgentTarget } from '../../src/shared/agents'
+import { agentTargetKey, AUTO_RUN_LIMIT, type AgentTarget } from '../../src/shared/agents'
 import type { CheckIssue, DecisionsFile, ManifestFile, StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { tileDimensions, tileEntries, tilesetCanvas, type TilesetOutput, type TilesetSettings } from '../../src/shared/maker/tileset'
+import { newSpec } from '../../src/shared/maker/spec'
+import type { TodoView } from '../../src/shared/todo'
 import { IPC } from '../../src/shared/ipc'
 import type { AppConfig } from '../../src/shared/types'
 import { emptyAseprite } from '../fixtures/aseprite'
@@ -152,4 +154,39 @@ test('describes whether the previous experiment attempt returns to the list', as
     await expect(dialog.getByText(message, { exact: true })).toBeVisible()
     await dialog.getByRole('button', { name: '취소', exact: true }).click()
   }
+})
+
+test('recovers a selected room whose spec could not be read', async () => {
+  const char = 'broken_room'
+  const target = { kind: 'make', gameId: 'todo-game', char } as const
+  const specFile = join(dir(char), 'spec.json')
+  mkdirSync(dir(char), { recursive: true })
+  writeFileSync(specFile, '{')
+  const todo: TodoView = { gameId: target.gameId, items: [{
+    key: agentTargetKey(target), target, group: 'review', title: '복구 시험 방', task: '확인 필요', run: null, updatedAt: new Date().toISOString()
+  }] }
+  // Simulate a row already loaded before spec.json became unreadable.
+  await app.evaluate(({ ipcMain, shell, BrowserWindow }, { list, todo }) => {
+    ipcMain.removeHandler(list)
+    ipcMain.handle(list, () => todo)
+    shell.showItemInFolder = (file) => {
+      void BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(
+        `document.body.dataset.revealedSpec = ${JSON.stringify(file)}`
+      )
+    }
+  }, { list: IPC.todoList, todo })
+  await page.reload()
+  await list().getByRole('button', { name: /복구 시험 방/ }).click()
+  await expect(page.getByRole('alert')).toContainText('spec.json을 고쳐 다시 여세요.')
+  await page.getByRole('button', { name: 'spec.json 위치 열기', exact: true }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-revealed-spec', specFile)
+
+  const fixed = newSpec(char, { kind: 'map', map: { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '복구한 방' } }, new Date().toISOString())
+  if (!fixed.ok) throw new Error(JSON.stringify(fixed.problems))
+  const retry = page.getByRole('button', { name: '다시 열기', exact: true })
+  await expect(retry).toBeVisible()
+  writeFileSync(specFile, JSON.stringify(fixed.value))
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  await expect(page.getByRole('main', { name: '결정' }).getByRole('list', { name: '제작 단계' })).toBeVisible()
 })
