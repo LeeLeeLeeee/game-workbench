@@ -18,8 +18,8 @@ import { emptyAseprite } from '../fixtures/aseprite'
 const APP_DIR = join(__dirname, '..', '..')
 const FAKE = join(APP_DIR, 'tests', 'unit', 'fixtures', 'agents', 'fake-agent.mjs')
 const previousAttempts = [
-  { state: 'waiting', name: '이전 시도 대기', message: '이전 시도(결과 1)가 목록에 다시 나타납니다' },
-  { state: 'rejected', name: '이전 시도 제외', message: '이전 시도(결과 1)로 돌아갑니다. 할 일 목록에는 나오지 않습니다.' }
+  { state: 'waiting', name: '이전 시도 대기', message: '이전 시도(결과 1)로 돌아갑니다. 할 일에 다시 표시됩니다.' },
+  { state: 'rejected', name: '이전 시도 제외', message: '이전 시도(결과 1)로 돌아갑니다. 할 일에서는 숨겨집니다.' }
 ]
 
 test.describe.configure({ mode: 'serial' })
