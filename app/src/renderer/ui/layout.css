@@ -3,6 +3,7 @@
 
 /* ── 화면 머리 ─────────────────────────────────────── */
 .screen-head { height: 72px; flex: none; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 0 20px 0 16px; border-bottom: 1px solid var(--graphite); }
+.screen-head:has(.screen-head-notice) { height: auto; min-height: 72px; padding-block: 4px; }
 .screen-back { flex: none; display: inline-flex; align-items: center; gap: 2px; height: 28px; padding: 0 10px 0 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--fog); font-size: 13px; cursor: pointer; }
 .screen-back:hover { color: var(--white); }
 .screen-head-rule { flex: none; width: 1px; height: 32px; background: var(--graphite); }
@@ -15,7 +16,7 @@
 .screen-head-status[data-wrap] { white-space: normal; }
 .screen-head-status b { font-weight: 600; }
 .screen-head-status span { color: var(--fog); }
-.screen-head-notice { min-width: 0; height: 18px; }
+.screen-head-notice { min-width: 0; }
 .screen-head-actions { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; }
 .screen-head-actions > :is(.btn, .more-menu) { flex: none; }
 .screen-head-actions .btn-primary { padding: 0 14px; font-weight: 600; }

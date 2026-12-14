@@ -139,6 +139,15 @@ const assetCard = (name: string): Locator => page.locator('.al-card')
 const sideTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name, exact: true }).click()
 const underTab = (name: string): Promise<void> => sheet().getByRole('group', { name: '무대 아래 탭' }).getByRole('button', { name, exact: true }).click()
 
+async function expectAddonInsideHeader(screen: Locator): Promise<void> {
+  const header = screen.locator('.screen-head')
+  const install = header.getByRole('button', { name: '앱의 애드온 넣기' })
+  await expect(install).toBeVisible()
+  const [head, button] = await Promise.all([header.boundingBox(), install.boundingBox()])
+  if (!head || !button) throw new Error('missing header or add-on button')
+  expect(button.y + button.height).toBeLessThanOrEqual(head.y + head.height)
+}
+
 test('the list opens one sheet; 값 직접 고치기 saves by itself; without Godot the Godot and map views say so', async () => {
   await menu('스킬·이펙트').click()
   // The earlier 실험 · 자유 실험 · 스킬·피격 modes are not offered next to the sheet.
@@ -197,8 +206,10 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   // The screen's one white button runs the check; without Godot it stays off.
   await expect(sheet().getByRole('button', { name: 'Godot로 검사' })).toBeDisabled()
   const venue = sheet().getByLabel('실행할 곳')
-  const headerInstall = sheet().locator('.screen-head').getByRole('button', { name: '앱의 애드온 넣기' })
-  await expect(headerInstall).toBeVisible()
+  const header = sheet().locator('.screen-head')
+  const headerInstall = header.getByRole('button', { name: '앱의 애드온 넣기' })
+  await expectAddonInsideHeader(sheet())
+  const headerHeight = await header.evaluate((element) => element.getBoundingClientRect().height)
   await venue.selectOption('game')
   const prepare = sheet().getByRole('region', { name: '내 게임 검사 준비' })
   await expect(prepare).toContainText('실행 애드온')
@@ -206,6 +217,7 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(prepare).toContainText('이 스킬로 내 게임 검사 통과 전')
   await expect(prepare.getByRole('button', { name: '실행 애드온 넣기' })).toBeEnabled()
   await expect(headerInstall).toHaveCount(0)
+  expect(await header.evaluate((element) => element.getBoundingClientRect().height)).toBe(headerHeight)
   await expect(prepare.getByRole('button', { name: '이미 이은 장면 고르기' })).toBeDisabled()
   await venue.selectOption('workbench')
   await expect(headerInstall).toBeVisible()
@@ -364,10 +376,11 @@ test('an effect opens in the same frame read-only: its layers and where to chang
   await assetCard('용암 접촉 파편').click()
   const effect = page.getByRole('region', { name: '이펙트 화면' })
   await expect(effect.getByRole('heading', { level: 1, name: '용암 접촉 파편' })).toBeVisible()
+  await expectAddonInsideHeader(effect)
   await expect(effect.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
   const tabs = effect.getByRole('group', { name: '옆 패널 탭' }).getByRole('button')
-  await expect(tabs).toHaveText(['층', '굽기'])
-  const layers = effect.getByRole('region', { name: '층', exact: true })
+  await expect(tabs).toHaveText(['레이어', '굽기'])
+  const layers = effect.getByRole('region', { name: '레이어', exact: true })
   await expect(layers).toContainText('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
   await expect(effect.getByRole('region', { name: '레이어별 시간' })).toContainText('각 레이어의 시작 사건 기준')
   await expect(layers.getByRole('spinbutton')).toHaveCount(0)
@@ -420,7 +433,7 @@ test('이펙트 원본 보기 opens the effect read-only in a panel over the ski
   await expect(editor.getByRole('img', { name: '용암 접촉 파편 미리보기' })).toBeVisible()
   await expect(sheet().getByRole('heading', { level: 1, name: '용암 폭발' })).toBeVisible()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
-  await expect(editor.getByRole('region', { name: '층', exact: true })).toContainText('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
+  await expect(editor.getByRole('region', { name: '레이어', exact: true })).toContainText('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
   await expect(editor.getByRole('spinbutton', { name: '수명 (ms)' })).toHaveCount(0)
   // Two stages on screen, the skill's and the panel's 거미와 기사 (V2 re-review): Space on the skill's play button plays
   // that stage only (P2-3), and Space on a timeline frame button moves there as before, the play state kept (P2-2).

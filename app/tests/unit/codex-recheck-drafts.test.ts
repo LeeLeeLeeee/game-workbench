@@ -328,10 +328,12 @@ describe('recheck 6: tile size boundaries', () => {
 describe('2026-11-15: a setup or game edit that is not saved survives folding; a saved one is read anew', () => {
   const fold = async (): Promise<void> => { click('자세히 정하기 접기'); click(detailToggle); await drain() }
   it.each(['map'] as const)('%s: a saved draft shows its fixed camera and tile size', async (kind) => {
+    expect(saveGameMake(store(), 'side', 16).ok).toBe(true)
     await mount(kind)
-    expect(textOf(harness.tree)).toContain('이 초안의 시점')
     expect(() => tileInput()).toThrow('missing field')
+    expect(saveGameMake(store(), 'top-down', 32).ok).toBe(true)
     await fold()
+    expect(textOf(harness.tree)).toContain('옆모습')
     expect(textOf(harness.tree)).toContain('한 칸 크기 · 16px')
   })
 

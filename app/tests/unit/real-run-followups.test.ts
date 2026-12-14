@@ -13,7 +13,6 @@ import type { StatusFile, StepRecord } from '../../src/shared/maker/files'
 import { newSpec } from '../../src/shared/maker/spec'
 import { currentStage, makerStages, stageTask } from '../../src/shared/maker/stages'
 import { MAP_STEPS, type StepId } from '../../src/shared/maker/steps'
-import type { MakerView } from '../../src/shared/types'
 import { newManifest } from './fixtures/maker/v3'
 
 const h = vi.hoisted(() => ({
@@ -147,11 +146,12 @@ describe('4. the game list count', () => {
 })
 
 describe('5. the asset header', () => {
-  it('names the kind once (label · summary)', async () => {
+  it('summarizes the room with its dimensions alone', async () => {
     const { screenOf } = await import('../../src/renderer/assets/maker/kindScreens')
-    const view = m.usecases.getMake(m.store.createMakeStore(game), 'potion', new Date().toISOString())
-    if (view === null) throw new Error('missing fixture')
+    maker('header_room', '01-design', 'needs_review', ago(3))
+    const view = m.usecases.getMake(m.store.createMakeStore(game), 'header_room', new Date().toISOString())
+    if (view?.spec.kind !== 'map') throw new Error('missing map fixture')
     const screen = screenOf('map')
-    expect(`${screen.label} · ${screen.summary({ ...view, runCommands: { claude: '', codex: '', agy: '' } } as MakerView & { spec: Extract<MakerView['spec'], { kind: 'map' }> })}`).toBe('맵 · 16×12칸')
+    expect(screen.summary({ ...view, spec: view.spec, runCommands: { claude: '', codex: '', agy: '' } })).toBe('16×12칸')
   })
 })

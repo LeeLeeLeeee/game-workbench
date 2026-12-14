@@ -515,7 +515,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
   // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
   const usesLayerEffect = (draft?.effects ?? []).some((ref) => Object.keys(plays.effects.find((item) => item.id === ref.effect)?.layerImages ?? {}).length > 0)
-  const addonNotice = <div hidden={view === 'godot' && !mcpAttempt && showsPreparation}><PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : 'effects'} inline /></div>
+  const addonNotice = <div className="sk-head-addon" aria-hidden={view === 'godot' && !mcpAttempt && showsPreparation}>
+    <PlayAddonUpdate gameId={gameId} feature={usesLayerEffect ? 'effectLayers' : 'effects'} inline />
+  </div>
   const openGameNames = (): void => {
     showValues()
     setGroups((open) => new Set([...open, 'basic']))

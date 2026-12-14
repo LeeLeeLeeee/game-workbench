@@ -384,7 +384,7 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   await expect(page.getByRole('heading', { name: '불기둥' })).toBeVisible()
   await expect(page.getByText('레이어 이펙트 · 2층', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
-  await expect(page.getByText(/^가져왔습니다/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '스킬에 붙이기' })).toBeEnabled()
   const menu = page.getByRole('navigation', { name: '주 메뉴' })
   await menu.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /^불기둥/ }).click()

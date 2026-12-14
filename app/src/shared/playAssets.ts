@@ -242,7 +242,7 @@ export function readSheet(source: Record<string, unknown>, out: string[], layerI
   const file = source.file
   const layered = layerId !== undefined && isEffectLayerPath(file) && file === `layers/${layerId}.png`
   if (source.file !== 'sheet.png' && !layered) {
-    r.problems.push(layerId === undefined ? 'sheet.file: sheet.png여야 합니다' : 'sheet.file: sheet.png 또는 층 ID와 같은 layers/<id>.png여야 합니다')
+    r.problems.push(layerId === undefined ? 'sheet.file: sheet.png여야 합니다' : 'sheet.file: sheet.png 또는 레이어 ID와 같은 layers/<id>.png여야 합니다')
   }
   const display = readDisplay(source, r.problems, 'sheet.')
   const edge = !layered && display.display === 'smooth' ? DISPLAY_EDGE : 1024
@@ -298,7 +298,7 @@ function readEffectLayer(value: unknown, index: number, out: string[]): EffectLa
   }
   if (source.lasts !== undefined) {
     const lasts = source.lasts
-    if (body.style !== 'sheet') r.problems.push('lasts: 시트 층에만 쓸 수 있습니다')
+    if (body.style !== 'sheet') r.problems.push('lasts: 시트 레이어에만 쓸 수 있습니다')
     else if (lasts === 'once' || lasts === 'cast') layer.lasts = lasts
     else if (isRecord(lasts) && Object.keys(lasts).length === 1 && typeof lasts.ms === 'number' &&
         Number.isInteger(lasts.ms) && lasts.ms >= 100 && lasts.ms <= 60000) layer.lasts = { ms: lasts.ms }
@@ -378,8 +378,8 @@ export function parseEffect(value: unknown): Parsed<EffectFile> {
   }
   if (value.version === 2) {
     const layers = r.list('layers', Infinity).map((layer, index) => readEffectLayer(layer, index, problems))
-    if (!layers.length) problems.push('layers: 층이 하나 이상 필요합니다')
-    if (new Set(layers.map(({ id }) => id)).size !== layers.length) problems.push('layers: 층 ID가 겹칩니다')
+    if (!layers.length) problems.push('layers: 레이어가 하나 이상 필요합니다')
+    if (new Set(layers.map(({ id }) => id)).size !== layers.length) problems.push('layers: 레이어 ID가 겹칩니다')
     problems.unshift(...r.problems)
     return problems.length ? { ok: false, problems } : { ok: true, value: withEffectLayers(head, layers) }
   }

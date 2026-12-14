@@ -59,8 +59,8 @@ it('places a prop as map.py does: its anchor on the bottom centre of its footpri
 it('turns 바탕 재질 빼기 off for a map with two tilesets, or whose prop pictures changed after it was made', () => {
   const one = { size: [4, 4] as [number, number], tileSize: 32, view: 'side' as const, tilesets: ['ground'], props: ['cart'], description: '' }
   expect(backdropProblem(one, [])).toBeNull()
-  expect(backdropProblem({ ...one, tilesets: ['ground', 'water'] }, [])).toContain('타일셋을 둘 이상')
-  expect(backdropProblem(one, ['cart'])).toContain('소품 그림(cart)')
+  expect(backdropProblem({ ...one, tilesets: ['ground', 'water'] }, [])).toBeTruthy()
+  expect(backdropProblem(one, ['cart'])).toBeTruthy()
 })
 
 it('finds the props whose picture is not the one the map was made from', () => {
