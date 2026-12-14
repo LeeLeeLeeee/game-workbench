@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { IPC } from '../../src/shared/ipc'
@@ -11,9 +11,7 @@ import { MANUAL_AGENTS } from './agents-off'
 const APP = join(__dirname, '../..')
 
 test('equipment swaps and edits a moving grip without moving the stage', async () => {
-  const overnight = join(homedir(), 'agent-lab/games/.wb-overnight')
-  mkdirSync(overnight, { recursive: true })
-  const root = mkdtempSync(join(overnight, 'w19-3b-equipment-'))
+  const root = mkdtempSync(join(tmpdir(), 'w19-3b-equipment-'))
   const game = join(root, 'game')
   const registry = join(game, 'assets/characters')
   const asset = join(registry, 'hero')
