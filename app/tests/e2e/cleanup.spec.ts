@@ -92,9 +92,10 @@ test('lists the leftover folders by kind and sends the ticked ones to the trash'
     }
   }, join(root, 'trash'))
   await send.click()
-  await expect(main.getByText(/^2개\(.+\)를 휴지통으로 옮길까요\?$/)).toBeVisible()
+  await expect(main.getByRole('button', { name: '휴지통으로 옮기기', exact: true })).toBeEnabled()
   expect(existsSync(make('.animations/a1b2c3d4e5f60718', LEFTOVER))).toBe(true)
   await main.getByRole('button', { name: '취소', exact: true }).click()
+  await expect(send).toBeEnabled()
   await expect(main.getByText('2개 고름')).toBeVisible()
   await send.click()
   await main.getByRole('button', { name: '휴지통으로 옮기기', exact: true }).click()

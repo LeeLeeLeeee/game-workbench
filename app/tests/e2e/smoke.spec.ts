@@ -109,13 +109,14 @@ test.afterAll(async () => {
 test('asset tab: motion checks and 확인 badge', async () => {
   await expect(page.getByRole('heading', { name: 'knight' })).toBeVisible()
 
-  // attack: 5 frames where 6 are expected → frame-count check fails (the 목록 칸 says 5프레임 · 실패 1, 2차 V1).
+  // The attack has 5 selectable frames where 6 are expected, so the frame-count check fails.
   const attackRow = page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ })
-  await expect(attackRow).toContainText('5프레임')
   await expect(attackRow).toContainText('실패 1')
 
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
+  await expect(attackRow).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('group', { name: '컷', exact: true }).getByRole('button')).toHaveCount(5)
   await expect(page.getByRole('region', { name: '자동 검사' }).getByText('5개 · 기대 6개')).toBeVisible()
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
 

@@ -850,10 +850,10 @@ test('할 일 opens a saved room request that is waiting for manual execution', 
   await expect(page.getByRole('heading', { name: '기다리는 방', exact: true })).toBeVisible()
   await nav.getByRole('button', { name: '할 일', exact: true }).click()
   const waiting = page.getByRole('region', { name: '실행을 기다리는 제작 작업' })
-  await expect(waiting).toContainText('자동 실행이 꺼져 있습니다. 제작 화면에서 실행을 누르세요.')
   await expect(page.getByRole('button', { name: 'aixel에서 가져오기', exact: true })).toBeVisible()
-  await waiting.getByRole('button', { name: '기다리는 방 제작 화면 열기', exact: true }).click()
+  await waiting.getByRole('button', { name: '기다리는 방 제작 열기', exact: true }).click()
   await expect(page.getByRole('heading', { name: '기다리는 방', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '실행', exact: true })).toBeVisible()
 })
 
 test('makes three walled rooms in a copy of Ink Archive and lists the rooms that use a changed wall set', async ({}, testInfo) => {
@@ -1109,7 +1109,7 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await openMore()
   await page.getByRole('tab', { name: '그림', exact: true }).click()
   const sheet = page.getByRole('region', { name: '게임에 넣은 에셋', exact: true })
-  await expect(sheet.getByText('인물·벽·출구 배치는 방 편집 탭에서 고칩니다.', { exact: true })).toBeVisible()
+  await expect(sheet.getByRole('img', { name: '배치 초안 전체 그림', exact: true })).toBeVisible()
   await expect(sheet.getByRole('button', { name: /다시 만들기/ })).toHaveCount(0)
   await sheet.getByRole('tab', { name: '방 편집', exact: true }).click()
   await expect(room().getByLabel('방 칸 편집')).toBeVisible()
@@ -3126,7 +3126,7 @@ test('scatters real Ink Archive floor variants and matches the saved room and Go
   await expect(room().getByText('바닥 변형 없음', { exact: true })).toBeVisible()
   await roomButton('서고 타일 열기').click()
   await expect(page.getByRole('heading', { name: '서고 타일', exact: true })).toBeVisible()
-  await expect(page.getByText('그림이나 동작을 고치려면 먼저 aixel로 이전하세요.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'aixel로 옮기기', exact: true })).toBeEnabled()
 
   const weights = { upper: [6, 1, 1, 1, 1], lower: [6, 1, 1, 1, 1] }
   const metadata = JSON.parse(readFileSync(join(original, 'tileset.json'), 'utf8'))
