@@ -352,7 +352,7 @@ export interface StepRecord {
   /** A failed step's diagnosis, a .md relative to the character folder. */
   diagnosis?: string | null
   terrainRecovery?: { id: string; message: string }
-  placementRecovery?: { step: StepId; message: string; backup: string | null }
+  placementRecovery?: { step: StepId; message: string; backup: string | null; file?: string }
   placementDraft?: {
     decision: string
     cells: MapFix['terrain']
@@ -568,7 +568,7 @@ const isStepRecord = shape<StepRecord>({
   cause: optional(nullable(oneOf(FAILURE_CAUSES))),
   diagnosis: optional(nullable(isStr)),
   terrainRecovery: optional(shape<NonNullable<StepRecord['terrainRecovery']>>({ id: isStr, message: isStr })),
-  placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr) })),
+  placementRecovery: optional(shape<NonNullable<StepRecord['placementRecovery']>>({ step: isStepId, message: isStr, backup: nullable(isStr), file: optional(isStr) })),
   placementDraft: optional((v: unknown): v is NonNullable<StepRecord['placementDraft']> =>
     isRecord(v) && isStr(v.decision) && isMapFix({ terrain: v.cells, props: v.props ?? [] }) &&
     (v.props === undefined || arrayOf((p: unknown): p is NonNullable<NonNullable<StepRecord['placementDraft']>['props']>[number] =>

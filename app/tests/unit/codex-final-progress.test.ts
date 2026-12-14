@@ -13,7 +13,7 @@ import { createSessionMemory, SessionMemoryContext } from '../../src/renderer/wb
 // Stateful hook harness for the actual page's event handlers; no DOM/focus claims.
 const h = vi.hoisted(() => ({ cursor: 0, slots: [] as unknown[], effects: [] as (() => void)[], dirty: false,
   deps: new Map<number, readonly unknown[] | undefined>(), cleanups: new Map<number, () => void>(),
-  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(),
+  keys: new Set<(event: KeyboardEvent) => void>(), confirm: vi.fn(), redo: vi.fn(), fix: vi.fn(), openPlacement: vi.fn(),
   run: null as unknown, session: null as unknown }))
 vi.mock('react', async (original) => ({ ...await original<typeof import('react')>(),
   useLayoutEffect: () => undefined,
@@ -94,7 +94,8 @@ beforeEach(() => {
   h.confirm.mockReset().mockResolvedValue({ ok: true }); h.redo.mockReset().mockResolvedValue({ ok: true })
   vi.stubGlobal('HTMLElement', ElementStub)
   h.fix.mockReset().mockResolvedValue({ ok: true })
-  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerFix: h.fix, agentWaiting: async () => null, onChanged: () => () => undefined, makerReadRoomDoodle: () => new Promise(() => undefined) }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
+  h.openPlacement.mockReset().mockResolvedValue({ ok: true })
+  vi.stubGlobal('window', { wb: { makerConfirm: h.confirm, makerRedo: h.redo, makerOpenPlacementFile: h.openPlacement, makerFix: h.fix, agentWaiting: async () => null, onChanged: () => () => undefined, makerReadRoomDoodle: () => new Promise(() => undefined) }, matchMedia: () => ({ matches: false }), setInterval: () => 1, clearInterval: () => undefined,
     addEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.add(fn) },
     removeEventListener: (name: string, fn: (e: KeyboardEvent) => void) => { if (name === 'keydown') h.keys.delete(fn) } })
   const spec = legacyStaticSpec('item', { kind: 'item', item: { size: 24, held: false } }, new Date().toISOString())
@@ -364,6 +365,19 @@ describe('map colour table decisions', () => {
     render()
     expect(textOf(tree)).toContain(message)
     expect(textOf(tree)).toContain(backup)
+    click('배치 파일 열기')
+    expect(h.openPlacement).toHaveBeenCalledWith('g', 'village')
+    expect(h.redo).not.toHaveBeenCalled()
+    click('배치 다시 요청')
+    expect(h.redo).toHaveBeenCalledWith('g', 'village', '05-map', '배치 파일 복구', undefined, undefined)
+  })
+
+  it('can still explicitly discard a damaged placement', () => {
+    showMap()
+    view.job.steps[1] = { ...view.job.steps[1], state: 'done', canConfirm: false }
+    view.job.steps[2] = { ...view.job.steps[2], state: 'failed', placementRecovery: { step: '05-map', message: '손상된 배치', backup: null } }
+    view.job.current = '05-map'
+    render()
     click('배치를 버리고 다시 만들기')
     expect(h.redo).toHaveBeenCalledWith('g', 'village', '05-map', '배치를 버리고 다시 만들기', true)
   })

@@ -129,6 +129,7 @@ const maker: MakerApi = {
   makerSaveGameSettings: invoke('makerSaveGameSettings'),
   makerImage: invoke('makerImage'),
   makerJson: invoke('makerJson'),
+  makerOpenPlacementFile: invoke('makerOpenPlacementFile'),
   makerPickPalette: invoke('makerPickPalette'),
   makerSearchRegistration: invoke('makerSearchRegistration'),
   makerLinkRegistration: invoke('makerLinkRegistration'),
