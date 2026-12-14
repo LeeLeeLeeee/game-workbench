@@ -445,6 +445,7 @@ test('migrates both browser keys, saves two effect placements and sets target de
   await tab(lab, '저장')
   await expect(lab.getByRole('button', { name: '현재 키 실험 불러오기' })).toBeVisible()
   await expect(lab.getByRole('button', { name: '옛 키 실험 불러오기' })).toBeVisible()
+  await expect(lab.getByRole('listitem').filter({ hasText: '옛 키 실험' })).toContainText('bat_cave attack 맞는 컷 5')
   const browserValues = await page.evaluate(() => ['wb-effects-lab', 'wb-effects'].map((prefix) => JSON.parse(localStorage.getItem(prefix + ':sprite-lab')!)))
   for (const values of browserValues) {
     expect(values).toMatchObject({ A: base.A, B: base.B })
@@ -501,13 +502,17 @@ test('migrates both browser keys, saves two effect placements and sets target de
   await lab.getByRole('checkbox', { name: '쓰러짐 보기' }).check()
   await lab.getByRole('button', { name: '빗나감', exact: true }).click()
   await expect(lab.getByRole('checkbox', { name: '쓰러짐 보기' })).not.toBeChecked()
+  const hitCut = Number(await lab.getByLabel('맞는 컷', { exact: true }).inputValue())
 
   await tab(lab, '저장')
-  await expect(lab.getByText(/^저장되는 것:/)).toContainText('이펙트 목록')
+  const saveSummary = lab.getByText(/^저장되는 것:/)
+  await expect(saveSummary).toContainText('이펙트 목록')
+  await expect(saveSummary).toContainText(`맞는 컷 ${hitCut + 1}`)
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('이펙트 두 개')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
   await expect(lab.getByRole('button', { name: '이펙트 두 개 불러오기' })).toBeVisible()
   const entries = readdirSync(dir).filter((name) => name.endsWith('.json')).map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as LabEntry)
+  expect(entries.find((entry) => entry.name === '이펙트 두 개')?.hitFrame).toBe(hitCut)
   expect(entries.find((entry) => entry.name === '이펙트 두 개')?.effects).toMatchObject([
     { effect: 'sparks-1', at: 'hit' }, { effect: 'trail-1', at: 'frame', frame: 1 }
   ])

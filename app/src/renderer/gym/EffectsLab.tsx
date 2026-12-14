@@ -707,14 +707,14 @@ function LabSide(props: SideProps) {
         {saveForm.problem && <p className="caption fx-problem" role="alert">{saveForm.problem}</p>}
         <label className="fx-col"><span className="fx-lbl">메모 (고른 이유)</span><textarea className="input" aria-label="실험 메모" rows={2} value={saveForm.memo}
           placeholder="예: B는 정지가 길어 물기가 또렷하다" onChange={(event) => props.onSaveForm({ memo: event.target.value })} /></label>
-        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 프레임 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모 · 위치 gym/lab</p>
+        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 맞는 컷 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모 · 위치 gym/lab</p>
         <p className="caption" role="status">{props.notice}</p>
         {props.saved.length > 0 && <div className="fx-saved"><h3 className="fx-lbl">저장한 값 {props.saved.length}</h3>
           <ul>{props.saved.map((item) => <li key={item.id} className="fx-saved-item">
             <div className="fx-saved-top"><b>{item.name}</b><span className="caption">고른 쪽 {item.pick}</span><span className="fx-grow" />
               <Button variant="text" onClick={() => props.onLoad(item)} aria-label={`${item.name} 불러오기`}>불러오기</Button>
               <Button variant="text" onClick={() => props.onRemove(item)} aria-label={`${item.name} 지우기`}>지우기</Button></div>
-            <div className="caption">{item.scene === 'hit' ? '맞음' : '빗나감'} · {item.attacker.name} {item.attacker.motion} 프레임 {item.hitFrame + 1} → {item.target.name} {item.target.motion} · 시드 {item.seed}</div>
+            <div className="caption">{item.scene === 'hit' ? '맞음' : '빗나감'} · {item.attacker.name} {item.attacker.motion} 맞는 컷 {item.hitFrame + 1} → {item.target.name} {item.target.motion} · 시드 {item.seed}</div>
             <div className="caption">A {slotSummary(item.A)} / B {slotSummary(item.B)}</div>
             {item.memo && <div className="fx-saved-memo">{item.memo}</div>}
             <Button variant="text" className="fx-asset-link" onClick={() => props.onImport(item)} aria-label={`${item.name} 값으로 에이전트와 다듬기`}>이 값으로 에이전트와 다듬기</Button>

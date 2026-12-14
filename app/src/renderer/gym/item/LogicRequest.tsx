@@ -74,7 +74,7 @@ export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onReque
     {blocked && <span className="caption">{blocked}</span>}
     {message && <span role="status" className="caption">{message}</span>}
     {earlier.length > 0 && <details className="gym-logic-earlier"><summary className="caption">이 장면에 맡긴 요청 {earlier.length}개</summary>
-      <ul>{earlier.map((row) => <li key={row.id} className="caption">{row.name} · {EXPERIMENT_LABEL[row.state]} · 요청 {row.attempts}번{row.adopted ? ` · 결과 ${row.adopted} 확정` : ''}</li>)}</ul>
+      <ul>{earlier.map((row) => <li key={row.id} className="caption">{row.displayName ?? row.name} · {EXPERIMENT_LABEL[row.state]} · 요청 {row.attempts}번{row.adopted ? ` · 결과 ${row.adopted} 확정` : ''}</li>)}</ul>
       <p className="caption">결과는 할 일에서 결정</p></details>}
   </section>
 }

@@ -1,7 +1,7 @@
 import { combatSceneProblems, type CombatScene } from '../../shared/combat'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { basename, join, relative, resolve, sep } from 'node:path'
 import {
   adoptBlock, attemptState, attemptSummary, ATTEMPT_ID, checkResult, EXPERIMENT_ID, experimentState, inputHashSource, parseBundle, parseExperiment, proposalBase,
   type AgentStatus, type AttemptInput, type AttemptResult, type ExperimentFile, type ExperimentRequest, type ExperimentNote, type FileRef, type StagingStart
@@ -19,6 +19,8 @@ import { sha256 } from '../infra/jsonStore'
 import { within } from '../infra/pathGuard'
 import type { WiringCheck, WiringInput } from '../../shared/contracts/gym'
 import { isRecord } from '../workbench'
+import { paths } from './store'
+import { parseItemScene } from './tscn'
 
 // <game>/gym/experiments/<id>/experiment.json + attempts/<aN>/{request.json,request.md,input.json} (app) and
 // attempts/<aN>/{agent.json,result.json} (agent, tools/gym/gym.py). gym/*.tscn discovery only reads the top level.
@@ -328,6 +330,18 @@ export function openWiringExperiment(game: string): ExperimentFile | null {
   return null
 }
 
+function logicSceneDisplayName(game: string, experiment: ExperimentFile): string | null {
+  const scene = experiment.target.scene
+  if (experiment.kind !== 'logic' || !scene || basename(scene) !== scene) return null
+  try {
+    const file = paths.scene(game, scene)
+    if (!lstatSync(file).isFile() || !within(realpathSync(file), realpathSync(game))) return null
+    return parseItemScene(readFileSync(file, 'utf8')).displayName
+  } catch {
+    return null
+  }
+}
+
 export function listExperiments(game: string): ExperimentRow[] {
   const root = experimentsRoot(game, false)
   if (root === null) return []
@@ -336,7 +350,11 @@ export function listExperiments(game: string): ExperimentRow[] {
       const experiment = readExperiment(game, entry.name)
       const states = experiment.attempts.map((record) => readAttempt(game, '', experiment, record, false).state)
       const adopted = experiment.attempts.find((record) => record.id === experiment.adopted)
-      return { id: experiment.id, name: experiment.name, kind: experiment.kind, target: experiment.target.label, archived: experiment.archived,
+      const { name, target } = experiment
+      const sceneName = logicSceneDisplayName(game, experiment)
+      const displayName = sceneName && name === `${target.scene} 고치기` ? `${sceneName} 고치기`
+        : sceneName && name === `버그 메모 · ${target.scene}` ? `버그 메모 · ${sceneName}` : undefined
+      return { id: experiment.id, name, displayName, kind: experiment.kind, target: target.label, archived: experiment.archived,
         state: experimentState(states), attempts: experiment.attempts.length, adopted: adopted?.n ?? null, updatedAt: experiment.updatedAt, problem: null, skill: experiment.target.skill }
     } catch (error) {
       return { id: entry.name, name: entry.name, kind: 'staging', target: '', archived: false, state: 'draft', attempts: 0, adopted: null, updatedAt: '',
@@ -351,7 +369,8 @@ export function getExperiment(game: string, repo: string, id: string): Experimen
   const experiment = start ? { ...read, start: { ...read.start, staging: { ...start, bundle: readable(start.bundle) } } } : read
   const attempts = experiment.attempts.map((record) => readAttempt(game, repo, experiment, record))
   const inputOf = (attempt: string): PlayBundle | null => attempts.find((item) => item.record.id === attempt)?.input?.staging?.bundle ?? null
-  return { experiment, attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }
+  return { experiment, sceneDisplayName: logicSceneDisplayName(game, experiment),
+    attempts: attempts.map((item) => ({ ...item, mergeBase: mergeBase(game, experiment, inputOf, item.record.id) })) }
 }
 
 export async function deleteExperimentAttempt(game: string, repo: string, id: string, attempt: string, trash: (path: string) => Promise<void>): Promise<ActionResult> {

@@ -164,7 +164,7 @@ function OtherExperiment({ gameId, view, attemptId, stage, title, back, onChange
   const label = <span className="view-seg-label">{logic ? '실제 검사 기록' : wiring ? '전투 잇기 결과' : '에이전트 결과'}</span>
   const record = (label: string, value: ReactNode) => <div className="xp-record-row"><span className="xp-record-key">{label}</span><span>{value}</span></div>
   const logicStage = <div className="xp-record" role="region" aria-label="실제 Godot 검사">
-    {record('장면', scene ?? '—')}
+    {record('장면', view.sceneDisplayName ?? scene ?? '—')}
     {record('에이전트가 한 일', attempt?.result?.summary ?? '아직 결과 없음')}
     {attempt?.result && record('에이전트가 바꾼 파일', attempt.result.files.length ? attempt.result.files.map((file) => file.path).join(', ') : '없음')}
     {record('Godot 검사', attempt?.runsAfter.length ? <ul className="sk-links">{attempt.runsAfter.map((item) => <li key={item.runId}>{when(item.at)} · {verdict(item.outcome)} · 입력 {item.input ?? '없음'}</li>)}</ul>

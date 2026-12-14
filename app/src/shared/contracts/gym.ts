@@ -452,11 +452,12 @@ export interface LabList {
   problems: string[]
 }
 
-export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[] }
+export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[]; sceneDisplayName?: string | null }
 
 export interface ExperimentRow {
   id: string
   name: string
+  displayName?: string
   kind: ExperimentKind
   target: string
   archived: boolean
