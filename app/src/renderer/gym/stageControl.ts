@@ -32,7 +32,7 @@ export function useStageControl(control: StageTarget | null, args: StageControlA
     const windowsNow = (): PlayWindow[] => live.current?.windows ?? []
     const stateAt = (t: number): StageState => {
       const current = live.current
-      if (!current) throw new Error('무대가 준비되지 않았습니다.')
+      if (!current) throw new Error('무대 준비 전')
       const { tl: line, profile: values, scene: sc } = current.input
       const frame = frameAt(line, t)
       const intent = infoRef.current.motion?.frameIntents?.[frame]
@@ -48,18 +48,18 @@ export function useStageControl(control: StageTarget | null, args: StageControlA
       status: () => {
         if (infoRef.current.waiting) return { ready: false, reason: infoRef.current.waiting, hard: true }
         const current = live.current
-        if (!current || !canvasRef.current?.width) return { ready: false, reason: '스프라이트를 불러오는 중입니다.', hard: false }
+        if (!current || !canvasRef.current?.width) return { ready: false, reason: '스프라이트 읽는 중', hard: false }
         for (const w of current.windows) {
           if (w.effect.style !== 'sheet') continue
-          if (!current.play?.sheets.has(w.effect.id)) return { ready: false, reason: `이펙트 ${w.effect.name}의 시트 그림이 없습니다.`, hard: true }
-          if (!current.bitmaps.has(w.effect.id)) return { ready: false, reason: `이펙트 ${w.effect.name}의 시트를 읽는 중입니다.`, hard: false }
+          if (!current.play?.sheets.has(w.effect.id)) return { ready: false, reason: `이펙트 ${w.effect.name} 시트 그림 없음`, hard: true }
+          if (!current.bitmaps.has(w.effect.id)) return { ready: false, reason: `이펙트 ${w.effect.name} 시트 읽는 중`, hard: false }
         }
         return { ready: true }
       },
       state: () => stateAt(playhead.t),
       timeline: (): StageTimeline => {
         const current = live.current
-        if (!current) throw new Error('무대가 준비되지 않았습니다.')
+        if (!current) throw new Error('무대 준비 전')
         const line = current.input.tl
         const intents = infoRef.current.motion?.frameIntents
         return {
@@ -70,10 +70,10 @@ export function useStageControl(control: StageTarget | null, args: StageControlA
       },
       timeFor: (at: { timeMs: number | null; animFrame: number | null; moment: CaptureMoment | null }): number | string => {
         const line = live.current?.input.tl
-        if (!line) return '무대가 준비되지 않았습니다.'
+        if (!line) return '무대 준비 전'
         const last = line.total - 0.01
         if (at.timeMs !== null) return Math.max(0, Math.min(last, at.timeMs))
-        if (at.animFrame !== null) return at.animFrame > line.frames ? `이 동작은 프레임 ${line.frames}까지입니다.` : line.starts[at.animFrame - 1]
+        if (at.animFrame !== null) return at.animFrame > line.frames ? `이 동작은 프레임 ${line.frames}까지` : line.starts[at.animFrame - 1]
         if (at.moment === 'start') return 0
         if (at.moment === 'before-contact') return line.hitFrame > 0 ? line.starts[line.hitFrame - 1] : 0
         if (at.moment === 'contact') return Math.min(last, line.hitAt)

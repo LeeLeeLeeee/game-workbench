@@ -73,7 +73,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   expect(runs()).toHaveLength(2)
   await panel.getByLabel('실제로 일어난 일').fill('점프하지 않고 떨어집니다.')
   // An unsaved memo comes first (V4b re-review P3): the 상태 줄 says so and the head's 주 버튼 waits.
-  await expect(item.locator('.screen-head-status')).toContainText('다음: 버그 메모 저장')
+  await expect(item.locator('.screen-head-status')).toContainText('다음: 메모 저장')
   await expect(item.locator('.screen-head .btn-primary')).toBeDisabled()
   await panel.getByRole('button', { name: '메모 저장', exact: true }).click()
   await expect.poll(() => memo().state).toBe('open')
@@ -81,7 +81,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   expect(memo()).toMatchObject({ item: 'coyote_time', input: 'coyote_time-1' })
   expect(memo()).not.toHaveProperty('presses')
   expect(memo()).not.toHaveProperty('result')
-  await expect(item.getByLabel('에이전트에게 고쳐 달라고 할 것')).toHaveValue(memo().expected)
+  await expect(item.getByLabel('에이전트에게 맡길 것')).toHaveValue(memo().expected)
   // After a reproduced failure the head asks (V4b review P2); the 상태 줄's 다음 names that 주 버튼, and the screen's
   // Enter (focus off the fields) runs it, as its keycap says (V4b re-review P3).
   const ask = item.locator('.screen-head .btn-primary')
@@ -146,7 +146,7 @@ test('bug memo: saved input → existing fix request → R → 고침 확인 →
   await item.getByRole('button', { name: '더 보기', exact: true }).click()
   await page.getByRole('menuitem', { name: '장면 구성', exact: true }).click()
   const configPanel = item.getByRole('dialog', { name: '장면 구성' })
-  await expect(configPanel.getByRole('button', { name: 'Godot 에디터에서 장면 열기', exact: true })).toBeVisible()
+  await expect(configPanel.getByRole('button', { name: 'Godot에서 검사 장면 열기', exact: true })).toBeVisible()
   await configPanel.getByRole('button', { name: '장면 구성 닫기', exact: true }).click()
   await expect(configPanel).toHaveCount(0)
 })

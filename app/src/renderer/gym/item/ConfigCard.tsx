@@ -11,10 +11,9 @@ export function ConfigCard({ view, onOpenEditor }: { view: GymItemView; onOpenEd
           <RichText value={config.summary} />
         </span>
         <Button icon={<Icon name="external" />} onClick={onOpenEditor}>
-          Godot 에디터에서 장면 열기
+          Godot에서 검사 장면 열기
         </Button>
       </div>
-      <p className="caption">이 내용은 Godot 에디터와 코딩 에이전트에서 고칩니다. 저장하면 여기에 바로 반영됩니다.</p>
       <div>
         <table className="gym-config-table">
           <thead>

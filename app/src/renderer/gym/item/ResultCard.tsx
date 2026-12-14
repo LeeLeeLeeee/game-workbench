@@ -21,9 +21,7 @@ export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNo
     setLog({ runId, lines: await window.wb.gymLog(gameId, view.name, runId) })
   }
 
-  const emptyText = view.usesInput
-    ? '시도를 저장하면 창 없이 2번 돌려 같은 결과가 나오는지 봅니다. 결과와 값 그래프가 여기에 나옵니다.'
-    : '자동 확인 R을 누르면 결과와 값 그래프가 여기에 나옵니다.'
+  const emptyText = view.usesInput ? '결과 없음 · 시도 저장 → 검사' : '결과 없음 · R 검사'
 
   return (
     <Card aria-label="결과" className="gym-result">
@@ -84,7 +82,7 @@ export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNo
           <span className="eyebrow">기록</span>
           <Chip count={history.length} />
         </div>
-        {history.length === 0 && <p className="gym-muted">아직 없습니다.</p>}
+        {history.length === 0 && <p className="gym-muted">없음</p>}
         {history.length > 0 && (
           <div className="gym-history">
             {history.map((row) => {
@@ -120,7 +118,6 @@ export function ResultCard({ gameId, view, selectRun, onCheck, refresh, resultNo
             })}
           </div>
         )}
-        {history.some((row) => row.runId !== null) && <p className="caption">확인한 줄을 누르면 그 실행의 그래프를 봅니다.</p>}
       </div>
     </Card>
   )

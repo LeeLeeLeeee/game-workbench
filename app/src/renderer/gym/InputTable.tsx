@@ -32,7 +32,7 @@ export function InputTable(props: Props) {
 
   const reload = (): void => { setSource(null); reread((n) => n + 1) }
   return <section className="gym-input-table" aria-label="입력 표">
-    {!source && <p role="status" className="caption">입력 기록을 읽는 중…</p>}
+    {!source && <p role="status" className="caption">입력 기록 읽는 중…</p>}
     {source && !source.ok && <div className="gym-input-tools"><p role="alert">{source.message}</p><Button onClick={reload}>다시 읽기</Button></div>}
     {source?.ok && <InputEditor {...props} source={source} reload={reload} />}
   </section>
@@ -115,7 +115,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
       <h3 className="h-card">입력 표 · {name}</h3>
       {input.baseInput && <span className="caption">{input.baseInput.name}에서 게임 프레임 {input.baseInput.frame}에 갈라짐</span>}
     </div>
-    {sceneChanged && <p className="caption">장면이 바뀌기 전에 저장한 기록입니다. 지금 돌리면 결과가 다를 수 있습니다.</p>}
+    {sceneChanged && <p className="caption">장면이 바뀌기 전 기록 · 결과가 다를 수 있음</p>}
     <div className="gym-input-tools">
       <label className="caption">게임 프레임 <input className="input gym-input-frame" type="number" min={0} max={input.frames - 1} value={frame} disabled={busy}
         onChange={(event) => { if (event.target.value !== '') setFrame(Math.min(input.frames - 1, Math.max(0, Math.trunc(Number(event.target.value))))) }} /></label>
@@ -154,7 +154,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
     </div>
     <p role="status" className="gym-input-tools caption">
       {resultBadge ? <><Badge {...resultBadge} />{judgeFrame !== null && `게임 프레임 ${judgeFrame}`}{logSummary && <span>{logSummary}</span>}</>
-        : draft ? '고친 뒤 아직 안 돌림' : '이 표에서 아직 안 돌림'}
+        : draft ? '고친 뒤 돌리기 전' : '돌리기 전'}
     </p>
     <div className="gym-input-tools">
       <Button disabled={busy} onClick={() => void act(async () => {
@@ -167,11 +167,10 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
         const run = await window.wb.gymRunInput(gameId, item, name, presses, sourceHash)
         if (run.ok) setRun(run)
         return run
-      })}>앱에서 돌리기</Button>
-      <Button disabled={busy || frame >= maxFrames} onClick={() => void act(() => window.wb.gymReplayInput(gameId, item, name, frame, presses, sourceHash))}>Godot로 돌리기</Button>
-      <span className="caption">{busy ? '처리 중…' : frame >= maxFrames ? `장면은 게임 프레임 ${maxFrames - 1}까지 실행합니다.` : `게임 프레임 ${frame}까지 빨리 돌린 뒤 엽니다.`}</span>
+      })}>앱에서 검사</Button>
+      <Button disabled={busy || frame >= maxFrames} onClick={() => void act(() => window.wb.gymReplayInput(gameId, item, name, frame, presses, sourceHash))}>Godot에서 재생</Button>
+      <span className="caption">{busy ? '처리 중…' : frame >= maxFrames ? `마지막 게임 프레임 ${maxFrames - 1}` : ''}</span>
     </div>
-    {draft && <p className="caption">새 기록에는 고른 프레임부터의 변경을 저장합니다.</p>}
     {problem && <div className="gym-input-tools"><p role="alert">{problem}</p><Button onClick={reload}>다시 읽기</Button></div>}
   </>
 }

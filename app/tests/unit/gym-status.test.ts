@@ -215,12 +215,12 @@ describe('gym list status', () => {
     expect(plain(failed.sub)).toBe('프레임 101 · velocity_y +160')
 
     const fixed = gymListStatus(item({ savedInputs: [input({ latest: passRun() })] }))
-    expect(fixed).toEqual({ kind: 'pass', badge: { text: '통과', tier: 'done' }, sub: [{ text: '14:20 자동 확인' }] })
+    expect(fixed).toEqual({ kind: 'pass', badge: { text: '통과', tier: 'done' }, sub: [{ text: '14:20 검사' }] })
   })
 
   it('no-input item and several inputs', () => {
     const chase = gymListStatus(item({ usesInput: false, noInputRun: passRun({ at: at(14, 10), input: null }) }))
-    expect(plain(chase.sub)).toBe('입력 없음 · 14:10 자동 확인')
+    expect(plain(chase.sub)).toBe('입력 없음 · 14:10 검사')
 
     const two = gymListStatus(
       item({ savedInputs: [input({ latest: passRun() }), input({ name: 'coyote_time-2', latest: run({ at: at(14, 20) }) })] })
@@ -297,7 +297,7 @@ describe('gym status line', () => {
     expect(line.sentence).toBe('직접 해 보고, 실패한 시도를 저장합니다.')
     expect(plain(line.sub)).toBe('저장한 입력은 코드를 고친 뒤 R로 같은 상황을 다시 돌립니다.')
     expect(line.primary).toBe('play')
-    expect(line.runDisabledReason).toBe('시도를 저장하면 켜집니다')
+    expect(line.runDisabledReason).toBe('저장한 시도 없음')
     expect(line.playDisabledReason).toBeNull()
   })
 
@@ -317,15 +317,15 @@ describe('gym status line', () => {
 
   it('4. window closed with one failing attempt (particle follows the number)', () => {
     const two = gymStatusLine(item({ latestSession: session([attempt(1, 'pass'), attempt(2, 'fail'), attempt(3, 'no_judge')]) }))
-    expect(two.sentence).toBe('시도 2가 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.')
+    expect(two.sentence).toBe('시도 2가 실패했습니다. 저장하면 이 입력으로 검사합니다.')
     expect(two.primary).toBe('save')
     const one = gymStatusLine(item({ latestSession: session([attempt(1, 'fail')]) }))
-    expect(one.sentence).toBe('시도 1이 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.')
+    expect(one.sentence).toBe('시도 1이 실패했습니다. 저장하면 이 입력으로 검사합니다.')
   })
 
   it('window closed: several failing, none failing, no attempts, no judge code', () => {
     expect(gymStatusLine(item({ latestSession: session([attempt(1, 'fail'), attempt(2, 'fail')]) })).sentence).toBe(
-      '실패한 시도가 2개 있습니다. 하나를 저장하면 그 입력으로 자동 확인합니다.'
+      '실패한 시도가 2개 있습니다. 하나를 저장하면 그 입력으로 검사합니다.'
     )
     const none = gymStatusLine(item({ latestSession: session([attempt(1, 'pass')]) }))
     expect(none.sentence).toBe('실패한 시도가 없습니다. 통과한 시도도 저장해 두면 나중에 깨지는 것을 잡습니다.')
@@ -336,7 +336,7 @@ describe('gym status line', () => {
     const noJudge = gymStatusLine(item({ hasJudge: false, latestSession: session([attempt(1, 'no_judge')]) }))
     expect(noJudge.sentence).toBe('눈으로 본 결과를 남깁니다. G 좋음, F 수정 필요.')
     expect(noJudge.primary).toBeNull()
-    expect(noJudge.runDisabledReason).toBe('이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다')
+    expect(noJudge.runDisabledReason).toBe('자동 판정 없음 · 에이전트에게 판정 맡기기')
   })
 
   it('6. saving: reproduction check running', () => {
@@ -345,7 +345,7 @@ describe('gym status line', () => {
     )
     expect(line.sentence).toBe('시도 2를 저장했습니다. 창 없이 2번 돌려 같은 결과가 나오는지 보는 중입니다.')
     expect(line.primary).toBeNull()
-    expect(line.runDisabledReason).toBe('확인하는 중입니다')
+    expect(line.runDisabledReason).toBe('검사 중')
     const first = gymStatusLine(
       item({
         savedInputs: [input({ repro: 'checking', savedFrom: { session: 's', attempt: 1 } })],
@@ -370,13 +370,13 @@ describe('gym status line', () => {
     const line = gymStatusLine(item({ savedInputs: [input({ latest: passRun() })] }))
     expect(line.badge).toEqual({ text: '통과', tier: 'done' })
     expect(line.sentence).toBe('저장한 입력 1개가 모두 통과합니다.')
-    expect(plain(line.sub)).toBe('코드를 바꾼 뒤에는 R로 다시 확인합니다.')
+    expect(plain(line.sub)).toBe('코드를 바꾼 뒤에는 R로 다시 검사합니다.')
     expect(line.primary).toBeNull()
   })
 
   it('R running: R disabled and not primary', () => {
     const line = gymStatusLine(item({ savedInputs: [input({ latest: run({ kind: 'auto' }) }), input({ name: 'coyote_time-2', latest: passRun() })], running: { activity: 'auto', done: 0, total: 2 } }))
-    expect(line.runDisabledReason).toBe('확인하는 중입니다')
+    expect(line.runDisabledReason).toBe('검사 중')
     expect(line.primary).toBeNull()
     expect(line.sentence).toBe('저장한 입력 2개 중 1개가 실패합니다. 화면 머리의 ‘에이전트에게 맡기기’로 맡기고, 결과가 오면 R로 다시 검사합니다.')
   })
@@ -409,10 +409,10 @@ describe('gym status line', () => {
   it('11. new item with an empty map: open the editor, both buttons off', () => {
     const line = gymStatusLine(item({ configured: false, hasJudge: false }))
     expect(line.badge).toEqual({ text: '미확인', tier: 'notyet' })
-    expect(line.sentence).toBe('Godot 에디터에서 맵과 배치를 채웁니다. 저장하면 여기에 바로 반영됩니다.')
+    expect(line.sentence).toBe('Godot에서 맵과 배치를 채웁니다. 저장하면 여기에 바로 반영됩니다.')
     expect(line.primary).toBe('open_editor')
-    expect(line.playDisabledReason).toBe('맵과 배치를 채우면 켜집니다')
-    expect(line.runDisabledReason).toBe('이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다')
+    expect(line.playDisabledReason).toBe('맵과 배치 채우기 전')
+    expect(line.runDisabledReason).toBe('자동 판정 없음 · 에이전트에게 판정 맡기기')
   })
 
   it('no-input item: R is primary before the first run', () => {

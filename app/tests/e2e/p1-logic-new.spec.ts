@@ -28,7 +28,7 @@ test.beforeEach(async () => {
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
 })
 
 test.afterEach(async () => {
@@ -39,9 +39,9 @@ test.afterEach(async () => {
 // 3-10: the name rule shows before a wrong name, and there is a 만들기 button.
 // 1-3: without Godot, 「Godot 실행 파일 고르기」 sits next to the message and opens the scene just made.
 test('1-3, 3-10: 새 검사 장면은 이름 규칙과 만들기 단추를 보이고, Godot이 없으면 그 자리에서 고른다', async () => {
-  const screen = page.getByRole('region', { name: '로직 검사', exact: true })
+  const screen = page.getByRole('region', { name: '검사', exact: true })
   await screen.getByRole('button', { name: '새 검사 장면', exact: true }).first().click()
-  await expect(screen.getByText('영문, 숫자, _만 씁니다 · 예: jump_test')).toBeVisible()
+  await expect(screen.getByText('영문·숫자·_ · 예: jump_test')).toBeVisible()
   await screen.getByLabel('새 검사 장면 이름').fill('jump_test')
   await screen.getByRole('button', { name: '만들기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Godot 실행 파일을 찾을 수 없습니다' })).toBeVisible()

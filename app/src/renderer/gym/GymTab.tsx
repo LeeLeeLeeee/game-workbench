@@ -93,7 +93,7 @@ export function SkillsTab({ gameId, initialMode, initialPlay, assetLocation, onA
   </main>
 }
 
-/** 로직 검사: the Gym's Godot logic items, now a menu of its own. */
+/** 검사: the Gym's Godot logic items, now a menu of its own. */
 export function LogicTab({ gameId, focus }: { gameId: string; focus: string | null }) {
   useEffect(() => {
     reportGymMode('logic')
@@ -103,7 +103,7 @@ export function LogicTab({ gameId, focus }: { gameId: string; focus: string | nu
   return <main className="gym-workspace"><div className="skills-library"><LogicGym key={focus ?? ''} gameId={gameId} focus={focus} /></div></main>
 }
 
-/** The game's name for 로직 검사's 화면 머리. */
+/** The game's name for 검사's 화면 머리. */
 function useGameName(gameId: string): string {
   const [name, setName] = useState('')
   useEffect(() => {
@@ -120,13 +120,13 @@ function LogicSetup({ gameId, word, next, primary, more, list, children }: {
 }) {
   const status: ScreenStatus = { word, rest: next ? `다음: ${next}` : '', live: true }
   const [message, setMessage] = useState<string | null>(null)
-  return <div className="review-screen" role="region" aria-label="로직 검사">
-    <ScreenHeader title="로직 검사" meta={useGameName(gameId)} status={status} more={more}
+  return <div className="review-screen" role="region" aria-label="검사">
+    <ScreenHeader title="검사" meta={useGameName(gameId)} status={status} more={more}
       actions={<Button onClick={() => void window.wb.openGodotEditor(gameId).then((r) => setMessage(r.ok ? null : r.message))}>Godot에서 열기</Button>}
       primary={primary} />
     <div className="workspace">
       {list}
-      <main className="workspace-stage" aria-label="로직 검사 준비">
+      <main className="workspace-stage" aria-label="검사 준비">
         <div className="stage-area gym-setup-stage">
           {message && <p role="alert" className="sk-problem">{message}</p>}
           {children}
@@ -332,8 +332,8 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   const autoChecks = list.items.filter((row) => row.autoCheck).length
   // A judged scene that takes input runs only with a saved attempt: that is what to do, not adding a judge (review 2).
   const runAllWhy = autoChecks > 0 ? null : list.items.some((row) => row.judged)
-    ? '판정이 있는 장면은 저장한 시도가 있어야 확인합니다. 장면을 열어 「직접 해 보기」로 해 보고 시도를 저장하세요'
-    : '자동 판정이 있는 장면이 없습니다. 장면을 고르고 에이전트에게 판정을 넣어 달라고 하세요'
+    ? '저장한 시도 없음 · 「직접 해 보기」로 시도 저장'
+    : '자동 판정이 있는 장면 없음 · 에이전트에게 판정 맡기기'
   // 목록 칸 (Logic-Scene.dc.html): 검사 장면 with their state words, 새 검사 장면, and the bug memos and the run of all at
   // its foot.
   const listColumn = <section aria-label="검사 장면 목록" className="workspace-list logic-list">
@@ -366,12 +366,12 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
     <span className="logic-list-gap" />
     {list.addonPresent && list.items.length > 0 && <div className="logic-list-foot">
       <span className="caption">버그 메모 {bugs.filter((entry) => entry.memo).length} · 고침 확인 {bugs.filter((entry) => entry.memo?.state === 'verified').length}</span>
-      <Button disabled={fixedChecking || Boolean(runAllView?.running) || !verified} disabledReason={verified ? null : '고침 확인한 메모가 없습니다'} onClick={() => void runAll(true)}>
+      <Button disabled={fixedChecking || Boolean(runAllView?.running) || !verified} disabledReason={verified ? null : '고침 확인한 메모 없음'} onClick={() => void runAll(true)}>
         {fixedChecking ? '다시 확인 중' : '고친 버그 다시 확인'}
       </Button>
       {/* The button stays while it runs (off), and the line below keeps its place before the first run (review 7). */}
       <Button keycapAfter="Shift+R" disabled={autoChecks === 0 || Boolean(runAllView?.running)} disabledReason={runAllView?.running ? null : runAllWhy}
-        onClick={() => void runAll()}>{autoChecks > 0 ? `모두 자동 확인 (${autoChecks}개)` : '모두 자동 확인'}</Button>
+        onClick={() => void runAll()}>{autoChecks > 0 ? `모두 검사 (${autoChecks}개)` : '모두 검사'}</Button>
       <div className="gym-runall" role="status">
         <span className="caption gym-runall-summary">{runAllView ? runAllView.label.split(' · ').map((part, index) =>
           <span key={part}>{index > 0 && ' · '}{part}</span>) : '\u00a0'}</span>
@@ -384,7 +384,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
   if (!list.addonPresent) {
     return <LogicSetup gameId={gameId} list={listColumn}
       word={addon.state?.installed ? '검사 애드온 파일만 있음 · 꺼짐' : '검사 애드온 없음'} next={addon.state?.installed ? '다시 켜기' : '검사 애드온 넣기'}
-      more={[{ label: '애드온 파일 위치 열기', onSelect: () => void window.wb.revealAddon() }]}>
+      more={[{ label: '애드온 폴더 열기', onSelect: () => void window.wb.revealAddon() }]}>
       <GymAddonCard gameId={gameId} addon={addon} mode="setup" onChanged={loadList} />
     </LogicSetup>
   }
@@ -405,7 +405,7 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
       tab={itemTab} setTab={(tab) => { if (selection.current === shown.name) setItemTab(tab) }}
       selectInput={(name) => {
         if (selection.current === shown.name) setResultSelection({ kind: 'input', name })
-      }} resultNotice={waitingForRun ? '결과를 읽는 중입니다.' : withoutRun ? '이 입력의 검사 결과가 아직 없습니다.' : null}
+      }} resultNotice={waitingForRun ? '결과 읽는 중' : withoutRun ? '검사 결과 없음' : null}
       refresh={() => refreshRef.current()} gymRevision={gymRevision} />
       : <LogicSetup gameId={gameId} word="불러오는 중" list={listColumn} more={[]} />}
   </ReviewListContext.Provider>
@@ -460,7 +460,7 @@ function NewItemForm({
           if (e.key === 'Escape') onCancel()
         }}
       />
-      <span className="caption">영문, 숫자, _만 씁니다 · 예: jump_test</span>
+      <span className="caption">영문·숫자·_ · 예: jump_test</span>
       <span className="gym-new-actions">
         <Button disabled={!name.trim() || busy} onClick={() => void submit()}>만들기</Button>
         <span className="caption"><Keycap>Enter</Keycap> 만들기 · <Keycap>Esc</Keycap> 취소</span>

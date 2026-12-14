@@ -39,7 +39,7 @@ export function LogicAgentCard({ gameId, item, gymRevision, canOpen, onOpen }: {
     try {
       const result = await window.wb.gymSaveConditionRequest(gameId, item, want)
       if (result.ok) setWant('')
-      setNotice(result.ok ? '조건 요청을 저장했습니다.' : result.message)
+      setNotice(result.ok ? '조건 요청 저장함' : result.message)
     } catch (error) { setNotice(errorText(error)) }
     finally { setBusy(false) }
   }
@@ -70,7 +70,7 @@ export function LogicAgentCard({ gameId, item, gymRevision, canOpen, onOpen }: {
     </div>)}
     <form className="gym-logic-request" onSubmit={(event) => { event.preventDefault(); void save() }}>
       <input className="input" aria-label="말로 조건 쓰기" value={want} maxLength={2000}
-        placeholder="점프를 누르고 4프레임 안에 위로 움직여야 함" onChange={(event) => setWant(event.target.value)} />
+        onChange={(event) => setWant(event.target.value)} />
       <Button type="submit" disabled={busy || !want.trim()}>말로 조건 쓰기</Button>
       {notice && <span role="status" className="caption">{notice}</span>}
     </form>

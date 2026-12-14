@@ -107,7 +107,7 @@ describe('helpers', () => {
       running: true, done: 2, total: 4, counts: { pass: 2, pass_with_warnings: 0, fail: 1, error: 0, not_triggered: 0, no_judge: 0 },
       skipped: 1, cancelled: false, finishedAt: null
     }
-    expect(runAllLabel(s)).toBe('모두 자동 확인 중 · 2 / 4')
+    expect(runAllLabel(s)).toBe('모두 검사 중 · 2 / 4')
     expect(runAllLabel({ ...s, running: false, finishedAt: local(14, 20) })).toBe('14:20 · 통과 2 · 실패 1 · 건너뜀 1')
     expect(runAllLabel({ ...s, running: false, finishedAt: local(14, 20), counts: { ...s.counts, error: 1 }, cancelled: true })).toBe(
       '14:20 · 통과 2 · 실패 1 · 오류 1 · 건너뜀 1 · 취소함'
@@ -120,7 +120,7 @@ describe('item page', () => {
     const v = await view()
     expect(v.statusLine.primary).toBe('play')
     expect(v.statusLine.sentence).toBe('직접 해 보고, 실패한 시도를 저장합니다.')
-    expect(v.statusLine.runDisabledReason).toBe('시도를 저장하면 켜집니다')
+    expect(v.statusLine.runDisabledReason).toBe('저장한 시도 없음')
     expect(v.headerLine.map((p) => p.text).join('')).toBe('gym/coyote_time.tscn · 맵 ledge_small · 입력 직접 해 본 시도')
     expect(v.showCards).toBe(true)
     expect(v.session).toBeNull()
@@ -174,8 +174,8 @@ describe('item page', () => {
     expect(v.statusLine.primary).toBe('run')
     expect(v.result?.runId).toBe('r2')
     expect(v.result?.judgeLabel).toBe('판정 프레임 101 (0부터)')
-    expect(v.result?.source.map((p) => p.text).join('')).toBe('coyote_time-1 · 14:05 저장할 때 확인')
-    expect(v.result?.runLabel).toBe('14:05 저장할 때 확인')
+    expect(v.result?.source.map((p) => p.text).join('')).toBe('coyote_time-1 · 14:05 저장할 때 검사')
+    expect(v.result?.runLabel).toBe('14:05 저장할 때 검사')
     expect(v.result?.cited).toEqual(['velocity_y'])
     expect(v.result?.extraBadges).toEqual([])
     expect(v.result?.graph?.values.map((r) => r.name)).toEqual(['is_on_floor', 'velocity_y', 'frames_since_floor'])
@@ -183,7 +183,7 @@ describe('item page', () => {
     expect(v.result?.graph?.within).toBe(3)
     // The save-check pair is one row, like the Attempts artboard.
     expect(v.history.map((h) => [h.time, h.kindLabel, h.detail.map((p) => p.text).join(''), h.badge?.text ?? null])).toEqual([
-      ['14:05', '저장할 때 확인', 'coyote_time-1', '실패'],
+      ['14:05', '저장할 때 검사', 'coyote_time-1', '실패'],
       ['14:02', '직접 해 보기', '시도 3개 · 1개 저장 · 떨어지고 5프레임 뒤…', '수정 필요']
     ])
     expect(v.config.expanded).toBe(false)
@@ -269,7 +269,7 @@ describe('item page', () => {
     await saveInput(fp)
     const v = await view(null, { running: { activity: 'auto', done: 0, total: 1, checkingInput: null }, lastPlayEmpty: false, otherWindowOpen: false })
     expect(v.running).toEqual({ activity: 'auto', done: 0, total: 1, label: '입력 1/1' })
-    expect(v.statusLine.runDisabledReason).toBe('확인하는 중입니다')
+    expect(v.statusLine.runDisabledReason).toBe('검사 중')
   })
 })
 

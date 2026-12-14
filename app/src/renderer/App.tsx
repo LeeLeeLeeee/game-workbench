@@ -26,7 +26,7 @@ const MENU: readonly { id: TabId; label: string }[] = [
   { id: 'todo', label: '할 일' },
   { id: 'assets', label: '에셋' },
   { id: 'skills', label: '스킬·이펙트' },
-  { id: 'logic', label: '로직 검사' },
+  { id: 'logic', label: '검사' },
   { id: 'cleanup', label: '정리' }
 ]
 
@@ -34,9 +34,7 @@ const MENU: readonly { id: TabId; label: string }[] = [
 const MENU_HELP: Record<TabId | 'start', ScreenHelp> = {
   // Before a game is added: what comes after 「게임 폴더 추가」 (the start screen already says what each folder gives).
   start: { items: [
-    '게임 폴더를 추가하면 게임 설정이 열립니다.',
-    '게임 설정에서 aixel 라이브러리를 고르면 게임 프로필을 그 안에 씁니다. aixel은 이 프로필로 에셋을 만듭니다.',
-    '그다음 「할 일」에서 aixel에서 가져오기나 새 방 만들기로 이어 갑니다.'
+    '게임 폴더 추가 → 게임 설정에서 aixel 라이브러리 고르기 → 「할 일」에서 aixel에서 가져오기 또는 새 방'
   ], topic: 'start' },
   todo: { items: [], topic: 'start' },
   assets: { items: [], topic: 'make' },
@@ -132,7 +130,7 @@ export function App() {
   }
 
   const toAssets = (location: AssetLocation | null, make: string | null = null, newRequest = 0): void => {
-    const route: AssetsRoute = newRequest > 0 ? { view: 'aixel-import', focus: null, returnTo: { view: 'home' }, fromLabel: '그림과 동작을 aixel에서 만들고 게임으로 가져오세요.', backLabel: '에셋 목록으로 돌아가기' } : make !== null ? { view: 'make', char: make } : location ? { view: 'registered', name: location.name, location } : { view: 'home' }
+    const route: AssetsRoute = newRequest > 0 ? { view: 'aixel-import', focus: null, returnTo: { view: 'home' }, fromLabel: '그림과 동작 가져오기', backLabel: '에셋 목록으로 돌아가기' } : make !== null ? { view: 'make', char: make } : location ? { view: 'registered', name: location.name, location } : { view: 'home' }
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
     setTab('assets')
   }
@@ -149,7 +147,7 @@ export function App() {
     setGodotImportWaits((current) => ({ ...current, [gameId]: Math.max(0, (current[gameId] ?? 0) + (waiting ? 1 : -1)) }))
   }), [])
   const godotImportNotice = game && godotImportWaits[game.id] > 0
-    ? <p role="status" className="shell-notice shell-import-wait">새 그림을 Godot에 가져오는 중입니다</p>
+    ? <p role="status" className="shell-notice shell-import-wait">새 그림 Godot에 가져오는 중</p>
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
   const onRequestMotion = (character: string, motion: string): void => {
@@ -253,7 +251,7 @@ export function App() {
       <header className="topbar">
         <div className="wordmark">Workbench</div>
         <nav aria-label="주 메뉴" className="tabs">
-          {/* 3-12: 방 right after 에셋, the way a first game is made; 로직 검사 and 정리 last. */}
+          {/* 3-12: 방 right after 에셋, the way a first game is made; 검사 and 정리 last. */}
           {MENU.map((item) => <Fragment key={item.id}>
             <button type="button" className="tab" aria-current={game && tab === item.id && (item.id !== 'assets' || !roomMenuActive) ? 'page' : undefined} disabled={!game}
               onClick={() => game && leaveNewAsset(() => go(game.id, item.id))}>
