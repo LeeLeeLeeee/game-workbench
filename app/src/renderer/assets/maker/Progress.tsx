@@ -798,14 +798,16 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   }
   const roomEditsShown = job.kind === 'map' && step.id === '05-map'
   const roomRedoWithEdits = roomEditsShown && !complete && !failedTerrain && fixInRequest && fix !== null && sendRoomEdits
+  const showSentDoodleNote = redoStep.id === '01-design'
+  const hasSentDoodleNote = view.roomDoodle?.usable && view.job.started && (complete || showSentDoodleNote)
   const redoPanel = canRedo ? <RedoRequest id={reasonId} kind={job.kind} weapon={false} steps={{ redo: redoStep, shown: step }} withFix={!complete && !failedTerrain && fixInRequest} hasFix={fix !== null}
       label={failedTerrain ? redoStep.id === '01-design' ? '방 콘셉트 다시 요청' : '칸 색상표 다시 요청' : undefined}
       from={complete ? { stages: redoStages, registered, select: (s) => setRedoTarget(job.steps.find((entry) => s.steps.includes(entry.id))?.id ?? null) } : undefined}
       beforeReason={editRoomDoodle && view.spec.kind === 'map'
         ? <RoomDoodleRetry key={doodleKey} gameId={gameId} char={view.char} spec={view.spec} disabled={frozen}
           onDirty={onRoomDoodleDirty} onSaved={onChanged} />
-        : redoStep.id === '01-design' && view.roomDoodle?.usable && view.job.started
-          ? <p className="caption">디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
+        : hasSentDoodleNote
+          ? <p className="caption" style={{ visibility: showSentDoodleNote ? 'visible' : 'hidden' }}>디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.</p> : undefined}
       requestBlocked={unsavedRoomDoodle} hasReason={oddChecks.length > 0 || failedTerrain}
       stronger={!failedTerrain && strongerStep && retryAgent && retryModel && !agentBusy && decision === null
         ? { label: retryModel.label, step: strongerStep, onRetry: () => redo(strongerStep.id, undefined, { agent: retryAgent, model: retryModel.value, attempt: strongerStep.attempt }) }
