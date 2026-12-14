@@ -74,7 +74,8 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
     <div className="gym-card-head"><h2 className="h-card">버그 메모</h2><Button onClick={() => begin(null)}>버그 메모 추가</Button></div>
     {entries.length === 0 && <p className="caption">메모 없음</p>}
     {entries.map((row) => {
-      if (!row.memo) return <p key={row.id} role="status" className="caption">{row.id} · 메모 읽기 실패</p>
+      if (!row.memo) return <p key={row.id} role="status" className="caption">메모 읽기 실패 · {row.problem ?? '파일 형식 오류'}{' '}
+        <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, `gym/bugs/${row.id}.json`)}>폴더 열기</Button></p>
       const verified = row.memo.state === 'verified'
       const failed = verified && row.latestOutcome !== null && !didRunPass(row.latestOutcome)
       return <button key={row.id} type="button" className="gym-history-row gym-bug-row" aria-current={row.id === selected ? 'true' : undefined} onClick={() => choose(row)}>

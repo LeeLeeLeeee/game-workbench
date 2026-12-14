@@ -13,6 +13,9 @@ import { useAgentRun } from '../ui/useAgentRun'
 import { useQueued } from '../todo/TodoContext'
 import { runEnded } from './experimentStatus'
 
+/** The reason stored when 제안 버리기 has none typed: saved as written, shown as 「쓰지 않음」. */
+const DEFAULT_REJECT = '제안을 쓰지 않기로 했습니다.'
+
 type Saved = { ok: true; id: string; message?: string } | { ok: false; message: string }
 
 /** Where the next request goes: an attempt of an existing experiment (built on `from`), or a new experiment. */
@@ -180,7 +183,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   }
   const discard = (): void => {
     if (!experiment || !attempt || !proposal || running) return
-    void act(() => window.wb.setExperimentVerdict(gameId, experiment.id, attempt.record.id, { kind: 'reject', reason: text.trim() || '쓰지 않음' }),
+    void act(() => window.wb.setExperimentVerdict(gameId, experiment.id, attempt.record.id, { kind: 'reject', reason: text.trim() || DEFAULT_REJECT }),
       () => '제안 버림')
       .then(({ ok }) => { if (ok) onFailure?.('') })
   }
@@ -249,7 +252,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       {view.attempts.map((item) => <li key={item.record.id} data-current={latest(item)}>
         <span className="sk-meta">내 요청 {item.record.n}</span>
         <span className="sk-said">{item.input?.request.want || item.record.summary || '—'}</span>
-        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? '도착' : item.record.rejected ? `버림 · ${item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
+        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? '도착' : item.record.rejected ? `버림 · ${item.record.rejected.reason === DEFAULT_REJECT ? '쓰지 않음' : item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
         {item.result && <span className={latest(item) ? 'sk-result' : 'sk-said'}>{item.result.summary}</span>}
         {onPast !== undefined && item.result?.bundle != null && !(latest(item) && proposal) && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === view.experiment.id}
           onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}

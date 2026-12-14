@@ -337,6 +337,7 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
         {destination?.exits.map((id, index) => <option key={id} value={id}>{roomExitLabel(id, index)}</option>)}
       </select>
     </label>
+    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 이 출입구로 안 넘어감</p>}
     {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출입구 없음
       {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}</p>}
     {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 넘어가지 않음</p>}
@@ -364,7 +365,7 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
       {exit.switch === undefined ? <p className="room-tool-hint">스위치 고르기 전 · 문이 열린 채 시작</p>
         : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없음</p>
         : <p className="room-tool-hint">소품 앞에서 ↑ 또는 Z로 열림</p>}
-    </> : <p className="room-tool-hint">놓은 소품 없음</p>)}
+    </> : <p className="room-tool-hint">스위치로 쓸 소품 없음 · 문이 열린 채 시작 · 소품 먼저 놓기</p>)}
     <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
   </div>
 }

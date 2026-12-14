@@ -1,5 +1,6 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
 import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
@@ -45,7 +46,7 @@ const ROOM_HELP: ScreenHelp = {
   items: ['게임에서 이 방 열기 · 전체 가이드 「방 연결 안내」']
 }
 const startRoomNotice = '게임 시작 방으로 정함 · Godot ▶와 내보낸 게임이 이 방에서 시작'
-const idHint = '영어 소문자로 시작하고 소문자·숫자·밑줄을 써서 2–32자로 적으세요. 예: archive_room_2'
+const idHint = '영어 소문자로 시작 · 소문자·숫자·_ · 2–32자'
 const zoomLevels = [0.5, 1, 2, 3, 4]
 const compositionModes = [['off', '끔'], ['thirds', '삼등분'], ['golden', '황금비']] as const
 type Composition = typeof compositionModes[number][0]
@@ -147,9 +148,20 @@ async function flushRoomSaves(): Promise<void> {
 export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }: {
   gameId: string; source: string; sourceSize: RoomPlacement['size']; onCreated: (name: string) => void; onCancel: () => void
 }) {
-  const [name, setName] = useState('')
+  const [typedName, setName] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState('')
   const [invalidId, setInvalidId] = useState(false)
+  const [usedIds, setUsedIds] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    let alive = true
+    void window.wb.makerDefaults(gameId).then(({ assetIds }) => {
+      if (alive) setUsedIds(new Set([...(assetIds?.drafts ?? []), ...(assetIds?.registered.map((asset) => asset.name) ?? [])].map((item) => item.toLowerCase())))
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [gameId])
+  // W77 review: the file name follows the screen name (or the source room's, numbered) unless typed under 「파일 이름 고치기」.
+  const autoName = assetId(displayName) || source
+  const name = typedName ?? (usedIds.has(autoName.toLowerCase()) ? suggestId(autoName, usedIds) : autoName)
   const id = useId()
   const [size, setSize] = useState<[string, string]>(() => [String(sourceSize[0]), String(sourceSize[1])])
   const [busy, setBusy] = useState(false)
@@ -159,7 +171,8 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
     event.preventDefault()
     if (!ASSET_NAME.test(name)) {
       setInvalidId(true)
-      event.currentTarget.querySelector<HTMLInputElement>('input[name="room-id"]')?.focus()
+      if (typedName === null) setName(name)
+      requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus())
       return
     }
     setBusy(true)
@@ -172,16 +185,19 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
     finally { setBusy(false) }
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
+    <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
     <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
-    <div className="room-create-id">
-      <label>방 ID <input name="room-id" value={name} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
-        onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
-      <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small>
-    </div>
     <div className="room-create-title">
       <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
         onChange={(event) => setDisplayName(event.target.value)} /></label>
       <small id={`${id}-title`}>비우면 원래 이름 뒤에 빈 번호</small>
+    </div>
+    <div className="room-create-id">
+      {typedName === null
+        ? <span className="caption">파일 이름 {name} <Button variant="text" onClick={() => { setName(name); requestAnimationFrame(() => document.getElementById(`${id}-file`)?.focus()) }}>파일 이름 고치기</Button></span>
+        : <><label>파일 이름 <input id={`${id}-file`} name="room-id" value={typedName} aria-invalid={invalidId} aria-describedby={`${id}-hint`}
+          onChange={(event) => { setName(event.target.value); setInvalidId(false) }} /></label>
+        <small id={`${id}-hint`} role={invalidId ? 'alert' : undefined}>{idHint}</small></>}
     </div>
     <label>가로 칸 수 <input required type="number" min={8} max={128} value={size[0]} onChange={(event) => setSize([event.target.value, size[1]])} /></label>
     <label>세로 칸 수 <input required type="number" min={8} max={128} value={size[1]} onChange={(event) => setSize([size[0], event.target.value])} /></label>
@@ -866,7 +882,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (heightBrush === 'stair') {
         const choices = stairChoices({ ...current, ...height, stairs: [...stairs.values()] }, cell)
         if (!choices.length) {
-          setHeightNotice(`${cellLabel(cell)}에 계단 못 놓음 · 뒤쪽(북, 서)으로 오르는 계단만, 단 앞 평지 한 칸 필요`)
+          setHeightNotice(`${cellLabel(cell)}에 계단 못 놓음 · 뒤쪽(북, 서)으로 오르는 계단만, 층 앞 평지 한 칸 필요`)
           return null
         }
         const existing = stairs.get(key)
@@ -1743,7 +1759,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame
           ? '문틀 고르기 · 「출입구 옮기기」' : '「출입구 옮기기」'
         return '출입구 고르기 · 「새 출입구」'
-      case 'height': return heightBrush === 'stair' ? '계단 · 단 앞쪽 칸 고르기' : '높이 칠하기 · 칸을 누르거나 끌기'
+      case 'height': return heightBrush === 'stair' ? '계단 · 층 앞쪽 칸 고르기' : '높이 칠하기 · 칸을 누르거나 끌기'
       case 'picture': return cameraPreview ? '카메라 좌표로 움직임 보기' : '그림 끌어 옮기기'
       case 'terrain': return '지형 칠하기'
       case 'pass': return '통행 칠하기'
@@ -2271,6 +2287,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               updatePlacement(value === 100 ? rest : { ...rest, brightness: value })
             }}>{[...new Set([...ROOM_BRIGHTNESS, brightness])].sort((a, b) => b - a)
               .map((level) => <option key={level} value={level}>{level}%</option>)}</select></label>}
+            {roomViewLit(map.view) && brightness === 100 && stageLights.length > 0 &&
+              <Button disabled={locked} onClick={() => updatePlacement({ ...map, brightness: 50 })}>빛 잘 보이게 · 방 밝기 50%</Button>}
             {map.view === 'quarter' ? <p className="room-reason">{quarterDoodleNotice}</p> : doodleImport &&
               <Button aria-pressed={showDoodle} onClick={() => {
                 cancelPointerEdit()
@@ -2307,8 +2325,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       busy={publishing || acknowledgingResize} onAcknowledge={(id) => void acknowledgeResize(id)} />}
     {registeredPlayer && previousPlayers.length > 0 && <div className="room-message">
       <span role="status">
-        이 방의 시작 캐릭터 {previousPlayers.map((name) => `‘${roomAssetName(initial, { kind: 'actor', name })}’(${name})`).join(', ')}에서{' '}
-        ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’({registeredPlayer})로 바꾸기 가능
+        이 방의 시작 캐릭터 {previousPlayers.map((name) => `‘${roomAssetName(initial, { kind: 'actor', name })}’`).join(', ')}에서{' '}
+        새로 넣은 ‘{roomAssetName(initial, { kind: 'actor', name: registeredPlayer })}’로 바꾸기 가능
         {initial.actors[registeredPlayer].file.split(/[/\\]/).at(-1) === '기준그림.png' && ' · 새 주인공 동작 없음'}
       </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
@@ -2545,10 +2563,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
             {Array.from({ length: heightRules.maxLevel + 1 }, (_, level) => <Button key={level}
               aria-pressed={heightBrush === level} disabled={locked || (!validFaces && map.version !== 3 && level > 0)}
-              onClick={() => { setDirectionCell(null); setHeightBrush(level) }}>{level === 0 ? '0단 · 높이 지우기' : `${level}단`}</Button>)}
+              onClick={() => { setDirectionCell(null); setHeightBrush(level) }}>{level === 0 ? '0층 · 높이 지우기' : `${level}층`}</Button>)}
             <Button aria-pressed={heightBrush === 'stair'} disabled={locked || !validFaces}
               onClick={() => setHeightBrush('stair')}>계단</Button>
-            <p className="room-tool-hint">두 단 내리기 · 계단 사이 중간 평지 한 칸</p>
+            <p className="room-tool-hint">두 층 내리기 · 계단 사이 중간 평지 한 칸</p>
             {stair && directionChoices.length > 1 && <div className="room-stair-directions"
               role="group" aria-label={`${cellLabel(stair.cell)} 계단 방향`}>
               {directionChoices.map((up) => <Button key={up} aria-pressed={stair.up === up} disabled={locked}
@@ -2675,6 +2693,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {cellPassOptions.map((option) => <Button key={option} ref={option === 'block' ? footingBrushButton : undefined}
             aria-pressed={pass === option} onClick={() => setPass(option)}>{passLabels[option]}</Button>)}
           <Button aria-pressed={pass === 'default'} onClick={() => setPass('default')}>기본 통행</Button>
+          {pass === 'hazard' && <p className="room-tool-hint">위험 · 지나갈 수 있음 · 해 보기에서 닿으면 들어온 자리로</p>}
           {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
         </>}
         {tool === 'picture' && <div className="room-links" onKeyDown={shortcuts}>
@@ -2830,7 +2849,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
             다닐 수 있음 {passCounts.walk}칸 · × 막힘 {passCounts.block}칸
             {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
-            {problemCells.length > 0 && ` · 문제 · 갈 수 없는 칸 ${problemCells.length}칸`}
+            {problemCells.length > 0 && ` · 노랑 점선 = 갈 수 없는 칸 ${problemCells.length}칸`}
           </p>}
           {comparing && versions.latest && newestVersion &&
             <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
@@ -3003,7 +3022,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const mineLabel = wholeRoom ? '내 판' : '내 값'
               return <li key={entry.id}>
                 <p>{label}</p>
-                {wholeRoom && <p>이어갈 판 고르기</p>}
+                {wholeRoom && <p>이어갈 판 고르기 · 다른 판은 방 작업 폴더에 보관</p>}
                 <p>{savedLabel} · {saved}</p>
                 <p>{mineLabel} · {mine}</p>
                 <Button disabled={recovering} onClick={() => void recover(recovery.draft,
@@ -3047,7 +3066,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
       {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
       {guideActor && reference !== undefined && placedHeight > reference * 1.5 &&
-        <span role="status" className="room-height-notice">{guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음</span>}
+        <span role="status" className="room-height-notice">{guideActor.asset} · {placedHeight}px · 기준 키의 1.5배 넘음 · 에셋 → 크기 비교에서 게임 배율</span>}
       {heightNotice && <span className="room-height-notice" role="status">{heightNotice}</span>}
       {tool === 'wall' && <span className="room-wall-skipped" role="status" title={wallSkipNotice || undefined}>{wallSkipNotice}</span>}
     </ReadBar>

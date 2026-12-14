@@ -55,6 +55,17 @@ function setCell(presses: InputPress[], action: string, frame: number, on: boole
   return next
 }
 
+const held = (presses: InputPress[], action: string, frame: number): boolean =>
+  presses.some(([a, start, end]) => a === action && start <= frame && frame < end)
+
+/** Game frames before `frame` where the draft differs from the saved record: a fork starts at `frame` and drops them. */
+function editedBefore(saved: InputPress[], draft: InputPress[] | null, actions: readonly string[], frame: number): number {
+  if (!draft) return 0
+  let count = 0
+  for (let f = 0; f < frame; f++) if (actions.some((action) => held(saved, action, f) !== held(draft, action, f))) count++
+  return count
+}
+
 function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { source: Extract<GymInputResult, { ok: true }>; reload: () => void }) {
   const { input, sourceHash, sceneChanged, maxFrames } = source
   const [frame, setFrame] = useState(input.baseInput?.frame ?? 0)
@@ -68,6 +79,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
   const judgeFrame = run?.result.judgeFrame ?? null
   const resultBadge = run ? runBadge(run.outcome) : null
   const logSummary = runLogSummary(run?.logCounts)
+  const dropped = editedBefore(input.presses, draft, input.actions, frame)
   const start = Math.floor(frame / PAGE) * PAGE
   const frames = Array.from({ length: Math.min(PAGE, input.frames - start) }, (_, i) => start + i)
   useEffect(() => {
@@ -143,7 +155,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
                 drag.current = { action, frame: f }
                 paint(action, f, f, !on)
               }}
-              onClick={(event) => { if (event.detail === 0 || (event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'touch')) paint(action, f, f, !on) }} />
+              onClick={(event) => { if (event.detail === 0 || (event.nativeEvent instanceof PointerEvent && event.nativeEvent.pointerType === 'touch')) paint(action, f, f, !on) }}>{on ? label.slice(0, 1) : ''}</button>
             </td>
           })}</tr>
         })}
@@ -162,6 +174,7 @@ function InputEditor({ gameId, item, name, onFork, source, reload }: Props & { s
         if (saved.ok) onFork(saved.name)
         return saved
       })}>여기서 갈라 새 기록</Button>
+      {dropped > 0 && <span className="caption">게임 프레임 {frame} 앞 수정 {dropped}프레임은 새 기록에서 빠짐</span>}
       <Button disabled={busy} onClick={() => void act(async () => {
         setRun(null)
         const run = await window.wb.gymRunInput(gameId, item, name, presses, sourceHash)
