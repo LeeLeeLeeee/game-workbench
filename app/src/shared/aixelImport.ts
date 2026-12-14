@@ -447,8 +447,10 @@ export type AixelPaletteUse =
 export interface AixelGameProfile {
   schemaVersion: 1
   gameId: string
-  /** The game's name as the app shows it, so aixel lists it instead of the uuid ID (선택 칸, M42). */
+  /** The game's name as the app shows it (선택 칸, M42). */
   name?: string
+  /** The game folder's leaf name, used for display when name is absent. */
+  folderName?: string
   version: number
   view: 'side' | 'top'
   tileSize: { width: number; height: number } | null
@@ -464,7 +466,7 @@ export interface AixelGameProfile {
 
 export type AixelProfileWrite =
   | { status: 'written'; path: string; version: number }
-  /** Same content as the file already there; version not raised. */
+  /** Same content and display metadata as the file already there. */
   | { status: 'unchanged'; path: string; version: number }
   | { status: 'no-library' }
   | { status: 'failed'; why: string }

@@ -76,7 +76,7 @@ test('aixel 팔레트를 고르고 새 판을 알림에서 갱신한다', async 
     await expect(colors).toHaveCount(4)
     await expect(dialog.getByText('게임 팔레트 3판 · aixel과 같은 판')).toBeVisible()
     expect(settings()).toMatchObject({ palette: 'palettes/aixel/pixel-knights.gpl', aixelPalette: { paletteId: 'pixel-knights', version: 3 } })
-    await expect.poll(profile, { timeout: 10_000 }).toMatchObject({ paletteRef: { paletteId: 'pixel-knights', version: 3 } })
+    await expect.poll(profile, { timeout: 10_000 }).toMatchObject({ folderName: 'game', paletteRef: { paletteId: 'pixel-knights', version: 3 } })
     await expect(dialog.getByRole('alert').filter({ hasText: '게임 프로필 저장 실패' })).toHaveCount(0)
 
     // aixel raises the version: the settings say so and update only on the button.
