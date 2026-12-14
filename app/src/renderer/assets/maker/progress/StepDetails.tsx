@@ -20,6 +20,13 @@ export function CheckList({ step, kind, view }: {
       if (!candidateNames.has(file)) candidateNames.set(file, rejectedCandidateName(view, file, i + 1, step.candidates.length))
     })
   }
+  if (step.id === '01-design' && step.state === 'done') {
+    // Confirming the design removes the excluded candidates from the list, while their checks stay.
+    let excluded = view?.rejected?.length ?? 0
+    for (const { candidate } of step.checks) {
+      if (candidate && !candidateNames.has(candidate)) candidateNames.set(candidate, `제외된 후보 ${++excluded}`)
+    }
+  }
   if (step.checks.length === 0) return <p className="caption">{step.id === '06-parts' && step.state === 'failed'
     ? '검사 결과 없음' : '자동 검사 없음'}</p>
   return (

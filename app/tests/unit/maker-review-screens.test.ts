@@ -246,6 +246,21 @@ describe('helpers', () => {
     expect(rows.map((r) => r.key)).toEqual(['01-design/design-v1.png/alpha', '01-design/design-v2.png/alpha', '/size'])
     expect(rows.map((r) => textOf(r))).toEqual(['투명 칸 · 후보 2통과', '투명 칸 · 후보 1투명 칸 3개', '크기416×208'])
   })
+  it('keeps distinct labels in checks for candidates removed after confirming the design', () => {
+    const kept = '01-design/design-v1.png'
+    const first = '01-design/design-v2.png'
+    const second = '01-design/design-v3.png'
+    const step = { ...viewOf(load('status.01-pick.json', parseStatus), 1).job.steps[0],
+      state: 'done' as const, candidates: [kept], checks: [
+        { id: 'alpha', ok: false, detail: '투명 픽셀 3개', candidate: first },
+        { id: 'alpha', ok: false, detail: '투명 픽셀 1개', candidate: second },
+        { id: 'size', ok: true, detail: '416×208', candidate: first },
+        { id: 'alpha', ok: true, detail: '통과', candidate: kept }
+      ] }
+    const labels = elements(CheckList({ step, kind: 'map', view: { previews: {}, rejected: [] } }))
+      .filter((e) => e.props.className === 'check-label').map(textOf)
+    expect(labels).toEqual(['반투명 · 제외된 후보 1', '반투명 · 제외된 후보 2', '크기 · 제외된 후보 1', '반투명 · 후보 1'])
+  })
   it('labels 04 review sheets', () => {
     expect(comparisonLabel('04-touch/review/base-4x-dark.png')).toBe('4배 · 어두운 바탕')
     expect(comparisonLabel('04-touch/review/base-1x-light.png')).toBe('1배 · 밝은 바탕')
