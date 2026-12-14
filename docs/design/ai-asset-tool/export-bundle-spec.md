@@ -28,6 +28,7 @@ exports/<assetId>/
 | `files` | 묶음 내부 상대 경로를 키로 쓰는 객체. 각 값은 해당 파일의 SHA-256 소문자 16진수 문자열. `export.json`을 제외한 모든 파일을 기록합니다. |
 | `profile` | 제작에 쓴 게임 프로필의 `{ "gameId": "...", "version": 1 }`. 프로필 없이 제작했으면 `null`. |
 | `rig` | 캐릭터의 리그 요약. `body`는 `"biped"`, `"quadruped"`, `"custom"`, `null` 중 하나. `weaponPart`와 `hasPartRig`는 불리언. 리그가 없으면 `null`, `false`, `false`를 각각 기록합니다. |
+| `bodySize` | 선택. 몸 틀의 게임 크기로 맞춘 캐릭터(물개, 고래처럼 누운 몸)만 씁니다. `{ "measure": "length", "times": 1, "cells": 48, "personHeight": 48 }`: 옆에서 본 몸길이(`measure`가 `"height"`면 키)가 사람 키의 `times`배입니다. 처음 가져올 때 Workbench는 그림의 그 치수(몸길이는 불투명한 몸의 긴 쪽)가 기준 키의 `times`배가 되는 `gameScale`을 제안합니다. 없으면 전처럼 세로를 기준 키에 맞춥니다. |
 | `madeFor` | 자세가 있는 아이템만 기록합니다. 아이템을 쥘 캐릭터의 aixel 에셋 ID와 제작 이름인 `{ assetId, name }`입니다. |
 
 `asset.json`에는 제작 필드를 기록합니다. M0 기준 그림의 픽셀 너비와 높이는 PNG와 같아야 합니다.

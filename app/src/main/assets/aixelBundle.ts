@@ -61,6 +61,21 @@ export function aixelCutIds(raw: unknown, count: number): string[] | undefined {
   return raw
 }
 
+/**
+ * W75 size: aixel fitted this character by its body plan's game size — its side `measure` (키 or 몸길이) is `times` the
+ * game's person height. Absent in every bundle before it and in every other character.
+ */
+export interface AixelBodySize { measure: 'height' | 'length'; times: number }
+
+function parseBodySize(raw: unknown): AixelBodySize | null {
+  if (raw === undefined) return null
+  if (!isRecord(raw) || (raw.measure !== 'height' && raw.measure !== 'length') ||
+      typeof raw.times !== 'number' || !Number.isFinite(raw.times) || raw.times <= 0) {
+    throw new Error('export.json의 bodySize(잴 곳과 사람 키의 배수)를 확인하세요.')
+  }
+  return { measure: raw.measure, times: raw.times }
+}
+
 function readBasicBundle(folder: string, manifest = registrationJson(folder, 'export.json')) {
   if (!isRecord(manifest) || !aixelBundleVersion(manifest.version)) {
     throw new Error('export.json의 묶음 형식은 v1이나 v2여야 합니다.')
@@ -88,7 +103,9 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const source = { type: 'asset-tool', libraryId: manifest.libraryId, assetId: manifest.assetId, exportVersion: manifest.exportVersion } as const
   const profileRef = profile === null ? null : { gameId: profile.gameId, version: profile.version }
   const exportedAt = aixelBundleExportedAt(folder, manifest.exportedAt)
-  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef }
+  // W75 size 두 번째 리뷰 2: bodySize only when the bundle has one, so every bundle before it keeps its hash.
+  const bodySize = parseBodySize(manifest.bodySize)
+  const common = { name: manifest.name.trim(), exportedAt, source, rig, profile: profileRef, ...(bodySize ? { bodySize } : {}) }
   const layout = read('asset.json')
   if (kind !== 'character') {
     if (rig.body !== null || rig.weaponPart || rig.hasPartRig ||
@@ -181,7 +198,9 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     ? Object.fromEntries([...motions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, { cutIds }]) => [name, cutIds]))
     : null
   // Keep the M0 digest so games can recognize a bundle that they already installed. v2 adds its cut IDs.
+  // W75 size 두 번째 리뷰 7: a changed body size is different content under the same edition.
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
+    ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))
   return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
 }
