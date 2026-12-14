@@ -71,7 +71,7 @@ test('1-3, 1-9: 게임 설정은 Godot과 aixel 라이브러리 칸을 펼치지
 
   await settings.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const connection = settings.getByRole('region', { name: '게임 연결' })
-  await expect(connection.getByText('실행 애드온이 옛 판입니다.', { exact: false })).toBeVisible()
+  await expect(connection.getByText('애드온 업데이트 가능', { exact: false })).toBeVisible()
   await connection.getByRole('button', { name: '앱 것으로 바꾸기', exact: true }).click()
   await expect(connection.locator('.sk-row').filter({ has: page.getByText('실행 애드온', { exact: true }) }).getByText('넣음', { exact: true })).toBeVisible()
   expect(readFileSync(join(game, 'addons/workbench_play/map.gd'), 'utf8')).toBe(readFileSync(join(PLAY, 'map.gd'), 'utf8'))

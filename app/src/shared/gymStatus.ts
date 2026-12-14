@@ -247,9 +247,9 @@ export const RUN_ERROR_CAPTURE_REASON = '이 실행은 오류로 멈춰 직전 �
 
 const OUTCOME_RANK: Record<RunOutcome, number> = { error: 5, fail: 4, not_triggered: 3, pass_with_warnings: 2, pass: 1, no_judge: 0 }
 
-const KIND_LABEL: Record<RunKind, string> = { auto: '자동 확인', save_check: '저장할 때 확인' }
+const KIND_LABEL: Record<RunKind, string> = { auto: '검사', save_check: '저장할 때 검사' }
 
-/** auto → 자동 확인, save_check → 저장할 때 확인. */
+/** auto → 검사, save_check → 저장할 때 검사. */
 export function kindLabel(kind: RunKind): string {
   return KIND_LABEL[kind]
 }
@@ -273,11 +273,11 @@ export interface RunAllFacts {
 }
 
 /**
- * Shift+R label: running → `모두 자동 확인 중 · {done} / {total}`; finished →
+ * Shift+R label: running → `모두 검사 중 · {done} / {total}`; finished →
  * `{HH:mm} · 통과 n · 실패 n[ · 오류 n · 조건 미발생 n · 미확인 n (when > 0)] · 건너뜀 n[ · 취소함]`.
  */
 export function runAllLabel(s: RunAllFacts): string {
-  if (s.running || s.finishedAt === null) return `모두 자동 확인 중 · ${s.done} / ${s.total}`
+  if (s.running || s.finishedAt === null) return `모두 검사 중 · ${s.done} / ${s.total}`
   const parts = [`통과 ${s.counts.pass}`, `실패 ${s.counts.fail}`]
   for (const o of ['error', 'not_triggered', 'pass_with_warnings', 'no_judge'] as const) {
     if (s.counts[o]) parts.push(`${runBadge(o).text} ${s.counts[o]}`)
@@ -354,7 +354,7 @@ function uncheckedSub(item: GymItemFacts): RichText {
  *    if the human verdict is newer and differs from automatic → verdict badge with note `(자동: 통과)`;
  *    items without judge code use the human verdict only (좋음 done / 수정 필요 attention).
  *    Sub: reasonShort of the shown run; several inputs with failures → `입력 2개 중 1개 실패`;
- *    no-input pass → `입력 없음 · 14:10 자동 확인`; all pass with input → `14:20 자동 확인`
+ *    no-input pass → `입력 없음 · 14:10 검사`; all pass with input → `14:20 검사`
  *    (`저장할 때 확인` when the newest run was a save check); human verdict → `14:02 직접 해 보기`.
  * ③ 미확인 (notyet), sub `저장한 입력 없음`; for an unconfigured item `맵이 비어 있습니다`; no-input item `입력 없음`.
  */
@@ -385,7 +385,7 @@ interface LineState {
   sub?: RichText
 }
 
-const RECHECK_SUB: RichText = [{ text: '코드를 바꾼 뒤에는 R로 다시 확인합니다.' }]
+const RECHECK_SUB: RichText = [{ text: '코드를 바꾼 뒤에는 R로 다시 검사합니다.' }]
 
 function isWindowOpen(item: GymItemFacts): boolean {
   return item.running?.activity === 'play' || item.running?.activity === 'replay'
@@ -397,15 +397,15 @@ function isChecking(item: GymItemFacts): boolean {
 }
 
 function playDisabledReason(item: GymItemFacts): string | null {
-  if (isWindowOpen(item)) return 'Godot 창이 열려 있습니다. 창을 닫으면 켜집니다'
-  if (!item.configured) return '맵과 배치를 채우면 켜집니다'
+  if (isWindowOpen(item)) return 'Godot 창 열림 · 닫으면 켜짐'
+  if (!item.configured) return '맵과 배치 채우기 전'
   return null
 }
 
 function runDisabledReason(item: GymItemFacts): string | null {
-  if (!item.hasJudge) return '이 장면에는 자동 판정이 없습니다. 에이전트에게 판정을 넣어 달라고 하면 켜집니다'
-  if (isChecking(item)) return '확인하는 중입니다'
-  if (item.usesInput && item.savedInputs.length === 0) return '시도를 저장하면 켜집니다'
+  if (!item.hasJudge) return '자동 판정 없음 · 에이전트에게 판정 맡기기'
+  if (isChecking(item)) return '검사 중'
+  if (item.usesInput && item.savedInputs.length === 0) return '저장한 시도 없음'
   return null
 }
 
@@ -429,14 +429,14 @@ function sessionState(item: GymItemFacts, session: PlaySessionFacts, listBadge: 
     const n = failing[0].n
     return {
       badge: listBadge,
-      sentence: `시도 ${n}${josa(n, '이', '가')} 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.`,
+      sentence: `시도 ${n}${josa(n, '이', '가')} 실패했습니다. 저장하면 이 입력으로 검사합니다.`,
       primary: 'save'
     }
   }
   if (failing.length > 1) {
     return {
       badge: listBadge,
-      sentence: `실패한 시도가 ${failing.length}개 있습니다. 하나를 저장하면 그 입력으로 자동 확인합니다.`,
+      sentence: `실패한 시도가 ${failing.length}개 있습니다. 하나를 저장하면 그 입력으로 검사합니다.`,
       primary: 'save'
     }
   }
@@ -531,7 +531,7 @@ function lineState(item: GymItemFacts, listBadge: BadgeView): LineState {
   if (!item.configured) {
     return {
       badge: unchecked(),
-      sentence: 'Godot 에디터에서 맵과 배치를 채웁니다. 저장하면 여기에 바로 반영됩니다.',
+      sentence: 'Godot에서 맵과 배치를 채웁니다. 저장하면 여기에 바로 반영됩니다.',
       primary: 'open_editor'
     }
   }
@@ -580,8 +580,8 @@ function lineState(item: GymItemFacts, listBadge: BadgeView): LineState {
  * - lastPlayEmpty: `시도가 없습니다. 직접 해 보기를 다시 누릅니다.`, primary play.
  * - latest session newer than every saved input and run (not for judged no-input items):
  *   no judge → `눈으로 본 결과를 남깁니다. G 좋음, F 수정 필요.`, primary null;
- *   one unsaved failing attempt → `시도 {n}가 실패했습니다. 저장하면 이 입력으로 자동 확인합니다.`, primary save;
- *   several → `실패한 시도가 {k}개 있습니다. 하나를 저장하면 그 입력으로 자동 확인합니다.`, primary save;
+ *   one unsaved failing attempt → `시도 {n}가 실패했습니다. 저장하면 이 입력으로 검사합니다.`, primary save;
+ *   several → `실패한 시도가 {k}개 있습니다. 하나를 저장하면 그 입력으로 검사합니다.`, primary save;
  *   none → `실패한 시도가 없습니다. 통과한 시도도 저장해 두면 나중에 깨지는 것을 잡습니다.`, primary null.
  * - map_changed: `저장한 뒤 맵이 바뀌었습니다. 다시 해 보고 새로 저장한 뒤 예전 입력을 지웁니다.`, primary play.
  * - not_reproduced: `같은 입력인데 결과가 달랐습니다. 게임 코드가 시스템 시간이나 시드 없는 난수를 쓰는지 확인합니다.`, primary run.

@@ -35,11 +35,11 @@ export function RoomSavedPanel({ versions, current, changes, saveState, disabled
 }) {
   const newest = versions.versions.at(0)
   const work = current ? `${current.version}판과 같음` : newest ? `${newest.version}판 뒤로 ${changes}건 고침` : '아직 판으로 저장하지 않음'
-  const saveReason = disabled ? disabledReason : current ? `${current.version}판과 같아 저장할 것이 없습니다` : undefined
-  const compareReason = comparing ? undefined : !newest ? '판으로 저장하면 견줄 수 있습니다'
-    : !versions.latest ? `${newest.version}판을 읽을 수 없습니다` : current ? `지금 방이 ${current.version}판과 같습니다` : undefined
+  const saveReason = disabled ? disabledReason : current ? '저장할 변경 없음' : undefined
+  const compareReason = comparing || !newest ? undefined
+    : !versions.latest ? `${newest.version}판 읽기 실패` : current ? `${current.version}판과 같음` : undefined
   return <section className="room-card room-saved" aria-label="저장한 방">
-    <h2>저장한 방 <small>판마다 저장해 둔 이 방의 모습</small></h2>
+    <h2>저장한 방</h2>
     <div className="room-saved-work">
       <div>
         <strong>작업 파일</strong>
@@ -56,8 +56,7 @@ export function RoomSavedPanel({ versions, current, changes, saveState, disabled
         </div>
         <span className="room-saved-check" title={roomCheckSummary(entry.check)}>{roomCheckSummary(entry.check)}</span>
       </li>)}
-      {!newest && <li><span>저장한 판이 없습니다. 누르면 {versions.next}판으로 저장합니다.</span></li>}
-      {newest && !versions.latest && <li><span>{newest.version}판의 방 모습을 읽을 수 없어 견주지 못합니다.</span></li>}
+      {!newest && <li><span>저장한 판 없음</span></li>}
     </ul>
     <div className="room-saved-row">
       <Button disabled={!newest || !versions.latest || (!!current && !comparing)} aria-pressed={comparing} onClick={onCompare}>
@@ -105,14 +104,14 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   const [memo, setMemo] = useState<string | null>(null)
   const check = current?.check
   const tried = check?.tried
-  const chip = working ? '여는 중' : tried ? tried.result === 'ok' ? '문제 없음' : '문제 있음' : check?.sceneOpenedAt ? '장면만 열었음' : '아직 안 봄'
+  const chip = working ? '여는 중' : tried ? tried.result === 'ok' ? '문제 없음' : '문제 있음' : check?.sceneOpenedAt ? '장면만 열었음' : '확인 전'
+  // Trying an unsaved room saves it as the next version first: the one consequence the button name does not say.
   const headline = working ? `${working}`
-    : !current ? `${versions.versions.length ? `고친 ${changes}건은` : '이 방은'} 아직 Godot에서 안 봤습니다 · 누르면 ${versions.next}판으로 저장하고 엽니다`
-      : stale ? `저장한 방 ${current.version}판 · 재료나 애드온이 바뀌어 장면이 옛것입니다 · 다시 해 보세요`
+    : !current ? `확인 전${versions.versions.length ? ` · 변경 ${changes}건` : ''} · 열면 ${versions.next}판으로 저장`
+      : stale ? `저장한 방 ${current.version}판 · 재료나 애드온이 바뀜 · 다시 해 보기`
       : tried ? `저장한 방 ${current.version}판 · 직접 해 봄 · ${triedText(check)}`
-        : check?.sceneOpenedAt ? `저장한 방 ${current.version}판 · 장면만 열었음 · 직접 해 본 결과를 남겨 주세요`
-          : `저장한 방 ${current.version}판 · 아직 Godot에서 안 봤습니다`
-  const last = versions.versions.find((entry) => entry.check?.tried && entry.version !== current?.version)
+        : check?.sceneOpenedAt ? `저장한 방 ${current.version}판 · 장면만 열었음 · 결과 남기기 전`
+          : `저장한 방 ${current.version}판 · 확인 전`
   const publishFirst = tried?.result === 'ok' && publish && !publish.disabled
   const canMark = !!current && !!check?.sceneOpenedAt && !working
   return <section className="room-godot" aria-label="Godot에서 해 보기">
@@ -125,10 +124,9 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
       <div className="room-godot-line">{alerts}</div>
       {playerStartAlert}
       {problem && <p className="room-godot-line" role="alert"><span className="room-chip" data-warn>문제</span> {problem}</p>}
-      {!problem && !canMark && <p className="room-godot-line room-reason">장면을 열면 직접 해 본 결과를 여기서 남깁니다</p>}
       {canMark && memo === null && <p className="room-godot-line">
-        <Button disabled={disabled} aria-pressed={tried?.result === 'ok'} onClick={() => onMark({ tried: 'ok' })}>문제 없음으로 남기기</Button>
-        <Button disabled={disabled} aria-pressed={tried?.result === 'problem'} onClick={() => setMemo(tried?.result === 'problem' ? tried.note : '')}>문제 있음으로 남기기</Button>
+        <Button disabled={disabled} aria-pressed={tried?.result === 'ok'} onClick={() => onMark({ tried: 'ok' })}>문제 없음</Button>
+        <Button disabled={disabled} aria-pressed={tried?.result === 'problem'} onClick={() => setMemo(tried?.result === 'problem' ? tried.note : '')}>문제 있음</Button>
       </p>}
       {canMark && memo !== null && <form className="room-godot-line" onSubmit={(event) => {
         event.preventDefault()
@@ -136,14 +134,11 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
         onMark({ tried: 'problem', note: memo })
         setMemo(null)
       }}>
-        <input autoFocus aria-label="무엇이 문제였는지 한 줄 메모" placeholder="무엇이 문제였나요? 한 줄로" maxLength={ROOM_TRY_NOTE_MAX}
+        <input autoFocus aria-label="문제 메모" maxLength={ROOM_TRY_NOTE_MAX}
           value={memo} onChange={(event) => setMemo(event.target.value)} />
         <Button type="submit" disabled={disabled || !memo.trim()}>남기기</Button>
         <Button onClick={() => setMemo(null)}>취소</Button>
       </form>}
-      <p className="room-godot-line room-reason">{last?.check?.tried
-        ? `지난번 마지막으로 직접 해 본 판은 ${last.version}판 · ${roomVersionDate(last.check.tried.at)} · ${triedText(last.check)}입니다.`
-        : tried ? '다른 판에는 직접 해 본 기록이 없습니다.' : '직접 해 본 기록이 아직 없습니다.'}</p>
     </div>
     <div className="room-godot-actions">
       <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined} disabled={disabled || !!working} onClick={onTry}>
@@ -156,6 +151,5 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
       </> : <p className="room-reason">{disabled && disabledReason ? disabledReason : publishNote}</p>}
       {startRoom}
     </div>
-    <p className="room-reason room-godot-description">판으로 저장하면 작업을 기록합니다. Godot에서 해 보면 그 판을 검사할 수 있고, 게임에 넣으면 게임이 그 판을 씁니다.</p>
   </section>
 }

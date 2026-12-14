@@ -132,7 +132,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   // to "?". 입력, 결과 and 버그 메모 are the stage's tabs; 판단 is the 읽는 줄; the agent's report and 게임과 연결 are the
   // side panel, with 에이전트에게 맡길 것 at its foot.
   // A reproduced failure goes to the agent first (its sentence says so): 에이전트에게 맡기기 is the 주 버튼 then, and
-  // 자동 확인 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
+  // 검사 beside it (V4b review P2: the 상태 줄's 다음 is the 주 버튼).
   const askFirst = statusLine.primary === 'run' && statusLine.sentence.includes('에이전트에게')
   const [askState, setAskState] = useState<AskState | null>(null)
   const askReady = askState !== null && !askState.disabled
@@ -141,39 +141,38 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
   // Kept the same object while its sentences are the same (useScreenHelp sets it on every new one).
   const help: ScreenHelp = useMemo(() => ({ topic: 'gym', items: [
     statusLine.sentence, ...(subText ? [subText] : []),
-    ...(statusLine.playDisabledReason ? [`직접 해 보기가 꺼진 이유: ${statusLine.playDisabledReason}`] : []),
-    ...(statusLine.runDisabledReason ? [`자동 확인이 꺼진 이유: ${statusLine.runDisabledReason}`] : []),
-    '직접 해 보기는 별도 Godot 창에서 진행합니다. 저장한 입력과 검사 결과는 이 화면에 모입니다.',
-    'Godot 창에서 F5를 누를 때마다 시도 하나가 끝납니다. 창을 닫으면 시도가 입력 탭에 나옵니다. 실패한 시도를 저장하면 그 입력으로 자동 확인합니다.',
-    'R은 저장한 입력을 모두 돌립니다. 다시 보기는 저장한 입력을 지금 코드로 Godot 창에서 재생합니다. 지우면 휴지통으로 옮깁니다.',
-    '판단(G 좋음, F 수정 필요, M 메모)은 입력하면 바로 저장합니다.'
+    ...(statusLine.playDisabledReason ? [`직접 해 보기 꺼짐: ${statusLine.playDisabledReason}`] : []),
+    ...(statusLine.runDisabledReason ? [`검사 꺼짐: ${statusLine.runDisabledReason}`] : []),
+    '직접 해 보기 → Godot 창에서 F5마다 시도 하나 → 창 닫기 → 입력 탭에서 시도 저장 → 검사',
+    'R 검사 · 입력 모두 재생 · 지우면 휴지통으로',
+    '판단 G 좋음 · F 수정 필요 · M 메모'
   ] }), [statusLine.sentence, subText, statusLine.playDisabledReason, statusLine.runDisabledReason])
   useScreenHelp(help)
-  const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 · 저장하면 이 입력으로 자동 확인`
+  const nextStep = statusLine.primary === 'save' && primaryAttempt ? `다음: 시도 ${primaryAttempt.n} 저장 → 검사`
     : statusLine.primary === 'play' ? '다음: 직접 해 보기'
       // A failure the agent is to fix first (its sentence says so): then R checks again.
       // A bug memo being edited is saved first (V4b re-review P3); else the field is empty.
-      : askFirst ? (askReady ? '다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인' : `다음: ${askState?.wait ?? '맡길 것 적기'}`)
-      : statusLine.primary === 'run' ? '다음: 자동 확인'
-        : statusLine.primary === 'open_editor' ? '다음: Godot 에디터에서 장면 열기'
+      : askFirst ? (askReady ? '다음: 에이전트에게 맡기기 → 검사' : `다음: ${askState?.wait ?? '맡길 것 적기'}`)
+      : statusLine.primary === 'run' ? '다음: 검사'
+        : statusLine.primary === 'open_editor' ? '다음: Godot에서 검사 장면 열기'
           : statusLine.sentence.replace(/[.。]$/, '')
   // Why a button is off is its title and in "?" (lead decision), not a line under it. Enter runs whichever is the 주
   // 버튼 (as since round 1), so the 주 버튼 carries its keycap.
   const playButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycapAfter={primary ? 'Enter' : undefined} disabled={!playEnabled}
     title={statusLine.playDisabledReason ?? undefined} onClick={() => void play()}>직접 해 보기</Button>
   const runButton = (primary: boolean) => <Button variant={primary ? 'primary' : 'ghost'} keycap="R" keycapAfter={primary ? 'Enter' : undefined} disabled={!runEnabled}
-    title={statusLine.runDisabledReason ?? undefined} onClick={() => void run()}>자동 확인</Button>
+    title={statusLine.runDisabledReason ?? undefined} onClick={() => void run()}>검사</Button>
   const primary = statusLine.primary === 'save' && session && primaryAttempt
     ? <Button variant="primary" keycapAfter="Enter" disabled={saving !== null} onClick={() => void save(session.session, primaryAttempt.n)}>시도 {primaryAttempt.n} 저장</Button>
     : statusLine.primary === 'play' ? playButton(true)
       : askFirst ? <Button variant="primary" keycapAfter="Enter" disabled={!askReady} title={askState?.reason ?? undefined}
         onClick={() => askState?.send()}>에이전트에게 맡기기</Button>
       : statusLine.primary === 'run' ? runButton(true)
-        : statusLine.primary === 'open_editor' ? <Button variant="primary" keycapAfter="Enter" onClick={() => void openEditor()}>Godot 에디터에서 장면 열기</Button> : undefined
+        : statusLine.primary === 'open_editor' ? <Button variant="primary" keycapAfter="Enter" onClick={() => void openEditor()}>Godot에서 검사 장면 열기</Button> : undefined
   const more: MoreItem[] = [
     { label: '장면 구성', onSelect: () => setConfigOpen(true) },
-    ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot 에디터에서 장면 열기', onSelect: () => void openEditor() }]),
-    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, view.scenePath) }
+    ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot에서 검사 장면 열기', onSelect: () => void openEditor() }]),
+    { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, view.scenePath) }
   ]
   const head = <ScreenHeader title={view.name} meta={`검사 장면 · ${view.gameName}`}
     status={{ word: statusLine.badge?.text ?? '검사 장면', rest: nextStep, live: true }}
@@ -206,7 +205,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
       /> : <ConfigCard view={view} onOpenEditor={() => void openEditor()} />}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'result'} role="region" aria-label="결과 탭">
-      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={(id) => selectRun(id, true)} onCheck={checkSelectedRun} refresh={refresh} resultNotice={resultNotice} /> : <p className="caption">맵과 배치를 채우면 결과가 생김</p>}
+      {view.showCards ? <ResultCard gameId={gameId} view={view} selectRun={(id) => selectRun(id, true)} onCheck={checkSelectedRun} refresh={refresh} resultNotice={resultNotice} /> : <p className="caption">결과 없음 · 맵과 배치 채우기 전</p>}
     </div>
     <div className="gym-frame-tab" hidden={tab !== 'bugs'} role="region" aria-label="버그 메모 탭">
       <BugMemoPanel gameId={gameId} view={view} start={bugStart} onSelect={setBug} onReplay={(input) => void replay(input)} />

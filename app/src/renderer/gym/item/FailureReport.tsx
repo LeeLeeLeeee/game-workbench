@@ -39,7 +39,7 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
     void window.wb.gymReadSnapshot(gameId, item, runId).then((data) => {
       if (!active) return
       setImage(data)
-      setImageError(data ? null : '저장된 그림 파일을 읽을 수 없습니다.')
+      setImageError(data ? null : '저장된 그림 읽기 실패')
     }, (error: unknown) => {
       if (active) setImageError(errorText(error))
     })
@@ -69,12 +69,12 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
       <span className="caption">{failedFrame === null ? '실패 프레임 기록 없음' : `실패 프레임 ${failedFrame} (0부터)`}</span>
       <div className="gym-failure-copy">
         <Button onClick={() => void navigator.clipboard.writeText(summary(failure, expect)).then(
-          () => setCopyNote('실패 요약을 복사했습니다.'), () => setCopyNote('복사하지 못했습니다.')
+          () => setCopyNote('실패 요약 복사함'), () => setCopyNote('복사 실패')
         )}>실패 요약 복사</Button>
         <span className="caption" role="status">{copyNote}</span>
       </div>
     </div>
-    {expect && <p className="caption">장면의 기대 동작 · {expect}</p>}
+    {expect && <p className="caption">기대 결과 · {expect}</p>}
     <table className="gym-failure-values">
       <thead><tr><th scope="col">확인 값</th><th scope="col">기대값</th><th scope="col">실제값</th></tr></thead>
       <tbody>{keys.length ? keys.map((key) => <tr key={key}>
@@ -85,9 +85,9 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
     {snapshotPath && image && <figure className="gym-snapshot">
       <button type="button" onClick={() => void window.wb.gymReadSnapshot(gameId, item, runId, true)
         .catch((error: unknown) => setImageError(errorText(error)))}>
-        <img src={image} alt={`프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림 · 파일 위치 열기`} />
+        <img src={image} alt={`직전 프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림 · 폴더 열기`} />
       </button>
-      <figcaption className="caption">{failedFrame === null ? '직전 프레임' : `직전 프레임 ${failedFrame - 1}`}</figcaption>
+      <figcaption className="caption">{failedFrame === null ? '직전 프레임' : `직전 프레임 ${failedFrame - 1}`} · 누르면 폴더 열기</figcaption>
     </figure>}
     {!snapshotPath && <>
       <div className="gym-line">

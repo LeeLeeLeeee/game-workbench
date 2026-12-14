@@ -32,11 +32,11 @@ export const MCP_TOOLS = [
   { name: 'propose_skill_cases', group: 'Gym 실험', title: '스킬 검사 제안', summary: '스킬의 배치와 기대값을 계산해 스킬 화면에 제안합니다.', readOnly: false },
   { name: 'save_skill_checks', group: 'Gym 실험', title: '스킬 검사 저장', summary: '제안하거나 작성한 배치와 기대값을 저장합니다.', readOnly: false },
   { name: 'run_skill_cases', group: 'Gym 실험', title: '스킬 검사 실행', summary: 'Godot 판정과 앱 계산을 비교하고 스킬 변형을 검출하는지 봅니다.', readOnly: false },
-  { name: 'save_input', group: 'Gym 실험', title: '로직 검사 입력 저장', summary: '버튼과 프레임을 기록하거나 기존 입력에서 새 기록으로 갈라집니다.', readOnly: false },
-  { name: 'run_gym', group: 'Gym 실험', title: '로직 검사 실행', summary: '저장한 입력이나 검사 장면을 Godot에서 실행합니다.', readOnly: false },
+  { name: 'save_input', group: 'Gym 실험', title: '검사 입력 저장', summary: '버튼과 프레임을 기록하거나 기존 입력에서 새 기록으로 갈라집니다.', readOnly: false },
+  { name: 'run_gym', group: 'Gym 실험', title: '검사 실행', summary: '저장한 입력이나 검사 장면을 Godot에서 실행합니다.', readOnly: false },
   { name: 'capture_gym_frames', group: 'Gym 실험', title: 'Godot 프레임 캡처', summary: '지정한 게임 프레임을 재현하고 PNG와 판정 값을 저장합니다.', readOnly: false },
-  { name: 'list_experiments', group: 'Gym 실험', title: '실험 목록', summary: 'Gym 실험의 상태·시도 수·채택 버전을 봅니다.', readOnly: true },
-  { name: 'get_experiment', group: 'Gym 실험', title: '실험 상세', summary: '시도별 요청·상태·피드백·결과 요약과 채택이 막힌 이유를 봅니다.', readOnly: true },
+  { name: 'list_experiments', group: 'Gym 실험', title: '실험 목록', summary: 'Gym 실험의 상태·시도 수·반영한 결과를 봅니다.', readOnly: true },
+  { name: 'get_experiment', group: 'Gym 실험', title: '실험 상세', summary: '시도별 요청·상태·피드백·결과 요약과 반영이 막힌 이유를 봅니다.', readOnly: true },
   { name: 'create_experiment', group: 'Gym 실험', title: '연출 실험 만들기', summary: '저장된 스킬과 피격자로 연출 실험을 만들고 첫 요청을 저장할 수 있습니다.', readOnly: false },
   { name: 'request_attempt', group: 'Gym 실험', title: '새 시도 요청', summary: '원하는 결과·문제·유지할 것을 적어 새 시도를 만듭니다. 이전 시도는 그대로 남습니다.', readOnly: false },
   { name: 'get_attempt', group: 'Gym 실험', title: '시도 상세', summary: '한 시도의 시작 묶음·조건·요청·피드백·결과를 봅니다.', readOnly: true },
@@ -54,9 +54,9 @@ export const isMcpToolName = (value: unknown): value is McpToolName => MCP_TOOL_
 
 /** What this version does not do; the guide and the README say the same. */
 export const MCP_NOT_SUPPORTED = [
-  '채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.',
+  '결과 선택 기록·스킬에 반영·에셋 등록: 앱에서 사용자가 합니다.',
   '새 캐릭터·애니메이션 그림, 이펙트와 경로 만들기·고치기: aixel에서 만들어 게임에 보냅니다.',
-  '로직 검사 실험 요청은 로직 검사 화면에서 저장합니다.',
+  '로직 실험 요청은 검사 화면에서 저장합니다.',
   '앱 안의 채팅·자체 AI 실행: 요청은 연결한 Codex·Claude 대화에 씁니다.'
 ] as const
 

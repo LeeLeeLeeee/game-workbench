@@ -88,7 +88,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   await tabs.getByRole('button', { name: '저장', exact: true }).click()
   await lab.getByRole('textbox', { name: '실험 이름' }).fill('walk 6 강하게')
   await lab.getByRole('button', { name: '값 저장', exact: true }).click()
-  await expect(lab.getByRole('status').filter({ hasText: '“walk 6 강하게”을 게임 폴더(gym/lab)에 저장했습니다.' })).toBeVisible()
+  await expect(lab.getByRole('status').filter({ hasText: '“walk 6 강하게” 저장함 · gym/lab' })).toBeVisible()
   const labDir = join(root, 'game/gym/lab')
   const files = readdirSync(labDir).filter((file) => file.endsWith('.json'))
   expect(files).toHaveLength(1)
@@ -108,9 +108,9 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   const pixels = await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
   await page.clock.runFor(120)
   expect(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())).toBe(pixels)
-  // 이 프레임을 에셋에서 보기 is in the 화면 머리's 더 보기.
+  // 에셋에서 컷 보기 is in the 화면 머리's 더 보기.
   await lab.getByRole('button', { name: '더 보기', exact: true }).click()
-  await page.getByRole('menuitem', { name: '이 프레임을 에셋에서 보기', exact: true }).click()
+  await page.getByRole('menuitem', { name: '에셋에서 컷 보기', exact: true }).click()
   // 2차 V1: what the frame does is in the 읽는 줄, after the frame number.
   await expect(page.locator('.read-bar')).toContainText('6 / 8')
   await expect(page.locator('.read-bar')).toContainText('가장 접은 상승')

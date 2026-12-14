@@ -6,12 +6,21 @@ import { resizeRoom, roomResizeSteps, type RoomResizeReceipt } from '../../../sh
 import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
 
+/** How many placed things (props, characters, items, exits) a resize moves; lists that lose entries are left to the review. */
+function movedCount(before: RoomPlacement, after: RoomPlacement): number {
+  const same = (a: Point, b: Point): boolean => a[0] === b[0] && a[1] === b[1]
+  const count = <T,>(was: readonly T[], now: readonly T[], at: (entry: T) => Point): number =>
+    was.length === now.length ? was.filter((entry, index) => !same(at(entry), at(now[index]))).length : 0
+  return count(before.props, after.props, (prop) => [prop.x, prop.y]) + count(before.actors, after.actors, (actor) => actor.at)
+    + count(before.items ?? [], after.items ?? [], (item) => item.at) + count(before.exits, after.exits, (exit) => exit.cell)
+}
+
 const anchors = ['왼쪽 위', '위', '오른쪽 위', '왼쪽', '가운데', '오른쪽', '왼쪽 아래', '아래', '오른쪽 아래']
 
 export function RoomResizeNotice({ size, changes, pending = false }: { size: Point; changes: NonNullable<RoomPlacement['resizeChanges']>; pending?: boolean }) {
   return <div className="room-resize-notice">
-    {pending && <p><strong>아직 게임에 넣지 않은 크기 변경</strong></p>}
-    <p className="caption">게임 데이터에 따로 적은 칸 좌표가 있으면 아래 이동을 순서대로 적용하세요. 좌표는 0부터 셉니다.</p>
+    {pending && <p><strong>크기 변경 · 게임에 넣기 전</strong></p>}
+    <p className="caption">게임 데이터의 칸 좌표 · 아래 순서로 옮기기 (0부터)</p>
     <ol>
       {roomResizeSteps(size, changes).map(({ change, before }, index) => {
         const describe = (axis: number) => {
@@ -41,16 +50,16 @@ export function RoomResizeHistory({ entries, busy, onAcknowledge }: {
   entries: RoomResizeReceipt[]; busy: boolean; onAcknowledge: (id: string) => void
 }) {
   const acknowledged = entries.filter((entry) => entry.acknowledged)
-  return <section className="room-resize-history" aria-label="등록한 방의 좌표 이동">
+  return <section className="room-resize-history" aria-label="게임에 넣은 방의 좌표 이동">
     {entries.filter((entry) => !entry.acknowledged).map((entry) => <div key={entry.id}>
-      <h2>{entry.size.join('×')}칸으로 등록한 방의 좌표 이동</h2>
+      <h2>{entry.size.join('×')}칸 방의 좌표 이동</h2>
       <RoomResizeNotice size={entry.size} changes={entry.changes} />
-      <Button disabled={busy} onClick={() => onAcknowledge(entry.id)}>게임 데이터 좌표를 옮겼습니다</Button>
+      <Button disabled={busy} onClick={() => onAcknowledge(entry.id)}>좌표 옮김 확인</Button>
     </div>)}
     {acknowledged.length > 0 && <details>
-      <summary>확인한 좌표 이동 기록 {acknowledged.length}건</summary>
+      <summary>확인한 좌표 이동 {acknowledged.length}건</summary>
       {acknowledged.map((entry) => <div key={entry.id}>
-        <h2>{entry.size.join('×')}칸으로 등록한 방</h2>
+        <h2>{entry.size.join('×')}칸 방</h2>
         <RoomResizeNotice size={entry.size} changes={entry.changes} />
       </div>)}
     </details>}
@@ -82,14 +91,14 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
   const size: Point = [Number(cols), Number(rows)]
   const unchanged = size.every((length, axis) => length === map.size[axis])
   const grows = size.some((length, axis) => length > map.size[axis])
+  const option = mode === 'middle' ? { mode } as const : { mode, anchor: [anchor % 3, Math.floor(anchor / 3)] as Point, terrain: fill }
+  const moved = review || !isRoomSize(size) || unchanged ? 0 : movedCount(map, resizeRoom(map, size, option, wallSets, footprints, propName).placement)
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={titleId} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault()
       if (!isRoomSize(size) || unchanged) return
-      const next = review ?? resizeRoom(map, size, mode === 'middle' ? { mode } : {
-        mode, anchor: [anchor % 3, Math.floor(anchor / 3)], terrain: fill
-      }, wallSets, footprints, propName)
+      const next = review ?? resizeRoom(map, size, option, wallSets, footprints, propName)
       if (!review && (next.terrainCut.count || next.removed.size || next.propsToMove.length)) {
         setReview(next)
         return
@@ -100,29 +109,29 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
       <h2 id={titleId}>방 크기 바꾸기</h2>
       {isRoomSize(size) && <p className="caption">{roomDimensionLabel({ ...map, size })}</p>}
       {review?.propsToMove.length ? <>
-        <p role="alert">아래 소품이 새 방 경계에 걸칩니다. 방 편집에서 안쪽으로 옮긴 뒤 다시 시도하세요.</p>
+        <p role="alert">경계에 걸린 소품 있음</p>
         <strong>먼저 옮길 소품</strong>
         <ul className="room-resize-removed">{review.propsToMove.map(({name, cell}, i) =>
           <li key={i}>{propName(name)} ({cell.join(', ')})</li>)}</ul>
       </> : null}
       {review && (review.removed.size > 0 || review.terrainCut.count > 0) ? <>
-        <p>크기를 줄이면 아래 항목을 지웁니다.</p>
+        <strong>지울 것</strong>
         <div className="room-resize-removed">
           {review.terrainCut.count > 0 && <p className="caption">
             지형 {review.terrainCut.count}칸 · {[
               review.terrainCut.columns.length ? `가로 ${cutRange(review.terrainCut.columns)} 열` : '',
               review.terrainCut.rows.length ? `세로 ${cutRange(review.terrainCut.rows)} 행` : ''
-            ].filter(Boolean).join('과 ')} (0번부터)
+            ].filter(Boolean).join('과 ')}
           </p>}
           {[...review.removed].map(([kind, entries]) => <details key={kind}>
             <summary>{kind} {entries.length}개</summary>
             <ul>{entries.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
           </details>)}
         </div>
-        {review.removed.has('벽') && <p className="caption">잘린 자리에 벽이 필요하면 편집 화면에서 ‘방 둘레에 벽 두르기’를 누르세요.</p>}
+        {review.removed.has('벽') && <p className="caption">잘린 벽은 「방 둘레에 벽 두르기」로 다시 두름</p>}
       </> : null}
       {review && review.propsKept.length > 0 && <details className="room-resize-removed">
-        <summary>지울 칸을 덮고 있는 소품 {review.propsKept.length}개도 남깁니다.</summary>
+        <summary>남는 소품 {review.propsKept.length}개</summary>
         <ul>{review.propsKept.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
       </details>}
       {!review && <>
@@ -132,7 +141,8 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
           <option value="middle">가운데 줄 늘이기</option>
           <option value="edge">가장자리에 더하기</option>
         </select></label>
-        {mode === 'middle' ? <p className="caption">가운데에서 줄을 복사하거나 지웁니다. 소품, 출구, 캐릭터는 한 개씩 옮깁니다.</p> : <>
+        {moved > 0 && <p className="caption" role="status">배치 {moved}개 이동</p>}
+        {mode === 'middle' ? null : <>
           <label>기준점 <select value={anchor} onChange={(event) => setAnchor(Number(event.target.value))}>
             {anchors.map((label, index) => <option key={label} value={index}>{label}</option>)}
           </select></label>

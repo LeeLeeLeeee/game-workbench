@@ -36,12 +36,12 @@ export function GameCodeHandoff({ gameId, room, draft, guidance }: {
     if (guidance) return <>
       {copy}
       {guidance.host && createPortal(<>
-        <p className="caption">「복사」를 눌러 이 방을 게임에 넣는 데 필요한 글을 코드 AI에게 보내세요.</p>
+        <p className="caption">게임 코드 연결 필요 · 복사한 글을 코드 AI에게 보내세요.</p>
         {feedback}
       </>, guidance.host)}
     </>
     return <div className="room-publish-compatibility">
-      <p className="caption">이 방을 게임에 쓰려면 아래 글을 코드 AI에게 보내세요.</p>
+      <p className="caption">게임 코드 연결 필요 · 복사한 글을 코드 AI에게 보내세요.</p>
       {copy}
       {feedback}
     </div>

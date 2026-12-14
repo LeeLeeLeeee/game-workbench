@@ -74,13 +74,12 @@ export function RoomPalette({ room, map, selected, disabled, onSelect, onDragEnd
     : (kind === 'actor' ? map.actors : map.items ?? []).filter((entry) => entry.asset === name).length
   return <section className="room-palette" aria-label="놓을 것">
     <h2>놓을 것</h2>
-    <p className="room-tool-hint">이 게임에 가져온 것만 나옵니다</p>
     <div className="room-seg room-palette-tabs" role="group" aria-label="놓을 것의 종류">
       {(['actor', 'prop', 'item'] as const).map((id) => <button key={id} type="button" aria-pressed={kind === id}
         onClick={() => setShown(id)}>{kindNames[id]} {names[id].length}</button>)}
     </div>
     <div className="room-palette-list">
-      {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]}이 없습니다</p>}
+      {names[kind].length === 0 && <p className="room-tool-hint">가져온 {kindNames[kind]} 없음</p>}
       {names[kind].map((name) => {
         const image = (kind === 'prop' ? room.props[name] : kind === 'actor' ? room.actors[name] : room.items?.[name])?.image
         const count = placed(name)
@@ -159,7 +158,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
             <button key={label} type="button" aria-label={label} title={label} disabled={disabled || !cell} onClick={() => nudge(dx, dy)}>{arrow}</button>)}
         </span>
       </dd>
-      {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px, 세로 {offCentre[1]}px 비켜 서 있습니다</dd></>}
+      {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
       {actor && <>
         <dt>보는 쪽</dt>
         <dd><span className="room-seg" role="group" aria-label="보는 쪽">
@@ -173,7 +172,7 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         <dt>역할</dt>
         <dd><ActorTag tag={actor.tag} disabled={disabled} onChange={(tag) => setActor({ tag })} /></dd>
         <dt>크기</dt>
-        <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기를 읽을 수 없음'}</dd>
+        <dd>{height ? <><strong>키 {height.height}px</strong> <span className="room-tool-hint">{height.label.split(' · ')[1] ?? ''}</span></> : '그림 크기 읽기 실패'}</dd>
         <dt>배치 배율</dt>
         <dd><strong>{formatGameScale(actor.scale)}</strong> <span className="room-tool-hint">가져오기에서 정한 게임 배율</span></dd>
       </>}
@@ -200,7 +199,6 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
     </dl>
     {prop && map.view === 'side' && <label><input type="checkbox" checked={!!prop.front} disabled={disabled}
       onChange={(event) => front(event.target.checked)} />캐릭터 앞에 그리기</label>}
-    <p className="room-tool-hint">{actor ? '「왼쪽」은 그림 좌우를 뒤집어 놓습니다.' : '「칸 맞춤」을 끄면 놓은 자리 그대로 섭니다.'}</p>
     <details className="room-picked-fine">
       <summary>px로 맞추기</summary>
       <div className="room-fields">
@@ -213,11 +211,11 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
             }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
         </label>)}
         {actor && image && foot && <>
-          <span>발밑 다시 찍기 · 그림에서 발이 닿는 곳을 누르세요</span>
+          <span>발밑 다시 찍기</span>
           <div className="room-foot-editor">
             <canvas ref={(canvas) => {
               canvas?.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
-            }} aria-label="발밑을 찍을 캐릭터 그림" width={image.width} height={image.height}
+            }} aria-label="발밑 찍기 그림" width={image.width} height={image.height}
               onClick={(event) => {
                 if (disabled) return
                 const bounds = event.currentTarget.getBoundingClientRect()
@@ -285,7 +283,7 @@ export function RoomExitFields({ id, label, frame, openFrame, choices, open, has
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
   const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{displayName(name) || name}</option>)
   return <div className="room-fields">
-    <label>출구 이름 <input aria-label="출구 이름" key={id} defaultValue={shown} placeholder={label} disabled={disabled}
+    <label>출입구 이름 <input aria-label="출입구 이름" key={id} defaultValue={shown} placeholder={label} disabled={disabled}
       onBlur={(event) => { if (event.target.value.trim() !== shown) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
     {(['frame', 'openFrame'] as const).map((key) => {
@@ -298,18 +296,16 @@ export function RoomExitFields({ id, label, frame, openFrame, choices, open, has
           onChange={(event) => onFrame(key, event.target.value)}>
           <option value="">문틀 없음</option>
           {missing && <option value={selected}>{displayName(selected) || selected}</option>}
-          {choices.frames.length > 0 && <optgroup label="방 출구 문틀">{options(choices.frames)}</optgroup>}
-          {choices.props.length > 0 && <optgroup label="바닥 한 칸을 차지하는 다른 소품 · 문틀용인지 확인하세요">{options(choices.props)}</optgroup>}
+          {choices.frames.length > 0 && <optgroup label="출입구 문틀">{options(choices.frames)}</optgroup>}
+          {choices.props.length > 0 && <optgroup label="한 칸 소품">{options(choices.props)}</optgroup>}
         </select>
         {selected && <small id={descriptionId}>{displayName(selected) || selected}</small>}
       </label>
     })}
-    <p className="room-tool-hint">문틀은 바닥 한 칸을 차지하는 소품으로 만듭니다. 닫힌 모습과 열린 모습을 따로 만들어 등록한 뒤 각각 고르세요.</p>
     {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 소품 가져오기</Button>}
-    {!hasChoices && <p className="room-tool-hint">문틀 없이도 출구를 놓을 수 있습니다.</p>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />편집기에서 열린 문으로 보기</label>
-    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀을 고르면 편집기에서 열린 문으로 볼 수 있습니다.</p>}
-    {remove && <Button disabled={disabled} onClick={remove}>출구 빼기</Button>}
+    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀 없음</p>}
+    {remove && <Button disabled={disabled} onClick={remove}>출입구 빼기</Button>}
   </div>
 }
 
@@ -333,18 +329,18 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
         {rooms.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
       </select>
     </label>
-    <label className="room-material-select">도착할 출구
+    <label className="room-material-select">도착할 출입구
       <select value={exit.link?.exit ?? ''} disabled={disabled || !destination?.exits.length} onChange={(event) => {
         if (destination) change({ link: { room: destination.name, roomTitle: destination.title, ...(event.target.value ? { exit: event.target.value } : {}) } })
       }}>
-        <option value="">{destination && !destination.exits.length ? '놓인 출구 없음' : '출구 고르기'}</option>
+        <option value="">{destination && !destination.exits.length ? '놓인 출입구 없음' : '출입구 고르기'}</option>
         {destination?.exits.map((id, index) => <option key={id} value={id}>{roomExitLabel(id, index)}</option>)}
       </select>
     </label>
-    {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출구가 없습니다
-      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}
-      <br />그 방에 출구를 놓으면 이 출구와 저절로 이어집니다.</p>}
-    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착할 출구를 고르세요. 고르기 전에는 이 출구로 넘어가지 않습니다.</p>}
+    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 이 출입구로 안 넘어감</p>}
+    {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출입구 없음
+      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}</p>}
+    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 넘어가지 않음</p>}
     <label className="room-material-select">열리는 때
       <select value={exit.opens ?? ''} disabled={disabled}
         onChange={(event) => {
@@ -366,10 +362,10 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
           {switches.map(({ order, label }) => <option key={order} value={order}>{label}</option>)}
         </select>
       </label>
-      {exit.switch === undefined ? <p className="room-tool-hint">스위치로 쓸 소품을 고르세요. 고르기 전에는 해 보기에서 문이 열린 채로 시작합니다.</p>
-        : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없습니다. 다시 고르세요.</p>
-        : <p className="room-tool-hint">해 보기에서 주인공이 이 소품 앞에서 ↑나 Z를 누르면 문이 열립니다.</p>}
-    </> : <p className="room-tool-hint">방에 놓은 소품이 없어 스위치를 고를 수 없습니다. 「놓기」로 레버 같은 소품을 먼저 놓으세요.</p>)}
-    <p className="room-tool-hint">빈 도착 출구를 고르면 돌아오는 길도 잇습니다. 두 방을 게임에 넣으면 출구로 오갈 수 있습니다.</p>
+      {exit.switch === undefined ? <p className="room-tool-hint">스위치 고르기 전 · 문이 열린 채 시작</p>
+        : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없음</p>
+        : <p className="room-tool-hint">소품 앞에서 ↑ 또는 Z로 열림</p>}
+    </> : <p className="room-tool-hint">스위치로 쓸 소품 없음 · 문이 열린 채 시작 · 소품 먼저 놓기</p>)}
+    <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
   </div>
 }

@@ -66,7 +66,7 @@ export function LookCard({ gameId, ...source }: LookScene & { gameId: string }) 
     if (!capture) return
     const timer = window.setTimeout(() => {
       setCapture(null)
-      setMessage('맵 재생 그림을 불러오지 못했습니다. 캐릭터와 이펙트를 확인해 주세요.')
+      setMessage('맵 재생 그림 읽기 실패 · 캐릭터와 이펙트 확인')
     }, 20_000)
     return () => window.clearTimeout(timer)
   }, [capture])
@@ -74,7 +74,7 @@ export function LookCard({ gameId, ...source }: LookScene & { gameId: string }) 
   const onFrames = useCallback(async (captures: SkillLookCapture[]): Promise<void> => {
     if (!capture) return
     setCapture(null)
-    if (captures.length < 2) { setMessage('맵 재생에서 읽을 장면을 충분히 찍지 못했습니다.'); return }
+    if (captures.length < 2) { setMessage('맵 재생 캡처 부족'); return }
     setLooking(true)
     try {
       const result = await window.wb.gymReadSkillLook(gameId, { skill: capture.bundle.skill, captures, author: capture.author })
@@ -95,15 +95,15 @@ export function LookCard({ gameId, ...source }: LookScene & { gameId: string }) 
       {report && <span className="sk-meta">{stamp.format(new Date(report.at))} · 캡처 {report.captures.length}장</span>}</div>
     {report ? <>
       <p><span className="sk-meta">읽은 말</span><br />{report.read.description}</p>
-      <p><span className="sk-meta">검사할 때의 스킬 설명</span><br />{report.expected.description || '설명 없음'}</p>
+      <p><span className="sk-meta">스킬 설명</span><br />{report.expected.description || '설명 없음'}</p>
       <LookComparison report={report} />
       {stale && <p className="sk-meta">고친 뒤의 결과가 아님</p>}
-    </> : <p className="sk-meta">아직 읽지 않았습니다</p>}
+    </> : <p className="sk-meta">읽기 전</p>}
     <div className="sk-row">
       {report && <Button variant="text" onClick={() => setOpen(true)}>캡처 보기 ›</Button>}
       <Button disabled={!!capture || looking || !source.attacker || !source.target || !source.scene.arena} onClick={start}>{report ? '다시 읽기' : '그림 읽기'}</Button>
     </div>
-    {(capture || looking) && <p className="sk-meta" role="status"><Spinner />{capture ? '맵 재생을 캡처하는 중' : '읽는 중'}</p>}
+    {(capture || looking) && <p className="sk-meta" role="status"><Spinner />{capture ? '맵 재생 캡처 중' : '읽는 중'}</p>}
     {message && <p className="sk-meta" role="status">{message}</p>}
     {capture && <ArenaReplay gameId={gameId} bundle={capture.bundle} scene={capture.scene} attacker={capture.attacker}
       target={capture.target} map={capture.map} playhead={playhead} effectSheets={capture.effectSheets} inspect onLookFrames={onFrames} />}

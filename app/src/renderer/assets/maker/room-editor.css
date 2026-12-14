@@ -101,9 +101,9 @@
 .room-godot-line > span:not(.room-chip) { flex: 1 1 15ch; }
 .room-godot-line input { flex: 1 1 12ch; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }
 .room-godot-line .input { max-width: 100%; min-width: 0; height: auto; }
-.room-godot-line button, .room-godot-actions button { flex: none; min-height: 26px; height: auto; border-radius: 6px; white-space: normal; }
+.room-godot-line button, .room-godot-actions button { flex: none; min-height: 36px; height: auto; border-radius: 6px; white-space: normal; }
 .room-godot-actions { display: grid; gap: 4px; align-content: start; }
-.room-godot-actions button { min-height: 30px; justify-content: center; }
+.room-godot-actions button { min-height: 36px; justify-content: center; }
 .room-godot-description { grid-column: 1 / -1; }
 @container (max-width: 560px) {
   .room-godot { grid-template-columns: minmax(0, 1fr); height: min(270px, 46vh); }

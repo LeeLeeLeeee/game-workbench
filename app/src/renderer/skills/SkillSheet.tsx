@@ -57,7 +57,7 @@ type Group = 'basic' | 'timing' | 'damage' | 'staging' | 'combat' | 'effects' | 
 
 const VIEWS: readonly { id: View; label: string }[] = [
   { id: 'app', label: '앱에서 미리 보기' }, { id: 'range', label: '공격 범위' }, { id: 'godot', label: 'Godot 검사' }, { id: 'map', label: '맵에서 싸워 보기' }]
-const SIDE_TABS: readonly { id: SideTab; label: string }[] = [{ id: 'values', label: '값' }, { id: 'range', label: '상자 값' }, { id: 'agent', label: '에이전트' }]
+const SIDE_TABS: readonly { id: SideTab; label: string }[] = [{ id: 'values', label: '값' }, { id: 'range', label: '범위 값' }, { id: 'agent', label: '에이전트' }]
 const UNDER_TABS: readonly { id: Under; label: string }[] = [{ id: 'timeline', label: '타임라인' }, { id: 'meter', label: '프레임 미터' }, { id: 'sweep', label: '조건 바꿔 돌리기' }]
 /** A timeline lane's field → the 모든 값 group that holds it (the 자주 고치는 값 and 합성 타격음 have their own places). */
 const GROUP_OF = (field: DefaultField): Group | null => field.kind === 'effect' ? 'effects' : field.kind === 'sound' ? 'sounds'
@@ -65,24 +65,18 @@ const GROUP_OF = (field: DefaultField): Group | null => field.kind === 'effect' 
 
 /** What the sheet's captions said (Skill-*.dc.html keep names, values and states on the screen). */
 const SHEET_HELP: ScreenHelp = { topic: 'skill', items: [
-  '값은 고치는 대로 저장됩니다. 저장한 값으로 Godot에서 맞는지 검사합니다.',
-  '앱에서 미리 보기는 앱이 그린 그림입니다. 다가가는 길과 닿는 순간은 실제 계산이 아닙니다.',
-  '에이전트 탭에 바꾸고 싶은 점을 적어 요청하면 에이전트가 값을 고쳐 제안합니다. 지금 값, 에이전트 제안, 번갈아 보기로 비교하고, 확정하면 스킬 파일에 바로 반영됩니다.',
-  '공격 범위 보기에서 프레임마다 공격 상자, 피격자의 맞는 범위, 바닥점을 고칩니다. 판정 구간은 양 끝에서만 늘리고 줄입니다.',
-  '맞는 범위를 고치면 공격 범위 탭에서 한 번 확인하고 저장합니다. 등록 캐릭터 파일을 고치므로 그 캐릭터를 맞히는 모든 스킬에 쓰입니다.',
-  '조건 바꿔 돌리기는 거리와 피격자 HP를 바꿔 가며 앱이 계산한 맞음, 빗나감, 죽음을 표로 보입니다. 칸을 누르면 그 거리로 미리 봅니다.',
-  'Godot로 검사는 게임 설정에서 Godot 실행 파일을 정하면 켜집니다.',
-  'Godot 검사는 정해 둔 상황마다 기대한 결과와 Godot의 결과를 비교합니다. 기본 배치는 그 실행에만 쓰이고, 저장하면 다음 검사에도 씁니다.',
-  '내 게임의 전투 장면에서 검사하려면 로직 검사에서 게임과 연결하고, 스킬을 새 형식(v2)으로 저장해야 합니다.',
-  '맵에서 싸워 보기는 같은 맵, 대상, 스킬로 앱이 계산한 장면입니다. Godot에서 직접 싸워 보기는 같은 장면을 Godot 창으로 엽니다.',
-  '맵에서 싸워 보기의 사건을 고르면 왜 맞았는지 사건 아래 줄에 나옵니다. 사건은 앱이 계산한 것입니다.',
-  '그림으로 읽은 공격은 맵 재생을 캡처해 다른 모델이 읽은 것입니다.',
-  '옛 형식(v1) 스킬은 여기서 고쳐도 저장되지 않습니다. 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다.',
+  '값 고치기(바로 저장) → Godot로 검사 → 맵에서 싸워 보기',
+  '미리 보기 · 맞음·빗나감을 골라 보여 줌 · 실제 충돌 판정은 Godot로 검사와 맵 전투에서',
+  '에이전트 탭에서 요청 → 현재 값 · 제안 값 · 번갈아 보기로 비교 → 스킬에 반영',
+  '공격 범위 보기 · 프레임마다 공격 범위, 피격 범위, 바닥점 · 피격 범위는 그 캐릭터를 맞히는 모든 스킬에 쓰임',
+  '조건 바꿔 돌리기 · 칸을 누르면 그 거리로 미리 보기',
+  'Godot로 검사 · Godot 실행 파일 없으면 게임 설정에서 정하기 · 내 게임에서 검사하려면 검사에서 게임 연결',
+  '옛 형식(v1)은 고쳐도 저장 안 됨 · 새 형식으로 옮기기',
   ...TRACK_HELP, ...SKILL_FIELD_HELP] }
-const GENERIC_BASIS = ['요청하면 지금 값을 바탕으로 맡깁니다.', '다시 요청은 지금 값을 바탕으로 합니다.']
+const GENERIC_BASIS = ['요청 바탕 · 현재 값', '다시 요청 바탕 · 현재 값']
 const DECISION_HELP: ScreenHelp = { topic: 'skill', items: TRACK_HELP }
 const COMPARES: readonly { id: Compare; label: string }[] = [
-  { id: 'current', label: '지금 값' }, { id: 'proposal', label: '에이전트 제안' }, { id: 'alternate', label: '번갈아 보기' }]
+  { id: 'current', label: '현재 값' }, { id: 'proposal', label: '제안 값' }, { id: 'alternate', label: '번갈아 보기' }]
 const SEED = 4172
 
 const sortedEffects = (effects: readonly EffectFile[]): EffectFile[] => [...effects].sort((a, b) => a.id.localeCompare(b.id))
@@ -175,7 +169,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const [showsPreparation, setShowsPreparation] = useState(false)
   const [godotState, setGodotState] = useState<GodotPrimary | null>(null)
   /** 이 값으로 확정, handed up by the 에이전트 tab while a proposal waits (then it is the white button). */
-  const [confirmState, setConfirmState] = useState<{ disabled: boolean; confirm: () => void } | null>(null)
+  const [confirmState, setConfirmState] = useState<{ disabled: boolean; confirm: () => void; label: string } | null>(null)
   /** 할 일 (Todo-Experiment, V3): 실행 handed up for a request not run yet or one that failed. */
   const [runState, setRunState] = useState<{ disabled: boolean; start: () => void } | null>(null)
   /** 할 일: the side panel's foot, where 더 고칠 점 and 다시 요청 go. */
@@ -250,9 +244,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     ...view, motions: view.motions.map((m) => savedHurt[`${name}/${m.name}`] ? { ...m, hurtboxes: savedHurt[`${name}/${m.name}`] } : m) }])), [loadedViews, savedHurt])
 
   const frameCount = draft ? views[draft.character]?.motions.find((m) => m.name === draft.motion)?.sheet.frameCount ?? null : null
-  const issues = draft ? [...(draft.version === 1 ? ['공격 방식을 골라 새 형식으로 저장하세요.'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
+  const issues = draft ? [...(draft.version === 1 ? ['옛 형식 · 공격 방식을 골라 새 형식으로 저장'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
   const save = useAutosave(draft ? canonical(draft) : '', dirty, issues.length, async () => {
-    if (!draft) return { ok: false, message: '스킬이 없습니다.' }
+    if (!draft) return { ok: false, message: '스킬 없음' }
     const snapshot = draft
     const result = await window.wb.saveSkill(gameId, snapshot)
     if (result.ok) setBase(snapshot)
@@ -297,10 +291,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     return <main className="sk-sheet" aria-label="스킬 화면">
       {onClose && <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>}
       <h1 className="sk-title">{entry.id}</h1>
-      <p role="alert" className="sk-problem">이 스킬 파일을 읽을 수 없습니다: {entry.problem}</p>
-      <p className="sk-meta">파일을 자동으로 고치거나 기본값으로 덮어쓰지 않습니다.</p>
+      <p role="alert" className="sk-problem">스킬 파일 읽기 실패 · {entry.problem} · skill.json 고치기(앱은 덮어쓰지 않음)</p>
       {!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} focus={gameNameFocus} />}
-      <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>파일 위치 열기</Button>
+      <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>폴더 열기</Button>
     </main>
   }
 
@@ -327,8 +320,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const changes = proposal ? bundleDiff(current, proposal) : []
   const mcpAttempt = mcp && known ? known.attempts.find((item) => item.record.id === mcp.attemptId) ?? null : null
   const loaded = (name: string): boolean => name in views
-  const waiting = !loaded(shown.skill.character) ? '캐릭터를 불러오는 중…' : aView === null ? `${shown.skill.character}를 찾을 수 없습니다.` : !aMotion ? `${shown.skill.motion} 동작이 없습니다.` : null
-  const sideLabel = side === 'proposal' ? '에이전트 제안' : '지금 값'
+  const waiting = !loaded(shown.skill.character) ? '캐릭터 읽는 중…' : aView === null ? `${shown.skill.character} 없음` : !aMotion ? `${shown.skill.motion} 동작 없음` : null
+  const sideLabel = side === 'proposal' ? '제안 값' : '현재 값'
   const attacker = aView?.displayName ?? shown.skill.character
   const set = (patch: Partial<SkillFile>): void => setDraft({ ...draft, ...patch })
   const changeWay = (kind: Delivery['kind']): void => {
@@ -342,15 +335,15 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     const lost = kept.filter((b) => !back.includes(b))
     if (back.length) next = { ...next, hitboxes: back, hitbox: back[0].box }
     set(next)
-    if (objectWay && boxes.length) { setNotice(`공격 상자 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠집니다 · 이 화면을 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살립니다`); return }
-    if (objectWay && draft.version === 1) { setNotice(`옛 형식의 공격 상자는 ${DELIVERY_WORDS[kind].name}에 쓰이지 않아 파일에서 빠지고, 돌아와도 되살리지 못합니다`); return }
+    if (objectWay && boxes.length) { setNotice(`공격 범위 ${boxes.length}개는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠짐 · 닫기 전에 직접 때림이나 돌진으로 돌아오면 되살림`); return }
+    if (objectWay && draft.version === 1) { setNotice(`옛 형식 공격 범위는 ${DELIVERY_WORDS[kind].name}에 안 씀 · 저장하면 빠지고 되살릴 수 없음`); return }
     if (!kept.length) return
     keptBoxes.current = null
     const frames = (b: AttackBox): string => b.from === b.to ? `${b.from + 1}번` : `${b.from + 1}~${b.to + 1}번`
     const names = lost.map((b) => `상자 ${kept.indexOf(b) + 1}(${frames(b)})`).join(', ')
     setNotice(lost.length
-      ? `${back.length ? `공격 상자 ${back.length}개를 되살렸습니다 · ` : ''}${names}은 지금 판정 구간(${next.activeStart + 1}~${next.activeEnd + 1}번)을 벗어나 되살리지 못했습니다`
-      : `공격 상자 ${back.length}개를 되살렸습니다`)
+      ? `${back.length ? `공격 범위 ${back.length}개 되살림 · ` : ''}${names}은 판정 구간(${next.activeStart + 1}~${next.activeEnd + 1}번) 밖이라 못 되살림`
+      : `공격 범위 ${back.length}개 되살림`)
   }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {
@@ -362,8 +355,8 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
 
   const plan = (): RequestPlan => {
-    if (dirty) return { blocked: issues.length ? '값 직접 고치기에 저장되지 않은 값이 있습니다. 문제를 고친 뒤 요청하세요.' : '고친 값을 저장하는 중입니다. 잠시 뒤 다시 요청하세요.' }
-    if (!entry.skill) return { blocked: '스킬 파일을 읽을 수 없어 요청할 수 없습니다.' }
+    if (dirty) return { blocked: issues.length ? '값 직접 고치기에 저장 안 된 값 있음' : '값 저장 중' }
+    if (!entry.skill) return { blocked: '스킬 파일 읽기 실패' }
     const now = bundleOf(entry.skill, effects)
     if (known) {
       if (attempt?.state === 'review') return { experiment: known.experiment.id, from: attempt.record.id }
@@ -383,13 +376,13 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
 
   const basisOf = (next: RequestPlan): string | null => {
     if ('blocked' in next) return null
-    if ('create' in next) return experiment.view ? '요청한 뒤에 값을 직접 고쳤기 때문에, 다시 요청하면 지금 값에서 새로 시작합니다.' : '요청하면 지금 값을 바탕으로 맡깁니다.'
-    if (next.from === null) return '다시 요청은 지금 값을 바탕으로 합니다.'
+    if ('create' in next) return experiment.view ? '요청 뒤 값을 직접 고침 · 다시 요청은 현재 값에서 새로' : '요청 바탕 · 현재 값'
+    if (next.from === null) return '다시 요청 바탕 · 현재 값'
     const n = experiment.view?.attempts.find((item) => item.record.id === next.from)?.record.n
     if (attempt?.state === 'review' && next.from === attempt.record.id) {
-      return `다시 요청은 에이전트 제안(결과 ${n})을 바탕으로 합니다.${handEdited ? ' 제안이 온 뒤 내가 고친 값은 확정해도 남습니다. 에이전트도 바꾼 값만 에이전트 값이 됩니다.' : ''}`
+      return `다시 요청 바탕 · 제안 값(결과 ${n})${handEdited ? ' · 내가 고친 값은 반영해도 남음(에이전트도 바꾼 값 빼고)' : ''}`
     }
-    return `다시 요청은 지금 값(결과 ${n}에서 확정한 값)을 바탕으로 합니다.`
+    return `다시 요청 바탕 · 현재 값(결과 ${n}에서 반영)`
   }
 
   // The agent's state in a word for the state line (re-review: the line keeps room for what comes next); the agent tab
@@ -409,12 +402,12 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
   const compareGroup = <div className="sk-seg sk-compare" role="group" aria-label="비교">
     {COMPARES.map((item) => <button key={item.id} type="button" aria-pressed={!mcp && mode === item.id} disabled={item.id !== 'current' && (!proposal || (item.id === 'alternate' && view !== 'app'))}
-      title={item.id !== 'current' && !proposal ? '에이전트 제안이 오면 켜집니다' : item.id === 'alternate' && view !== 'app' ? '번갈아 보기는 앱에서 미리 보기에서 됩니다' : undefined}
+      title={item.id !== 'current' && !proposal ? '제안 기다리는 중' : item.id === 'alternate' && view !== 'app' ? '앱에서 미리 보기에서만' : undefined}
       onClick={() => { setMcp(null); setCompare(item.id); setSlot('proposal') }}>{item.label}</button>)}
   </div>
   const diffCard = proposal && <section className="sk-card sk-diff" aria-label="바뀐 곳">
     <h2 className="sk-card-title">바뀐 곳 {changes.length}개</h2>
-    {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="sk-meta">지금 값과 같습니다.</p>}
+    {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="sk-meta">현재 값과 같음</p>}
   </section>
   const mcpReplay = mcpAttempt && known && mcp && <>
     <p className="sk-meta">AI가 연 결과 {mcpAttempt.record.n} 재생 중 · 보기를 고르면 돌아감</p>
@@ -442,11 +435,11 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     sound={{ on: soundOn, onSound: sound.play, attachedAudio, attachedOn }}
     extras={{ slot: null, alternate: mode === 'alternate', onWrap: () => setSlot((s) => s === 'current' ? 'proposal' : 'current'),
       onSwap: proposal ? () => { setCompare((c) => c === 'alternate' ? c : c === 'current' ? 'proposal' : 'current') } : undefined,
-      tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px · 조건 바꿔 돌리기에서 고름` : ''].filter(Boolean).join(' · ') || undefined,
+      tag: [proposal ? sideLabel : '', gap !== null ? `${tView?.displayName ?? shownStage.target} 자리 ${gap}px` : ''].filter(Boolean).join(' · ') || undefined,
       under,
       renderTimeline: (context) => <SkillTrack context={context} skill={shown.skill} result={context.result} pieceResult={gap === null ? shownResult : context.result} pathGuide={pathGuide.guide}
         editable={side === 'current' && draft.version === 2}
-        lockedReason={side !== 'current' ? '에이전트 제안을 보는 중 · 고치려면 지금 값으로 바꾸세요' : '옛 형식(v1) · 새 형식으로 옮기면 동작 사건과 연출 조각을 고칠 수 있습니다'}
+        lockedReason={side !== 'current' ? '제안 값 보는 중 · 고치려면 현재 값으로' : '옛 형식(v1) · 새 형식으로 옮긴 뒤 고치기'}
         options={{ effects: plays.effects.flatMap((item) => item.effect ? [{ id: item.id, name: item.effect.name }] : []),
           sounds: (plays.sounds ?? []).flatMap((item) => item.sound ? [{ id: item.id, name: item.sound.name }] : []), targetName: tView?.displayName ?? shownStage.target, item }}
         onChange={set} onEditDefault={decision ? undefined : editDefault} detailHost={decision ? null : detailHost} onDetail={decision ? undefined : showValues} /> }} />
@@ -461,14 +454,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <label className="fx-check"><input type="checkbox" checked={shownStage.facesLeft} onChange={(e) => setStage({ ...shownStage, facesLeft: e.target.checked })} />피격자 그림이 왼쪽을 보고 있음</label>
     <label className="fx-check"><input ref={synthBox} id="sk-synth-sound" type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) sound.unlock(); setSoundOn(e.target.checked) }} />합성 타격음</label>
     {soundOn && <>
-      <ValueRow label="합성 타격음 시점 보정" unit="ms" value={previewAudio.soundOffset ?? shown.skill.staging.soundOffset} min={-60} max={120} onCommit={(soundOffset) => setPreviewAudio({ ...previewAudio, soundOffset })} />
+      <ValueRow label="합성 타격음 시점" unit="ms" value={previewAudio.soundOffset ?? shown.skill.staging.soundOffset} min={-60} max={120} onCommit={(soundOffset) => setPreviewAudio({ ...previewAudio, soundOffset })} />
       <ValueRow label="합성 타격음 음량" unit="%" value={previewAudio.volume ?? shown.skill.staging.volume} min={0} max={100} onCommit={(volume) => setPreviewAudio({ ...previewAudio, volume })} />
     </>}
     <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(e) => { if (e.target.checked) attachedAudio.unlock(); setAttachedOn(e.target.checked) }} />붙인 소리 듣기</label>
   </>
   const sweep = <SweepTable skill={shown.skill} durations={aMotion ? durationsOf(aMotion) : null} target={tView} targetTitle={tView?.displayName ?? shownStage.target}
     view={combatView} picked={gap} onPick={(distance, cell) => { setGap(distance); setStage({ ...shownStage, scene: cell.outcome === 'miss' ? 'miss' : 'hit' }); playhead.play(0) }} />
-  const godotView = <><p className="sk-meta">Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
+  const godotView = <><p className="sk-meta">무기 피해 보정 없이 검사</p><GodotView gameId={gameId} bundle={withCombat(shown)} attacker={aView} target={tView} targetName={shownStage.target} scene={conditions?.combat && !conditions.combat.arena ? conditions.combat : { ...DEFAULT_SCENE, targetX: 120 }}
     playhead={playhead} sheets={sheets} ready={godotReady} onOpenSettings={onOpenSettings} label={sideLabel} onCombat={onCombat ? () => onCombat(entry.id) : undefined}
     characters={characters} saved={!dirty && save.kind === 'saved'} onOpenExperiment={onOpenExperiment} onPreparation={setShowsPreparation}
     primary={decision ? undefined : { pending: godotPending, onTaken: () => setGodotPending(false), onState: setGodotState }} /></>
@@ -481,7 +474,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     quiet confirmBlocked={dirty || save.kind === 'saving'} onPrimary={setConfirmState} onReveal={decision ? undefined : showAgent} onFailure={setConfirmProblem}
     onRun={decision ? setRunState : undefined} footHost={decision ? footHost : undefined} onPast={(experimentId, attemptId) => { setMcp(null); setCompare('proposal'); setPast({ experiment: experimentId, attempt: attemptId }) }} past={past}
     onChanged={experiment.reload} onDecided={onDecided} />
-  const pastNote = pastAttempt && <p className="sk-meta" role="status">결과 {pastAttempt.record.n}을 지금 값과 비교하는 중입니다(읽기만 합니다).
+  const pastNote = pastAttempt && <p className="sk-meta" role="status">결과 {pastAttempt.record.n}을 현재 값과 비교 중 · 읽기만
     {' '}<button type="button" className="sk-link" onClick={() => setPast(null)}>비교 끝내기</button></p>
 
   // ── 스킬 한 장 (Skill-Sheet.dc.html): 화면 머리, 보기 줄, 무대와 그 아래 탭, 옆 패널의 값 · 공격 범위 · 에이전트 ──
@@ -496,7 +489,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   // 다음: only for the 주 버튼 (rule 5 narrowed): 이 값으로 확정 when it is the one, else what turns Godot로 검사 on. An off
   // 보조 버튼's reason is in its title and "?".
   // 옛 형식 with no way: choosing one is what lets edits be saved, so it comes before the Godot condition.
-  const next = confirmState ? '이 값으로 확정' : way === null ? '공격 방식 고르기' : godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : ''
+  const next = confirmState ? confirmState.label : way === null ? '공격 방식 고르기' : godotReady === false ? '게임 설정에서 Godot 실행 파일 정하기' : ''
   const status: ScreenStatus = { word, live: true, rest: <>
     {said && <>{said} · </>}
     {next && <><span className="screen-head-next">다음: {next}</span> · </>}
@@ -506,7 +499,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     try {
       const allowed = await window.wb.deleteSkill(gameId, draft.id, true)
       if (!allowed.ok) { tell(allowed.message); return }
-      if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 지우지 않습니다.`)) return
+      if (!window.confirm(`스킬 “${draft.name}”을 지울까요? 붙인 이펙트는 남습니다.`)) return
       const result = await window.wb.deleteSkill(gameId, draft.id)
       if (result.ok) onDeleted?.()
       else tell(result.message)
@@ -515,9 +508,9 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const more: MoreItem[] = [
     { label: '복제', onSelect: () => void window.wb.createSkill(gameId, { ...draft, name: `${draft.name} 복사`.slice(0, 40) }).then((result) => result.ok ? onDuplicated?.(result.id) : tell(result.message)) },
     { label: '삭제', onSelect: () => void removeSkill() },
-    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`) }]
+    { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`) }]
   const godot = view === 'godot' && !mcpAttempt && godotState ? godotState
-    : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? '게임 설정에서 Godot 실행 파일을 정하면 켜집니다' : null }
+    : { label: 'Godot로 검사', disabled: godotReady !== true, reason: godotReady === false ? 'Godot 실행 파일 없음 · 게임 설정에서 정하기' : null }
   const godotButton = <Button variant={confirmState ? 'ghost' : 'primary'} disabled={godot.disabled} title={godot.reason ?? undefined}
     onClick={() => { pickView('godot'); setGodotPending(true) }}>{godot.label}</Button>
   // M38: any effect of this skill with layers/ sheets asks for the layer effect add-on.
@@ -532,7 +525,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     notice={<>{!decision && <Button variant="text" onClick={openGameNames}>{entry.gameNames?.length ? `게임에서 부르는 이름 · ${entry.gameNames.join(', ')}` : '게임에서 안 씀 · 이름 정하기'}</Button>}{addonNotice}</>}
     meta={`스킬 · ${way ? DELIVERY_WORDS[way].name : '공격 방식 미정'}`} status={status} more={more}
     actions={confirmState ? godotButton : undefined}
-    primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button> : godotButton} />
+    primary={confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>{confirmState.label}</Button> : godotButton} />
   const viewBar = <>
     <div className="view-tabs" role="group" aria-label="보기">
       {VIEWS.map((item) => <button key={item.id} type="button" className="view-tab" aria-pressed={!mcp && view === item.id} onClick={() => pickView(item.id)}>{item.label}</button>)}
@@ -591,18 +584,18 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   </div>
   const wayCard = way === null ? <section className="sk-card sk-way" aria-label="공격 방식">
     <h2 className="sk-card-title">공격 방식 미정</h2>
-    <p className="sk-meta">값을 저장하려면 아래에서 공격 방식을 고르세요. 고르기 전에는 맵 시험에서 기존 투사체를 씁니다.</p>
+    <p className="sk-meta">공격 방식 고르기 전 · 저장 안 됨</p>
     <div className="sk-way-grid" role="group" aria-label="공격 방식 고르기">
-      {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" className="sk-way-option" onClick={() => { set(withDelivery(draft, kind, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[kind].name}으로 정했습니다 · 처음 시험 배치: ${DELIVERY_WORDS[kind].layout}`) }}>
+      {DELIVERY_KINDS.map((kind) => <button key={kind} type="button" className="sk-way-option" onClick={() => { set(withDelivery(draft, kind, combatView)); setNotice(`공격 방식 ${DELIVERY_WORDS[kind].name} · 처음 시험 배치 ${DELIVERY_WORDS[kind].layout}`) }}>
         <b>{DELIVERY_WORDS[kind].name}</b><span>{DELIVERY_WORDS[kind].hint}</span></button>)}
     </div>
-    {(draft.combat?.dashDistance ?? 0) > 0 && <p className="sk-meta">전진 {draft.combat?.dashDistance}px · 돌진해서 때림이면 이 값을 씀</p>}
+    {(draft.combat?.dashDistance ?? 0) > 0 && <p className="sk-meta">돌진 전진 {draft.combat?.dashDistance}px</p>}
   </section> : draft.version === 1 ? <section className="sk-card sk-way" aria-label="공격 방식">
     <h2 className="sk-card-title">옛 형식 · {DELIVERY_WORDS[way].name}</h2>
     {legacyRepeat(draft)
-      ? <p className="sk-meta">반복 타격(최대 {deliveryOf(draft)?.maxHits}번, {deliveryOf(draft)?.intervalMs}ms 간격)을 쓰는 스킬입니다. 값을 저장하려면 게임 코드에서 새 형식에 맞게 먼저 옮겨 주세요.</p>
-      : <><p className="sk-meta">값을 저장하려면 먼저 「새 형식으로 옮기기」를 누르세요.</p>
-        <Button onClick={() => { set(withDelivery(draft, way, combatView)); setNotice(`공격 방식을 ${DELIVERY_WORDS[way].name}으로 정했습니다 · 새 형식으로 옮겨 저장합니다`) }}>새 형식으로 옮기기</Button></>}
+      ? <p className="sk-meta">반복 타격(최대 {deliveryOf(draft)?.maxHits}번, {deliveryOf(draft)?.intervalMs}ms 간격) · 게임 코드에서 새 형식으로 옮긴 뒤 저장</p>
+      : <><p className="sk-meta">저장 안 됨 · 새 형식으로 옮기기</p>
+        <Button onClick={() => { set(withDelivery(draft, way, combatView)); setNotice(`공격 방식 ${DELIVERY_WORDS[way].name} · 새 형식으로 저장`) }}>새 형식으로 옮기기</Button></>}
   </section> : null
   // Anything done in the side panel before the request list is first read keeps its tab, a scroll included (re-review P2).
   const touched = (): void => { tabChosen.current = true }
@@ -658,10 +651,10 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {notice && <p className="sk-side-notice"><span>{notice}</span>
       <Button variant="icon" aria-label="알림 닫기" icon={<Icon name="close" size={14} />} onClick={() => setNotice('')} /></p>}
     {confirmProblem && <p>{confirmProblem}</p>}
-    {which && <p>{pastOther ? `보고 있는 것: 지난 요청의 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 요청의 결과 ${attempt.record.n}`
-      : `보고 있는 것: 결과 ${pastAttempt.record.n} · 확정하면 반영되는 것: 최신 결과 ${attempt.record.n}`}</p>}
-    {deliveryConflict && <p>공격 방식 충돌. 실험을 시작한 뒤 공격 방식이 바뀌었습니다. 확정하면 지금 공격 방식을 유지하고 그 밖의 제안 값을 반영합니다.</p>}
-    {conflict && <><p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {confirmReverts.length}곳은 확정하면 제안 값이 됩니다.</p>
+    {which && <p>{pastOther ? `보고 있는 것: 지난 요청의 결과 ${pastAttempt.record.n} · 반영할 것: 최신 요청의 결과 ${attempt.record.n}`
+      : `보고 있는 것: 결과 ${pastAttempt.record.n} · 반영할 것: 최신 결과 ${attempt.record.n}`}</p>}
+    {deliveryConflict && <p>실험 뒤 공격 방식이 바뀜 · 반영하면 현재 공격 방식은 두고 나머지 제안 값만</p>}
+    {conflict && <><p>반영하면 직접 고친 값 {confirmReverts.length}곳이 제안 값으로 바뀝니다.</p>
       <ul>{confirmReverts.map((line) => <li key={line}>{line}</li>)}</ul></>}
   </> : undefined
   const overlay = <>
@@ -670,7 +663,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {openEffect !== null && <FloatingPanel id="skill-effect-editor" title={`이펙트 원본 보기 · ${effectEntry?.effect?.name ?? openEffect}`} onClose={() => setOpenEffect(null)}
       size={{ width: 600, height: Math.min(820, window.innerHeight - 152), y: 128 }}>
       {effectEntry ? <EffectSheet key={effectEntry.id} gameId={gameId} entry={effectEntry} characters={characters} embedded onDeleted={() => setOpenEffect(null)} />
-        : <p className="sk-meta" role="status"><Spinner />이펙트를 불러오는 중… 파일이 지워졌다면 이 창을 닫으세요.</p>}
+        : <p className="sk-meta" role="status"><Spinner />이펙트 읽는 중… · 파일이 지워졌으면 창 닫기</p>}
     </FloatingPanel>}
     {openSound !== null && <FloatingPanel id="skill-sound-detail" title={`소리 상세 · ${plays.sounds?.find((item) => item.id === openSound)?.sound?.name ?? openSound}`} onClose={() => setOpenSound(null)}
       size={{ width: 460, height: Math.min(540, window.innerHeight - 184), y: 160 }}>
@@ -681,14 +674,14 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     const n = attempt?.record.n
     const decisionStatus = experimentStatus({ view: experiment.view, attempt, run, queued, changes: changes.length })
     const working = attempt !== null && (run?.state === 'running' || (attempt.state === 'working' && !runEnded(attempt, run)) || queued !== null)
-    const primary = confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>이 값으로 확정</Button>
+    const primary = confirmState ? <Button variant="primary" keycapAfter="Enter" disabled={confirmState.disabled} onClick={confirmState.confirm}>{confirmState.label}</Button>
       : runState ? <Button variant="primary" disabled={runState.disabled} onClick={runState.start}>실행</Button>
-        : working ? <Button variant="primary" disabled title="에이전트 결과가 오면 켜집니다">이 값으로 확정</Button> : undefined
+        : working ? <Button variant="primary" disabled title="결과 기다리는 중">스킬에 반영</Button> : undefined
     const decisionHead = <ScreenHeader title={title ?? experiment.view?.experiment.name ?? draft.name} meta={`연출 실험${n ? ` · 결과 ${n}` : ''}`}
       status={decisionStatus} actions={onOpenSkill && <Button onClick={onOpenSkill}>이 스킬 화면 열기</Button>} primary={primary} />
     const diffList = proposal && <section className="review-section sk-diff-list" aria-label="바뀐 곳">
-      <div className="as-section-head"><h2 className="side-panel-title">바뀐 곳 {changes.length}</h2><span className="caption">지금 값 → 에이전트 제안</span></div>
-      {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="caption">지금 값과 같음</p>}
+      <div className="as-section-head"><h2 className="side-panel-title">바뀐 곳 {changes.length}</h2><span className="caption">현재 값 → 제안 값</span></div>
+      {changes.length ? <ul>{changes.map((line, index) => <li key={index}>{line}</li>)}</ul> : <p className="caption">현재 값과 같음</p>}
     </section>
     return { head: decisionHead, side: <div className="review-side sk-decision-side">{diffList}{pastNote}{refine}</div>, foot: <div ref={setFootHost} className="sk-decision-foot" /> }
   }
@@ -701,7 +694,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     <ReviewLayout rootLabel="스킬 화면" label="스킬 무대" wide={!decision} head={decided?.head ?? head} view={viewBar} sideHead={decided ? undefined : sideHead} notice={sideNotice}
       side={decided?.side ?? panel} foot={decided?.foot} onSideUse={touched} overlay={overlay}
       stage={<div className={`sk-stage-col sk-stage-${mcpAttempt ? 'mcp' : view}`}>
-        {experiment.problem && <p role="alert" className="sk-problem">실험 기록을 읽지 못했습니다: {experiment.problem}</p>}
+        {experiment.problem && <p role="alert" className="sk-problem">실험 기록 읽기 실패 · {experiment.problem}</p>}
         {mcpReplay}
         {!mcpAttempt && view === 'app' && stageView(underTabs)}
         {!mcpAttempt && view === 'range' && <RangeView skill={draft} set={set} attacker={draftMotion} attackerScale={views[draft.character]?.gameScale} item={item} gameId={gameId} target={rangeTarget} gap={gap} state={range} setState={setRange} view={combatView} />}
@@ -761,7 +754,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
       const result = await window.wb.getPath(gameId, found)
       if (!result.ok) { setProblem(result.message); return }
       if (!isSkillGuidePath(result.value.path)) {
-        setProblem('발을 기준으로 그린 옆모습의 시간 있는 경로를 골라 주세요.')
+        setProblem('발 기준 옆모습의 시간 있는 경로만')
         return
       }
       setEdit({ ...result.value, version: 1, startFrame: selected?.startFrame ?? 0, placement: DEFAULT_PATH_PLACEMENT })
@@ -789,7 +782,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
       <summary>미리 보기 참고선{selected ? ` · ${selected.path.name} · ${selected.path.revision}판` : ''}</summary>
       {!enabled ? <div className="path-view-note" role="status">
         {view !== null && <strong>현재 게임 시점 · {PATH_VIEW_LABEL[view]}</strong>}
-        <span>{viewProblem || (view === null ? '게임 시점을 확인하는 중입니다.' : PATH_VIEW_NOTICE)}</span>
+        <span>{viewProblem || (view === null ? '게임 시점 읽는 중' : PATH_VIEW_NOTICE)}</span>
       </div> : <>
         <div className="path-fields">
           <label>참고 경로 판<select value={selectedRef} disabled={busy} onChange={(e) => void choose(e.target.value)}>
@@ -812,12 +805,12 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
           <PathPlacementFields path={selected.path} placement={selected.placement} measuredHeightPx={edit ? pose?.heightPx : undefined}
             heightHelp={needsTargetHeight ? (pose === null ? '대상 키를 읽지 못했습니다. 키를 직접 입력하세요.' : '대상 키 읽는 중 · 직접 입력할 수 있습니다.') : undefined}
             onChange={(placement) => setEdit({ ...selected, placement })} />
-          {!startValid && <p className="caption">현재 동작에 있는 시작 프레임을 골라 주세요.</p>}
+          {!startValid && <p className="caption">시작 프레임이 현재 동작에 없음</p>}
           {positioned && !positioned.ok && <p className="caption">{positioned.message}</p>}
           <div className="path-actions">
             <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 미리 보기 참고선 표시</label>
             <Button disabled={busy || !edit || needsTargetHeight || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
-            {saved && !edit && <span className="caption" role="status">참고선을 저장했습니다.</span>}
+            {saved && !edit && <span className="caption" role="status">참고선 저장함</span>}
           </div>
         </>}
       </>}
@@ -878,7 +871,7 @@ function SkillGameNames({ gameId, id, skills, focus }: { gameId: string; id: str
         onChange={(event) => { setName(event.target.value); setMove(false); setProblem('') }} />
       <Button type="submit" disabled={!read || !name || badName || owner === id || move || saving}>더하기</Button>
     </form>
-    {badName && <p className="caption">영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄을 써서 48자 이내로 적으세요.</p>}
+    {badName && <p className="caption">영문 소문자로 시작 · 소문자·숫자·_ · 48자 이내</p>}
     {move && ownerName && <div className="pa-row"><span>{name} · 쓰는 중: {ownerName}</span>
       <Button disabled={saving} onClick={() => void save([...names, name], true)}>이 스킬로 옮기기</Button></div>}
     {problem && <p role="alert">{problem}</p>}

@@ -42,7 +42,7 @@ function roomLines(name: string, path: string, map: MapOutput, draft: boolean): 
       '  캐릭터는 map.gd의 facings(tag)로 보는 쪽을 읽으세요. 같은 꼬리표(tag)의 spots(tag)와 순서가 같으므로, 값이 -1인 캐릭터는 그림을 좌우로 뒤집고(예: flip_h), 1이면 원래 그림을 쓰세요.',
     )
     if (map.items?.length) lines.push(`  아이템 배치 ${JSON.stringify(map.items)}`)
-    if (map.exits.length) lines.push(`  출구 ${JSON.stringify(map.exits)}`)
+    if (map.exits.length) lines.push(`  출입구 ${JSON.stringify(map.exits)}`)
   }
   return lines
 }

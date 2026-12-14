@@ -68,7 +68,7 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
       if (!k && !stair) continue
       if (map.walls[y][x]) return { kind: 'wall', cell: [x, y], message: `${coordinate(x, y)}에 벽이 있습니다. 벽을 지우거나 이 칸의 높이와 계단을 지우세요.` }
       const exit = exits.get(stairKey([x, y]))
-      if (exit) return { kind: 'exit', id: exit, message: `${coordinate(x, y)}에 출구가 있습니다. 출구를 옮기거나 이 칸의 높이와 계단을 지우세요.` }
+      if (exit) return { kind: 'exit', id: exit, message: `${coordinate(x, y)}에 출입구가 있습니다. 출입구를 옮기거나 이 칸의 높이와 계단을 지우세요.` }
       if (stair) {
         const [dx, dy] = stairDelta(stair.up)
         const landing = (a: number, b: number, expected: number) =>

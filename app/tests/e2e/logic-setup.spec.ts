@@ -35,7 +35,7 @@ test.beforeEach(async () => {
   app = await electron.launch({ args: ['.'], cwd: APP_DIR, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
 })
 
 test.afterEach(async () => {
@@ -43,7 +43,7 @@ test.afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-const screen = () => page.getByRole('region', { name: '로직 검사', exact: true })
+const screen = () => page.getByRole('region', { name: '검사', exact: true })
 const project = () => readFileSync(join(game, 'project.godot'), 'utf8')
 
 test('installs the check add-on, writes two lines and imports without a battle setup wizard', async () => {

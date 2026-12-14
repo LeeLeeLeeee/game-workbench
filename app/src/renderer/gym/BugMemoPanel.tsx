@@ -68,13 +68,14 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
     } catch (error) { setNotice(errorText(error)) } finally { setBusy(false) }
   }
   // A null verifyBlock from main means the evidence is valid; only a missing entry blocks by default.
-  const verifyBlock = dirty ? '메모를 먼저 저장하세요' : entry ? entry.verifyBlock : '다시 검사한 뒤 확인하세요'
+  const verifyBlock = dirty ? '저장 전' : entry ? entry.verifyBlock : '검사 다시 하기'
   const valid = Boolean(draft?.expected.trim() && draft.actual.trim())
   return <Card className="gym-bugs" aria-label="버그 메모">
     <div className="gym-card-head"><h2 className="h-card">버그 메모</h2><Button onClick={() => begin(null)}>버그 메모 추가</Button></div>
-    {entries.length === 0 && <p className="caption">문제와 기대했던 결과를 적고 저장한 입력에 연결하세요.</p>}
+    {entries.length === 0 && <p className="caption">메모 없음</p>}
     {entries.map((row) => {
-      if (!row.memo) return <p key={row.id} role="status" className="caption">{row.id} · 메모를 읽을 수 없습니다</p>
+      if (!row.memo) return <p key={row.id} role="status" className="caption">메모 읽기 실패 · {row.problem ?? '파일 형식 오류'}{' '}
+        <Button variant="text" onClick={() => void window.wb.revealInFinder(gameId, `gym/bugs/${row.id}.json`)}>폴더 열기</Button></p>
       const verified = row.memo.state === 'verified'
       const failed = verified && row.latestOutcome !== null && !didRunPass(row.latestOutcome)
       return <button key={row.id} type="button" className="gym-history-row gym-bug-row" aria-current={row.id === selected ? 'true' : undefined} onClick={() => choose(row)}>
@@ -89,18 +90,18 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
     {draft && <FloatingPanel id="gym-bug-memo" title="버그 메모" onClose={close} size={{ width: 420, height: 460, x: Math.max(24, window.innerWidth - 380 - 420 - 24), y: Math.max(64, window.innerHeight - 484) }}>
       <div className="gym-bug-fields">
         <p className="caption">장면 · {view.name}</p>
-        <label><span className="caption">연결할 입력</span><select className="input" aria-label="연결할 입력" value={draft.input ?? ''} onChange={(event) => setDraft({ ...draft, input: event.target.value || null })}>
-          <option value="">{view.usesInput ? '입력 연결 필요' : '입력 없는 장면'}</option>
+        <label><span className="caption">입력 기록</span><select className="input" aria-label="입력 기록" value={draft.input ?? ''} onChange={(event) => setDraft({ ...draft, input: event.target.value || null })}>
+          <option value="">{view.usesInput ? '입력 기록 고르기' : '입력 없는 장면'}</option>
           {draft.input && !view.savedInputs.some((input) => input.name === draft.input) && <option value={draft.input}>{draft.input} · 지워진 입력</option>}
           {view.savedInputs.map((input) => <option key={input.name} value={input.name}>{input.name}</option>)}
         </select></label>
-        <label><span className="caption">기대했던 결과</span><textarea className="input" aria-label="기대했던 결과" maxLength={500} rows={2} value={draft.expected} onChange={(event) => setDraft({ ...draft, expected: event.target.value })} /></label>
-        <label><span className="caption">실제로 일어난 일</span><textarea className="input" aria-label="실제로 일어난 일" maxLength={500} rows={2} value={draft.actual} onChange={(event) => setDraft({ ...draft, actual: event.target.value })} /></label>
+        <label><span className="caption">기대 결과</span><textarea className="input" aria-label="기대 결과" maxLength={500} rows={2} value={draft.expected} onChange={(event) => setDraft({ ...draft, expected: event.target.value })} /></label>
+        <label><span className="caption">문제</span><textarea className="input" aria-label="문제" maxLength={500} rows={2} value={draft.actual} onChange={(event) => setDraft({ ...draft, actual: event.target.value })} /></label>
         <div className="gym-actions">
           <Button disabled={busy || !valid} onClick={() => void save(memo?.state ?? 'open')}>메모 저장</Button>
           {memo?.state === 'open' && <Button disabled={busy || Boolean(verifyBlock)} disabledReason={verifyBlock} onClick={() => void save('verified')}>고침 확인</Button>}
           {memo?.state === 'verified' && <Button disabled={busy} onClick={() => void save('open')}>안 고침으로 되돌리기</Button>}
-          {draft.input && <Button disabled={dirty || Boolean(entry?.problem)} onClick={() => { if (draft.input) onReplay(draft.input) }}>다시 보기</Button>}
+          {draft.input && <Button disabled={dirty || Boolean(entry?.problem)} onClick={() => { if (draft.input) onReplay(draft.input) }}>입력 재생</Button>}
           <Button variant="text" onClick={close}>닫기</Button>
         </div>
         {memo?.state === 'open' && verifyBlock && <p className="caption">{verifyBlock}</p>}

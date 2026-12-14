@@ -68,7 +68,7 @@ describe('gym service', () => {
   it('starts R once when it is pressed twice quickly', async () => {
     process.env.FAKE_GODOT_MODE = 'result'
     const results = await Promise.all([gym.run(game, 'coyote_time'), gym.run(game, 'coyote_time')])
-    expect(results).toEqual([{ ok: true }, { ok: false, message: '확인하는 중입니다.' }])
+    expect(results).toEqual([{ ok: true }, { ok: false, message: '검사 중' }])
     expect(runCalls()).toBe(1)
   })
 

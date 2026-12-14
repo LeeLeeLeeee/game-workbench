@@ -86,7 +86,7 @@ export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', on
     setBusy(true)
     try {
       const result = await window.wb.playAddonRestore(gameId, 'gym')
-      setNotice(result.ok ? '바꾸기 전 검사 애드온으로 되돌렸습니다.' : result.message)
+      setNotice(result.ok ? '바꾸기 전 검사 애드온으로 되돌림' : result.message)
       addon.refresh()
     } catch (error) { setNotice(errorText(error)) }
     finally { setBusy(false) }
@@ -102,14 +102,14 @@ export function GymAddonCard({ gameId, addon, mode, enabled = mode === 'old', on
   if (mode === 'old' && !old && !stopped && !notice && !busy) return null
   const label = importFailed ? '다시 가져오기' : old && (mode !== 'setup' || enabled) ? '앱 것으로 바꾸기'
     : state?.installed ? '다시 켜기' : '검사 애드온 넣기'
-  return <div className="play-connection-card" aria-label="로직 검사 애드온">
-    {mode === 'setup' && <p>로직 검사에는 게임에 검사 애드온(addons/gym)이 필요합니다. 앱이 파일을 넣고 project.godot에서 켭니다.</p>}
-    {mode === 'old' && old && <span className="caption">검사 애드온이 옛 판입니다</span>}
+  return <div className="play-connection-card" aria-label="검사 애드온">
+    {mode === 'setup' && <p>검사 애드온 없음</p>}
+    {mode === 'old' && old && <span className="caption">애드온 업데이트 가능</span>}
     {stopped ? <>
-      <p role="alert">{stopped.problem ?? '애드온 바꾸기가 중간에 멈췄습니다.'}</p>
+      <p role="alert">{stopped.problem ?? '애드온 바꾸기 중단'}</p>
       {stopped.restorable && <Button disabled={busy} onClick={() => void restore()}>되돌리기</Button>}
     </> : edited ? <>
-      <p role="alert">게임에서 고친 파일 {edited.files.join(', ')}도 앱 것으로 바꿉니다. 기존 애드온은 게임의 .workbench/addon-backups에 남깁니다.</p>
+      <p role="alert">게임에서 고친 파일 {edited.files.join(', ')}도 앱 것으로 덮어씀 · 기존 애드온은 .workbench/addon-backups에 보관</p>
       <Button disabled={busy} onClick={() => void enable(edited.token)}>백업하고 바꾸기</Button>
       <Button onClick={() => setEdited(undefined)}>취소</Button>
     </> : (mode === 'setup' || old || importFailed) &&
@@ -147,17 +147,16 @@ export function GameConnectionSettings({ gameId }: { gameId: string }) {
   }
   return <section className="field wide" aria-label="게임 연결">
     <h3>게임 연결</h3>
-    <div className="sk-row"><strong>로직 검사 애드온</strong><span>{status(gym, gymStatus, gymError)}</span></div>
+    <div className="sk-row"><strong>검사 애드온</strong><span>{status(gym, gymStatus, gymError)}</span></div>
     <div className="sk-row"><strong>실행 애드온</strong><span>{status(runtime, runtime?.installed ? '넣음' : '없음', runtimeError)}</span></div>
     <div className="sk-row"><strong>내 게임 전투 장면</strong><span>{sceneStatus(data?.connection)}</span></div>
     {/* 1-9: an old add-on's Godot error is said in one line, with the update right here; the raw error stays folded. */}
     {problem && (gymOld || runtimeOld ? <>
-      <p className="caption">애드온이 옛 판이라 게임의 전투 장면을 읽지 못했습니다. 아래에서 앱 것으로 바꾸면 다시 읽습니다.</p>
-      <details className="caption"><summary>Godot이 낸 오류</summary>{problem}</details>
+      <p className="caption">애드온 옛 판 · 전투 장면 읽기 실패 · 앱 것으로 바꾸면 다시 읽음</p>
+      <details className="caption"><summary>Godot 오류</summary>{problem}</details>
     </> : <p className="caption">{problem}</p>)}
     {gymOld && <GymAddonCard gameId={gameId} addon={gymAddon} mode="old" />}
     {runtimeOld && <PlayAddonUpdate gameId={gameId} addon={runtimeAddon} />}
-    {data?.connection?.legacyWired && !data.connection.verified && <p className="caption">예전에 「이었음」으로 표시한 장면입니다. 이제는 내 게임에서 검사 1건이 통과해야 연결됨으로 봅니다.</p>}
   </section>
 }
 
@@ -213,7 +212,7 @@ export function SkillGamePreparation({ gameId, connection, error, skill, attacke
     finally { setBusy(false) }
   }
   if (error) return <p role="alert" className="sk-problem">{error}</p>
-  if (!connection) return <p role="status" className="caption">게임 연결 상태를 읽는 중</p>
+  if (!connection) return <p role="status" className="caption">게임 연결 읽는 중</p>
   return <section className="play-connection-card" aria-label="내 게임 검사 준비">
     <div className="sk-row">
       <strong>실행 애드온</strong>
@@ -223,15 +222,15 @@ export function SkillGamePreparation({ gameId, connection, error, skill, attacke
     <div className="sk-row">
       <strong>게임 코드</strong>
       {working && attempt ? <>
-        <span>에이전트가 잇는 중 · 시도 {attempt.record.id} · {ATTEMPT_LABEL[attempt.state]}</span>{open}
+        <span>에이전트가 잇는 중 · 결과 {attempt.record.n} · {ATTEMPT_LABEL[attempt.state]}</span>{open}
       </> : <>
-        <span>{connection.ready ? connection.scene : '게임의 전투 코드가 실행 애드온을 쓰도록 이어야 합니다.'}</span>
+        <span>{connection.ready ? connection.scene : '게임 코드 연결 전'}</span>
         {connection.runtimeInstalled && !connection.ready && <>
           <label>피격자 <select value={selected?.name ?? ''} onChange={(event) => setTarget(event.target.value)}>
             {cast.map((row) => <option key={row.name} value={row.name}>{row.displayName || row.name}</option>)}
           </select></label>
-          <input className="input" aria-label="잇기 요청" placeholder="잇기 요청 (선택)" value={want} maxLength={2000} onChange={(event) => setWant(event.target.value)} />
-          <Button disabled={busy || !saved || !selected} disabledReason={saved ? null : '스킬을 먼저 저장하세요'} onClick={() => void request()}>에이전트에게 잇기 맡기기</Button>
+          <label>잇기 요청(선택) <input className="input" aria-label="잇기 요청" value={want} maxLength={2000} onChange={(event) => setWant(event.target.value)} /></label>
+          <Button disabled={busy || !saved || !selected} disabledReason={saved ? null : '스킬 저장 전'} onClick={() => void request()}>에이전트에게 잇기 맡기기</Button>
         </>}
         <Button disabled={busy || !connection.runtimeInstalled} onClick={() => void connect('pick-scene')}>{connection.ready ? '전투 장면 다시 고르기' : '이미 이은 장면 고르기'}</Button>
         <Button variant="text" disabled={busy} onClick={() => void connect('open-guide')}>잇기 안내 보기</Button>
@@ -239,7 +238,7 @@ export function SkillGamePreparation({ gameId, connection, error, skill, attacke
       </>}
     </div>
     <div className="sk-row"><strong>확인</strong><span>{connection.verified && connection.ready ? sceneStatus(connection)
-      : '이 스킬로 내 게임에서 검사 1건이 통과하면 연결됨으로 표시합니다.'}</span></div>
+      : '이 스킬로 내 게임 검사 통과 전'}</span></div>
     {(notice || connection.problem) && <p role="alert" className="caption">{notice || connection.problem}</p>}
   </section>
 }

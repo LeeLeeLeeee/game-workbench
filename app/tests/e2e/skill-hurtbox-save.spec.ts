@@ -48,9 +48,9 @@ test('a new hurt-box edit hides the last success and keeps a failed edit ready t
     const save = card.getByRole('button', { name: '저장', exact: true })
     await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
     await save.click()
-    await expect(card.getByRole('status')).toContainText('맞는 범위 저장함')
+    await expect(card.getByRole('status')).toContainText('피격 범위 저장함')
 
-    await sheet.getByRole('group', { name: '도구' }).getByRole('button', { name: '맞는 범위', exact: true }).click()
+    await sheet.getByRole('group', { name: '도구' }).getByRole('button', { name: '피격 범위', exact: true }).click()
     await sheet.getByRole('img', { name: /공격 범위 편집 무대/ }).press('ArrowRight')
     await expect(card).toContainText('저장 전')
     await expect(card.getByRole('status')).toHaveCount(0, { timeout: 2000 })
@@ -70,7 +70,7 @@ test('a new hurt-box edit hides the last success and keeps a failed edit ready t
       renameSync(savedLocks, locks)
     }
     await save.click()
-    await expect(card.getByRole('status')).toContainText('맞는 범위 저장함')
+    await expect(card.getByRole('status')).toContainText('피격 범위 저장함')
     await expect(card).not.toContainText('저장 전')
   } finally {
     await app?.close()

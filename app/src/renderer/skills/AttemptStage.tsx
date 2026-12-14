@@ -95,9 +95,9 @@ export function FeedbackBox({ gameId, experiment, attempt, playhead, onSaved, on
   return <section className="xp-feedback-box" aria-label="피드백 목록">
     <h3 className="h-card">피드백 {attempt.record.feedback.length}</h3>
     {attempt.record.feedback.length > 0 && <ul className="xp-feedback">{attempt.record.feedback.map((item) => <li key={item.id}>
-      {item.source === 'agent' && <span className="xp-ai" title="Workbench MCP로 AI가 남긴 피드백">AI</span>}
+      {item.source === 'agent' && <span className="xp-ai" title="AI 피드백">AI</span>}
       {item.frame !== null ? <span className="xp-at">프레임 {item.frame}{item.phase ? ` · ${item.phase}` : ''}{item.timeMs !== null ? ` · ${item.timeMs}ms` : ''}</span> : <span className="xp-at">전체</span>}{item.text}</li>)}</ul>}
-    <textarea className="input" rows={2} aria-label="피드백" placeholder="예: 발동 4프레임에 고리가 먼저 사라짐" value={text} onChange={(event) => setText(event.target.value)} />
+    <textarea className="input" rows={2} aria-label="피드백" value={text} onChange={(event) => setText(event.target.value)} />
     <div className="xp-actions">
       {playhead && <MomentToggle playhead={playhead} linked={linked} onLinked={setLinked} />}
       <Button onClick={() => {
@@ -173,8 +173,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   }, [gameId])
   const play: StagePlay | null = useMemo(() => bundle ? { skill: bundle.skill, effects: new Map(bundle.effects.map((effect) => [effect.id, effect])), sheets } : null, [bundle, sheets])
   const alone = (body: ReactNode): ReactNode => layout ? layout({ view: null, stage: body }) : body
-  if (!input || !conditions) return alone(<p className="caption">시작 조건이 없어 재생할 수 없습니다.</p>)
-  if (conditions.combat && assetNames.some((name) => name && !(name in views))) return alone(<p className="caption" role="status">전투 장면에 쓸 에셋을 불러오는 중입니다.</p>)
+  if (!input || !conditions) return alone(<p className="caption">시작 조건 없음 · 재생 불가</p>)
+  if (conditions.combat && assetNames.some((name) => name && !(name in views))) return alone(<p className="caption" role="status">전투 장면 에셋 읽는 중</p>)
   const aView = bundle ? views[bundle.skill.character] ?? null : null
   const tView = views[conditions.target.name] ?? null
   const weaponLabel = conditions.combat && item
@@ -183,7 +183,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
   const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
   const diff = mine && other ? bundleDiff(other, mine) : []
-  const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character}를 찾을 수 없습니다. 원본 캐릭터가 바뀌거나 사라졌습니다.` : null
+  const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character} 없음 · 원본 캐릭터가 바뀌거나 사라짐` : null
   const control = { gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' as const : compare === 'input' ? 'input' as const : 'attempt' as const,
     compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }
   if (layout) {
@@ -242,8 +242,8 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
       {!conditions.combat && <label className="fx-check"><input type="checkbox" checked={attachedOn} onChange={(event) => { if (event.target.checked) attachedAudio.unlock(); setAttachedOn(event.target.checked) }} />붙인 소리 듣기</label>}
       {view.experiment.target.skill && <Button variant="text" onClick={() => onPlayAsset({ kind: 'skill', id: view.experiment.target.skill ?? '' })}>대상 스킬 열기</Button>}
     </div>
-    {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 화면은 결과를 만들 때와 다를 수 있어 확정할 수 없습니다. 다시 요청하세요.</p>}
-    {!mine && <p className="caption">아직 결과가 없어 요청하기 전 값을 재생합니다.</p>}
+    {attempt.changedFiles.length > 0 && <p className="caption fx-problem" role="alert">결과가 쓰던 그림이 바뀜 · {attempt.changedFiles.join(', ')} · 다시 요청</p>}
+    {!mine && <p className="caption">결과 없음 · 요청하기 전 값</p>}
     {weaponLabel}
     {conditions.combat && bundle ? <CombatReplay gameId={gameId} bundle={bundle} scene={conditions.combat} item={item} attacker={aView} target={tView} map={views[conditions.combat.map ?? ''] ?? null} prop={views[conditions.combat.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets}
       control={{ gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt', compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare }} /> : <StageView playhead={playhead}
@@ -258,6 +258,6 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
         control: { gameId, experimentId: view.experiment.id, attemptId: attempt.record.id, show: side === 'mine' && mine ? 'result' : compare === 'input' ? 'input' : 'attempt',
           compareAttempt: side === 'mine' && mine ? null : compare === 'input' ? null : compare } }} />}
     {mine && other && <div className="xp-diff" aria-label="바뀐 점"><b>비교할 것 → 결과 {attempt.record.n}</b>
-      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">달라진 값이 없습니다.</span>}</div>}
+      {diff.length ? <ul>{diff.map((line, index) => <li key={index}>{line}</li>)}</ul> : <span className="caption">달라진 값 없음</span>}</div>}
   </section>
 }

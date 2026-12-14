@@ -64,7 +64,7 @@ export function effectLayers(raw: Record<string, unknown>, asset: string) {
   if (effect.version !== 2 || effect.id !== asset) throw new Error('게임 이펙트의 형식과 ID를 확인하세요.')
   const sheets = effect.layers.filter(layer => layer.style === 'sheet')
   const main = sheets.find(layer => layer.id === 'aixel') ?? (sheets.length === 1 ? sheets[0] : undefined)
-  if (!main) throw new Error('가져올 시트 레이어를 찾을 수 없습니다. 이펙트에서 시트 레이어를 하나만 남기세요.')
+  if (!main) throw new Error('가져올 시트 레이어를 찾을 수 없습니다. 가져올 시트 레이어의 ID를 aixel로 바꾸면 다른 레이어는 그대로 둡니다. 시트 레이어가 하나뿐이어도 됩니다.')
   return { main, others: sheets.filter(layer => layer !== main), layers: effect.layers }
 }
 

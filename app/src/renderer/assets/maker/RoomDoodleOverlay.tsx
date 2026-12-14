@@ -6,7 +6,7 @@ import { ROOM_DOODLE_STRUCTURES, roomDoodleInBounds, type RoomDoodleDraft, type 
 import type { RoomDoodleComparison } from '../../../shared/maker/roomDoodleComparison'
 import { Button } from '../../ui'
 
-export const ROOM_DOODLE_READ_PROBLEM = '보낸 방 배치 낙서를 읽을 수 없습니다.'
+export const ROOM_DOODLE_READ_PROBLEM = '보낸 낙서 읽기 실패'
 
 export function useRequestedRoomDoodle(gameId: string, char: string, version: string | null, enabled: boolean) {
   const [loaded, setLoaded] = useState<{ gameId: string; char: string; version: string | null; result: Result<RoomDoodleSnapshot | null> } | null>(null)

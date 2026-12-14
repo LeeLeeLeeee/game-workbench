@@ -186,7 +186,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await stage.getByRole('button', { name: '처음으로' }).click()
   const before = await starts()
   await listen.check()
-  await expect(sheet.getByText('소리를 불러오는 중', { exact: true })).toHaveCount(0)
+  await expect(sheet.getByText('소리 읽는 중', { exact: true })).toHaveCount(0)
   await stage.getByRole('button', { name: '다음 프레임' }).click()
   expect(await starts()).toBe(before)
   await stage.getByRole('button', { name: '처음으로' }).click()

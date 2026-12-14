@@ -13,8 +13,8 @@ const DEFAULT_SIDE_HURT = { x: -12, y: -30, width: 24, height: 30 }
 export function placeTarget(lay: StageLayout, skill: SkillFile, hitFrame: number, hurtboxes: FrameBox[] | undefined): { layout: StageLayout; apart: string | null } {
   const boxes = hitFrame >= skill.activeStart && hitFrame <= skill.activeEnd ? attackBoxes(skill).filter((b) => hitFrame >= b.from && hitFrame <= b.to).map((b) => b.box) : []
   const hurt = hurtboxes ? hurtboxes.filter((b) => b.from <= 0 && 0 <= b.to).map((b) => b.box) : [DEFAULT_SIDE_HURT]
-  if (!boxes.length) return { layout: lay, apart: '맞는 프레임에 공격 상자가 없어 상자가 겹치지 않음' }
-  if (!hurt.length) return { layout: lay, apart: '피격자 몸 상자가 없어 상자가 겹치지 않음' }
+  if (!boxes.length) return { layout: lay, apart: '맞는 프레임에 공격 범위 없음' }
+  if (!hurt.length) return { layout: lay, apart: '피격자 피격 범위 없음' }
   const foot = lay.attacker.path.hit.hit + lay.attacker.width / 2
   let best: { tFoot: number; a: typeof boxes[number]; h: typeof hurt[number] } | null = null
   for (const a of boxes) for (const h of hurt) {
@@ -23,7 +23,7 @@ export function placeTarget(lay: StageLayout, skill: SkillFile, hitFrame: number
     const tFoot = foot + a.x + a.width - depth + h.x + h.width
     if (!best || tFoot > best.tFoot) best = { tFoot, a, h }
   }
-  if (!best) return { layout: lay, apart: '공격 상자와 몸 상자의 높이가 겹치지 않음 · 맞음은 맞는 프레임 기준으로 그림' }
+  if (!best) return { layout: lay, apart: '공격 범위와 피격 범위 높이가 안 겹침' }
   const x = Math.round(best.tFoot - lay.target.width / 2)
   const dx = x - lay.target.x
   const aL = foot + best.a.x, aR = aL + best.a.width

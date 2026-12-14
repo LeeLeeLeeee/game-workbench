@@ -183,7 +183,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
   // 맵 전투 and back while it runs keeps it (V4a review P2).
   const head = lab.locator('.screen-head')
-  const bareNotice = head.getByText('Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다', { exact: true })
+  const bareNotice = head.getByText('무기 피해 보정 없이 검사', { exact: true })
   await expect(bareNotice).toBeVisible()
   await head.getByRole('button', { name: 'Godot에서 판정 검사' }).click()
   const modes = lab.getByRole('group', { name: '장면 종류' })
@@ -216,7 +216,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   const work = page.getByRole('region', { name: '스킬 화면' })
   await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
-  await refine.getByLabel('에이전트에게 부탁할 것').fill('경직을 500ms로 늘려 비교')
+  await refine.getByLabel('에이전트에게 맡길 것').fill('경직을 500ms로 늘려 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
   await expect(refine).toContainText('내 요청 1')
   const id = readdirSync(join(game, 'gym/experiments')).find((n) => !n.startsWith('.'))
@@ -230,7 +230,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   mkdirSync(join(dir, 'work'), { recursive: true })
   writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(bundle))
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '경직 500ms', '--change', '3:경직만 연장']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { timeout: 60_000, killSignal: 'SIGKILL' })
-  await expect(work.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await expect(work.getByRole('button', { name: '스킬에 반영' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('320→500')
   // Godot checks use their own case placements. Open the attempt to replay its captured scene.
   await openReplay(id)
@@ -309,7 +309,7 @@ test('registered weapon damage, mirrored grip and saved free-lab equipment', asy
     return false
   })).toBe(true)
   await sheet.getByRole('button', { name: 'Godot 검사', exact: true }).click()
-  await expect(sheet.getByText('Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다')).toBeVisible()
+  await expect(sheet.getByText('무기 피해 보정 없이 검사')).toBeVisible()
   await sheet.getByRole('button', { name: /^장면 자세히 고치기/ }).click()
   const combat = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   await expect(combat.getByText(/들고 있는 무기: 광부 곡괭이/)).toBeVisible()
@@ -392,11 +392,11 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   await expect(effect.getByText(/캐릭터 뒤 · 3초 · 더하기/)).toBeVisible()
   await expect(effect.getByText('시트 없음')).toHaveCount(0)
   // M38 E6: a layer effect asks for the add-on that plays add blending and timed loops (this game has none yet).
-  await expect(effect.getByText('레이어 이펙트를 게임에서 쓰려면 실행 애드온이 필요합니다.')).toBeVisible()
+  await expect(effect.getByText('레이어 이펙트를 게임에서 쓰려면 실행 애드온 필요')).toBeVisible()
   await expect(effect.getByText(/^수명 3360ms/)).toBeVisible()
   await effect.getByRole('button', { name: '굽기', exact: true }).click()
   const bake = effect.getByRole('region', { name: '굽기' })
-  await expect(bake.getByRole('status')).toHaveText('지금 값과 같음')
+  await expect(bake.getByRole('status')).toHaveText('현재 값과 같음')
   await expect(bake.getByRole('listitem')).toHaveCount(2)
   await menu.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: /기사 돌진/ }).first().click()
@@ -406,7 +406,7 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   const clock = lab.getByRole('slider', { name: '스킬 시점' })
   await expect(clock).toHaveAttribute('max', '3360')
-  const litPixels = () => lab.getByRole('img', { name: '공격자와 피격자 · 스킬 판정' }).evaluate((canvas: HTMLCanvasElement) => {
+  const litPixels = () => lab.getByRole('img', { name: '스킬 판정 장면' }).evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
     let count = 0
     for (let i = 0; i < pixels.length; i += 4) {

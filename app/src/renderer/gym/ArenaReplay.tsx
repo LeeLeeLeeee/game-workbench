@@ -394,7 +394,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       placed.push({ left, right, baseline })
       combatLabel(annotations, text, left, baseline, width)
     }
-    if (missingAnchor) combatLabel(annotations, '기준점을 찾을 수 없는 이펙트가 있습니다.', 7, height - 7, width)
+    if (missingAnchor) combatLabel(annotations, '기준점 없는 이펙트 있음', 7, height - 7, width)
     if (!inspect) for (const event of state.events) {
       const age = state.time - event.time
       if (event.damage === undefined || age > 700) continue
@@ -423,7 +423,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   useEffect(() => {
     if (!control) return
     return registerStage({ target: control,
-      status: () => attackImage && targetImage ? { ready: true } : { ready: false, reason: '그림을 불러오는 중입니다.', hard: false },
+      status: () => attackImage && targetImage ? { ready: true } : { ready: false, reason: '그림 읽는 중', hard: false },
       state: () => {
         const sample = live && liveState.current ? liveState.current : sampleArena(replay, playhead.t, arena.durationMs)
         const age = sample.clock ?? sample.time - sample.castAt, casting = age < durations.reduce((a, b) => a + b, 0)
@@ -435,12 +435,12 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
       timeline: () => ({ contactMs: replay.at(-1)?.events.find((e) => e.kind === 'hit')?.time ?? -1, hitstopMs: skill.staging.hitstop, totalMs: arena.durationMs, frames: [], effects: [] }),
       timeFor: (at) => {
         if (at.timeMs !== null) return Math.max(0, Math.min(arena.durationMs, at.timeMs))
-        if (at.animFrame !== null) return at.animFrame >= 1 && at.animFrame <= durations.length ? durations.slice(0, at.animFrame - 1).reduce((a, b) => a + b, 0) : '프레임 범위를 넘습니다.'
+        if (at.animFrame !== null) return at.animFrame >= 1 && at.animFrame <= durations.length ? durations.slice(0, at.animFrame - 1).reduce((a, b) => a + b, 0) : '프레임 범위 밖'
         if (at.moment === 'start') return 0
         if (at.moment === 'end') return arena.durationMs
         const contact = replay.at(-1)?.events.find((e) => e.target)?.time
         if (!at.moment) return playhead.t
-        if (contact === undefined) return '이 기록에는 접촉이 없습니다.'
+        if (contact === undefined) return '이 기록에 접촉 없음'
         if (at.moment === 'before-contact') return Math.max(0, contact - ARENA_STEP)
         return Math.min(arena.durationMs, contact + (at.moment === 'after-hitstop' ? skill.staging.hitstop + 80 : 0))
       },
@@ -464,7 +464,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   if (layout) {
     // 스킬·피격 실험 (V4): the frame lays the parts out; the play line's sentence is in its "?" help.
     return layout({
-      view: <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label>,
+      view: <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 범위 보기</label>,
       stage: <section className="combat-replay arena-replay" aria-label={caseView ? '스킬 판정 재생' : '맵 전투 재생'}><div className="combat-stage"><div className="arena-stage-paint" style={{ '--arena-ratio': (camera?.width ?? ARENA_W) / (camera?.height ?? ARENA_H) } as CSSProperties}><canvas ref={canvas} width={(camera?.width ?? ARENA_W) * 3} height={(camera?.height ?? ARENA_H) * 3} tabIndex={placementOnly ? undefined : 0} aria-label={caseView ? '스킬 판정 화면' : '맵 전투 화면'} onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { if (!live) return; const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /><canvas ref={overlayCanvas} className="arena-stage-overlay" aria-hidden="true" /></div></div></section>,
       read: placementOnly ? <span className="caption">실행 전 배치</span> : <><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); livePoses.current = []; inputs.current = []; aim.current = arena.aim; setLive(true); canvas.current?.focus() }}>{live ? '조작 끝내기 (기록 저장)' : '직접 조작해 기록하기'}</Button>}
         {live ? <span className="caption">WASD 이동 · 마우스 조준 · Space 발사 · 15초 뒤 끝남</span> : <input type="range" className="combat-time" aria-label={caseView ? '스킬 시점' : '맵 전투 시점'} min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
@@ -483,8 +483,8 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
     {inspect && !caseView && <p className="caption combat-view-mode">{view === 'side' ? '옆보기' : '위보기'}</p>}
     <div className="combat-stage"><div className="arena-stage-paint" style={{ '--arena-ratio': (camera?.width ?? ARENA_W) / (camera?.height ?? ARENA_H) } as CSSProperties}><canvas ref={canvas} width={(camera?.width ?? ARENA_W) * 3} height={(camera?.height ?? ARENA_H) * 3} tabIndex={placementOnly ? undefined : 0} aria-label={caseView ? '스킬 판정 화면' : '맵 전투 화면'} onKeyDown={(e) => { if (!live) return; if ([' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(e.key)) { e.preventDefault(); keys.current.add(e.key) } }} onKeyUp={(e) => keys.current.delete(e.key)} onBlur={() => keys.current.clear()} onPointerMove={(e) => { if (!live) return; const r = e.currentTarget.getBoundingClientRect(); aim.current = { x: Math.max(6, Math.min(314, (e.clientX - r.left) / r.width * ARENA_W)), y: Math.max(6, Math.min(202, (e.clientY - r.top) / r.height * ARENA_H)) } }} onClick={(e) => { if (live || !onCell) return; const r = e.currentTarget.getBoundingClientRect(); onCell((e.clientX - r.left) / r.width * ARENA_W, (e.clientY - r.top) / r.height * ARENA_H) }} /><canvas ref={overlayCanvas} className="arena-stage-overlay" aria-hidden="true" /></div></div>
     {placementOnly ? <div className="combat-readout"><b>실행 전 배치</b>{arena.targets.map((t) => <span key={t.id}>{t.id} · HP {t.hp}</span>)}</div> : <>
-    <div className="combat-toolbar"><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); livePoses.current = []; inputs.current = []; aim.current = arena.aim; setLive(true); canvas.current?.focus() }}>{live ? '조작 끝내기 (기록 저장)' : '직접 조작해 기록하기'}</Button>}<label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label></div>
-    {onRecord && <p className="caption">{live ? '장면을 한 번 클릭한 뒤 조작하세요 · WASD/방향키 이동 · 마우스 조준 · Space 발사(누르고 있으면 계속 쏨) · 15초 뒤 저절로 끝남' : '조작 기록을 재생하거나 직접 움직여 보세요. 지형 편집 중에는 칸을 눌러 통행을 막습니다.'}</p>}
+    <div className="combat-toolbar"><Button disabled={live} onClick={() => playhead.playing ? playhead.seek(playhead.t) : playhead.play(playhead.t >= arena.durationMs ? 0 : playhead.t)}>{playhead.playing ? '일시정지' : '기록 재생'}</Button><Button disabled={live} variant="text" onClick={() => playhead.seek(0)}>처음</Button>{onRecord && <Button onClick={() => { if (live) { stop(); return }; playhead.seek(0); liveState.current = createArena(arena); livePoses.current = []; inputs.current = []; aim.current = arena.aim; setLive(true); canvas.current?.focus() }}>{live ? '조작 끝내기 (기록 저장)' : '직접 조작해 기록하기'}</Button>}<label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 범위 보기</label></div>
+    {onRecord && <p className="caption">{live ? '장면 한 번 누르기 → WASD·방향키 이동 · 마우스 조준 · Space 발사(누르고 있으면 계속) · 15초 뒤 끝남' : '기록 재생 · 직접 조작해 기록하기 · 지형 칸 편집 중 칸 누르기 = 막기'}</p>}
     {!live && <input type="range" aria-label={caseView ? '스킬 시점' : '맵 전투 시점'} min={0} max={arena.durationMs} value={Math.min(time, arena.durationMs)} onChange={(e) => playhead.seek(Number(e.target.value))} />}
     <div className="combat-readout"><b>{Math.round(hpEvents ? time : state.time)}ms</b><span>재사용까지 {Math.max(0, state.readyAt - state.time)}ms</span>{state.targets.map((t) => <span key={t.id}>{t.id} · HP {Math.round((selected?.targetId === t.id ? selected.hpAfter : null) ?? targetHp(t, time))} · {t.hits}회 접촉{state.time < t.stunUntil ? ' · 경직' : ''}</span>)}</div>
     {inspect && !live ? <>

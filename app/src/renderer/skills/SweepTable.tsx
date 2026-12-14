@@ -54,19 +54,19 @@ export function SweepTable({ skill, durations, target, targetTitle, view, picked
   const shown = run && run.key === key ? run : null
   const hps = sweepHps(skill.damage)
   const cellAt = (distance: number, hp: number): SweepCell | undefined => shown?.cells.find((cell) => cell.distance === distance && cell.hp === hp)
-  const reason = !ready ? '공격 방식을 정하면 돌릴 수 있습니다' : !durations ? '공격자 동작을 불러오는 중입니다' : null
+  const reason = !ready ? '공격 방식 고르기 전' : !durations ? '공격자 동작 읽는 중' : null
 
   return <section className="sk-card sw-card" aria-label="조건 바꿔 돌리기">
     <div className="sk-card-head">
       <div className="sk-row"><h3 className="sk-card-title">조건 바꿔 돌리기</h3>
-        <span className="sk-meta">앱이 계산함 · 거리 0~96px, 8px 간격 × {targetTitle} HP 3단계</span></div>
+        <span className="sk-meta">거리 0~96px × {targetTitle} HP 3단계</span></div>
       <span className="sw-action">{shown && !shown.done
         ? <span className="sk-meta" role="status"><Spinner />돌리는 중 {shown.cells.length}/{shown.total}</span>
         : <Button disabled={reason !== null} disabledReason={reason ?? undefined} onClick={start}>{shown ? '다시 돌리기' : '돌리기'}</Button>}</span>
     </div>
     <div className="sw-body">
-      {!ready ? <p className="sk-meta">방식(직접 때림·돌진·날림·바닥)이 없으면 앱 판정이 어떤 공격인지 알 수 없습니다. 오른쪽 값에서 공격 방식을 고르세요.</p>
-        : !shown ? <p className="sk-meta">아직 돌리지 않음 · {SWEEP_DISTANCES.length * hps.length}번 계산 · 거리는 공격자 발밑 가운데에서 {targetTitle} 발밑 가운데까지</p>
+      {!ready ? <p className="sk-meta">공격 방식 고르기 전</p>
+        : !shown ? <p className="sk-meta">돌리기 전 · {SWEEP_DISTANCES.length * hps.length}번 계산 · 거리 = 공격자 발밑 가운데 ↔ {targetTitle} 발밑 가운데</p>
         : <table className="sw-table">
           <thead><tr><th scope="col" title={`${targetTitle} HP \\ 거리(px)`}>HP \ 거리</th>{SWEEP_DISTANCES.map((d) => <th key={d} scope="col" className="num">{d}</th>)}</tr></thead>
           <tbody>{hps.map((hp) => <tr key={hp}><th scope="row" className="num">{hp}</th>{SWEEP_DISTANCES.map((d) => {

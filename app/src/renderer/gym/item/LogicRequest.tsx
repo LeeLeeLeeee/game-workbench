@@ -8,7 +8,7 @@ import type { ExperimentRow, GymFailure } from '../../../shared/types'
 import type { BugMemoSelection } from '../BugMemoPanel'
 
 /** The head's 에이전트에게 맡기기: off, why (its title), and what to do first when it is a bug memo to save. */
-export interface AskState { disabled: boolean; reason: string | null; wait: '버그 메모 저장' | null; send: () => void }
+export interface AskState { disabled: boolean; reason: string | null; wait: '메모 저장' | null; send: () => void }
 
 export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onRequest }: { gameId: string; scene: string; bug: BugMemoSelection; failure: GymFailure | null
   /** Counts this game's gym changes (LogicGym listens once for the page): a new value reads the requests again. */
@@ -23,7 +23,7 @@ export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onReque
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const memo = bug.entry?.memo
-  const blocked = bug.dirty ? '메모를 먼저 저장하세요' : bug.entry?.problem ?? null
+  const blocked = bug.dirty ? '메모 저장 전' : bug.entry?.problem ?? null
   useEffect(() => { setWant(memo?.expected ?? ''); setMessage('') }, [memo?.id, memo?.expected])
   // Earlier requests about this scene (the experiment list is gone): newest first, decided in 할 일.
   const [earlier, setEarlier] = useState<ExperimentRow[]>([])
@@ -37,7 +37,7 @@ export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onReque
   }, [gameId, scene, gymRevision])
   const sendRef = useRef<() => void>(() => undefined)
   const off = busy || Boolean(blocked) || (!failure && want.trim() === '')
-  useEffect(() => { onRequest?.({ disabled: off, reason: blocked, wait: bug.dirty ? '버그 메모 저장' : null, send: () => sendRef.current() }) },
+  useEffect(() => { onRequest?.({ disabled: off, reason: blocked, wait: bug.dirty ? '메모 저장' : null, send: () => sendRef.current() }) },
     [onRequest, off, blocked, bug.dirty])
   useEffect(() => () => onRequest?.(null), [onRequest])
   const send = async (): Promise<void> => {
@@ -54,7 +54,7 @@ export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onReque
       })()
       if (!saved.ok) { setMessage(saved.message); return }
       setWant('')
-      setMessage(`${autoRunNotice(saved.autoRun) ?? '요청을 저장했습니다.'} 결과가 오면 할 일에 올라옵니다.`)
+      setMessage(autoRunNotice(saved.autoRun) ?? '요청 저장함 · 결과는 할 일에서')
     } catch (e) {
       setMessage(errorText(e))
     } finally {
@@ -65,11 +65,11 @@ export function LogicRequest({ gameId, scene, bug, failure, gymRevision, onReque
   // 로직 검사 (Logic-Scene, V4): the side panel's foot, the field under its label and the button at its right.
   return <section className="review-redo gym-logic-request" aria-label="에이전트에게 맡기기">
     <label className="caption" htmlFor="gym-logic-ask">에이전트에게 맡길 것</label>
-    <input id="gym-logic-ask" className="input" aria-label="에이전트에게 고쳐 달라고 할 것" placeholder="예: 발판 끝에서 늦게 눌러도 점프되게" value={want} onChange={(e) => setWant(e.target.value)}
+    <input id="gym-logic-ask" className="input" aria-label="에이전트에게 맡길 것" value={want} onChange={(e) => setWant(e.target.value)}
       // With the head's button (onRequest) Enter in the field sends nothing: only the button asks, as the first request
       // on an experiment page (V3 68).
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!onRequest) void send() } }} />
-    {!onRequest && <Button disabled={off} disabledReason={blocked} onClick={() => void send()}>에이전트에게 고쳐 달라고 하기</Button>}
+    {!onRequest && <Button disabled={off} disabledReason={blocked} onClick={() => void send()}>에이전트에게 맡기기</Button>}
     {memo && <span className="caption">버그 메모 · {memo.expected}</span>}
     {blocked && <span className="caption">{blocked}</span>}
     {message && <span role="status" className="caption">{message}</span>}

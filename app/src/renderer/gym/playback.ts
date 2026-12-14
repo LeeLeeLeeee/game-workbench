@@ -58,9 +58,9 @@ export function useHitSound(): { unlock: () => void; play: (volume: number) => v
   const unlock = (): void => {
     try {
       context.current ??= new AudioContext()
-      void context.current.resume().catch(() => setProblem('소리를 켜지 못했습니다. 화면 연출은 그대로 볼 수 있습니다.'))
+      void context.current.resume().catch(() => setProblem('소리 켜기 실패 · 화면 연출은 그대로'))
     } catch {
-      setProblem('이 환경에서 소리를 낼 수 없습니다. 화면 연출은 그대로 볼 수 있습니다.')
+      setProblem('이 환경에서 소리 없음 · 화면 연출은 그대로')
     }
   }
   const play = (volume: number): void => {
@@ -80,7 +80,7 @@ export function useHitSound(): { unlock: () => void; play: (volume: number) => v
       tone.start(now)
       tone.stop(now + 0.15)
     } catch {
-      setProblem('소리를 재생하지 못했습니다. 화면 연출은 그대로 볼 수 있습니다.')
+      setProblem('소리 재생 실패 · 화면 연출은 그대로')
     }
   }
   return { unlock, play, problem }

@@ -42,7 +42,7 @@ export function IntentPanel({ playhead, tl, profile, motion, windows, phase, ski
   const events = [...activeEvents(tl, profile, t), ...activeWindows(windows, t).map((w) => w.effect.name)]
   return <section className="fx-intent" aria-label="선택한 프레임">
     <div className="fx-int-cell"><span className="fx-lbl">어떤 단계</span><b className="fx-int-phase">{phase(frame)}</b>
-      <span className="caption">프레임 {frame + 1} / {tl.frames} · {skill ? '스킬의 준비·발동·회복' : `맞는 프레임 ${tl.hitFrame + 1} 기준 미리보기`}</span></div>
+      <span className="caption">프레임 {frame + 1} / {tl.frames} · {skill ? '준비·발동·회복' : `맞는 프레임 ${tl.hitFrame + 1}`}</span></div>
     <div className="fx-int-cell"><span className="fx-lbl">지금 일어나는 일</span>
       <b>{frozen ? '타격 정지 중: ' : ''}{intent?.intent ?? '적어 둔 것 없음'}</b>
       <span className="caption" aria-live="polite">{events.length ? events.join(' · ') : '연출 없음'}</span></div>

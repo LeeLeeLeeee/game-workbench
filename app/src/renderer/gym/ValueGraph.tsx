@@ -238,11 +238,11 @@ export function ValueGraph({ graph, highlight, label }: Props) {
   const judgeLabelX = underBar ? pressRight(underBar[1], underBar[2]) + 6 : judgeX
 
   const description = [
-    `${label}의 값 그래프입니다.`,
-    `프레임 ${start}부터 ${end}까지입니다.`,
-    whenFrame !== null && bandEnd !== null ? `기대 구간은 ${whenFrame}부터 ${bandEnd}까지입니다.` : '',
-    judgeFrame !== null ? `판정 프레임은 ${judgeFrame}입니다.` : '',
-    stoppedAt !== null ? `프레임 ${stoppedAt}에서 멈췄습니다.` : ''
+    `${label} 값 그래프`,
+    `프레임 ${start}~${end}`,
+    whenFrame !== null && bandEnd !== null ? `기대 구간 ${whenFrame}~${bandEnd}` : '',
+    judgeFrame !== null ? `판정 프레임 ${judgeFrame}` : '',
+    stoppedAt !== null ? `프레임 ${stoppedAt}에서 멈춤` : ''
   ]
     .filter(Boolean)
     .join(' ')
@@ -334,7 +334,7 @@ export function CombatHpGraph({ targets, events, selected, time, total }: {
 }) {
   const width = 400, height = 20
   const xAt = (ms: number): number => Math.min(width, Math.max(0, ms / total * width))
-  return <div className="combat-hp-graph" aria-label="같은 시점의 HP 값 그래프">
+  return <div className="combat-hp-graph" aria-label="HP 그래프">
     {targets.length === 0 && <span>HP 기록 없음</span>}
     {targets.map((target) => {
       const yAt = (hp: number): number => 2 + (1 - hp / Math.max(target.hp, 1)) * (height - 4)
@@ -384,16 +384,16 @@ export function CombatEvents({ events, selected, onSelect, compare, quiet = fals
   const eventLine = (event: CombatEvent | undefined): string => event ?
     [eventTitle(event, effects, motionEvents), hp(event), point(event), bounds(event.attackShape), bounds(event.hurtShape)].filter(Boolean).join(' · ') : '해당 사건 없음'
   const delta = appEvent && other?.kind === appEvent.kind ? other.timeMs - appEvent.timeMs : 0
-  const comparison = !compare ? quiet ? '\u00a0' : '앱에서 계산한 사건입니다.' : compare.parity ? 'Godot 결과와 같음' :
+  const comparison = !compare ? quiet ? '\u00a0' : '앱 계산' : compare.parity ? 'Godot 결과와 같음' :
     selected ? `앱 ${eventLine(appEvent)} / Godot ${eventLine(other)}${delta ? ` · 앱보다 ${Math.abs(delta)}ms ${delta > 0 ? '늦음' : '빠름'}` : ''}` :
     compare.differenceIndex === undefined && compare.appActual && compare.godotActual ?
       `끝 위치·HP가 다름. 앱 ${endState(compare.appActual)} / Godot ${endState(compare.godotActual)}` :
-      '앱과 Godot의 사건 기록이 다릅니다.'
+      '앱과 Godot 사건 기록 다름'
   const chain = selected ? [
     `시전 ${selected.castId}`,
     selected.attackId ? `공격 물체 ${selected.attackId}${selected.group === null ? '' : ` · 그룹 ${selected.group}`}` : '공격 물체 없음',
     selected.targetId ? `대상 ${selected.targetId}` : '대상 없음',
-    selected.attackShape ? `${shape(selected)}${selected.hurtShape ? '와 맞는 상자' : ''}` : '판정 모양 없음',
+    selected.attackShape ? `${shape(selected)}${selected.hurtShape ? '와 피격 범위' : ''}` : '판정 모양 없음',
     selected.kind === 'invincible' ? '겹쳤지만 무적 시간이라 피해 0' : hp(selected)
   ].join(' → ') : ''
   const differingAppEvent = compare?.differenceIndex === undefined ? undefined : appEvents?.[compare.differenceIndex]
@@ -402,10 +402,10 @@ export function CombatEvents({ events, selected, onSelect, compare, quiet = fals
     <div className="combat-events combat-event-strip">
       {options.length ? options.map((event) => <button key={event === differingAppEvent && !events.includes(event) ? 'app-difference' : event.seq} type="button" aria-pressed={selected === event} onClick={() => onSelect(event)}>
         {event === differingAppEvent && !events.includes(event) ? '앱 · ' : ''}{eventTitle(event, effects, motionEvents)}
-      </button>) : <span className="caption">기록을 재생하거나 Godot로 검사하면 사건이 쌓입니다</span>}
+      </button>) : <span className="caption">사건 없음</span>}
     </div>
     <div className="combat-event-detail" aria-label="고른 사건">
-      <p>{selected ? <><strong>{eventTitle(selected, effects, motionEvents)}</strong>{selected.animFrame === null ? '' : ` · ${selected.animFrame + 1}번 그림`}</> : quiet ? '\u00a0' : '사건을 고르면 왜 맞았는지 나옵니다'}</p>
+      <p>{selected ? <><strong>{eventTitle(selected, effects, motionEvents)}</strong>{selected.animFrame === null ? '' : ` · ${selected.animFrame + 1}번 그림`}</> : quiet ? '\u00a0' : '사건 고르기 전'}</p>
       <p>{chain || '\u00a0'}</p>
       <p className="caption">{comparison}</p>
     </div>

@@ -13,6 +13,9 @@ import { useAgentRun } from '../ui/useAgentRun'
 import { useQueued } from '../todo/TodoContext'
 import { runEnded } from './experimentStatus'
 
+/** The reason stored when 제안 버리기 has none typed: saved as written, shown as 「쓰지 않음」. */
+const DEFAULT_REJECT = '제안을 쓰지 않기로 했습니다.'
+
 type Saved = { ok: true; id: string; message?: string } | { ok: false; message: string }
 
 /** Where the next request goes: an attempt of an existing experiment (built on `from`), or a new experiment. */
@@ -62,7 +65,8 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
    * 스킬 한 장 (U3 lead decision): while a proposal waits, 이 값으로 확정 is the 화면 머리's white button. The panel
    * hands it up (null when there is nothing to confirm) and shows no 확정 of its own.
    */
-  onPrimary?: (state: { disabled: boolean; confirm: () => void } | null) => void
+  /** label: what 확정 does here, 스킬에 반영 (writes the skill file) or 결과 선택 기록 (records the choice only). */
+  onPrimary?: (state: { disabled: boolean; confirm: () => void; label: string } | null) => void
   /** 스킬 한 장 still has an edit to save: a later autosave would write the old values over the adopted proposal. */
   confirmBlocked?: boolean
   /** Shows this panel (its side-panel tab) before R moves the focus to 더 고칠 점. */
@@ -95,6 +99,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const applies = apply && experiment?.kind === 'staging' && Boolean(attempt?.result?.bundle) && Boolean(experiment.target.skill)
   // No skill to write (none named, or it is gone): 확정 records the choice only, before a result as after (audit-r2 59/68).
   const recordsOnly = experiment?.kind === 'staging' && (!apply || !experiment.target.skill)
+  const confirmLabel = applies ? '스킬에 반영' : '결과 선택 기록'
   // The app's own run of this attempt: 작업 중 before the agent's first gym.py call marks it.
   const target: AgentTarget = { kind: 'experiment', gameId, experiment: experiment?.id ?? '', attempt: attempt?.record.id ?? '' }
   const run = useAgentRun(target)
@@ -152,7 +157,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
     const chosen = attempt.record.id
     // One call: the skill file first, then the adoption (V3 review P1), so a skill that did not change is not adopted.
     void act(() => window.wb.adoptExperimentAttempt(gameId, experiment.id, chosen, applies),
-      (result) => [applies ? '확정했습니다. 스킬 파일에 반영했습니다.' : '확정했습니다. 고른 기록만 남겼습니다.', result.message].filter(Boolean).join(' '), onFailure !== undefined)
+      (result) => [applies ? '스킬에 반영함' : '결과 선택 기록함', result.message].filter(Boolean).join(' '), onFailure !== undefined)
       .then(({ ok, message }) => {
         if (ok) onFailure?.('')
         else if (message) onFailure?.(message)
@@ -171,15 +176,15 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         if (!made.ok) return made
         experimentId = made.id
       }
-      if (experimentId === null) return { ok: false, message: '요청을 저장하지 못했습니다. 화면을 닫았다 다시 열어 보세요.' }
+      if (experimentId === null) return { ok: false, message: '요청 저장 실패 · 화면을 다시 열기' }
       const saved = await window.wb.saveExperimentRequest(gameId, experimentId, { want, problem: '', keep: '' }, 'from' in next ? next.from : null)
       return saved.ok ? { ...saved, message: autoRunNotice(saved.autoRun) ?? '요청을 저장했습니다.' } : saved
     }, (result) => result.message ?? '요청을 저장했습니다.')
   }
   const discard = (): void => {
     if (!experiment || !attempt || !proposal || running) return
-    void act(() => window.wb.setExperimentVerdict(gameId, experiment.id, attempt.record.id, { kind: 'reject', reason: text.trim() || '제안을 쓰지 않기로 했습니다.' }),
-      () => '제안을 버렸습니다. 지금 값은 그대로입니다.')
+    void act(() => window.wb.setExperimentVerdict(gameId, experiment.id, attempt.record.id, { kind: 'reject', reason: text.trim() || DEFAULT_REJECT }),
+      () => '제안 버림')
       .then(({ ok }) => { if (ok) onFailure?.('') })
   }
 
@@ -197,7 +202,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
   const confirmRef = useRef(confirm)
   confirmRef.current = confirm
   const confirmOff = busy || running || confirmBlocked || (attempt?.adoptBlock ?? null) !== null
-  useEffect(() => { onPrimary?.(proposal ? { disabled: confirmOff, confirm: () => confirmRef.current() } : null) }, [onPrimary, proposal, confirmOff])
+  useEffect(() => { onPrimary?.(proposal ? { disabled: confirmOff, confirm: () => confirmRef.current(), label: confirmLabel } : null) }, [onPrimary, proposal, confirmOff, confirmLabel])
   useEffect(() => () => onPrimary?.(null), [onPrimary])
 
   // 할 일 keys: Enter 확정, R 더 고칠 점. 스킬 한 장 (quiet) has them while a proposal waits.
@@ -219,9 +224,9 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
 
   // 더 고칠 점 and 다시 요청: in the card, or in the side panel's foot (footHost).
   const form: ReactNode = experiment?.kind === 'wiring' && !asked ? null : <>
-    <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 부탁할 것'}</label>
+    <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 맡길 것'}</label>
     {/* Before the first request on a page whose 화면 머리 has 요청 (V3 re-review P2), Enter in the field sends nothing. */}
-    <input id={`${id}-more`} className="input" value={text} placeholder={asked ? '예: 흔들림은 원래대로' : '예: 맞는 순간이 가볍다. 묵직하게.'}
+    <input id={`${id}-more`} className="input" value={text}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!firstAsk) request() } }} />
     <div className="sk-row">
       {footHost && proposal && <Button variant="text" disabled={busy || running} onClick={discard}>제안 버리기</Button>}
@@ -230,32 +235,31 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
       {!footHost && proposal && <Button variant="text" disabled={busy || running} onClick={discard}>제안 버리기</Button>}
     </div>
     {basis && !footHost && <p className="sk-meta">{basis}</p>}
-    {working && !quiet && <p className="sk-meta"><Spinner />에이전트가 작업 중입니다. 결과가 오면 비교하고 다시 요청할 수 있습니다.</p>}
+    {working && !quiet && <p className="sk-meta"><Spinner />에이전트 작업 중</p>}
     {message && <p role="status" className="sk-meta">{message}</p>}
-    {!quiet && <p className="sk-meta">{(experiment?.kind === 'logic' || experiment?.kind === 'wiring') ? '확정은 이 결과를 골랐다고 기록만 합니다. 게임 코드는 에이전트가 이미 바꿔 둔 그대로이고, 확정해도 더 바뀌지 않습니다.'
-      : recordsOnly ? '확정은 고른 기록만 남깁니다. 스킬 파일은 바뀌지 않습니다.' : '확정하면 스킬 파일에 바로 반영됩니다.'}</p>}
+    {!quiet && (experiment?.kind === 'logic' || experiment?.kind === 'wiring') && <p className="sk-meta">게임 코드는 이미 바뀌어 있음</p>}
     {/* A logic result that cannot be confirmed yet: why, here (the 상태 줄 says what to do; V3 review P2). */}
     {footHost && experiment?.kind === 'logic' && attempt?.state === 'review' && attempt.adoptBlock && <p className="caption" role="note">{attempt.adoptBlock}</p>}
     {/* The side panel's foot (Todo-Experiment): what 확정 does and what a new request builds on, in one short line. */}
-    {footHost && <p className="caption">{[(experiment?.kind === 'logic' || experiment?.kind === 'wiring') ? '확정은 이 결과를 골랐다는 기록만 남김 · 게임 코드는 이미 바뀌어 있음'
-      : recordsOnly ? '확정은 고른 기록만 남김 · 스킬 파일은 그대로' : '확정하면 스킬 파일에 반영', proposal && attempt ? `다시 요청은 결과 ${attempt.record.n}을 바탕으로` : null].filter(Boolean).join(' · ')}</p>}
+    {footHost && <p className="caption">{[(experiment?.kind === 'logic' || experiment?.kind === 'wiring') ? '게임 코드는 이미 바뀌어 있음' : recordsOnly ? '스킬 파일은 그대로' : null,
+      proposal && attempt ? `다시 요청은 결과 ${attempt.record.n}을 바탕으로` : null].filter(Boolean).join(' · ')}</p>}
   </>
   const latest = (item: AttemptView): boolean => item.record.id === attempt?.record.id
   return <section className="sk-card sk-refine" aria-label="에이전트와 다듬기" data-proposal={proposal}>
-    {quiet ? <div className="sk-card-head"><h2 className="sk-card-title">에이전트와 다듬기</h2>{!asked && <span className="sk-meta">아직 요청 없음</span>}</div>
+    {quiet ? <div className="sk-card-head"><h2 className="sk-card-title">에이전트와 다듬기</h2>{!asked && <span className="sk-meta">요청 없음</span>}</div>
       : <h2 className="sk-card-title">에이전트와 다듬기</h2>}
     {asked ? <ol className="sk-history" aria-label="요청과 결과">
       {view.attempts.map((item) => <li key={item.record.id} data-current={latest(item)}>
         <span className="sk-meta">내 요청 {item.record.n}</span>
         <span className="sk-said">{item.input?.request.want || item.record.summary || '—'}</span>
-        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? (footHost ? '도착' : '도착 · 비교해 보세요') : item.record.rejected ? `버림 · ${item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
+        <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? '도착' : item.record.rejected ? `버림 · ${item.record.rejected.reason === DEFAULT_REJECT ? '쓰지 않음' : item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
         {item.result && <span className={latest(item) ? 'sk-result' : 'sk-said'}>{item.result.summary}</span>}
         {onPast !== undefined && item.result?.bundle != null && !(latest(item) && proposal) && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === view.experiment.id}
-          onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
+          onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 현재 값과 비교</button>}
         {item.record.feedback.length > 0 && <ul className="sk-links" aria-label={`결과 ${item.record.n} 피드백`}>{item.record.feedback.map((note) => <li key={note.id} className="sk-meta">
           피드백{note.source === 'agent' ? ' · AI' : ''}{note.frame !== null ? ` · 프레임 ${note.frame}` : ''} · {note.text}</li>)}</ul>}
       </li>)}
-    </ol> : !quiet && <p className="sk-meta">아직 요청이 없습니다. 바꾸고 싶은 점을 적으면 에이전트가 값을 고쳐 제안합니다.</p>}
+    </ol> : !quiet && <p className="sk-meta">요청 없음</p>}
     {earlier.length > 0 && <details className="sk-earlier"><summary className="sk-meta">이전 실험 {earlier.length}개의 요청과 결과</summary>
       {earlier.map((other) => <ol key={other.experiment.id} className="sk-history" aria-label={`${other.experiment.name} 요청과 결과`}>
         {other.attempts.map((item) => <li key={item.record.id}>
@@ -263,28 +267,28 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
           <span className="sk-said">{item.input?.request.want || item.record.summary || '—'}</span>
           {item.result && <span className="sk-said">{item.result.summary}</span>}
           {onPast !== undefined && item.result?.bundle != null && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === other.experiment.id}
-            onClick={() => onPast(other.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
+            onClick={() => onPast(other.experiment.id, item.record.id)}>결과 {item.record.n}을 현재 값과 비교</button>}
         </li>)}
       </ol>)}
     </details>}
     {attempt?.resultProblem && <p role="alert" className="sk-problem">{attempt.resultProblem}</p>}
-    {attempt?.changedFiles.length && !footHost ? <p role="alert" className="sk-problem">이 결과를 만든 뒤 캐릭터 그림이 바뀌었습니다: {attempt.changedFiles.join(', ')}. 지금 그림으로 다시 요청하세요.</p> : null}
+    {attempt?.changedFiles.length && !footHost ? <p role="alert" className="sk-problem">결과를 만든 뒤 캐릭터 그림이 바뀜 · {attempt.changedFiles.join(', ')} · 다시 요청</p> : null}
     {queued !== null ? <div className="sk-queue" role="status">
       <p className="sk-said">{agentQueueNotice(queued)}</p>
-      <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).then((result) => { if (!result.ok) setMessage(`대기를 취소하지 못했습니다: ${result.message}`) },
+      <Button disabled={busy} onClick={() => void window.wb.agentRunStop(target).then((result) => { if (!result.ok) setMessage(`대기 취소 실패 · ${result.message}`) },
         (e: unknown) => setMessage(errorText(e)))}>대기 취소</Button>
     </div> : experiment && attempt && (working || ended || attempt.state === 'failed') && <AgentHandoff compact progressed={false} commands={attempt.commands}
-      target={target} returnTo="결과가 저장되면 이 화면이 새로 고쳐집니다." selection={onRun ? agentPick : undefined} startInHead={runnable} />}
+      target={target} returnTo="결과가 오면 이 화면에 나옴" selection={onRun ? agentPick : undefined} startInHead={runnable} />}
     {proposal && <div className="sk-confirm">
       {reverts.length > 0 && !onPrimary && <div role="alert" className="sk-problem">
-        <p>제안이 온 뒤 직접 고친 값 중 에이전트도 바꾼 {reverts.length}곳은 확정하면 제안 값이 됩니다.</p>
+        <p>반영하면 직접 고친 값 {reverts.length}곳이 제안 값으로 바뀝니다.</p>
         <ul className="sk-links">{reverts.map((line) => <li key={line} className="sk-meta">{line}</li>)}</ul>
       </div>}
-      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} disabled={confirmOff} onClick={confirm}>이 값으로 확정{decision ? ' (Enter)' : ''}</Button>}
-      {/* With the foot (Todo-Experiment-Logic) the 상태 줄 says why and 로직 검사에서 열기 is the 화면 머리's. */}
+      {!onPrimary && <Button variant={quiet ? 'ghost' : 'primary'} disabled={confirmOff} onClick={confirm}>{confirmLabel}{decision ? ' (Enter)' : ''}</Button>}
+      {/* With the foot (Todo-Experiment-Logic) the 상태 줄 says why and 검사에서 열기 is the 화면 머리's. */}
       {attempt.adoptBlock && !footHost && <span className="sk-meta" role="note">{attempt.adoptBlock}</span>}
       {attempt.adoptBlock && !footHost && experiment?.kind === 'logic' && experiment.target.scene && onLogic &&
-        <Button variant="text" onClick={() => onLogic(experiment.target.scene ?? '')}>로직 검사에서 열기</Button>}
+        <Button variant="text" onClick={() => onLogic(experiment.target.scene ?? '')}>검사에서 열기</Button>}
     </div>}
     {footHost ? createPortal(<section className="review-redo sk-refine-foot" aria-label="다시 요청">{form}</section>, footHost) : form}
   </section>

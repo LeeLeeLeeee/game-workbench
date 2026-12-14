@@ -120,11 +120,11 @@ it('numbers saved versions, refuses an unchanged one and counts what changed sin
   const revision = edit((map) => { map.exits = [{ id: 'west', cell: [0, 3] }] })
   const working = openRoom(game, room)
   expect(roomChangeCount(working.versions!.latest!, working.placement)).toBe(1)
-  expect(roomChangeSummary(working.versions!.latest!, working.placement)).toBe('출구 1')
+  expect(roomChangeSummary(working.versions!.latest!, working.placement)).toBe('출입구 1')
   // W65d review 8: entries are matched wherever they are, and the room's settings count on their own.
   const three = { ...working.placement, exits: [{ id: 'a', cell: [0, 1] as [number, number] }, { id: 'b', cell: [0, 2] as [number, number] }, { id: 'c', cell: [0, 3] as [number, number] }] }
-  expect(roomChangeSummary(three, { ...three, exits: three.exits.slice(1) })).toBe('출구 1')
-  expect(roomChangeSummary(three, { ...three, brightness: 60, exits: [...three.exits, { id: 'd', cell: [0, 4] }] })).toBe('출구 1 · 방 설정 1')
+  expect(roomChangeSummary(three, { ...three, exits: three.exits.slice(1) })).toBe('출입구 1')
+  expect(roomChangeSummary(three, { ...three, brightness: 60, exits: [...three.exits, { id: 'd', cell: [0, 4] }] })).toBe('출입구 1 · 방 설정 1')
   const second = saveRoomVersion(game, room, revision)
   if (!second.ok) throw new Error(second.message)
   expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])

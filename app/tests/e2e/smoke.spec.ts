@@ -132,15 +132,15 @@ test('asset tab: motion checks and 확인 badge', async () => {
 })
 
 test('gym: play session → save → reproduced failure → fix → R → 통과', async () => {
-  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true }).click()
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true }).click()
   // 2차 V4 (Logic-Scene.dc.html): the 상태 줄 says the next step, the 주 버튼 is it; 입력 and 결과 are the stage's tabs.
   const item = page.getByRole('region', { name: 'coyote_time 검사 장면' })
   const status = item.locator('.screen-head-status')
   await expect(item).toBeVisible()
   await expect(status).toContainText('미확인 · 다음: 직접 해 보기')
-  await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toBeDisabled()
+  await expect(item.locator('.screen-head').getByRole('button', { name: /^R 검사/ })).toBeDisabled()
   // Why it is off is its title (and "?"), not a line under it (2차 V4 lead decision).
-  await expect(item.locator('.screen-head').getByRole('button', { name: /자동 확인/ })).toHaveAttribute('title', '시도를 저장하면 켜집니다')
+  await expect(item.locator('.screen-head').getByRole('button', { name: /^R 검사/ })).toHaveAttribute('title', '저장한 시도 없음')
   await shot('gym-first.png', 1400)
 
   // Seed the play session as the add-on writes it (Attempts artboard: 1 통과, 2 실패, 3 판정 없음).
@@ -160,7 +160,7 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await list.locator('.logic-row').filter({ hasText: 'enemy_chase' }).click()
   await list.locator('.logic-row').filter({ hasText: 'coyote_time' }).click()
   await expect(item.getByText(/직접 해 본 시도 · \d\d:\d\d · 3개/)).toBeVisible()
-  await expect(status).toContainText('다음: 시도 2 저장 · 저장하면 이 입력으로 자동 확인')
+  await expect(status).toContainText('다음: 시도 2 저장 → 검사')
 
   // 판단 (선택) by keyboard: F, then M + memo.
   await page.keyboard.press('KeyF')
@@ -185,15 +185,15 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
   await expect(ask).toHaveAccessibleName('에이전트에게 맡기기')
   await expect(ask).toBeEnabled()
   await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기')
-  await expect(head.getByRole('button', { name: /자동 확인/ })).toBeEnabled()
-  await expect(item.getByRole('button', { name: '에이전트에게 고쳐 달라고 하기', exact: true })).toHaveCount(0)
-  const askField = item.getByLabel('에이전트에게 고쳐 달라고 할 것')
+  await expect(head.getByRole('button', { name: /^R 검사/ })).toBeEnabled()
+  await expect(item.getByRole('button', { name: /에이전트에게 맡기기/ })).toHaveCount(1)
+  const askField = item.getByLabel('에이전트에게 맡길 것')
   const experiments = (): number => existsSync(join(game, 'gym/experiments')) ? readdirSync(join(game, 'gym/experiments')).length : 0
   const before = experiments()
   await askField.fill('발판 끝에서 늦게 눌러도 점프되게')
   await expect(ask).toBeEnabled()
   // The 상태 줄's 다음 names the 주 버튼.
-  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기 · 고친 뒤 자동 확인')
+  await expect(status).toContainText('실패 · 다음: 에이전트에게 맡기기 → 검사')
   // Enter in the field asks nothing (only the button does, as the first request on an experiment page).
   await askField.press('Enter')
   await expect(ask).toBeEnabled()
@@ -223,13 +223,13 @@ test('gym: play session → save → reproduced failure → fix → R → 통과
 })
 
 test('gym: enemy_chase runs without input → 통과 with a distance_to_hero graph', async () => {
-  const gym = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '로직 검사', exact: true })
+  const gym = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true })
   if (await gym.getAttribute('aria-current') !== 'page') await gym.click()
   const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.locator('.logic-row').filter({ hasText: 'enemy_chase' }).click()
   const item = page.getByRole('region', { name: 'enemy_chase 검사 장면' })
   const status = item.locator('.screen-head-status')
-  await expect(status).toContainText('다음: 자동 확인')
+  await expect(status).toContainText('다음: 검사')
   await page.keyboard.press('KeyR')
   await expect(status).toContainText('입력 없이 돌려 통과했습니다', { timeout: 60_000 })
   await item.getByRole('group', { name: '검사 장면 보기' }).getByRole('button', { name: /^결과/ }).click()

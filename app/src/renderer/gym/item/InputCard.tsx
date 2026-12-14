@@ -33,7 +33,7 @@ export function InputCard({ gameId, view, saving: savingGroup, actions, opened: 
     return (
       <Card aria-label="입력">
         <h2 className="h-card">입력</h2>
-        <p className="gym-muted">입력 없이 시작 배치에서 그대로 돌림</p>
+        <p className="gym-muted">입력 없음 · 시작 배치 그대로</p>
       </Card>
     )
   }
@@ -99,7 +99,7 @@ export function InputCard({ gameId, view, saving: savingGroup, actions, opened: 
               <span className="gym-row-actions">
                 <Button onClick={() => onBug(row.name)}>버그 메모</Button>
                 <Button icon={<Icon name="rewind" />} onClick={() => onReplay(row.name)}>
-                  다시 보기
+                  재생
                 </Button>
                 <Button variant="icon" aria-label={`${row.name} 지우기`} icon={<Icon name="trash" size={18} />} onClick={() => void remove(row.name)} />
               </span>

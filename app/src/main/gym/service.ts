@@ -243,7 +243,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
       try {
         const def = await loadItem(game.path, item)
         if (!def) return fail('항목을 찾을 수 없습니다.')
-        if (!def.configured) return fail('맵과 배치를 채우면 켜집니다.')
+        if (!def.configured) return fail('맵과 배치 채우기 전')
         const session = sessionId(new Date())
         const dir = paths.session(game.path, item, session)
         ensureWorkbenchDir(game.path)
@@ -272,7 +272,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
 
     async saveAttempt(game: GymGame, item: string, session: string, attempt: number): Promise<ActionResult & { failureRunId?: string }> {
       const k = key(game.id, item)
-      if (headless.has(k)) return fail('확인하는 중입니다.')
+      if (headless.has(k)) return fail('검사 중')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
       const state: Running = { activity: 'save_check', done: 0, total: 2, checkingInput: null }
@@ -324,14 +324,14 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
 
     async run(game: GymGame, item: string): Promise<ActionResult> {
       const k = key(game.id, item)
-      if (headless.has(k)) return fail('확인하는 중입니다.')
+      if (headless.has(k)) return fail('검사 중')
       // Held across the awaits below, so a second R (or Shift+R) cannot start the same item meanwhile.
       headless.set(k, { activity: 'auto', done: 0, total: 0, checkingInput: null })
       try {
         const data = await loadItemData(game.path, item)
         if (!data) return fail('항목을 찾을 수 없습니다.')
         if (!data.def.hasJudge) return fail('판정 코드(judge)를 쓰면 켜집니다.')
-        if (!runEnabled(data.def, data.inputs.length)) return fail('시도를 저장하면 켜집니다.')
+        if (!runEnabled(data.def, data.inputs.length)) return fail('저장한 시도 없음')
         const godot = godotOf(game)
         if (!godot) return fail(NO_GODOT)
         await runItem(game, godot, data, 'auto')
@@ -396,11 +396,11 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
     },
 
     async runAll(game: GymGame, targets?: readonly string[]): Promise<ActionResult> {
-      if (runAlls.get(game.id)?.running) return fail('모두 자동 확인 중입니다.')
+      if (runAlls.get(game.id)?.running) return fail('모두 검사 중')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
       const names = targets ? [...new Set(targets)] : await listItemNames(game.path)
-      if (runAlls.get(game.id)?.running) return fail('모두 자동 확인 중입니다.')
+      if (runAlls.get(game.id)?.running) return fail('모두 검사 중')
       const s: RunAllFacts = {
         running: true,
         done: 0,
@@ -455,7 +455,7 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
 
     async runInput(game: GymGame, item: string, name: string, presses: InputPress[], hash: string): Promise<GymInputRunResult> {
       const k = key(game.id, item)
-      if (headless.has(k)) return fail('확인하는 중입니다.')
+      if (headless.has(k)) return fail('검사 중')
       const godot = godotOf(game)
       if (!godot) return fail(NO_GODOT)
       headless.set(k, { activity: 'auto', done: 0, total: 1, checkingInput: null })

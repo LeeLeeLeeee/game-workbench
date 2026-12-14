@@ -20,7 +20,6 @@ export function RoomDoodleImportPanel({ id, revision, count, problem, cells, sel
     {problem ? <p role="status">{problem}</p> : <>
       <ul>{Object.entries(DOODLE_CELL_LABELS).map(([status, label]) =>
         <li key={status}><span className={`room-doodle-swatch ${status}`} />{label} {cells.filter((cell) => cell.status === status).length}칸</li>)}</ul>
-      <p className="room-tool-hint">방에서 표시한 칸을 선택하면 색 뜻과 현재 지형을 보고 적용할 칸을 고를 수 있습니다.</p>
       {cells.some(({ status }) => status === 'available') && <Button disabled={disabled || selectedCount === 0} onClick={onApply}>
         통행 초안 적용 · {selectedCount}칸
       </Button>}
@@ -34,9 +33,9 @@ export function RoomDoodleImportPanel({ id, revision, count, problem, cells, sel
             onChange={(event) => onExclude(active, !event.target.checked)} /> 통행 초안에 포함
         </label>}
         {action && <Button disabled={disabled} onClick={() => onAction(action, [active.x, active.y])}>
-          {action === 'exit' ? '이 칸에 출구 준비' : '통행 도구에서 확인'}
+          {action === 'exit' ? '이 칸에 출입구 준비' : '통행 도구에서 확인'}
         </Button>}
-      </div> : selected && <p role="status">({selected[0]}, {selected[1]})에는 가져오기 표시가 없습니다.</p>}
+      </div> : selected && <p role="status">({selected[0]}, {selected[1]}) · 표시 없음</p>}
     </>}
   </section>
 }

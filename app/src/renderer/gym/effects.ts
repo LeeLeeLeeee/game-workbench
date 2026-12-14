@@ -160,7 +160,7 @@ export function readLab(stored: string | null, legacy: string | null): LabState 
 export function readLegacySaved(saved: unknown[]): LabDraft[] {
   return saved.map((raw) => {
     const item = readSaved(raw)
-    if (!item) throw new Error('브라우저에 저장한 실험의 이름과 캐릭터를 확인하세요.')
+    if (!item) throw new Error('저장한 실험의 이름이나 캐릭터 없음')
     return item
   })
 }

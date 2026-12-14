@@ -106,7 +106,7 @@ test('saved input: pass at 6, fail at 3, capture frame 100 only on request and h
   expect(result(passed)).toMatchObject({ verdict: 'pass', judgeFrame: 99, failedFrame: null, expected: null, actual: null, snapshotPath: null })
 
   writeFileSync(hero, code)
-  await item.getByRole('button', { name: 'R 자동 확인', exact: true }).click()
+  await item.getByRole('button', { name: 'R 검사', exact: true }).click()
   await expect(leaf).toContainText(/실패 · \d+ms/, { timeout: 60_000 })
   expectHeadless(afterSave, 1)
   const afterCheck = godotCalls().length
@@ -176,7 +176,8 @@ test('saved input: pass at 6, fail at 3, capture frame 100 only on request and h
   expect(captureCalls).toHaveLength(1)
   expect(captureCalls[0]).toContain('--gym-mode=replay')
   expect(captureCalls[0]).not.toContain('--headless')
-  await expect(report.getByText('직전 프레임 100', { exact: true })).toBeVisible()
+  await expect(report.getByText('직전 프레임 100 · 누르면 폴더 열기', { exact: true })).toBeVisible()
+  await expect(report.getByRole('button', { name: '직전 프레임 100 그림 · 폴더 열기' })).toBeVisible()
   await expect(item.locator('.gym-graph svg')).toBeInViewport({ ratio: 0.1 })
   const pictureBox = (await image.boundingBox())!
   const table = report.getByRole('table')
@@ -184,7 +185,7 @@ test('saved input: pass at 6, fail at 3, capture frame 100 only on request and h
   expect(pictureBox.width).toBeLessThanOrEqual((await report.boundingBox())!.width / 2)
 
   await report.getByRole('button', { name: '실패 요약 복사' }).click()
-  await expect(report.getByText('실패 요약을 복사했습니다.')).toBeVisible()
+  await expect(report.getByText('실패 요약 복사함')).toBeVisible()
   expect(await image.boundingBox()).toEqual(pictureBox)
   expect(await table.boundingBox()).toEqual(tableBox)
   const copy = await app.evaluate(({ clipboard }) => clipboard.readText())
@@ -192,7 +193,7 @@ test('saved input: pass at 6, fail at 3, capture frame 100 only on request and h
     `결과: .workbench/runs/${scene}/${current.runId}.json`, '실패 프레임: 101 (0부터)', '기대값: velocity_y < 0', '실제값: velocity_y = 160', `그림: ${picture}`]) {
     expect(copy).toContain(line)
   }
-  await expect(item.getByLabel('에이전트에게 고쳐 달라고 할 것')).toHaveValue('')
+  await expect(item.getByLabel('에이전트에게 맡길 것')).toHaveValue('')
   const handoff = item.locator('.screen-head').getByRole('button', { name: '에이전트에게 맡기기' })
   await expect(handoff).toBeDisabled()
   await leaf.click()
@@ -225,7 +226,7 @@ func judge(g: GymJudge) -> void:
   const list = page.getByRole('region', { name: '검사 장면 목록' })
   await list.locator('.logic-row').filter({ hasText: scene }).click()
   const item = page.getByRole('region', { name: `${scene} 검사 장면` })
-  await item.getByRole('button', { name: 'R 자동 확인', exact: true }).click()
+  await item.getByRole('button', { name: 'R 검사', exact: true }).click()
   const leaf = list.locator('.gym-tree-input').filter({ hasText: '입력 없음' })
   await expect(leaf.locator('.gym-tree-meta')).toHaveText(/실패 · \d+ms/, { timeout: 90_000 })
   const failed = runs(scene)[0]
@@ -242,7 +243,7 @@ func judge(g: GymJudge) -> void:
 
   const sceneFile = join(game, `gym/${scene}.tscn`)
   writeFileSync(sceneFile, readFileSync(sceneFile, 'utf8').replace('uses_input = false', 'uses_input = false\nmax_frames = 1'))
-  await item.getByRole('button', { name: 'R 자동 확인', exact: true }).click()
+  await item.getByRole('button', { name: 'R 검사', exact: true }).click()
   await expect.poll(() => runs(scene).length).toBe(2)
   const capped = runs(scene).at(-1)!
   expect(result(capped)).toMatchObject({ failedFrame: 0, actual: { distance_to_hero: expect.any(Number), missing: null }, snapshotPath: null })
@@ -273,6 +274,11 @@ test('forked input keeps its editor and its memo does not attach the default fai
   await inputTab.click()
   await inputs.locator('.gym-input-select').filter({ hasText: 'coyote_time-1' }).click()
   await expect(inputs.getByRole('heading', { name: '입력 표 · coyote_time-1' })).toBeVisible()
+  // W77 review P1: a fork keeps only the edits from the chosen frame on, and says how many earlier ones it drops.
+  await inputs.locator('button[data-frame="2"]').first().click()
+  await expect(inputs.getByText(/앞 수정/)).toHaveCount(0)
+  await inputs.getByLabel('게임 프레임', { exact: true }).fill('5')
+  await expect(inputs.getByText('게임 프레임 5 앞 수정 1프레임은 새 기록에서 빠짐', { exact: true })).toBeVisible()
   await inputs.getByRole('button', { name: '여기서 갈라 새 기록' }).click()
   await expect(inputs.getByRole('heading', { name: '입력 표 · coyote_time-2' })).toBeVisible()
   await expect(inputTab).toHaveAttribute('aria-pressed', 'true')
@@ -280,7 +286,7 @@ test('forked input keeps its editor and its memo does not attach the default fai
   await expect(fork).toContainText('검사 안 함')
   await fork.click()
   await expect(resultTab).toHaveAttribute('aria-pressed', 'true')
-  await expect(item.getByText('이 입력의 검사 결과가 아직 없습니다')).toBeVisible()
+  await expect(item.getByText('검사 결과 없음', { exact: true })).toBeVisible()
   await expect(report).toHaveCount(0)
 
   await sceneButton.click()
@@ -290,9 +296,9 @@ test('forked input keeps its editor and its memo does not attach the default fai
   await inputs.locator('.gym-input-row').filter({ hasText: 'coyote_time-2' })
     .getByRole('button', { name: '버그 메모', exact: true }).click()
   const panel = item.getByRole('region', { name: '버그 메모', exact: true })
-  await expect(panel.getByLabel('연결할 입력')).toHaveValue('coyote_time-2')
-  await panel.getByLabel('기대했던 결과').fill('갈라 만든 입력에서 점프합니다.')
-  await panel.getByLabel('실제로 일어난 일').fill('발판에서 떨어집니다.')
+  await expect(panel.getByLabel('입력 기록')).toHaveValue('coyote_time-2')
+  await panel.getByLabel('기대 결과').fill('갈라 만든 입력에서 점프합니다.')
+  await panel.getByLabel('문제', { exact: true }).fill('발판에서 떨어집니다.')
   await panel.getByRole('button', { name: '메모 저장', exact: true }).click()
   await item.getByRole('button', { name: /^(에이전트에게 맡기기|에이전트에게 고쳐 달라고 하기)$/ }).click()
   const experiments = join(game, 'gym/experiments')
@@ -328,7 +334,7 @@ test('forked input keeps its editor and its memo does not attach the default fai
   await expect.poll(async () => Math.round((await list.boundingBox())?.width ?? 0)).toBe(200)
   writeFileSync(metaFile, originalMeta)
   const beforeBatch = godotCalls().length
-  await list.getByRole('button', { name: '모두 자동 확인' }).click()
+  await list.getByRole('button', { name: /^모두 검사/ }).click()
   const summary = list.locator('.gym-runall-summary')
   await expect(summary).toHaveText(/통과 \d+ · 실패 [1-9]\d* · 건너뜀 \d+/, { timeout: 90_000 })
   expectHeadless(beforeBatch, 3)

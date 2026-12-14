@@ -65,7 +65,7 @@
 .sk-sheet.sk-embedded > .sk-body > :is(.sk-stage, .sk-side) { flex: 1 1 300px; overflow: visible; }
 /* 물결 2 스킬 화면 (design.md 2부 S1·S2·S3). 무대 열은 세로 flex라 자식이 눌리지 않게 한다 (3-4). */
 .sk-sheet:not(.sk-decision) > .sk-body > .sk-stage > *, .sk-sheet:not(.sk-decision) > .sk-body > .sk-side > * { flex-shrink: 0; }
-.sk-mini { height: 24px; padding: 0 8px; border: 1px solid var(--iron); border-radius: var(--radius-pill); background: transparent; color: var(--pearl); font: inherit; font-size: var(--text-xs); white-space: nowrap; cursor: pointer; }
+.sk-mini { height: 36px; padding: 0 8px; border: 1px solid var(--iron); border-radius: var(--radius-pill); background: transparent; color: var(--pearl); font: inherit; font-size: var(--text-xs); white-space: nowrap; cursor: pointer; }
 .sk-mini:hover:not(:disabled) { color: var(--white); border-color: var(--pearl); }
 .sk-mini:disabled { color: var(--ash); border-color: var(--graphite); cursor: default; }
 .sk-way-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

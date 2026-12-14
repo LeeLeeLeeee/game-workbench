@@ -26,15 +26,14 @@ export function usePlayAddon(gameId: string | null, onError?: (message: string) 
 
 /** Where the replaced add-on is and how to put it back (Opus review P2-1). */
 export function addonBackupNote(backup: string): string {
-  return `바꾸기 전 애드온은 ${backup}/workbench_play에 있습니다. 되돌리려면 게임의 addons/workbench_play를 이 폴더로 바꾸세요(Finder에서 숨은 폴더 보기: ⌘⇧.).`
+  return `바꾸기 전 애드온 · ${backup}/workbench_play · 되돌리려면 게임의 addons/workbench_play를 이 폴더로 바꾸기(숨은 폴더 보기 ⌘⇧.)`
 }
 
 const featureAddons = {
   effects: { missing: (state: PlayAddonState) => state.old.includes('baked_effects.gd'), subject: '매끄러운 이펙트', particle: '를' },
   pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' },
   propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
-  effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를',
-    note: '갱신 전에 게임을 Godot에서 실행하면 더하기는 보통 섞기로, 정한 시간은 시전 동안으로 보입니다.' },
+  effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' }
 }
 
@@ -44,7 +43,7 @@ function featureNote(subjects: readonly { subject: string; particle: string }[],
   const last = subjects.at(-1)
   if (!last) return ''
   const features = [...subjects.slice(0, -1).map(({ subject }) => subject), last.subject + last.particle].join(', ')
-  return `${features} 게임에서 쓰려면 ${update ? '새 ' : ''}실행 애드온이 필요합니다.`
+  return `${features} 게임에서 쓰려면 ${update ? '새 ' : ''}실행 애드온 필요`
 }
 
 function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readonly AddonFeature[]): string {
@@ -52,13 +51,7 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
     .filter((key, index, keys) => keys.indexOf(key) === index && featureAddons[key].missing(state))
     .map((key) => { const { subject, particle } = featureAddons[key]; return { subject, particle } })
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
-  // M38: a missing feature may add what the game shows until the add-on is updated.
-  const notes = features.flatMap((key) => {
-    const entry: { missing: (state: PlayAddonState) => boolean; note?: string } = featureAddons[key]
-    return entry.note && entry.missing(state) ? [entry.note] : []
-  })
-  const reasons = [featureNote(subjects, true) || '옛 파일이 있으면 게임이 앱의 지금 애드온과 다르게 돌 수 있습니다.', ...notes].join(' ')
-  return legacyOutside ? `${reasons} 애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.` : reasons
+  return featureNote(subjects, true) || '옛 파일 있음 · 게임이 앱과 다르게 돌 수 있음'
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
@@ -85,7 +78,7 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
         return
       }
       setState(result.state)
-      const note = `애드온을 앱 것으로 바꿨습니다.${result.backup ? ` ${addonBackupNote(result.backup)}` : ''}${result.warning ? ` ${result.warning}` : ''}`
+      const note = `애드온을 앱 것으로 바꿈${result.backup ? ` · ${addonBackupNote(result.backup)}` : ''}${result.warning ? ` · ${result.warning}` : ''}`
       if (onUpdated && !result.state.old.length && !result.state.edited.length) onUpdated(note, result.state)
       else setMessage(note)
     } catch (error) { setMessage(errorText(error)) }
@@ -98,16 +91,16 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
     try {
       const result = await window.wb.playAddonRestore(gameId)
       if (result.state) setState(result.state)
-      setMessage(result.ok ? '바꾸기 전 애드온으로 되돌렸습니다.' : result.message)
+      setMessage(result.ok ? '바꾸기 전 애드온으로 되돌림' : result.message)
     } catch (error) { setMessage(errorText(error)) }
     finally { setBusy(false) }
   }
 
   const stopped = state?.interrupted
   if (stopped) {
-    const label = '애드온 바꾸기가 중간에 멈췄습니다.'
+    const label = '애드온 바꾸기 중단'
     const details = label +
-      (stopped.backup ? ` 바꾸기 전 애드온은 ${stopped.backup}/workbench_play에 있습니다.` : '') +
+      (stopped.backup ? ` · 바꾸기 전 애드온 ${stopped.backup}/workbench_play` : '') +
       (stopped.problem ? `\n${stopped.problem}` : '')
     return <div className="play-addon-update" data-inline={inline || undefined}>
       <p role="alert" className="caption gym-play-reason" title={inline ? [details, message].filter(Boolean).join(' ') : undefined}>{inline ? message || label : details}</p>
@@ -118,7 +111,7 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   const needed = state ? features.map(key => featureAddons[key]).filter(({ missing }) => missing(state)) : []
   const legacyOutside = outside && !!state?.installed && !state.outsideFloor
   const outsideInstallNote = outside && state && !state.installed && !state.outsideFloor
-    ? '실행 애드온을 넣으면 쿼터뷰 방 밖 바닥이 게임에서도 앱과 같은 방식으로 보입니다.' : ''
+    ? '쿼터뷰 방 밖 바닥을 게임에서 쓰려면 실행 애드온 필요' : ''
   if (!state || (!state.installed && !install) ||
       (!legacyOutside && !outsideInstallNote && (!state.old.length || ((features.length > 0 || featureOnly) && !needed.length)))) {
     if (inline) return message ? <div className="play-addon-update" data-inline>
@@ -133,21 +126,21 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   const needsFeature = !state.installed ? featureNote(needed) : ''
   const edited = state.edited.length > 0
   const details = [
-    state.installed ? `애드온이 옛 판입니다${state.old.length ? `: ${state.old.join(', ')}` : '.'}\n${oldNote(state, legacyOutside, features)}` : '게임에 실행 애드온이 없습니다.',
+    state.installed ? `애드온 업데이트 가능${state.old.length ? ` · ${state.old.join(', ')}` : ''}\n${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
-    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.` : '',
-    state.installed ? '바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.' : ''
+    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
+    state.installed ? '바꾸기 전 애드온은 .workbench/addon-backups에 보관' : ''
   ].filter(Boolean).join('\n')
-  const label = state.installed ? '실행 애드온이 옛 판입니다.' : needsFeature || '게임에 실행 애드온이 없습니다.'
-  const summary = message || (edited ? `${label} 게임에서 고친 파일도 바뀝니다.` : label)
+  const label = state.installed ? '애드온 업데이트 가능' : needsFeature || '실행 애드온 없음'
+  const summary = message || (edited ? `${label} · 게임에서 고친 파일도 덮어씀` : label)
   // 3-13: what changes in the game first; the file names only behind 「바꿀 파일」.
   const lead = [
-    state.installed ? `${label} ${oldNote(state, legacyOutside, features)}` : '게임에 실행 애드온이 없습니다.',
+    state.installed ? `${label} · ${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
-    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮습니다.` : '',
-    state.installed ? '바꾸기 전 애드온은 게임 안 .workbench/addon-backups 폴더에 통째로 남깁니다.' : ''
+    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
+    state.installed ? '바꾸기 전 애드온은 .workbench/addon-backups에 보관' : ''
   ].filter(Boolean).join('\n')
   return <div className="play-addon-update" data-inline={inline || undefined}>
     {inline ? <p role={message ? 'alert' : undefined} className="caption gym-play-reason" title={[details, message].filter(Boolean).join(' ')}>{summary}</p>

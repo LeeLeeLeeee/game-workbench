@@ -124,7 +124,7 @@ export function CandidateReview({ view, pickStep, candidateView, repick, frozen,
       <CandidateNote preview={preview} oneLine kind={view.job.kind} sharedWarnings={warnings} />
       <WallOutline file={preview?.wallOutline?.file} image={image} />
       {view.job.kind === 'wall' && preview?.ok === false && pickStep.canPick && <p className="mk-preview-problem">
-        픽셀 변환 실패 예상{preview.wallOutline?.repairable && ' · 변환 뒤 손질 가능'}
+        픽셀 변환 실패 예상{preview.wallOutline?.repairable ? ' · 변환 뒤 손질 가능' : ' · 다른 후보 받기나 디자인 다시 요청'}
       </p>}
       {pickStep.state !== 'failed' && (pickStep.waiting?.kind === 'pick'
         ? pickStep.waiting.choice === file && <Badge text="받음" tier="done" />
@@ -247,6 +247,7 @@ function CandidateQualityDetails({ view, cards }: { view: MakerView; cards: { fi
     <dialog ref={dialog} role="dialog" className="mk-manage-dialog" aria-labelledby={title}>
       <h2 id={title}>후보 검사 자세히</h2>
       <ul>{measurements}</ul>
+      <p>주의 기준 · 외톨이 픽셀 8% 넘음, 또는 불투명 픽셀 400개 이상에서 덩어리당 6픽셀 미만</p>
       <form method="dialog"><Button type="submit" style={{ minHeight: 36 }}>닫기</Button></form>
     </dialog>
   </div>

@@ -387,8 +387,8 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
         <span className="fx-cast">공격자 <b>{aTitle}</b> {aMotion?.name ?? ''}{aMotion && scaleNote(aScale)}{attacker?.item && <span> · 들고 있는 무기: {attacker.item.displayName ?? attacker.item.name}</span>} <span aria-hidden="true">→</span> 피격자 <b>{tTitle}</b> {tMotion?.name ?? ''}{tMotion && scaleNote(tScale)}</span>
         {play && !under && <span className="fx-skill-tag">스킬 <b>{play.skill.name}</b></span>}
         <span className="fx-grow" />
-        {/* 스킬 화면 says this in its "?" help (Skill-Sheet.dc.html: the stage head names who stands there only). */}
-        {!under && <span className="fx-tag">앱이 그린 미리보기 · 다가가는 길과 닿는 순간은 실제 계산이 아님</span>}
+        {/* W77 review: the warning stays on every stage, 스킬 화면's too, so a chosen 맞음 is not read as a real hit. */}
+        <span className="fx-tag">앱 미리보기 · 실제 충돌 계산 아님</span>
         {layout && <span>화면 {formatGameScale(scale)}</span>}
       </div>
       <div className="fx-stage" ref={stageRef}>
@@ -397,7 +397,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
           style={layout ? { width: layout.width * scale, height: layout.height * scale } : { width: 0, height: 0 }} />
         {extras.slot && <span className="fx-slot-mark" aria-label={`지금 보는 쪽 ${extras.slot}`}>{extras.slot}</span>}
         {stageTags && <span className="fx-miss-tag">{stageTags}</span>}
-        {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트를 불러오는 중…'}</span>}
+        {(!ready || cast.waiting) && <span className="fx-stage-wait" role="status">{(cast.waiting ?? '').endsWith('중…') || !cast.waiting ? <Spinner /> : null}{cast.waiting ?? '스프라이트 읽는 중…'}</span>}
       </div>
       {show.pathGuide && <p className="caption tr-path-meaning">미리 보기 참고선 · {show.pathGuide.path.meaning}</p>}
       {!under && <div className="fx-cast-row">
@@ -410,7 +410,7 @@ export function StageView({ playhead, cast, show, sound, extras }: StageViewProp
     {tl && under && <Transport stageId={stageId} playhead={playhead} tl={tl} readoutRef={readoutRef} speed={speed} loop={playbackLoop} loopDisabled={reactionHold} onSpeed={setSpeed} onLoop={setLoop}
       onToggle={togglePlay} onRestart={() => playhead.seek(0)} onStep={step} />}
     {tl && under && <IntentLine playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} />}
-    {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리를 불러오는 중</p>}
+    {sound.attachedOn && sound.attachedAudio?.loading && <p className="caption" role="status"><Spinner />소리 읽는 중</p>}
     {sound.attachedOn && [...(decoded?.values() ?? [])].some((item) => item.problem) && <p className="caption fx-problem" role="status">{[...new Set([...(decoded?.values() ?? [])].flatMap((item) => item.problem ? [item.problem] : []))].join(' · ')}</p>}
     {tl && !under && <IntentPanel playhead={playhead} tl={tl} profile={profile} motion={aMotion} windows={windows} phase={phase} skill={play !== null} />}
     {under ? under(timeline, result) : timeline}

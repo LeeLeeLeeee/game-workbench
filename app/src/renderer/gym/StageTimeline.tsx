@@ -50,7 +50,7 @@ export function TimelineView({ playhead, tl, profile, cursorRef, play, windows, 
       ? <button key={`f${seg.frame}`} type="button" className={`fx-ev fx-frame${seg.frame === current ? ' cur' : ''}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
         aria-label={`프레임 ${seg.frame + 1}로 이동, ${Math.round(seg.t1 - seg.t0)}ms`} aria-current={seg.frame === current ? 'true' : undefined} onClick={() => onFrame(seg.frame)}>{seg.frame + 1}</button>
       : <span key={seg.kind} className={`fx-ev ${seg.kind === 'freeze' ? 'fx-freeze' : 'fx-hold'}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
-        title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지: 효과가 끝날 때까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>)],
+        title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지 · 효과 끝까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>)],
     ['접촉', <span key="c" className={`fx-mark${tl.contact ? '' : ' miss'}`} style={{ left: pct(tl.hitAt) }}><i>{tl.contact ? '접촉' : '빗나감'}</i></span>],
     ['타격 정지', band(w.hitstop, `${tl.hitstop}ms`, 'hatch')],
     ['피격 번쩍임', band(w.flash, `${profile.flash}ms`)],
@@ -81,7 +81,7 @@ export function TimelineView({ playhead, tl, profile, cursorRef, play, windows, 
       : <span className="fx-sound" style={{ left: pct(w.sound) }}><i>{soundOn ? '합성 임시음' : '소리 꺼짐'} {formatValue(SOUND_OFFSET, profile.soundOffset)}</i></span>])
   return <section className="fx-tl" aria-label="타임라인">
     <div className="fx-tl-head"><h2 className="h-section">타격과 연출 이벤트</h2>
-      <span className="caption">폭은 실제 시간 비례. 빗금은 타격 정지(시간이 멈춤), 점선은 효과가 끝날 때까지 마지막 자세 유지.</span></div>
+      <span className="caption">폭 = 실제 시간 · 빗금 = 타격 정지 · 점선 = 마지막 자세 유지</span></div>
     <div className="fx-tl-body" ref={body}
       onPointerDown={(event) => {
         if (event.target instanceof HTMLElement && event.target.closest('button')) return
