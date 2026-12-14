@@ -260,7 +260,7 @@ describe('item page', () => {
 
   it('another open window disables play here', async () => {
     const v = await view(null, { running: null, lastPlayEmpty: false, otherWindowOpen: true })
-    expect(v.statusLine.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
+    expect(v.statusLine.playDisabledReason).toBe('Godot 창 열림 · 닫으면 켜짐')
     expect(v.statusLine.primary).toBeNull()
   })
 

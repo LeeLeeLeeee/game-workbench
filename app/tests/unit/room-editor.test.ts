@@ -1553,7 +1553,7 @@ it('recovers a wall when another window saved an exit on the same cell', () => {
   expect(saveRoom(game, wallRoom, randomUUID(), initial.revision, { ...base, exits: [exit] }, false)).toMatchObject({ ok: true })
   const draft = keepRoomDraft(game, wallRoom, randomUUID(), painted, base)
   const recovered = openRoom(game, wallRoom, draft)
-  expect(recovered.recovery?.conflicts).toMatchObject([{ id: 'wall:2,2', saved: '출구 gate', mine: 'gray_wall' }])
+  expect(recovered.recovery?.conflicts).toMatchObject([{ id: 'wall:2,2', saved: '출입구 gate', mine: 'gray_wall' }])
   expect(recovered.placement.exits).toEqual([exit])
   expect(recovered.placement.walls[2].slice(2, 4)).toEqual([null, 'gray_wall'])
   expect(recovered.placement.wallPieces[2][3]).toBe(4)

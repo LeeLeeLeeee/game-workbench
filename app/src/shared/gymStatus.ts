@@ -397,7 +397,7 @@ function isChecking(item: GymItemFacts): boolean {
 }
 
 function playDisabledReason(item: GymItemFacts): string | null {
-  if (isWindowOpen(item)) return 'Godot 창이 열려 있습니다. 창을 닫으면 켜집니다'
+  if (isWindowOpen(item)) return 'Godot 창 열림 · 닫으면 켜짐'
   if (!item.configured) return '맵과 배치 채우기 전'
   return null
 }

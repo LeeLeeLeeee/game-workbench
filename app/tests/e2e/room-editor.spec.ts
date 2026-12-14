@@ -1660,7 +1660,7 @@ test('offers both exits when a stale window picks a different exit from the same
   await reload.click()
   await roomButton('작업 초안 복구').click()
   const panel = room().getByRole('region', { name: '작업 초안 충돌' })
-  const choice = panel.getByRole('listitem').filter({ hasText: '겹친 출구 · 2, 2' })
+  const choice = panel.getByRole('listitem').filter({ hasText: '겹친 출입구 · 2, 2' })
   await expect(choice).toContainText('저장된 값 · north')
   await expect(choice).toContainText('내 값 · east')
   expect(readPlacement(game, legacyRoom).exits).toEqual([north])

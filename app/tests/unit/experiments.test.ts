@@ -174,7 +174,7 @@ describe('gym experiments', () => {
     expect(a1).toEqual({ ok: true, id: 'a1' })
     let view = getExperiment(game, REPO, id)
     expect(view.attempts[0].state).toBe('waiting')
-    expect(view.attempts[0].adoptBlock).toContain('결과가 아직 없습니다')
+    expect(view.attempts[0].adoptBlock).toContain('에이전트 결과 없음')
     expect(setVerdict(game, REPO, id, 'a1', { kind: 'adopt' }).ok).toBe(false)
     expect(view.attempts[0].commands.claude).toContain(dir('a1'))
     expect(attemptRunLaunch(game, REPO, id, 'a1')).toEqual({ cwd: REPO, gameDir: game, prompt: expect.stringContaining(`${dir('a1')}/request.md`), dirs: [dir('a1')], edit: [dir('a1')], bash: ['tools/agent/run python3 tools/gym/gym.py *'] })

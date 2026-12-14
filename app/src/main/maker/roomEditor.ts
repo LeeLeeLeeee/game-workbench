@@ -264,7 +264,7 @@ function roomSettings(game: string, name: string, raw: unknown): MapSettings {
 }
 
 const legacyExitCells = { allowDuplicateExitCells: true }
-const duplicateExitMessage = '같은 칸에 있는 출구 중 남길 출구를 먼저 고르세요.'
+const duplicateExitMessage = '같은 칸에 있는 출입구 중 남길 출입구를 먼저 고르세요.'
 
 function roomCharacterReferenceHeight(game: string): number {
   try {
@@ -791,8 +791,8 @@ function renameLinksTo(game: string, source: RoomFiles, renames: Map<string, str
       })
     } catch (error) {
       const title = (() => { try { return roomLinkTitle(game, target) } catch { return name } })()
-      const which = found.map((exit) => roomExitMention(exit, all)).join(', ') || '출구'
-      problems.push(`「${title}」의 ${which}를 새 출구 이름으로 고치지 못했습니다. 그 방을 열어 다시 이으세요. ${errorMessage(error)}`)
+      const which = found.map((exit) => roomExitMention(exit, all)).join(', ') || '출입구'
+      problems.push(`「${title}」의 ${which}를 새 출입구 이름으로 고치지 못했습니다. 그 방을 열어 다시 이으세요. ${errorMessage(error)}`)
     }
   }
   return { renamed, problems }
@@ -1222,7 +1222,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     const wall = current.walls[y][x]
     const changedWall = moved && wall && wall !== base.walls[y][x] ? `벽 ${wall} · 칸 ${x}, ${y}` : null
     // Resolving the same old overlap is one choice, even though each draft removed different IDs.
-    if (apply({ kind: 'placement', id: `exit-cell:${key}`, name: `겹친 출구 · ${cell.join(', ')}`,
+    if (apply({ kind: 'placement', id: `exit-cell:${key}`, name: `겹친 출입구 · ${cell.join(', ')}`,
       saved: [saved.id, blocker && describeExit(blocker, undefined), changedWall].filter(Boolean).join(' · '),
       mine: moved ? describeExit(mine, saved) : mine.id }, true)) {
       exits.delete(saved.id)
@@ -1296,7 +1296,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     if (mine === null && draftExitCells.has(mapCellKey({ x, y }))) return saved
     const blockingExits = mine === null ? [] : [...exits.values()].filter(({ cell }) => cell[0] === x && cell[1] === y)
     const entry: RoomConflict = blockingExits.length
-      ? { kind: 'placement', id: `wall:${x},${y}`, name: `벽 · ${x}, ${y}`, saved: `출구 ${blockingExits.map(({ id }) => id).join(', ')}`, mine: mine ?? '벽 없음' }
+      ? { kind: 'placement', id: `wall:${x},${y}`, name: `벽 · ${x}, ${y}`, saved: `출입구 ${blockingExits.map(({ id }) => id).join(', ')}`, mine: mine ?? '벽 없음' }
       : { kind: 'wall', id: `wall:${x},${y}`, x, y, saved, mine }
     if (!apply(entry, before !== saved || blockingExits.length > 0)) return saved
     for (const { id } of blockingExits) exits.delete(id)
@@ -1440,7 +1440,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const resized = [current, placement].some((map) => !equal(base.size, map.size) || !equal(base.resizeChanges, map.resizeChanges))
   if (resized) {
     return chooseWholeRoom('size', '저장한 방과 초안의 좌표가 달라 이어 붙일 수 없습니다.',
-      (map) => `${map.size.join('×')}칸 · 출구 ${map.exits.length}개 · 소품 ${map.props.length}개`, equal(base, current))
+      (map) => `${map.size.join('×')}칸 · 출입구 ${map.exits.length}개 · 소품 ${map.props.length}개`, equal(base, current))
   }
   const previous = isRecord(data.decisions) && data.decisions.revision === room.revision && isRecord(data.decisions.values)
     ? data.decisions.values : {}
@@ -1490,7 +1490,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const describe = (candidate: RoomPlacement) => {
       const height = mapHeight(candidate)
       const raised = height?.heights.join('').replaceAll('0', '').length ?? 0
-      return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출구 ${candidate.exits.length}개 · 소품 ${candidate.props.length}개`
+      return `높인 칸 ${raised} · 계단 ${height?.stairs.length ?? 0}개 · 출입구 ${candidate.exits.length}개 · 소품 ${candidate.props.length}개`
     }
     return chooseWholeRoom('height', heightProblem ?? '두 창에서 방 높이를 다르게 바꿨습니다.', describe, false, pending)
   }
@@ -1587,7 +1587,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         try {
           if (link.exit && addReturnExit(game, files, exit)) returnLinks.push({ room: link.room, exit: link.exit })
         } catch (error) {
-          returnLinkProblem = [returnLinkProblem, `되돌아오는 출구를 저장하지 못했습니다. ${errorMessage(error)}`].filter(Boolean).join(' ')
+          returnLinkProblem = [returnLinkProblem, `되돌아오는 출입구를 저장하지 못했습니다. ${errorMessage(error)}`].filter(Boolean).join(' ')
         }
       }
       const added = next.exits.filter(({ id, link }) => !link && !previous.exits.some((old) => old.id === id))
@@ -1679,7 +1679,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
             inRoom(game, files, () => writeInstalledSideScene(game, files, scripts, room.actors))
             prepareInstalledSideRooms(game, name, scripts)
           } catch (error) {
-            return { ok: true, reopenProblem: `게임에 넣었지만 출구로 들어갈 장면을 만들지 못했습니다. ${errorMessage(error)}` }
+            return { ok: true, reopenProblem: `게임에 넣었지만 출입구로 들어갈 장면을 만들지 못했습니다. ${errorMessage(error)}` }
           }
         }
         return { ok: true, room: openRoom(game, name, undefined, readLegacyPaint), backups }

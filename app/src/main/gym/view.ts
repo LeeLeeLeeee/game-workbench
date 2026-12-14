@@ -469,7 +469,7 @@ function configView(def: ItemData['def'], values: { names: string[]; present: bo
       : {
           id: 'input',
           label: '입력',
-          content: [{ text: '입력 없이 시작 배치에서 그대로 돌립니다' }],
+          content: [{ text: '입력 없음 · 시작 배치 그대로' }],
           chips: [],
           note: null,
           status: null,
@@ -530,7 +530,7 @@ function withWindowRule(line: GymStatusLineView, live: ItemLive): GymStatusLineV
   if (!live.otherWindowOpen) return line
   return {
     ...line,
-    playDisabledReason: line.playDisabledReason ?? 'Godot 창이 열려 있습니다. 창을 닫으면 켜집니다',
+    playDisabledReason: line.playDisabledReason ?? 'Godot 창 열림 · 닫으면 켜짐',
     primary: line.primary === 'play' ? null : line.primary
   }
 }

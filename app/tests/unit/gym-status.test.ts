@@ -305,14 +305,14 @@ describe('gym status line', () => {
     const line = gymStatusLine(item({ running: { activity: 'play', done: 0, total: 1 } }))
     expect(line.sentence).toBe('Godot 창에서 해 보는 중입니다. 창을 닫으면 시도가 아래 입력 칸에 나옵니다.')
     expect(line.primary).toBeNull()
-    expect(line.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
+    expect(line.playDisabledReason).toBe('Godot 창 열림 · 닫으면 켜짐')
   })
 
   it('a replay window promises no attempts (replay records nothing)', () => {
     const line = gymStatusLine(item({ running: { activity: 'replay', done: 0, total: 0 } }))
     expect(line.sentence).toBe('Godot 창에서 저장한 입력을 지금 코드로 다시 보는 중입니다.')
     expect(line.primary).toBeNull()
-    expect(line.playDisabledReason).toBe('Godot 창이 열려 있습니다. 창을 닫으면 켜집니다')
+    expect(line.playDisabledReason).toBe('Godot 창 열림 · 닫으면 켜짐')
   })
 
   it('4. window closed with one failing attempt (particle follows the number)', () => {
