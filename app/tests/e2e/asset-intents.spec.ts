@@ -68,7 +68,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   const original = readFileSync(join(asset, 'walk.png'))
   const manifest = readFileSync(join(asset, 'asset.json'))
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
-  await page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }).click()
+  await page.getByRole('group', { name: '컷', exact: true }).getByRole('button', { name: /^컷 6,/ }).click()
   // 검사 장면에서 시험 moved into the asset head's 더 보기 (W40).
   await page.getByRole('region', { name: '게임에 넣은 에셋' }).getByRole('button', { name: '더 보기', exact: true }).first().click()
   await page.getByRole('menuitem', { name: '검사 장면에서 시험', exact: true }).click()
@@ -124,14 +124,14 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^walk/ }).click()
   const player = page.getByRole('main', { name: '그림 작업 공간' })
   const intent = player.locator('.read-bar')
-  const frames = player.getByRole('group', { name: '프레임', exact: true })
-  await frames.getByRole('button', { name: /^프레임 6,/ }).click()
+  const frames = player.getByRole('group', { name: '컷', exact: true })
+  await frames.getByRole('button', { name: /^컷 6,/ }).click()
   await expect(intent).toContainText('6 / 8')
   await expect(intent).toContainText('가장 접은 상승')
   await expect(intent).toContainText('→ 날개가 다시 열리기 시작')
   await expect(frames.locator('.as-frame-intent')).toHaveCount(8)
-  const reference = player.getByRole('img', { name: 'bat_cave walk 핵심 자세 6, 프레임 6 기준', exact: true })
-  const current = player.getByRole('img', { name: /6번 프레임/ })
+  const reference = player.getByRole('img', { name: 'bat_cave walk 핵심 자세 6, 컷 6 기준', exact: true })
+  const current = player.getByRole('img', { name: /6번 컷/ })
   await expect(reference).toBeVisible()
 
   for (const [width, scalesAtWidth] of [[1440, [1, 2, 3]], [1100, [1, 2]], [1920, [2, 3, 4]]] as const) {
@@ -171,23 +171,23 @@ test('reference, per-frame intent and transitions stay in sync without clipping 
   await player.getByRole('button', { name: '핵심 자세', exact: true }).click()
   await expect(reference).toBeVisible()
   const sourceFrame6 = await reference.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-  await player.getByRole('button', { name: '다음 프레임', exact: true }).click()
+  await player.getByRole('button', { name: '다음 컷', exact: true }).click()
   await expect(intent).toContainText('7 / 8')
   await expect(intent).toContainText('다시 펼침')
-  const sourceFrame7 = player.getByRole('img', { name: 'bat_cave walk 핵심 자세 7, 프레임 7 기준', exact: true })
+  const sourceFrame7 = player.getByRole('img', { name: 'bat_cave walk 핵심 자세 7, 컷 7 기준', exact: true })
   await expect(sourceFrame7).toBeVisible()
   await expect.poll(() => sourceFrame7.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(sourceFrame6)
   await player.getByRole('button', { name: '재생', exact: true }).click()
   await expect.poll(() => intent.textContent()).not.toContain('7 / 8')
   await player.getByRole('button', { name: '재생', exact: true }).click()
   const label = await player.locator('.as-sprite canvas').getAttribute('aria-label')
-  const shown = label?.match(/(\d+)번 프레임/)?.[1]
-  await expect(player.locator('.as-reference canvas')).toHaveAttribute('aria-label', `bat_cave walk 핵심 자세 ${shown}, 프레임 ${shown} 기준`)
+  const shown = label?.match(/(\d+)번 컷/)?.[1]
+  await expect(player.locator('.as-reference canvas')).toHaveAttribute('aria-label', `bat_cave walk 핵심 자세 ${shown}, 컷 ${shown} 기준`)
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^attack/ }).click()
-  await frames.getByRole('button', { name: /^프레임 8,/ }).click()
+  await frames.getByRole('button', { name: /^컷 8,/ }).click()
   await expect(intent).toContainText('준비 유지')
   await expect(intent).toContainText('→ 마지막 자세 유지')
-  await expect(player.getByRole('img', { name: 'bat_cave attack 핵심 자세 8, 프레임 8 기준', exact: true })).toBeVisible()
+  await expect(player.getByRole('img', { name: 'bat_cave attack 핵심 자세 8, 컷 8 기준', exact: true })).toBeVisible()
 
   await page.getByRole('navigation', { name: '동작' }).getByRole('button', { name: /^기준 그림/ }).click()
   await expect(reference).toHaveCount(0)
@@ -204,17 +204,17 @@ test('sparse key poses show the correct source cell and distinguish intermediate
   await page.getByRole('main', { name: '에셋 목록' }).locator('[data-card="registered:poses_only"]').click()
   await expect(page.getByRole('heading', { name: 'poses_only', exact: true })).toBeVisible()
   const player = page.getByRole('main', { name: '그림 작업 공간' })
-  const frames = player.getByRole('group', { name: '프레임', exact: true })
+  const frames = player.getByRole('group', { name: '컷', exact: true })
   const reference = player.locator('.as-reference canvas')
   for (const [frame, pose, at, color] of [[1, 1, 1, [255, 0, 0, 255]], [4, 1, 1, [255, 0, 0, 255]],
     [5, 2, 5, [0, 0, 255, 255]], [8, 2, 5, [0, 0, 255, 255]]] as const) {
-    await frames.getByRole('button', { name: new RegExp(`^프레임 ${frame},`) }).click()
-    await expect(reference).toHaveAttribute('aria-label', `poses_only walk 핵심 자세 ${pose}, 프레임 ${at} 기준`)
+    await frames.getByRole('button', { name: new RegExp(`^컷 ${frame},`) }).click()
+    await expect(reference).toHaveAttribute('aria-label', `poses_only walk 핵심 자세 ${pose}, 컷 ${at} 기준`)
     await expect.poll(() => reference.evaluate((el: HTMLCanvasElement) => {
       const pixel = el.getContext('2d')!.getImageData(Math.floor(el.width / 2), Math.floor(el.height / 2), 1, 1).data
       return [...pixel]
     })).toEqual(color)
-    if (frame !== at) await expect(player.locator('.as-reference figcaption')).toContainText('지금 프레임은 그 사이')
+    if (frame !== at) await expect(player.locator('.as-reference figcaption')).toContainText('지금 컷은 그 사이')
   }
   await expect(player.getByRole('group', { name: '비교', exact: true })).toHaveCount(0)
 })

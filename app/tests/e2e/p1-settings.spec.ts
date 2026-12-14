@@ -67,7 +67,7 @@ test('1-3, 1-9: 게임 설정은 Godot과 aixel 라이브러리 칸을 펼치지
   await page.getByRole('button', { name: '게임 설정', exact: true }).click()
   const settings = page.getByRole('dialog')
   await expect(settings.getByLabel('Godot 실행 파일')).toBeVisible()
-  await expect(settings.getByLabel('aixel 라이브러리 (가져올 곳, 게임 프로필을 쓸 곳)')).toBeVisible()
+  await expect(settings.getByRole('textbox', { name: 'aixel 라이브러리', exact: true })).toBeVisible()
 
   await settings.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
   const connection = settings.getByRole('region', { name: '게임 연결' })
