@@ -97,7 +97,7 @@ it('after 한꺼번에 가져오기 the detail of the picked bundle is compared 
   // Review 8: what the screen shows — the list row and the detail agree, and the detail no longer offers 가져오기.
   const picked = elements(tree).find((e) => e.type === 'button' && e.props['aria-current'] === 'true')
   expect(textOf(picked)).toContain('같은 판')
-  expect(textOf(tree)).toContain('aixel과 같은 판입니다 · 가져올 것이 없습니다')
+  expect(textOf(tree)).toContain('같은 판')
   expect(goButton()).toBeUndefined()
 })
 

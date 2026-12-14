@@ -129,7 +129,7 @@ test('M53 plays a character bundle\'s motions before install, without moving the
   await expect(page.locator('.ai-scale')).toContainText('1.19배')
   await expect(page.getByText(/용암 주술사 · 게임 배율 1\.19배/)).toBeVisible()
   const player = page.getByRole('region', { name: '동작 재생' })
-  await expect(player.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })).toHaveCount(0)
+  await expect(player.getByRole('group', { name: '게임 판과 aixel 판 비교' })).toHaveCount(0)
   await expect(player.getByRole('button', { name: 'idle 8컷' })).toHaveAttribute('aria-pressed', 'true')
   await expect(player.getByRole('button', { name: 'walk 8컷' })).toBeVisible()
   const at = player.locator('.ai-play-at')
@@ -183,13 +183,13 @@ test('compares installed and incoming character motions and scenery before apply
   publishCharacter(2)
   publishScenery(2)
   await page.getByRole('button', { name: '다시 읽기' }).click()
-  await page.getByRole('button', { name: /용암 주술사.*aixel 2번째 보냄 · 게임에 1번째 보냄/ }).click()
+  await page.getByRole('button', { name: /용암 주술사.*aixel 판 2 · 게임 판 1/ }).click()
 
   const player = page.getByRole('region', { name: '동작 재생' })
   await player.getByRole('button', { name: 'idle 8컷' }).click()
   const play = player.getByRole('button', { name: '재생', exact: true })
   if (await play.isVisible()) await play.click()
-  const compare = page.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })
+  const compare = page.getByRole('group', { name: '게임 판과 aixel 판 비교' })
   const pictures = (group: Locator) => group.locator('.ai-compare-layer .ai-frame > span')
   const expectDifferentPictures = async (group: Locator) => {
     await expect(pictures(group)).toHaveCount(2)
@@ -197,10 +197,10 @@ test('compares installed and incoming character motions and scenery before apply
     expect(images[0]).not.toBe(images[1])
   }
   await expectDifferentPictures(compare)
-  await expect(compare.getByText('게임에 든 것', { exact: true })).toBeVisible()
-  await expect(compare.getByText('새 판', { exact: true })).toBeVisible()
+  await expect(compare.getByText('게임 판', { exact: true })).toBeVisible()
+  await expect(compare.getByText('aixel 판', { exact: true })).toBeVisible()
   const stage = player.locator('.ai-compare-stage')
-  const apply = page.getByRole('button', { name: '2번째 보냄 가져오기' })
+  const apply = page.getByRole('button', { name: '가져오기', exact: true })
   const bounds = async () => [await player.boundingBox(), await stage.boundingBox(), await apply.boundingBox()]
   const splitMode = compare.getByRole('button', { name: '밀어 보기' })
   const overlayMode = compare.getByRole('button', { name: '겹쳐 보기' })
@@ -226,7 +226,7 @@ test('compares installed and incoming character motions and scenery before apply
   await expect(splitStatus).toBeHidden()
   await expect(overlayStatus).toBeVisible()
   expect(await modeBounds()).toEqual(beforeModes)
-  const opacity = compare.getByRole('slider', { name: '새 판 불투명도' })
+  const opacity = compare.getByRole('slider', { name: 'aixel 판 투명도' })
   await expect(opacity).toHaveValue('50')
   await opacity.press('Home')
   await expect(compare.locator('.ai-compare-layer').last()).toHaveCSS('opacity', '0')
@@ -246,13 +246,13 @@ test('compares installed and incoming character motions and scenery before apply
   expect(await bounds()).toEqual(before)
 
   for (const name of ['작은 팻말', TILE_ASSETS.material.name, TILE_ASSETS.tileset.name]) {
-    await page.getByRole('button', { name: new RegExp(`${name}.*aixel 2번째 보냄 · 게임에 1번째 보냄`) }).click()
+    await page.getByRole('button', { name: new RegExp(`${name}.*aixel 판 2 · 게임 판 1`) }).click()
     const preview = page.getByRole('region', { name: '그림 미리 보기' })
-    const comparison = preview.getByRole('group', { name: '게임에 든 것과 새 판 견주기' })
+    const comparison = preview.getByRole('group', { name: '게임 판과 aixel 판 비교' })
     await expectDifferentPictures(comparison)
     await expect(comparison.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
     await comparison.getByRole('button', { name: '겹쳐 보기' }).click()
-    await expect(comparison.getByRole('slider', { name: '새 판 불투명도' })).toHaveValue('50')
+    await expect(comparison.getByRole('slider', { name: 'aixel 판 투명도' })).toHaveValue('50')
   }
 })
 
