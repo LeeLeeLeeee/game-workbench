@@ -97,14 +97,14 @@ test('a character motion keeps its own effects, saved as they change, and the pi
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).fill('2')
   await side.getByRole('spinbutton', { name: '폭 값 (px)' }).press('Enter')
   await expect.poll(() => effectsFile('bat_cave').targets.walk?.[0]?.values.amount).toBe(2)
-  await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8프레임 · 효과 1')
+  await expect(list.getByRole('button', { name: /^walk/ })).toContainText('8컷 · 효과 1')
   // A pressed frame shows the effects at its start: frame 3 starts at 110 + 70 = 180ms, where a 2px shake at 4회/초 is at
   // floor(2 · sin(2π · 4 · 0.18) + 0.5) = -2px.
-  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 3,/ }).click()
+  await screen.getByRole('group', { name: '컷' }).getByRole('button', { name: /^컷 3,/ }).click()
   await expect(screen.getByText('지금 x -2px')).toBeVisible()
   // A frame picked on the picture tab sets the clock too: frame 5 starts at 320ms, where the shake is at +2px.
   await screen.getByRole('tab', { name: '그림' }).click()
-  await screen.getByRole('group', { name: '프레임' }).getByRole('button', { name: /^프레임 5,/ }).click()
+  await screen.getByRole('group', { name: '컷' }).getByRole('button', { name: /^컷 5,/ }).click()
   await screen.getByRole('tab', { name: '효과' }).click()
   await expect(screen.getByText('지금 x +2px')).toBeVisible()
 

@@ -26,7 +26,7 @@ export function AssetRoleSelect({ gameId, name, role, onSaved }: {
     }
   }
   return <div>
-    <label>게임에서 쓰는 역할 <select className="input" value={role ?? ''} disabled={busy} onChange={event => void save(event.target.value)}>
+    <label>게임 역할 <select className="input" value={role ?? ''} disabled={busy} onChange={event => void save(event.target.value)}>
       <option value="" disabled>고르기</option>
       <AssetRoleOptions />
     </select></label>
