@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, type MessageBoxOptions } from 'electron'
+import { app, BrowserWindow, dialog, shell, type MessageBoxOptions } from 'electron'
 import type { GameEntry } from '../../shared/contracts/shell'
 import type { MigrationApprovedCopy, MigrationBatchCommand, MigrationSource } from '../../shared/migration'
 import { getGame, godotPathFor, loadConfig } from '../config'
@@ -120,11 +120,17 @@ export function registerMigrationIpc(ctx: MainContext) {
     const win = window()
     const options: MessageBoxOptions = {
       type: 'warning', title: '원본에 옮기기', message: root,
-      detail: '게임 폴더의 등록 폴더와 .workbench에 씁니다. 백업을 먼저 만드세요.',
-      buttons: ['취소', '원본에 옮기기'], defaultId: 0, cancelId: 0, noLink: true
+      detail: '이전을 시작하면 원본의 등록 폴더와 .workbench에 씁니다.',
+      buttons: ['취소', '백업했음', '원본 폴더 열기'], defaultId: 0, cancelId: 0, noLink: true
     }
-    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
-    if (response !== 1) return null
+    for (;;) {
+      const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options)
+      if (response === 1) break
+      if (response !== 2) return null
+      validate()
+      const problem = await shell.openPath(root)
+      if (problem) throw new Error(problem)
+    }
     const { copies, previous } = validate()
     if (!previous) {
       writeJsonAtomic(approvalFile(), [...copies, { source: { mode: 'original', root, gameId, confirmedAt: new Date().toISOString() }, library: null }])

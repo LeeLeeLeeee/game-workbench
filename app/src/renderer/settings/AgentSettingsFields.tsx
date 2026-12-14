@@ -82,9 +82,9 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
     if ((value || null) !== (view.settings[modelKey(agent)] ?? null)) void save({ [modelKey(agent)]: value || null })
   }
   const listCaption = (agent: AgentId): string => {
-    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중' : '목록 없음 · 다음: 목록 새로 받기'
+    if (lists === null || lists.fetchedAt === null) return refreshing ? '목록을 불러오는 중' : '모델 목록 없음'
     const list = lists.lists[agent]
-    return list.problem ?? `목록: ${listTime(lists.fetchedAt)} · ${list.models.length}개`
+    return list.problem ?? `모델 ${list.models.length}개 · ${listTime(lists.fetchedAt)}`
   }
 
   /** One agent's fields together: account and executable, model, thinking depth. */
@@ -95,7 +95,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
     const inherited = accounts.find((a) => a.inherited)
     const active = selected ?? inherited
     const remaining = active && usage?.remaining[active.name]
-    const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도를 읽지 못했습니다'
+    const left = usage === undefined ? '한도를 읽는 중' : remaining && usage ? `남은 한도 · ${remaining} (${new Date(usage.at).toLocaleString('ko-KR')} 기준)` : '한도 읽기 실패'
     const path = (
       <div className="field">
         {accounts.length > 0 && <>
@@ -128,7 +128,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
         <label htmlFor={`${id}-${agent}-model`} className="field-label">{AGENT_LABELS[agent]} 모델</label>
         <select id={`${id}-${agent}-model`} className="input" value={custom[agent] ? CUSTOM : saved}
           aria-describedby={`${id}-${agent}-model-help`} onChange={(e) => chooseModel(agent, e.target.value)}>
-          <option value="">기본값 (비워 두면 프로그램 기본)</option>
+          <option value="">기본값</option>
           {listed.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           {saved !== '' && !listed.some((m) => m.value === saved) && <option value={saved}>{saved} (저장된 값)</option>}
           <option value={CUSTOM}>직접 입력…</option>
@@ -153,7 +153,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
       {path}
       {model}
       <div className="field">
-        <label htmlFor={`${id}-${agent}-effort`} className="field-label">{AGENT_LABELS[agent]} 생각하는 깊이(effort)</label>
+        <label htmlFor={`${id}-${agent}-effort`} className="field-label">{AGENT_LABELS[agent]} 생각하는 깊이</label>
         <select id={`${id}-${agent}-effort`} className="input" value={view.settings[effortKey(agent)] ?? ''}
           onChange={(e) => void save({ [effortKey(agent)]: e.target.value || null })}>
           <option value="">기본값</option>
@@ -167,7 +167,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
   return (
     <>
       <div className="field wide" ref={field} tabIndex={-1} role="radiogroup" aria-labelledby={`${id}-default`}>
-        <div id={`${id}-default`} className="field-label">어느 AI로 만들지</div>
+        <div id={`${id}-default`} className="field-label">기본 에이전트</div>
         <div className="settings-agents">
           {AGENT_IDS.map((agent) => (
             <label key={agent} className="settings-agent">
@@ -192,7 +192,7 @@ export function AgentSettingsFields({ focusAgents = false, onSaved }: { focusAge
           {agentFields(view.settings.defaultAgent)}
           {/* The others stay reachable: a run can pick another agent. */}
           <details className="wide">
-            <summary>다른 AI 설정 ({others.map((agent) => AGENT_LABELS[agent]).join(', ')})</summary>
+            <summary>다른 에이전트 설정 ({others.map((agent) => AGENT_LABELS[agent]).join(', ')})</summary>
             <div className="settings-grid">{others.map(agentFields)}</div>
           </details>
         </div>
