@@ -68,7 +68,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     const { ELECTRON_RENDERER_URL: _devUrl, ...env } = process.env
     app = await electron.launch({ args: ['.'], cwd: testApp, env: { ...env, WB_USER_DATA: userData } })
     const page = await app.firstWindow()
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 960))
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 960))
     const capture = async (name: string): Promise<void> => {
       const dir = process.env.WB_W2_SHOTS
       if (dir) await page.screenshot({ path: join(dir, name + '.png'), animations: 'disabled' })
@@ -87,7 +87,9 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     // W60d (f5c4b7bb): a game with one fitting tileset starts the new room with it in use.
     const tiles = page.getByRole('button', { name: '타일셋 · 동굴 타일 · 씀', exact: true })
     await expect(start).toBeDisabled()
-    await expect(start).toHaveAccessibleDescription('방 이름을 적으세요.')
+    const name = page.getByRole('textbox', { name: '방 이름', exact: true })
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(name).toHaveAccessibleDescription('이름 필요')
     await expect(material).toHaveAttribute('aria-pressed', 'false')
     await expect(tiles).toHaveAttribute('aria-pressed', 'true')
     await capture('1-list')
@@ -96,7 +98,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await draft.click()
     const stages = page.getByRole('list', { name: '제작 단계' })
     await stages.getByRole('button', { name: /^1 방 콘셉트/ }).click()
-    const openTerrain = page.getByRole('button', { name: '칸 색상표 확인하기', exact: true })
+    const openTerrain = page.getByRole('button', { name: '칸 색상표 보기', exact: true })
     await expect(openTerrain).toBeVisible()
     await capture('2-1-concept-confirmed')
     await openTerrain.click()
@@ -119,9 +121,21 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     const placement = page.getByRole('region', { name: '맵 배치 초안', exact: true })
     await expect(placement.getByRole('slider', { name: '비교 분할선' })).toBeVisible()
     await expect(placement.getByRole('img', { name: /^옮긴 소품 / })).toHaveCount(0)
-    await capture('2-3-draft')
-    await placement.getByRole('button', { name: '칸과 소품을 고쳐서 다시', exact: true }).click()
+    const mapViews = placement.getByRole('group', { name: '맵 보기' })
+    const conceptView = mapViews.getByRole('button', { name: '방 콘셉트' })
     const placementChecks = page.getByRole('region', { name: '자동 검사' })
+    const sidebarX = (await placementChecks.boundingBox())?.x
+    expect(sidebarX).toBeDefined()
+    for (const group of [mapViews, page.getByRole('group', { name: '맵 배율' })]) {
+      const box = await group.boundingBox()
+      expect(box && box.x + box.width).toBeLessThanOrEqual(sidebarX!)
+    }
+    const viewPosition = await conceptView.boundingBox()
+    expect(viewPosition?.height).toBeGreaterThanOrEqual(36)
+    await capture('2-3-draft')
+    await placement.getByRole('button', { name: '칸과 소품 편집', exact: true }).click()
+    await expect(conceptView).toBeDisabled()
+    expect(await conceptView.boundingBox()).toEqual(viewPosition)
     const checksTop = (await placementChecks.boundingBox())?.y
     expect(checksTop).toBeDefined()
     const firstProp = placement.getByRole('button', { name: /^소품 1 / })
@@ -131,7 +145,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await expect(page.getByRole('region', { name: '다시 요청' }).getByRole('button', { name: '다시 요청', exact: true })).toBeEnabled()
     await expect(page.getByLabel('소품 1개 함께 보내기')).toBeChecked()
     const placementConfirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
-    const editReason = '반영 안 한 수정이 있습니다. 다시 요청으로 함께 보내거나 수정을 되돌리세요.'
+    const editReason = '미반영 수정 · 다시 요청 또는 되돌리기'
     await expect(placementConfirm).toBeDisabled()
     await expect(placementConfirm).toHaveAccessibleDescription(editReason)
     await expect(page.locator('.screen-head').getByText(editReason, { exact: true })).toBeVisible()
@@ -166,7 +180,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await expect(retry).toHaveCount(1)
     await expect(retry).toBeVisible()
     await expect(terrainConfirm).toBeDisabled()
-    await expect(terrainConfirm).toHaveAccessibleDescription(/방 콘셉트를 다시 요청/)
+    await expect(terrainConfirm).toHaveAccessibleDescription(/방 콘셉트 다시 요청 필요/)
     const failedPicture = page.getByRole('img', { name: '칸 색상표의 원본 방 콘셉트', exact: true })
     await expect(failedPicture).toBeVisible()
     await expect.poll(async () => (await failedPicture.boundingBox())?.height ?? 0).toBeGreaterThan(200)
@@ -187,7 +201,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await capture('2-1-concept')
 
     await roomTab.click()
-    await page.getByLabel('방 이름', { exact: true }).fill('개울 방')
+    await name.fill('개울 방')
     await page.getByLabel('어떤 방인가요?', { exact: true }).fill('개울 주변이 트인 방')
     await expect(start).toBeEnabled()
     await material.click()
@@ -197,6 +211,20 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     await start.click()
     await expect(page.getByText('개울 방', { exact: true }).first()).toBeVisible()
     await expect.poll(() => readFileSync(join(make, 'gaeul_bang/spec.json'), 'utf8')).toContain('draft_cave_rock')
+    const header = page.locator('.screen-head')
+    await expect(header.getByText('요청 저장됨', { exact: true })).toBeVisible()
+    await expect(header.getByRole('button', { name: '실행', exact: true })).toBeEnabled()
+    const copy = page.getByRole('button', { name: '작업 지시 복사', exact: true })
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true, value: async () => { throw new Error('clipboard unavailable') }
+    }))
+    await copy.click()
+    await expect(copy.locator('..').getByRole('status')).toHaveText('복사 실패 · 직접 실행하기에서 복사')
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true, value: async (text: string) => { if (!text.trim()) throw new Error('empty prompt') }
+    }))
+    await copy.click()
+    await expect(copy.locator('..').getByRole('status')).toHaveText('복사됨')
   } finally {
     await app?.close()
     rmSync(root, { recursive: true, force: true })

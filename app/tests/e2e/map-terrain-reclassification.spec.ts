@@ -110,7 +110,9 @@ test('compares tileset classification and keeps existing and new paint through a
     await expect(split).toHaveAttribute('aria-valuenow', '50')
     await split.press('ArrowRight')
     await expect(split).toHaveAttribute('aria-valuenow', '52')
-    await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
+    const edit = review.getByRole('button', { name: '칸 편집', exact: true })
+    await expect.poll(async () => (await edit.boundingBox())?.height).toBe(36)
+    await edit.click()
     await review.getByLabel('칠할 지형', { exact: true }).selectOption(GREEN)
     await review.getByRole('button', { name: '지형 칸', exact: true }).press('Enter')
     await review.getByLabel('등록 타일셋').selectOption(KIT)
@@ -126,7 +128,7 @@ test('compares tileset classification and keeps existing and new paint through a
     const proposal = dialog.getByRole('img', { name: '다시 나눈 칸 색상표', exact: true })
     await expect(dialog.getByRole('img', { name: '고른 맵 디자인' })).toHaveJSProperty('naturalWidth', 128)
     await expect(dialog.getByText('현재와 다른 칸 62개', { exact: true })).toBeVisible()
-    await expect(dialog.getByText('손으로 칠한 2칸을 그대로 둡니다. 같은 지형으로 칠한 칸도 지킵니다.')).toBeVisible()
+    await expect(dialog.getByText('손으로 칠한 칸 2개 유지', { exact: true })).toBeVisible()
     for (const name of ['바닥', '색 2', '풀', '흙']) {
       await expect(dialog.getByText(name, { exact: true })).toBeVisible()
     }
@@ -145,7 +147,8 @@ test('compares tileset classification and keeps existing and new paint through a
     await compare.click()
     await dialog.getByRole('button', { name: '적용', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(review.getByText('다시 나눈 칸을 적용했습니다.', { exact: false })).toBeVisible()
+    await expect(edit).toHaveAttribute('aria-pressed', 'true')
+    await expect(edit).toHaveAccessibleDescription('미확정 칸 62')
     const pixelState = () => JSON.parse(readFileSync(join(room, 'status.json'), 'utf8')).steps['02-pixel'].state
     expect(pixelState()).toBe('needs_review')
     expect(readFileSync(terrainPath, 'utf8')).toBe(before)

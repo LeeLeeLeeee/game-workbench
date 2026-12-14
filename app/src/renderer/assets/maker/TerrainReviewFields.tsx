@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { MAP_TERRAIN_LABEL_MAX, mapAssetChoices, mapTerrainLabel, mapTerrainName, trimMapTerrainLabel, type MapAssets, type MapPass, type MapSettings, type MapTerrain, type TerrainReviewSettings } from '../../../shared/maker/map'
 import { Button } from '../../ui'
 
@@ -14,6 +14,7 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const [kit, setKit] = useState(() => (draft.links.find(({ name }) => map.tilesets.includes(name)) ?? draft.links[0])?.name ?? '')
   /** A linked tileset shows one line until 「연결 바꾸기」 opens its pickers. */
   const [changing, setChanging] = useState(false)
+  const materialProblem = useId()
   useEffect(() => {
     let active = true
     void window.wb.makerMapAssets(gameId).then((loaded) => {
@@ -55,10 +56,13 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
       }}>{passes.map((value) => <option key={value} value={value}>{passLabels[value]}</option>)}</select></label>
       {materials.length > 0 && <label>등록 재질 <select className="input" disabled={disabled} value={unavailableMaterial ? '' : material}
         onChange={(event) => saveStyle(label, pass, event.currentTarget.value)}>
-        <option value="">연결 없음</option>
+        <option value="">미연결</option>
         {materials.map(({ name, displayName }) => <option key={name} value={name}>{displayName}</option>)}
       </select></label>}
-      {unavailableMaterial && <Button type="button" disabled={disabled} onClick={() => saveStyle(label, pass, '')}>{material} 연결 해제</Button>}
+      {unavailableMaterial && <div>
+        <span id={materialProblem} className="caption">연결된 재질 없음</span>{' '}
+        <Button type="button" aria-describedby={materialProblem} disabled={disabled} onClick={() => saveStyle(label, pass, '')}>연결 해제</Button>
+      </div>}
     </div>
     {kits.length > 0 && terrains.length > 1 && <>
       <div className="mk-map-tools">

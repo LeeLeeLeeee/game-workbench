@@ -18,7 +18,7 @@ export function MapAssetCards({ choices, selected, onChange }: {
       {asset?.image && <img src={asset.image} alt="" />}
       <span className="mk-map-asset-text">
         <strong title={label}>{label}</strong>
-        <span className="caption" title={asset?.description}>{asset?.description || detail || '찾을 수 없음 · 선택을 해제하세요'}</span>
+        {(asset?.description || detail || !asset) && <span className="caption" title={asset?.description}>{asset ? asset.description || detail : '재료 없음'}</span>}
         {details && <span className="caption" title={details}>{details}</span>}
       </span>
     </label>

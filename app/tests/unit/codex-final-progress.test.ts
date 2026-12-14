@@ -169,7 +169,7 @@ describe('final asset page historical-stage decisions', () => {
     expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toContain('방 콘셉트')
     press('Enter', 'Enter')
     expect(h.confirm).not.toHaveBeenCalled()
-    click('칸 색상표 확인하기')
+    click('칸 색상표 보기')
     paintMap()
     press('Enter', 'Enter')
     expect(h.confirm).toHaveBeenCalledWith('g', 'village', '02-pixel', '', expect.objectContaining({ revision: 'revision-1' }))
@@ -302,7 +302,7 @@ describe('map colour table decisions', () => {
     paintMap()
     view.job.steps[1] = { ...view.job.steps[1], attempt: 2, state: 'pending' }
     render()
-    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('다른 곳에서 단계가 바뀌어 보내지 않은 칸 1개를 버렸습니다')
+    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('단계 변경으로 미반영 칸 1개가 사라졌습니다')
   })
 
   it.each(['send', 'undo'])('rebases unsent 05 cells onto a new attempt and can %s them', (action) => {
@@ -318,7 +318,7 @@ describe('map colour table decisions', () => {
     render()
     view.job.steps[2] = { ...view.job.steps[2], state: 'needs_review', canFix: true }
     render()
-    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('다른 곳에서 단계가 바뀌어 보내지 않은 칸 2개를 새 배치 위에 다시 올렸습니다')
+    expect(isValidElement<Record<string, unknown>>(tree) && textOf(tree.props.notice)).toContain('미반영 칸 2개를 새 배치로 옮겼습니다')
     expect(showPlacement().edits).toEqual({ terrain: cells, props: [] })
     if (action === 'undo') {
       showPlacement().onEdits(null)
