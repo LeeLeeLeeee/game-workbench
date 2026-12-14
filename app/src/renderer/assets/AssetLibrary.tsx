@@ -118,7 +118,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
               const subtitle = entry.skill
                 ? [`이펙트 ${skillEffectsSummary(entry.skill, (id) => effects.get(id)?.effect?.name)}`, description].filter(Boolean).join(' · ')
                 : entry.problem ?? ''
-              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬" badge={badge} onSelect={() => onSkill(entry.id)}
+              const card = <PlayCard key={entry.id} name={entry.skill?.name ?? entry.id} kindLabel="스킬 열기" badge={badge} onSelect={() => onSkill(entry.id)}
                 subtitle={subtitle}
                 gameNames={names}
                 thumb={thumb?.effect ? <EffectThumb effect={thumb.effect} sheet={thumb.sheetImage} layerImages={thumb.layerImages} />
@@ -142,7 +142,7 @@ export function AssetLibrary({ onNew, notice, onOpenAssetFolder, plays, characte
           </div>}
         </>}
         {count === 0 && <div className="al-empty">
-          <p>{filtered ? '조건에 맞는 스킬·이펙트가 없습니다.' : '아직 스킬·이펙트가 없습니다.'}</p>
+          <p>{filtered ? '조건에 맞는 스킬·이펙트 없음' : '스킬·이펙트 없음'}</p>
           {filtered && <Button variant="text" onClick={clear}>조건 지우기</Button>}
         </div>}
       </div>

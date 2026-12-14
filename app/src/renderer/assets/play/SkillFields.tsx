@@ -19,7 +19,7 @@ import { EffectThumb } from './EffectThumb'
 
 /** What the fields' captions said, now in the screen's "?" help. */
 export const SKILL_FIELD_HELP: readonly string[] = [
-  '발동 시작 앞의 프레임은 준비, 발동 끝 뒤의 프레임은 회복입니다. 프레임마다 걸리는 시간은 동작에 정해 둔 그대로입니다.',
+  '발동 전은 준비, 발동 뒤는 회복입니다. 컷마다 동작에 저장한 시간을 씁니다.',
   'Godot에서 맞는지 검사할 때 이 스킬의 피해량, 재사용 시간, 공격 영역을 씁니다.',
   '타격 정지, 번쩍임, 밀림은 피격자에게, 흔들림과 화면 번쩍임은 화면 전체에 걸립니다.',
   '이펙트는 복사하지 않고 연결만 합니다. 붙인 이펙트의 시점, 위치, 크기는 이 스킬에서만 쓰이고 이펙트 자체는 바뀌지 않습니다.',
@@ -100,7 +100,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
       {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
     <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="스킬 동작" value={draft.motion} disabled={!aView} onChange={(event) => pickMotion(draft.character, aView, event.target.value)}>
       {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
-      {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}프레임</option>)}</select></label>
+      {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}컷</option>)}</select></label>
     {aView && !aMotion && draft.motion && onRequestMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, draft.motion)}>{draft.motion} 동작 만드는 곳 보기</Button>}
     {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :
       <DeliverySelect value={draft.version === 2 ? delivery?.kind ?? '' : ''} onChange={(kind) => onWay ? onWay(kind) : set(withDelivery(draft, kind, view))} />}
@@ -140,7 +140,7 @@ export function SkillBundleFields({ draft, set, plays, effects }: {
   const remaining = draft.effects.filter(ref => !(phases?.cast && ref.at === 'start') && !(phases?.hit && ref.at === 'hit'))
   const problem = phases?.travel && !projectile ? '공격 방식을 「날려서 맞힘」으로 정하면 붙일 수 있습니다.'
     : phases?.end && !delivery ? '공격 방식을 정하면 붙일 수 있습니다.'
-      : changed.some(phase => !effects.has(phases?.[phase] ?? '')) ? '묶음에서 참조하는 이펙트가 없습니다.'
+      : changed.some(phase => !effects.has(phases?.[phase] ?? '')) ? '묶음에 이펙트 없음'
       : remaining.length + Number(Boolean(phases?.cast)) + Number(Boolean(phases?.hit)) > 16 ? '스킬에 이펙트를 16개까지 붙일 수 있습니다.' : null
 
   const attach = (): void => {
@@ -301,7 +301,7 @@ function EffectList({ refs, onChange, hitFrame, plays, effects, aMotion, frameCo
                 ? `무기 끝 · aixel 동작에서 받음 · ${aMotion.partRig.frames.length}컷`
                 : '이 동작에는 무기 끝 자료가 없어 공격자 자리에 붙습니다. aixel에서 무기 부위가 있는 캐릭터를 다시 보내면 무기 끝을 따라갑니다.'}</p>}
               {open && <div className="pa-ref-body">
-                {!effect && <p className="caption fx-problem">이 이펙트의 파일이 없습니다(지워졌거나 옮겨졌습니다). 다른 이펙트로 바꾸거나 빼세요.</p>}
+                {!effect && <p className="caption fx-problem">이펙트 파일 없음</p>}
                 <label className="xp-field"><span className="fx-lbl">이펙트</span><select className="input" aria-label={`항목 ${index + 1} 이펙트`} value={item.effect} onChange={(event) => {
                   const next = effects.get(event.target.value)
                   if (next) setItem(index, { effect: next.id, attach: allowedAttach(next.style).includes(item.attach) ? item.attach : defaultAttach(next.style) })
