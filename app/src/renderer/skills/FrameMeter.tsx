@@ -20,11 +20,11 @@ export function FrameMeter({ skill, durations, hit, playhead }: { skill: SkillFi
   const ready = hit ? timing.readyHit : timing.readyMiss
   const free = hitAt + targetStop + combat.stunMs
   const lead = gameFrames(ready - free)
-  const advantage = !hit ? '맞힌 뒤 유불리 · 빗나감 장면이라 셀 수 없음'
-    : lead > 0 ? `맞힌 뒤 피격자가 ${lead}프레임 먼저 움직임 (공격자 불리)` : lead < 0 ? `맞힌 뒤 공격자가 ${-lead}프레임 먼저 움직임 (공격자 유리)` : '맞힌 뒤 둘이 같은 프레임에 움직임'
+  const advantage = !hit ? '빗나감 · 유불리 없음'
+    : lead > 0 ? `공격자 불리 ${lead}프레임` : lead < 0 ? `공격자 유리 ${-lead}프레임` : '유불리 없음'
   const cursor = `${Math.min(1, gameFrames(t) / total) * 100}%`
   return <section className="sk-meter" aria-label="프레임 미터">
-    <div className="sk-meter-row"><span>프레임 미터</span><span className="sk-meta">60프레임 = 1초 · 앱이 계산함</span></div>
+    <div className="sk-meter-row"><span>프레임 미터</span><span className="sk-meta">60프레임 = 1초</span></div>
     <div className="sk-meter-row"><span>공격자</span>
       <div className="sk-meter-bar">
         <span className="sk-meter-seg pre" style={{ width: w(f.prep) }}>준비 {f.prep}</span>
@@ -38,7 +38,7 @@ export function FrameMeter({ skill, durations, hit, playhead }: { skill: SkillFi
           <span className="sk-meter-seg none" style={{ width: w(f.hit) }} />
           {f.tStop > 0 && <span className="sk-meter-seg stop" style={{ width: w(f.tStop) }}>정지 {f.tStop}</span>}
           <span className="sk-meter-seg stun" style={{ width: w(f.stun) }}>경직 {f.stun}</span>
-        </> : <span className="sk-meter-seg none" style={{ width: '100%' }}>맞지 않음 · 피격자 줄 없음</span>}
+        </> : <span className="sk-meter-seg none" style={{ width: '100%' }}>맞지 않음</span>}
         <i className="sk-meter-cursor" style={{ left: cursor }} />
       </div></div>
     <p className="sk-meter-sum">{advantage} · 다음 공격까지 <b>{(ready / 1000).toFixed(2)}초</b> ({readyReason(skill, durations, hit)})</p>

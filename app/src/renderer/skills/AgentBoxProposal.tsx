@@ -130,7 +130,7 @@ export function AgentBoxOverlay({ skill, frame, layout, scale, view = 'side' }: 
     {item.hurt && <div className="sk-box-suggestion sk-body-suggestion" style={rect(receivedHurt(item.hurt, proposal.state, view))}><span>제안 · 몸</span></div>}
     {!proposal.state.weapon && <div className="sk-ground-suggestion" style={position(item.ground.x, item.ground.y)}><span>제안 · 바닥점</span></div>}
     {attack && <div className="sk-box-suggestion" style={rect(attack)}><span>제안 · 공격</span>
-      <button type="button" className="sk-proposal-handle" aria-label={`${frame + 1}번 제안 공격 상자 크기 조절`}
+      <button type="button" className="sk-proposal-handle" aria-label={`${frame + 1}번 제안 공격 범위 크기 조절`}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, start: attack } }}
         onPointerMove={(e) => {
           const from = drag.current
@@ -168,7 +168,7 @@ function proposedAttack(skill: SkillFile, frames: SkillBoxFrame[]): AttackBox[] 
 }
 
 const boxText = (box: CombatBox | undefined | null): string => box ? `x ${box.x} y ${box.y} ${box.width}×${box.height}` : '없음'
-const displays: [Display, string][] = [['current', '지금 값'], ['proposal', '에이전트 제안'], ['alternate', '번갈아 보기']]
+const displays: [Display, string][] = [['current', '현재 값'], ['proposal', '제안 값'], ['alternate', '번갈아 보기']]
 
 export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view = 'side' }: {
   gameId: string; skill: SkillFile; set: (patch: Partial<SkillFile>) => void; frame: number; characterTitle: string; view?: CombatView
@@ -213,22 +213,22 @@ export function AgentBoxCard({ gameId, skill, set, frame, characterTitle, view =
     {parts?.source === 'rig' && <div className="sk-row">
       <label className="sk-inline">공격 부위 <select className="input" aria-label="공격 부위" value={parts.attackPart} disabled={state.busy} onChange={(e) => void request(e.target.value, parts.hurtPart)}>
         {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
-      <label className="sk-inline">맞는 범위 <select className="input" aria-label="맞는 범위" value={parts.hurtPart} disabled={state.busy} onChange={(e) => void request(parts.attackPart, e.target.value)}>
+      <label className="sk-inline">피격 범위 <select className="input" aria-label="피격 범위" value={parts.hurtPart} disabled={state.busy} onChange={(e) => void request(parts.attackPart, e.target.value)}>
         {parts.parts.map((part) => <option key={part.id} value={part.id}>{part.label}</option>)}</select></label>
     </div>}
     {item && <ul className="sk-meta sk-proposal-changes">
       {hasAttack && item.attack && <li>공격 {currentAttack?.group ?? 1} · {frame + 1}번 상자 {boxText(currentAttack?.box)} → {boxText(item.attack)}
         {!isActive(skill, frame) && ' · 판정 꺼짐 · 저장 안 됨'}</li>}
-      {item.hurt && <li>{characterTitle} {skill.motion} 맞는 범위 ({frame + 1}번) · {boxText(parts?.currentHurtboxes.find((b) => frame >= b.from && frame <= b.to)?.box)} → {boxText(receivedHurt(item.hurt, state, view))}<br />{characterTitle}을 맞히는 모든 스킬에 쓰임</li>}
+      {item.hurt && <li>{characterTitle} {skill.motion} 피격 범위 ({frame + 1}번) · {boxText(parts?.currentHurtboxes.find((b) => frame >= b.from && frame <= b.to)?.box)} → {boxText(receivedHurt(item.hurt, state, view))}<br />{characterTitle}을 맞히는 모든 스킬에 쓰임</li>}
       {!weapon && frame <= 63 && <li>바닥점 {frame + 1}번 · x {ground.x} y {ground.y} → x {item.ground.x} y {item.ground.y}</li>}
     </ul>}
     {hasChanges && view === 'top' && <p className="sk-meta sk-proposal-top">위보기 게임 · 제안 자리는 바닥 판정 자리
-      {raised > 0 && ` · 발밑 줄 위쪽 공격 상자 ${raised}개 · 받은 뒤 「발밑으로 옮기기」`}</p>}
+      {raised > 0 && ` · 몸 높이의 공격 범위 ${raised}개 · 받은 뒤 「발밑으로 옮기기」`}</p>}
     {hasChanges && <>
       <div className="sk-seg" role="group" aria-label={weapon ? '무기 제안 비교' : '부위 제안 비교'}>{displays.map(([id, label]) =>
         <button key={id} type="button" aria-pressed={state.display === id} onClick={() => setState({ ...state, display: id })}>{weapon && id === 'proposal' ? '무기 제안' : label}</button>)}</div>
-      {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={state.takeHurt} onChange={(e) => setState({ ...state, takeHurt: e.target.checked })} />캐릭터의 맞는 범위도 받기({characterTitle} {skill.motion})</label>}
-      {hurtboxes.length > 0 && raisedHurt && <label className="fx-check"><input type="checkbox" checked={state.hurtToFeet} disabled={!state.takeHurt} onChange={(e) => setState({ ...state, hurtToFeet: e.target.checked })} />몸 높이의 맞는 범위를 발밑으로 옮겨 받기</label>}
+      {hurtboxes.length > 0 && <label className="fx-check"><input type="checkbox" checked={state.takeHurt} onChange={(e) => setState({ ...state, takeHurt: e.target.checked })} />캐릭터의 피격 범위도 받기({characterTitle} {skill.motion})</label>}
+      {hurtboxes.length > 0 && raisedHurt && <label className="fx-check"><input type="checkbox" checked={state.hurtToFeet} disabled={!state.takeHurt} onChange={(e) => setState({ ...state, hurtToFeet: e.target.checked })} />몸 높이의 피격 범위를 발밑으로 옮겨 받기</label>}
       {skill.version === 1 && <p className="sk-meta">옛 형식 · 새 형식으로 옮긴 뒤 받기</p>}
       <div className="sk-row"><Button disabled={state.busy || skill.version === 1} onClick={() => void accept()}>제안 받기</Button>
         <Button disabled={state.busy} onClick={() => setState(initial)}>버리기</Button></div>

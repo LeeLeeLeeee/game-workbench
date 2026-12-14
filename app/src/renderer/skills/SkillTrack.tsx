@@ -32,12 +32,12 @@ type Adding = { frame: number; left: number; top: number; choice: string | null;
 /** 기본 연출 줄이 가리키는 오른쪽 값 칸. */
 /** The timeline's captions, now in the skill screen's "?" help. */
 export const TRACK_HELP: readonly string[] = [
-  '타임라인의 폭은 실제 시간에 비례합니다. 빗금은 타격 정지이고, 줄 이름 뒤는 붙는 사건입니다.',
-  "동작 사건은 프레임 칸을 오른쪽 누르거나 '+ 동작 사건'으로 더합니다. 연출 조각은 '+ 조각 더하기'로 더하거나, 동작 사건을 눌러 그 순간에 붙입니다.",
-  '연출 조각의 띠나 동작 사건의 마름모를 누르면 그 값을 타임라인 위 칸에서 고칩니다. 띠 몸통을 끌면 지연, 끝 손잡이를 끌면 길이가 바뀝니다.',
-  "기본 연출 줄의 숫자는 '값' 탭에서 고칩니다. 줄을 누르면 그 칸으로 갑니다. 같은 사건에 같은 종류 조각을 더하면 그 기본값을 대신합니다.",
-  '막힘이나 죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듭니다.',
-  "구간, 프레임, 공격 범위는 '공격 범위' 보기에서 고칩니다. 명중을 누르면 공격별 피해를 봅니다."
+  '타임라인 · 폭 = 실제 시간 · 빗금 = 타격 정지',
+  "동작 사건 더하기(프레임 칸 오른쪽 누름) → 동작 사건 눌러 연출 붙이기",
+  '띠 몸통 끌기 = 지연 · 끝 손잡이 끌기 = 길이',
+  "기본 연출 줄을 누르면 「값」 탭의 그 칸으로 · 같은 사건에 같은 종류 조각은 기본값을 대신함",
+  '막힘이나 죽임 연출을 더해도 HP는 명중에서 한 번만 줄어듦',
+  "명중을 누르면 공격별 피해"
 ]
 
 export type DefaultField = { kind: 'staging'; key: 'hitstop' | 'flash' | 'knockback' | 'shake' } | { kind: 'synth' } | { kind: 'effect'; index: number } | { kind: 'sound'; index: number }
@@ -145,7 +145,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     setPieces([...pieces, piece])
     choose({ kind: 'piece', index: pieces.length })
   }
-  const unavailable = (kind: FeedbackKind): string | null => kind === 'effect' && !options.effects.length ? '이펙트가 없음' : kind === 'sound' && !options.sounds.length ? '소리가 없음' : null
+  const unavailable = (kind: FeedbackKind): string | null => kind === 'effect' && !options.effects.length ? '이펙트 없음' : kind === 'sound' && !options.sounds.length ? '소리 없음' : null
 
   // ── 줄 ──
   /** `tools` sit at the lane's right end, outside its track (the track scrubs). */
@@ -168,7 +168,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
       aria-label={`프레임 ${seg.frame + 1}로 이동, ${Math.round(seg.t1 - seg.t0)}ms${editable ? ' · 오른쪽 누름: 동작 사건 더하기' : ''}`} aria-current={seg.frame === current ? 'true' : undefined}
       onClick={() => onFrame(seg.frame)} onContextMenu={(event) => { event.preventDefault(); if (editable) openAdd(seg.frame) }}>{seg.frame + 1}</button>
     : <span key={seg.kind} className={`fx-ev ${seg.kind === 'freeze' ? 'fx-freeze' : 'fx-hold'}`} style={{ left: pct(seg.t0), width: pct(seg.t1 - seg.t0) }}
-      title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지: 효과가 끝날 때까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>) })
+      title={seg.kind === 'freeze' ? `타격 정지 ${tl.hitstop}ms (프레임이 늘지 않음)` : '마지막 자세 유지 · 효과 끝까지'}><i>{seg.kind === 'freeze' ? '정지' : '유지'}</i></span>) })
 
   if (pathGuide && pathGuide.startFrame < tl.frames && isSkillGuidePath(pathGuide.path)) {
     const start = startOf(pathGuide.startFrame)
@@ -192,7 +192,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     return `피해 ${itemDamage(base, modifier)} · ${base === skill.damage ? '스킬' : '이 공격'} ${formula}`
   }
   const verb = result === 'block' ? '막음' : result === 'kill' ? '죽음' : '맞음'
-  lane({ name: '명중', title: '명중 시각은 앱 미리보기 · 실제 명중은 Godot·맵 검사에서', content: !contact ? none('명중 없음') : delivery?.kind === 'projectile' || delivery?.kind === 'area' || !groups.length
+  lane({ name: '명중', title: '앱 미리보기 명중 시각', content: !contact ? none('명중 없음') : delivery?.kind === 'projectile' || delivery?.kind === 'area' || !groups.length
     ? <button type="button" className="fx-mark tr-mark" style={{ left: pct(tl.hitAt) }} title={hitDamage(1)} aria-pressed={pick?.kind === 'hit' && pick.group === 1} onClick={() => choose({ kind: 'hit', group: 1 })}>
       <i>{options.targetName} {verb} · 공격 물체 · {hitDamage(1)}</i></button>
     : groups.map((group) => {
@@ -213,7 +213,7 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
   lane({ name: '동작 사건', content: events.length ? events.map((item, index) => {
     const frame = dragging('frame', index) ?? item.frame
     const users = usersOf(item.id)
-    const use = users ? `붙은 연출 ${users}개` : '연출 없음 · 연출을 붙여야 게임에서 쓰입니다'
+    const use = users ? `붙은 연출 ${users}개` : '연출 없음 · 게임에서 안 쓰임'
     return <button key={item.id} type="button" className={`fx-mark tr-mark${editable ? ' tr-drag' : ''}`} style={{ left: pct(real(startOf(frame))) }} aria-pressed={pick?.kind === 'event' && pick.index === index}
       aria-label={`동작 사건 ${eventWord(item)} · ${frame + 1}번 그림 · ${use}${editable ? ' · 끌어서 프레임 옮기기' : ''}`}
       onPointerDown={(event) => beginDrag(event, 'frame', index, item.frame)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => setDrag(null)}
@@ -290,10 +290,10 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
     <Button variant="icon" className="tr-detail-close" aria-label="값 칸 닫기" icon={<Icon name="close" size={14} />} onClick={() => setPick(null)} />
   </div>
   const addingCode = adding?.choice === 'custom' ? adding.code ?? eventIdFor(adding.name, taken) : adding?.choice ?? ''
-  const addBlocked = !adding ? '' : adding.choice === null ? '이름을 고르면 켜집니다'
-    : adding.choice === 'custom' && !adding.name.trim() ? '보이는 이름을 적으면 켜집니다'
-      : !EVENT_ID.test(addingCode) ? '코드 이름은 영문 소문자로 시작하고 a-z·0-9·_만 씁니다'
-        : taken.includes(addingCode) ? `코드 이름 ${addingCode}이(가) 이미 있습니다` : ''
+  const addBlocked = !adding ? '' : adding.choice === null ? '이름 고르기 전'
+    : adding.choice === 'custom' && !adding.name.trim() ? '보이는 이름 적기 전'
+      : !EVENT_ID.test(addingCode) ? '코드 이름은 영문 소문자로 시작 · a-z·0-9·_'
+        : taken.includes(addingCode) ? `코드 이름 ${addingCode} 이미 있음` : ''
   const confirmAdd = (): void => {
     if (!adding || addBlocked) return
     const base: MotionEvent = { id: addingCode, frame: adding.frame }
@@ -321,10 +321,10 @@ export function SkillTrack({ context, skill, result, pieceResult, editable, lock
       onPointerUp={() => { scrubbing.current = false }} onPointerCancel={() => { scrubbing.current = false }}>
       {rows.map((row, index) => <div key={`${index}-${row.name}`} className={`fx-lane${row.frames ? ' fx-lane-frames' : ''}`}>
           {row.jump && onEditDefault
-            ? <button type="button" className="fx-lane-lbl tr-jump-lbl" title={`${row.name} · 누르면 오른쪽 값 칸으로`} onClick={() => onEditDefault(row.jump!)}>{row.name}</button>
+            ? <button type="button" className="fx-lane-lbl tr-jump-lbl" title={`${row.name} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{row.name}</button>
             : <span className="fx-lane-lbl" title={row.title ?? row.name}>{row.name}</span>}
           <div className="fx-lane-track">{row.jump && onEditDefault
-            ? <button type="button" className="tr-jump" aria-label={`${row.name} 값 고치기 · 오른쪽 값 칸으로 이동`} onClick={() => onEditDefault(row.jump!)}>{row.content}</button>
+            ? <button type="button" className="tr-jump" aria-label={`${row.name} 값 고치기`} onClick={() => onEditDefault(row.jump!)}>{row.content}</button>
             : row.content}</div>{row.tools && <span className="tr-lane-tools">{row.tools}</span>}</div>)}
       <div className="fx-lane fx-lane-ruler"><span className="fx-lane-lbl">ms</span><div className="fx-lane-track">{ticks}</div></div>
       <div className="fx-tl-cursor" ref={cursorRef} aria-hidden="true" />
@@ -374,7 +374,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
       <Button variant="text" disabled={off} onClick={() => { const copy = { ...piece, id: nextPieceId(pieces, piece.kind) }; setPieces([...pieces, copy]); onPick({ kind: 'piece', index: pieces.length }) }}>복제</Button>
       <Button variant="text" disabled={off} onClick={() => { setPieces(pieces.filter((_, i) => i !== index)); onPick(null) }}>지우기</Button>
       {(piece.kind === 'hitstop' || piece.kind === 'shake' || piece.kind === 'flash') && (piece.delayMs > 0 || piece.trigger.kind === 'motion' || piece.trigger.kind === 'cast' || (piece.kind === 'flash' && piece.target === 'attacker'))
-        && <p className="caption tr-detail-note">앱 미리보기는 맞는 순간의 피격자 쪽 {FEEDBACK_LABEL[piece.kind]}만 그립니다. 이 조각의 시점·대상은 파일에 저장되고 게임 연결(G5)에서 씁니다.</p>}
+        && <p className="caption tr-detail-note">앱 미리보기는 맞는 순간 피격자 쪽 {FEEDBACK_LABEL[piece.kind]}만 그림</p>}
     </>
   } else if (event && pick?.kind === 'event') {
     const index = pick.index
@@ -383,7 +383,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
     const setEvent = (next: MotionEvent): void => setEvents(events.map((item, i) => i === index ? next : item))
     body = <>
       <b className="tr-detail-name">동작 사건 · {eventWord(event)}</b>
-      <span className="caption">{users ? `붙은 연출 ${users}개` : '연출 없음 · 연출을 붙여야 게임에서 쓰입니다'}</span>
+      <span className="caption">{users ? `붙은 연출 ${users}개` : '연출 없음 · 게임에서 안 쓰임'}</span>
       {field('보이는 이름', <NameInput value={eventWord(event)} disabled={off} onCommit={(name) => setEvent(withEventName(event, name))} />)}
       {field('그림', <NumberInput value={event.frame + 1} min={1} max={64} label="동작 사건 그림 번호" disabled={off} onCommit={(frame) => setEvent({ ...event, frame: frame - 1 })} />)}
       {field('기준점', <select className="input" value={event.anchor ?? ''} disabled={off} onChange={(e) => {
@@ -391,7 +391,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
         setEvent(e.target.value ? { ...rest, anchor: e.target.value } : rest)
       }}><option value="">발밑</option>{anchors.map((name) => <option key={name} value={name}>{name === 'ground' ? '바닥점 (ground)' : name}</option>)}</select>)}
       <span className="tr-grow" />
-      <Button variant="text" disabled={off || users > 0} title={users ? '연출이 붙어 있어 지울 수 없습니다' : undefined}
+      <Button variant="text" disabled={off || users > 0} title={users ? '붙은 연출 있음' : undefined}
         onClick={() => { setEvents(events.filter((_, i) => i !== index)); onPick(null) }}>지우기</Button>
       <div className="tr-attach" role="group" aria-label="이 순간에 연출 붙이기">
         <span className="caption">이 순간에 연출 붙이기</span>
@@ -402,8 +402,8 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
         <span className="caption">코드 이름 <code>{event.id}</code></span>
         <Button variant="text" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{showCode ? '코드 이름 접기' : '코드 이름 고치기'}</Button>
         {showCode && (users > 0
-          ? <span className="caption">연출 {users}개가 이 이름에 붙어 있어 바꿀 수 없습니다. 연출의 사건을 먼저 바꾸세요.</span>
-          : <input className="input tr-code-input" defaultValue={event.id} key={event.id} disabled={off} aria-label="동작 사건 코드 이름" title="영문 소문자로 시작, a-z·0-9·_ · 겹치거나 맞지 않으면 그대로 둡니다"
+          ? <span className="caption">붙은 연출 {users}개 · 연출의 사건을 먼저 바꾸기</span>
+          : <input className="input tr-code-input" defaultValue={event.id} key={event.id} disabled={off} aria-label="동작 사건 코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
             onBlur={(e) => { const id = e.target.value.trim(); if (id !== event.id && EVENT_ID.test(id) && !events.some((item, i) => i !== index && item.id === id)) setEvent(withEventName({ ...event, id }, eventWord(event))); else e.target.value = event.id }}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />)}
       </div>
@@ -461,18 +461,17 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
   const choose = (choice: string): void => set({ choice, code: null, showCode: false })
   return <div ref={box} className="tr-pop" role="dialog" aria-label="동작 사건 더하기" style={{ left: adding.left, top: adding.top, width: POP_WIDTH }}>
     <b className="tr-detail-name">동작 사건 더하기</b>
-    <p className="caption tr-pop-note">이 그림에 들어갈 때 시전마다 한 번 일어납니다. 더한 뒤 연출을 붙여야 게임에서 쓰입니다.</p>
-    <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
+        <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
       {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
         onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : ''}</Button>)}
       <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름</Button>
     </div>
     {adding.choice === 'custom' && <div className="tr-pop-custom">
-      <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} placeholder="예: 꼬리 휘두름" aria-label="보이는 이름"
+      <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} aria-label="보이는 이름"
         onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
       <span className="caption">코드 이름 <code>{code || '—'}</code></span>
       <Button variant="text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</Button>
-      {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작, a-z·0-9·_"
+      {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
         onChange={(e) => set({ code: e.target.value.trim() })} />}
     </div>}
     <label className="tr-field"><span className="caption">그림</span>

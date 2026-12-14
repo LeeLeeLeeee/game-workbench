@@ -24,7 +24,7 @@ export function experimentStatus({ view, attempt, run, queued, changes }: {
   /** A staging result's changed values (바뀐 곳). */
   changes: number
 }): ScreenStatus {
-  if (attempt === null) return { word: '요청 없음', rest: '다음: 부탁할 것 적기', live: true }
+  if (attempt === null) return { word: '요청 없음', rest: '다음: 맡길 것 적기', live: true }
   const stopped = (): ScreenStatus => ({ word: '멈춤', rest: `다음: 실행 · ${runReason(run) ?? '작업이 멈췄습니다'}`, live: true })
   if (queued !== null) return { word: '대기', rest: queuePositionLabel(queued), live: true }
   if (runEnded(attempt, run)) return stopped()

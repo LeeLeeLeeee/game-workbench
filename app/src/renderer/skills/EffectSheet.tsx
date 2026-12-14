@@ -13,8 +13,8 @@ type EffectTab = 'layers' | 'bake'
 const EFFECT_TABS: readonly { id: EffectTab; label: string }[] = [{ id: 'layers', label: '층' }, { id: 'bake', label: '굽기' }]
 
 /** Effects are made and changed in aixel (M33, M35c); this sheet plays one, shows its bake record and says where to change it. */
-const AIXEL_MANAGED = '이 이펙트는 aixel에서 고칩니다. aixel에서 고친 뒤 게임에 다시 보내면 새 판이 들어옵니다.'
-const OLD_EFFECT = '이 이펙트는 여기서 고치지 않습니다. 바꾸려면 aixel에서 이펙트를 새로 만들어 보내고, 스킬에서 바꿔 끼웁니다.'
+const AIXEL_MANAGED = 'aixel에서 고치기 → 게임에 보내기'
+const OLD_EFFECT = '옛 이펙트 · aixel에서 새로 만들어 스킬에서 바꿔 끼우기'
 
 const lastsLabel = (layer: EffectLayer): string => {
   const { lasts } = layer
@@ -26,9 +26,8 @@ const lastsLabel = (layer: EffectLayer): string => {
 
 /** The page's sentences, moved into "?" (Effect-Sheet.dc.html). */
 const HELP: ScreenHelp = { topic: 'skill', items: [
-  '이펙트는 aixel에서 만들고 고칩니다. 여기서는 재생해 보고 Godot용 시트 굽기 기록을 봅니다. 시트는 들어올 때 자동으로 굽습니다.',
-  '이 앱에서 만든 옛 이펙트는 그대로 재생됩니다. 바꾸려면 aixel에서 새로 만들어 스킬에서 바꿔 끼웁니다.',
-  '동작 사건은 저장됩니다. 현재는 이펙트를 부른 명중 또는 시전 시점에 재생합니다.',
+  'aixel에서 만들고 고치기 → 게임에 보내기 → 여기서 재생과 굽기 기록 보기',
+  '동작 사건에 붙여도 지금은 명중이나 시전 때 재생',
   ...EFFECT_PREVIEW_HELP
 ] }
 const NO_HELP: ScreenHelp = { topic: 'skill', items: [] }
@@ -80,9 +79,8 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     mapName, skill, skills: entry.usedBy, skillId, onSkill: setSkillId, spaceKey: !embedded })
 
   const fileProblem = <>
-    <p role="alert" className="sk-problem">이 이펙트 파일을 읽을 수 없습니다: {entry.problem}</p>
-    <p className="sk-meta">파일을 자동으로 고치거나 기본값으로 덮어쓰지 않습니다. 파일 위치에서 effect.json을 고치거나 복구하세요.</p>
-    <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`)}>파일 위치 열기</Button></div>
+    <p role="alert" className="sk-problem">이펙트 읽기 실패 · {entry.problem}</p>
+    <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`)}>폴더 열기</Button></div>
   </>
   if (!effect) {
     if (embedded) return <section className="sk-sheet sk-embedded" aria-label="이펙트 화면">{fileProblem}</section>
@@ -98,7 +96,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   const layered = sheetLayers.some(item => item.sheet.file !== 'sheet.png')
   const aixelLayerId = entry.aixelManaged ? (sheetLayers.find((item) => item.id === 'aixel') ?? (sheetLayers.length === 1 ? sheetLayers[0] : undefined))?.id : undefined
   const remove = (): void => {
-    if (!window.confirm(`이펙트 “${effect.name}”을 지울까요?${entry.usedBy.length > 0 ? ` 이 이펙트를 쓰는 스킬 ${entry.usedBy.length}개에는 ‘붙인 이펙트 파일 없음’이 뜹니다.` : ''}`)) return
+    if (!window.confirm(`이펙트 “${effect.name}”을 지울까요?${entry.usedBy.length > 0 ? ` 쓰는 스킬 ${entry.usedBy.length}개에 ‘붙인 이펙트 파일 없음’이 뜹니다.` : ''}`)) return
     void window.wb.deleteEffect(gameId, effect.id).then((result) => result.ok ? onDeleted() : setNotice(result.message))
   }
   const where = (item: EffectLayer): string => {
@@ -140,7 +138,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   // 이펙트 한 장 (Effect-Sheet .dc.html): no 주 버튼 (bakes are automatic). The side panel's tabs are 층 · 굽기.
   const more: MoreItem[] = [
     { label: '삭제', onSelect: remove },
-    { label: '파일 위치 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) }
+    { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`) }
   ]
   const status: ScreenStatus = entry.problem ? { word: '확인 필요', rest: entry.problem }
     : { word: bake.state }
@@ -163,5 +161,5 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
   </div>
   return <ReviewLayout rootLabel="이펙트 화면" label="이펙트 무대" head={head} view={parts.view} stage={parts.stage} read={parts.read} under={parts.under}
     sideHead={sideHead} side={side} notice={notice || bake.readError ? <>{notice && <p>{notice}</p>}
-      {bake.readError && <p>굽기 기록을 읽을 수 없음: {bake.readError}</p>}</> : undefined} />
+      {bake.readError && <p>굽기 기록 읽기 실패 · {bake.readError}</p>}</> : undefined} />
 }

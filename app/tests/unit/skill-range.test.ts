@@ -84,7 +84,7 @@ describe('앱 미리보기 맞음 장면', () => {
 
   it('says so in words when the boxes can never meet', () => {
     const high = { ...skill, hitboxes: [{ id: 'attack', from: 4, to: 4, group: 1, box: { x: 8, y: -70, width: 40, height: 10 } }] }
-    expect(placeTarget(lay, high, 4, undefined).apart).toContain('높이가 겹치지 않음')
+    expect(placeTarget(lay, high, 4, undefined).apart).toContain('높이가 안 겹침')
   })
 })
 

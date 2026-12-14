@@ -248,7 +248,7 @@ describe('independent request base selection', () => {
     // proposal (damage 7) stays unless the agent changed it too (codex-skills-adoption "preserves a manually saved
     // field"). So the edit is not ignored though the request builds on the proposal, and the panel says so.
     await sheet(); expect(plan()).toEqual({ experiment: 'exp-1', from: 'a1' })
-    expect(nodes().find((node) => node.type === RefinePanel)!.props.basis).toContain('내가 고친 값은 확정해도 남습니다')
+    expect(nodes().find((node) => node.type === RefinePanel)!.props.basis).toContain('내가 고친 값은 반영해도 남음')
   })
   it('treats different object key order as the same value', async () => {
     const reordered = structuredClone(base)
@@ -592,11 +592,11 @@ describe('a skill file that could not be read', () => {
     const skill = plays.skills[0].skill
     plays = { ...plays, skills: [{ ...plays.skills[0], skill: null, problem: 'JSON 오류' }] }
     await sheet()
-    expect(text()).toContain('이 스킬 파일을 읽을 수 없습니다')
+    expect(text()).toContain('스킬 파일 읽기 실패')
     // PlayLibrary reads the list again after the file is fixed elsewhere; the sheet keeps its key.
     plays = { ...plays, skills: [{ ...plays.skills[0], skill, problem: null }] }
     render(); await flush()
-    expect(text()).not.toContain('이 스킬 파일을 읽을 수 없습니다')
+    expect(text()).not.toContain('스킬 파일 읽기 실패')
   })
 })
 
@@ -652,6 +652,6 @@ describe('skill and effect sheet panels', () => {
     expect(text()).not.toContain('에이전트와 다듬기'); expect(text()).not.toContain('스킬·이펙트')
     // M35c: effects are changed in aixel; the sheet only plays, lists the layers and bakes.
     expect(nodes().filter((node) => typeof node.props.onCommit === 'function')).toHaveLength(0)
-    expect(text()).toContain('aixel에서 이펙트를 새로 만들어 보내고')
+    expect(text()).toContain('aixel에서 새로 만들어 스킬에서 바꿔 끼우기')
   })
 })

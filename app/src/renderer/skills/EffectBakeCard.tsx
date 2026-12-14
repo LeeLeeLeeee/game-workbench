@@ -22,9 +22,9 @@ export function useEffectBake({ gameId, effectId, dirty, revision, seed = 1, att
   }, [gameId, input, key])
 
   const latest = status?.value?.latest
-  const state = dirty ? '변경을 저장하는 중'
-    : key !== status?.key ? '굽기 기록 확인 중' : status.error ? '굽기 기록을 읽을 수 없음'
-      : !latest ? '굽기 기록 없음' : status.value?.matches ? '지금 값과 같음' : '지금 값과 다름'
+  const state = dirty ? '저장 중'
+    : key !== status?.key ? '굽기 기록 확인 중' : status.error ? '굽기 기록 읽기 실패'
+      : !latest ? '굽기 기록 없음' : status.value?.matches ? '현재 값과 같음' : '현재 값과 다름'
   return { state, latest, readError: status?.key === key ? status.error : undefined }
 }
 

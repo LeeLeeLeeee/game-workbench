@@ -118,12 +118,12 @@ test('a projectile’s card still offers to move and save the target’s hurt bo
   await page.getByRole('button', { name: /용암 탄/ }).first().click()
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   const card = sheet().getByRole('region', { name: '공격 물체' })
-  await expect(card).toContainText('공격 물체의 원으로 맞힙니다')
-  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다')
+  await expect(card).toContainText('공격 물체의 원으로 맞힘')
+  await expect(card).toContainText('동굴 박쥐의 피격 범위가 몸 높이에 있음')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
   await expect(card).toContainText('16×16 · 저장 전')
   await card.getByRole('button', { name: '되돌리기' }).click()
-  await expect(card).toContainText('맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에')
+  await expect(card).toContainText('피격 범위가 몸 높이에 있음')
 })
 
 test('a box drawn by hand comes back after the skill was saved as a projectile and made a melee again (close check P1-2)', async () => {
@@ -133,13 +133,13 @@ test('a box drawn by hand comes back after the skill was saved as a projectile a
   const values = sheet().getByRole('region', { name: '값 직접 고치기' })
   await values.getByRole('button', { name: /^기본/ }).click()
   await values.getByLabel('스킬 공격 방식').selectOption('projectile')
-  await expect(sheet()).toContainText('공격 상자 1개는')
+  await expect(sheet()).toContainText('공격 범위 1개는')
   await expect.poll(() => file().hitboxes).toEqual([])
   await values.getByLabel('스킬 공격 방식').selectOption('melee')
   await expect.poll(() => file().hitboxes?.[0]?.box).toEqual({ x: 40, y: -36, width: 60, height: 12 })
   // The notice says what happened now, not that the box will go (close check 2 P2-2).
-  await expect(sheet()).toContainText('공격 상자 1개를 되살렸습니다')
-  await expect(sheet()).not.toContainText('파일에서 빠집니다')
+  await expect(sheet()).toContainText('공격 범위 1개 되살림')
+  await expect(sheet()).not.toContainText('저장하면 빠짐')
 })
 
 test('a kept box the narrowed active frames no longer hold is named, and why (close check 2)', async () => {
@@ -154,7 +154,7 @@ test('a kept box the narrowed active frames no longer hold is named, and why (cl
   await values.getByLabel('발동 끝').selectOption('4')
   await expect.poll(() => file().activeEnd).toBe(4)
   await values.getByLabel('스킬 공격 방식').selectOption('melee')
-  await expect(sheet()).toContainText('공격 상자 1개를 되살렸습니다 · 상자 1(4~6번)은 지금 판정 구간(4~5번)을 벗어나 되살리지 못했습니다')
+  await expect(sheet()).toContainText('공격 범위 1개 되살림 · 상자 1(4~6번)은 판정 구간(4~5번) 밖이라 못 되살림')
   await expect.poll(() => file().hitboxes?.map((b) => b.id)).toEqual(['b'])
 })
 
@@ -163,15 +163,15 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   await page.getByRole('button', { name: /발 구르기/ }).first().click()
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
   await expect(sheet().getByRole('img', { name: /공격 범위 편집 무대/ })).toBeVisible()
-  await expect(sheet().getByText('위보기 · 발밑 바닥 자리, 화면 아래가 겨눈 쪽 오른편')).toBeVisible()
+  await expect(sheet().getByText('위보기 · 발밑 바닥 자리', { exact: true })).toBeVisible()
   // The game judges on the floor: the body-height box never meets the bat's body-height box turned round.
   const line = sheet().locator('.sk-range-line')
-  await expect(line).toContainText('닿지 않습니다')
+  await expect(line).toContainText('안 닿음')
   await capture('w8-H1-range-before.png')
 
-  const card = sheet().getByRole('region', { name: '상자 값' })
-  await expect(card).toContainText('상자 1이 통째로 발밑 줄 위쪽에 있습니다')
-  await expect(card).toContainText('동굴 박쥐의 맞는 범위가 무대에서 통째로 발밑 줄 아래쪽에 그려집니다')
+  const card = sheet().getByRole('region', { name: '범위 값' })
+  await expect(card).toContainText('상자 1이 몸 높이에 있음')
+  await expect(card).toContainText('동굴 박쥐의 피격 범위가 몸 높이에 있음')
   await card.getByRole('button', { name: '발밑으로 옮기기' }).first().click()
   await expect(card).toContainText('x 8 y -14 폭 24 높이 28')
   await expect(card).not.toContainText('상자 1이 통째로')
@@ -181,12 +181,12 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
 
   // The hurt box waits for 저장 (it is the character's file, used by every skill that hits the bat).
   await card.getByRole('button', { name: '발밑으로 옮기기' }).click()
-  await expect(card).not.toContainText('맞는 범위가 무대에서 통째로')
+  await expect(card).not.toContainText('피격 범위가 몸 높이에 있음')
   await expect(card).toContainText('16×16 · 저장 전')
   // Drag the bat's box 4px down the screen. The bat faces back, so from above its box is turned round: down on screen is
   // a smaller y in its own terms (W8-H1 review P3-1). Its feet are at stage (74, 78): the attacker's feet at 12 + 72 ÷ 2,
   // 26px apart; the bat's 72px picture over the feet line.
-  await sheet().getByRole('group', { name: '도구' }).getByRole('button', { name: '맞는 범위', exact: true }).click()
+  await sheet().getByRole('group', { name: '도구' }).getByRole('button', { name: '피격 범위', exact: true }).click()
   const stage = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
   const scale = Number((await sheet().locator('.fx-stage-bar').textContent())?.match(/([\d.]+)배/)?.[1])
   const at = await stage.boundingBox()
@@ -196,7 +196,7 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   await page.mouse.move(at.x + 74 * scale, at.y + 82 * scale, { steps: 4 })
   await page.mouse.up()
   await card.getByRole('button', { name: '저장', exact: true }).click()
-  await expect(card).toContainText('맞는 범위 저장함')
+  await expect(card).toContainText('피격 범위 저장함')
   const saved = batMotions()
   const changed = Object.values(saved).filter((motion) => motion.hurtboxes?.[0].box.width === 16)
   expect(changed).toHaveLength(1)
@@ -212,5 +212,5 @@ test('a quarter-view skill screen puts body-height boxes on the floor at the fee
   await sweep.getByRole('button', { name: '돌리기' }).click()
   await sweep.getByRole('button', { name: /^거리 96px · HP 30 · 빗나감/ }).click()
   await views.getByRole('button', { name: '공격 범위', exact: true }).click()
-  await expect(line).toContainText('동굴 박쥐(96px)에 닿지 않습니다')
+  await expect(line).toContainText('동굴 박쥐(96px)에 안 닿음')
 })

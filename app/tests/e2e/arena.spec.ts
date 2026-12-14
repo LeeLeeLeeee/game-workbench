@@ -182,7 +182,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   const work = page.getByRole('region', { name: '스킬 화면' })
   await work.getByRole('group', { name: '옆 패널 탭' }).getByRole('button', { name: '에이전트', exact: true }).click()
   const refine = work.getByRole('region', { name: '에이전트와 다듬기' })
-  await refine.getByLabel('에이전트에게 부탁할 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
+  await refine.getByLabel('에이전트에게 맡길 것').fill('같은 이동·조준 기록에서 피해 15로 비교')
   await refine.getByRole('button', { name: '요청', exact: true }).click()
   await expect(refine).toContainText('내 요청 1')
   const id = readdirSync(join(game, 'gym/experiments')).find((n) => !n.startsWith('.'))
@@ -195,7 +195,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   input.staging.bundle.skill.damage = 15
   mkdirSync(join(dir, 'work'), { recursive: true }); writeFileSync(join(dir, 'work/bundle.json'), JSON.stringify(input.staging.bundle))
   for (const args of [['start', dir], ['result', dir, '--bundle', join(dir, 'work/bundle.json'), '--summary', '피해 15 비교', '--change', '3:피해만 변경']]) execFileSync('python3', [join(REPO, 'tools/gym/gym.py'), ...args], { timeout: 60_000, killSignal: 'SIGKILL' })
-  await expect(work.getByRole('button', { name: '이 값으로 확정' })).toBeVisible()
+  await expect(work.getByRole('button', { name: '스킬에 반영' })).toBeVisible()
   await expect(work.getByRole('region', { name: '바뀐 곳' })).toContainText('12→15')
   await work.getByRole('button', { name: '맵에서 싸워 보기', exact: true }).click()
   const review = work.getByRole('main', { name: '스킬 무대' })

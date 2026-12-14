@@ -221,7 +221,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
 
   // 더 고칠 점 and 다시 요청: in the card, or in the side panel's foot (footHost).
   const form: ReactNode = experiment?.kind === 'wiring' && !asked ? null : <>
-    <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 부탁할 것'}</label>
+    <label className="sk-label" htmlFor={`${id}-more`}>{asked ? '더 고칠 점이 있다면' : '에이전트에게 맡길 것'}</label>
     {/* Before the first request on a page whose 화면 머리 has 요청 (V3 re-review P2), Enter in the field sends nothing. */}
     <input id={`${id}-more`} className="input" value={text}
       onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); if (!firstAsk) request() } }} />
@@ -252,7 +252,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
         <span className="sk-meta">{latest(item) && !proposal && !item.record.rejected && running && <Spinner />}결과 {item.record.n} · {latest(item) && proposal ? '도착' : item.record.rejected ? `버림 · ${item.record.rejected.reason}` : latest(item) && running ? '에이전트 작업 중' : latest(item) && queued !== null ? '대기' : latest(item) && ended ? '멈춤' : ATTEMPT_LABEL[item.state]}</span>
         {item.result && <span className={latest(item) ? 'sk-result' : 'sk-said'}>{item.result.summary}</span>}
         {onPast !== undefined && item.result?.bundle != null && !(latest(item) && proposal) && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === view.experiment.id}
-          onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
+          onClick={() => onPast(view.experiment.id, item.record.id)}>결과 {item.record.n}을 현재 값과 비교</button>}
         {item.record.feedback.length > 0 && <ul className="sk-links" aria-label={`결과 ${item.record.n} 피드백`}>{item.record.feedback.map((note) => <li key={note.id} className="sk-meta">
           피드백{note.source === 'agent' ? ' · AI' : ''}{note.frame !== null ? ` · 프레임 ${note.frame}` : ''} · {note.text}</li>)}</ul>}
       </li>)}
@@ -264,7 +264,7 @@ export function RefinePanel({ gameId, view, earlier = [], attemptId = null, plan
           <span className="sk-said">{item.input?.request.want || item.record.summary || '—'}</span>
           {item.result && <span className="sk-said">{item.result.summary}</span>}
           {onPast !== undefined && item.result?.bundle != null && <button type="button" className="sk-link" aria-pressed={past?.attempt === item.record.id && past.experiment === other.experiment.id}
-            onClick={() => onPast(other.experiment.id, item.record.id)}>결과 {item.record.n}을 지금 값과 비교</button>}
+            onClick={() => onPast(other.experiment.id, item.record.id)}>결과 {item.record.n}을 현재 값과 비교</button>}
         </li>)}
       </ol>)}
     </details>}

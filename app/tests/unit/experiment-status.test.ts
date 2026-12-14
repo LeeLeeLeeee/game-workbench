@@ -53,6 +53,6 @@ describe('experiment 상태 줄', () => {
       .toMatchObject({ word: '대기', rest: '이 게임에서 1번째 · 전체 1번째' })
   })
   it('asks for something to be written before the first request (68)', () => {
-    expect(experimentStatus({ view, attempt: null, run: null, queued: null, changes: 0 })).toMatchObject({ word: '요청 없음', rest: '다음: 부탁할 것 적기' })
+    expect(experimentStatus({ view, attempt: null, run: null, queued: null, changes: 0 })).toMatchObject({ word: '요청 없음', rest: '다음: 맡길 것 적기' })
   })
 })

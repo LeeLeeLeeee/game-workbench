@@ -412,7 +412,7 @@ test('an experiment page before its first request: 요청 is the 주 버튼, off
   const sheet = page.getByRole('region', { name: '실험 화면' })
   const ask = sheet.locator('.screen-head').getByRole('button', { name: '요청', exact: true })
   await expect(ask).toBeDisabled()
-  await expect(sheet.locator('.screen-head-status')).toContainText('요청 없음 · 다음: 부탁할 것 적기')
+  await expect(sheet.locator('.screen-head-status')).toContainText('요청 없음 · 다음: 맡길 것 적기')
   const foot = sheet.locator('.side-panel-foot')
   await expect(foot.getByRole('button', { name: '요청', exact: true })).toHaveCount(0)
   await foot.getByRole('textbox').fill('맞는 순간을 더 묵직하게')

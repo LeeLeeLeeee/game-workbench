@@ -7,7 +7,7 @@ import { attackBoxes, skillEffectReferences, type AnchorKey, type AttackBox, typ
 // 스킬 화면 S1·S2·S3: 공격 방식 말, 한 줄 요약, 프레임별 공격 범위 편집, 프레임 미터의 계산 (설명용, 판정 계산은 shared/combat).
 
 export const DELIVERY_WORDS: Record<Delivery['kind'], { name: string; hint: string; layout: string }> = {
-  melee: { name: '직접 때림', hint: '그림의 공격 범위가 그 프레임에 닿으면 맞음', layout: '앞발 안쪽에 피격자 한 명, 끝 바로 바깥에 한 명' },
+  melee: { name: '직접 때림', hint: '그 프레임 공격 범위에 닿으면 맞음', layout: '앞발 안쪽에 피격자 한 명, 끝 바로 바깥에 한 명' },
   dash: { name: '돌진해서 때림', hint: '몸이 앞으로 움직이며 닿으면 맞음', layout: '돌진 끝 안쪽에 피격자 한 명, 바로 바깥에 한 명' },
   projectile: { name: '날려서 맞힘', hint: '투사체가 날아가 닿으면 맞음', layout: '날아가는 길 중간에 벽, 그 뒤에 피격자' },
   area: { name: '바닥에 깔림', hint: '정한 자리에 범위가 남아 여러 번 맞힘', layout: '범위 안과 밖에 피격자 한 명씩' }
