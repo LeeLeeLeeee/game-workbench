@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { assetId } from '../assets/home/NewAsset'
 import type { GymItemView, GymListRow, GymListView } from '../../shared/types'
 import type { BugMemoEntry } from '../../shared/bugMemos'
 import { NO_GODOT } from '../../shared/contracts/gym'
@@ -426,14 +427,16 @@ function NewItemForm({
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  // W77 review: any name goes; a Korean one becomes its romanized file name (장면과 스크립트 파일 이름은 영문·숫자·_).
+  const trimmed = name.trim()
+  const file = /^[A-Za-z0-9_]+$/.test(trimmed) ? trimmed : assetId(trimmed)
   const submit = async (): Promise<void> => {
-    const trimmed = name.trim()
-    if (!trimmed || busy) return
+    if (!file || busy) return
     setBusy(true)
     try {
-      const result = await window.wb.gymNewItem(gameId, trimmed)
+      const result = await window.wb.gymNewItem(gameId, file)
       if (result.ok) {
-        onDone(trimmed, result.message)
+        onDone(file, result.message)
         return
       }
       setMessage(result.message)
@@ -446,7 +449,7 @@ function NewItemForm({
   return (
     <div className="gym-new">
       <input
-        className="input mono"
+        className="input"
         aria-label="새 검사 장면 이름"
         autoFocus
         value={name}
@@ -460,7 +463,7 @@ function NewItemForm({
           if (e.key === 'Escape') onCancel()
         }}
       />
-      <span className="caption">영문·숫자·_ · 예: jump_test</span>
+      <span className="caption">{file ? `파일 이름 ${file}` : '예: 점프 시험'}</span>
       <span className="gym-new-actions">
         <Button disabled={!name.trim() || busy} onClick={() => void submit()}>만들기</Button>
         <span className="caption"><Keycap>Enter</Keycap> 만들기 · <Keycap>Esc</Keycap> 취소</span>

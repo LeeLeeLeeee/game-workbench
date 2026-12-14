@@ -6,6 +6,15 @@ import { resizeRoom, roomResizeSteps, type RoomResizeReceipt } from '../../../sh
 import type { RoomWallSets } from '../../../shared/maker/roomWalls'
 import { Button } from '../../ui'
 
+/** How many placed things (props, characters, items, exits) a resize moves; lists that lose entries are left to the review. */
+function movedCount(before: RoomPlacement, after: RoomPlacement): number {
+  const same = (a: Point, b: Point): boolean => a[0] === b[0] && a[1] === b[1]
+  const count = <T,>(was: readonly T[], now: readonly T[], at: (entry: T) => Point): number =>
+    was.length === now.length ? was.filter((entry, index) => !same(at(entry), at(now[index]))).length : 0
+  return count(before.props, after.props, (prop) => [prop.x, prop.y]) + count(before.actors, after.actors, (actor) => actor.at)
+    + count(before.items ?? [], after.items ?? [], (item) => item.at) + count(before.exits, after.exits, (exit) => exit.cell)
+}
+
 const anchors = ['왼쪽 위', '위', '오른쪽 위', '왼쪽', '가운데', '오른쪽', '왼쪽 아래', '아래', '오른쪽 아래']
 
 export function RoomResizeNotice({ size, changes, pending = false }: { size: Point; changes: NonNullable<RoomPlacement['resizeChanges']>; pending?: boolean }) {
@@ -82,14 +91,14 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
   const size: Point = [Number(cols), Number(rows)]
   const unchanged = size.every((length, axis) => length === map.size[axis])
   const grows = size.some((length, axis) => length > map.size[axis])
+  const option = mode === 'middle' ? { mode } as const : { mode, anchor: [anchor % 3, Math.floor(anchor / 3)] as Point, terrain: fill }
+  const moved = review || !isRoomSize(size) || unchanged ? 0 : movedCount(map, resizeRoom(map, size, option, wallSets, footprints, propName).placement)
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={titleId} onClose={onClose}>
     <form onSubmit={(event) => {
       event.preventDefault()
       if (!isRoomSize(size) || unchanged) return
-      const next = review ?? resizeRoom(map, size, mode === 'middle' ? { mode } : {
-        mode, anchor: [anchor % 3, Math.floor(anchor / 3)], terrain: fill
-      }, wallSets, footprints, propName)
+      const next = review ?? resizeRoom(map, size, option, wallSets, footprints, propName)
       if (!review && (next.terrainCut.count || next.removed.size || next.propsToMove.length)) {
         setReview(next)
         return
@@ -132,6 +141,7 @@ export function RoomResizeDialog({ map, wallSets, footprints, propName, problem,
           <option value="middle">가운데 줄 늘이기</option>
           <option value="edge">가장자리에 더하기</option>
         </select></label>
+        {moved > 0 && <p className="caption" role="status">배치 {moved}개 이동</p>}
         {mode === 'middle' ? null : <>
           <label>기준점 <select value={anchor} onChange={(event) => setAnchor(Number(event.target.value))}>
             {anchors.map((label, index) => <option key={label} value={index}>{label}</option>)}

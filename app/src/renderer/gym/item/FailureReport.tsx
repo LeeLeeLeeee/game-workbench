@@ -85,9 +85,9 @@ export function FailureReport({ gameId, failure, expect, refresh, onCheck, check
     {snapshotPath && image && <figure className="gym-snapshot">
       <button type="button" onClick={() => void window.wb.gymReadSnapshot(gameId, item, runId, true)
         .catch((error: unknown) => setImageError(errorText(error)))}>
-        <img src={image} alt={`직전 프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림`} />
+        <img src={image} alt={`직전 프레임 ${failedFrame === null ? '' : failedFrame - 1} 그림 · 폴더 열기`} />
       </button>
-      <figcaption className="caption">{failedFrame === null ? '직전 프레임' : `직전 프레임 ${failedFrame - 1}`}</figcaption>
+      <figcaption className="caption">{failedFrame === null ? '직전 프레임' : `직전 프레임 ${failedFrame - 1}`} · 누르면 폴더 열기</figcaption>
     </figure>}
     {!snapshotPath && <>
       <div className="gym-line">

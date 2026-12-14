@@ -43,7 +43,7 @@
 .gym-input-grid.gym-table td {
   position: relative;
   width: 21px;
-  height: 25px;
+  height: 36px;
   padding: 0;
   border-bottom: 1px solid var(--graphite);
   text-align: center;
@@ -53,7 +53,7 @@
 .gym-input-grid button {
   display: block;
   width: 100%;
-  height: 25px;
+  height: 36px;
   border: 0;
   padding: 0;
   color: var(--fog);
@@ -74,9 +74,19 @@
   content: '';
 }
 
-.gym-input-grid button[data-action][aria-pressed="true"]::before,
 .gym-input-grid td[data-judged="true"]::before {
   background: var(--pearl);
+}
+
+/* W77 review: a pressed cell says so in a letter (the button's first letter), not only in a filled square. */
+.gym-input-grid button[data-action][aria-pressed="true"]::before {
+  display: none;
+}
+
+.gym-input-grid button[data-action][aria-pressed="true"] {
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .gym-input-grid button:hover {

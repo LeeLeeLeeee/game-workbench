@@ -176,7 +176,8 @@ test('saved input: pass at 6, fail at 3, capture frame 100 only on request and h
   expect(captureCalls).toHaveLength(1)
   expect(captureCalls[0]).toContain('--gym-mode=replay')
   expect(captureCalls[0]).not.toContain('--headless')
-  await expect(report.getByText('직전 프레임 100', { exact: true })).toBeVisible()
+  await expect(report.getByText('직전 프레임 100 · 누르면 폴더 열기', { exact: true })).toBeVisible()
+  await expect(report.getByRole('button', { name: '직전 프레임 100 그림 · 폴더 열기' })).toBeVisible()
   await expect(item.locator('.gym-graph svg')).toBeInViewport({ ratio: 0.1 })
   const pictureBox = (await image.boundingBox())!
   const table = report.getByRole('table')
@@ -273,6 +274,11 @@ test('forked input keeps its editor and its memo does not attach the default fai
   await inputTab.click()
   await inputs.locator('.gym-input-select').filter({ hasText: 'coyote_time-1' }).click()
   await expect(inputs.getByRole('heading', { name: '입력 표 · coyote_time-1' })).toBeVisible()
+  // W77 review P1: a fork keeps only the edits from the chosen frame on, and says how many earlier ones it drops.
+  await inputs.locator('button[data-frame="2"]').first().click()
+  await expect(inputs.getByText(/앞 수정/)).toHaveCount(0)
+  await inputs.getByLabel('게임 프레임', { exact: true }).fill('5')
+  await expect(inputs.getByText('게임 프레임 5 앞 수정 1프레임은 새 기록에서 빠짐', { exact: true })).toBeVisible()
   await inputs.getByRole('button', { name: '여기서 갈라 새 기록' }).click()
   await expect(inputs.getByRole('heading', { name: '입력 표 · coyote_time-2' })).toBeVisible()
   await expect(inputTab).toHaveAttribute('aria-pressed', 'true')

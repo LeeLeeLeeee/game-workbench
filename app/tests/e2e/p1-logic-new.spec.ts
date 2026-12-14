@@ -41,8 +41,12 @@ test.afterEach(async () => {
 test('1-3, 3-10: 새 검사 장면은 이름 규칙과 만들기 단추를 보이고, Godot이 없으면 그 자리에서 고른다', async () => {
   const screen = page.getByRole('region', { name: '검사', exact: true })
   await screen.getByRole('button', { name: '새 검사 장면', exact: true }).first().click()
-  await expect(screen.getByText('영문·숫자·_ · 예: jump_test')).toBeVisible()
+  await expect(screen.getByText('예: 점프 시험')).toBeVisible()
+  // W77 review: a Korean name is taken and shown as the file name it becomes.
+  await screen.getByLabel('새 검사 장면 이름').fill('점프 시험')
+  await expect(screen.getByText('파일 이름 jeompeu_siheom', { exact: true })).toBeVisible()
   await screen.getByLabel('새 검사 장면 이름').fill('jump_test')
+  await expect(screen.getByText('파일 이름 jump_test', { exact: true })).toBeVisible()
   await screen.getByRole('button', { name: '만들기', exact: true }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'Godot 실행 파일을 찾을 수 없습니다' })).toBeVisible()
   expect(existsSync(join(game, 'gym/jump_test.tscn'))).toBe(true)

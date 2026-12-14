@@ -305,6 +305,9 @@ test('제안 버리기 keeps the skill; 할 일 decides the next proposal on the
   agentResult(3, (b) => { b.skill.damage = 40 }, '피해량을 40으로 올렸습니다.')
   await refine.getByRole('button', { name: '제안 버리기' }).click()
   await expect(refine).toContainText('버림 · 쓰지 않음')
+  // W77 review: the screen shortens it, the record keeps the reason as it was always saved.
+  expect(read<{ attempts: { n: number; rejected: { reason: string } | null }[] }>(join(game, 'gym/experiments', experiments()[0], 'experiment.json'))
+    .attempts.find((attempt) => attempt.n === 3)?.rejected?.reason).toBe('제안을 쓰지 않기로 했습니다.')
   expect(skill().damage).not.toBe(40)
 
   await request(refine, '더 고칠 점이 있다면', '밀림을 조금 줄여', 4)
