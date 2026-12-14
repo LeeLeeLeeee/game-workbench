@@ -15,7 +15,7 @@ import { TouchPatchOverlay } from '../TouchReview'
 import { dataUrlSha256 } from '../mapBackdrop'
 import { quarterReviewCellPath, RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
-const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음'
+const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음 · 마름모 경계가 잘리지 않게 다시 요청'
 
 export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
@@ -152,7 +152,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
         {caption}
         {size && ` · ${size[0]}×${size[1]}${scale >= 1 ? ` · ${scale}배` : ''}`}
       </figcaption>
-      {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>낙서를 그림 전체에 맞춤</span>}
+      {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>가로세로 비율 다름 · 낙서를 늘려 겹침</span>}
       {boundaryReview && <div className="caption mk-map-boundary-note" data-reserve={BOUNDARY_PROBLEM}>
         {boundaryNote && <span>{boundaryNote}</span>}
       </div>}
@@ -173,12 +173,14 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
           <RoomDoodleOverlay doodle={roomDoodle.doodle} showDoodle transform={quarterTransform}
             cellPath={projection ? ({ x, y }) => quarterReviewCellPath(projection, x, y) : undefined} />
         </svg>}
-        {size && diagnostic && showProblems && <svg aria-label="알파 문제 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
+        {size && diagnostic && showProblems && <svg aria-label="문제 픽셀 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
         {overlay}
       </div>
       {diagnostic && <div className="mk-diagnostic">
-        <Button style={{ minHeight: 36 }} pressed={showProblems} onClick={() => setShowProblems((v) => !v)}>문제 위치 {showProblems ? '숨기기' : '보기'}</Button>
-        <p className="caption">반투명 {diagnostic.semi.toLocaleString()}픽셀{diagnose === 'opaque' && ` · 빈 영역 ${diagnostic.empty.toLocaleString()}픽셀`}{diagnostic.limited && ' · 처음 5,000곳 표시'}</p>
+        <Button style={{ minHeight: 36, minWidth: '11em' }} pressed={showProblems} onClick={() => setShowProblems((v) => !v)}>문제 위치 {showProblems ? '숨기기' : '보기'}</Button>
+        <p className="caption">반투명 {diagnostic.semi.toLocaleString()}픽셀{diagnose === 'opaque' && ` · 빈 영역 ${diagnostic.empty.toLocaleString()}픽셀`}{diagnostic.limited && ' · 처음 5,000픽셀 표시'}</p>
+        <p className="caption">{diagnose === 'opaque' ? '모든 픽셀을 완전히 칠하세요.' : '반투명한 픽셀을 완전히 칠하거나 비우세요.'}</p>
+        <p className="caption">빨강 · {diagnose === 'opaque' ? '반투명하거나 빈 픽셀' : '반투명한 픽셀'}</p>
         {diagnostic.positions.length > 0 && <p className="caption">왼쪽 위 (0, 0) · {diagnostic.positions.join(' · ')}</p>}
       </div>}
       {src !== null && actual && size && scale > 1 && (

@@ -97,7 +97,7 @@ test('lists rooms, reviews their three making steps and accepts prop-only edits'
     const draft = list.locator('.room-list-row', { hasNotText: '돌계단 지하실' })
     await draft.click()
     const stages = page.getByRole('list', { name: '제작 단계' })
-    await stages.getByRole('button', { name: /^1 방 콘셉트/ }).click()
+    await stages.getByRole('button', { name: /^방 콘셉트/ }).click()
     const openTerrain = page.getByRole('button', { name: '칸 색상표 보기', exact: true })
     await expect(openTerrain).toBeVisible()
     await capture('2-1-concept-confirmed')

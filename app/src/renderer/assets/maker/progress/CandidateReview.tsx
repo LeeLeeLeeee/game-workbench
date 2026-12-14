@@ -190,7 +190,7 @@ export function MaterialCandidateReview({ view, pickStep, candidateView, files, 
   return <CandidateGrid view={view} candidateView={candidateView} cards={cards}>{null}</CandidateGrid>
 }
 
-function candidateName(view: MakerView, file: string, number: number): string {
+export function candidateName(view: Pick<MakerView, 'designSources'>, file: string, number: number): string {
   const label = `후보 ${number}`
   return view.designSources ? `${view.designSources[file] === 'agy' ? 'agy' : 'Codex'} ${label}` : label
 }
@@ -238,16 +238,16 @@ function CandidateQualityDetails({ view, cards }: { view: MakerView; cards: { fi
   const measurements = cards.flatMap(({ file, name }) => {
     const clusters = view.previews[file]?.clusters
     if (!clusters) return []
-    const line = `외톨이 칸 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}칸`
+    const line = `외톨이 픽셀 ${(clusters.isolated * 100).toFixed(1)}% · 덩어리당 ${clusters.mean.toFixed(1)}픽셀`
     return [<li key={file}>{name} · {line}</li>]
   })
   if (!measurements.length) return null
   return <div className="caption">
-    <Button variant="text" aria-label="후보 검사 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>자세히</Button>
+    <Button variant="text" style={{ minHeight: 36 }} aria-label="후보 검사 자세히" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>자세히</Button>
     <dialog ref={dialog} role="dialog" className="mk-manage-dialog" aria-labelledby={title}>
       <h2 id={title}>후보 검사 자세히</h2>
       <ul>{measurements}</ul>
-      <form method="dialog"><Button type="submit">닫기</Button></form>
+      <form method="dialog"><Button type="submit" style={{ minHeight: 36 }}>닫기</Button></form>
     </dialog>
   </div>
 }
@@ -271,14 +271,25 @@ export function RejectedDesigns({ view, attempt, files, image, roomDoodle, rejec
   )
 }
 
+function visuallyExcluded(view: Pick<MakerView, 'previews' | 'rejectedChecks'>, file: string): boolean {
+  const preview = view.previews[file]
+  const checks = view.rejectedChecks?.[file] ?? []
+  const exclusion = checks.find(check => check.id === 'visualExclusion')
+  return preview?.ok !== false && preview?.fits !== false && exclusion !== undefined
+    && checks.every(check => check === exclusion || check.severity === 'warning')
+}
+
+export function rejectedCandidateName(view: Pick<MakerView, 'designSources' | 'previews' | 'rejectedChecks'>,
+  file: string, number: number, accepted: number): string {
+  return visuallyExcluded(view, file) || view.designSources ? candidateName(view, file, accepted + number) : `제외된 후보 ${number}`
+}
+
 function rejectedTry(view: MakerView, file: string, number: number, image: ImageFn, warnings: ReadonlySet<string>, roomDoodle?: ImageDoodle, pick?: RejectedPick, overlay?: CandidateOverlay, accepted = 0) {
   const preview = view.previews[file] ?? null
   const checks = view.rejectedChecks?.[file] ?? []
-  const exclusion = checks.find(check => check.id === 'visualExclusion')
-  const visualOnly = exclusion && preview?.ok !== false && preview?.fits !== false && checks.every(check => check === exclusion || check.severity === 'warning')
+  const visualOnly = visuallyExcluded(view, file)
   const reason = view.rejectedPickReasons?.[file]
-  const candidateNumber = accepted + number
-  const name = visualOnly || view.designSources ? candidateName(view, file, candidateNumber) : `제외된 후보 ${number}`
+  const name = rejectedCandidateName(view, file, number, accepted)
   const saved = pick?.step.waiting
   const chosen = saved?.fromRejected && saved.choice === file
   const said = (id: string, detail: string): boolean => (preview?.checks ?? []).some((c) => !c.ok && c.id === id) || (preview?.problems ?? []).includes(detail)
@@ -308,7 +319,7 @@ function rejectedTry(view: MakerView, file: string, number: number, image: Image
 
 function WallOutline({ file, image }: { file?: string; image: ImageFn }) {
   return file ? <details className="mk-wall-outline">
-    <summary>윤곽이 다른 칸 보기</summary>
+    <summary style={{ minHeight: 36 }}>윤곽이 다른 픽셀 보기</summary>
     {image(file, '분홍색으로 표시한 윤곽 차이', 360, false, 220, false)}
   </details> : null
 }

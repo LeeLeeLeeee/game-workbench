@@ -104,6 +104,7 @@ const maker: MakerApi = {
   makerRoomStart: invoke('makerRoomStart'),
   makerRoomSetStart: invoke('makerRoomSetStart'),
   makerGet: invoke('makerGet'),
+  makerReadDiagnosis: invoke('makerReadDiagnosis'),
   makerCreate: invoke('makerCreate'),
   makerRename: invoke('makerRename'),
   makerDelete: invoke('makerDelete'),

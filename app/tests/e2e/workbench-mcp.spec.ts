@@ -124,6 +124,9 @@ test('stdio MCP lists the allowlisted tools and reports a missing app as a recov
   expect(offline.text).toContain('npm run start')
 
   await launch()
+  const playback = await call('control_playback')
+  expect(playback.isError).toBe(true)
+  expect(playback.text).toContain('open_attempt')
   const discovery = join(userData, 'workbench-mcp.json')
   expect(statSync(discovery).mode & 0o777).toBe(0o600)
   const status = await call('workbench_status')

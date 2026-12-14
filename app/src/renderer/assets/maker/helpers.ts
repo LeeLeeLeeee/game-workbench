@@ -111,7 +111,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   palette: '팔레트',
   alpha: '반투명',
   outline2px: '2px 외곽선',
-  orphans: '외톨이 칸',
+  orphans: '외톨이 픽셀',
   outlineGaps: '외곽선 빈 곳',
   points: '잡는 점과 끝점',
   length: '무기 길이',
@@ -159,9 +159,9 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   clusters: '색 덩어리',
   outlineMix: '외곽선 색 섞임',
   valueRange: '밝기 폭',
-  thinParts: '1칸 돌출',
+  thinParts: '1픽셀 돌출',
   outlineClumps: '외곽선 뭉침',
-  strayPixels: '외톨이 칸',
+  strayPixels: '외톨이 픽셀',
   mustKeepColors: '꼭 남길 색',
   nearColours: '비슷한 색',
   emptyParts: '빈 부위',
@@ -181,9 +181,9 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
 const CHECK_NOTES: Readonly<Record<string, string>> = {
   size: '정한 칸 수와 그림 크기를 비교합니다.',
   palette: '팔레트 밖 색은 손질에서 바꿀 수 있습니다.',
-  alpha: '반투명한 칸을 찾습니다.',
-  outline2px: '두 칸 두께의 외곽선을 찾습니다.',
-  orphans: '떨어진 칸은 손질에서 지우거나 이을 수 있습니다.',
+  alpha: '반투명한 픽셀을 찾습니다.',
+  outline2px: '두 픽셀 두께의 외곽선을 찾습니다.',
+  orphans: '떨어진 픽셀은 손질에서 지우거나 이을 수 있습니다.',
   outlineGaps: '끊긴 외곽선은 손질에서 이을 수 있습니다.',
   review: '에이전트가 그림을 직접 보고 남긴 의견입니다.',
   recompose: '합친 그림과 기준 그림을 비교합니다.',
@@ -202,10 +202,10 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
   specks: '작은 잡티를 지웠는지 알려 줍니다. 재질의 작은 무늬는 그대로 둡니다.',
   patches: '손질 단계에서 고친 칸 수를 알려 줍니다.',
   joints: '부위를 15°씩 돌려 볼 때 관절 주변이 벌어지거나 떨어지는지 봅니다.',
-  misassigned: '다른 부위에 들어간 것으로 보이는 칸을 찾습니다.',
+  misassigned: '다른 부위에 들어간 것으로 보이는 픽셀을 찾습니다.',
   fit: '관절을 그림에 맞춰 옮긴 수를 알려 줍니다.',
   aseprite: 'Aseprite 파일이 없으면 설치 여부를 확인하세요.',
-  crumbs: '부위를 나눌 때 어느 부위에도 들지 못하고 떨어져 나간 작은 칸이 있는지 봅니다.',
+  crumbs: '부위를 나눌 때 어느 부위에도 들지 못한 픽셀이 있는지 봅니다.',
   tinyParts: '너무 작아 따로 움직이기 어려운 부위가 있는지 봅니다. 옆 부위에 합치는 것을 생각하세요.',
   boneOnPart: '뼈 선이 모두 제 부위 위에 있는지 봅니다.',
   stand: '부위를 기본 자세로 돌려 봤을 때 한 덩어리로 캔버스 안에 들어오는지 봅니다.',
@@ -221,15 +221,15 @@ const CHECK_NOTES: Readonly<Record<string, string>> = {
   preview: '배치 미리보기를 봅니다.',
   layout: '배치 초안을 저장할 수 있었는지 봅니다.',
   density: '디자인을 정한 칸 수보다 얼마나 촘촘하게 그렸는지 봅니다. 너무 촘촘하면 줄일 때 탁해집니다.',
-  clusters: '같은 색 칸끼리 덩어리를 이루는지 봅니다. 외톨이 칸이 많으면 지저분해 보입니다.',
+  clusters: '같은 색 픽셀이 덩어리를 이루는지 봅니다. 외톨이 픽셀이 많으면 지저분해 보입니다.',
   outlineMix: '외곽선 색이 그림 안쪽에 섞여 들어갔는지 봅니다.',
   valueRange: '가장 어두운 곳과 밝은 곳의 차이(밝기 폭)를 봅니다. 좁으면 흐릿해 보입니다.',
-  thinParts: '두께가 한 칸뿐인 튀어나온 곳이 얼마나 되는지 봅니다. 많으면 부서져 보입니다.',
+  thinParts: '두께가 한 픽셀뿐인 튀어나온 곳이 얼마나 되는지 봅니다. 많으면 부서져 보입니다.',
   outlineClumps: '외곽선 색이 2×2로 뭉친 곳이 있는지 봅니다.',
-  strayPixels: '주변 8칸이 모두 다른 색인 외톨이 칸이 있는지 봅니다.',
+  strayPixels: '주변 8픽셀이 모두 다른 색인 외톨이 픽셀이 있는지 봅니다.',
   mustKeepColors: '‘꼭 남길 디테일’에 정한 색이 그림에 남았는지 봅니다.',
   nearColours: '눈으로 거의 구별되지 않는 비슷한 색 쌍이 있는지 봅니다. 하나로 합치는 것을 생각하세요.',
-  emptyParts: '칸이 하나도 없는 부위가 있는지 봅니다(옆 부위에 칸을 모두 빼앗긴 경우).',
+  emptyParts: '옆 부위에 픽셀을 모두 빼앗겨 비어 있는 부위가 있는지 봅니다.',
   boneOnFill: '뼈 선이 모두 그림 위에 놓였는지 봅니다.',
   offPicture: '그림 밖으로 나간 관절이 있는지 봅니다.',
   sharedLine: '그림의 한 팔다리에 뼈 둘을 붙였는지 봅니다.',
@@ -322,12 +322,13 @@ function removeCheckPrefix(detail: string, prefix: string): string {
 
 export function directionCheckDetail(check: StepCheck, direction: DrawDirection): string {
   if (!check.ok && check.id === `${direction}.aseprite`) return '편집 파일에서 그림을 확인하지 못했습니다'
-  return removeCheckPrefix(check.detail, directionView(direction).label)
+  const detail = removeCheckPrefix(check.detail, directionView(direction).label)
+  return pictureCheckReason(check.id.replace(`${direction}.`, ''), detail)
 }
 
 function pictureCheckReason(id: string, detail: string): string {
-  if (id === 'palette') return detail.replace(/^팔레트 밖 색 (\d+)개/, '팔레트 밖 $1칸')
-  if (Object.hasOwn(OUTLINE_REASONS, id)) return detail.replace(/^남은 흠 (\d+)칸$/, `${OUTLINE_REASONS[id]} $1칸`)
+  if (id === 'palette') return detail.replace(/^팔레트 밖 (\d+)칸/, '팔레트 밖 $1픽셀')
+  if (Object.hasOwn(OUTLINE_REASONS, id)) return detail.replace(/^남은 흠 (\d+)칸$/, `${OUTLINE_REASONS[id]} $1픽셀`)
   return detail
 }
 
@@ -340,7 +341,7 @@ export function directionVerdict(checks: readonly StepCheck[], direction: DrawDi
   const passed = skipped ? warnings.length === 0 : review.severity === 'pass'
   const reasons = failures.map(check => directionCheckDetail(check, direction))
   if (skipped) {
-    reasons.push(...warnings.map(check => pictureCheckReason(check.id.slice(prefix.length), directionCheckDetail(check, direction))))
+    reasons.push(...warnings.map(check => directionCheckDetail(check, direction)))
     reasons.push(MODEL_LOOK_SKIPPED)
   } else if (!failed) {
     reasons.push(review.detail)
@@ -363,7 +364,7 @@ function checkReason(check: StepCheck, kind?: ReadyAssetKind): string {
   const useful = explanation && explanation !== check.id && explanation !== id
     && !/[\r\n]|\S+\.(?:png|json|aseprite|md|txt)\b/i.test(explanation)
   const reason = useful ? explanation : Object.hasOwn(CHECK_LABELS, id) ? checkLabel(id, kind) : null
-  if (!reason) return '이유 없음'
+  if (!reason) return detail && detail !== check.id && detail !== id ? '자세히에서 이유 보기' : '이유 없음'
   if (!scope) return reason
   return direction && id === 'aseprite' ? `${scope} · ${reason}` : `${scope}에서 ${reason}`
 }

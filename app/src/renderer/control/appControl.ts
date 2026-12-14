@@ -177,7 +177,7 @@ async function open(target: StageTarget, show: boolean): Promise<StageHandle | A
     if (typeof handle === 'string') return refuse('timeout', `시도 화면 대기 시간 초과 · ${handle}`, '다시 시도')
     return handle
   } catch (error) {
-    if (error instanceof Hard) return refuse('stage-problem', `무대 표시 실패 · ${error.message}`, '캐릭터·이펙트 파일 확인')
+    if (error instanceof Hard) return refuse('stage-problem', `무대 표시 실패 · ${error.message}`, 'list_characters·list_effects_skills로 캐릭터·이펙트 파일 확인')
     throw error
   }
 }
@@ -195,7 +195,7 @@ async function run(command: AppControlCommand): Promise<AppControlReply> {
   }
   if (command.kind === 'playback') {
     const handle = current()
-    if (!handle) return refuse('no-stage', '열린 실험 무대 없음', '시도 열기')
+    if (!handle) return refuse('no-stage', '열린 실험 무대 없음', 'open_attempt로 시도 열기')
     const status = handle.status()
     if (!status.ready) return refuse('not-ready', `무대가 준비되지 않았습니다: ${status.reason}`)
     if (command.timeMs !== null || command.animFrame !== null) {

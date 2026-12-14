@@ -110,12 +110,12 @@ afterEach(async () => { for (let n = 0; n < 10; n++) await Promise.resolve(); fo
 
 describe('final asset page historical-stage decisions', () => {
   it('never confirms the active pixel gate while viewing past design', () => {
-    click('1 디자인'); press('Enter', 'Enter')
+    click('디자인'); press('Enter', 'Enter')
     expect(h.confirm).not.toHaveBeenCalled()
     expect(elements(tree).some((e) => e.type === 'button' && textOf(e).includes('확정 (Enter)'))).toBe(false)
   })
   it('R opens redo and does not send while typing in the reason', () => {
-    click('1 디자인'); press('r', 'KeyR'); reason('색을 바꿔 주세요'); press('r', 'KeyR', 'TEXTAREA')
+    click('디자인'); press('r', 'KeyR'); reason('색을 바꿔 주세요'); press('r', 'KeyR', 'TEXTAREA')
     expect(h.redo).not.toHaveBeenCalled()
     press('r', 'KeyR')
     expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '색을 바꿔 주세요', undefined, undefined)
@@ -125,48 +125,47 @@ describe('final asset page historical-stage decisions', () => {
     view.job.steps[4].state = 'failed'
     view.job.steps[4].checks = [{ id: 'fits', ok: false, detail: '크기 실패' }]
     view.job.current = '05-item'; render()
-    click('1 디자인'); press('r', 'KeyR'); reason('디자인을 다시 그려 주세요'); press('r', 'KeyR')
+    click('디자인'); press('r', 'KeyR'); reason('디자인을 다시 그려 주세요'); press('r', 'KeyR')
     expect(h.redo).toHaveBeenCalledWith('g', 'item', '01-design', '디자인을 다시 그려 주세요', undefined, undefined)
   })
   it('shows the saved decision and only shows the auto-start notice while the agent runs', async () => {
-    const pills = (): string[] => elements(tree).filter((e) => e.type === 'button' && /^\d /.test(textOf(e))).map(textOf)
+    const pills = (): string[] => elements(elements(tree).find((e) => e.props['aria-label'] === '제작 단계')).filter((e) => e.type === 'button').map(textOf)
     h.confirm.mockResolvedValue({ ok: true, autoRun: { state: 'started' } })
     press('Enter', 'Enter')
     for (let n = 0; n < 10; n++) await Promise.resolve()
     render()
-    const notice = (): boolean => elements(tree).some((e) => e.props.className === 'caption mk-notice' && textOf(e).includes('에이전트가 이어서 작업합니다'))
+    const saved = (): string => textOf(elements(tree).find((e) => e.props.className === 'secondary mk-saved-decision'))
     // decisions.json has the confirm; status.json still says 손질 needs review (the agent's to change).
     view.job.steps[3] = { ...view.job.steps[3], canConfirm: false, canRedo: false, waiting: { id: 'd1', step: '04-touch', kind: 'confirm', reason: null, choice: null, at: new Date().toISOString() } }
     render()
-    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 실행 기다림 · 에이전트 차례'])
+    expect(pills()).toEqual(['디자인 · 확정됨', '픽셀 그림 · 확정됨', '마무리 · 실행 전', '완성'])
     // The picture just confirmed stays on screen with 저장한 결정 until the agent records it.
-    expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('2 픽셀 그림 · 확정함')
-    expect(textOf(tree)).toContain('저장한 결정: 확정')
+    expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toBe('픽셀 그림 · 확정됨')
+    expect(saved()).toBe('실행 전 · 확정 저장됨')
     queued = { game: 1, total: 1 }; render()
-    expect(pills()[2]).toBe('3 마무리 · 대기')
+    expect(pills()[2]).toBe('마무리 · 대기 중')
     queued = null
     const target = { kind: 'make', gameId: 'g', char: 'item' } as const
     const run: AgentRunView = { id: 'run-1', key: agentTargetKey(target), target, agent: 'claude', state: 'running',
       stopping: false, startedAt: new Date().toISOString(), endedAt: null, exitCode: null, activity: '', reason: null, denied: [] }
     h.run = run
     render()
-    expect(notice()).toBe(true)
+    expect(saved()).toBe('실행 중 · 확정 저장됨')
     // The run can stop before recording the decision or advancing the job.
     h.run = { ...run, state: 'stopped', endedAt: new Date().toISOString() } satisfies AgentRunView
     render()
-    expect(notice()).toBe(false)
-    expect(textOf(tree)).toContain('저장한 결정: 확정')
+    expect(saved()).toBe('실행 전 · 확정 저장됨')
 
     h.run = null
     view.job.steps[3] = { ...view.job.steps[3], state: 'done', waiting: null }
     view.job.steps[4] = { ...view.job.steps[4], state: 'needs_review', canConfirm: true }
     render()
-    expect(pills()).toEqual(['1 디자인 · 확정함', '2 픽셀 그림 · 확정함', '3 마무리 · 내 차례'])
-    expect(notice()).toBe(false)
+    expect(pills()).toEqual(['디자인 · 확정됨', '픽셀 그림 · 확정됨', '마무리 · 내 차례', '완성'])
+    expect(saved()).toBe('')
   })
   it('marks the viewed past-stage pill and restores Enter only on the active stage', () => {
     showMap()
-    click('1 방 콘셉트')
+    click('방 콘셉트')
     expect(textOf(elements(tree).find((e) => e.props['aria-current'] === 'step'))).toContain('방 콘셉트')
     press('Enter', 'Enter')
     expect(h.confirm).not.toHaveBeenCalled()
