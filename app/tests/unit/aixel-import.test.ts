@@ -42,7 +42,7 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-function writeManifest(changes: Partial<Record<keyof typeof fixture, unknown>> = {}) {
+function writeManifest(changes: Partial<Record<keyof typeof fixture | 'bodySize', unknown>> = {}) {
   writeFileSync(join(bundle, 'export.json'), JSON.stringify({ ...fixture, ...changes }))
 }
 
@@ -102,6 +102,23 @@ function writeProfileBundle(referenceHeight: number, body: 'biped' | 'quadruped'
   writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, referenceHeight }))
   writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId, version: 1 } })
 }
+
+// W75 size 리뷰 1: aixel fits a lying body (물개) by its length, so the game sizes it by that measure and not its height.
+it.each([
+  [{ measure: 'length', times: 1, cells: 58, personHeight: 48 }, 'quadruped', 57 / 58],
+  [{ measure: 'length', times: 2, cells: 96, personHeight: 48 }, null, 57 * 2 / 58],
+  [{ measure: 'height', times: 1.5, cells: 72, personHeight: 48 }, null, 57 * 1.5 / 48]
+] as const)('W75: suggests the scale that makes the measured side the bundle\'s multiple of the reference height (%o)', (bodySize, body, gameScale) => {
+  writeProfileBundle(57, body)
+  writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId: 'size-reference', version: 1 }, bodySize })
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale } })
+})
+
+it('W75: refuses a body size it cannot read', () => {
+  writeProfileBundle(57, null)
+  writeManifest({ profile: { gameId: 'size-reference', version: 1 }, bodySize: { measure: 'width', times: 1 } })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('bodySize') })
+})
 
 it('W58: suggests scale 1 when the body is as tall as the reference height, not the frame', () => {
   writeProfileBundle(48, 'biped')
