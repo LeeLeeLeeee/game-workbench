@@ -301,7 +301,7 @@ export interface GymApi {
   gymDeleteInput(gameId: string, item: string, inputName: string): Promise<ActionResult>
   setGymJudgment(gameId: string, item: string, session: string, verdict: Verdict | null, memo: string): Promise<ActionResult>
   /** Creates gym/<name>.tscn + .gd from templates and opens the scene in the Godot editor. Fails with `이미 있는 이름입니다.` */
-  gymNewItem(gameId: string, name: string): Promise<NewItemResult>
+  gymNewItem(gameId: string, name: string, displayName: string): Promise<NewItemResult>
   /** Last 20 stderr lines of a run (로그 보기). */
   gymLog(gameId: string, item: string, runId: string): Promise<string[]>
 

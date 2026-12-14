@@ -93,14 +93,14 @@ describe('gym service', () => {
   })
 
   it('reports an editor configuration message after creating the scene', async () => {
-    put('addons/gym/templates/item.tscn.txt', 'scene {{NAME}}')
+    put('addons/gym/templates/item.tscn.txt', '[gd_scene format=3]\n\n[node name="{{NAME}}" type="Node2D"]\n')
     put('addons/gym/templates/item.gd.txt', 'script {{NAME}}')
     const withoutGodot = { ...game, godot: null }
-    expect(await gym.newItem(withoutGodot, 'probe')).toEqual({
+    expect(await gym.newItem(withoutGodot, 'probe', '점프 시험')).toEqual({
       ok: true, message: 'Godot 실행 파일을 찾을 수 없습니다. 설정에서 고릅니다.'
     })
-    expect(readFileSync(join(game.path, 'gym/probe.tscn'), 'utf8')).toBe('scene probe')
+    expect(readFileSync(join(game.path, 'gym/probe.tscn'), 'utf8')).toContain('metadata/display_name = "점프 시험"')
     expect(readFileSync(join(game.path, 'gym/probe.gd'), 'utf8')).toBe('script probe')
-    expect(await gym.newItem(withoutGodot, 'probe')).toEqual({ ok: false, message: '이미 있는 이름입니다.' })
+    expect(await gym.newItem(withoutGodot, 'probe', '다른 이름')).toEqual({ ok: false, message: '이미 있는 이름입니다.' })
   })
 })

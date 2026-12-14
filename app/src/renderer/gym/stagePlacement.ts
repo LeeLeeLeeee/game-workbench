@@ -7,13 +7,13 @@ import type { StageLayout } from './effects'
 
 const DEFAULT_SIDE_HURT = { x: -12, y: -30, width: 24, height: 30 }
 /**
- * 맞음 장면이 "안 닿았는데 맞음"으로 읽히지 않게: 맞는 프레임의 공격 상자와 피격자 몸 상자가 실제로 겹치는 자리에 피격자를 세운다.
+ * 맞음 장면이 "안 닿았는데 맞음"으로 읽히지 않게: 맞는 컷의 공격 상자와 피격자 몸 상자가 실제로 겹치는 자리에 피격자를 세운다.
  * The attacker faces right (+x forward); the target faces back, so its boxes mirror. Heights that never meet are said in words.
  */
 export function placeTarget(lay: StageLayout, skill: SkillFile, hitFrame: number, hurtboxes: FrameBox[] | undefined): { layout: StageLayout; apart: string | null } {
   const boxes = hitFrame >= skill.activeStart && hitFrame <= skill.activeEnd ? attackBoxes(skill).filter((b) => hitFrame >= b.from && hitFrame <= b.to).map((b) => b.box) : []
   const hurt = hurtboxes ? hurtboxes.filter((b) => b.from <= 0 && 0 <= b.to).map((b) => b.box) : [DEFAULT_SIDE_HURT]
-  if (!boxes.length) return { layout: lay, apart: '맞는 프레임에 공격 범위 없음' }
+  if (!boxes.length) return { layout: lay, apart: '맞는 컷에 공격 범위 없음' }
   if (!hurt.length) return { layout: lay, apart: '피격자 피격 범위 없음' }
   const foot = lay.attacker.path.hit.hit + lay.attacker.width / 2
   let best: { tFoot: number; a: typeof boxes[number]; h: typeof hurt[number] } | null = null

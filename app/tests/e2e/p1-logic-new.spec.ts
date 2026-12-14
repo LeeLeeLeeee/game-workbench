@@ -18,6 +18,8 @@ test.beforeEach(async () => {
   mkdirSync(game)
   writeFileSync(join(game, 'project.godot'), readFileSync(join(KNIGHTS, 'project.godot'), 'utf8'))
   cpSync(join(APP_DIR, '..', 'godot/addons/gym'), join(game, 'addons/gym'), { recursive: true })
+  mkdirSync(join(game, 'gym'))
+  writeFileSync(join(game, 'gym/old_scene.tscn'), '[gd_scene format=3]\n\n[node name="OldScene" type="Node2D"]\n')
   const userData = join(root, 'userData')
   mkdirSync(userData)
   const config: AppConfig = { games: [{ id: 'logic', path: game, name: 'Logic', godotPath: null }], godotPath: null, agents: MANUAL_AGENTS,
@@ -36,20 +38,18 @@ test.afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-// 3-10: the name rule shows before a wrong name, and there is a 만들기 button.
-// 1-3: without Godot, 「Godot 실행 파일 고르기」 sits next to the message and opens the scene just made.
-test('1-3, 3-10: 새 검사 장면은 이름 규칙과 만들기 단추를 보이고, Godot이 없으면 그 자리에서 고른다', async () => {
-  const screen = page.getByRole('region', { name: '검사', exact: true })
-  await screen.getByRole('button', { name: '새 검사 장면', exact: true }).first().click()
-  await expect(screen.getByText('예: 점프 시험')).toBeVisible()
-  // W77 review: a Korean name is taken and shown as the file name it becomes.
-  await screen.getByLabel('새 검사 장면 이름').fill('점프 시험')
-  await expect(screen.getByText('파일 이름 jeompeu_siheom', { exact: true })).toBeVisible()
-  await screen.getByLabel('새 검사 장면 이름').fill('jump_test')
-  await expect(screen.getByText('파일 이름 jump_test', { exact: true })).toBeVisible()
-  await screen.getByRole('button', { name: '만들기', exact: true }).click()
+test('새 검사 장면은 입력한 이름을 표시하고, 옛 장면은 파일 이름으로 표시한다', async () => {
+  const list = page.getByRole('region', { name: '검사 장면 목록' })
+  await expect(list.getByRole('button', { name: /^old_scene/ })).toBeVisible()
+  await list.getByRole('button', { name: '새 검사 장면', exact: true }).click()
+  const create = list.getByRole('button', { name: '만들기', exact: true })
+  await expect(create).toBeDisabled()
+  await list.getByLabel('새 검사 장면 이름').fill('점프 시험')
+  await create.click()
   await expect(page.getByRole('alert').filter({ hasText: 'Godot 실행 파일을 찾을 수 없습니다' })).toBeVisible()
-  expect(existsSync(join(game, 'gym/jump_test.tscn'))).toBe(true)
+  await expect(list.getByRole('button', { name: /^점프 시험/ })).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByRole('heading', { name: '점프 시험', exact: true })).toBeVisible()
+  expect(existsSync(join(game, 'gym/jeompeu_siheom.tscn'))).toBe(true)
 
   const godot = join(root, 'godot')
   const args = join(root, 'editor-args')
@@ -59,5 +59,5 @@ test('1-3, 3-10: 새 검사 장면은 이름 규칙과 만들기 단추를 보�
   }, godot)
   await page.getByRole('button', { name: 'Godot 실행 파일 고르기' }).click()
   await expect(page.getByRole('button', { name: 'Godot 실행 파일 고르기' })).toHaveCount(0)
-  await expect.poll(() => existsSync(args) ? readFileSync(args, 'utf8').trim().split('\n') : []).toEqual(['--path', game, '-e', 'res://gym/jump_test.tscn'])
+  await expect.poll(() => existsSync(args) ? readFileSync(args, 'utf8').trim().split('\n') : []).toEqual(['--path', game, '-e', 'res://gym/jeompeu_siheom.tscn'])
 })

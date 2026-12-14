@@ -76,7 +76,7 @@ test('Gym keeps the selected asset, motion and impact frame, saves the game-loca
   // The asset page's motion and frame become the attacker and its hit frame; another registered asset is hit.
   await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')
   await expect(lab.getByLabel('공격자 동작', { exact: true })).toHaveValue('walk')
-  await expect(lab.getByLabel('맞는 프레임', { exact: true })).toHaveValue('5')
+  await expect(lab.getByLabel('맞는 컷', { exact: true })).toHaveValue('5')
   await expect(lab.getByLabel('피격자 에셋', { exact: true })).toHaveValue('legacy')
   await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('idle')
   await expect(lab.getByRole('img', { name: /연출 미리보기/ })).toHaveCount(1)

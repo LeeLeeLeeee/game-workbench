@@ -23,7 +23,7 @@
    - **연출 실험**: `input.json`의 `staging.bundle`(스킬 + 이펙트 정의, 형식은 `docs/design/gym-workbench/effect-skill-assets-implementation.md`)을 `work/bundle.json`으로 복사해 고칩니다. 캐릭터·동작과 `유지할 부분`은 바꾸지 않습니다. 타이밍(`at`, `frame`), 조건(`when`), 붙는 위치(`attach`·오프셋), 연출 값(`staging`), 이펙트 매개변수를 요청에 맞게 고칩니다. 피드백이 가리킨 프레임·구간을 먼저 고칩니다. `assets/`의 실제 이펙트·스킬 파일은 고치지 않습니다(반영은 사용자가 앱에서 합니다). `python3 tools/gym/gym.py check '<시도 폴더>' --bundle '<시도 폴더>/work/bundle.json'`
    - **로직 검사**: `request.md`가 지정한 `gym/<장면>.tscn`과 필요한 게임 스크립트만 고칩니다. `.workbench/`의 입력·실행 기록을 지우거나 고치지 않습니다. 판정은 사용자가 앱의 로직 검사에서 Godot로 실행해 확인합니다. 설명을 실행 결과처럼 쓰지 않습니다.
 4. 결과 저장
-   - 연출: `python3 tools/gym/gym.py result '<시도 폴더>' --bundle '<시도 폴더>/work/bundle.json' --summary '한 줄 요약' --change '5:맞는 프레임에 고리를 짧고 진하게' --change '준비 구간 먼지 제거'`
+   - 연출: `python3 tools/gym/gym.py result '<시도 폴더>' --bundle '<시도 폴더>/work/bundle.json' --summary '한 줄 요약' --change '5:맞는 컷에 고리를 짧고 진하게' --change '준비 구간 먼지 제거'`
    - 로직: `python3 tools/gym/gym.py result '<시도 폴더>' --summary '한 줄 요약' --file 'gym/wall_jump.gd' --file 'actors/hero.gd'`
    - `--change`의 앞 숫자는 1부터 세는 애니 프레임입니다. 숫자가 없으면 전체 변경입니다.
 5. 멈춥니다. 사용자에게 앱의 Gym 실험에서 재생·검토하라고 알립니다.

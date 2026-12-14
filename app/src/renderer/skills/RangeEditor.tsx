@@ -324,9 +324,9 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
   const targetAtDistance = `${target.title}(${distance}px)`
   const diff = radius ? `${radiusJudgement(radius.radius, radius.hit)} · 피격자 거리 ${distance}px`
     : contact === null ? `${targetAtDistance}에 안 닿음 · 공격 범위나 피격 범위 확인`
-      : contact < skill.hitFrame ? `${contact + 1}번에도 ${targetAtDistance}에 닿음 · 맞는 프레임은 ${skill.hitFrame + 1}번`
-        : contact > skill.hitFrame ? `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`
-          : `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`
+      : contact < skill.hitFrame ? `${contact + 1}번에도 ${targetAtDistance}에 닿음 · 맞는 컷은 ${skill.hitFrame + 1}번`
+        : contact > skill.hitFrame ? `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 컷 ${skill.hitFrame + 1}번보다 늦음`
+          : `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 컷과 같음`
   const phase = (f: number): string => f < skill.activeStart ? '준비' : f <= skill.activeEnd ? '판정' : '회복'
 
   return <div className="sk-view sk-range">
@@ -355,14 +355,14 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
       <AgentBoxButton outsideAttackSpan={outsideBoxes(skill, boxes).length > 0} />
     </div>
     <div className="sk-range-frames" role="group" aria-label="컷">
-      {Array.from({ length: count }, (_, f) => <button key={f} type="button" className="sk-range-frame" aria-current={f === frame} aria-label={`${f + 1}번 ${phase(f)}${f === skill.hitFrame ? ' 맞는 프레임' : ''}`}
-        onClick={() => setState({ ...state, frame: f, note: '' })}><b>{f + 1}</b><span>{phase(f)}{f === skill.hitFrame ? ' · 맞는 프레임' : ''}</span></button>)}
+      {Array.from({ length: count }, (_, f) => <button key={f} type="button" className="sk-range-frame" aria-current={f === frame} aria-label={`${f + 1}번 ${phase(f)}${f === skill.hitFrame ? ' 맞는 컷' : ''}`}
+        onClick={() => setState({ ...state, frame: f, note: '' })}><b>{f + 1}</b><span>{phase(f)}{f === skill.hitFrame ? ' · 맞는 컷' : ''}</span></button>)}
     </div>
     <div className="sk-row">
       <span className="sk-meta">{frame + 1}번 판정</span>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || isActive(skill, frame)} onClick={() => toggle(true)}>켜기</button>
       <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || skill.activeStart === skill.activeEnd} onClick={() => toggle(false)}>끄기</button>
-      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set({ hitFrame: frame })}>맞는 프레임으로</button>
+      <button type="button" className="sk-mini" disabled={Boolean(locked) || !isActive(skill, frame) || frame === skill.hitFrame} onClick={() => set({ hitFrame: frame })}>맞는 컷으로</button>
     </div>
     <p className="sk-range-line" role="status">{state.note || diff}</p>
   </div>

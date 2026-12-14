@@ -346,10 +346,10 @@ function LogicGym(props: { gameId: string; focus: string | null }) {
         <div className="gym-tree-head">
           <button type="button" className="todo-row logic-row" aria-current={row.name === selected ? 'true' : undefined}
             title={row.sub.map((part) => part.text).join('')} onClick={() => select(row.name)}>
-            <span className="todo-row-title">{row.name}</span><span className="todo-row-task">{row.badge.text}</span>
+            <span className="todo-row-title">{row.displayName}</span><span className="todo-row-task">{row.badge.text}</span>
           </button>
           {row.inputs.length > 0 && <button className="gym-tree-toggle" type="button" aria-expanded={open}
-            aria-label={`${row.name} 결과 ${open ? '접기' : '펼치기'}`}
+            aria-label={`${row.displayName} 결과 ${open ? '접기' : '펼치기'}`}
             onClick={() => setExpanded((previous) => ({ ...previous, [row.name]: !open }))}>{open ? '▾' : '▸'}</button>}
         </div>
         {open && row.inputs.map((input) => <button type="button" className="gym-tree-input" key={input.name}
@@ -427,14 +427,14 @@ function NewItemForm({
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  // W77 review: any name goes; a Korean one becomes its romanized file name (장면과 스크립트 파일 이름은 영문·숫자·_).
+  // Keep the entered title while using an ASCII name for the scene and script files.
   const trimmed = name.trim()
   const file = /^[A-Za-z0-9_]+$/.test(trimmed) ? trimmed : assetId(trimmed)
   const submit = async (): Promise<void> => {
     if (!file || busy) return
     setBusy(true)
     try {
-      const result = await window.wb.gymNewItem(gameId, file)
+      const result = await window.wb.gymNewItem(gameId, file, trimmed)
       if (result.ok) {
         onDone(file, result.message)
         return
@@ -451,6 +451,7 @@ function NewItemForm({
       <input
         className="input"
         aria-label="새 검사 장면 이름"
+        placeholder="예: 점프 시험"
         autoFocus
         value={name}
         disabled={busy}
@@ -463,9 +464,8 @@ function NewItemForm({
           if (e.key === 'Escape') onCancel()
         }}
       />
-      <span className="caption">{file ? `파일 이름 ${file}` : '예: 점프 시험'}</span>
       <span className="gym-new-actions">
-        <Button disabled={!name.trim() || busy} onClick={() => void submit()}>만들기</Button>
+        <Button disabled={!file || busy} onClick={() => void submit()}>만들기</Button>
         <span className="caption"><Keycap>Enter</Keycap> 만들기 · <Keycap>Esc</Keycap> 취소</span>
       </span>
       {message && (

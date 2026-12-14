@@ -491,12 +491,12 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       {!skill && plays && <EffectListFields refs={trialEffects} onChange={setEffectDraft} hitFrame={hitFrame}
         plays={plays} effects={effects} aMotion={aMotion} frameCount={frameCount} onOpenEffect={(id) => onPlayAsset({ kind: 'effect', id })} />}
       {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onRequestMotion={onRequestMotion} onPick={(next) => pickActor('attacker', next)}>
-        {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 프레임</span>
-          <select aria-label="맞는 프레임" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
+        {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 컷</span>
+          <select aria-label="맞는 컷" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
             {Array.from({ length: frameCount }, (_, index) => <option key={index} value={index}>프레임 {index + 1}{aMotion.frameIntents?.[index]?.intent ? ` · ${aMotion.frameIntents[index].intent}` : ''}</option>)}
           </select></label>}
       </ActorFields>}
-      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1}</span>
+      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 컷 {skill.hitFrame + 1}</span>
         {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>{skill.motion} 동작 만드는 곳 보기</Button>}
       </div>}
       {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => { if (next.name !== target.name) setReactionDraft(null); pickActor('target', next) }}>
@@ -601,7 +601,7 @@ const LAB_TABS: readonly { id: LabTab; label: string }[] = [{ id: 'scene', label
 export const LAB_HELP: ScreenHelp = { topic: 'skill', items: [
   '앱 미리보기 · 실제 충돌 계산 없이 맞음이나 빗나감으로 보여 줌 · 빗나감은 닿기 전에 멈춤',
   'A와 B는 연출 값만 다름 · X로 고칠 쪽 바꾸기',
-  '스킬 고르기 → 공격자·동작·맞는 프레임·이펙트를 스킬에서 읽음 → 값 바꿔 보기 → 스킬에 저장(이펙트 에셋과 배치는 그대로)',
+  '스킬 고르기 → 공격자·동작·맞는 컷·이펙트를 스킬에서 읽음 → 값 바꿔 보기 → 스킬에 저장(이펙트 에셋과 배치는 그대로)',
   '붙인 이펙트 없으면 기본 고리·먼지·파편·잔상',
   '같은 시드 = 같은 파편과 먼지 모양',
   '소리 = 앱 임시 타격음 · 가져온 소리와 Godot 소리는 안 남',

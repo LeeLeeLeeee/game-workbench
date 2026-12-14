@@ -17,6 +17,7 @@ export interface SceneActor {
 }
 
 export interface ItemScene {
+  displayName: string | null
   expect: string
   usesInput: boolean
   maxFrames: number
@@ -140,6 +141,7 @@ export function parseItemScene(text: string): ItemScene {
   })
 
   return {
+    displayName: decodeString(rootProps['metadata/display_name'])?.trim() || null,
     expect: decodeString(rootProps.expect) ?? '',
     usesInput: rootProps.uses_input !== 'false',
     maxFrames: Number.isFinite(maxFrames) && rootProps.max_frames !== undefined ? maxFrames : 600,
@@ -148,6 +150,13 @@ export function parseItemScene(text: string): ItemScene {
     actors,
     markers
   }
+}
+
+export function withSceneDisplayName(text: string, displayName: string): string {
+  return text.replace(/^(\[node [^\r\n]+\])(\r?\n|$)/m, (_match, root: string, newline: string) => {
+    const eol = newline || '\n'
+    return `${root}${eol}metadata/display_name = ${JSON.stringify(displayName)}${eol}`
+  })
 }
 
 /** Root `editor_description` of a map scene (shown after the map name), or null. */
@@ -176,9 +185,10 @@ export function gymStateKeys(script: string): string[] {
   return [...body.matchAll(/["']([A-Za-z_]\w*)["']\s*:/g)].map((m) => m[1])
 }
 
-/** sha1 over the item .tscn text + the map .tscn text (empty when no map). */
+/** sha1 over the item and map, excluding the item's display-only metadata. */
 export function fingerprint(itemText: string, mapText: string): string {
-  return createHash('sha1').update(itemText).update(mapText).digest('hex')
+  const scene = itemText.replace(/^metadata\/display_name = "(?:[^"\\\r\n]|\\.)*"\r?(?:\n|$)/m, '')
+  return createHash('sha1').update(scene).update(mapText).digest('hex')
 }
 
 /** `res://gym/x.tscn` → `gym/x.tscn`. */

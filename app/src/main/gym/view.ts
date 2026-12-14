@@ -223,7 +223,7 @@ export async function gymListRow(gamePath: string, name: string, live: ItemLive)
     const run = latest.get(input)
     return { name: input ?? '입력 없음', runId: run?.runId ?? null, badge: run ? runBadge(run.outcome) : null, durationMs: run?.durationMs ?? null }
   })
-  return { name, kind: status.kind, badge: status.badge, sub: status.sub, inputs, judged: data.def.hasJudge, autoCheck: runEnabled(data.def, data.inputs.length) }
+  return { name, displayName: data.def.displayName ?? name, kind: status.kind, badge: status.badge, sub: status.sub, inputs, judged: data.def.hasJudge, autoCheck: runEnabled(data.def, data.inputs.length) }
 }
 
 /** List kinds of every gym item of a game (for the sidebar count, gameAttentionCount). */
@@ -552,6 +552,7 @@ export async function gymItemView(
   const mapName = def.mapPath ? sceneName(def.mapPath) : null
   return {
     name: def.name,
+    displayName: def.displayName ?? def.name,
     gameName,
     expect: def.expect || null,
     scenePath: def.scenePath,

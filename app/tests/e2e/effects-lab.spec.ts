@@ -111,7 +111,7 @@ test('attacker attacks and only the target is hit: before → hit-stop → knock
   const lab = page.getByRole('region', { name: '연출 실험', exact: true })
   await expect(lab.getByLabel('공격자 에셋', { exact: true })).toHaveValue('bat_cave')
   await expect(lab.getByLabel('공격자 동작', { exact: true })).toHaveValue('attack')
-  await expect(lab.getByLabel('맞는 프레임', { exact: true })).toHaveValue('4')
+  await expect(lab.getByLabel('맞는 컷', { exact: true })).toHaveValue('4')
   await expect(lab.getByLabel('피격자 에셋', { exact: true })).toHaveValue('slime_lava')
   await expect(lab.getByLabel('피격자 동작', { exact: true })).toHaveValue('idle')
   // The old 5-value profile continues as B.
