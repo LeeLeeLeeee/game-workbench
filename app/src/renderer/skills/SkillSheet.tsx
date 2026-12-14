@@ -66,6 +66,7 @@ const GROUP_OF = (field: DefaultField): Group | null => field.kind === 'effect' 
 /** What the sheet's captions said (Skill-*.dc.html keep names, values and states on the screen). */
 const SHEET_HELP: ScreenHelp = { topic: 'skill', items: [
   '값 고치기(바로 저장) → Godot로 검사 → 맵에서 싸워 보기',
+  '미리 보기 · 맞음·빗나감을 골라 보여 줌 · 실제 충돌 판정은 Godot로 검사와 맵 전투에서',
   '에이전트 탭에서 요청 → 현재 값 · 제안 값 · 번갈아 보기로 비교 → 스킬에 반영',
   '공격 범위 보기 · 프레임마다 공격 범위, 피격 범위, 바닥점 · 피격 범위는 그 캐릭터를 맞히는 모든 스킬에 쓰임',
   '조건 바꿔 돌리기 · 칸을 누르면 그 거리로 미리 보기',

@@ -20,8 +20,8 @@ export function FrameMeter({ skill, durations, hit, playhead }: { skill: SkillFi
   const ready = hit ? timing.readyHit : timing.readyMiss
   const free = hitAt + targetStop + combat.stunMs
   const lead = gameFrames(ready - free)
-  const advantage = !hit ? '빗나감 · 유불리 없음'
-    : lead > 0 ? `공격자 불리 ${lead}프레임` : lead < 0 ? `공격자 유리 ${-lead}프레임` : '유불리 없음'
+  const advantage = !hit ? '빗나감 · 유불리 셀 수 없음'
+    : lead > 0 ? `공격자 불리 ${lead}프레임` : lead < 0 ? `공격자 유리 ${-lead}프레임` : '유불리 0프레임 · 같이 움직임'
   const cursor = `${Math.min(1, gameFrames(t) / total) * 100}%`
   return <section className="sk-meter" aria-label="프레임 미터">
     <div className="sk-meter-row"><span>프레임 미터</span><span className="sk-meta">60프레임 = 1초</span></div>

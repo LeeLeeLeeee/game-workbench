@@ -165,6 +165,8 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(sheet().getByRole('button', { name: '제안 값' })).toBeDisabled()
   await expect(sheet().getByRole('img', { name: /연출 미리보기/ })).toBeVisible()
   await expect(sheet().locator('.fx-miss-tag')).toHaveText('반경 48px 안의 피격자가 맞음')
+  // W77 review: the skill's stage says it is a preview, not a real collision.
+  await expect(sheet().getByText('앱 미리보기 · 실제 충돌 계산 아님')).toBeVisible()
   // What the frame does is read in words under the play line, kept up to date while it moves (U3 review).
   const doing = sheet().getByLabel('선택한 프레임')
   await expect(doing).toContainText(/^발동 · .*연출 /)
@@ -1622,7 +1624,7 @@ test('an equipped weapon takes pixel bounds for its active frames; its tip path 
   await menu('스킬·이펙트').click()
   await assetCard('무기 끝 베기').click()
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-  const frames = sheet().getByRole('group', { name: '프레임' })
+  const frames = sheet().getByRole('group', { name: '컷' })
   const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
   const hasWeapon = () => range.evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
@@ -1710,7 +1712,7 @@ test('W56c review 1: an attack box behind a scaled-down attacker stays on the �
   await menu('스킬·이펙트').click()
   await assetCard('뒤 베기').click()
   await sheet().getByRole('group', { name: '보기' }).getByRole('button', { name: '공격 범위', exact: true }).click()
-  await sheet().getByRole('group', { name: '프레임' }).getByRole('button', { name: /^2번/ }).click()
+  await sheet().getByRole('group', { name: '컷' }).getByRole('button', { name: /^2번/ }).click()
   const range = sheet().getByRole('img', { name: /공격 범위 편집 무대/ })
   await expect.poll(() => range.evaluate((canvas: HTMLCanvasElement) => canvas.dataset.attackLeft ?? null)).not.toBeNull()
   const drawn = await range.evaluate((canvas: HTMLCanvasElement) => ({

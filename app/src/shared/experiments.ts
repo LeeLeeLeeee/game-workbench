@@ -222,7 +222,7 @@ export function adoptBlock(kind: ExperimentKind, result: AttemptResult | null, r
   if (kind === 'wiring' && (!wiring?.passed || wiring.scene !== result.scene || Date.parse(wiring.at) < Date.parse(result.savedAt))) {
     return `자동 검사를 통과하지 않았습니다: ${wiring?.passed ? '결과가 바뀌었습니다. 다시 검사하세요.' : wiring?.detail ?? '검사 기록이 없습니다.'}`
   }
-  if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 Godot 검사 기록 없음 · 로직 검사에서 실행하기'
+  if (kind === 'logic' && runsAfter === 0) return '결과 저장 뒤 Godot 검사 기록 없음 · 검사에서 실행하기'
   return null
 }
 

@@ -348,6 +348,7 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
   addPiece: (kind: FeedbackKind, trigger: FeedbackTrigger) => void
 }) {
   const [showCode, setShowCode] = useState(false)
+  const [codeNote, setCodeNote] = useState('')
   const events = skill.motionEvents ?? []
   const pieces = skill.feedbacks ?? []
   const piece = pick?.kind === 'piece' ? pieces[pick.index] : undefined
@@ -404,8 +405,14 @@ function Detail({ skill, pick, editable, lockedReason, options, result, unavaila
         {showCode && (users > 0
           ? <span className="caption">붙은 연출 {users}개 · 연출의 사건을 먼저 바꾸기</span>
           : <input className="input tr-code-input" defaultValue={event.id} key={event.id} disabled={off} aria-label="동작 사건 코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
-            onBlur={(e) => { const id = e.target.value.trim(); if (id !== event.id && EVENT_ID.test(id) && !events.some((item, i) => i !== index && item.id === id)) setEvent(withEventName({ ...event, id }, eventWord(event))); else e.target.value = event.id }}
+            onBlur={(e) => {
+              const id = e.target.value.trim()
+              const taken = events.some((item, i) => i !== index && item.id === id)
+              setCodeNote(id === event.id ? '' : !EVENT_ID.test(id) ? `${id || '빈 이름'} · 형식 안 맞음 · 그대로 둠` : taken ? `${id} 이미 있음 · 그대로 둠` : '')
+              if (id !== event.id && EVENT_ID.test(id) && !taken) setEvent(withEventName({ ...event, id }, eventWord(event))); else e.target.value = event.id
+            }}
             onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />)}
+        {showCode && codeNote && <span className="caption" role="status">{codeNote}</span>}
       </div>
     </>
   } else if (pick?.kind === 'hit') {
@@ -463,17 +470,18 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
     <b className="tr-detail-name">동작 사건 더하기</b>
         <div className="tr-pop-choices" role="radiogroup" aria-label="사건 이름">
       {PRESETS.map((id) => <Button key={id} role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === id} disabled={taken.includes(id)}
-        onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : ''}</Button>)}
-      <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름</Button>
+        onClick={() => choose(id)}>{MOTION_WORDS[id]}{taken.includes(id) ? ' · 이미 있음' : <Picked on={adding.choice === id} />}</Button>)}
+      <Button role="radio" variant="ghost" className="tr-choice" aria-checked={adding.choice === 'custom'} onClick={() => choose('custom')}>직접 이름<Picked on={adding.choice === 'custom'} /></Button>
     </div>
-    {adding.choice === 'custom' && <div className="tr-pop-custom">
+    {/* W77 review: the custom row keeps its place while hidden, so 더하기 and 그만두기 do not move when a choice changes. */}
+    <div className="tr-pop-custom" style={{ visibility: adding.choice === 'custom' ? 'visible' : 'hidden' }} inert={adding.choice !== 'custom'}>
       <input className="input" value={adding.name} maxLength={EVENT_NAME_MAX} aria-label="보이는 이름"
         onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onAdd() }} />
       <span className="caption">코드 이름 <code>{code || '—'}</code></span>
       <Button variant="text" aria-expanded={adding.showCode} onClick={() => set({ showCode: !adding.showCode, code: null })}>{adding.showCode ? '자동으로' : '고치기'}</Button>
       {adding.showCode && <input className="input tr-code-input" value={adding.code ?? code} aria-label="코드 이름" title="영문 소문자로 시작 · a-z·0-9·_"
         onChange={(e) => set({ code: e.target.value.trim() })} />}
-    </div>}
+    </div>
     <label className="tr-field"><span className="caption">그림</span>
       <NumberInput value={adding.frame + 1} min={1} max={frames} label="더할 동작 사건 그림 번호" onCommit={(frame) => set({ frame: frame - 1 })} /><span className="caption">번 / {frames}</span></label>
     <div className="tr-pop-actions">
@@ -482,4 +490,9 @@ function AddEvent({ adding, setAdding, taken, frames, code, blocked, onAdd }: {
       <Button variant="ghost" disabled={blocked !== ''} onClick={onAdd}>더하기</Button>
     </div>
   </div>
+}
+
+/** A chosen name says so in words; the slot keeps its width when not chosen (W77 review: no shift, no color-only state). */
+function Picked({ on }: { on: boolean }) {
+  return <span style={{ visibility: on ? 'visible' : 'hidden' }}> · 고름</span>
 }

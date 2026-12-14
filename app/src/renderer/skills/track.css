@@ -46,7 +46,7 @@
 .tr-pop { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--iron); border-radius: var(--radius-card); background: var(--charcoal); box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
 .tr-pop-note { margin: 0; }
 .tr-pop-choices { display: flex; flex-wrap: wrap; gap: 6px; }
-.tr-choice { height: 26px; padding: 0 10px; font-size: 12px; }
+.tr-choice { height: 36px; padding: 0 10px; font-size: 12px; }
 .tr-choice[aria-checked='true'] { background: var(--graphite); border-color: var(--white); color: var(--white); font-weight: 600; }
 .tr-pop-custom { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tr-pop-custom > .input:first-child { flex: 1 1 100%; height: 28px; }

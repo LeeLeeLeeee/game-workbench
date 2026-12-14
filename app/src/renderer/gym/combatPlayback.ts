@@ -83,7 +83,7 @@ export function drawCombatShapes(ctx: CanvasRenderingContext2D, shapes: ArenaSha
       bottom = Math.max(...corners.map((point) => point.y))
     }
     ctx.stroke()
-    const title = label ?? (kind === 'attack' ? '공격' : '맞는 범위')
+    const title = label ?? (kind === 'attack' ? '공격' : '피격 범위')
     if (title) combatLabel(ctx, title, left, overlay?.below ? bottom + 13 : top - (kind === 'attack' ? 3 : 10), overlay?.width)
   }
 }
@@ -106,7 +106,7 @@ export function eventTitle(event: CombatEvent, effects: readonly { id: string; n
 }
 
 export function drawEventShapes(ctx: CanvasRenderingContext2D, event: CombatEvent, overlay?: CombatOverlay, short = false): void {
-  const body = short ? '몸' : `${event.targetId ?? '대상'} 맞는 범위`
+  const body = short ? '몸' : `${event.targetId ?? '대상'} 피격 범위`
   if (event.hurtShape) drawCombatShapes(ctx, [event.hurtShape], 'hurt', body, overlay)
   if (event.attackShape) drawCombatShapes(ctx, [event.attackShape], 'attack', `공격 ${event.attackId} · ${event.group ?? '판정'}`, overlay && { ...overlay, below: false })
   if (event.contact) drawCombatCross(ctx, event.contact, '닿은 곳', overlay)

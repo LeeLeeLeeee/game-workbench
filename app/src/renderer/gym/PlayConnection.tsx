@@ -222,14 +222,14 @@ export function SkillGamePreparation({ gameId, connection, error, skill, attacke
     <div className="sk-row">
       <strong>게임 코드</strong>
       {working && attempt ? <>
-        <span>에이전트가 잇는 중 · 시도 {attempt.record.id} · {ATTEMPT_LABEL[attempt.state]}</span>{open}
+        <span>에이전트가 잇는 중 · 결과 {attempt.record.n} · {ATTEMPT_LABEL[attempt.state]}</span>{open}
       </> : <>
         <span>{connection.ready ? connection.scene : '게임 코드 연결 전'}</span>
         {connection.runtimeInstalled && !connection.ready && <>
           <label>피격자 <select value={selected?.name ?? ''} onChange={(event) => setTarget(event.target.value)}>
             {cast.map((row) => <option key={row.name} value={row.name}>{row.displayName || row.name}</option>)}
           </select></label>
-          <input className="input" aria-label="잇기 요청" value={want} maxLength={2000} onChange={(event) => setWant(event.target.value)} />
+          <label>잇기 요청(선택) <input className="input" aria-label="잇기 요청" value={want} maxLength={2000} onChange={(event) => setWant(event.target.value)} /></label>
           <Button disabled={busy || !saved || !selected} disabledReason={saved ? null : '스킬 저장 전'} onClick={() => void request()}>에이전트에게 잇기 맡기기</Button>
         </>}
         <Button disabled={busy || !connection.runtimeInstalled} onClick={() => void connect('pick-scene')}>{connection.ready ? '전투 장면 다시 고르기' : '이미 이은 장면 고르기'}</Button>

@@ -335,7 +335,7 @@ function ArenaScreen(props: LabCommon & { scene: CombatScene & { arena: ArenaSce
   const lab = useArenaLab({ gameId, bundle, scene, item: props.item, assets, plays, targetName, setTarget: setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead })
   const busyOrBad = props.run.busy || lab.problems.length > 0
   const layout = labFrame({ common: props, arena: true, problems: lab.problems, passedWord: '앱 ↔ Godot 재생 일치',
-    problemAction: <Button onClick={lab.reset} title="대상·장애물·기록을 기본값으로">배치 초기화</Button>,
+    problemAction: <Button onClick={lab.reset}>배치 초기화 · 조작 기록도 지움</Button>,
     extraMore: [{ label: 'Godot에서 해 보기', disabled: busyOrBad, onSelect: () => props.godot(true) }],
     viewRight: <div className="view-seg" role="group" aria-label="예시 장면"><span className="view-seg-label">예시</span>{lab.presets}</div>,
     side: <SideTabs tabs={ARENA_TABS} tab={tab}>{{

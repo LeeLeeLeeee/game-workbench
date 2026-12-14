@@ -337,7 +337,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
         <span className="fx-grow" />
         {top && <span>위보기 · 발밑 바닥 자리</span>}
         <span>화면 {formatGameScale(scale)}</span>
-        <label className="fx-check"><input type="checkbox" checked={state.onion} onChange={(event) => setState({ ...state, onion: event.target.checked })} />앞 프레임 겹쳐 보기</label>
+        <label className="fx-check"><input type="checkbox" checked={state.onion} onChange={(event) => setState({ ...state, onion: event.target.checked })} />앞 컷 겹쳐 보기</label>
       </div>
       <div className="fx-stage" ref={wrapRef}>
         <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={`공격 범위 편집 무대 · ${frame + 1}번 그림`}
@@ -354,7 +354,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
       <span className="sk-meta">← → 1px · Shift 4px</span>
       <AgentBoxButton outsideAttackSpan={outsideBoxes(skill, boxes).length > 0} />
     </div>
-    <div className="sk-range-frames" role="group" aria-label="프레임">
+    <div className="sk-range-frames" role="group" aria-label="컷">
       {Array.from({ length: count }, (_, f) => <button key={f} type="button" className="sk-range-frame" aria-current={f === frame} aria-label={`${f + 1}번 ${phase(f)}${f === skill.hitFrame ? ' 맞는 프레임' : ''}`}
         onClick={() => setState({ ...state, frame: f, note: '' })}><b>{f + 1}</b><span>{phase(f)}{f === skill.hitFrame ? ' · 맞는 프레임' : ''}</span></button>)}
     </div>
@@ -429,6 +429,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
   const frame = state.frame
   const locked = skill.version === 1
   const patchBoxes = (next: AttackBox[]): void => set({ hitboxes: next, hitbox: next[0]?.box ?? skill.hitbox })
+  const addGroup = boxes.find((b) => b.id === state.selected)?.group ?? 1
   const add = (group: number): void => {
     const box: AttackBox = { id: nextBoxId(boxes), group, from: frame, to: frame, box: { x: 8, y: top ? -8 : -24, width: 16, height: 16 } }
     patchBoxes([...boxes, box])
@@ -462,7 +463,7 @@ export function RangeCard({ gameId, skill, set, target, state, setState, onTool,
       <button type="button" className="sk-mini" onClick={() => patchBoxes(boxes.map((b) => drawnAtBodyHeight(b.box) ? { ...b, box: attackBoxToFeet(b.box) } : b))}>발밑으로 옮기기</button>
     </div>}
     <div className="sk-row">
-      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(boxes.find((b) => b.id === state.selected)?.group ?? 1)}>+ 상자 더하기</button>
+      <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(addGroup)}>+ 공격 {addGroup}에 상자 더하기</button>
       <button type="button" className="sk-mini" disabled={locked || !isActive(skill, frame)} onClick={() => add(Math.max(0, ...boxes.map((b) => b.group)) + 1)}>+ 새 공격 (따로 피해)</button>
     </div>
     {hurtPart}

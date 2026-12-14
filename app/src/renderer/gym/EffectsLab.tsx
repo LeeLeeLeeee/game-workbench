@@ -691,9 +691,9 @@ function LabSide(props: SideProps) {
     </section>
 
     {skill ? <section className="sk-tab fx-panel" hidden={tab !== 'save'} aria-label="스킬에 저장">
-      <p className="caption">저장하면 스킬 “{skill.name}” 연출 값을 {slot} 값으로 덮어씀</p>
+      <p className="caption">화면 머리 「{slot} 값을 스킬에 저장」 → 스킬 “{skill.name}” 연출 값을 덮어씀</p>
       <label className="fx-row"><span className="fx-lbl">새 이름</span><input className="input" aria-label="새 스킬 이름" maxLength={40} value={props.skillSave.name} placeholder={`${skill.name} ${slot}`} onChange={(event) => props.skillSave.onName(event.target.value)} /></label>
-      <div><Button onClick={props.skillSave.onSaveNew}>새 스킬로 저장</Button></div>
+      <div><Button onClick={props.skillSave.onSaveNew}>새 스킬로 저장</Button> <span className="caption">원본 스킬은 그대로</span></div>
       <p className="caption" role="status">{props.skillSave.notice}</p>
     </section>
       : <section className="sk-tab fx-panel" hidden={tab !== 'save'} aria-label="값 저장">
