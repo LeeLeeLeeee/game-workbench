@@ -2806,32 +2806,6 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
   expect(readFileSync(registered)).toEqual(original)
 })
 
-test('shows the full display names of wall sets and both exit frames', async ({}, testInfo) => {
-  copyWallRoom(appDir, game)
-  const names = { gray_wall: '서고의 오래된 회색 벽 세트', gray_door: '서고의 오래된 회색 나무 문 닫힘',
-    gray_door_open: '서고의 오래된 회색 나무 문 열림' }
-  for (const [id, displayName] of Object.entries(names)) {
-    const file = join(registeredRoomPath(game, id), 'asset.json')
-    const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { version: 1 }
-    writeFileSync(file, JSON.stringify({ ...manifest, displayName }))
-  }
-  await restart()
-  await openWallRoom()
-  await roomButton('벽').click()
-  await expect(choose('벽 세트').locator(':checked')).toHaveText(`${names.gray_wall} · gray_wall`)
-  await roomButton('출입구').click()
-  // W60e: a new exit is placed first and its frames are chosen in 「고른 것」, by name only (no file ID).
-  await roomCanvas().focus()
-  await roomCanvas().press('Enter')
-  await choose('닫힌 문틀').selectOption('gray_door')
-  await choose('열린 문틀').selectOption('gray_door_open')
-  for (const [field, id] of [['닫힌 문틀', 'gray_door'], ['열린 문틀', 'gray_door_open']] as const) {
-    await expect(choose(field).locator(':checked')).toHaveText(names[id])
-    await expect(choose(field)).toHaveAccessibleDescription(names[id])
-  }
-  await page.screenshot({ path: testInfo.outputPath('door-frame-names.png') })
-})
-
 for (const [tool, importLabel] of [['출입구', '문틀 소품 가져오기'], ['벽', '벽 세트 가져오기']] as const) {
   test(`opens aixel import from the ${tool} tool and returns to the same room`, async () => {
     await openLegacy()
@@ -2864,9 +2838,17 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect(roomButton('문틀 소품 가져오기')).toBeEnabled()
 
   copyWallRoom(appDir, game)
+  const names = { gray_wall: '서고의 오래된 회색 벽 세트', gray_door: '서고의 오래된 회색 나무 문 닫힘',
+    gray_door_open: '서고의 오래된 회색 나무 문 열림' }
+  for (const [id, displayName] of Object.entries(names)) {
+    const file = join(registeredRoomPath(game, id), 'asset.json')
+    const manifest = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { version: 1 }
+    writeFileSync(file, JSON.stringify({ ...manifest, displayName }))
+  }
   await restart()
   await openWallRoom()
   await roomButton('벽').press('Enter')
+  await expect(choose('벽 세트').locator(':checked')).toHaveText(`${names.gray_wall} · gray_wall`)
   await expect(roomCanvas()).toHaveAccessibleDescription(/벽 칠하기 · 칸을 누르거나 끌기/)
   await roomCanvas().focus()
   await roomCanvas().press('ArrowRight')
@@ -2890,9 +2872,13 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expectPlaced(['출입구 1 · 출입구 · 칸 (0, 0)', '출입구 2 · 출입구 · 칸 (0, 1)'])
   await roomButton('출입구 1 · 출입구 · 칸 (0, 0)').press('Enter')
   await expect(room().getByRole('button', { name: '문틀 소품 가져오기' })).toBeVisible()
-  await expect(choose('닫힌 문틀').locator('optgroup[label="출입구 문틀"] option')).toHaveText(['gray_door', 'gray_door_open'])
-  await choose('닫힌 문틀').selectOption('gray_door')
-  await choose('열린 문틀').selectOption('gray_door_open')
+  await expect(choose('닫힌 문틀').locator('optgroup[label="출입구 문틀"] option')).toHaveText([names.gray_door, names.gray_door_open])
+  for (const [field, id] of [['닫힌 문틀', 'gray_door'], ['열린 문틀', 'gray_door_open']] as const) {
+    await choose(field).selectOption(id)
+    await expect(choose(field).locator(':checked')).toHaveText(names[id])
+    await expect(choose(field)).toHaveAccessibleDescription(names[id])
+    await expect(choose(field)).toHaveValue(id)
+  }
   await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toBeEnabled()
   await roomButton('출입구 옮기기').press('Enter')
   await expect(roomCanvas()).toHaveAccessibleDescription(/출입구 옮기기 · 빈 칸 고르기/)

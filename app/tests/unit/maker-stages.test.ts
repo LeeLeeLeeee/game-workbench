@@ -47,8 +47,7 @@ describe('user stages over the make protocol', () => {
     const html = renderToStaticMarkup(createElement(StagePills, {
       page: true, stages: list, active: currentStage(list), shown: list[1], waiting: false, onSelect: () => undefined
     }))
-    expect(html).toContain('디자인 · 후보 보기')
-    expect(html).not.toContain('1 디자인')
+    expect(html).toMatch(/>디자인 · 후보 보기<\/button>/)
   })
 
   it('a picked candidate reads as chosen and 픽셀 그림 as the agent turn, even though the old status still says review', () => {
