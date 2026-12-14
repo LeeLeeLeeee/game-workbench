@@ -22,6 +22,6 @@ it('shows a weapon effect on the attacker in a legacy lane replay before contact
     return renderToStaticMarkup(createElement(CombatReplay, { bundle: { skill, effects: [{ version: 1, id: 'ring', name: 'Ring', description: '', ...TEMPLATES.ring }] },
       scene: DEFAULT_SCENE, attacker: null, target: null, playhead: new Playhead() }))
   }
-  expect(render('target')).toContain('기준점을 찾을 수 없는 이펙트')
-  expect(render('weapon')).not.toContain('기준점을 찾을 수 없는 이펙트')
+  expect(render('target')).toContain('기준점 없는 이펙트')
+  expect(render('weapon')).not.toContain('기준점 없는 이펙트')
 })

@@ -110,7 +110,7 @@ test('ranged contact, terrain, defenses and recorded input survive the experimen
   await number(lab, '공격자 Y', 150)
   await expect(lab.locator('.screen-head h1')).toHaveText('스킬·피격 실험')
   await expect(lab.locator('.side-panel-notice')).toContainText('배치 문제')
-  await expect(lab.getByRole('button', { name: /^배치 초기화/ })).toHaveAttribute('title', '대상, 장애물, 기록한 조작을 모두 기본값으로 돌립니다')
+  await expect(lab.getByRole('button', { name: /^배치 초기화/ })).toHaveAttribute('title', '대상·장애물·기록을 기본값으로')
   await expect(replay).toHaveCount(0)
   await number(lab, '공격자 X', Number(attackerX))
   await number(lab, '공격자 Y', Number(attackerY))

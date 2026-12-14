@@ -623,7 +623,7 @@ test('a combat experiment whose skill was deleted lays out as 스킬 한 장: �
   await toTodo()
   await todoRow(/지운 전투 스킬 다듬기/).click()
   await expect(page.locator('.view-bar').getByRole('group', { name: '재생할 쪽' })).toBeVisible()
-  await expect(page.locator('.view-bar').getByRole('checkbox', { name: '공격·피격 영역 보기' })).toBeVisible()
+  await expect(page.locator('.view-bar').getByRole('checkbox', { name: '공격·피격 범위 보기' })).toBeVisible()
   await expect(page.getByRole('main', { name: '결정' }).getByRole('region', { name: '스킬 판정 재생' })).toBeVisible()
   await expect(page.locator('.read-bar').getByRole('slider', { name: '스킬 시점' })).toBeVisible()
   const under = page.getByRole('region', { name: '무대 아래' })

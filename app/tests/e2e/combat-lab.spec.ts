@@ -183,7 +183,7 @@ test('real contact, miss, collision, death and an immutable replay survive reque
   // The Godot check is the 화면 머리's; its result is the 상태 줄's and the 무대 아래 칸's Godot 검사 tab. Switching to
   // 맵 전투 and back while it runs keeps it (V4a review P2).
   const head = lab.locator('.screen-head')
-  const bareNotice = head.getByText('Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다', { exact: true })
+  const bareNotice = head.getByText('무기 피해 보정 없이 검사', { exact: true })
   await expect(bareNotice).toBeVisible()
   await head.getByRole('button', { name: 'Godot에서 판정 검사' }).click()
   const modes = lab.getByRole('group', { name: '장면 종류' })
@@ -406,7 +406,7 @@ test('an imported layered effect finishes its last cycle after the cast in the c
   const lab = page.getByRole('region', { name: '스킬·피격 실험', exact: true })
   const clock = lab.getByRole('slider', { name: '스킬 시점' })
   await expect(clock).toHaveAttribute('max', '3360')
-  const litPixels = () => lab.getByRole('img', { name: '공격자와 피격자 · 스킬 판정' }).evaluate((canvas: HTMLCanvasElement) => {
+  const litPixels = () => lab.getByRole('img', { name: '스킬 판정 장면' }).evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
     let count = 0
     for (let i = 0; i < pixels.length; i += 4) {

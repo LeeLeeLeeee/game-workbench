@@ -40,15 +40,15 @@ export function CombatSettingsFields({ value: c, onChange, showReaction = true }
 
 /** The sentences 스킬·피격 실험 used to show, moved into "?" (V4, FX-Lab's frame). */
 const COMBAT_HELP: ScreenHelp = { topic: 'skill', items: [
-  '여기서 바꾼 값은 저장되지 않습니다. 남기려면 실험으로 남기기를 누르세요. 스킬 화면이 열리면 에이전트에게 맡기고, 제안과 비교해 확정합니다.',
-  '한 번 맞히기는 앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 소품은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 맵 전투에서 합니다.',
-  'Godot에서 판정 검사는 검사용 Godot 장면에서 내 스킬의 기대값과 공통 프로브 여섯 건을 확인합니다.',
-  'Godot에서 기록 검사는 지금 맵, 캐릭터, 대상, 스킬, 조작 기록을 Godot 검사용 장면으로 보내 앱과 같은 결과가 나오는지 봅니다. 더 보기의 Godot에서 직접 조작으로 Godot에서 직접 움직여 볼 수 있습니다.',
-  '맵은 칸 색만 평평하게 보여 줍니다. 벽으로 쓸 칸은 지형 칸 편집을 켜고 눌러서 정합니다. 주황 테두리가 실제로 막히는 곳입니다.',
-  '직접 조작해 기록하기: 장면을 한 번 누른 뒤 WASD나 방향키로 이동, 마우스로 조준, Space로 발사합니다(누르고 있으면 계속 쏨). 15초 뒤 저절로 끝납니다.',
-  '타수는 스킬을 한 번 쓸 때마다 대상별로 새로 셉니다. 막거나 무적일 때 닿은 것도 1타로 셉니다. 무적(보라색)이 끝나면 다음 타격부터 피해가 들어갑니다.',
-  '다음 시전은 재사용 대기와 동작 회복이 모두 끝나면 가능합니다.',
-  '프레임을 바꾸려면 aixel에서 동작을 고친 뒤 다시 가져오세요.'
+  '값 바꿔 보기(저장 안 됨) → 실험으로 남기기 → 스킬 화면에서 에이전트에게 맡기기 → 스킬에 반영',
+  '한 번 맞히기 · 앱 미리보기 · 벽과 소품은 한 줄 통로에서만 막음 · 맵을 돌아다니는 시험은 맵 전투',
+  'Godot에서 판정 검사 · 내 스킬 기대값과 공통 프로브 6건',
+  'Godot에서 기록 검사 · 앱과 Godot 결과 비교 · 더 보기 → Godot에서 해 보기',
+  '지형 칸 편집을 켜고 칸 누르기 → 벽 · 주황 테두리 = 막히는 곳',
+  '직접 조작해 기록하기 · 장면 한 번 누르기 → WASD·방향키 이동 · 마우스 조준 · Space 발사 · 15초 뒤 끝남',
+  '타수는 시전마다 대상별로 셈 · 막거나 무적일 때 닿아도 1타 · 무적(보라색) 끝나면 피해',
+  '다음 시전 · 재사용 대기와 동작 회복이 끝난 뒤',
+  '프레임은 aixel에서 동작을 고쳐 다시 가져오기'
 ] }
 
 type OnceTab = 'scene' | 'motion' | 'hit' | 'damage'
@@ -158,7 +158,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       setTargetName(initialTarget?.name ?? '')
       setScene((current) => ({ ...current, reactions: targetReactions(initialTarget) }))
       const failed = results.filter((r) => r.status === 'rejected').length
-      if (failed) setMessage(`등록 에셋 ${failed}개를 읽지 못했습니다. 해당 에셋을 다시 확인하세요.`)
+      if (failed) setMessage(`등록 에셋 ${failed}개 읽기 실패`)
     }).catch((e: unknown) => { if (alive) setMessage(errorText(e)) })
     return () => { alive = false }
   }, [gameId, playLocation?.kind, playLocation?.id])
@@ -173,8 +173,8 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       actions={frame.returnTo ? <Button onClick={frame.returnTo.onClick}>{frame.returnTo.label}</Button> : undefined} />
     <div className="as-message">{body}</div>
   </div>
-  if (!plays) return shell(<p role="status" className="caption">{message || <><Spinner />등록 에셋을 불러오는 중…</>}</p>)
-  if (!skill || !bundle) return shell(<><h2 className="h-section">먼저 스킬을 만드세요</h2><p className="secondary">‘스킬·이펙트’ → ‘새 스킬’에서 캐릭터와 동작을 골라 만든 뒤 다시 오세요.</p></>)
+  if (!plays) return shell(<p role="status" className="caption">{message || <><Spinner />등록 에셋 읽는 중…</>}</p>)
+  if (!skill || !bundle) return shell(<><h2 className="h-section">스킬 없음</h2><p className="secondary">스킬·이펙트 → 새 스킬</p></>)
 
   const target = assets[targetName] ?? null
   const kind: RunKind = scene.arena ? 'arena' : 'once'
@@ -195,7 +195,7 @@ export function CombatLab({ gameId, playLocation, onPlayAsset, onExperiment, onR
       try {
         if (play) {
           const result = await window.wb.gymArenaPlay(gameId, input)
-          done({ ...EMPTY_RUN, message: result.ok ? `Godot 게임 장면을 열었습니다. WASD 이동 · 마우스 조준 · Space 발사 · R 초기화. 저장: ${result.dir}` : result.message })
+          done({ ...EMPTY_RUN, message: result.ok ? `Godot에서 열림 · WASD 이동 · 마우스 조준 · Space 발사 · R 초기화 · 저장: ${result.dir}` : result.message })
           return
         }
         const result = await window.wb.gymCombatRun(gameId, input)
@@ -251,7 +251,7 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
   const status: ScreenStatus = problems.length ? { word: `배치 문제 ${problems.length}`, rest: problems[0] }
     : busy ? { word: 'Godot 실행 중', live: true }
       : report ? { word: report.passed ? passedWord : `Godot 검사 실패 ${failed}`, rest: '다음: 실험으로 남기기' }
-        : { word: arena ? '맵 전투' : '한 번 맞히기', rest: '바꾼 값은 저장 안 됨 · 다음: 실험으로 남기기' }
+        : { word: arena ? '맵 전투' : '한 번 맞히기', rest: '저장 안 됨 · 다음: 실험으로 남기기' }
   const more: MoreItem[] = [
     { label: '원본 스킬 편집', onSelect: () => common.onPlayAsset({ kind: 'skill', id: skill.id }) },
     ...extraMore,
@@ -261,7 +261,7 @@ function labFrame({ common, arena, problems, problemAction, passedWord, extraMor
     meta={<>스킬 {skill.name} <span aria-hidden="true">→</span> 피격자 {target?.displayName ?? common.targetName}{common.item && <> · {common.assets[skill.character]?.displayName ?? skill.character} · 들고 있는 무기: {common.item.displayName ?? common.item.name}</>}</>} status={status} more={more}
     actions={<div className="combat-check-action">
       <Button disabled={busy || !target || problems.length > 0} icon={busy ? <Spinner /> : undefined} onClick={check}>{busy ? 'Godot 실행 중…' : arena ? 'Godot에서 기록 검사' : 'Godot에서 판정 검사'}</Button>
-      <span className="caption">Godot 검사는 무기 피해 보정 없이 맞음과 피해를 봅니다</span>
+      <span className="caption">무기 피해 보정 없이 검사</span>
     </div>}
     primary={<Button variant="primary" disabled={problems.length > 0 || !target} onClick={common.experiment}>실험으로 남기기</Button>} />
   const underStrip = (events: ReactNode): ReactNode => <section className="sk-under" aria-label="무대 아래">
@@ -306,7 +306,7 @@ function OnceScreen(common: LabCommon) {
       <label>충돌 소품<select className="input" aria-label="충돌 소품" value={scene.prop ?? ''} onChange={(e) => patchScene({ prop: e.target.value || null })}><option value="">없음</option>{Object.values(assets).filter((v) => v.kind === 'prop').map((v) => <option key={v.name} value={v.name}>{v.displayName ?? v.name}</option>)}</select></label>
       <div className="combat-fields">{(['attackerX', 'targetX', 'wallX', 'propX'] as const).map((key, i) => (key !== 'propX' || scene.prop) && <NumberField key={key} label={['공격자 위치 (px)', '피격자 위치 (px)', '벽 위치 (px)', '소품 위치 (px)'][i]} value={scene[key]} min={8} max={312} onChange={(n) => patchScene({ [key]: n })} />)}
       <NumberField label="피격자 HP" value={scene.targetHp} min={1} max={9999} onChange={(n) => patchScene({ targetHp: n })} /><NumberField label="밀림 저항 (%)" value={scene.resistance} max={100} onChange={(n) => patchScene({ resistance: n })} /></div>
-      <h3>피격 영역 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`피격 영역 ${AXIS[key]}`} value={scene.hurtbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchScene({ hurtbox: { ...scene.hurtbox, [key]: n } })} />)}</div>
+      <h3>피격 범위 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`피격 범위 ${AXIS[key]}`} value={scene.hurtbox[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => patchScene({ hurtbox: { ...scene.hurtbox, [key]: n } })} />)}</div>
       <h3>맞았을 때 재생할 동작</h3>
       <ReactionFields key={targetName} gameId={gameId} target={target} reactions={scene.reactions} reaction={c.reaction}
         onChange={(reactions) => patchScene({ reactions })} onSaved={common.onReactionsSaved} onRequestMotion={common.onRequestMotion} />
@@ -314,7 +314,7 @@ function OnceScreen(common: LabCommon) {
     motion: <div className="combat-panel"><CombatSettingsFields value={c} onChange={(combat) => patchSkill({ combat })} /></div>,
     hit: <div className="combat-panel">
       <h3>발동 구간 · 프레임</h3><div className="combat-fields"><NumberField label="발동 시작 프레임" value={skill.activeStart + 1} min={1} max={frameMax + 1} onChange={(n) => setActiveWindow(n - 1, Math.max(n - 1, skill.activeEnd))} /><NumberField label="발동 끝 프레임" value={skill.activeEnd + 1} min={skill.activeStart + 1} max={frameMax + 1} onChange={(n) => setActiveWindow(skill.activeStart, n - 1)} /></div>
-      {firstBox && <><h3>공격 영역 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`공격 영역 ${AXIS[key]}`} value={firstBox.box[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => {
+      {firstBox && <><h3>공격 범위 (px · 발밑 가운데 기준)</h3><div className="combat-fields">{(['x', 'y', 'width', 'height'] as const).map((key) => <NumberField key={key} label={`공격 범위 ${AXIS[key]}`} value={firstBox.box[key]} min={key === 'x' || key === 'y' ? -256 : 1} max={256} onChange={(n) => {
         const box = { ...firstBox.box, [key]: n }
         patchSkill({ hitbox: box, ...(skill.version === 2 && { hitboxes: [{ ...firstBox, box }, ...attackBoxes(skill).slice(1)] }) })
       }} />)}</div></>}
@@ -335,8 +335,8 @@ function ArenaScreen(props: LabCommon & { scene: CombatScene & { arena: ArenaSce
   const lab = useArenaLab({ gameId, bundle, scene, item: props.item, assets, plays, targetName, setTarget: setTargetName, patchScene, patchSkill, chooseSkill, sheets, playhead })
   const busyOrBad = props.run.busy || lab.problems.length > 0
   const layout = labFrame({ common: props, arena: true, problems: lab.problems, passedWord: '앱 ↔ Godot 재생 일치',
-    problemAction: <Button onClick={lab.reset} title="대상, 장애물, 기록한 조작을 모두 기본값으로 돌립니다">배치 초기화 (대상·장애물·기록 모두 기본값)</Button>,
-    extraMore: [{ label: 'Godot에서 직접 조작', disabled: busyOrBad, onSelect: () => props.godot(true) }],
+    problemAction: <Button onClick={lab.reset} title="대상·장애물·기록을 기본값으로">배치 초기화</Button>,
+    extraMore: [{ label: 'Godot에서 해 보기', disabled: busyOrBad, onSelect: () => props.godot(true) }],
     viewRight: <div className="view-seg" role="group" aria-label="예시 장면"><span className="view-seg-label">예시</span>{lab.presets}</div>,
     side: <SideTabs tabs={ARENA_TABS} tab={tab}>{{
       scene: <div className="combat-panel">{lab.tabs.scene}</div>, map: <div className="combat-panel">{lab.tabs.map}</div>,

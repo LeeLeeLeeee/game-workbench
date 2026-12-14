@@ -73,7 +73,7 @@ export function useArenaLab({ gameId, bundle, scene, assets, plays, targetName, 
     presets: <><Button onClick={() => { chooseSkill('lava-bolt'); change(structuredClone(DEFAULT_ARENA)) }}>용암탄 테스트</Button><Button onClick={() => { chooseSkill('lava-burst'); change({ ...structuredClone(DEFAULT_ARENA), aim: { x: 225, y: 115 }, inputs: [{ time: 0, dx: 0, dy: 0, fire: true, aimX: 225, aimY: 115 }] }) }}>폭발 · 방어 · 다단히트</Button></>,
     replay: (layout) => <ArenaReplay layout={layout} item={item} gameId={gameId} bundle={bundle} scene={scene} attacker={assets[skill.character] ?? null} target={assets[targetName] ?? null} map={assets[scene.map ?? ''] ?? null} prop={assets[scene.prop ?? ''] ?? null} playhead={playhead} effectSheets={sheets} onRecord={(record) => change(record)} onCell={editTerrain ? (x, y) => {
         const cellX = Math.floor(x / 16) * 16, cellY = Math.floor(y / 16) * 16
-        if ([arena.attacker, ...arena.targets].some((p) => p.x + 8 > cellX && p.x - 8 < cellX + 16 && p.y + 8 > cellY && p.y - 8 < cellY + 16)) { setMessage('캐릭터의 시작 위치에는 장애물을 놓을 수 없습니다.'); return }
+        if ([arena.attacker, ...arena.targets].some((p) => p.x + 8 > cellX && p.x - 8 < cellX + 16 && p.y + 8 > cellY && p.y - 8 < cellY + 16)) { setMessage('캐릭터 시작 자리 · 장애물 못 놓음'); return }
         const exists = arena.obstacles.some((b) => b.kind === 'terrain' && b.x === cellX && b.y === cellY)
         change({ obstacles: exists ? arena.obstacles.filter((b) => !(b.kind === 'terrain' && b.x === cellX && b.y === cellY)) : [...arena.obstacles, { x: cellX, y: cellY, width: 16, height: 16, kind: 'terrain' }] })
       } : undefined} />

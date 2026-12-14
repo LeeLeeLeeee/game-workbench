@@ -310,9 +310,9 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     const starts = (a ? durationsOf(a) : [100]).map((_, frame) => replay.samples.find((s) => s.frame >= frame)?.time ?? replay.total)
     return registerStage({ target: control,
       status: () => {
-        if (!a || !idle) return { ready: false, reason: '등록 동작이 없습니다.', hard: true }
-        if (!aBitmap || !images.has(`t:${idle.name}`) || (map && !mapBitmap) || (prop && !propBitmap)) return { ready: false, reason: '사용할 그림을 읽는 중입니다.', hard: false }
-        if (bundle.effects.some((e) => effectLayers(e).some((layer) => layer.style === 'sheet' && !images.has(effectSheetKey(e.id, layer.sheet.file))))) return { ready: false, reason: '이펙트 시트를 읽는 중입니다.', hard: false }
+        if (!a || !idle) return { ready: false, reason: '등록 동작 없음', hard: true }
+        if (!aBitmap || !images.has(`t:${idle.name}`) || (map && !mapBitmap) || (prop && !propBitmap)) return { ready: false, reason: '그림 읽는 중', hard: false }
+        if (bundle.effects.some((e) => effectLayers(e).some((layer) => layer.style === 'sheet' && !images.has(effectSheetKey(e.id, layer.sheet.file))))) return { ready: false, reason: '이펙트 시트 읽는 중', hard: false }
         return { ready: true }
       },
       state, timeline: () => ({ contactMs: replay.hitAt ?? -1, hitstopMs: bundle.skill.staging.hitstop, totalMs: replayEnd,
@@ -322,10 +322,10 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
             attach: ref.attach, startMs: at, endMs: end }] : []) : []) }),
       timeFor: (at) => {
         if (at.timeMs !== null) return Math.max(0, Math.min(replayEnd, at.timeMs))
-        if (at.animFrame !== null) return starts[at.animFrame - 1] ?? '프레임 범위를 넘습니다.'
+        if (at.animFrame !== null) return starts[at.animFrame - 1] ?? '프레임 범위 밖'
         if (at.moment === 'start') return 0
         if (at.moment === 'end') return replayEnd
-        if (at.moment && replay.hitAt === null) return '이 조건은 빗나갑니다. 접촉 시점이 없습니다.'
+        if (at.moment && replay.hitAt === null) return '빗나감 · 접촉 시점 없음'
         if (at.moment === 'before-contact') return Math.max(0, replay.hitAt! - 8)
         if (at.moment === 'contact') return replay.hitAt!
         if (at.moment === 'after-hitstop') return Math.min(replay.total, replay.hitAt! + bundle.skill.staging.hitstop + 80)
@@ -358,10 +358,10 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     const hit = [replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `접촉 ${replay.hitAt}ms`, replay.wallAt !== null ? `벽·소품 정지 ${replay.wallAt}ms` : '', selectedReaction ? '피격 동작 미연결 · 지금 그림 유지' : ''].filter(Boolean).join(' · ')
     return layout({
       view: <>
-        <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label>
+        <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 범위 보기</label>
         <label className="fx-check"><input type="checkbox" checked={effectsOn} onChange={(e) => setEffectsOn(e.target.checked)} />효과</label>
       </>,
-      stage: <section className="combat-replay" aria-label="스킬 판정 재생"><div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="공격자와 피격자 · 스킬 판정" /></div></section>,
+      stage: <section className="combat-replay" aria-label="스킬 판정 재생"><div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="스킬 판정 장면" /></div></section>,
       read: <>
         <Button className="combat-play" keycapAfter="Space" onClick={toggle}>{playhead.playing ? '일시정지' : '재생'}</Button>
         <Button variant="text" onClick={() => playhead.seek(0)}>처음</Button>
@@ -377,19 +377,19 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
         </> : <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>}
         <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {selected?.hpAfter ?? sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span><span>{hit}</span></div>
         <p className="caption">다음: {sample.next} · 공격 시작 뒤 {sample.attackerTime}ms · 맞은 뒤 {sample.targetTime}ms</p>
-        {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption" role="alert">기준점을 찾을 수 없는 이펙트가 있음</p>}
+        {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption" role="alert">기준점 없는 이펙트 있음</p>}
         {sound.problem && <p role="alert">{sound.problem}</p>}
         <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b>{intent?.next && <span>{intent.next}</span>}</div>
-        {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="이미지 생성으로 만든 핵심 자세 원본" /></details>}
+        {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="핵심 자세 원본" /></details>}
       </>
     })
   }
   return <section className="combat-replay" aria-label="스킬 판정 재생">
-    <div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="공격자와 피격자 · 스킬 판정" /></div>
+    <div className="combat-stage"><canvas ref={canvas} width={COMBAT_WIDTH * 3} height={186 * 3} role="img" aria-label="스킬 판정 장면" /></div>
     <div className="combat-toolbar">
       <Button onClick={() => playhead.playing ? playhead.seek(time) : playhead.play(time >= replayEnd ? 0 : time)}>{playhead.playing ? '일시정지' : '재생'}</Button>
       <Button onClick={() => playhead.seek(0)}>처음</Button>
-      <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 영역 보기</label>
+      <label className="fx-check"><input type="checkbox" checked={boxes} onChange={(e) => setBoxes(e.target.checked)} />공격·피격 범위 보기</label>
       <label className="fx-check"><input type="checkbox" checked={effectsOn} onChange={(e) => setEffectsOn(e.target.checked)} />효과</label>
       <Button pressed={loop} onClick={() => setLoop(!loop)}>반복</Button>
       <label className="fx-check"><input type="checkbox" checked={soundOn} onChange={(e) => { if (e.target.checked) { sound.unlock(); authoredAudio.unlock() } else authoredAudio.stop(); setSoundOn(e.target.checked) }} />타격음</label>
@@ -402,12 +402,11 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     </> : <div className="combat-events">{replay.events.map((e, i) => <button key={i} onClick={() => playhead.seek(e.time)}>{e.label}<small>{e.time}ms</small></button>)}</div>}
     <div className="combat-readout" aria-live="polite"><b>{sample.phase}</b><span>HP {selected?.hpAfter ?? sample.hp}/{scene.targetHp} · 재사용까지 {sample.cooldown}ms</span><span>{sample.targetCanAct ? '대상 행동 가능' : sample.targetState === 'dead' ? '사망 · 행동 불가' : sample.hitstop ? '타격 정지 · 행동 불가' : '경직 · 행동 불가'}</span></div>
     <p className="caption">다음: {sample.next} · 공격 시작 뒤 {sample.attackerTime}ms · 맞은 뒤 {sample.targetTime}ms</p>
-    {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption">기준점을 찾을 수 없는 이펙트가 있습니다.</p>}
+    {effectCues.some(({ triggers }) => triggers.some(({ at, origin }) => at <= time && !origin)) && <p className="caption">기준점 없는 이펙트 있음</p>}
     {sound.problem && <p role="alert">{sound.problem}</p>}
-    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '이 프레임을 바꾸려면 aixel에서 동작을 고친 뒤 다시 가져오세요.'}</span></div>
-    {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="이미지 생성으로 만든 핵심 자세 원본" /></details>}
-    <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `${replay.hitAt}ms에 공격 영역이 피격 영역에 닿음`}{replay.wallAt !== null ? ` · 벽/소품 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결: 현재 그림을 유지합니다.' : ''}</p>
-    <p className="caption">앱이 계산한 미리보기입니다. 맵은 배경으로만 쓰고, 벽과 소품은 이 한 줄 통로에서만 막습니다. 맵 위를 돌아다니는 시험은 ‘맵 전투’에서 합니다.</p>
+    <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '바꾸려면 aixel에서 동작 고치기'}</span></div>
+    {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="핵심 자세 원본" /></details>}
+    <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `${replay.hitAt}ms에 공격 범위가 피격 범위에 닿음`}{replay.wallAt !== null ? ` · 벽/소품 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결 · 지금 그림 유지' : ''}</p>
   </section>
 }
 
