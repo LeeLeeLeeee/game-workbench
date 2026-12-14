@@ -121,7 +121,7 @@ it('opens the installed asset from a current preview without invoking registrati
 
 describe('recheck 5: viewed stage and decision behavior', () => {
   it('the visible redo button targets the viewed past stage and keeps it selected after success', async () => {
-    click('1 디자인'); press('r', 'KeyR'); reason('다른 디자인'); click('다시 요청')
+    click('디자인'); press('r', 'KeyR'); reason('다른 디자인'); click('다시 요청')
     await settle()
     expect(h.redo).toHaveBeenCalledExactlyOnceWith('g', 'item', '01-design', '다른 디자인', undefined, undefined)
     const selected = elements(tree).find((e) => e.props['aria-current'] === 'step')
@@ -135,18 +135,18 @@ describe('recheck 5: viewed stage and decision behavior', () => {
   it('redo a past non-review stage while the current finish is failed targets that viewed stage', async () => {
     for (const step of view.job.steps) { step.state = 'done'; step.canConfirm = false }
     view.job.steps[4].state = 'failed'; view.job.current = '05-item'; render()
-    click('2 픽셀 그림'); press('r', 'KeyR'); reason('과거 픽셀'); press('r', 'KeyR'); await settle()
+    click('픽셀 그림'); press('r', 'KeyR'); reason('과거 픽셀'); press('r', 'KeyR'); await settle()
     expect(h.redo).toHaveBeenCalledWith('g', 'item', '04-touch', '과거 픽셀', undefined, undefined)
     expect(h.confirm).not.toHaveBeenCalled()
   })
   it('a future pending stage without redo permission never confirms or submits redo', () => {
-    view.job.steps[4].canRedo = false; render(); click('3 마무리')
+    view.job.steps[4].canRedo = false; render(); click('마무리')
     press('Enter', 'Enter'); press('r', 'KeyR')
     expect(h.confirm).not.toHaveBeenCalled(); expect(h.redo).not.toHaveBeenCalled()
     expect(elements(tree).some((e) => e.type === 'textarea')).toBe(false)
   })
   it('a new active stage after past redo does not enable Enter on the selected old result', async () => {
-    click('1 디자인'); press('r', 'KeyR'); reason('다시'); press('r', 'KeyR'); await settle()
+    click('디자인'); press('r', 'KeyR'); reason('다시'); press('r', 'KeyR'); await settle()
     view.job.current = '01-design'; view.job.steps[0].state = 'running'; view.job.steps[0].canConfirm = false; view.job.steps[0].attempt = 2
     render(); press('Enter', 'Enter')
     expect(h.confirm).not.toHaveBeenCalled()
@@ -163,7 +163,7 @@ it('shows one destination, beside the active decision or in the run panel on a p
   const [, select] = panel().props.selection as [unknown, (id: 'codex') => void]
   select('codex'); render()
   expect(elements(tree).filter((e) => e.type === DecisionDestination).map((e) => e.props.manual)).toEqual(['codex'])
-  click('1 디자인')
+  click('디자인')
   expect(elements(tree).filter((e) => e.type === DecisionDestination)).toHaveLength(0)
   expect(panel().props.showDestination).toBe(true)
 })

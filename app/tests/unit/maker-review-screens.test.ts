@@ -224,13 +224,13 @@ describe('helpers', () => {
     expect(directionVerdict([{ ...skipped, detail: '무기 든 쪽 반대' }], 'n'))
       .toEqual({ text: '주의', tier: 'attention', detail: '무기 든 쪽 반대' })
   })
-  it('names only its own checks: a name like __proto__ is shown as written, from the file to the note (U2 review P2-3)', () => {
+  it('uses the public fallback for unknown checks and keeps their marks (U2 review P2-3)', () => {
     for (const id of ['__proto__', 'constructor', 'toString']) {
-      expect(checkLabel(id)).toBe(id)
-      expect(checkSummary([{ id, ok: false, detail: id }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 자세히에서 이유를 확인하세요')
+      expect(checkLabel(id)).toBe('검사')
+      expect(checkSummary([{ id, ok: false, detail: id }])).toBe('자동 검사 1개 중 안 맞음 1 · 주의 0 · 이유 없음')
     }
     const preview = parseCandidatePreview({ ...SHRUNK, checks: [{ id: '__proto__', ok: false, detail: '이상한 검사', issues: [{ tile: 0 }] }] })
-    expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('__proto__에 걸린 곳: 타일 1')
+    expect(textOf(CandidateNote({ preview, oneLine: true }))).toContain('검사에 걸린 곳: 타일 1')
   })
   it('names the candidate of each 01 check in 자세히, one row each; old checks without one read as before (U2 review P3-1)', () => {
     const step = { ...viewOf(load('status.01-pick.json', parseStatus), 0).job.steps[0], checks: [
@@ -274,7 +274,7 @@ describe('notes', () => {
     expect(elements(short).find((e) => e.type === 'details')?.props.open).toBe(true)
     const long = FailureNote({ step, diagnosis: { file: '02-pixel/diagnosis.md', text: '가'.repeat(400), truncated: true }, onReveal: h.reveal }) as Element
     expect(elements(long).find((e) => e.type === 'details')?.props.open).toBe(false)
-    expect(textOf(long)).toContain('앞부분만 보입니다')
+    expect(textOf(long)).toContain('더 보기')
     ;(elements(long).find((e) => e.type === 'button')!.props.onClick as () => void)()
     expect(h.reveal).toHaveBeenCalledWith('02-pixel/diagnosis.md')
     expect(FailureNote({ step: { ...step, cause: null }, diagnosis: null, onReveal: h.reveal })).toBeNull()
@@ -283,7 +283,7 @@ describe('notes', () => {
     const image = vi.fn((file: string, caption: string) => `${caption}:${file}`)
     const compare = TouchCompare({ review: { ...REVIEW, pixel: null }, image, view: 'silhouette' }) as Element
     expect(image.mock.calls.map(([file, caption]) => [file, caption])).toEqual([['01-design/design-v2.main.png', '고른 디자인'], ['04-touch/base.png', '손질한 픽셀 그림']])
-    expect(textOf(compare)).toContain('변환 결과그림이 아직 없습니다')
+    expect(textOf(compare)).toContain('변환 결과그림 없음')
     expect(elements(compare).find((e) => e.props['aria-label'] === '픽셀 그림 비교')?.props['data-view']).toBe('silhouette')
   })
   it('summarizes patch reasons, preserves the checklist and shows the full details on demand', () => {
@@ -293,7 +293,7 @@ describe('notes', () => {
       h.cursor = 0
       return TouchNotes({ review: REVIEW, image, onMarks, details: '자동 검사 2개' }) as Element
     }
-    expect(textOf(notes())).toContain('손질 단계에서 3칸을 고쳤습니다.')
+    expect(textOf(notes())).toContain('고친 칸 3')
     const reason = elements(notes()).find((e) => e.type === 'button' && textOf(e) === '눈: 주황 눈을 2px로')!
     ;(reason.props.onClick as () => void)()
     expect(onMarks).toHaveBeenCalledWith({ reason: '눈: 주황 눈을 2px로' })
@@ -307,7 +307,7 @@ describe('notes', () => {
     ;(details.props.onToggle as (e: { currentTarget: { open: boolean } }) => void)({ currentTarget: { open: true } })
     notes()
     expect(image.mock.calls.map(([, caption]) => caption)).toEqual(['1배 · 어두운 바탕', '4배 · 밝은 바탕'])
-    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('손질 단계에서 고친 칸 없음')
+    expect(textOf(TouchNotes({ review: { ...REVIEW, patches: { count: 0, reasons: [] }, comparisons: [], mustKeep: [] }, image }))).toBe('고친 칸 0')
   })
 })
 
@@ -316,11 +316,11 @@ describe('a failed conversion on 픽셀 그림', () => {
     view = viewOf(failedConversion('size'), 1, { previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHRUNK },
       diagnoses: { '02-pixel': { file: '02-pixel/diagnosis.md', text: '- 넘칩니다', truncated: false } } })
     render()
-    expect(buttons()).toEqual(expect.arrayContaining(['후보 1로 다시 진행 (1)', '후보 2로 다시 진행 (2)', '다시 요청']))
+    expect(buttons()).toEqual(expect.arrayContaining(['후보 1 받기 (1)', '후보 2 받기 (2)', '다시 요청']))
     expect(elements(tree).find((e) => e.type === RedoRequest)?.props.steps).toMatchObject({ redo: { id: '02-pixel' } })
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHRUNK])
     expect(elements(tree).find((e) => e.type === FailureNote)?.props).toMatchObject({ step: { id: '02-pixel', cause: 'size' }, diagnosis: { text: '- 넘칩니다' } })
-    expect(textOf(tree)).toContain('지난번에 고른 후보')
+    expect(textOf(tree)).toContain('픽셀 변환 실패')
     // The 화면 머리 (할 일's review screen) says it stopped first; picking again comes after (U1 review).
     render('decision')
     const head = elements(tree).find((e) => e.type === 'header' && e.props.status !== undefined)?.props.status as { word: string; rest: string }
@@ -333,14 +333,14 @@ describe('a failed conversion on 픽셀 그림', () => {
   it('without a cause goes back to 디자인, still offering the candidates', () => {
     view = viewOf(failedConversion(null), 1)
     render()
-    expect(buttons()).toEqual(expect.arrayContaining(['디자인으로 이동', '후보 1로 다시 진행 (1)']))
+    expect(buttons()).toEqual(expect.arrayContaining(['디자인으로 이동', '후보 1 받기 (1)']))
   })
-  it('keeps the pick on screen with 고름 and no pick keys until the agent takes it up', () => {
+  it('keeps the pick on screen with 받음 and no pick keys until the agent takes it up', () => {
     view = viewOf(failedConversion('size'), 1)
     view.job.steps[0] = { ...view.job.steps[0], canPick: false, canRedo: false, waiting: { id: 'd2', step: '01-design', kind: 'pick', reason: null, choice: '01-design/design-v1.png', at: NOW } }
     render()
     expect(buttons().filter((b) => b.startsWith('후보'))).toEqual([])
-    expect(elements(tree).filter((e) => e.type === 'span' && e.props.text === '고름')).toHaveLength(1)
+    expect(elements(tree).filter((e) => e.type === 'span' && e.props.text === '받음')).toHaveLength(1)
     press('2', 'Digit2')
     expect(h.pick).not.toHaveBeenCalled()
   })
@@ -381,13 +381,13 @@ describe('a failed 디자인 (G-069)', () => {
   }
   const EDGE: CandidatePreview = { version: 1, ok: false, height: null, targetHeight: null, block: [4.24, 4.26], fits: true, problems: ['견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.'] }
 
-  it('shows the pictures kept off the candidates with 검사에 떨어짐 and the reason, not an empty stage', () => {
+  it('shows the pictures kept off the candidates with 제외됨 and the reason, not an empty stage', () => {
     view = viewOf(failedDesign(), 0, { rejected: ['01-design/design-v1.png', '01-design/design-v2.png'], previews: { '01-design/design-v1.png': EDGE, '01-design/design-v2.png': null } })
     render('decision')
     const text = textOf(tree)
-    expect(text).not.toContain('아직 결과가 없습니다')
-    expect(text.match(/검사에 떨어짐/g)).toHaveLength(1)
-    expect(text).toContain('확인할 제외 기록 없음')
+    expect(text).not.toContain('결과 없음')
+    expect(text.match(/제외됨/g)).toHaveLength(2)
+    expect(text).toContain('제외됨 · 이유 없음')
     // The reason is CandidateNote's (its words are checked under notes).
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([EDGE])
     expect(textOf(CandidateNote({ preview: EDGE, oneLine: true }))).toContain('견본 면에 빈 칸이 있거나 마름모 밖에 색이 있습니다.')
@@ -395,7 +395,7 @@ describe('a failed 디자인 (G-069)', () => {
     expect(buttons()).toContain('다시 요청')
     expect(elements(tree).find((e) => e.type === RedoRequest)?.props.steps).toMatchObject({ redo: { id: '01-design' } })
     // The pictures themselves, not covered by alpha marks (the night's 1774×887 tries had 82만 semi-transparent pixels).
-    expect(elements(tree).filter((e) => e.props.caption?.toString().startsWith('떨어진 후보')).map((e) => e.props.diagnose)).toEqual([undefined, undefined])
+    expect(elements(tree).filter((e) => e.props.caption?.toString().startsWith('제외된 후보')).map((e) => e.props.diagnose)).toEqual([undefined, undefined])
     press('1', 'Digit1')
     expect(h.pick).not.toHaveBeenCalled()
   })
@@ -403,10 +403,10 @@ describe('a failed 디자인 (G-069)', () => {
     const status = load('status.01-pick.json', parseStatus)
     view = viewOf(status, 0, { rejected: ['01-design/design-v3.png'], previews: { '01-design/design-v1.png': SHOW, '01-design/design-v2.png': SHOW, '01-design/design-v3.png': EDGE } })
     render('decision')
-    expect(buttons().filter((b) => /^후보 \d+로 /.test(b))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(buttons().filter((b) => /^후보 \d+ 받기 /.test(b))).toEqual(['후보 1 받기 (1)', '후보 2 받기 (2)'])
     expect(buttons().filter((b) => b.endsWith('고칠 곳 표시'))).toEqual(['후보 1 고칠 곳 표시', '후보 2 고칠 곳 표시'])
-    expect(textOf(tree).match(/검사에 떨어짐/g)).toHaveLength(1)
-    expect(elements(tree).filter((e) => typeof e.props.caption === 'string').map((e) => e.props.caption)).toEqual(['후보 1', '후보 2', '떨어진 후보 1'])
+    expect(textOf(tree).match(/제외됨/g)).toHaveLength(1)
+    expect(elements(tree).filter((e) => typeof e.props.caption === 'string').map((e) => e.props.caption)).toEqual(['후보 1', '후보 2', '제외된 후보 1'])
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.preview)).toEqual([SHOW, SHOW, EDGE])
     expect(elements(tree).filter((e) => e.type === CandidateNote).map((e) => e.props.kind)).toEqual(['character', 'character', 'character'])
     press('3', 'Digit3')
@@ -430,12 +430,12 @@ describe('a failed 디자인 (G-069)', () => {
     }
     // v5's reason is its preview note's (CandidateNote, checked under notes), not printed a second time.
     expect(five).not.toContain('견본 면에 빈 칸이 있습니다')
-    expect(buttons().filter((b) => /^후보 \d+로 /.test(b))).toEqual(['후보 1로 진행 (1)', '후보 2로 진행 (2)'])
+    expect(buttons().filter((b) => /^후보 \d+ 받기 /.test(b))).toEqual(['후보 1 받기 (1)', '후보 2 받기 (2)'])
   })
-  it('keeps 아직 결과가 없습니다 when nothing was drawn', () => {
+  it('keeps 결과 없음 when nothing was drawn', () => {
     view = viewOf(failedDesign(), 0)
     render('decision')
-    expect(textOf(tree)).toContain('아직 결과가 없습니다')
+    expect(textOf(tree)).toContain('결과 없음')
   })
 })
 
@@ -583,8 +583,8 @@ describe('자세히', () => {
     const clean = elements(details()).find((e) => e.props['aria-label'] === '자동 정리 상세')
     click(elements(clean).find((e) => e.type === 'button' && textOf(e) === '이 단계부터 다시 요청'))
     expect(elements(tree).some((e) => e.props['aria-label'] === '다시 요청')).toBe(true)
-    expect(textOf(tree)).toContain('자동 정리부터 다시 합니다')
-    click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('1 디자인')))
+    expect(textOf(tree)).toContain('시작 단계 · 픽셀 그림 · 자동 정리')
+    click(elements(tree).find((e) => e.type === 'button' && textOf(e).startsWith('디자인')))
     expect(details()).toBeUndefined()
   })
 })
@@ -603,7 +603,7 @@ describe('할 일의 에셋 이름 (Wave 27 D2)', () => {
     expect(textOf(tree)).not.toContain('이끼 괴물 디자인 후보')
     render('decision')
     expect(textOf(tree)).toContain('이끼 괴물 디자인 후보')
-    expect(buttons()).toContain('후보 1로 진행 (1)')
+    expect(buttons()).toContain('후보 1 받기 (1)')
     // The tries a check kept off the candidates get the same line.
     const status = load('status.01-pick.json', parseStatus)
     status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
@@ -614,7 +614,7 @@ describe('할 일의 에셋 이름 (Wave 27 D2)', () => {
 })
 
 describe('그림 판단 제외 후보', () => {
-  it('shows one threshold and a separate action without a number shortcut', () => {
+  it('shows each exclusion reason and makes the override a separate action without a number shortcut', () => {
     const status = load('status.01-pick.json', parseStatus)
     status.steps['01-design'] = { ...status.steps['01-design'], state: 'failed', candidates: [] }
     const first = '01-design/design-v1.main.png'
@@ -627,10 +627,10 @@ describe('그림 판단 제외 후보', () => {
       rejectedPickReasons: { [first]: reason }
     })
     render('decision')
-    expect(textOf(tree)).toContain('그림 판단 제외')
+    expect(textOf(tree).match(/제외됨/g)).toHaveLength(2)
     expect(textOf(tree)).toContain(reason)
-    expect(textOf(tree).match(/외톨이 칸이 8%를 넘으면 주의가 뜹니다/g)).toHaveLength(1)
-    expect(buttons().filter(name => name === '이대로 쓰기')).toHaveLength(1)
+    expect(buttons()).toContain('후보 검사 자세히')
+    expect(buttons().filter(name => name === '후보 1 받기')).toHaveLength(1)
     press('1', 'Digit1')
     expect(h.pick).not.toHaveBeenCalled()
   })

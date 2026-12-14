@@ -19,8 +19,8 @@ const GRASS = 'color:#205020'
 const DIRT = 'color:#805030'
 const ABSENT = 'color:#c0a0a0'
 const TERRAINS = [{ id: GRASS, name: '풀', color: '#205020' }, { id: DIRT, name: '흙', color: '#805030' }]
-const STRETCHED_NOTE = '방 비율과 달라 낙서를 후보 전체에 맞춰 늘렸습니다.'
-const BOUNDARY_PROBLEM = "후보에서 낙서와 맞출 경계를 찾지 못했습니다. 다시 요청 이유에 '마름모 경계가 잘리지 않게'를 적어 보세요."
+const STRETCHED_NOTE = '낙서를 그림 전체에 맞춤'
+const BOUNDARY_PROBLEM = "낙서를 맞출 경계 없음"
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 let root: string | undefined
@@ -225,7 +225,7 @@ test('01 starts with the original picture and outlines doodle cells without movi
     for (const key of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(bounds[key] - overlay[key])).toBeLessThanOrEqual(1)
   }
   await expect(page.getByText(/비교한 재질 칸/)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '후보 1로 진행 (1)', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: '후보 1 받기 (1)', exact: true })).toBeEnabled()
   await toggle.click()
   await expect(overlays).toHaveCount(0)
   expect(await first.boundingBox()).toEqual(before)
@@ -233,11 +233,11 @@ test('01 starts with the original picture and outlines doodle cells without movi
 
 test('02 failure offers the 01 candidate overlay when picking again', async () => {
   const { page } = await openReview('02-pixel', [], { failedPixel: true })
-  const pixel = page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^2 칸 색상표/ })
+  const pixel = page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^칸 색상표/ })
   await pixel.click()
-  await expect(page.getByRole('button', { name: '후보 1로 다시 진행 (1)', exact: true })).toBeHidden()
+  await expect(page.getByRole('button', { name: '후보 1 받기 (1)', exact: true })).toBeHidden()
   await page.getByText('다른 콘셉트 후보 보기', { exact: true }).click()
-  await expect(page.getByRole('button', { name: '후보 1로 다시 진행 (1)', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '후보 1 받기 (1)', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click({ timeout: 2_000 })
   await expect(page.locator('.mk-room-doodle-overlay')).toHaveCount(2)
   await expect(page.getByRole('button', { name: '원래 그림', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -295,7 +295,7 @@ test('02 counts materials and adds bulk paint to the existing draft until confir
   await expect(canvas.locator('[data-room-doodle-layer="differences"] path[d^="M0 0"]')).toHaveCount(1)
   await expect(canvas.locator('[data-room-doodle-layer="differences"] path[stroke-dasharray]')).toHaveAttribute('d', 'M2 0h1v1h-1z')
 
-  await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
+  await review.getByRole('button', { name: '칸 편집', exact: true }).click()
   await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
   const active = review.getByRole('button', { name: '지형 칸', exact: true })
   await active.press('ArrowDown')
@@ -331,7 +331,7 @@ test('02 can undo bulk paint even when it leaves no draft cells', async () => {
   const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
   const counts = review.locator('.mk-room-doodle-counts')
   await expect(counts).toContainText('다른 재질 칸 0개')
-  await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
+  await review.getByRole('button', { name: '칸 편집', exact: true }).click()
   await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
   const active = review.getByRole('button', { name: '지형 칸', exact: true })
   await active.press('ArrowRight')
@@ -353,7 +353,7 @@ test('02 undo keeps later hand paint and shows the active cell material after ea
   const reset = review.getByRole('button', { name: '모두 되돌리기', exact: true })
   const painted = review.getByLabel('맵 편집 그림', { exact: true }).locator(':scope > path[fill="#805030"]')
   const resetNote = '모든 수정을 되돌려 처음 칸 색상표로 돌아갑니다.'
-  await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
+  await review.getByRole('button', { name: '칸 편집', exact: true }).click()
   await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
   await active.press('ArrowRight')
   await active.press('Enter')
@@ -399,7 +399,7 @@ for (const tilesets of [[], ['ground_a', 'ground_b']]) {
     await expect(counts).toContainText('다른 재질 칸 1개')
     await expect(counts).not.toContainText('발판을 읽은 소품 기준')
     if (tilesets.length > 1) await expect(page.getByRole('button', { name: '아래 재질 빼기', exact: true })).toBeDisabled()
-    await review.getByRole('button', { name: '칸과 소품을 고쳐서 다시', exact: true }).click()
+    await review.getByRole('button', { name: '칸과 소품 편집', exact: true }).click()
     const before = await canvas.boundingBox()
     const differences = canvas.locator('[data-room-doodle-layer="differences"]')
     await expect(differences.locator('path[stroke="#ff6985"]')).toHaveAttribute('d', 'M2 2h1v1h-1zM3 2h1v1h-1z')
@@ -429,7 +429,7 @@ test('quarter 01 aligns to the checked box and leaves unchecked or replaced cand
   const { page, dir } = await openReview('01-design', [], { quarter: true })
   const candidate = (number: number) => page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: `후보 ${number}`, exact: true }) })
   const overlay = (number: number) => candidate(number).locator('.mk-room-doodle-overlay')
-  const frontNote = '앞쪽 경계로 맞췄습니다'
+  const frontNote = '앞쪽 경계에 맞춤'
   await expect(candidate(1).getByText(frontNote, { exact: true })).toBeVisible({ timeout: 3_000 })
   await expect(candidate(2).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
   await expect(candidate(4).getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible()
@@ -484,7 +484,7 @@ test('quarter 01 keeps candidate bounds while checking the boundary hash', async
   const img = page.getByRole('img', { name: '후보 1', exact: true })
   const candidate = page.locator('.mk-figure').filter({ has: img })
   const stage = candidate.locator('.mk-img-stage')
-  const frontNote = candidate.getByText('앞쪽 경계로 맞췄습니다', { exact: true })
+  const frontNote = candidate.getByText('앞쪽 경계에 맞춤', { exact: true })
   await expect(img).toBeVisible()
   await expect(frontNote).toHaveCount(0)
   const stageBefore = await stage.boundingBox()
@@ -497,7 +497,7 @@ test('quarter 01 keeps candidate bounds while checking the boundary hash', async
 
 test('quarter 01 explains the missing edge even when the only picture failed its check', async () => {
   const { page } = await openReview('01-design', [], { quarter: true, rejectedDesign: true })
-  const failed = page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: '떨어진 후보 1', exact: true }) })
+  const failed = page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: '제외된 후보 1', exact: true }) })
   await expect(failed.getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible({ timeout: 3_000 })
   await expect(failed.getByRole('img')).toBeVisible()
   await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
@@ -520,7 +520,7 @@ test('quarter 02 paints and undoes logical cells with highlights on the same rou
   const differences = canvas.locator('[data-room-doodle-layer="differences"]')
   await expect(differences.locator('path[stroke="#ffe676"]')).toHaveAttribute('d', 'M72 0l9 4.5l-9 4.5l-9 -4.5z')
   await expect(differences.locator('path[stroke-dasharray]')).toHaveAttribute('d', 'M90 9l9 4.5l-9 4.5l-9 -4.5z')
-  await review.getByRole('button', { name: '칸 고치기', exact: true }).click()
+  await review.getByRole('button', { name: '칸 편집', exact: true }).click()
   const cell = review.getByRole('status').filter({ hasText: /^지형 칸/ })
   await expect(cell).toHaveText('지형 칸 0, 0 · 바닥')
   await review.getByRole('button', { name: '낙서 재질로 다른 칸 칠하기', exact: true }).click()
@@ -548,7 +548,7 @@ test('quarter 05 aligns both displays to the preview origin and updates overlaps
   await page.getByRole('button', { name: '칸 색상표', exact: true }).click()
   await expect(canvas.locator(`:scope > path[fill="#205020"][d="${wall}"]`)).toHaveCount(1)
   await expect(paths).toHaveAttribute('d', wall)
-  await review.getByRole('button', { name: '칸과 소품을 고쳐서 다시', exact: true }).click()
+  await review.getByRole('button', { name: '칸과 소품 편집', exact: true }).click()
   await review.getByRole('button', { name: '소품 1 cart', exact: true }).press('ArrowDown')
   await expect(counts).toContainText('소품이 걸친 구조 칸 0개')
   await expect(paths).toHaveAttribute('d', '')
@@ -560,7 +560,7 @@ for (const step of ['02-pixel', '05-map'] as const) {
     const review = page.getByRole('region', { name: step === '02-pixel' ? '칸 색상표 확인' : '맵 배치 초안', exact: true })
     const canvas = review.getByLabel('맵 편집 그림', { exact: true })
     await page.getByRole('button', { name: '4배', exact: true }).click()
-    await review.getByRole('button', { name: step === '02-pixel' ? '칸 고치기' : '칸과 소품을 고쳐서 다시', exact: true }).click()
+    await review.getByRole('button', { name: step === '02-pixel' ? '칸 편집' : '칸과 소품 편집', exact: true }).click()
     await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)
     const [x, y] = step === '02-pixel' ? [5, 38.75] : [9, 46.75]
     await canvas.scrollIntoViewIfNeeded()

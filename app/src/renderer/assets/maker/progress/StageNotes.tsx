@@ -10,7 +10,6 @@ import { Spinner } from '../../../ui'
 import { translatePartNames, userMessage } from '../helpers'
 import { FailureNote } from '../ReviewNotes'
 import { TouchNotes, type TouchMarks } from '../TouchReview'
-import { TOUCH_MARK_HELP } from './RedoRequest'
 import type { ImageFn } from './MakerImage'
 
 const DECISION_NAMES: Record<DecisionKind, string> = { confirm: '확정', redo: '다시 요청', pick: '고르기', fix: '수정 요청' }
@@ -45,7 +44,6 @@ export function stageHelp(notes: NotesProps['notes'], touch?: { kind: ReadyAsset
     ...(notes.jointsReopened ? [JOINTS_REOPENED] : []),
     ...(notes.picking ? [PICKING[notes.picking]] : []),
     ...(touch ? touch.kind === 'wall' ? WALL_QUESTIONS : TOUCH_QUESTIONS : []),
-    ...(touch?.canMark ? [TOUCH_MARK_HELP] : [])
   ]
 }
 const TOUCH_QUESTIONS = ['실루엣만으로 무엇인지 읽히나요?', '흑백에서 얼굴이 몸과 갈리나요?', '빛이 한쪽에서 오나요?']

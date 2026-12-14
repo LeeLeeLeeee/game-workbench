@@ -76,12 +76,11 @@ export function FailureNote({ step, diagnosis, onReveal }: { step: JobStep; diag
     {step.cause !== null && <p className="mk-failure-cause">원인: <strong>{CAUSE_WORDS[step.cause]}</strong></p>}
     {diagnosis !== null && <details className="mk-diagnosis" open={(diagnosis.text ?? '').length <= SHORT_DIAGNOSIS}>
       <summary>에이전트 진단</summary>
-      {diagnosis.text === null ? <p className="caption">진단 파일을 읽을 수 없습니다.</p> : <div className="mk-diagnosis-text">
+      {diagnosis.text === null ? <p className="caption">진단 읽기 실패</p> : <div className="mk-diagnosis-text">
         {lines.map((line, i) => line.kind === 'heading' ? <p key={i} className="mk-diagnosis-head">{line.text}</p>
           : <p key={i} data-item={line.kind === 'item'}>{line.text}</p>)}
       </div>}
-      {diagnosis.truncated && <p className="caption">길어서 앞부분만 보입니다. 나머지는 파일에서 보세요.</p>}
-      <Button icon={<Icon name="folder" />} onClick={() => onReveal(diagnosis.file)}>진단 파일 위치 열기</Button>
+      <Button style={{ minHeight: 36 }} icon={<Icon name="folder" />} onClick={() => onReveal(diagnosis.file)}>{diagnosis.truncated ? '더 보기' : '진단 파일 위치 열기'}</Button>
     </details>}
   </section>
 }

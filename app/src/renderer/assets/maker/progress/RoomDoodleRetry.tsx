@@ -56,7 +56,7 @@ export function RoomDoodleRetry({ gameId, char, spec, disabled, onDirty, onSaved
       setChanged(undefined)
       undo.reset()
       onDirty(false)
-      setMessage({ error: false, text: '낙서를 저장했습니다. [다시 요청]을 누르면 이 판을 보냅니다.' })
+      setMessage({ error: false, text: '낙서 저장됨' })
     } catch (failure) {
       setMessage({ error: true, text: errorText(failure) })
     } finally {
@@ -65,7 +65,7 @@ export function RoomDoodleRetry({ gameId, char, spec, disabled, onDirty, onSaved
   }
 
   return <details className="review-fold" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>방 배치 낙서 고치기</summary>
+    <summary>방 배치 낙서 편집</summary>
     {open && <>
       {error && <p role="alert">{error}</p>}
       {assets && !loading && <RoomDoodleCanvas draft={drawing.draft} terrains={terrains} missing={drawing.missing} compact
@@ -76,7 +76,7 @@ export function RoomDoodleRetry({ gameId, char, spec, disabled, onDirty, onSaved
           const previous = undo.take()
           if (previous) change({ ...previous, meanings: drawing.draft.meanings })
         }} />}
-      {changed && <Button disabled={disabled || busy} onClick={() => void save()}>낙서 저장</Button>}
+      {changed && <Button style={{ minHeight: 36 }} disabled={disabled || busy} onClick={() => void save()}>낙서 저장</Button>}
       {message && <p className="caption" role={message.error ? 'alert' : 'status'}>{message.text}</p>}
     </>}
   </details>
