@@ -139,7 +139,7 @@ async function captureSkillAndGame() {
     [effect.getByRole('region', { name: '레이어별 시간' }), '레이어별 시간']
   ])
 
-  // 이펙트와 스킬 2 · 새 스킬 → 맞는 프레임과 이펙트 연결
+  // 이펙트와 스킬 2 · 새 스킬 → 맞는 컷과 이펙트 연결
   await effect.getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await page.getByRole('button', { name: '새 스킬', exact: true }).click()
   await page.getByRole('radio', { name: /^직접 때림/ }).click()
@@ -158,7 +158,7 @@ async function captureSkillAndGame() {
   await capture('skill', [
     [side.getByLabel('항목 1 이펙트'), '붙일 이펙트'],
     [side.getByLabel('항목 1 시점'), '언제 붙일지'],
-    [side.getByLabel('스킬 맞는 프레임'), '공격이 맞는 프레임']
+    [side.getByLabel('스킬 맞는 컷'), '공격이 맞는 컷']
   ])
   await resize(1360, 850)
 

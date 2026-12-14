@@ -174,7 +174,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
     ...(statusLine.primary === 'open_editor' ? [] : [{ label: 'Godot에서 검사 장면 열기', onSelect: () => void openEditor() }]),
     { label: '폴더 열기', onSelect: () => void window.wb.revealInFinder(gameId, view.scenePath) }
   ]
-  const head = <ScreenHeader title={view.name} meta={`검사 장면 · ${view.gameName}`}
+  const head = <ScreenHeader title={view.displayName} meta={`검사 장면 · ${view.gameName}`}
     status={{ word: statusLine.badge?.text ?? '검사 장면', rest: nextStep, live: true }}
     actions={<>{statusLine.primary !== 'play' && playButton(false)}{(statusLine.primary !== 'run' || askFirst) && runButton(false)}</>} more={more} primary={primary} />
   const tabs = [{ id: 'input', label: '입력' }, { id: 'result', label: `결과 ${view.history.length}` }, { id: 'bugs', label: '버그 메모' }] as const
@@ -221,7 +221,7 @@ export function GymItemPage({ gameId, view, selectRun, refresh, gymRevision, tab
       }} />
   </div>
   return <>
-    <ReviewLayout rootLabel={`${view.name} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
+    <ReviewLayout rootLabel={`${view.displayName} 검사 장면`} label="검사 장면 무대" wide head={head} view={viewBar} stage={stage}
       read={session ? <JudgmentRow judgment={judgment} memoRef={memoRef} /> : undefined}
       side={side} foot={<LogicRequest gameId={gameId} scene={view.name} failure={evidence ? view.result?.failure ?? null : null} bug={bug} gymRevision={gymRevision} onRequest={askFirst ? setAskState : undefined} />}
       notice={notice ? <p>{notice}</p> : undefined}

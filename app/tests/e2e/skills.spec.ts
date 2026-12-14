@@ -158,7 +158,7 @@ test('the list opens one sheet; 값 직접 고치기 saves by itself; without Go
   await expect(sheet().locator('.screen-head-meta')).toHaveText('스킬 · 바닥에 깔림')
   const state = sheet().locator('.screen-head-status')
   await expect(state).toBeVisible()
-  await expect(state).toHaveText(/판정 \d+~\d+번 · 맞는 프레임 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개 · 용암 접촉 파편$/)
+  await expect(state).toHaveText(/판정 \d+~\d+번 · 맞는 컷 \d+ · 피해 \d+ · 다음 공격까지 [\d.~]+초 · 이펙트 1개 · 용암 접촉 파편$/)
   // Without Godot the off 주 버튼 says on the state line what turns it on, before the summary (rule 5).
   await expect(state).toHaveText(/^저장됨 · 다음: 게임 설정에서 Godot 실행 파일 정하기 · 판정 /)
   // S3: the frame meter under the stage (its tab).

@@ -179,7 +179,7 @@ test('the player still walks to the cliff when frames come 0.05 ms apart (W68a r
   test.skip(!existsSync(godot), 'Godot executable is missing')
   // Each frame walks 0.004 px: the steps add up to the raised floor's west edge (2, 3), where the cliff stops it.
   const info = (await previewInfo({}, [1.5, 3.7], 'right', true)).text
-  expect(info.split('\n')[0]).toBe('칸 (1, 3) · 높이 0단 · 막힘: 절벽')
+  expect(info.split('\n')[0]).toBe('칸 (1, 3) · 0층 · 막힘: 절벽')
 })
 
 test('the preview scene says in Korean where the player stands, why it stopped and what the loader could not use (Opus review P3-1)', async () => {
@@ -187,10 +187,10 @@ test('the preview scene says in Korean where the player stands, why it stopped a
   // Walking right from (1.5, 3.7) reaches the raised floor's west edge (2, 3) first. The room names a side-face wall set
   // that is not in the game.
   const stopped = (await previewInfo({}, [1.5, 3.7], 'right')).text
-  expect(stopped.split('\n')[0]).toBe('칸 (1, 3) · 높이 0단 · 막힘: 절벽')
+  expect(stopped.split('\n')[0]).toBe('칸 (1, 3) · 0층 · 막힘: 절벽')
   expect(stopped).toContain('옆면 벽 세트 archive_wall에 높이 16px인 낮은 조각이 없습니다')
-  expect((await previewInfo({}, [3.5, 3.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 3) · 높이 1단')
-  expect((await previewInfo({}, [3.5, 5.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 5) · 계단 0→1단')
+  expect((await previewInfo({}, [3.5, 3.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 3) · 1층')
+  expect((await previewInfo({}, [3.5, 5.5], 'none')).text.split('\n')[0]).toBe('칸 (3, 5) · 계단 0층→1층')
   const refused = (await previewInfo({ stairs: [...stairs, { cell: [4, 6], up: 'W' }] }, [1.5, 3.7], 'none')).text
   expect(refused).toContain('높이 정보가 맞지 않아 방을 열지 못했습니다: 계단 (4, 6)')
 })

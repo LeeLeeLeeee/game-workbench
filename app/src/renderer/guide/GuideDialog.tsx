@@ -152,7 +152,7 @@ export function GuideDialog({ onClose, onOpen, request = { topic: 'start' } }: {
       <p className="guide-lead">이펙트 = 여러 스킬이 다시 쓰는 모양 · 스킬 = 공격 동작 + 맞는 순간 + 이펙트</p>
       <Walkthrough steps={[
         { title: '이펙트 가져오기', screen: 'effect', action: 'aixel에서 이펙트 만들기 → 게임에 보내기 → 에셋 → “aixel에서 가져오기”', result: '“스킬·이펙트” 목록에 나옴 · 모양 고치기는 aixel에서 고쳐 다시 보내기' },
-        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬” → 공격 방식·캐릭터·동작 → “스킬 만들기” → 옆 “값” 탭: 모든 값 › 발동에서 맞는 프레임, “붙인 이펙트” → “이펙트 붙이기”', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
+        { title: '스킬에 연결', screen: 'skill', action: '“새 스킬” → 공격 방식·캐릭터·동작 → “스킬 만들기” → 옆 “값” 탭: 모든 값 › 발동에서 맞는 컷, “붙인 이펙트” → “이펙트 붙이기”', result: '공격 동작의 어느 순간, 어느 위치에 이펙트가 나올지 정해짐' },
         { title: '맞혀 보기', screen: 'skill-preview', action: '“앱에서 미리 보기”로 공격자와 피격자 재생 · “맵에서 싸워 보기”는 맵에서 대상에게 쏴 봄', result: '타격 정지·밀림·피해량은 “값” 탭에서 바로 · 에이전트에게 맡기려면 “에이전트” 탭 · 앱 미리보기는 실제 충돌 계산 아님, 실제 판정은 “Godot 검사”와 “맵에서 싸워 보기”' }
       ]} />
       <Section title="저장한 것들은 이렇게 연결됩니다"><SkillDiagram /></Section>

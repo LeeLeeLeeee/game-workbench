@@ -502,7 +502,7 @@ export function parseSkill(value: unknown): Parsed<SkillFile> {
       return sound
     })
   }
-  if (!(skill.activeStart <= skill.hitFrame && skill.hitFrame <= skill.activeEnd)) problems.push('발동 시작 ≤ 맞는 프레임 ≤ 발동 끝이어야 합니다')
+  if (!(skill.activeStart <= skill.hitFrame && skill.hitFrame <= skill.activeEnd)) problems.push('발동 시작 ≤ 맞는 컷 ≤ 발동 끝이어야 합니다')
   if (version === 2 || value.combat !== undefined) {
     const combatProblems = combatSettingsProblems(value.combat, version)
     problems.push(...combatProblems)

@@ -189,7 +189,7 @@ describe('sound and bug memo edits during asynchronous work', () => {
     wb.gymBugSave.mockImplementation(() => new Promise<PlaySaveResult>((resolve) => { complete = resolve }))
     const onSelect = vi.fn()
     const gymView: GymItemView = {
-      name: 'coyote_time', gameName: '시험', expect: null, scenePath: '', headerLine: [], usesInput: false, hasJudge: false,
+      name: 'coyote_time', displayName: 'coyote_time', gameName: '시험', expect: null, scenePath: '', headerLine: [], usesInput: false, hasJudge: false,
       statusLine: { badge: null, sentence: '', sub: null, primary: null, playDisabledReason: null, runDisabledReason: null },
       showCards: true, savedInputs: [], session: null, result: null, history: [], config: { expanded: false, summary: [], rows: [] }, running: null
     }
@@ -221,7 +221,7 @@ describe('sound and bug memo edits during asynchronous work', () => {
     const entry: BugMemoEntry = { id: 'bug-old', memo: { version: 1, id: 'bug-old', item: 'coyote_time', input: null, expected: '기존 메모', actual: '기존 문제', state: 'open', createdAt: '', updatedAt: '' }, problem: null, verifyBlock, latestOutcome: 'pass' }
     wb.gymBugList.mockResolvedValue([entry])
     const gymView: GymItemView = {
-      name: 'coyote_time', gameName: '시험', expect: null, scenePath: '', headerLine: [], usesInput: false, hasJudge: true,
+      name: 'coyote_time', displayName: 'coyote_time', gameName: '시험', expect: null, scenePath: '', headerLine: [], usesInput: false, hasJudge: true,
       statusLine: { badge: null, sentence: '', sub: null, primary: null, playDisabledReason: null, runDisabledReason: null },
       showCards: true, savedInputs: [], session: null, result: null, history: [], config: { expanded: false, summary: [], rows: [] }, running: null
     }
@@ -445,7 +445,7 @@ describe('independent bundle difference coverage', () => {
   it('shows ms/px units and one-based animation frames', () => {
     const next = structuredClone(base); next.skill.staging.hitstop++; next.skill.staging.knockback++; next.skill.hitFrame++
     const lines = bundleDiff(base, next).join('|')
-    expect(lines).toContain('ms'); expect(lines).toContain('px'); expect(lines).toContain(`맞는 프레임 ${base.skill.hitFrame + 1}→${next.skill.hitFrame + 1}`)
+    expect(lines).toContain('ms'); expect(lines).toContain('px'); expect(lines).toContain(`맞는 컷 ${base.skill.hitFrame + 1}→${next.skill.hitFrame + 1}`)
   })
   it('compares the current values, even when they differ from the proposal input', async () => {
     plays.skills[0].skill = { ...base.skill, damage: 7 }; await sheet()

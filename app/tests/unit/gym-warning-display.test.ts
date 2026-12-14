@@ -32,7 +32,7 @@ const label = '경고와 함께 통과'
 const counts = '로그 오류 0 · 경고 1'
 const logCounts = { errors: 0, warnings: 1 }
 const view: GymItemView = {
-  name: item, gameName: 'Test game', expect: null, scenePath: 'gym/jump.tscn', headerLine: [], usesInput: true,
+  name: item, displayName: item, gameName: 'Test game', expect: null, scenePath: 'gym/jump.tscn', headerLine: [], usesInput: true,
   hasJudge: true, showCards: true, savedInputs: [], session: null, result: null, history: [],
   config: { expanded: false, summary: [], rows: [] }, running: null,
   statusLine: { badge: null, sentence: '', sub: null, primary: null, playDisabledReason: null, runDisabledReason: null }

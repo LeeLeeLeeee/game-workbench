@@ -135,7 +135,7 @@ def check_bundle(bundle, previous=None):
         if not isinstance(skill.get(key), int):
             raise Fail(f'skill.{key}는 0부터 세는 정수여야 합니다.')
     if not skill['activeStart'] <= skill['hitFrame'] <= skill['activeEnd']:
-        raise Fail('발동 시작 ≤ 맞는 프레임 ≤ 발동 끝이어야 합니다.')
+        raise Fail('발동 시작 ≤ 맞는 컷 ≤ 발동 끝이어야 합니다.')
     ids = set()
     for effect in bundle['effects']:
         if not isinstance(effect, dict) or not ID.fullmatch(str(effect.get('id', ''))):

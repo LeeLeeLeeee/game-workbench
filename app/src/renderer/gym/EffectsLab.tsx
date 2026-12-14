@@ -491,12 +491,12 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
       {!skill && plays && <EffectListFields refs={trialEffects} onChange={setEffectDraft} hitFrame={hitFrame}
         plays={plays} effects={effects} aMotion={aMotion} frameCount={frameCount} onOpenEffect={(id) => onPlayAsset({ kind: 'effect', id })} />}
       {actor && !skill && <ActorFields role="attacker" title="공격자" rows={rows} pick={actor} view={aView} motion={aMotion} onRequestMotion={onRequestMotion} onPick={(next) => pickActor('attacker', next)}>
-        {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 프레임</span>
-          <select aria-label="맞는 프레임" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
+        {aMotion && <label className="fx-field"><span className="fx-lbl">맞는 컷</span>
+          <select aria-label="맞는 컷" className="input" value={hitFrame} onChange={(event) => setHitChoice(Number(event.target.value))}>
             {Array.from({ length: frameCount }, (_, index) => <option key={index} value={index}>프레임 {index + 1}{aMotion.frameIntents?.[index]?.intent ? ` · ${aMotion.frameIntents[index].intent}` : ''}</option>)}
           </select></label>}
       </ActorFields>}
-      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 프레임 {skill.hitFrame + 1}</span>
+      {skill && <div className="fx-actor"><span className="fx-legend">공격자<FrameSize motion={aMotion} /></span><span className="caption">{aTitle} · {skill.motion} · 맞는 컷 {skill.hitFrame + 1}</span>
         {aView && !aMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, skill.motion)}>{skill.motion} 동작 만드는 곳 보기</Button>}
       </div>}
       {target && <ActorFields role="target" title="피격자" rows={rows} pick={target} view={tView} motion={tMotion} onRequestMotion={onRequestMotion} onPick={(next) => { if (next.name !== target.name) setReactionDraft(null); pickActor('target', next) }}>
@@ -601,7 +601,7 @@ const LAB_TABS: readonly { id: LabTab; label: string }[] = [{ id: 'scene', label
 export const LAB_HELP: ScreenHelp = { topic: 'skill', items: [
   '앱 미리보기 · 실제 충돌 계산 없이 맞음이나 빗나감으로 보여 줌 · 빗나감은 닿기 전에 멈춤',
   'A와 B는 연출 값만 다름 · X로 고칠 쪽 바꾸기',
-  '스킬 고르기 → 공격자·동작·맞는 프레임·이펙트를 스킬에서 읽음 → 값 바꿔 보기 → 스킬에 저장(이펙트 에셋과 배치는 그대로)',
+  '스킬 고르기 → 공격자·동작·맞는 컷·이펙트를 스킬에서 읽음 → 값 바꿔 보기 → 스킬에 저장(이펙트 에셋과 배치는 그대로)',
   '붙인 이펙트 없으면 기본 고리·먼지·파편·잔상',
   '같은 시드 = 같은 파편과 먼지 모양',
   '소리 = 앱 임시 타격음 · 가져온 소리와 Godot 소리는 안 남',
@@ -707,14 +707,14 @@ function LabSide(props: SideProps) {
         {saveForm.problem && <p className="caption fx-problem" role="alert">{saveForm.problem}</p>}
         <label className="fx-col"><span className="fx-lbl">메모 (고른 이유)</span><textarea className="input" aria-label="실험 메모" rows={2} value={saveForm.memo}
           placeholder="예: B는 정지가 길어 물기가 또렷하다" onChange={(event) => props.onSaveForm({ memo: event.target.value })} /></label>
-        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 프레임 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모 · 위치 gym/lab</p>
+        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 맞는 컷 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모 · 위치 gym/lab</p>
         <p className="caption" role="status">{props.notice}</p>
         {props.saved.length > 0 && <div className="fx-saved"><h3 className="fx-lbl">저장한 값 {props.saved.length}</h3>
           <ul>{props.saved.map((item) => <li key={item.id} className="fx-saved-item">
             <div className="fx-saved-top"><b>{item.name}</b><span className="caption">고른 쪽 {item.pick}</span><span className="fx-grow" />
               <Button variant="text" onClick={() => props.onLoad(item)} aria-label={`${item.name} 불러오기`}>불러오기</Button>
               <Button variant="text" onClick={() => props.onRemove(item)} aria-label={`${item.name} 지우기`}>지우기</Button></div>
-            <div className="caption">{item.scene === 'hit' ? '맞음' : '빗나감'} · {item.attacker.name} {item.attacker.motion} 프레임 {item.hitFrame + 1} → {item.target.name} {item.target.motion} · 시드 {item.seed}</div>
+            <div className="caption">{item.scene === 'hit' ? '맞음' : '빗나감'} · {item.attacker.name} {item.attacker.motion} 맞는 컷 {item.hitFrame + 1} → {item.target.name} {item.target.motion} · 시드 {item.seed}</div>
             <div className="caption">A {slotSummary(item.A)} / B {slotSummary(item.B)}</div>
             {item.memo && <div className="fx-saved-memo">{item.memo}</div>}
             <Button variant="text" className="fx-asset-link" onClick={() => props.onImport(item)} aria-label={`${item.name} 값으로 에이전트와 다듬기`}>이 값으로 에이전트와 다듬기</Button>

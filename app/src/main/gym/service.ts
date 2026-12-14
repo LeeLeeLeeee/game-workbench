@@ -33,6 +33,7 @@ import { loadItem, readAddonInfo } from './item'
 import { openWindow, runHeadless } from './runner'
 import { checkInputEdit, forkInput, getInput, temporaryInput, validItemName } from './inputs'
 import { captureLogicRun, writeLogicAgentRun } from './logicAgent'
+import { withSceneDisplayName } from './tscn'
 import {
   countAttempts,
   isAttempt,
@@ -557,8 +558,9 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
     },
 
     /** Creates gym/<name>.tscn + .gd; an editor launch failure is reported alongside the created item. */
-    async newItem(game: GymGame, name: string): Promise<NewItemResult> {
+    async newItem(game: GymGame, name: string, displayName: string): Promise<NewItemResult> {
       if (typeof name !== 'string' || !/^[A-Za-z0-9_]+$/.test(name)) return fail('이름은 영문, 숫자, _만 씁니다.')
+      if (typeof displayName !== 'string' || !displayName.trim()) return fail('검사 장면 이름을 적으세요.')
       const templatesDir = join(game.path, 'addons', 'gym', 'templates')
       const templates = (await readdir(templatesDir).catch(() => [])).filter((f) => f.endsWith('.txt'))
       if (!templates.length) return fail('gym 애드온에 템플릿이 없습니다.')
@@ -573,7 +575,8 @@ export function createGymService(ctx: Pick<MainContext, 'emit'>) {
           const file = await open(dest, 'wx')
           created.push(dest)
           try {
-            await file.writeFile(template.replaceAll('{{NAME}}', name), 'utf8')
+            const text = template.replaceAll('{{NAME}}', name)
+            await file.writeFile(dest === paths.scene(game.path, name) ? withSceneDisplayName(text, displayName.trim()) : text, 'utf8')
           } finally {
             await file.close()
           }

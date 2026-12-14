@@ -69,7 +69,7 @@ export function skillEffectsSummary(skill: SkillFile, nameOf: (id: string) => st
 /** 제목 아래 한 줄. */
 export function summaryLine(skill: SkillFile, durations: readonly number[] | null, nameOf: (id: string) => string | undefined): string {
   const way = wayOf(skill)
-  const parts = [way ? DELIVERY_WORDS[way].name : '공격 방식 미정', `판정 ${skill.activeStart + 1}~${skill.activeEnd + 1}번`, `맞는 프레임 ${skill.hitFrame + 1}`]
+  const parts = [way ? DELIVERY_WORDS[way].name : '공격 방식 미정', `판정 ${skill.activeStart + 1}~${skill.activeEnd + 1}번`, `맞는 컷 ${skill.hitFrame + 1}`]
   if (way !== 'projectile' && way !== 'area') parts.push(`닿는 거리 ${reachOf(skill)}px`)
   parts.push(`피해 ${skill.damage}`)
   if (durations) {

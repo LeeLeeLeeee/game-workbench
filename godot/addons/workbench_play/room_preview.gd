@@ -238,10 +238,10 @@ func _process(delta: float) -> void:
 		lines.append_array(room.problems)
 		info_label.text = "\n".join(lines)
 
-## "칸 (x, y) · 높이 N단", or the stair's two levels.
+## "칸 (x, y) · N층", or the stair's two levels.
 func _standing() -> String:
 	var cell := room.cell_at(player.position)
 	var level := room._level(cell)
 	if room._stairs.has(cell):
-		return "칸 (%d, %d) · 계단 %d→%d단" % [cell.x, cell.y, level, level + 1]
-	return "칸 (%d, %d) · 높이 %d단" % [cell.x, cell.y, level]
+		return "칸 (%d, %d) · 계단 %d층→%d층" % [cell.x, cell.y, level, level + 1]
+	return "칸 (%d, %d) · %d층" % [cell.x, cell.y, level]

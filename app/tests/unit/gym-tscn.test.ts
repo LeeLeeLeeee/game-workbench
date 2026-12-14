@@ -11,7 +11,8 @@ import {
   hasJudgeCode,
   parseItemScene,
   sceneDescription,
-  sceneName
+  sceneName,
+  withSceneDisplayName
 } from '../../src/main/gym/tscn'
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', 'gym', name), 'utf8')
@@ -49,6 +50,7 @@ describe('parseItemScene', () => {
   it('treats a fresh template item as empty', () => {
     const s = parseItemScene(fixture('template_item.tscn'))
     expect(s).toEqual({
+      displayName: null,
       expect: '',
       usesInput: true,
       maxFrames: 600,
@@ -85,6 +87,14 @@ describe('scripts and project', () => {
     expect(a).toMatch(/^[0-9a-f]{40}$/)
     expect(fingerprint('item', 'map')).toBe(a)
     expect(fingerprint('item', 'map2')).not.toBe(a)
+  })
+
+  it('stores a display name on the scene root without changing its fingerprint', () => {
+    const scene = fixture('coyote_time.tscn')
+    const name = '점프 "시험" \\ 첫 번째'
+    const named = withSceneDisplayName(scene, name)
+    expect(parseItemScene(named).displayName).toBe(name)
+    expect(fingerprint(named, 'map')).toBe(fingerprint(scene, 'map'))
   })
 
   it('requires the exact Gym plugin path in the editor plugins list and the Gym autoload', () => {

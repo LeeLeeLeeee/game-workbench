@@ -181,7 +181,7 @@ export function SkillBundleFields({ draft, set, plays, effects }: {
   </section>
 }
 
-/** 발동: 발동 구간 · 맞는 프레임 · 날아가는 그림. */
+/** 발동: 발동 구간 · 맞는 컷 · 날아가는 그림. */
 export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [] }: {
   draft: SkillFile; set: Patch; aMotion: MotionView | null; frameCount: number | null
   /** E5: 날아가는 그림로 고를 수 있는 이펙트(id·이름). */
@@ -198,7 +198,7 @@ export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [
   return <>
     <div className="pa-phases">
       <label className="xp-field"><span className="fx-lbl">발동 시작</span><select className="input" aria-label="발동 시작" value={draft.activeStart} onChange={(event) => setEdge('activeStart', Number(event.target.value))}>{options(frameCount)}</select></label>
-      <label className="xp-field"><span className="fx-lbl">맞는 프레임</span><select className="input" aria-label="스킬 맞는 프레임" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
+      <label className="xp-field"><span className="fx-lbl">맞는 컷</span><select className="input" aria-label="스킬 맞는 컷" value={draft.hitFrame} onChange={(event) => set({ hitFrame: Number(event.target.value) })}>{options(frameCount)}</select></label>
       <label className="xp-field"><span className="fx-lbl">발동 끝</span><select className="input" aria-label="발동 끝" value={draft.activeEnd} onChange={(event) => setEdge('activeEnd', Number(event.target.value))}>{options(frameCount)}</select></label>
     </div>
     {draft.version === 2 && delivery &&

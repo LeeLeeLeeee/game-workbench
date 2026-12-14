@@ -89,7 +89,7 @@ export function BugMemoPanel({ gameId, view, start, onSelect, onReplay }: {
     {/* First placed over the stage, clear of the side panel whose foot asks the agent (Logic-Scene, V4). */}
     {draft && <FloatingPanel id="gym-bug-memo" title="버그 메모" onClose={close} size={{ width: 420, height: 460, x: Math.max(24, window.innerWidth - 380 - 420 - 24), y: Math.max(64, window.innerHeight - 484) }}>
       <div className="gym-bug-fields">
-        <p className="caption">장면 · {view.name}</p>
+        <p className="caption">장면 · {view.displayName}</p>
         <label><span className="caption">입력 기록</span><select className="input" aria-label="입력 기록" value={draft.input ?? ''} onChange={(event) => setDraft({ ...draft, input: event.target.value || null })}>
           <option value="">{view.usesInput ? '입력 기록 고르기' : '입력 없는 장면'}</option>
           {draft.input && !view.savedInputs.some((input) => input.name === draft.input) && <option value={draft.input}>{draft.input} · 지워진 입력</option>}

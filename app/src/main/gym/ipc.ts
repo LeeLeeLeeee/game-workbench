@@ -70,7 +70,7 @@ export function registerGymIpc(ctx: MainContext, agents: AgentOrchestrator): voi
   handle('setGymJudgment', (gameId, item, session, verdict, memo) =>
     gym.setJudgment(resolveGame(gameId), item, session, verdict, memo)
   )
-  handle('gymNewItem', (gameId, name) => gym.newItem(resolveGame(gameId), name))
+  handle('gymNewItem', (gameId, name, displayName) => gym.newItem(resolveGame(gameId), name, displayName))
   handle('gymLog', (gameId, item, runId) => gym.log(resolveGame(gameId), item, runId))
 
   const repo = dirname(app.getAppPath())

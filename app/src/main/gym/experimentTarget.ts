@@ -12,7 +12,7 @@ import { attemptRunLaunch, getExperiment, listExperiments } from './experiments'
 /** Only an experiment's latest attempt, as its own state is (experimentState): an older result was replaced by it. */
 function experiments(gameId: string, game: string, repo: string, runOf: RunOf, queued: QueuedOf): TodoItem[] {
   return listExperiments(game).filter((row) => !row.archived && (row.problem !== null || experimentShowsInTodo(row.state))).flatMap((row): TodoItem[] => {
-    const title = `실험 · ${row.name}`
+    const title = `실험 · ${row.displayName ?? row.name}`
     let attempts
     try {
       if (row.problem !== null) throw new Error(row.problem)

@@ -148,7 +148,7 @@ const skillBody = {
   character: z.string().min(1).max(120).describe('등록 캐릭터 이름 (list_characters의 name)'),
   motion: z.string().min(1).max(120).describe('그 캐릭터의 동작 이름'),
   activeStart: frame0('발동 시작'),
-  hitFrame: frame0('맞는 프레임'),
+  hitFrame: frame0('맞는 컷'),
   activeEnd: frame0('발동 끝'),
   hitbox: box.optional().describe('v1 재생 기록의 공격 상자'),
   hitboxes: z.array(z.object({ id: assetId('공격 상자'), from: frame0('켜지는 첫 프레임'), to: frame0('켜지는 마지막 프레임'),

@@ -172,6 +172,7 @@ export type GymStatusKind =
 
 export interface GymListRow {
   name: string
+  displayName: string
   kind: GymStatusKind
   badge: BadgeView
   /** One-line 12px reason under the name, e.g. `프레임 101 · velocity_y +160`, `저장한 입력 없음`. */
@@ -362,6 +363,7 @@ export interface GymRunningView {
 /** Item page (Gym / Attempts / Result artboards are three states of this). */
 export interface GymItemView {
   name: string
+  displayName: string
   gameName: string
   /** Scene root `expect`; null when empty. */
   expect: string | null
@@ -450,11 +452,12 @@ export interface LabList {
   problems: string[]
 }
 
-export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[] }
+export interface ExperimentView { experiment: ExperimentFile; attempts: AttemptView[]; sceneDisplayName?: string | null }
 
 export interface ExperimentRow {
   id: string
   name: string
+  displayName?: string
   kind: ExperimentKind
   target: string
   archived: boolean
