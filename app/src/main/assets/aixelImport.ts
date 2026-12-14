@@ -280,7 +280,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       motions: [...bundle.motions].map(([name, { path, motion }]) => ({ name, frames: motion.frameCount,
         sheet: { path: join(folder, path), frameWidth: motion.frameWidth, frameHeight: motion.frameHeight, frameCount: motion.frameCount },
         ...(motion.durations ? { durations: motion.durations } : {}) })),
-      colors: bundle.palette?.colors.length ?? 0 },
+      colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
     suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: isGameScale(referenceHeight) ? firstScale(referenceHeight) : 1 }

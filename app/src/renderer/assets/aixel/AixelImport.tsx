@@ -542,11 +542,13 @@ function AskRows({ plan, choices, answers, onAnswer, n }: {
 /** Why 「안 정함」 is off for an installed asset: the asset IPC sets a role but cannot clear one. */
 const ROLE_CLEAR_OFF = '게임에 넣은 뒤에는 역할을 비울 수 없습니다. 다른 역할로는 바꿀 수 있습니다.'
 
-function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, roleClearOff, problem, disabled }: {
+function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, height, measure, roleClearOff, problem, disabled }: {
   values: AixelGameValues; onChange: (next: AixelGameValues) => void; onNameDone?: () => void
   saveNote: string; scaleNote: string | null; roleClearOff: boolean; problem: string | null; disabled: boolean
   /** Height in the room at this scale, as 방에서의 크기 measures it; null while unknown. */
   height: number | null
+  /** W75real2-11: `height` is the body's length. */
+  measure?: 'length'
 }) {
   const nameMissing = !values.displayName.trim()
   return <section className="ai-values">
@@ -567,15 +569,31 @@ function GameValuesPanel({ values, onChange, onNameDone, saveNote, scaleNote, he
       <div className="ai-value"><span className="ai-sub">게임 배율</span>
         <div className="ai-scale"><button type="button" aria-label="배율 줄이기" disabled={disabled || values.gameScale <= 0.25} onClick={() => onChange({ ...values, gameScale: Math.max(0.25, values.gameScale - 0.25) })}>–</button>
           {/* Fixed width, so the + button does not move when the height appears or grows a digit. */}
-          <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · 키 ${height}px` : ''}</span>
+          <span style={{ minWidth: '8.5em' }}>{formatGameScale(values.gameScale)}{height !== null ? ` · ${sideText(measure, height)}` : ''}</span>
           <button type="button" aria-label="배율 늘리기" disabled={disabled} onClick={() => onChange({ ...values, gameScale: values.gameScale + 0.25 })}>+</button></div>
         <span className={scaleNote ? 'ai-warn' : 'ai-sub'}>{scaleNote ?? '방에 새로 놓을 때 이 배율을 씁니다.'}</span></div>
     </div>
   </section>
 }
 
-/** Rows from the top of the first opaque pixel to the bottom of the last one, in the first frame. */
-function useOpaqueHeight(sheet: SpriteSheet | null): number | null {
+/** W75real2-11: the opaque rows of a frame, or for a body sized by its length its longer opaque side; null when empty. */
+export function opaqueSide(data: Uint8ClampedArray, width: number, height: number, measure: 'length' | undefined): number | null {
+  let [left, top, right, bottom] = [width, height, -1, -1]
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] === 0) continue
+      left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+    }
+  }
+  if (right < 0) return null
+  return measure === 'length' ? Math.max(right - left + 1, bottom - top + 1) : bottom - top + 1
+}
+
+/** 「키 17px」, or 「몸길이 49px」 for a body sized by its length. */
+export const sideText = (measure: 'length' | undefined, px: number): string => `${measure === 'length' ? '몸길이' : '키'} ${px}px`
+
+/** Rows from the top of the first opaque pixel to the bottom of the last one, in the first frame (the long side for a length body). */
+function useOpaqueHeight(sheet: SpriteSheet | null, measure?: 'length'): number | null {
   const [height, setHeight] = useState<number | null>(null)
   useEffect(() => {
     if (!sheet) { setHeight(null); return }
@@ -589,21 +607,11 @@ function useOpaqueHeight(sheet: SpriteSheet | null): number | null {
       if (!g) return
       g.drawImage(img, 0, 0)
       const data = g.getImageData(0, 0, sheet.frameWidth, sheet.frameHeight).data
-      let top = -1
-      let bottom = -1
-      for (let y = 0; y < sheet.frameHeight; y++) {
-        for (let x = 0; x < sheet.frameWidth; x++) {
-          if (data[(y * sheet.frameWidth + x) * 4 + 3] === 0) continue
-          if (top < 0) top = y
-          bottom = y
-          break
-        }
-      }
-      if (live) setHeight(top < 0 ? null : bottom - top + 1)
+      if (live) setHeight(opaqueSide(data, sheet.frameWidth, sheet.frameHeight, measure))
     }
     img.src = sheet.image
     return () => { live = false }
-  }, [sheet])
+  }, [sheet, measure])
   return height
 }
 
@@ -611,15 +619,15 @@ const STAGE_HEIGHT = 400
 const FLOOR = 70
 
 /** 방에서의 크기: the asset next to a character already in the game, both at their game scale (4-2, 4-1d). */
-function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio, onHeight }: {
-  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; stamp: string; name: string; scale: number
+function SizeStage({ gameId, view, picture, measure, stamp, name, scale, onRatio, onHeight }: {
+  gameId: string; view: Extract<AixelLibraryScreen, { state: 'ready' }>; picture: AixelImageRef | null; measure: 'length' | undefined; stamp: string; name: string; scale: number
   onRatio: (ratio: number | null) => void
   onHeight: (height: number | null) => void
 }) {
   const ref = view.reference
   const mine = useImage(gameId, picture, false, stamp)
   const theirs = useImage(gameId, ref?.image ?? null)
-  const myHeight = useOpaqueHeight(mine)
+  const myHeight = useOpaqueHeight(mine, measure)
   const theirHeight = useOpaqueHeight(theirs)
   const shown = myHeight === null ? null : Math.round(myHeight * scale)
   const theirShown = theirHeight === null || !ref ? null : Math.round(theirHeight * ref.gameScale)
@@ -640,7 +648,7 @@ function SizeStage({ gameId, view, picture, stamp, name, scale, onRatio, onHeigh
     <div className="ai-stage-floor" style={{ height: FLOOR }} />
     {base !== null && <div className="ai-stage-line" style={{ bottom: FLOOR + base * zoom }}><span>기준 키 {base}px</span></div>}
     {ref && sprite(theirs, ref.gameScale, '28%', `${ref.name} · 키 ${theirShown ?? '?'}px`)}
-    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · 키 ${shown}px` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
+    {sprite(mine, scale, '62%', `${name} · 게임 배율 ${formatGameScale(scale)}${shown !== null ? ` · ${sideText(measure, shown)}` : ''}${ratio !== null ? ` · 기준의 ${ratio}배` : ''}`)}
   </div>
 }
 
@@ -1104,7 +1112,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
                     : `게임에 ${plan.installed ? aixelSendNumber(plan.installed.exportVersion) : '없음'}${dated(plan.installed?.importedAt ?? null, plan.installed?.base === 'migrate' ? '이전' : '가져옴')} · aixel ${v}${dated(plan.exportedAt, '내보냄')}${left ? ` · 남은 선택 ${left}개` : ' · 가져올 수 있습니다'}`}</p>
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
-            <GameValuesPanel values={values} height={stageHeight} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
+            <GameValuesPanel values={values} height={stageHeight} measure={plan.bundleSummary.measure} saveNote={beforeInstall ? '가져올 때 함께 저장합니다' : '바꾸면 바로 저장합니다'} problem={beforeInstall ? null : saveProblem}
               roleClearOff={!beforeInstall} disabled={valueBusy || !!scalePrompt} scaleNote={ratio !== null && ratio > 1.5 ? '기준 키의 1.5배를 넘습니다. 방에서 다른 캐릭터보다 많이 크게 보입니다.' : null}
               onNameDone={beforeInstall ? undefined : nameDone}
               onChange={(next) => {
@@ -1170,7 +1178,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
 
           {plan.kind === 'character' && (plan.status === 'first-install' || plan.status === 'same' || imported) && values && <>
             {/* Before install: what the bundle brings. Installed or same version: the registered folder as it is in the game. */}
-            <SizeStage gameId={gameId} view={view} picture={beforeInstall ? plan.bundleSummary.base : installedNow?.base ?? null} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
+            <SizeStage gameId={gameId} view={view} picture={beforeInstall ? plan.bundleSummary.base : installedNow?.base ?? null} measure={plan.bundleSummary.measure} stamp={beforeInstall ? plan.planHash : `${plan.planHash}:${result?.status ?? ''}`}
               name={values.displayName || plan.name} scale={values.gameScale} onRatio={setRatio} onHeight={setStageHeight} />
             <p className="ai-sub">{beforeInstall ? 'aixel이 내놓은 것' : '지금 게임에 있는 것'} · {summary ? summary.motions.length
               ? summary.motions.map((m) => `${m.name} ${m.frames}컷`).join(', ') : '기준 그림' : '읽고 있습니다'}{summary?.colors ? ` · 색 ${summary.colors}가지` : ''}</p>
