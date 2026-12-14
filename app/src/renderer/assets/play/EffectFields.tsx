@@ -25,7 +25,7 @@ export function LayerTimeline({ layers }: { layers: readonly EffectLayer[] }) {
   const ends = layers.map((layer) => layer.delayMs + materialLife(layer, layer.lasts === 'cast' ? CAST_MS - layer.delayMs : 0))
   const total = Math.max(1, ...ends)
   return <section className="fx-layer-timeline" aria-label="레이어별 시간">
-    <p className="caption">레이어별 시간 · 0–{total}ms</p>
+    <p className="caption">레이어별 시간 · 0–{total}ms · 각 레이어의 시작 사건 기준</p>
     {layers.map((layer, i) => {
       const text = `${layer.delayMs}–${ends[i]}ms`
       return <div key={layer.id} className="fx-lane"><span className="fx-lane-lbl" title={STYLE_LABEL[layer.style]}>{STYLE_LABEL[layer.style]}</span>

@@ -108,17 +108,15 @@ export function usePathPose(gameId: string, character: string) {
     }).catch(() => { if (active) setLoaded({ key, pose: null }) })
     return () => { active = false }
   }, [gameId, character, key])
-  return loaded?.key === key ? loaded.pose : null
+  return loaded?.key === key ? loaded.pose : undefined
 }
 
-export function PathPlacementFields({ path, placement, measuredHeightPx, waitingForHeight, blankHeightHelp, onChange }: {
-  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; waitingForHeight: boolean
-  blankHeightHelp?: string
+export function PathPlacementFields({ path, placement, measuredHeightPx, heightHelp, onChange }: {
+  path: PathRevision; placement: PathPlacement; measuredHeightPx?: number; heightHelp?: string
   onChange: (placement: PathPlacement) => void
 }) {
   const targetHeightPx = placement.targetHeightPx ?? measuredHeightPx
   const heightHelpId = useId()
-  const heightHelp = targetHeightPx === undefined ? blankHeightHelp : undefined
   return <>
     <div className="path-fields">
       <label>대상 키 (px)<input type="number" min="1" max="4096" value={targetHeightPx ?? ''} aria-describedby={heightHelp ? heightHelpId : undefined} onChange={(e) =>
@@ -130,9 +128,8 @@ export function PathPlacementFields({ path, placement, measuredHeightPx, waiting
       <label>위치 y (px)<input type="number" min="-4096" max="4096" step="any" value={placement.offsetY} onChange={(e) =>
         onChange({ ...placement, offsetY: Number(e.target.value) })} /></label>
     </div>
-    {heightHelp && <p className="caption" id={heightHelpId}>{heightHelp}</p>}
-    {waitingForHeight
-      ? <p className="caption" role="status">대상 키 읽는 중</p>
+    {heightHelp
+      ? <p className="caption" id={heightHelpId} role="status">{heightHelp}</p>
       : <p className="caption">원본 키 {path.backdrop.heightPx ? path.backdrop.heightPx + 'px' : '없음'} · 적용 배율 {pathScale(path, { ...placement, targetHeightPx }).toFixed(2)}배</p>}
   </>
 }

@@ -152,10 +152,8 @@ export function FrameStrip({ motion, bitmap, frame, narrow, durations, onFrame, 
           title={note ? `${label} · ${note.next}` : label} onClick={() => onFrame(i)}>
           <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={i} scale={thumb} />
           <span className="as-frame-time">{i + 1} · {durations[i]}ms</span>
-          {/* The line is there with or without a note, so motions with and without notes keep one stage height (V1 review P2-10). */}
-          {narrow
-            ? <span className="caption" style={{ minHeight: '2em', lineHeight: '1em', textAlign: 'center' }}>{check}</span>
-            : <span className="as-frame-intent">{check || note?.intent || ''}</span>}
+          <span className="as-frame-intent">{note?.intent}</span>
+          <span className="as-frame-check">{check}</span>
         </button>
       })}
     </div>

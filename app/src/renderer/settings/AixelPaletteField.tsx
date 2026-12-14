@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import type { AixelPaletteChoices, AixelPaletteUse } from '../../shared/aixelImport'
 import type { AixelPaletteRef } from '../../shared/types'
 import { errorText } from '../input'
@@ -24,6 +24,7 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
   onUsed: () => Promise<void>
   onLinkLibrary: () => Promise<string | null>
 }) {
+  const writesNotice = useId()
   const [choices, setChoices] = useState<AixelPaletteChoices | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -71,7 +72,8 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
   const folder = choices.library.split(/[\\/]/).filter(Boolean).at(-1) ?? choices.library
   return <>
     <p className="field-help" title={choices.library}>라이브러리 「{folder}」 · 팔레트 {choices.palettes.length}개</p>
-    {choices.palettes.length === 0 ? <p className="field-help" role="status">팔레트 없음</p> : <select aria-label="aixel 팔레트 고르기" className="input" value={state?.paletteId ?? ''} disabled={disabled || busy}
+    {(choices.palettes.length > 0 || newer) && <p id={writesNotice} className="field-help">게임 설정을 바로 바꾸고 .gpl 사본을 씁니다. 같은 팔레트의 사본은 덮어씁니다.</p>}
+    {choices.palettes.length === 0 ? <p className="field-help" role="status">팔레트 없음 · aixel 라이브러리에서 팔레트를 만드세요.</p> : <select aria-label="aixel 팔레트 고르기" aria-describedby={writesNotice} className="input" value={state?.paletteId ?? ''} disabled={disabled || busy}
       onChange={(e) => { if (e.target.value) void use(e.target.value, false) }}>
       {state === null && <option value="">고르세요</option>}
       {missing && <option value={state.paletteId}>aixel 원본 없음</option>}
@@ -79,7 +81,7 @@ export function AixelPaletteField({ gameId, linked, disabled, onUsed, onLinkLibr
     </select>}
     <div className="path-row">
       {hint && <p className="field-help" role="status">{hint}{newer && ` · aixel 팔레트 ${state.latest}판 · 바뀐 색 ${state.changedColors}개`}</p>}
-      {newer && <Button disabled={disabled || busy} onClick={() => void use(state.paletteId, true)}>게임 팔레트 갱신</Button>}
+      {newer && <Button disabled={disabled || busy} aria-describedby={writesNotice} onClick={() => void use(state.paletteId, true)}>게임 팔레트 갱신</Button>}
     </div>
     {choices.unreadable.length > 0 && <details className="field-help"><summary>읽기 실패 {choices.unreadable.length}개</summary>{choices.unreadable.join(', ')}</details>}
     <p className="field-help" aria-live="polite">{busy ? '게임 팔레트 저장 중…' : message ?? ' '}</p>

@@ -14,8 +14,8 @@ const states: Record<MigrationEntry['status']['state'], string> = {
   pending: '대기', running: '진행 중', complete: '완료', deferred: '보류', failed: '실패', managed: '이미 관리 중'
 }
 
-function EntryRow({ entry, locked, recheck, abandon }: {
-  entry: MigrationEntry; locked: boolean; recheck: (pick: MigrationRecheck) => void; abandon: () => void
+function EntryRow({ entry, lockReason, recheck, abandon }: {
+  entry: MigrationEntry; lockReason: string | null; recheck: (pick: MigrationRecheck) => void; abandon: () => void
 }) {
   const [lastEdit, setLastEdit] = useState('')
   const [headSet, setHeadSet] = useState(false)
@@ -31,8 +31,8 @@ function EntryRow({ entry, locked, recheck, abandon }: {
   })
   const needsSource = (deferred?.reason === 'ambiguous-source' || deferred?.reason === 'comparison-differs') && candidates.length > 0
   const needsHeads = deferred?.reason === 'prepared-changed' && candidates.length > 0
-  const reason = locked ? '이전 진행 중' : needsSource && !candidates.includes(lastEdit) ? '손질본 미선택'
-    : needsHeads && (!headSet || candidates.length !== heads.length) ? '비교할 판 미확인' : null
+  const reason = lockReason ?? (needsSource && !candidates.includes(lastEdit) ? '손질본 미선택'
+    : needsHeads && (!headSet || candidates.length !== heads.length) ? '비교할 판 미확인' : null)
   return <li className="mg-entry">
     <div><strong>{entry.source.name}</strong> · {kindLabel(entry.source.kind)}<div className="mg-path">{entry.source.originalPath}</div>
       {links.length > 0 && <div className="mg-path">먼저 옮길 에셋: {links.join(', ')}</div>}</div>
@@ -53,7 +53,7 @@ function EntryRow({ entry, locked, recheck, abandon }: {
           <Button disabled={Boolean(reason)} disabledReason={reason} onClick={() => recheck({
             entryId: entry.entryId, ...(needsSource && { lastEdit }), ...(needsHeads && { prepared: heads })
           })}>다시 조사</Button>
-          {!entry.registration && !entry.published && !entry.ownership && <Button disabled={locked} disabledReason={locked ? '이전 진행 중' : null} onClick={abandon}>이 항목 그만두기</Button>}
+          {!entry.registration && !entry.published && !entry.ownership && <Button disabled={Boolean(lockReason)} disabledReason={lockReason} onClick={abandon}>이 항목 그만두기</Button>}
         </div>
       </>}
     </div>
@@ -95,8 +95,15 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
   })
   const toggle = (root: string) => setSelected(paths => paths.includes(root) ? paths.filter(path => path !== root) : [...paths, root])
   const picked = data.copies.filter(copy => selected.includes(copy.source.root))
+  const needsBackup = new Set(data.copies.filter(copy => copy.source.mode === 'original' && copy.backupConfirmed !== true).map(copy => copy.source.root))
+  const backupReason = '백업 확인 필요'
+  const pickedNeedsBackup = picked.some(copy => needsBackup.has(copy.source.root))
+  const confirmOriginal = () => void act(async () => {
+    const root = await window.wb.migrationConfirmOriginal(gameId)
+    if (root) setSelected(paths => [...new Set([...paths, root])])
+  })
   const planTarget = (root: string, planId: string) => ({ root, planId })
-  const activePlans = data.plans.filter(({ plan }) => selected.includes(plan.source.root))
+  const activePlans = data.plans.filter(({ plan }) => selected.includes(plan.source.root) && !needsBackup.has(plan.source.root))
   const inProgress = (root: string) => data.plans.some(({ plan, busy }) => plan.source.root === root && (busy || plan.entries.some(entry =>
     ['pending', 'running', 'failed'].includes(entry.status.state) || ['pending', 'installed', 'reverting'].includes(entry.registration?.state ?? ''))))
   const selectable = {
@@ -106,6 +113,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
     'retry-failed': activePlans.filter(({ counts, busy }) => !busy && counts.failed > 0)
   }
   const surveyReason = busy ? '처리 중…' : picked.length === 0 ? '이전 대상 미선택'
+    : pickedNeedsBackup ? backupReason
     : picked.some(copy => !copy.library) ? 'aixel 라이브러리 미연결'
     : picked.some(copy => inProgress(copy.source.root)) ? '이전 진행 중' : null
 
@@ -122,10 +130,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
             const root = await window.wb.migrationPickCopy(gameId, true)
             if (root) setSelected(paths => [...new Set([...paths, root])])
           })}>연습 사본 고르기</Button>
-          <Button disabled={busy} disabledReason="처리 중…" onClick={() => void act(async () => {
-            const root = await window.wb.migrationConfirmOriginal(gameId)
-            if (root) setSelected(paths => [...new Set([...paths, root])])
-          })}>게임 원본 고르기</Button>
+          <Button disabled={busy} disabledReason="처리 중…" onClick={confirmOriginal}>게임 원본 고르기</Button>
         </div></div>
         {data.copies.map(copy => <div className="mg-copy" key={copy.source.root}>
           <label><input type="checkbox" checked={selected.includes(copy.source.root)} onChange={() => toggle(copy.source.root)} />
@@ -135,6 +140,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
           <div><div className="mg-path">{copy.library?.root ?? 'aixel 라이브러리 미연결'}</div>
             <Button disabled={busy || inProgress(copy.source.root)} disabledReason={busy ? "처리 중…" : "이전 진행 중"}
               onClick={() => void act(() => window.wb.migrationPickLibrary(gameId, copy.source.root))}>{copy.library ? '라이브러리 바꾸기' : 'aixel 라이브러리 연결'}</Button>
+            {needsBackup.has(copy.source.root) && <Button disabled={busy} disabledReason="처리 중…" onClick={confirmOriginal}>백업 확인</Button>}
           </div>
         </div>)}
       </section>
@@ -145,7 +151,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
             copies: picked.flatMap(copy => copy.library ? [{ ...copy, library: copy.library }] : [])
           })}>조사</Button>
           {(['execute', 'resume', 'retry-failed'] as const).map((action, index) => <Button key={action} disabled={busy || !selectable[action].length}
-            disabledReason={busy ? '처리 중…' : ['옮길 계획 미선택', '중단된 계획 미선택', '실패한 계획 미선택'][index]}
+            disabledReason={busy ? '처리 중…' : pickedNeedsBackup ? backupReason : ['옮길 계획 미선택', '중단된 계획 미선택', '실패한 계획 미선택'][index]}
             onClick={() => batch({ action, plans: selectable[action].map(({ plan }) => planTarget(plan.source.root, plan.planId)) })}>
             {['옮기기', '이어서 옮기기', '실패 항목 다시 옮기기'][index]}
           </Button>)}
@@ -153,11 +159,15 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
         <div className="mg-notice" role="status">{notice || (busy ? '처리 중…' : '')}</div>
         {data.plans.map(({ plan, counts, busy: running }) => <article className="mg-plan" key={plan.planId} aria-label={`${folderName(plan.source.root)} 계획`}>
           <div className="mg-heading"><h3>{folderName(plan.source.root)} · {sourceLabels[plan.source.mode]} · {new Date(plan.createdAt).toLocaleString('ko-KR')}</h3>
-            <span>{running ? '진행 중' : plan.entries.some(entry => entry.status.state === 'running') ? '중단됨' : plan.source.mode === 'original' ? '백업 확인됨' : ''}</span></div>
+            <span>{[
+              plan.source.mode === 'original' && (needsBackup.has(plan.source.root) ? backupReason : '백업 확인됨'),
+              running ? '진행 중' : plan.entries.some(entry => entry.status.state === 'running') && '중단됨'
+            ].filter(Boolean).join(' · ')}</span></div>
           <p role="status">전체 {counts.total} · 완료 {counts.complete} · 보류 {counts.deferred} · 실패 {counts.failed} · 이미 관리 {counts.managed}</p>
           <progress aria-label="처리한 항목 수" max={counts.total || 1} value={counts.complete + counts.deferred + counts.failed} />
           <ul className="mg-entries">
-            {plan.entries.map(entry => <EntryRow key={entry.entryId} entry={entry} locked={busy || running}
+            {plan.entries.map(entry => <EntryRow key={entry.entryId} entry={entry}
+              lockReason={busy || running ? '이전 진행 중' : needsBackup.has(plan.source.root) ? backupReason : null}
               recheck={pick => batch({ action: 'recheck', ...planTarget(plan.source.root, plan.planId), entries: [pick] })}
               abandon={() => batch({ action: 'abandon', ...planTarget(plan.source.root, plan.planId), entryId: entry.entryId })} />)}
           </ul>

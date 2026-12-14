@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { AUTO_RUN_LIMIT, type AutoRun } from '../../../shared/agents'
 import type { PalettePickResult } from '../../../shared/contracts/maker'
 import { PaletteSwatches } from '../maker/CriteriaForm'
@@ -364,6 +364,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
   const [saveErrors, setSaveErrors] = useState<Partial<Record<SaveField, string>>>({})
   const [fileNote, setFileNote] = useState<string | null>(null)
   const [paletteBusy, setPaletteBusy] = useState(false)
+  const [pickingPaletteFor, setPickingPaletteFor] = useState<{ gameId: string; char: string } | null>(null)
   const frozen = busy || (made !== null && (made.locked || made.fileProblem !== null))
   // Keep edits in input order even when a user leaves the form while IPC is still running.
   const saveField = (field: SaveField, write: DraftWrite): void => {
@@ -412,6 +413,32 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
     setStyle((s) => ({ ...s, ...patch }))
     saveCriteriaField(field, field === 'style' ? { ...patch, artStyleOverrides: {} } : patch)
   }
+  const chooseGamePalette = (): void => {
+    if (made && !frozen) setPickingPaletteFor({ gameId, char: made.char })
+    onPickPalette?.()
+  }
+  const paletteTarget = pickingPaletteFor?.gameId === gameId && pickingPaletteFor.char === made?.char && !frozen && style.palette.colors.length < 2
+    ? pickingPaletteFor : null
+  const applyGamePalette = useEffectEvent((target: NonNullable<typeof paletteTarget>, palette: Criteria['palette']) => {
+    if (target !== paletteTarget) return
+    changeStyle('palette', { palette })
+    setStyleFrom({ kind: 'game' })
+    setPickingPaletteFor(null)
+  })
+  useEffect(() => {
+    if (!paletteTarget) return
+    let alive = true
+    let latest = 0
+    const off = window.wb.onChanged((event) => {
+      if (event.gameId !== gameId || event.scope !== 'settings') return
+      const read = ++latest
+      void window.wb.getSettings(gameId).then(({ settings, paletteSwatches }) => {
+        if (!alive || read !== latest || settings.palette === null || paletteSwatches.length < 2 || paletteSwatches.length > 64) return
+        applyGamePalette(paletteTarget, { file: settings.palette, colors: paletteSwatches })
+      }, (e: unknown) => { if (alive && read === latest) setProblems([errorText(e)]) })
+    })
+    return () => { alive = false; off() }
+  }, [gameId, paletteTarget])
   /** 자세히 정하기 changed the game's view or tile size: new assets start with them (main snapshots them too). */
   const changeGame = (view: CameraView, tileSize: number): void => {
     gameNow.current = { view, tileSize }
@@ -755,7 +782,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
         <div className="na-summary" role="group" aria-label="제작 설정 요약">
           <button type="button" className="na-link" onClick={() => openSettings('kind-settings')}>{map.tileSize}px</button>
           {paletteMissing && onPickPalette
-            ? <Button aria-describedby={`${id}-palette-state`} onClick={onPickPalette}>팔레트 고르기</Button>
+            ? <Button aria-describedby={`${id}-palette-state`} onClick={chooseGamePalette}>팔레트 고르기</Button>
             : <button type="button" className="na-link" aria-describedby={paletteProblem ? `${id}-palette-state` : undefined} title={paletteFile ?? undefined} onClick={() => openSettings('style-settings', 'palette')}>{paletteLabel} · 바꾸기</button>}
           <span className="caption" id={`${id}-palette-state`}>{paletteProblem}</span>
           {outlineLabel && <button type="button" className="na-link" onClick={() => openSettings('style-settings', 'outline')}>{outlineLabel}</button>}
@@ -775,7 +802,7 @@ export function NewAsset({ gameId, draft, alternative, roomSeed, onBack, leaveGu
           <span className="na-label">그림체와 색</span>
           <div className="na-style">
             <button type="button" className="na-choice" aria-expanded={editing === 'style'} onClick={() => setEditing(editing === 'style' ? null : 'style')}>{styleLabel} · 바꾸기</button>
-            {paletteMissing && onPickPalette && <Button onClick={onPickPalette}>팔레트 고르기</Button>}
+            {paletteMissing && onPickPalette && <Button onClick={chooseGamePalette}>팔레트 고르기</Button>}
             <button type="button" className="na-choice" title={paletteFile ?? undefined} aria-expanded={editing === 'palette'} onClick={() => setEditing(editing === 'palette' ? null : 'palette')}>{paletteMissing ? '제작 팔레트 정하기' : `${paletteLabel} · 바꾸기`}</button>
             {OUTLINED && <button type="button" className="na-choice" aria-expanded={editing === 'outline'} onClick={() => setEditing(editing === 'outline' ? null : 'outline')}>{OUTLINES.find((o) => o.id === style.outline)?.label} · 바꾸기</button>}
           </div>

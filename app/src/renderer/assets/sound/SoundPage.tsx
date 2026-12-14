@@ -120,6 +120,7 @@ export function SoundPage({ gameId, id, onBack, embedded = false, godotImportReq
         {sound && <>
           <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="소리 이름" maxLength={40} value={name} onChange={(event) => setName(event.target.value)} /></label>
           <label className="fx-check"><input type="checkbox" checked={loop} onChange={(event) => { stop(); setLoop(event.target.checked) }} />반복 재생</label>
+          <p className="caption">반복 재생은 미리 보기에만 적용됩니다.</p>
           <Button disabled={saving || !name.trim()} onClick={() => void save()}>저장</Button>
         </>}
         {notice && <p className="caption" role="status">{notice}</p>}

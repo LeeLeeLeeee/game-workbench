@@ -258,6 +258,73 @@ test.describe('방 구성과 배치', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0)
   }
 
+  test('게임 설정에서 고른 팔레트로 저장한 방 초안을 시작한다', async () => {
+    const name = 'palette_room'
+    const { dir, form, roomTab } = await openForm(game, page, name)
+    const start = form.getByRole('button', { name: '만들기 시작', exact: true })
+    await expect(start).toBeDisabled()
+    await form.getByRole('button', { name: '요청문 보기 · 작성 중으로 저장', exact: true }).click()
+    await page.getByRole('button', { name: '요청문 닫기', exact: true }).click()
+    await roomTab.click()
+    await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: name }).click()
+    await expect(start).toBeDisabled()
+
+    const file = 'palettes/room.gpl'
+    mkdirSync(join(game, 'palettes'), { recursive: true })
+    writeFileSync(join(game, file), 'GIMP Palette\nName: room\n#\n32 80 32\n128 80 48\n')
+    await form.getByRole('group', { name: '제작 설정 요약' }).getByRole('button', { name: /팔레트 고르기$/ }).click()
+    const settings = page.getByRole('dialog', { name: 'Sprite Lab', exact: true })
+    await settings.getByRole('radio', { name: '파일', exact: true }).check()
+    await settings.getByLabel('게임 팔레트 파일', { exact: true }).fill(file)
+    await settings.getByRole('button', { name: '닫기', exact: true }).last().click()
+    await expect(start).toBeEnabled()
+    await expect.poll(() => JSON.parse(readFileSync(join(dir, 'spec.json'), 'utf8')).criteria.palette)
+      .toEqual({ file, colors: ['#205020', '#805030'] })
+    await start.click()
+    await expect.poll(() => existsSync(join(dir, 'requests/manifest.json'))).toBe(true)
+  })
+
+  test('완료된 낙서 방에서 다시 시작할 단계를 골라도 다시 요청 단추가 움직이지 않는다', async () => {
+    setGamePalette(game)
+    const name = 'completed_doodle_room'
+    const { dir, form, roomTab } = await openForm(game, page, name)
+    await form.getByRole('button', { name: '세부 설정', exact: true }).click()
+    await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
+    await form.getByRole('button', { name: '벽', exact: true }).click()
+    await form.getByLabel('방 배치 낙서 캔버스', { exact: true }).click()
+    await form.getByRole('button', { name: '낙서 저장', exact: true }).click()
+    await form.getByRole('button', { name: '만들기 시작', exact: true }).click()
+    const manifest = join(dir, 'requests/manifest.json')
+    await expect.poll(() => existsSync(manifest)).toBe(true)
+    expect(JSON.parse(readFileSync(manifest, 'utf8')).roomDoodle).toBeDefined()
+    const now = new Date().toISOString()
+    const done: StepRecord = { state: 'done', attempt: 1, startedAt: now, endedAt: now,
+      handled: [], outputs: [], candidates: [], checks: [], message: null }
+    const status: StatusFile = { version: 1, char: name, updatedAt: now,
+      manifestSha256: createHash('sha256').update(readFileSync(manifest)).digest('hex'),
+      steps: { '01-design': done, '02-pixel': done, '05-map': done } }
+    writeJson(join(dir, 'status.json'), status)
+
+    await roomTab.click()
+    await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: name }).click()
+    await page.locator('.mk-room-redo > summary').click()
+    const redo = page.getByRole('region', { name: '다시 요청', exact: true })
+    const request = redo.getByRole('button', { name: /^다시 요청/ })
+    const note = redo.getByText('디자인 후보가 확정된 뒤에는 다시 요청에도 보낸 낙서 판을 씁니다.', { exact: true })
+    await redo.getByRole('textbox', { name: '고칠 점', exact: true }).fill('통로를 한 칸 넓게')
+    await expect(request).toBeEnabled()
+    await expect(note).toHaveCSS('visibility', 'hidden')
+    const reserved = await note.boundingBox()
+    const initial = await request.boundingBox()
+    await redo.getByRole('button', { name: /방 콘셉트/ }).click()
+    await expect(note).toBeVisible()
+    expect(await note.boundingBox()).toEqual(reserved)
+    expect(await request.boundingBox()).toEqual(initial)
+    await redo.getByRole('button', { name: /칸 색상표/ }).click()
+    await expect(note).toBeHidden()
+    expect(await request.boundingBox()).toEqual(initial)
+  })
+
   test('쿼터뷰 방은 홀수 타일을 거부하고 재료 없이 마름모 격자를 쓴다', async () => {
     setGamePalette(game)
     const { dir, form } = await openForm(game, page, 'quarter_map')

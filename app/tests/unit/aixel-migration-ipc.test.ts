@@ -103,7 +103,7 @@ it('surveys and runs the confirmed original, with the configured library and the
   pick(target.root)
   await call('migrationPickLibrary', game.id, root)
   const { copies: [copy] } = await call('migrationList', game.id)
-  expect(copy).toEqual({ source: { mode: 'original', root, gameId: game.id, confirmedAt: expect.any(String) }, library: target })
+  expect(copy).toEqual({ source: { mode: 'original', root, gameId: game.id, confirmedAt: expect.any(String) }, library: target, backupConfirmed: true })
   mock.cli.mockResolvedValueOnce({ ok: true, value: singleDraft })
   expect(await call('migrationBatch', game.id, survey(copy.source))).toEqual([{ root, why: null }])
   expect(mock.cli).toHaveBeenCalledWith('survey', target.root, {
@@ -122,6 +122,41 @@ it('surveys and runs the confirmed original, with the configured library and the
   expect(await call('migrationBatch', game.id, execute)).toMatchObject([
     { root, why: expect.stringContaining('승인된 이전 대상') }
   ])
+})
+
+it('keeps an old original plan visible but blocks writes until its backup is confirmed', async () => {
+  const game = mock.games[0]
+  const root = game.path
+  const target = library('legacy-library')
+  await call('migrationConfirmOriginal', game.id)
+  pick(target.root)
+  await call('migrationPickLibrary', game.id, root)
+  const { copies: [{ source }] } = await call('migrationList', game.id)
+  mock.cli.mockResolvedValueOnce({ ok: true, value: singleDraft })
+  await call('migrationBatch', game.id, survey(source))
+  const { plans: [{ plan }] } = await call('migrationList', game.id)
+  const legacy = { source, library: target }
+  writeFileSync(approvalFile(), JSON.stringify([legacy]))
+  mock.cli.mockClear()
+
+  const pending = await call('migrationList', game.id)
+  expect(pending.copies).toEqual([legacy])
+  expect(pending.plans[0].plan).toEqual(plan)
+  const execute: MigrationBatchCommand = { action: 'execute', plans: [{ root, planId: plan.planId }] }
+  expect(await call('migrationBatch', game.id, survey(source))).toEqual([{ root, why: '게임 원본의 백업을 먼저 확인하세요.' }])
+  expect(await call('migrationBatch', game.id, execute)).toEqual([{ root, why: '게임 원본의 백업을 먼저 확인하세요.' }])
+  expect(mock.cli).not.toHaveBeenCalled()
+
+  mock.message.mockResolvedValueOnce({ response: 0 })
+  expect(await call('migrationConfirmOriginal', game.id)).toBeNull()
+  expect((await call('migrationList', game.id)).copies).toEqual([legacy])
+  expect(await call('migrationConfirmOriginal', game.id)).toBe(root)
+  const confirmed = await call('migrationList', game.id)
+  expect(confirmed.copies).toEqual([{ ...legacy, backupConfirmed: true }])
+  expect(confirmed.plans[0].plan).toEqual(plan)
+  mock.cli.mockResolvedValueOnce({ ok: false, failed: 'stop after prepare' })
+  expect(await call('migrationBatch', game.id, execute)).toEqual([{ root, why: null }])
+  expect(mock.cli).toHaveBeenCalledWith('prepare', target.root, expect.objectContaining({ sourceRoot: root }))
 })
 
 it('writes profiles from each approved copy before survey and before execute in a shared library', async () => {

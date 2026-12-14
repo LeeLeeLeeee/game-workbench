@@ -721,7 +721,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
   const applied = useMemo(() => selected && edit
     ? { ...selected, placement: { ...selected.placement, targetHeightPx: selected.placement.targetHeightPx ?? pose?.heightPx } }
     : selected, [edit, pose?.heightPx, selected])
-  const waitingForHeight = !!(edit && character && applied?.placement.targetHeightPx === undefined)
+  const needsTargetHeight = !!(edit && character && applied?.placement.targetHeightPx === undefined)
   const positioned = applied ? parsePlacement(applied.placement) : null
   const usingCopy = saved?.link.sha256 === selected?.sha256 && saved?.original === false
 
@@ -762,7 +762,7 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
   }
 
   async function save() {
-    if (!enabled || !edit || !applied || waitingForHeight || !positioned?.ok) return
+    if (!enabled || !edit || !applied || needsTargetHeight || !positioned?.ok) return
     setBusy(true)
     setProblem('')
     try {
@@ -803,19 +803,20 @@ function useSkillPathGuide(gameId: string, skillId: string, visible: boolean, ch
         {usingCopy && <p className="caption" role="status">원본 없음 · 저장된 사본</p>}
         {selected && <>
           <PathPlacementFields path={selected.path} placement={selected.placement} measuredHeightPx={edit ? pose?.heightPx : undefined}
-            waitingForHeight={waitingForHeight} onChange={(placement) => setEdit({ ...selected, placement })} />
+            heightHelp={needsTargetHeight ? (pose === null ? '대상 키를 읽지 못했습니다. 키를 직접 입력하세요.' : '대상 키 읽는 중 · 직접 입력할 수 있습니다.') : undefined}
+            onChange={(placement) => setEdit({ ...selected, placement })} />
           {!startValid && <p className="caption">시작 프레임이 현재 동작에 없음</p>}
           {positioned && !positioned.ok && <p className="caption">{positioned.message}</p>}
           <div className="path-actions">
             <label><input type="checkbox" checked={shown} onChange={(e) => setShown(e.target.checked)} /> 미리 보기 참고선 표시</label>
-            <Button disabled={busy || !edit || waitingForHeight || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
+            <Button disabled={busy || !edit || needsTargetHeight || !positioned?.ok || !startValid} onClick={() => void save()}>참고선 저장</Button>
             {saved && !edit && <span className="caption" role="status">참고선 저장함</span>}
           </div>
         </>}
       </>}
     </details>
   }
-  return { guide: enabled && !waitingForHeight && positioned?.ok ? applied : undefined, shown, controls }
+  return { guide: enabled && !needsTargetHeight && positioned?.ok ? applied : undefined, shown, controls }
 }
 
 function ValueRow({ id, inputRef, label, unit, value, min, max, onCommit }: { id?: string; inputRef?: Ref<HTMLInputElement>; label: string; unit: string; value: number; min: number; max: number; onCommit: (value: number) => void }) {

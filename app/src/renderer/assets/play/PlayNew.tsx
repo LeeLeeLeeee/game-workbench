@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { RequestMotion } from '../AssetsTab'
 import type { CharacterRow, CharacterView } from '../../../shared/types'
 import { newSkill } from '../../../shared/playAssets'
+import { MOTION_USE_LABEL, motionUse } from '../../../shared/motionUse'
 import { Button, ScreenHeader, useScreenHelp, type ScreenHelp } from '../../ui'
 import { FrameCanvas, fitScale, useSheetBitmap } from '../sprite'
 import { defaultHitFrame, defaultMotion } from '../../gym/effects'
@@ -14,6 +15,11 @@ import type { CombatSettings } from '../../../shared/combat'
 import { SkillDeliveryFields } from './SkillFields'
 import { errorText } from '../../input'
 import './play.css'
+
+function motionLabel(name: string): string {
+  const use = motionUse(name)
+  return use ? MOTION_USE_LABEL[use] : name
+}
 
 /** What the screen's captions said (Skill-New.dc.html keeps names, choices and the state). */
 const SKILL_HELP: ScreenHelp = { topic: 'skill', items: [
@@ -72,22 +78,24 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
           setCombatOverride(null)
           setDelivery(kind)
         }}>
-          <b>{DELIVERY_WORDS[kind].name}</b><span className="caption">{DELIVERY_WORDS[kind].hint}</span></button>)}
+          <b>{DELIVERY_WORDS[kind].name}<span className="pa-way-picked" aria-hidden="true"> · 고름</span></b>
+          <span className="caption">{DELIVERY_WORDS[kind].hint}</span>
+        </button>)}
       </div>
-      {draft?.combat && delivery !== 'melee' && <div className="pa-trio">
-        <SkillDeliveryFields key={delivery} combat={draft.combat} onChange={setCombatOverride} />
-      </div>}
       <h2 className="pa-step">캐릭터 · 동작 · 이름</h2>
       <div className="pa-trio pa-trio-name">
         <label className="xp-field"><span className="fx-lbl">캐릭터</span><select className="input" aria-label="새 스킬 캐릭터" disabled={!characters.length} value={character} onChange={(event) => { setCharacter(event.target.value); setMotion('') }}>
           {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="새 스킬 동작" disabled={!view?.motions.length} value={motion} onChange={(event) => setMotion(event.target.value)}>
           {!picked && <option value={motion}>동작 없음</option>}
-          {view?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}컷</option>)}</select></label>
+          {view?.motions.map((m) => <option key={m.name} value={m.name}>{motionLabel(m.name)} · {m.sheet.frameCount}컷</option>)}</select></label>
         <label className="xp-field"><span className="fx-lbl">이름</span><input className="input" aria-label="새 스킬 이름" maxLength={40} value={name}
           placeholder="예: 용암 슬라임 내려찍기" onChange={(event) => setName(event.target.value)} /></label>
       </div>
-      {view && motion && !picked && <Button variant="text" onClick={() => onRequestMotion(view.name, motion)}>{motion} 동작 만드는 곳 보기</Button>}
+      {view && motion && !picked && <Button variant="text" onClick={() => onRequestMotion(view.name, motion)}>{motionLabel(motion)} 동작 만드는 곳 보기</Button>}
+      <div className="pa-trio pa-new-delivery">
+        {draft?.combat && delivery !== 'melee' && <SkillDeliveryFields key={delivery} combat={draft.combat} onChange={setCombatOverride} />}
+      </div>
       {problem && <p className="caption fx-problem" role="alert">{problem}</p>}
       <section className="pa-preview" aria-label="처음 열리는 시험 배치">
         <p className="pa-preview-bar">{delivery ? `처음 열리는 시험 배치 · ${DELIVERY_WORDS[delivery].layout}` : '처음 열리는 시험 배치'}</p>
@@ -97,7 +105,7 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
       </section>
   </div>
   return <main className="pa-new-screen" aria-label="새 스킬">
-    <ScreenHeader back={{ label: '스킬·이펙트', onClick: onClose }} title="새 스킬" status={{ word: status }} actions={<Button disabled={creating} onClick={onClose}>그만두기</Button>}
+    <ScreenHeader back={{ label: '스킬·이펙트', onClick: onClose }} title="새 스킬" status={{ word: status, rest: character ? undefined : '에셋에서 캐릭터를 게임에 넣으세요.' }} actions={<Button disabled={creating} onClick={onClose}>그만두기</Button>}
       primary={<Button variant="primary" disabled={!draft || creating} onClick={() => void create()}>스킬 만들기</Button>} />
     <div className="pa-new-body">
       <div className="pa-new-form">{form}</div>
@@ -109,5 +117,5 @@ export function PlayNew({ gameId, characters, onCreated, onClose, onRequestMotio
 function HitFrame({ view, motion }: { view: CharacterView | null; motion: NonNullable<CharacterView['motions']>[number] }) {
   const bitmap = useSheetBitmap(motion.sheet.image)
   const frame = defaultHitFrame(motion.sheet.frameCount, motion.frameIntents)
-  return <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={fitScale(motion.sheet, 260)} label={`${view?.displayName ?? view?.name ?? ''} ${motion.name} ${frame + 1}번`} />
+  return <FrameCanvas bitmap={bitmap} sheet={motion.sheet} frame={frame} scale={fitScale(motion.sheet, 260)} label={`${view?.displayName ?? view?.name ?? ''} ${motionLabel(motion.name)} ${frame + 1}번`} />
 }

@@ -167,6 +167,7 @@ test('sound: import WAV/OGG → list/detail → skill frame → reopen → play 
   await attached.getByRole('button', { name: '소리 보기', exact: true }).click()
   const detailPanel = sheet.getByRole('dialog', { name: '소리 상세 · 칼 맞는 소리' })
   await expect(detailPanel.getByRole('img', { name: '소리 파형' })).toBeVisible()
+  await expect(detailPanel.getByText('반복 재생은 미리 보기에만 적용됩니다.')).toBeVisible()
   await expect(detailPanel.getByRole('button', { name: '에셋', exact: true })).toHaveCount(0)
   const played = await starts()
   await detailPanel.getByRole('button', { name: '재생', exact: true }).click()

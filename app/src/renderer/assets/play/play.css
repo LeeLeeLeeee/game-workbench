@@ -47,10 +47,12 @@
 .pa-new { display: flex; flex-direction: column; gap: 12px; max-width: 860px; }
 .al-thumb-dark { background: #0b0f15; }
 
-/* S1 새 스킬: 공격 방식이 첫 선택. 고른 칸은 흰 테두리 + 고른 상태(radio). */
+/* S1 새 스킬: 공격 방식이 첫 선택. 고름 표시는 선택과 관계없이 너비를 차지한다. */
 .pa-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.pa-way { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--graphite); border-radius: 10px; background: transparent; color: var(--white); text-align: left; cursor: pointer; }
+.pa-way { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 36px; padding: 10px 12px; border: 1px solid var(--graphite); border-radius: 10px; background: transparent; color: var(--white); text-align: left; cursor: pointer; }
 .pa-way b { font-size: 13px; font-weight: 600; }
+.pa-way-picked { visibility: hidden; white-space: nowrap; }
+.pa-way[aria-checked='true'] .pa-way-picked { visibility: visible; }
 .pa-way[aria-checked='true'] { border-color: var(--white); background: var(--charcoal); }
 @media (max-width: 1023px) { .pa-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
@@ -85,6 +87,7 @@
 .pa-step > span { color: var(--fog); font-weight: 400; }
 .pa-trio.pa-trio-name { grid-template-columns: minmax(0, 220px) minmax(0, 220px) minmax(0, 1fr); gap: 12px; }
 .pa-trio-name .xp-field { display: flex; flex-direction: column; gap: 6px; }
+.pa-new-delivery { min-height: 52px; }
 .pa-preview { flex: 1 1 0; min-height: 120px; display: flex; flex-direction: column; border-radius: 10px; background: var(--charcoal); overflow: hidden; }
 .pa-preview-bar { margin: 0; padding: 10px 14px; color: var(--fog); font-size: 12px; }
 .pa-preview-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
