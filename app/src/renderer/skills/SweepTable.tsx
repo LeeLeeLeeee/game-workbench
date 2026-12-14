@@ -66,7 +66,7 @@ export function SweepTable({ skill, durations, target, targetTitle, view, picked
     </div>
     <div className="sw-body">
       {!ready ? <p className="sk-meta">공격 방식 고르기 전</p>
-        : !shown ? <p className="sk-meta">돌리기 전 · {SWEEP_DISTANCES.length * hps.length}번 계산</p>
+        : !shown ? <p className="sk-meta">돌리기 전 · {SWEEP_DISTANCES.length * hps.length}번 계산 · 거리 = 공격자 발밑 가운데 ↔ {targetTitle} 발밑 가운데</p>
         : <table className="sw-table">
           <thead><tr><th scope="col" title={`${targetTitle} HP \\ 거리(px)`}>HP \ 거리</th>{SWEEP_DISTANCES.map((d) => <th key={d} scope="col" className="num">{d}</th>)}</tr></thead>
           <tbody>{hps.map((hp) => <tr key={hp}><th scope="row" className="num">{hp}</th>{SWEEP_DISTANCES.map((d) => {

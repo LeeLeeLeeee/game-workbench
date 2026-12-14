@@ -290,7 +290,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     return <main className="sk-sheet" aria-label="스킬 화면">
       {onClose && <Button variant="text" icon={<Icon name="chevronLeft" />} onClick={onClose}>스킬·이펙트 목록</Button>}
       <h1 className="sk-title">{entry.id}</h1>
-      <p role="alert" className="sk-problem">스킬 파일 읽기 실패 · {entry.problem}</p>
+      <p role="alert" className="sk-problem">스킬 파일 읽기 실패 · {entry.problem} · skill.json 고치기(앱은 덮어쓰지 않음)</p>
       {!decision && <SkillGameNames gameId={gameId} id={entry.id} skills={plays.skills} focus={gameNameFocus} />}
       <Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/skill.json`)}>폴더 열기</Button>
     </main>
@@ -662,7 +662,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
     {openEffect !== null && <FloatingPanel id="skill-effect-editor" title={`이펙트 원본 보기 · ${effectEntry?.effect?.name ?? openEffect}`} onClose={() => setOpenEffect(null)}
       size={{ width: 600, height: Math.min(820, window.innerHeight - 152), y: 128 }}>
       {effectEntry ? <EffectSheet key={effectEntry.id} gameId={gameId} entry={effectEntry} characters={characters} embedded onDeleted={() => setOpenEffect(null)} />
-        : <p className="sk-meta" role="status"><Spinner />이펙트 읽는 중…</p>}
+        : <p className="sk-meta" role="status"><Spinner />이펙트 읽는 중… · 파일이 지워졌으면 창 닫기</p>}
     </FloatingPanel>}
     {openSound !== null && <FloatingPanel id="skill-sound-detail" title={`소리 상세 · ${plays.sounds?.find((item) => item.id === openSound)?.sound?.name ?? openSound}`} onClose={() => setOpenSound(null)}
       size={{ width: 460, height: Math.min(540, window.innerHeight - 184), y: 160 }}>

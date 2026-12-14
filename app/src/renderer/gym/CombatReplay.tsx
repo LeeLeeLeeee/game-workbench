@@ -406,6 +406,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
     {sound.problem && <p role="alert">{sound.problem}</p>}
     <div className="combat-intent"><b>프레임 {sample.frame + 1} · {intent?.intent ?? '적어 둔 것 없음'}</b><span>{intent?.next ?? '바꾸려면 aixel에서 동작 고치기'}</span></div>
     {a?.keyPoses && <details className="combat-poses"><summary>이 동작의 핵심 자세 · 프레임 {a.keyPoses.frames.join(', ')}</summary><img src={a.keyPoses.image} alt="핵심 자세 원본" /></details>}
+    <p className="caption">앱 미리보기 · 맵은 배경만, 벽과 소품은 이 통로에서만 막음</p>
     <p className="caption">{replay.hitAt === null ? '빗나감 · 피해와 밀림 없음' : `${replay.hitAt}ms에 공격 범위가 피격 범위에 닿음`}{replay.wallAt !== null ? ` · 벽/소품 정지 ${replay.wallAt}ms` : ''}{selectedReaction ? ' · 피격 동작 미연결 · 지금 그림 유지' : ''}</p>
   </section>
 }

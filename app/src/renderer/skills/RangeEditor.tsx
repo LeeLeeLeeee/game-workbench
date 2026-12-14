@@ -323,7 +323,7 @@ export function RangeView({ skill, set, attacker, attackerScale = 1, item, gameI
     : firstContact(skill, distance, hurtNow.map((b) => b.box), boxes, view)
   const targetAtDistance = `${target.title}(${distance}px)`
   const diff = radius ? `${radiusJudgement(radius.radius, radius.hit)} · 피격자 거리 ${distance}px`
-    : contact === null ? `${targetAtDistance}에 안 닿음`
+    : contact === null ? `${targetAtDistance}에 안 닿음 · 공격 범위나 피격 범위 확인`
       : contact < skill.hitFrame ? `${contact + 1}번에도 ${targetAtDistance}에 닿음 · 맞는 프레임은 ${skill.hitFrame + 1}번`
         : contact > skill.hitFrame ? `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임 ${skill.hitFrame + 1}번보다 늦음`
           : `${targetAtDistance}에 처음 닿는 그림 ${contact + 1}번 · 맞는 프레임과 같음`

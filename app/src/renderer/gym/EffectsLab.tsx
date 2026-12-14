@@ -691,6 +691,7 @@ function LabSide(props: SideProps) {
     </section>
 
     {skill ? <section className="sk-tab fx-panel" hidden={tab !== 'save'} aria-label="스킬에 저장">
+      <p className="caption">저장하면 스킬 “{skill.name}” 연출 값을 {slot} 값으로 덮어씀</p>
       <label className="fx-row"><span className="fx-lbl">새 이름</span><input className="input" aria-label="새 스킬 이름" maxLength={40} value={props.skillSave.name} placeholder={`${skill.name} ${slot}`} onChange={(event) => props.skillSave.onName(event.target.value)} /></label>
       <div><Button onClick={props.skillSave.onSaveNew}>새 스킬로 저장</Button></div>
       <p className="caption" role="status">{props.skillSave.notice}</p>
@@ -706,7 +707,7 @@ function LabSide(props: SideProps) {
         {saveForm.problem && <p className="caption fx-problem" role="alert">{saveForm.problem}</p>}
         <label className="fx-col"><span className="fx-lbl">메모 (고른 이유)</span><textarea className="input" aria-label="실험 메모" rows={2} value={saveForm.memo}
           placeholder="예: B는 정지가 길어 물기가 또렷하다" onChange={(event) => props.onSaveForm({ memo: event.target.value })} /></label>
-        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 프레임 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모</p>
+        <p className="caption">저장되는 것: 이름, A·B 연출 값, 고른 쪽, 장면 {context.scene === 'hit' ? '맞음' : '빗나감'}, 공격자 {context.attacker} 프레임 {context.hitFrame + 1}, 피격자 {context.target}, 시드 {context.seed}, 이펙트 목록, 메모 · 위치 gym/lab</p>
         <p className="caption" role="status">{props.notice}</p>
         {props.saved.length > 0 && <div className="fx-saved"><h3 className="fx-lbl">저장한 값 {props.saved.length}</h3>
           <ul>{props.saved.map((item) => <li key={item.id} className="fx-saved-item">

@@ -79,7 +79,7 @@ export function EffectSheet({ gameId, entry, characters, embedded = false, onClo
     mapName, skill, skills: entry.usedBy, skillId, onSkill: setSkillId, spaceKey: !embedded })
 
   const fileProblem = <>
-    <p role="alert" className="sk-problem">이펙트 읽기 실패 · {entry.problem}</p>
+    <p role="alert" className="sk-problem">이펙트 읽기 실패 · {entry.problem} · effect.json 고치기(앱은 덮어쓰지 않음)</p>
     <div><Button onClick={() => void window.wb.revealInFinder(gameId, `${entry.dir}/effect.json`)}>폴더 열기</Button></div>
   </>
   if (!effect) {

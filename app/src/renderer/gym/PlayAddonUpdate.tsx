@@ -129,7 +129,8 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
     state.installed ? `애드온 업데이트 가능${state.old.length ? ` · ${state.old.join(', ')}` : ''}\n${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
-    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : ''
+    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
+    state.installed ? '바꾸기 전 애드온은 .workbench/addon-backups에 보관' : ''
   ].filter(Boolean).join('\n')
   const label = state.installed ? '애드온 업데이트 가능' : needsFeature || '실행 애드온 없음'
   const summary = message || (edited ? `${label} · 게임에서 고친 파일도 덮어씀` : label)
@@ -138,7 +139,8 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
     state.installed ? `${label} · ${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
-    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : ''
+    edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
+    state.installed ? '바꾸기 전 애드온은 .workbench/addon-backups에 보관' : ''
   ].filter(Boolean).join('\n')
   return <div className="play-addon-update" data-inline={inline || undefined}>
     {inline ? <p role={message ? 'alert' : undefined} className="caption gym-play-reason" title={[details, message].filter(Boolean).join(' ')}>{summary}</p>
