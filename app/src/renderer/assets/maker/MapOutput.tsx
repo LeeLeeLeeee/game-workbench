@@ -20,6 +20,10 @@ import { quarterReviewCellPath, reviewMapCellAt, RoomDoodleOverlay, RoomDoodleTo
 const MOVES: Readonly<Record<string, Point>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 const NO_CELLS: MapFix['terrain'] = []
 
+function Picked({ on }: { on: boolean }) {
+  return <span aria-hidden="true" style={{ visibility: on ? undefined : 'hidden', whiteSpace: 'nowrap' }}> · 고름</span>
+}
+
 interface MapOutputProps {
   gameId: string
   view: MakerViewOf<'map'>
@@ -240,12 +244,11 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const selected = terrains.some((t) => t.id === terrain) ? terrain : data.terrains[0].id
   const colors = new Map(data.terrains.map((t) => [t.id, t.color]))
   const changed = new Map(draft?.terrain.map((cell) => [mapCellKey(cell), cell.terrain]))
-  // Hand-painted cells already visible before classification do not count as newly changed.
-  const beforeClassification = applied && new Map(applied.selection.cells.map((cell) => [mapCellKey(cell), cell.terrain]))
-  const unconfirmed = beforeClassification && storedData ? storedData.terrain.reduce((total, row, y) => total +
+  const painted = new Set(applied?.selection.cells.map(mapCellKey))
+  const unconfirmed = reviewingTerrain && (applied || changed.size > 0) && storedData ? storedData.terrain.reduce((total, row, y) => total +
     row.filter((saved, x) => {
       const key = mapCellKey({ x, y })
-      return (beforeClassification.get(key) ?? saved) !== (changed.get(key) ?? data.terrain[y][x])
+      return painted.has(key) || changed.has(key) || data.terrain[y][x] !== saved
     }).length, 0) : null
   const sideRows = reviewingTerrain && settings.view === 'side'
     ? data.terrain.map((row, y) => row.map((saved, x) => changed.get(`${x},${y}`) ?? saved)) : null
@@ -316,25 +319,25 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
         <Button variant="segment" style={{ minHeight: 36 }} pressed={!canPaint} onClick={() => {
           setEditing(false)
           if (selectedMode === 'concept' && draft?.props.length) setMode('preview')
-        }}>견주기</Button>
+        }}>견주기<Picked on={!canPaint} /></Button>
         {editable && <Button variant="segment" style={{ minHeight: 36 }} pressed={canPaint} aria-describedby={unconfirmed !== null ? `${id}-unconfirmed` : undefined} onClick={() => setEditing(true)}>
-          {reviewingTerrain ? '칸 편집' : '칸과 소품 편집'}
+          {reviewingTerrain ? '칸 편집' : '칸과 소품 편집'}<Picked on={canPaint} />
         </Button>}
         {unconfirmed !== null && <span id={`${id}-unconfirmed`} role="status" className="caption">미확정 칸 {unconfirmed.toLocaleString()}</span>}
       </div>
       {controls && !reviewingTerrain && <div className="light-views" role="group" aria-label="맵 보기">
-        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview'} disabled={canPaint} onClick={() => setMode('preview')}>배치 초안</Button>
-        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'concept'} disabled={canPaint} onClick={() => setMode('concept')}>방 콘셉트</Button>
-        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'terrain'} disabled={canPaint} onClick={() => setMode('terrain')}>칸 색상표</Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview'} disabled={canPaint} onClick={() => setMode('preview')}>배치 초안<Picked on={mode === 'preview'} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'concept'} disabled={canPaint} onClick={() => setMode('concept')}>방 콘셉트<Picked on={mode === 'concept'} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'terrain'} disabled={canPaint} onClick={() => setMode('terrain')}>칸 색상표<Picked on={mode === 'terrain'} /></Button>
       </div>}
       {controls && settings.tilesets.length > 0 && <div className="light-views" role="group" aria-label="맵 바탕">
-        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview' && !showClear} disabled={mode !== 'preview'} onClick={() => setClear(false)}>그림 그대로</Button>
-        <Button variant="segment" style={{ minHeight: 36 }} pressed={showClear} disabled={mode !== 'preview' || usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>아래 재질 빼기</Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={mode === 'preview' && !showClear} disabled={mode !== 'preview'} onClick={() => setClear(false)}>그림 그대로<Picked on={mode === 'preview' && !showClear} /></Button>
+        <Button variant="segment" style={{ minHeight: 36 }} pressed={showClear} disabled={mode !== 'preview' || usable === null} aria-describedby={offNote ? `${id}-off` : undefined} onClick={() => setClear(true)}>아래 재질 빼기<Picked on={showClear} /></Button>
       </div>}
     </div>
     {controls && createPortal(<div className="light-views" role="group" aria-label="맵 배율">
-      {[1, 2, 4].map((value) => <Button variant="segment" style={{ minHeight: 36 }} key={value} pressed={scale === value} disabled={mode === 'concept'} onClick={() => setZoom(value)}>{value}배</Button>)}
-      <Button variant="segment" style={{ minHeight: 36 }} pressed={zoom === 'fit' || (zoom === null && initial < 1)} disabled={mode === 'concept'} onClick={() => setZoom('fit')}>맞춤</Button>
+      {[1, 2, 4].map((value) => <Button variant="segment" style={{ minHeight: 36 }} key={value} pressed={scale === value} disabled={mode === 'concept'} onClick={() => setZoom(value)}>{value}배<Picked on={scale === value} /></Button>)}
+      <Button variant="segment" style={{ minHeight: 36 }} pressed={zoom === 'fit' || (zoom === null && initial < 1)} disabled={mode === 'concept'} onClick={() => setZoom('fit')}>맞춤<Picked on={zoom === 'fit' || (zoom === null && initial < 1)} /></Button>
     </div>, controls)}
     {canPaint && <div className="mk-map-tools">
       <label htmlFor={`${id}-terrain`}>칠할 지형</label><span className="mk-map-swatch" style={{ background: colors.get(selected) }} aria-hidden="true" /><select id={`${id}-terrain`} className="input" disabled={!editable} value={selected} onChange={(e) => setTerrain(e.target.value)}>{terrains.map((t, index) => <option key={t.id} value={t.id}>{mapTerrainName(t, index)}</option>)}</select>

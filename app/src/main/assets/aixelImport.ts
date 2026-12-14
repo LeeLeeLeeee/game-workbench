@@ -200,7 +200,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       if (localHandChanged && !sameHand(movedHand, next.motion.hand) && (bundleHandChanged || !canKeepHand)) {
         choices.push({ kind: 'hand', id: 'hand:' + next.id, motionId: next.id, gameName: oldName,
           gameChange: '게임에서 손 위치를 바꿨습니다.',
-          ...(!canKeepHand ? { keepGameDisabledReason: '게임의 손 위치가 새 판의 컷 수나 그림 크기에 맞지 않습니다.' } : {}) })
+          ...(!canKeepHand ? { keepGameDisabledReason: '게임의 손 위치가 aixel 판의 컷 수나 그림 크기에 맞지 않습니다.' } : {}) })
       }
     }
     for (const [name, id] of oldMotions) {

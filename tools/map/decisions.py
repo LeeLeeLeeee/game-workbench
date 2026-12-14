@@ -434,7 +434,7 @@ def redo_map_placement(d, spec, path, old, dec, validation_error):
                 old["placementDraft"] = {"decision": dec["id"], "cells": cells}
                 if props:
                     old["placementDraft"]["props"] = props
-        return None, {"step": dec["step"], "message": message, "backup": backup}
+        return None, {"step": dec["step"], "message": message, "backup": backup, "file": e.path.relative_to(d).as_posix()}
 
 
 def prepare_prop_carry(d, sid, old, dec, spec, carry):

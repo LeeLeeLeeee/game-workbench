@@ -141,6 +141,7 @@ export const IPC = {
   makerSaveGameSettings: 'wb:maker-save-game-settings',
   makerImage: 'wb:maker-image',
   makerJson: 'wb:maker-json',
+  makerOpenPlacementFile: 'wb:maker-open-placement-file',
   makerPickPalette: 'wb:maker-pick-palette',
   listPlayAssets: 'wb:list-play-assets',
   skillNames: 'wb:skill-names',

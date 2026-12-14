@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -20,7 +20,7 @@ const notice = '제작본이 게임보다 새로움 · 게임에 다시 넣으�
 /** W60d: the fixture game holds the app's add-on, so only a marker without map versions asks for the code AI. */
 const readsNoAppRooms = (game: string) => writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [] }))
 
-const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<ElectronApplication['firstWindow']> } }>({
+const roomTest = test.extend<{ room: { game: string; start: (onStart?: (app: ElectronApplication) => Promise<void>) => ReturnType<ElectronApplication['firstWindow']> } }>({
   room: async ({}, use) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-map-notice-e2e-'))
     let app: ElectronApplication | undefined
@@ -33,10 +33,11 @@ const roomTest = test.extend<{ room: { game: string; start: () => ReturnType<Ele
       const config: AppConfig = { games: [{ id: 'room', path: game, name: 'Room', godotPath: null }], godotPath: null,
         agents: MANUAL_AGENTS, last: { gameId: 'room', tab: 'todo', item: null } }
       writeFileSync(join(userData, 'config.json'), JSON.stringify(config))
-      await use({ game, start: async () => {
+      await use({ game, start: async (onStart) => {
         const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
           entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
         app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+        await onStart?.(app)
         return app.firstWindow()
       } })
     } finally {
@@ -285,10 +286,20 @@ roomTest('opens placement recovery from Todo when the working map is damaged', a
   const placement = placementPath(game, legacyRoom)
   const registered = join(registeredRoomPath(game, legacyRoom), 'map.json')
   const before = readFileSync(registered)
+  const original = readFileSync(placement)
   const broken = '{'
   writeFileSync(placement, broken)
 
-  const page = await start()
+  let running: ElectronApplication | undefined
+  const page = await start(async (app) => {
+    running = app
+    await app.evaluate(({ shell }) => {
+      shell.openPath = async (path) => {
+        Reflect.set(globalThis, 'openedPlacement', path)
+        return ''
+      }
+    })
+  })
   const stopped = page.getByRole('region', { name: '멈춘 것', exact: true })
   const room = stopped.getByRole('button', { name: /draft_cave_arena/ })
   await expect(room).toContainText('작업 배치 파일(placement.json)을 읽을 수 없습니다')
@@ -303,6 +314,17 @@ roomTest('opens placement recovery from Todo when the working map is damaged', a
   await expect(recovery.getByRole('button', { name: '배치를 버리고 다시 만들기' })).toBeVisible()
   const backup = await recovery.locator('code').textContent()
   expect(readFileSync(join(maker, backup!), 'utf8')).toBe(broken)
+  await recovery.getByRole('button', { name: '배치 파일 열기' }).click()
+  await expect.poll(() => running!.evaluate(() => Reflect.get(globalThis, 'openedPlacement'))).toBe(realpathSync(placement))
+  writeFileSync(placement, original)
+  await recovery.getByRole('button', { name: '배치 다시 요청' }).click()
+  await expect.poll(() => {
+    const saved = JSON.parse(readFileSync(join(maker, 'decisions.json'), 'utf8')).decisions.at(-1)
+    return saved?.reason
+  }).toBe('배치 파일 복구')
+  execFileSync('python3', [join(appDir, '../tools/map/status.py'), 'prepare', maker], { timeout: 60_000, killSignal: 'SIGKILL' })
+  expect(JSON.parse(readFileSync(join(maker, 'status.json'), 'utf8')).steps['05-map'].placementRecovery).toBeUndefined()
+  expect(JSON.parse(readFileSync(placement, 'utf8'))).toEqual(JSON.parse(original.toString('utf8')))
   expect(readFileSync(registered)).toEqual(before)
 })
 

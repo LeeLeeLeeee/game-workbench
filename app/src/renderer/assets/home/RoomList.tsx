@@ -93,10 +93,10 @@ function requireOk(result: MakerActionResult): void {
   if (!result.ok) throw new Error(result.problems.map(({ message }) => message).join(' '))
 }
 
-function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced }: {
+function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced, onPickPalette }: {
   /** The listed rooms, whose names a new room should not repeat (W65d). */
   overview: AssetOverview | null
-  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
+  gameId: string; onOpen: (name: string, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void
 }) {
   const [data, setData] = useState<{ defaults: NewAssetDefaults; assets: MapAssets } | null>(null)
   const [title, setTitle] = useState('')
@@ -205,7 +205,10 @@ function RoomQuickCreate({ gameId, overview, onOpen, onAdvanced }: {
     {error && <p role="alert" className="room-list-problem">{error}</p>}
     {!setup && !error && <p role="status" className="caption">게임 설정 읽는 중</p>}
     <Button type="submit" variant="primary" disabled={busy || blocked}>{busy ? '요청 저장 중…' : '방 콘셉트 요청하기'}</Button>
-    {paletteMissing && <p id={`${blockedId}-palette`} className="caption">팔레트 선택 필요</p>}
+    {paletteMissing && <div>
+      <p id={`${blockedId}-palette`} className="caption">팔레트 없음</p>
+      {onPickPalette && <Button disabled={busy} onClick={onPickPalette}>팔레트 고르기</Button>}
+    </div>}
     <Button variant="text" disabled={busy} aria-describedby={paletteMissing ? `${blockedId}-palette` : undefined} onClick={() => onAdvanced({ title, description, setup: { size: [Number(width), Number(height)], ...used } }, created)}>자세히 정하기</Button>
   </form>
 }
@@ -216,8 +219,8 @@ const ROOM_LIST_HELP: ScreenHelp = { topic: 'room', items: [
   '게임에 넣은 방은 누르면 방 편집기가 열립니다. 고친 뒤 판으로 저장하고 다시 게임에 넣습니다.'
 ] }
 
-export function RoomList({ gameId, onOpen, onAdvanced }: {
-  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void
+export function RoomList({ gameId, onOpen, onAdvanced, onPickPalette }: {
+  gameId: string; onOpen: (row: Pick<RoomRow, 'name' | 'registered' | 'draft'>, notice?: string) => void; onAdvanced: (seed: RoomFormSeed, draft?: string) => void; onPickPalette?: () => void
 }) {
   const { overview, error } = useAssetOverview(gameId)
   useScreenHelp(ROOM_LIST_HELP)
@@ -230,8 +233,8 @@ export function RoomList({ gameId, onOpen, onAdvanced }: {
     <div className="room-list-body">
       <section aria-label="이 게임의 방" className="room-list-rooms">
         <div className="ah-filters" role="group" aria-label="상태로 걸러 보기">
-          <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>전체 {rooms.length}</button>
-          {filters.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} {rooms.filter((room) => room.state === state).length}</button>)}
+          <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>전체 {rooms.length}<span aria-hidden="true" style={{ visibility: filter === null ? undefined : 'hidden' }}> · 고름</span></button>
+          {filters.map((state) => <button type="button" key={state} aria-pressed={filter === state} onClick={() => setFilter(state)}>{state} {rooms.filter((room) => room.state === state).length}<span aria-hidden="true" style={{ visibility: filter === state ? undefined : 'hidden' }}> · 고름</span></button>)}
         </div>
         {error && <p role="alert">{error}</p>}
         {!overview && !error && <p role="status"><Spinner /> 불러오는 중…</p>}
@@ -240,7 +243,7 @@ export function RoomList({ gameId, onOpen, onAdvanced }: {
           {visible.length === 0 && <p className="caption">{filter ? '해당 상태의 방 없음' : '방 없음'}</p>}</>}
       </section>
       <aside className="room-list-aside">
-        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} />
+        <RoomQuickCreate gameId={gameId} overview={overview} onOpen={(name, notice) => onOpen({ name, registered: false }, notice)} onAdvanced={onAdvanced} onPickPalette={onPickPalette} />
         {overview && <section className="room-list-panel">
           <h2>이 게임에 가져온 것</h2>
           <dl>{([{ kind: 'map', label: '방' }, { kind: 'tileset', label: '타일셋' }, { kind: 'material', label: '재질' }, { kind: 'wall', label: '벽 세트' }, { kind: 'prop', label: '소품' }] as const).map(({ kind, label }) =>

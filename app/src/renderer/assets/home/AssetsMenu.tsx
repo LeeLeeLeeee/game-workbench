@@ -47,7 +47,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   // `initialRoomTool`: a room opened from another room's exit opens on its 출구 tool (W65d).
   const openMaterial = (name: string, registered?: boolean, initialRoomTool?: RoomAssetRequest['tool']): void => onRoute(registered
     ? { view: 'registered', name, location: null, initialRoomTool } : { view: 'make', char: name, initialRoomTool })
-  if (route.view === 'rooms') return <RoomList key={gameId} gameId={gameId}
+  if (route.view === 'rooms') return <RoomList key={gameId} gameId={gameId} onPickPalette={() => onOpenSettings('palette')}
     onOpen={(row, notice) => onRoute(row.registered ? { view: 'registered', name: row.name, location: null, roomList: true }
       : row.draft ? { view: 'new', draft: row.name, roomList: true } : { view: 'make', char: row.name, notice, roomList: true })}
     onAdvanced={(roomSeed, draft) => onRoute({ view: 'new', draft: draft ?? null, roomSeed, roomList: true })} />
@@ -59,7 +59,7 @@ export function AssetsMenu({ gameId, route, onRoute, onGym, onOpenSettings, onSk
   if (route.view === 'new') {
     const alternative = route.alternative
     return <NewAsset gameId={gameId} draft={route.draft} alternative={alternative} roomSeed={route.roomSeed}
-      leaveGuard={leaveGuard} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
+      leaveGuard={leaveGuard} onPickPalette={() => onOpenSettings('palette')} backLabel={alternative ? '기존 에셋으로 돌아가기' : backLabel}
       onBack={alternative ? () => onRoute({ view: 'make', char: alternative, fromRoom, roomList }) : back}
       onOpen={(char, notice) => onRoute({ view: 'make', char, notice, fromRoom, roomList })} />
   }

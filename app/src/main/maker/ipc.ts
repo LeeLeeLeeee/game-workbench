@@ -340,6 +340,19 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
       return bytes ? `data:image/png;base64,${bytes.toString('base64')}` : null
     } catch { return null }
   })
+  handle('makerOpenPlacementFile', async (gameId, char): Promise<InvokeResult<'makerOpenPlacementFile'>> => {
+    if (!ASSET_NAME.test(char)) return { ok: false, message: '방 이름을 확인하세요.' }
+    const recovery = getMake(store(gameId), char, now())?.job.steps.find(step => step.id === '05-map')?.placementRecovery
+    // Older recovery records include the original file path at the start of the diagnostic.
+    const file = recovery?.file ?? recovery?.message.match(/^다시 요청을 처리할 수 없습니다\. ([^\s]+\.json)에서 /)?.[1]
+    if (!file || !['placement.json', 'map.json'].includes(file.split('/').at(-1) ?? '')) {
+      return { ok: false, message: '복구할 배치 파일을 찾을 수 없습니다.' }
+    }
+    const { path, stat } = registrationPath(getGame(gameId).path, `art/make/${char}/${file}`)
+    if (!stat?.isFile()) return { ok: false, message: '복구할 배치 파일을 찾을 수 없습니다.' }
+    const message = await shell.openPath(path)
+    return message ? { ok: false, message } : { ok: true }
+  })
   handle('makerJson', (gameId, char, relPath, source) => {
     const make = store(gameId)
     if (source !== 'registered-prop') return readJson(make, char, relPath)

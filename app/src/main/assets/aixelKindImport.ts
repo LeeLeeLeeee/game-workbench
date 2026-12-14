@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
-import { isPropLayerPath } from '../../shared/maker/prop'
+import { isPropLayerPath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
@@ -42,7 +42,7 @@ export const jsonHash = (value: unknown) => value === null ? null : sha256(JSON.
 const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || row.state === 'bundle-changed' || row.state === 'both-changed'
 const sameFrames = (a: SheetSpec, b: SheetSpec) =>
   a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
-const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}장`
+const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}컷`
 /**
  * Whether a name read aloud ends in a final consonant: a Hangul syllable with one, a digit 영 일 삼 육 칠 팔, or l, m, n
  * (lava_shaman → 샤먼을). Other endings read as a vowel.
@@ -64,8 +64,8 @@ export function effectLayers(raw: Record<string, unknown>, asset: string) {
   if (effect.version !== 2 || effect.id !== asset) throw new Error('게임 이펙트의 형식과 ID를 확인하세요.')
   const sheets = effect.layers.filter(layer => layer.style === 'sheet')
   const main = sheets.find(layer => layer.id === 'aixel') ?? (sheets.length === 1 ? sheets[0] : undefined)
-  if (!main) throw new Error('바꿀 시트 층을 찾을 수 없습니다. ID가 aixel인 시트 층을 두거나 시트 층을 하나만 남기세요.')
-  return { main, others: sheets.filter(layer => layer !== main) }
+  if (!main) throw new Error('가져올 시트 레이어를 찾을 수 없습니다. 이펙트에서 시트 레이어를 하나만 남기세요.')
+  return { main, others: sheets.filter(layer => layer !== main), layers: effect.layers }
 }
 
 export function buildKindPlan(folder: string, game: string, bundle: KindBundle) {
@@ -264,7 +264,9 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     if (layeredProp) {
       if (keepLayeredProp) {
         choices.push({ kind: 'file', id: artChoice, path: imagePath, motion: null, pixels: image.row.pixels,
-          related: [metadataPath, ...layerRows.map(row => row.path)], propLayers: { firstCutEdited } })
+          related: [metadataPath, ...layerRows.map(row => row.path)], propLayers: { firstCutEdited, metadataChanged: metadata.game !== metadata.bundle ||
+            layerRows.some(row => row.path === PROP_LAYER_MANIFEST && row.game !== row.bundle),
+            deletedLayers: layerRows.filter(row => row.path !== PROP_LAYER_MANIFEST && row.game !== null && row.bundle === null).length } })
       } else {
         forcedBundle = true
       }
@@ -296,13 +298,18 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   const mayTakeSheet = autoSheet || conditional.length > 0
   const aliasLayers = kind === 'effect' && locals && mayTakeSheet
     ? locals.others.filter(layer => sameFrames(layer.sheet, locals.main.sheet) && !sameFrames(layer.sheet, bundle.sheet)) : []
-  if (aliasLayers.length && kind === 'effect') {
+  if (locals && aliasLayers.length && kind === 'effect') {
+    const label = (layer: typeof locals.main) => `레이어 ${locals.layers.indexOf(layer) + 1}`
     const incompatible = aliasLayers.find(layer => layer.sheet.anchor.x > bundle.sheet.frameWidth || layer.sheet.anchor.y > bundle.sheet.frameHeight)
     const disabledReason = incompatible
-      ? `층 ${incompatible.id}의 기준점이 새 시트를 벗어납니다. 이펙트 화면에서 기준점을 먼저 옮겨 주세요.` : undefined
+      ? `${label(incompatible)}의 기준점이 aixel 판 시트를 벗어납니다. 이펙트 화면에서 기준점을 먼저 옮겨 주세요.` : undefined
     if (autoSheet && disabledReason) throw new Error(disabledReason)
     choices.push({ kind: 'effect-sheet', id: effectChoice,
-      layers: aliasLayers.map(layer => `층 ${layer.id}: ${frames(layer.sheet)} → 새 시트 ${frames(bundle.sheet)}`),
+      layers: aliasLayers.map(layer => {
+        const changedTimes = bundle.sheet.durations.filter((time, i) => i < layer.sheet.durations.length && time !== layer.sheet.durations[i]).length
+        return [`${label(layer)} · 게임 판 ${frames(layer.sheet)} → aixel 판 ${frames(bundle.sheet)}`,
+          changedTimes > 0 && `컷 재생 시간 ${changedTimes}개 바뀜`].filter(Boolean).join(' · ')
+      }),
       withBundleOnly: autoSheet ? null : conditional, disabledReason })
   }
 
@@ -411,7 +418,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     if (!sheet) throw new Error('설치할 시트 정보가 없습니다.')
     if (raw && locals && Array.isArray(raw.layers)) {
       const updateAliases = (takeMeta || takeImage) && context.aliasLayers.length > 0
-      if (updateAliases && answers[effectChoice]?.pick !== 'update') throw new Error('시트를 같이 쓰는 층의 프레임 정보를 바꿔야 가져올 수 있습니다.')
+      if (updateAliases && answers[effectChoice]?.pick !== 'update') throw new Error('시트를 공유하는 레이어를 aixel 판에 맞춰야 가져올 수 있습니다.')
       const aliases = new Set(context.aliasLayers.map(layer => layer.id))
       const layers = raw.layers.map((layer: unknown) => {
         if (!isRecord(layer)) return layer
@@ -424,8 +431,8 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
       const valid = parseEffect(next)
       if (!valid.ok) throw new Error(valid.problems.join(' · '))
       install(metadata.path, registrationJsonBytes(next), metadata.path)
-      kept.push('게임에서 정한 이펙트 이름, 설명과 층 설정')
-      if (updateAliases) received.push('시트를 같이 쓰는 층의 프레임 정보')
+      kept.push('게임에서 정한 이펙트 이름, 설명과 레이어 설정')
+      if (updateAliases) received.push('시트를 공유하는 레이어의 컷 정보')
     } else {
       const name = [...bundle.name].slice(0, 40).join('')
       install(metadata.path, registrationJsonBytes({ version: 2, id: asset, name, description: '', layers: [{ ...newEffectLayer('aixel', { style: 'sheet', sheet }), ...(sheet.loop && { follow: 'anchor' }) }] }), metadata.path)

@@ -616,6 +616,11 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     void act(() => window.wb.makerRedo(gameId, view.char, '05-map', '손상된 배치 파일 복구'),
       () => setSelected('finish'), true)
   }
+  const openPlacementFile = (): void => {
+    void window.wb.makerOpenPlacementFile(gameId, view.char).then((result) => {
+      if (!result.ok) setProblems([{ field: 'placement', message: result.message }])
+    }, (error: unknown) => setProblems([{ field: 'placement', message: errorText(error) }]))
+  }
   const rebuildPlacement = (): void => {
     if (!placementRecovery) return
     void act(() => window.wb.makerRedo(gameId, view.char, placementRecovery.step, '배치를 버리고 다시 만들기', true),
@@ -988,6 +993,8 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       {placementRecovery && <section className="review-section" aria-label="배치 파일 복구">
         <p>{placementRecovery.message}</p>
         {placementRecovery.backup && <p>원본 보관 위치 <code>{placementRecovery.backup}</code></p>}
+        <Button onClick={openPlacementFile}>배치 파일 열기</Button>
+        <Button disabled={frozen || !recoveryStage?.step?.canRedo} onClick={() => redo(placementRecovery.step, '배치 파일 복구')}>배치 다시 요청</Button>
         <Button disabled={frozen || !recoveryStage?.step?.canRedo} onClick={rebuildPlacement}>배치를 버리고 다시 만들기</Button>
       </section>}
       {requiredReason && stage.id === active.id && <div className="mk-field">

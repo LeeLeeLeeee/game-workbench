@@ -225,6 +225,7 @@ export interface MakerApi extends RoomDoodleApi {
   /** A maker image, or a registered prop's own PNG when requested, as a data URL. */
   makerImage(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<string | null>
   /** Path-checked maker JSON or a registered prop's prop.json. The caller validates its shape. */
+  makerOpenPlacementFile(gameId: string, char: string): Promise<ActionResult>
   makerJson(gameId: string, char: string, relPath: string, source?: 'registered-prop'): Promise<unknown>
   /** 팔레트 파일 고르기: an open dialog (.gpl, .hex, .txt) from <game>/palettes/; null when cancelled (importPaletteFile). */
   makerPickPalette(gameId: string, forGame?: boolean): Promise<PalettePickResult | null>
