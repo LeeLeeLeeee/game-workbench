@@ -195,27 +195,27 @@ describe('sound and bug memo edits during asynchronous work', () => {
     }
     component = () => BugMemoPanel({ gameId: 'g', view: gymView, start: null, onSelect, onReplay: vi.fn() })
     render(); await flush(); click('버그 메모 추가'); render()
-    change('기대했던 결과', '저장할 기대'); change('실제로 일어난 일', '저장할 문제'); click('메모 저장'); render()
+    change('기대 결과', '저장할 기대'); change('문제', '저장할 문제'); click('메모 저장'); render()
     return complete
   }
   it('edits the memo in its floating panel, whose close is the same as 닫기', async () => {
     await pendingMemo()
     const panel = nodes().find((node) => node.type === FloatingPanel)!
     expect(panel.props).toMatchObject({ id: 'gym-bug-memo', title: '버그 메모' })
-    expect(nodes(panel.props.children as ReactNode).some((node) => node.props['aria-label'] === '기대했던 결과')).toBe(true)
+    expect(nodes(panel.props.children as ReactNode).some((node) => node.props['aria-label'] === '기대 결과')).toBe(true)
     ;(panel.props.onClose as () => void)(); render()
     expect(nodes().some((node) => node.type === FloatingPanel)).toBe(false)
   })
   it('keeps text entered while a memo save is pending', async () => {
-    const complete = await pendingMemo(); change('기대했던 결과', '그 뒤에 입력한 내용')
+    const complete = await pendingMemo(); change('기대 결과', '그 뒤에 입력한 내용')
     complete({ ok: true, id: 'bug-new' }); await flush()
-    expect(field('기대했던 결과').props.value).toBe('그 뒤에 입력한 내용')
+    expect(field('기대 결과').props.value).toBe('그 뒤에 입력한 내용')
   })
   it.each(['choose', 'close', 'new'])('does not replace the current memo editor after saving another memo: %s', async (action) => {
     const complete = await pendingMemo()
     click(action === 'choose' ? '기존 메모' : action === 'close' ? '닫기' : '버그 메모 추가'); render()
     complete({ ok: true, id: 'bug-new' }); await flush()
-    expect(field('기대했던 결과')?.props.value).toBe(action === 'choose' ? '기존 메모' : action === 'close' ? undefined : '')
+    expect(field('기대 결과')?.props.value).toBe(action === 'choose' ? '기존 메모' : action === 'close' ? undefined : '')
   })
   it.each([[null, false], ['다시 검사한 뒤 확인하세요', true]] as const)('고침 확인 follows the main-side block %s', async (verifyBlock, disabled) => {
     const entry: BugMemoEntry = { id: 'bug-old', memo: { version: 1, id: 'bug-old', item: 'coyote_time', input: null, expected: '기존 메모', actual: '기존 문제', state: 'open', createdAt: '', updatedAt: '' }, problem: null, verifyBlock, latestOutcome: 'pass' }
