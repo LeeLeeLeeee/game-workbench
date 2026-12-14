@@ -1,4 +1,4 @@
-// Refresh the in-app guide's screens from the real UI (2026-11-15 menus: 할 일 · 에셋 · 스킬·이펙트 · 로직 검사), on a
+// Refresh the in-app guide's screens from the real UI (W77 menus: 할 일 · 에셋 · 스킬·이펙트 · 검사 · 정리), on a
 // disposable copy of examples/sprite-lab. Agents are off and point at missing CLIs, and no Godot path is set, so no AI
 // or Godot runs; a skill's result is written with tools/gym/gym.py as the e2e tests do.
 // Run after the build (npx electron-vite build): node scripts/capture-guide.mjs
@@ -80,16 +80,16 @@ try {
   const home = page.getByRole('main', { name: '에셋 목록' })
   await expect(home.locator('[data-card="registered:knight"]')).toBeVisible()
   await capture('library', [
-    [page.getByRole('navigation', { name: '주 메뉴' }), '할 일 · 에셋 · 스킬·이펙트 · 로직 검사'],
+    [page.getByRole('navigation', { name: '주 메뉴' }), '할 일 · 에셋 · 스킬·이펙트 · 검사'],
     [page.getByLabel('게임', { exact: true }), '작업할 게임 선택'],
-    [page.getByRole('button', { name: '새로 만들기', exact: true }), 'aixel 묶음 가져오기'],
+    [page.getByRole('button', { name: '새로 만들기', exact: true }), 'aixel에서 가져오기'],
     [home.locator('[data-card]').first(), '카드를 눌러 열기']
   ])
 
   await page.getByRole('button', { name: '새로 만들기', exact: true }).click()
   await expect(page.getByRole('heading', { name: '이 게임에 이어 둔 aixel 라이브러리가 없습니다' })).toBeVisible()
   await capture('aixel-import', [
-    [page.getByRole('button', { name: '라이브러리 고르기' }), 'aixel 라이브러리 연결']
+    [page.getByRole('button', { name: '라이브러리 고르기' }), 'aixel 라이브러리 고르기']
   ])
   await page.locator('.ai-top button').last().click()
   await home.locator('[data-card="registered:knight"]').click()
@@ -98,13 +98,13 @@ try {
   await page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }).click()
   await capture('character', [
     [motions.getByRole('button', { name: /^walk / }), '확인할 동작'],
-    [page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }), '이 프레임이 하는 일']
+    [page.getByRole('group', { name: '프레임', exact: true }).getByRole('button', { name: /^프레임 6,/ }), '이 컷이 하는 일']
   ])
   await menu('방').click()
   await expect(page.getByRole('heading', { name: '새 방 만들기' })).toBeVisible()
   await capture('room-new', [
     [page.getByLabel('방 이름', { exact: true }), '방 이름'],
-    [page.getByLabel('어떤 방인가요?', { exact: true }), '방을 그릴 때 참고할 설명']
+    [page.getByLabel('어떤 방인가요?', { exact: true }), '어떤 방인가요? · 방 콘셉트에 씀']
   ])
 
   if (!assetsOnly) await captureSkillAndGame()
@@ -162,8 +162,8 @@ async function captureSkillAndGame() {
   await top()
   await capture('skill-preview', [
     [skill.getByRole('group', { name: '보기' }), '앱 · Godot · 맵에서 맞혀 보기'],
-    [skill.getByRole('group', { name: '비교' }), '지금 값 · 에이전트 제안'],
-    [skill.getByRole('region', { name: '에이전트와 다듬기' }), '에이전트에게 부탁'],
+    [skill.getByRole('group', { name: '비교' }), '현재 값 · 제안 값'],
+    [skill.getByRole('region', { name: '에이전트와 다듬기' }), '에이전트에게 맡기기'],
     [skill.getByRole('region', { name: '값 직접 고치기' }), '자주 쓰는 값']
   ])
 
@@ -229,7 +229,7 @@ async function captureSkillAndGame() {
   const godot = lab.getByRole('button', { name: 'Godot에서 기록 검사', exact: true })
   await scrollTo(godot, 500)
   await capture('arena-godot', [
-    [lab.getByRole('button', { name: 'Godot에서 직접 조작', exact: true }), '별도 Godot 창에서 직접 조작'],
+    [lab.getByRole('button', { name: 'Godot에서 직접 조작', exact: true }), 'Godot에서 해 보기 · 별도 창'],
     [godot, '기록과 판정 대조']
   ])
 
@@ -259,8 +259,8 @@ async function captureSkillAndGame() {
   await refine.getByLabel('에이전트에게 부탁할 것').fill('맞는 순간이 가볍다. 묵직하게.')
   await top()
   await capture('refine-request', [
-    [refine.getByLabel('에이전트에게 부탁할 것'), '바라는 점 적기'],
-    [refine.getByRole('button', { name: '요청', exact: true }), '요청 저장']
+    [refine.getByLabel('에이전트에게 부탁할 것'), '에이전트에게 맡길 것'],
+    [refine.getByRole('button', { name: '요청', exact: true }), '요청']
   ])
   await refine.getByRole('button', { name: '요청', exact: true }).click()
   await expect(refine).toContainText('내 요청 1')
@@ -276,9 +276,9 @@ async function captureSkillAndGame() {
   await expect(refine.getByRole('button', { name: /^이 값으로 확정/ })).toBeVisible()
   await top()
   await capture('refine-compare', [
-    [work.getByRole('group', { name: '비교' }), '지금 값 ↔ 에이전트 제안'],
+    [work.getByRole('group', { name: '비교' }), '현재 값 ↔ 제안 값'],
     [work.getByRole('region', { name: '바뀐 곳' }), '바뀐 값'],
-    [refine.getByRole('button', { name: /^이 값으로 확정/ }), '확정하면 스킬에 반영'],
+    [refine.getByRole('button', { name: /^이 값으로 확정/ }), '스킬에 반영'],
     [refine.getByRole('button', { name: /^다시 요청/ }), '이전 결과를 남기고 다시 요청']
   ])
 

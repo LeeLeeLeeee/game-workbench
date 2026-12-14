@@ -9,7 +9,7 @@ import type { PlayOpen } from './assets/play/PlayLibrary'
 import { LogicTab, SkillsTab, type SkillsMode } from './gym/GymTab'
 import type { ExperimentFocus } from './skills/AttemptStage'
 import { installAppControl, registerNavigator, type Navigator } from './control/appControl'
-import { GuideDialog } from './guide/GuideDialog'
+import { GuideDialog, type MenuTarget } from './guide/GuideDialog'
 import { errorText } from './input'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { AgentSettingsContext, createAgentSettingsHub } from './wb/AgentSettingsContext'
@@ -242,6 +242,14 @@ export function App() {
   const reviewCount = todo?.items.filter((item) => item.group === 'review').length ?? 0
   const openGuide = useCallback((topic: GuideTopic) => setGuideOpen({ topic }), [])
   const shownRoute = launchRoute ?? assetsRoute.route
+  /** A top menu, or 방 (the asset tab's room list); the guide's 「… 열기」 buttons open them the same way (W77 GG). */
+  const openMenu = (next: MenuTarget): void => {
+    if (!game) return
+    leaveNewAsset(() => {
+      go(game.id, next === 'rooms' ? 'assets' : next)
+      if (next === 'rooms') setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
+    })
+  }
   const roomMenuActive = game && tab === 'assets' && (shownRoute.view === 'rooms' ||
     ('roomList' in shownRoute && shownRoute.roomList))
   const help = useHelpState(MENU_HELP[game ? tab : 'start'], openGuide)
@@ -259,10 +267,7 @@ export function App() {
               {item.id === 'todo' && reviewCount > 0 && <span className="tab-count" aria-label={`내가 확인할 것 ${reviewCount}건`}>{reviewCount}</span>}
             </button>
             {item.id === 'assets' && <button type="button" className="tab" aria-current={roomMenuActive ? 'page' : undefined} disabled={!game}
-              onClick={() => game && leaveNewAsset(() => {
-                go(game.id, 'assets')
-                setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
-              })}>방</button>}
+              onClick={() => openMenu('rooms')}>방</button>}
           </Fragment>)}
         </nav>
         <div className="topbar-actions">
@@ -328,7 +333,7 @@ export function App() {
         {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>
 
-      {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} />}
+      {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} onOpen={game ? openMenu : undefined} />}
       {settingsOpen && game && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} focusAssetFolder={settingsOpen === 'assetFolder'} gameId={game.id} gameName={game.name}
           activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}

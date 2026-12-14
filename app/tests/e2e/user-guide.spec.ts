@@ -58,11 +58,13 @@ async function intoView(): Promise<void> {
   await page.mouse.up()
 }
 
-/** 2026-11-25 (ux-redesign U0): the top menu's "?" opens this screen's help in the side panel; the full guide opens from there. */
+/** 2026-11-25 (ux-redesign U0): the top menu's "?" opens this screen's help in the side panel; the full guide opens from there.
+ * W77 G-bundles rename its button 「전체 가이드 열기」 → 「사용자 가이드 열기」 on another branch: either name until they meet. */
+const GUIDE_BUTTON = /^(전체|사용자) 가이드 열기$/
 async function openGuide(): Promise<void> {
   const help = page.getByRole('region', { name: '이 화면 도움말' })
   if (await help.count() === 0) await page.getByRole('button', { name: '이 화면 도움말', exact: true }).click()
-  await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+  await help.getByRole('button', { name: GUIDE_BUTTON }).click()
 }
 
 test.beforeEach(() => {
@@ -92,6 +94,8 @@ test('screen guide works without a game and preserves real MCP connection comman
   const toc = guide.getByRole('navigation', { name: '가이드 목차' })
   await expect(toc.getByRole('button')).toHaveCount(TOPICS.length)
   await expect(guide.locator('.guide-screen image')).toHaveCount(1)
+  // Without a game there is no menu to open, so the guide offers no 「… 열기」 buttons.
+  await expect(guide.getByRole('group', { name: '메뉴 열기' })).toHaveCount(0)
   await expect(guide.getByRole('button', { name: '작업할 게임 선택' })).toBeVisible()
   const screen = guide.locator('.guide-screen > svg')
   const full = await screen.getAttribute('viewBox')
@@ -104,7 +108,7 @@ test('screen guide works without a game and preserves real MCP connection comman
 
   await toc.getByRole('button', { name: /AI와 연결하기/ }).click()
   await guide.getByRole('button', { name: 'Claude Code 연결 명령 복사' }).click()
-  await expect(guide.getByRole('status').filter({ hasText: '복사했습니다' })).toBeVisible()
+  await expect(guide.getByRole('status').filter({ hasText: '복사됨' })).toBeVisible()
   const copied = await app?.evaluate(({ clipboard }) => clipboard.readText()) ?? ''
   expect(copied.startsWith('claude mcp add --scope user workbench -- ')).toBe(true)
   // The copied command must preserve spaces and apostrophes in the actual user-data path.
@@ -113,7 +117,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   await guide.getByRole('group', { name: '연결할 AI' }).getByRole('button', { name: 'Codex', exact: true }).click()
   await guide.getByRole('button', { name: 'Codex 연결 명령 복사' }).click()
   await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('codex mcp add workbench -- node ')
-  await expect(guide.locator('.guide-status')).toContainText('AI 호출 기록이 아직 없습니다')
+  await expect(guide.locator('.guide-status')).toContainText('AI 호출 기록 없음')
   await expect(guide).not.toContainText(String(JSON.parse(readFileSync(join(userData, 'workbench-mcp.json'), 'utf8')).token))
   const client = new Client({ name: 'guide-e2e', version: '1.0.0' })
   try {
@@ -127,7 +131,7 @@ test('screen guide works without a game and preserves real MCP connection comman
   await expect.poll(() => app?.evaluate(({ clipboard }) => clipboard.readText())).toContain('새 Gym 시도')
   await guide.getByText(`AI가 이 앱에서 할 수 있는 일 · ${MCP_TOOL_NAMES.length}가지`, { exact: true }).click()
   await expect(guide.locator('.guide-table th small')).toHaveText([...MCP_TOOL_NAMES])
-  await expect(guide).toContainText('채택·스킬 반영·에셋 등록: 앱에서 사용자가 합니다.')
+  await expect(guide).toContainText('결과 선택 기록·스킬에 반영·에셋 등록: 앱에서 사용자가 합니다.')
   await guide.getByText('연결이 안 될 때 · 빌드와 확인 명령', { exact: true }).click()
   await expect(guide.getByRole('button', { name: '빌드 복사', exact: true })).toBeVisible()
   for (const size of [{ width: 1440, height: 960 }, { width: 1100, height: 720 }]) {
@@ -216,7 +220,7 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await expect(guide.getByLabel('저장과 반영의 차이')).toContainText('조건·입력·이전 시도 보관')
   await guide.locator('.guide-diagram').screenshot({ path: join(SHOTS, 'guide-gym-adoption-diagram.png') })
   await guide.getByText('실험을 다시 찾기 · 반영되는 범위', { exact: true }).click()
-  await expect(guide).toContainText('별도의 게임 개발 작업이 필요합니다')
+  await expect(guide).toContainText('별도의 게임 개발 작업 필요')
   for (const size of [{ width: 1100, height: 720 }]) {
     await resize(size.width, size.height)
     await intoView()
@@ -274,12 +278,16 @@ test('walkthroughs show loaded actual screens, zoom controls and action/result s
   await expect(guide).toBeVisible()
   // 전체 가이드 열기 again from another screen moves the open guide to that screen's topic (U0 review). The guide may
   // float over the help, so its button is pressed without the pointer.
-  const again = page.getByRole('region', { name: '이 화면 도움말' }).getByRole('button', { name: '전체 가이드 열기', exact: true })
+  const again = page.getByRole('region', { name: '이 화면 도움말' }).getByRole('button', { name: GUIDE_BUTTON })
   await again.dispatchEvent('click')
   await expect(toc.getByRole('button', { name: /그림 만들기/ })).toHaveAttribute('aria-current', 'true')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '스킬·이펙트', exact: true }).click()
   await again.dispatchEvent('click')
   await expect(toc.getByRole('button', { name: /이펙트와 스킬/ })).toHaveAttribute('aria-current', 'true')
+  // A topic opens the screen it talks about (W77 GG): 화면 둘러보기 opens a menu, the menu stays under the open guide.
+  await toc.getByRole('button', { name: /화면 둘러보기/ }).click()
+  await guide.getByRole('group', { name: '메뉴 열기' }).getByRole('button', { name: '검사 열기' }).dispatchEvent('click')
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true })).toHaveAttribute('aria-current', 'page')
   await guide.getByRole('button', { name: '가이드 닫기' }).click()
-  await expect(page.getByRole('button', { name: '로직 검사', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '검사', exact: true })).toBeVisible()
 })

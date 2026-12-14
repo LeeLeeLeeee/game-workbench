@@ -3,6 +3,11 @@ import screens from './screens/screens.json'
 
 export type ScreenName = keyof typeof screens
 
+/** A chosen button says so in words; the word keeps its place when not chosen, so nothing moves (W77: no color-only state). */
+export function Mark({ on, word }: { on: boolean; word: string }) {
+  return <span className="guide-mark" aria-hidden="true" style={{ visibility: on ? 'visible' : 'hidden' }}>{word}</span>
+}
+
 /** Marker coordinates come from the controls in the captured Electron window. */
 export function Screen({ name, description }: { name: ScreenName; description: string }) {
   const [focus, setFocus] = useState<number | null>(null)
@@ -29,7 +34,7 @@ export function Screen({ name, description }: { name: ScreenName; description: s
     </svg>
     <figcaption className="guide-pins" aria-label="화면에서 짚어 보기">
       {screen.points.map((p, index) => <button key={p.label} type="button" aria-pressed={focus === index} onClick={() => setFocus(focus === index ? null : index)}>
-        <span>{index + 1}</span>{p.label}</button>)}
+        <span>{index + 1}</span>{p.label}<Mark on={focus === index} word="확대" /></button>)}
     </figcaption>
   </figure>
 }
@@ -41,7 +46,7 @@ export function Walkthrough({ steps }: { steps: WalkStep[] }) {
   const step = steps[index]
   return <section className="guide-walk" aria-label="화면 따라 하기">
     <div className="guide-walk-tabs" role="group" aria-label="따라 하기 단계">
-      {steps.map((item, n) => <button type="button" key={item.title} aria-pressed={n === index} onClick={() => setIndex(n)}><span>{n + 1}</span>{item.title}</button>)}
+      {steps.map((item, n) => <button type="button" key={item.title} aria-pressed={n === index} onClick={() => setIndex(n)}><span>{n + 1}</span>{item.title}<Mark on={n === index} word="보는 중" /></button>)}
     </div>
     <Screen key={step.title} name={step.screen} description={`${step.title}: ${step.action}`} />
     <div className="guide-action" aria-live="polite"><b>{step.action}</b><span>→ {step.result}</span></div>
@@ -91,12 +96,12 @@ export function SkillDiagram() {
 }
 
 export function AdoptionDiagram() {
-  return <figure className="guide-diagram"><svg viewBox="0 0 760 166" role="img" aria-label="결과 1과 결과 2를 남긴 채 지금 값과 비교하고 원하는 결과를 확정합니다. 확정하면 스킬에 바로 반영되고, 대상 스킬이 없는 실험은 새 스킬로 저장합니다.">
+  return <figure className="guide-diagram"><svg viewBox="0 0 760 166" role="img" aria-label="결과 1과 결과 2를 남긴 채 현재 값과 비교하고 고른 결과를 스킬에 반영합니다. 반영하면 스킬 파일이 바로 바뀌고, 대상 스킬이 없는 실험은 새 스킬로 저장합니다.">
     <rect x="8" y="32" width="122" height="91" rx="10" className="guide-drawing-window" /><text x="69" y="64" textAnchor="middle" className="guide-svg-main">결과 1</text><text x="69" y="92" textAnchor="middle" className="guide-svg-muted">이전 결과 보존</text>
     <path d="M130 78H164m-9-7 9 7-9 7M290 78H326m-9-7 9 7-9 7M456 78H493V40H529m-9-7 9 7-9 7M493 78V118H529m-9-7 9 7-9 7" className="guide-arrow" />
     <rect x="165" y="32" width="125" height="91" rx="10" className="guide-drawing-window" /><text x="227" y="64" textAnchor="middle" className="guide-svg-main">결과 2</text><text x="227" y="92" textAnchor="middle" className="guide-svg-muted">다시 요청한 결과</text>
-    <rect x="327" y="32" width="129" height="91" rx="10" fill="#2c433a" stroke="#91dfbd" /><path d="m380 57 8 8 16-20" fill="none" stroke="#91dfbd" strokeWidth="3" /><text x="391" y="92" textAnchor="middle" className="guide-svg-main">확정</text>
-    <rect x="530" y="16" width="221" height="48" rx="8" className="guide-drawing-window" /><text x="640" y="46" textAnchor="middle" className="guide-svg-main">스킬에 반영됨</text>
+    <rect x="327" y="32" width="129" height="91" rx="10" fill="#2c433a" stroke="#91dfbd" /><path d="m380 57 8 8 16-20" fill="none" stroke="#91dfbd" strokeWidth="3" /><text x="391" y="92" textAnchor="middle" className="guide-svg-main">스킬에 반영</text>
+    <rect x="530" y="16" width="221" height="48" rx="8" className="guide-drawing-window" /><text x="640" y="46" textAnchor="middle" className="guide-svg-main">스킬 파일 바로 바뀜</text>
     <rect x="530" y="94" width="221" height="48" rx="8" className="guide-drawing-window" /><text x="640" y="124" textAnchor="middle" className="guide-svg-main">또는 새 스킬로 저장</text>
     <text x="640" y="82" textAnchor="middle" className="guide-svg-muted">원본을 남기려면 먼저 복제</text>
   </svg></figure>
