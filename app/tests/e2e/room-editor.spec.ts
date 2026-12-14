@@ -3280,7 +3280,7 @@ test('replaces an old game add-on beside the refusal and puts the dimmed room in
   const backup = readdirSync(backups)[0]
   expect(readFileSync(join(backups, backup, 'workbench_play/map.gd'), 'utf8')).toBe(old)
   // The header says the add-on changed, where the old one is and how to put it back (Opus review P2-1).
-  await expect(room().locator('.screen-head')).toContainText(`애드온을 앱 것으로 바꿨습니다. 바꾸기 전 애드온은 .workbench/addon-backups/${backup}/workbench_play에 있습니다. 되돌리려면`)
+  await expect(room().locator('.screen-head')).toContainText(`애드온을 앱 것으로 바꿈 · 바꾸기 전 애드온 · .workbench/addon-backups/${backup}/workbench_play · 되돌리려면`)
   expect(JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8')).brightness).toBe(50)
 })
 
@@ -3349,7 +3349,7 @@ test('a large room picture gets a resolution suggestion and is counted before re
     }) as typeof dialog.showOpenDialog
   }, path)
   await room().getByRole('button', { name: '방 그림', exact: true }).click()
-  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온이 필요합니다/)).toBeVisible()
+  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온 필요/)).toBeVisible()
   await expect(room().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
   await room().getByRole('button', { name: '그림 가져오기' }).click()
   await expect(choose('표시 방식')).toHaveValue('smooth')
@@ -3866,11 +3866,10 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const loader = join(game, 'addons/workbench_play/map.gd')
   writeFileSync(loader, previous)
   await openLegacy()
-  const reasons = /쿼터뷰 방 밖 바닥을 게임에서 쓰려면 새 실행 애드온이 필요합니다/
+  const reasons = /쿼터뷰 방 밖 바닥을 게임에서 쓰려면 새 실행 애드온 필요/
   const warning = room().getByText(reasons)
   await expect(warning).toHaveCount(1)
   await expect(warning).not.toContainText('방 그림')
-  await expect(warning).toContainText('애드온을 바꾸면 앱과 게임에서 방 밖에 바닥 칸을 이어 그릴 수 있습니다.')
   await roomButton('통행').click()
   await expect(warning).toHaveCount(1)
 
@@ -3900,7 +3899,7 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const camera = await outside('.room-camera-preview')
 
   await roomButton('앱 것으로 바꾸기').click()
-  await expect(room().getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
+  await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 재료나 애드온이 바뀜 · 다시 해 보기')
   expect(readFileSync(loader, 'utf8')).toBe(source)
   await expect(warning).toHaveCount(0)
@@ -3928,7 +3927,7 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await openLegacy()
   await expect(warning).toBeVisible()
   await roomButton('앱 것으로 바꾸기').click()
-  await expect(room().getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
+  await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
   expect(readFileSync(loader, 'utf8')).toBe(source)
   await expect(warning).toHaveCount(0)
   await expect.poll(() => outside('.room-stage-pad')).not.toBe(board)
@@ -3958,7 +3957,7 @@ test('updates the registered outside floor after only the add-on changes', async
   const placement = readPlacement(game, blank)
   const oldPreview = sha256File(join(dir, 'map-preview.png'))
   await roomButton('앱 것으로 바꾸기').click()
-  await expect(room().getByText(/애드온을 앱 것으로 바꿨습니다/)).toBeVisible()
+  await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
   const layers = room().locator('.room-stage-pad canvas.room-bitmap')
   await expect(layers).toHaveCount(2)
   const stage = await layers.evaluateAll(([outside, ground]: HTMLCanvasElement[]) => {
