@@ -116,6 +116,16 @@ it.each([
   expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale } })
 })
 
+// W75real2-11: 방에서의 크기 and the 게임 배율 field said 「키 17px」 for a seal sized by its length.
+it('W75real2-11: tells the screen that a bundle is sized by its length, and only then', () => {
+  writeProfileBundle(57, null)
+  expect(planAixelImport(bundle, game).bundleSummary).not.toHaveProperty('measure')
+  writeManifest({ profile: { gameId: 'size-reference', version: 1 }, bodySize: { measure: 'height', times: 1.5, cells: 72, personHeight: 48 } })
+  expect(planAixelImport(bundle, game).bundleSummary).not.toHaveProperty('measure')
+  writeManifest({ profile: { gameId: 'size-reference', version: 1 }, bodySize: { measure: 'length', times: 1, cells: 58, personHeight: 48 } })
+  expect(planAixelImport(bundle, game).bundleSummary).toMatchObject({ measure: 'length' })
+})
+
 it('W75 두 번째 리뷰: a bundle without bodySize keeps the hash it had before W75, and bodySize changes it', () => {
   // The fixture's hash as game-workbench e50c9319 (before W75) worked it out.
   expect(readAixelBundle(realpathSync(bundle)).hash).toBe('722b10737a7d9a28c75ad6d700d4589a03f0f82f9068d4d236be2411a9d74df3')

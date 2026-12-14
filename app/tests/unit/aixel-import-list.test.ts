@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { AixelLibraryEntry } from '../../src/shared/aixelImport'
-import { listOrder } from '../../src/renderer/assets/aixel/AixelImport'
+import { listOrder, opaqueSide, sideText } from '../../src/renderer/assets/aixel/AixelImport'
 import { AixelNewVersionLink } from '../../src/renderer/assets/aixel/entry'
 
 const entry = (assetId: string, extra: Partial<AixelLibraryEntry> = {}): AixelLibraryEntry => ({
@@ -31,4 +31,16 @@ describe('import list order (1-2, 1-6)', () => {
   it('shows an effect on its own when its set is filtered out', () => {
     expect(listOrder([entry('inner', { partOf: { assetId: 'set', name: '세트' } })]).map(({ row }) => row?.source.assetId)).toEqual(['inner'])
   })
+})
+
+// W75real2-11: a body aixel sized by its length (물개) is measured and named by its length in 방에서의 크기 and 게임 배율.
+it('W75real2-11: measures the long side of a body sized by its length and names it 몸길이', () => {
+  // A 6×4 frame with a 5×2 body lying in it.
+  const data = new Uint8ClampedArray(6 * 4 * 4)
+  for (const [x, y] of [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [1, 2], [2, 2]]) data[(y * 6 + x) * 4 + 3] = 255
+  expect(opaqueSide(data, 6, 4, undefined)).toBe(2)
+  expect(opaqueSide(data, 6, 4, 'length')).toBe(5)
+  expect(opaqueSide(new Uint8ClampedArray(6 * 4 * 4), 6, 4, 'length')).toBeNull()
+  expect(sideText(undefined, 17)).toBe('키 17px')
+  expect(sideText('length', 49)).toBe('몸길이 49px')
 })
