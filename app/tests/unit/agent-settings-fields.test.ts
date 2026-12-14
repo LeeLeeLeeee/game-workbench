@@ -178,7 +178,7 @@ it('names the explicit or inherited account in the destination and the account p
   api.getAgentSettings.mockResolvedValueOnce(view)
   render(); await settle()
   expect(options('Claude Code 계정')).toEqual(['claude-a (따로 고르지 않음)', 'claude-a', 'claude-b'])
-  expect(textOf(AgentSettingsDescription({ view }))).toContain('확정하면 Claude Code가 자동으로 이어서 합니다 · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
+  expect(textOf(AgentSettingsDescription({ view }))).toContain('자동 실행 켜짐 · Claude Code · 계정 claude-a (따로 고르지 않음) · 모델 opus · 깊이 high')
   view.settings.claudeAccount = 'claude-b'
   expect(textOf(Destination({ view, manual: 'codex' }))).toMatch(/자동 실행 켜짐.*Codex.*기본 계정.*모델 기본값.*깊이 기본값/)
   view.settings.autoContinue = false
@@ -191,7 +191,7 @@ it('shows team controls only when the roster has a team member', async () => {
   render()
   expect(tree).toBeNull()
   await settle()
-  expect(field('작업 지시를 받을 팀원')?.props.disabled).toBe(false)
+  expect(field('팀원')?.props.disabled).toBe(false)
 })
 
 it('hides team controls when the roster is empty', async () => {

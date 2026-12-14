@@ -316,7 +316,7 @@ test('the same attempt reopens in place over the guide; other dialogs stay and r
   const openGuide = async (): Promise<void> => {
     const help = page.getByRole('region', { name: '이 화면 도움말' })
     if (await help.count() === 0) await helpButton.click()
-    await help.getByRole('button', { name: '전체 가이드 열기', exact: true }).click()
+    await help.getByRole('button', { name: '사용자 가이드 열기', exact: true }).click()
   }
   const guide = page.getByRole('dialog', { name: '사용자 가이드' })
   const typing = page.getByLabel('피드백', { exact: true })

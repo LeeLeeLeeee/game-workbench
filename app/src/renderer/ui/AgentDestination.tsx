@@ -23,9 +23,7 @@ function destinationDetails(view: AgentSettingsView, agent: AgentId) {
 export function AgentSettingsDescription({ view }: { view: AgentSettingsView }) {
   const { defaultAgent, autoContinue } = view.settings
   const { account, model, effort } = destinationDetails(view, defaultAgent)
-  const action = autoContinue ? `확정하면 ${AGENT_LABELS[defaultAgent]}가 자동으로 이어서 합니다`
-    : `자동 실행이 꺼져 있습니다. 실행을 누르면 ${AGENT_LABELS[defaultAgent]}가 작업을 시작합니다`
-  return <p className="field-help">{action} · {account} · {model} · {effort}</p>
+  return <p className="field-help">자동 실행 {autoContinue ? '켜짐' : '꺼짐'} · {AGENT_LABELS[defaultAgent]} · {account} · {model} · {effort}</p>
 }
 
 export function AgentPicker({ agent, onSelect, busy = false }: { agent: AgentId | null; onSelect: (agent: AgentId) => void; busy?: boolean }) {
@@ -41,7 +39,7 @@ export function Destination({ view, manual, picker, onChange }: { view: AgentSet
     <span>{view.settings.autoContinue ? '자동 실행 켜짐' : '자동 실행 꺼짐'}</span>
     {picker ?? <span>{AGENT_LABELS[agent]}</span>}
     <span>{account}</span><span>{model}</span><span>{effort}</span>
-    {onChange && <Button onClick={onChange}>바꾸기</Button>}
+    {onChange && <Button style={{ minHeight: 36 }} onClick={onChange}>에이전트 설정</Button>}
   </div>
 }
 
