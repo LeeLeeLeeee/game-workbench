@@ -1,0 +1,50 @@
+/* 게임 설정 › 게임 화풍 (W79 GwStyle). */
+.aixel-style {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aixel-style .wb-dropdown {
+  height: 36px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.aixel-style-line {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--white);
+}
+
+.aixel-style-pictures {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  min-height: 150px;
+}
+
+.aixel-style-picture {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 6px;
+  background: #111;
+  overflow: hidden;
+}
+
+.aixel-style-picture.large {
+  width: 150px;
+  height: 150px;
+}
+
+.aixel-style-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}

@@ -396,6 +396,10 @@ export interface AixelApi {
   aixelPalettes(gameId: string): Promise<import('../aixelImport').AixelPaletteChoices>
   /** Copies the library's current version of a palette into the game and links it; also 「게임 팔레트 갱신」. */
   aixelUsePalette(gameId: string, paletteId: string): Promise<import('../aixelImport').AixelPaletteUse>
+  /** 게임 설정 › 게임 화풍: the library's styles and the saved version this game names (W79 plan 1절). */
+  aixelStyles(gameId: string): Promise<import('../aixelImport').AixelStyleChoices>
+  /** Names the library's current version of a style as the game style (also 「N판으로 갱신」); null: 「고르지 않음」. */
+  aixelUseStyle(gameId: string, styleId: string | null): Promise<import('../aixelImport').AixelStyleUse>
   aixelManagedLock(gameId: string, char: string): Promise<import('../migration').MigrationMakerLock | null>
   migrationList(gameId: string): Promise<import('../migration').MigrationScreenData>
   migrationPickCopy(gameId: string, rehearsal: boolean): Promise<string | null>

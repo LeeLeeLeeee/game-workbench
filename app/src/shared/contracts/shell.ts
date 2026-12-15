@@ -13,6 +13,8 @@ export interface GameSettings {
   palette: string | null
   /** Set when `palette` is the copy of an aixel library palette (palettes.md 6절); absent for a plain file. */
   aixelPalette?: AixelPaletteRef
+  /** 게임 화풍: one saved version of an aixel library style; null when 「고르지 않음」 was picked, absent when never set. */
+  aixelStyle?: AixelStyleRef | null
   /** Older settings files may contain this field. Playback uses each motion’s FPS. */
   defaultFps?: number | null
 }
@@ -21,6 +23,14 @@ export interface GameSettings {
 export interface AixelPaletteRef {
   paletteId: string
   version: number
+}
+
+/** An aixel library style at one saved version (`<library>/styles/<styleId>/v<version>.json`). `name` is the name
+ * at that version, kept so the settings still name it when the library no longer has it. */
+export interface AixelStyleRef {
+  styleId: string
+  version: number
+  name: string
 }
 
 /** Human verdict. UI: good → 좋음, fix → 수정 필요. */

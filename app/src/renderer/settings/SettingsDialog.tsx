@@ -13,8 +13,9 @@ import { useAgentSettingsHub } from '../wb/AgentSettingsContext'
 import { AgentSettingsFields } from './AgentSettingsFields'
 import { ExportExclusions } from './ExportExclusions'
 import { GameExport } from './GameExport'
-import { useAixelSettings } from './AixelSettings'
+import { profileWriteText, useAixelSettings } from './AixelSettings'
 import { AixelPaletteField } from './AixelPaletteField'
+import { AixelStyleField } from './AixelStyleField'
 import './settings.css'
 
 /** Field texts as typed; empty → null / no entry when saved. */
@@ -38,7 +39,7 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
   return settings
 }
 
-type SettingsTab = 'game' | 'agent' | 'palette'
+type SettingsTab = 'game' | 'agent' | 'palette' | 'style'
 type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string }
 type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
 
@@ -85,13 +86,14 @@ function heightDifference(height: number, reference: number, label: string): str
   return `${label}보다 ${Math.abs(difference)}px ${difference > 0 ? '큼' : '작음'}`
 }
 
-const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }]
+const SETTINGS_TABS: readonly { id: SettingsTab; label: string }[] = [{ id: 'game', label: '게임' }, { id: 'agent', label: '에이전트' }, { id: 'palette', label: '게임 팔레트' }, { id: 'style', label: '게임 화풍' }]
 /** The sentences the fields used to carry, behind the window's "?" (Settings.dc.html). */
 const SETTINGS_HELP: readonly string[] = [
   '프레임 크기와 개수는 에셋마다 따로 관리합니다. 소품·재질·타일셋·맵은 초안을 만들 때 게임의 한 칸 크기를 가져옵니다.',
   'Godot 실행 파일: C# 게임이면 .NET판을 고릅니다.',
   '에셋 폴더: 게임에 넣은 에셋이 있는 곳입니다. 에셋마다 폴더 하나, 동작마다 PNG 하나(<에셋>/<동작>.png)가 들어갑니다. PNG는 프레임을 가로로 이어 붙인 것입니다.',
   '게임 팔레트: aixel 팔레트를 고르면 게임 폴더의 palettes/aixel에 .gpl 사본을 씁니다. 「파일」은 예전 게임용으로, 게임 폴더에서 시작하는 .gpl 파일 경로를 적습니다. 앱에서 만든 에셋은 제작 팔레트로 검사하고 게임 팔레트와 색을 비교합니다.',
+  '게임 화풍: 새 에셋부터 적용 · 만든 에셋 그대로 · aixel의 새 판은 「N판으로 갱신」을 누를 때 적용.',
   '에이전트: 기본 에이전트와 자동 실행, 알림은 모든 게임에 공통입니다. 계정, 실행 파일, 모델, 생각하는 깊이는 에이전트마다 정합니다.',
   '기본 에이전트: 에셋, 동작, 스킬 화면에서 “실행”을 누르면 이 에이전트가 일합니다. 실행할 때 다른 에이전트를 고를 수도 있습니다.',
   '확정하면 자동으로 이어서 실행: 확정, 후보 고르기, 다시 요청, 요청 저장 뒤 에이전트 차례가 되면 기본 에이전트를 바로 실행합니다. 끄면 “실행”을 직접 누릅니다.'
@@ -589,6 +591,14 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
           </section>
         </div>
       )}
+
+      {view && <div className="settings-grid" hidden={help || tab !== 'style'}>
+        <section className="field wide" aria-label="게임 화풍">
+          <AixelStyleField key={paletteRead} gameId={gameId} chosen={view.settings.aixelStyle} disabled={gameBusy}
+            onUsed={async () => setView(await window.wb.getSettings(gameId))} onLinkLibrary={aixel.pickLibrary}
+            onWriteProfile={async () => profileWriteText(await window.wb.aixelWriteProfile(gameId), view.name ?? gameName)} />
+        </section>
+      </div>}
 
       <div className="settings-foot">
         {gameProblem ? <p className="caption" role="alert">{gameProblem}</p>
