@@ -465,8 +465,8 @@ export interface AixelStyleChosen {
   /** The newest test drawing made with the saved version; null when there is none. */
   test: string | null
   examples: string[]
-  /** The palette the saved version recommends; `same`: it is the game palette (any version). */
-  palette: { name: string; same: boolean } | null
+  /** The palette the saved version recommends (name null: that palette version is gone); `same`: it is the game palette (any version). */
+  palette: { name: string | null; same: boolean } | null
 }
 
 /** 게임 설정 › 게임 화풍. */
@@ -475,8 +475,10 @@ export interface AixelStyleChoices {
   library: string | null
   why?: string
   styles: AixelStyleItem[]
-  /** Style files the library has but that could not be read. */
+  /** Style files the library has but that could not be read, by the name they carry. */
   unreadable: string[]
+  /** The styles folder exists but cannot be listed: not the same as having no style. */
+  failed?: string
   /** null: no style (「고르지 않음」 or never set). */
   chosen: AixelStyleChosen | null
   /** The library's game profile does not name the setting yet (automatic writing is off, or the write failed). */

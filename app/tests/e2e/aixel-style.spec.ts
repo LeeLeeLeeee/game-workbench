@@ -2,6 +2,7 @@
 // version, update it when aixel saves a newer one, clear it, write the profile by hand when automatic writing is off,
 // and keep the saved name and version when the library loses the style, across an app restart.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,12 +13,6 @@ import { MANUAL_AGENTS } from './agents-off'
 const json = (file: string, value: unknown): void => {
   mkdirSync(join(file, '..'), { recursive: true })
   writeFileSync(file, JSON.stringify(value))
-}
-const png = (file: string): void => {
-  const picture = new PNG({ width: 8, height: 8 })
-  for (let i = 0; i < picture.data.length; i += 4) picture.data.set([0x30, 0x50, 0xc0, 255], i)
-  mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, PNG.sync.write(picture))
 }
 
 test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으로 되돌린다', async () => {
@@ -35,9 +30,24 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Fresh"\n')
   json(join(game, '.workbench/settings.json'), { characterDir: 'assets/characters' })
   json(join(library, 'library.json'), { schemaVersion: 1, libraryId: 'lib-1', name: '작업실', createdAt: '2026-12-01T00:00:00.000Z' })
-  // aixel's style files (src/core/styles.ts): pictures by content hash; `id` is one hex digit here.
-  const hash = (id: string): string => id.repeat(64)
+  // aixel's style files (src/core/styles.ts): each picture is stored once under the SHA-256 of its PNG bytes.
+  const pngs = new Map<string, Buffer>()
+  const bytes = (id: string): Buffer => {
+    const found = pngs.get(id)
+    if (found) return found
+    const picture = new PNG({ width: 8, height: 8 })
+    const shade = 0x20 + pngs.size * 0x20
+    for (let i = 0; i < picture.data.length; i += 4) picture.data.set([shade, 0x50, 0xc0, 255], i)
+    const made = PNG.sync.write(picture)
+    pngs.set(id, made)
+    return made
+  }
+  const hash = (id: string): string => createHash('sha256').update(bytes(id)).digest('hex')
   const image = (id: string) => ({ hash: hash(id), ext: 'png', name: `${id}.png`, width: 8, height: 8 })
+  const putPicture = (styleId: string, id: string): void => {
+    mkdirSync(join(library, 'styles', styleId, 'images'), { recursive: true })
+    writeFileSync(join(library, 'styles', styleId, 'images', `${hash(id)}.png`), bytes(id))
+  }
   const style = (styleId: string, version: number, name: string, shades: number, images: string[]): void => {
     const doc = {
       schemaVersion: 1, styleId, version, name, description: '굵은 먹선', updatedAt: '2026-12-15T00:00:00Z',
@@ -45,7 +55,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
       pixelization: { dithering: 'off', edgeMidtones: false },
       representativeImages: images.map(image), paletteRef: null
     }
-    for (const id of images) png(join(library, 'styles', styleId, 'images', `${hash(id)}.png`))
+    for (const id of images) putPicture(styleId, id)
     json(join(library, 'styles', styleId, `v${version}.json`), doc)
     json(join(library, 'styles', `${styleId}.json`), doc)
   }
@@ -93,7 +103,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     // GwStyleOpen: versions and test drawings in the list, 「고르지 않음」 last.
     style('ink', 1, '먹선', 3, ['a'])
     style('ink', 2, '먹선', 3, ['a', 'b'])
-    png(join(library, 'styles', 'ink', 'images', `${hash('e')}.png`))
+    putPicture('ink', 'e')
     json(join(library, 'styles', 'ink', 'tests.json'), { schemaVersion: 1, nextNumber: 2, records: [{ version: 2, image: image('e'), createdAt: '2026-12-15T01:00:00Z' }] })
     style('flat', 1, '색면', 2, ['c'])
     await refocus(page)
@@ -134,6 +144,13 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     await expect(tab.getByText(/Fresh 프로필 \d+판 · aixel에 저장됨/)).toBeVisible()
     await expect(tab.getByText('게임 프로필에 아직 안 씀 · aixel 새 에셋은 이전 값')).toHaveCount(0)
     expect(profile()).toMatchObject({ styleRef: null })
+    // The record that stops aixel deleting the style cannot be written: the settings stay as they were.
+    rmSync(join(library, 'styles', 'game-defaults'), { recursive: true, force: true })
+    writeFileSync(join(library, 'styles', 'game-defaults'), 'blocks the folder')
+    await choose(page, tab, '먹선')
+    await expect(tab.getByText(/^화풍을 고르지 못함 · aixel 라이브러리에 쓰지 못했습니다/)).toBeVisible()
+    expect(settings()).toMatchObject({ aixelStyle: null })
+    rmSync(join(library, 'styles', 'game-defaults'))
     await choose(page, tab, '먹선')
     // Until the profile names it, aixel's delete check reads the pending record.
     await expect(tab.getByText('먹선 3판 · 저장됨')).toBeVisible()

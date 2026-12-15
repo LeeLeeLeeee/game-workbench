@@ -36,18 +36,48 @@ const pendingPath = (library: string, gameId: string): string => join(stylesDir(
 const pictureHash = (image: unknown): string[] =>
   isRecord(image) && typeof image.hash === 'string' && HASH.test(image.hash) && image.ext === 'png' ? [image.hash] : []
 
+/** aixel's limits (src/shared/styles.ts STYLE_IMAGE_LIMIT, STYLE_SHADING_STEPS). */
+const STYLE_IMAGE_LIMIT = 6
+const SHADING_STEPS = { min: 1, max: 8 }
+const oneOf = (value: unknown, options: readonly string[]): boolean => typeof value === 'string' && options.includes(value)
+const positive = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1
+
+/** The values aixel requires before it reads a style (src/core/styleValues.ts parseStyleFields): a style aixel cannot read is not offered. */
+function validValues(raw: Record<string, unknown>): boolean {
+  const { name, description, drawing, pixelization, representativeImages, paletteRef } = raw
+  if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !isRecord(drawing) || !isRecord(pixelization)) return false
+  const outline = drawing.outline
+  if (!isRecord(outline) || !oneOf(outline.mode, ['none', 'one-color', 'by-part'])) return false
+  if (outline.mode === 'one-color' && !(typeof outline.color === 'string' && /^#[0-9a-f]{6}$/i.test(outline.color))) return false
+  const steps = drawing.shadingSteps
+  if (!Number.isSafeInteger(steps) || (steps as number) < SHADING_STEPS.min || (steps as number) > SHADING_STEPS.max) return false
+  if (!oneOf(drawing.lightDirection, ['upper-left', 'above', 'upper-right']) || !oneOf(drawing.proportions, ['mannequin', 'large-head'])
+    || !oneOf(drawing.detail, ['simple', 'normal', 'detailed'])) return false
+  if (!oneOf(pixelization.dithering, ['off', 'shadow-edge', 'on']) || typeof pixelization.edgeMidtones !== 'boolean') return false
+  if (paletteRef !== null && paletteRef !== undefined && !(isRecord(paletteRef) && typeof paletteRef.paletteId === 'string' && positive(paletteRef.version))) return false
+  return Array.isArray(representativeImages) && representativeImages.length <= STYLE_IMAGE_LIMIT
+    && representativeImages.every((image) => pictureHash(image).length === 1 && isRecord(image) && typeof image.name === 'string' && positive(image.width) && positive(image.height))
+}
+
 function parseVersion(raw: unknown, styleId: string): StyleVersion {
-  const bad = new Error(`화풍 ${styleId}의 형식을 읽을 수 없습니다.`)
-  if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId) throw bad
-  const { name, version, description, drawing, pixelization, representativeImages, paletteRef } = raw
-  if (typeof name !== 'string' || !Number.isSafeInteger(version) || (version as number) < 1) throw bad
-  if (!isRecord(drawing) || !isRecord(pixelization)) throw bad
-  const palette = isRecord(paletteRef) && typeof paletteRef.paletteId === 'string' && Number.isSafeInteger(paletteRef.version)
-    ? { paletteId: paletteRef.paletteId, version: paletteRef.version as number } : null
+  const bad = new Error('화풍 형식을 읽을 수 없습니다.')
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId || !positive(raw.version) || !validValues(raw)) throw bad
+  const { name, version, description, drawing, pixelization, representativeImages, paletteRef } = raw as Record<string, unknown> & { name: string; version: number; description: string }
+  const palette = isRecord(paletteRef) ? { paletteId: paletteRef.paletteId as string, version: paletteRef.version as number } : null
   return {
-    styleId, name, version: version as number, description: typeof description === 'string' ? description : '',
-    drawing, pixelization, images: Array.isArray(representativeImages) ? representativeImages.flatMap(pictureHash) : [], paletteRef: palette
+    styleId, name: name.trim(), version, description,
+    drawing: drawing as Record<string, unknown>, pixelization: pixelization as Record<string, unknown>,
+    images: (representativeImages as unknown[]).flatMap(pictureHash), paletteRef: palette
   }
+}
+
+/** The name an unreadable style file still carries, for the 「읽기 실패」 list. */
+function unreadableName(library: string, styleId: string): string {
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(stylesDir(library), `${styleId}.json`), 'utf8'))
+    if (isRecord(raw) && typeof raw.name === 'string' && raw.name.trim()) return raw.name.trim()
+  } catch { /* no name */ }
+  return '이름을 읽을 수 없는 화풍'
 }
 
 /** `<library>/styles/<styleId>.json`, the current version; throws when it is not a style aixel wrote. */
@@ -80,14 +110,18 @@ function readTests(library: string, styleId: string): { version: number | null; 
   return tests.sort((a, b) => b.at.localeCompare(a.at)).map(({ version, hash }) => ({ version, hash }))
 }
 
-/** Every readable style of the library, by name; the unreadable ones by id. */
-function listStyles(library: string): { styles: AixelStyleItem[]; unreadable: string[] } {
+/**
+ * Every readable style of the library, by name; the unreadable ones by the name they carry. A library without a styles
+ * folder has none; any other folder error is `failed`, not an empty list.
+ */
+function listStyles(library: string): { styles: AixelStyleItem[]; unreadable: string[]; failed?: string } {
   let names: string[] = []
   try {
     names = readdirSync(stylesDir(library), { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith('.json') && !entry.name.startsWith('.')).map((entry) => entry.name.slice(0, -5))
-  } catch {
-    return { styles: [], unreadable: [] }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return { styles: [], unreadable: [] }
+    return { styles: [], unreadable: [], failed: error instanceof Error ? error.message : String(error) }
   }
   const styles: AixelStyleItem[] = []
   const unreadable: string[] = []
@@ -96,10 +130,10 @@ function listStyles(library: string): { styles: AixelStyleItem[]; unreadable: st
       const style = readCurrent(library, id)
       styles.push({ styleId: id, name: style.name, version: style.version, tests: readTests(library, id).filter((test) => test.version === style.version).length })
     } catch {
-      unreadable.push(id)
+      unreadable.push(unreadableName(library, id))
     }
   }
-  return { styles: styles.sort((a, b) => a.name.localeCompare(b.name, 'ko')), unreadable: unreadable.sort() }
+  return { styles: styles.sort((a, b) => a.name.localeCompare(b.name, 'ko')), unreadable: unreadable.sort((a, b) => a.localeCompare(b, 'ko')) }
 }
 
 /** Values that differ between two versions: each 그림 and 픽셀화 value, the description, the pictures and the palette. */
@@ -116,23 +150,22 @@ function changedValues(before: StyleVersion, after: StyleVersion): number {
   return changed
 }
 
-/** The recommended palette's name, from the version it names, else its current file. */
+/** The recommended palette's name at exactly the version the style names (aixel keeps every version); null when gone. */
 function paletteName(library: string, ref: { paletteId: string; version: number }): string | null {
   if (!ref.paletteId || ref.paletteId.startsWith('.') || /[/\\\0]/.test(ref.paletteId)) return null
-  for (const file of [join(library, 'palettes', ref.paletteId, `v${ref.version}.json`), join(library, 'palettes', `${ref.paletteId}.json`)]) {
-    try {
-      const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
-      if (isRecord(raw) && typeof raw.name === 'string') return raw.name
-    } catch { /* the next file */ }
+  try {
+    const raw: unknown = JSON.parse(readFileSync(join(library, 'palettes', ref.paletteId, `v${ref.version}.json`), 'utf8'))
+    return isRecord(raw) && raw.paletteId === ref.paletteId && raw.version === ref.version && typeof raw.name === 'string' ? raw.name : null
+  } catch {
+    return null
   }
-  return null
 }
 
 function chosenState(library: string, ref: AixelStyleRef, settings: GameSettings): AixelStyleChosen {
   let latest: StyleVersion | null = null
   try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
-  // aixel keeps every saved version under styles/<id>/; the current file alone does not prove its archive exists.
-  const saved = readVersion(library, ref.styleId, ref.version)
+  // aixel reads a saved version only through a readable current file that has reached it (src/core/styles.ts readStyle).
+  const saved = latest && ref.version <= latest.version ? readVersion(library, ref.styleId, ref.version) : null
   const test = saved ? readTests(library, ref.styleId).find((entry) => entry.version === ref.version) : undefined
   const palette = saved?.paletteRef ?? null
   return {
@@ -140,7 +173,7 @@ function chosenState(library: string, ref: AixelStyleRef, settings: GameSettings
     changedValues: saved && latest && latest.version !== saved.version ? changedValues(saved, latest) : 0,
     test: test ? imagePath(library, ref.styleId, test.hash) : null,
     examples: saved ? saved.images.map((hash) => imagePath(library, ref.styleId, hash)) : [],
-    palette: palette ? { name: paletteName(library, palette) ?? palette.paletteId, same: settings.aixelPalette?.paletteId === palette.paletteId } : null
+    palette: palette ? { name: paletteName(library, palette), same: settings.aixelPalette?.paletteId === palette.paletteId } : null
   }
 }
 
@@ -166,10 +199,10 @@ export function styleChoices(game: Pick<GameEntry, 'aixelLibrary'>, settings: Ga
 export function styleToUse(library: string, styleId: string): AixelStyleRef | { message: string } {
   try {
     const style = readCurrent(library, styleId)
-    if (!readVersion(library, styleId, style.version)) return { message: `aixel에서 화풍 ${style.name}의 ${style.version}판 보관본을 찾을 수 없습니다.` }
+    if (!readVersion(library, styleId, style.version)) return { message: `화풍 ${style.name}의 ${style.version}판 보관본 없음 · aixel에서 다시 저장하세요.` }
     return { styleId, version: style.version, name: style.name }
   } catch (error) {
-    return { message: error instanceof Error && 'code' in error && error.code === 'ENOENT' ? `aixel에서 화풍 ${styleId}을 찾을 수 없습니다.` : error instanceof Error ? error.message : String(error) }
+    return { message: error instanceof Error && 'code' in error && error.code === 'ENOENT' ? '고른 화풍이 aixel에 없음 · 목록을 다시 읽었습니다.' : '고른 화풍을 읽을 수 없음 · 목록을 다시 읽었습니다.' }
   }
 }
 
@@ -192,6 +225,16 @@ export const hasPendingStyle = (library: string, gameId: string): boolean => exi
 export const pendingStyleWork = (library: string, gameId: string, settings: GameSettings): boolean =>
   !!settings.aixelStyle || hasPendingStyle(library, gameId)
 
+/** Records the style this game is about to name, before its settings change. Call under withStyleLock. */
+export function writePendingStyle(library: string, gameId: string, gamePath: string, ref: AixelStyleRef, gameName?: string): void {
+  const file = pendingPath(library, gameId)
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeJsonAtomic(file, {
+    schemaVersion: 1, gameId, styleRef: { styleId: ref.styleId, version: ref.version },
+    ...(gameName?.trim() ? { name: gameName.trim() } : {}), folderName: basename(resolve(gamePath))
+  })
+}
+
 /** Removes this game's pending record. Call under withStyleLock. */
 export function dropPendingStyle(library: string, gameId: string): void {
   rmSync(pendingPath(library, gameId), { force: true })
@@ -203,17 +246,12 @@ export function dropPendingStyle(library: string, gameId: string): void {
  * Call under withStyleLock.
  */
 export function syncPendingStyle(library: string, gameId: string, gamePath: string, settings: GameSettings, gameName?: string): void {
-  const file = pendingPath(library, gameId)
   const ref = settings.aixelStyle
   if (!ref || sameRef(settings, writtenStyleRef(library, gameId))) {
     dropPendingStyle(library, gameId)
     return
   }
-  mkdirSync(join(file, '..'), { recursive: true })
-  writeJsonAtomic(file, {
-    schemaVersion: 1, gameId, styleRef: { styleId: ref.styleId, version: ref.version },
-    ...(gameName?.trim() ? { name: gameName.trim() } : {}), folderName: basename(resolve(gamePath))
-  })
+  writePendingStyle(library, gameId, gamePath, ref, gameName)
 }
 
 const STALE_MS = 30_000

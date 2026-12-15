@@ -79,7 +79,7 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
   }
   const use = (styleId: string | null, update: boolean): Promise<void> => run(async () => {
     const result = await window.wb.aixelUseStyle(gameId, styleId)
-    if (!result.ok) return result.message
+    if (!result.ok) { read(); return result.message }
     await onUsed()
     read()
     return styleUseText(result, update)
@@ -111,7 +111,11 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
     <p className="field-help">새 에셋부터 적용 · 만든 에셋 그대로</p>
     <Dropdown id={`${id}-style`} aria-label="게임 화풍 고르기" value={state?.styleId ?? NONE} options={options} disabled={disabled || busy}
       onChange={(value) => void use(value === NONE ? null : value, false)} />
-    {choices.styles.length === 0 && state === null && <p className="aixel-style-line" role="status">화풍 없음 · aixel 라이브러리에서 화풍을 만드세요.</p>}
+    {choices.failed ? <div className="path-row">
+      <p className="aixel-style-line" role="alert">화풍 목록 읽기 실패</p>
+      <details className="field-help"><summary>오류 자세히</summary>{choices.failed}</details>
+      <Button disabled={disabled || busy} onClick={read}>다시 읽기</Button>
+    </div> : choices.styles.length === 0 && state === null && <p className="aixel-style-line" role="status">화풍 없음 · aixel 라이브러리에서 화풍을 만드세요.</p>}
     {state && <div className="path-row">
       <p className="aixel-style-line" role="status">{chosenText(state)}</p>
       {newer && <Button disabled={disabled || busy} onClick={() => void use(state.styleId, true)}>{state.latest}판으로 갱신</Button>}
@@ -124,7 +128,8 @@ export function AixelStyleField({ gameId, chosen, disabled, onUsed, onLinkLibrar
           : <span className="aixel-style-picture large"><span className="caption">시험 그림 없음</span></span>}
         {state.examples.map((path) => <StylePicture key={path} gameId={gameId} path={path} />)}
       </div>
-      <p className="field-help">{state.palette ? <>어울리는 팔레트 <strong>{state.palette.name}</strong> · {state.palette.same ? '게임 팔레트와 같음' : '게임 팔레트와 다름'}</> : '어울리는 팔레트 없음'}</p>
+      <p className="field-help">{!state.palette ? '어울리는 팔레트 없음' : state.palette.name === null ? '어울리는 팔레트 · 찾을 수 없음'
+        : <>어울리는 팔레트 <strong>{state.palette.name}</strong> · {state.palette.same ? '게임 팔레트와 같음' : '게임 팔레트와 다름'}</>}</p>
     </>}
     {choices.unwritten && <div className="path-row">
       <p className="field-help" role="status">게임 프로필에 아직 안 씀 · aixel 새 에셋은 이전 값</p>

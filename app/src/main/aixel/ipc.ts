@@ -18,7 +18,7 @@ import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
 import { aixelRequest, findAixelApp, isAixelApp, openInAixel } from './openInAixel'
 import { paletteChoices, writePaletteCopy } from './palettes'
-import { dropPendingStyle, hasPendingStyle, pendingStyleWork, styleChoices, styleToUse, syncPendingStyle, withStyleLock, writtenStyleRef } from './styles'
+import { dropPendingStyle, hasPendingStyle, pendingStyleWork, styleChoices, styleToUse, syncPendingStyle, writePendingStyle, withStyleLock, writtenStyleRef } from './styles'
 import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
 import { readSettings } from '../workbench'
@@ -99,8 +99,11 @@ function writtenProfile(library: string | null | undefined, gameId: string): { v
  */
 async function writeGameProfile(game: GameEntry, library: string): Promise<AixelProfileWrite> {
   const write = (): AixelProfileWrite => {
-    const result = writeProfile(game.path, game.id, library, game.displayName ?? game.name)
-    syncPendingStyle(library, game.id, game.path, readSettings(game.path), game.displayName ?? game.name)
+    // The game may have moved to another library while this waited for the lock: that library's write does the work.
+    const now = getGame(game.id)
+    if (now.aixelLibrary !== library) return { status: 'failed', why: 'aixel 라이브러리가 바뀌었습니다. 다시 쓰세요.' }
+    const result = writeProfile(now.path, now.id, library, now.displayName ?? now.name)
+    syncPendingStyle(library, now.id, now.path, readSettings(now.path), now.displayName ?? now.name)
     return result
   }
   if (!pendingStyleWork(library, game.id, readSettings(game.path))) return writeProfile(game.path, game.id, library, game.displayName ?? game.name)
@@ -247,11 +250,22 @@ export function registerAixelIpc(ctx: MainContext): void {
     const library = game.aixelLibrary
     if (!library) return { ok: false as const, message: 'aixel 라이브러리를 먼저 이으세요.' }
     const result = await withStyleLock(library, () => {
+      // Settings read again once the lock is held: another window may have changed the library or automatic writing.
+      const now = getGame(gameId)
+      if (now.aixelLibrary !== library) return { ok: false as const, message: 'aixel 라이브러리가 바뀌었습니다. 다시 고르세요.' }
       const style = styleId === null ? null : styleToUse(library, styleId)
       if (style !== null && 'message' in style) return { ok: false as const, message: style.message }
-      saveRegistrationSettings(game.path, { aixelStyle: style })
-      const profile = game.aixelProfileAuto !== false ? writeProfile(game.path, game.id, library, game.displayName ?? game.name) : null
-      syncPendingStyle(library, game.id, game.path, readSettings(game.path), game.displayName ?? game.name)
+      const gameName = now.displayName ?? now.name
+      // The record that stops aixel deleting the style goes first: when it cannot be written, the settings stay as they were.
+      try {
+        if (style) writePendingStyle(library, now.id, now.path, style, gameName)
+      } catch (error) {
+        return { ok: false as const, message: `화풍을 고르지 못함 · aixel 라이브러리에 쓰지 못했습니다: ${error instanceof Error ? error.message : String(error)}` }
+      }
+      saveRegistrationSettings(now.path, { aixelStyle: style })
+      const profile = now.aixelProfileAuto !== false ? writeProfile(now.path, now.id, library, gameName) : null
+      // Removing a record the profile now covers may fail; the record then only keeps the style a little longer.
+      try { syncPendingStyle(library, now.id, now.path, readSettings(now.path), gameName) } catch { /* left for the next write */ }
       return { ok: true as const, style, profile }
     })
     if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
