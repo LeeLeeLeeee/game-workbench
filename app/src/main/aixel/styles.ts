@@ -15,14 +15,15 @@ import { isRecord } from '../workbench'
 export const validStyleId = (id: string): boolean => /^[\p{L}\p{N}][\p{L}\p{N}-]{0,79}$/u.test(id)
 const HASH = /^[0-9a-f]{64}$/
 
+type StyleOutline = { mode: 'keep' | 'none' } | { mode: 'one-color'; color: string }
+
 /** One version of a style, as far as the game settings read it. */
 interface StyleVersion {
   styleId: string
   name: string
   version: number
   description: string
-  drawing: Record<string, unknown>
-  pixelization: Record<string, unknown>
+  pixelization: { outline: StyleOutline; dithering: unknown; edgeMidtones: unknown }
   /** Representative pictures in order, as content hashes of `styles/<styleId>/images/<hash>.png`. */
   images: string[]
   paletteRef: { paletteId: string; version: number } | null
@@ -36,23 +37,29 @@ const pendingPath = (library: string, gameId: string): string => join(stylesDir(
 const pictureHash = (image: unknown): string[] =>
   isRecord(image) && typeof image.hash === 'string' && HASH.test(image.hash) && image.ext === 'png' ? [image.hash] : []
 
-/** aixel's limits (src/shared/styles.ts STYLE_IMAGE_LIMIT, STYLE_SHADING_STEPS). */
+/** aixel's STYLE_IMAGE_LIMIT (src/shared/styles.ts). */
 const STYLE_IMAGE_LIMIT = 6
-const SHADING_STEPS = { min: 1, max: 8 }
 const oneOf = (value: unknown, options: readonly string[]): boolean => typeof value === 'string' && options.includes(value)
 const positive = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 1
 
-/** The values aixel requires before it reads a style (src/core/styleValues.ts parseStyleFields): a style aixel cannot read is not offered. */
+/** Same compatibility rule as aixel's parseStyleFields (src/core/styleValues.ts). */
+function parseOutline(value: unknown, drawing: unknown): StyleOutline | null {
+  if (value === undefined) {
+    const legacy = isRecord(drawing) ? drawing.outline : undefined
+    if (!isRecord(legacy) || legacy.mode !== 'one-color') return { mode: 'keep' }
+    value = legacy
+  }
+  if (!isRecord(value)) return null
+  const { mode, color } = value
+  if (mode === 'keep' || mode === 'none') return { mode }
+  return mode === 'one-color' && typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)
+    ? { mode, color: color.toLowerCase() } : null
+}
+
+/** The values aixel requires before it reads a style (src/core/styleValues.ts parseStyleFields). */
 function validValues(raw: Record<string, unknown>): boolean {
-  const { name, description, drawing, pixelization, representativeImages, paletteRef } = raw
-  if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !isRecord(drawing) || !isRecord(pixelization)) return false
-  const outline = drawing.outline
-  if (!isRecord(outline) || !oneOf(outline.mode, ['none', 'one-color', 'by-part'])) return false
-  if (outline.mode === 'one-color' && !(typeof outline.color === 'string' && /^#[0-9a-f]{6}$/i.test(outline.color))) return false
-  const steps = drawing.shadingSteps
-  if (!Number.isSafeInteger(steps) || (steps as number) < SHADING_STEPS.min || (steps as number) > SHADING_STEPS.max) return false
-  if (!oneOf(drawing.lightDirection, ['upper-left', 'above', 'upper-right']) || !oneOf(drawing.proportions, ['mannequin', 'large-head'])
-    || !oneOf(drawing.detail, ['simple', 'normal', 'detailed'])) return false
+  const { name, description, pixelization, representativeImages, paletteRef } = raw
+  if (typeof name !== 'string' || !name.trim() || typeof description !== 'string' || !isRecord(pixelization)) return false
   if (!oneOf(pixelization.dithering, ['off', 'shadow-edge', 'on']) || typeof pixelization.edgeMidtones !== 'boolean') return false
   if (paletteRef !== null && paletteRef !== undefined && !(isRecord(paletteRef) && typeof paletteRef.paletteId === 'string' && positive(paletteRef.version))) return false
   return Array.isArray(representativeImages) && representativeImages.length <= STYLE_IMAGE_LIMIT
@@ -63,10 +70,13 @@ function parseVersion(raw: unknown, styleId: string): StyleVersion {
   const bad = new Error('화풍 형식을 읽을 수 없습니다.')
   if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId || !positive(raw.version) || !validValues(raw)) throw bad
   const { name, version, description, drawing, pixelization, representativeImages, paletteRef } = raw as Record<string, unknown> & { name: string; version: number; description: string }
+  const pixel = pixelization as Record<string, unknown>
+  const outline = parseOutline(pixel.outline, drawing)
+  if (!outline) throw bad
   const palette = isRecord(paletteRef) ? { paletteId: paletteRef.paletteId as string, version: paletteRef.version as number } : null
   return {
     styleId, name: name.trim(), version, description,
-    drawing: drawing as Record<string, unknown>, pixelization: pixelization as Record<string, unknown>,
+    pixelization: { outline, dithering: pixel.dithering, edgeMidtones: pixel.edgeMidtones },
     images: (representativeImages as unknown[]).flatMap(pictureHash), paletteRef: palette
   }
 }
@@ -136,14 +146,12 @@ function listStyles(library: string): { styles: AixelStyleItem[]; unreadable: st
   return { styles: styles.sort((a, b) => a.name.localeCompare(b.name, 'ko')), unreadable: unreadable.sort((a, b) => a.localeCompare(b, 'ko')) }
 }
 
-/** Values that differ between two versions: each 그림 and 픽셀화 value, the description, the pictures and the palette. */
+/** Values that differ between two versions: pixelization, description, pictures and palette. */
 function changedValues(before: StyleVersion, after: StyleVersion): number {
   let changed = 0
-  for (const group of ['drawing', 'pixelization'] as const) {
-    for (const key of new Set([...Object.keys(before[group]), ...Object.keys(after[group])])) {
-      if (JSON.stringify(before[group][key]) !== JSON.stringify(after[group][key])) changed++
-    }
-  }
+  if (JSON.stringify(before.pixelization.outline) !== JSON.stringify(after.pixelization.outline)) changed++
+  if (before.pixelization.dithering !== after.pixelization.dithering) changed++
+  if (before.pixelization.edgeMidtones !== after.pixelization.edgeMidtones) changed++
   if (before.description !== after.description) changed++
   if (before.images.join('\n') !== after.images.join('\n')) changed++
   if (JSON.stringify(before.paletteRef) !== JSON.stringify(after.paletteRef)) changed++

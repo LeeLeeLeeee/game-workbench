@@ -48,11 +48,15 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     mkdirSync(join(library, 'styles', styleId, 'images'), { recursive: true })
     writeFileSync(join(library, 'styles', styleId, 'images', `${hash(id)}.png`), bytes(id))
   }
-  const style = (styleId: string, version: number, name: string, shades: number, images: string[]): void => {
+  const style = (styleId: string, version: number, name: string, shades: number | null, images: string[]): void => {
     const doc = {
       schemaVersion: 1, styleId, version, name, description: '굵은 먹선', updatedAt: '2026-12-15T00:00:00Z',
-      drawing: { outline: { mode: 'one-color', color: '#101018' }, shadingSteps: shades, lightDirection: 'upper-left', proportions: 'mannequin', detail: 'normal' },
-      pixelization: { dithering: 'off', edgeMidtones: false },
+      ...(shades === null ?
+        { pixelization: { outline: { mode: 'one-color', color: '#101018' }, dithering: 'off', edgeMidtones: true } } :
+        {
+          drawing: { outline: { mode: 'one-color', color: '#101018' }, shadingSteps: shades, lightDirection: 'upper-left', proportions: 'mannequin', detail: 'normal' },
+          pixelization: { dithering: 'off', edgeMidtones: false }
+        }),
       representativeImages: images.map(image), paletteRef: null
     }
     for (const id of images) putPicture(styleId, id)
@@ -122,7 +126,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     expect(profile()).toMatchObject({ style: null, styleRef: { styleId: 'ink', version: 2 } })
 
     // aixel saves version 3: the game keeps 2 until 「3판으로 갱신」.
-    style('ink', 3, '먹선', 4, ['a', 'b'])
+    style('ink', 3, '먹선', null, ['a', 'b'])
     await refocus(page)
     await expect(tab.getByText('저장된 판 2판 · 최신 판 3판 · 바뀐 값 1개')).toBeVisible()
     expect(profile()).toMatchObject({ styleRef: { version: 2 } })
@@ -173,7 +177,7 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     await expect(tab.getByRole('combobox', { name: '게임 화풍 고르기' })).toHaveValue('먹선 · 저장된 판 3판 · 찾을 수 없음')
     await expect(tab.getByText('저장된 판 3판 · 찾을 수 없음', { exact: true })).toBeVisible()
     expect(settings()).toMatchObject({ aixelStyle: { styleId: 'ink', version: 3, name: '먹선' } })
-    style('ink', 3, '먹선', 4, ['a', 'b'])
+    style('ink', 3, '먹선', null, ['a', 'b'])
     await tab.getByRole('button', { name: '다시 찾기', exact: true }).click()
     await expect(tab.getByText('저장된 판 3판 · 최신 판과 같음')).toBeVisible()
 
