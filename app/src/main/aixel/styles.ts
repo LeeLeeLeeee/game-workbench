@@ -1,0 +1,271 @@
+// 게임 설정 › 게임 화풍 (W79 plan 1절 「게임의 기본 화풍」). aixel owns `<library>/styles/` (aixel src/core/styles.ts);
+// the game names one saved version in its settings and its profile (`styleRef`), and aixel's new-asset screen starts
+// from that version. Assets already made keep the style copy they were made with, so a newer version is only announced.
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync, statSync } from 'node:fs'
+import { mkdir, readdir, rmdir } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { AixelStyleChoices, AixelStyleChosen, AixelStyleItem } from '../../shared/aixelImport'
+import type { AixelStyleRef, GameEntry, GameSettings } from '../../shared/types'
+import { writeJsonAtomic } from '../infra/jsonStore'
+import { isRecord } from '../workbench'
+
+/** aixel's style ID rule (src/core/styleRef.ts parseStyleId). */
+export const validStyleId = (id: string): boolean => /^[\p{L}\p{N}][\p{L}\p{N}-]{0,79}$/u.test(id)
+const HASH = /^[0-9a-f]{64}$/
+
+/** One version of a style, as far as the game settings read it. */
+interface StyleVersion {
+  styleId: string
+  name: string
+  version: number
+  description: string
+  drawing: Record<string, unknown>
+  pixelization: Record<string, unknown>
+  /** Representative pictures in order, as content hashes of `styles/<styleId>/images/<hash>.png`. */
+  images: string[]
+  paletteRef: { paletteId: string; version: number } | null
+}
+
+const stylesDir = (library: string): string => join(library, 'styles')
+const imagePath = (library: string, styleId: string, hash: string): string => join(stylesDir(library), styleId, 'images', `${hash}.png`)
+/** aixel's record of a game style the profile does not name yet (automatic writing off), so its delete check sees it. */
+const pendingPath = (library: string, gameId: string): string => join(stylesDir(library), 'game-defaults', `${gameId}.json`)
+
+const pictureHash = (image: unknown): string[] =>
+  isRecord(image) && typeof image.hash === 'string' && HASH.test(image.hash) && image.ext === 'png' ? [image.hash] : []
+
+function parseVersion(raw: unknown, styleId: string): StyleVersion {
+  const bad = new Error(`화풍 ${styleId}의 형식을 읽을 수 없습니다.`)
+  if (!isRecord(raw) || raw.schemaVersion !== 1 || raw.styleId !== styleId) throw bad
+  const { name, version, description, drawing, pixelization, representativeImages, paletteRef } = raw
+  if (typeof name !== 'string' || !Number.isSafeInteger(version) || (version as number) < 1) throw bad
+  if (!isRecord(drawing) || !isRecord(pixelization)) throw bad
+  const palette = isRecord(paletteRef) && typeof paletteRef.paletteId === 'string' && Number.isSafeInteger(paletteRef.version)
+    ? { paletteId: paletteRef.paletteId, version: paletteRef.version as number } : null
+  return {
+    styleId, name, version: version as number, description: typeof description === 'string' ? description : '',
+    drawing, pixelization, images: Array.isArray(representativeImages) ? representativeImages.flatMap(pictureHash) : [], paletteRef: palette
+  }
+}
+
+/** `<library>/styles/<styleId>.json`, the current version; throws when it is not a style aixel wrote. */
+function readCurrent(library: string, styleId: string): StyleVersion {
+  if (!validStyleId(styleId)) throw new Error('화풍 ID가 올바르지 않습니다.')
+  return parseVersion(JSON.parse(readFileSync(join(stylesDir(library), `${styleId}.json`), 'utf8')), styleId)
+}
+
+/** `<library>/styles/<styleId>/v<version>.json`; null when that version cannot be read. */
+function readVersion(library: string, styleId: string, version: number): StyleVersion | null {
+  if (!validStyleId(styleId) || !Number.isSafeInteger(version) || version < 1) return null
+  try {
+    const found = parseVersion(JSON.parse(readFileSync(join(stylesDir(library), styleId, `v${version}.json`), 'utf8')), styleId)
+    return found.version === version ? found : null
+  } catch {
+    return null
+  }
+}
+
+/** Test drawings (`styles/<styleId>/tests.json`, the last 20), newest first: the saved version they used (null: unsaved values). */
+function readTests(library: string, styleId: string): { version: number | null; hash: string }[] {
+  let raw: unknown
+  try { raw = JSON.parse(readFileSync(join(stylesDir(library), styleId, 'tests.json'), 'utf8')) } catch { return [] }
+  const records = isRecord(raw) && raw.schemaVersion === 1 && Array.isArray(raw.records) ? raw.records : []
+  const tests = records.flatMap((entry) => {
+    if (!isRecord(entry)) return []
+    const version = Number.isSafeInteger(entry.version) ? entry.version as number : null
+    return pictureHash(entry.image).map((hash) => ({ version, hash, at: typeof entry.createdAt === 'string' ? entry.createdAt : '' }))
+  })
+  return tests.sort((a, b) => b.at.localeCompare(a.at)).map(({ version, hash }) => ({ version, hash }))
+}
+
+/** Every readable style of the library, by name; the unreadable ones by id. */
+function listStyles(library: string): { styles: AixelStyleItem[]; unreadable: string[] } {
+  let names: string[] = []
+  try {
+    names = readdirSync(stylesDir(library), { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json') && !entry.name.startsWith('.')).map((entry) => entry.name.slice(0, -5))
+  } catch {
+    return { styles: [], unreadable: [] }
+  }
+  const styles: AixelStyleItem[] = []
+  const unreadable: string[] = []
+  for (const id of names) {
+    try {
+      const style = readCurrent(library, id)
+      styles.push({ styleId: id, name: style.name, version: style.version, tests: readTests(library, id).filter((test) => test.version === style.version).length })
+    } catch {
+      unreadable.push(id)
+    }
+  }
+  return { styles: styles.sort((a, b) => a.name.localeCompare(b.name, 'ko')), unreadable: unreadable.sort() }
+}
+
+/** Values that differ between two versions: each 그림 and 픽셀화 value, the description, the pictures and the palette. */
+function changedValues(before: StyleVersion, after: StyleVersion): number {
+  let changed = 0
+  for (const group of ['drawing', 'pixelization'] as const) {
+    for (const key of new Set([...Object.keys(before[group]), ...Object.keys(after[group])])) {
+      if (JSON.stringify(before[group][key]) !== JSON.stringify(after[group][key])) changed++
+    }
+  }
+  if (before.description !== after.description) changed++
+  if (before.images.join('\n') !== after.images.join('\n')) changed++
+  if (JSON.stringify(before.paletteRef) !== JSON.stringify(after.paletteRef)) changed++
+  return changed
+}
+
+/** The recommended palette's name, from the version it names, else its current file. */
+function paletteName(library: string, ref: { paletteId: string; version: number }): string | null {
+  if (!ref.paletteId || ref.paletteId.startsWith('.') || /[/\\\0]/.test(ref.paletteId)) return null
+  for (const file of [join(library, 'palettes', ref.paletteId, `v${ref.version}.json`), join(library, 'palettes', `${ref.paletteId}.json`)]) {
+    try {
+      const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+      if (isRecord(raw) && typeof raw.name === 'string') return raw.name
+    } catch { /* the next file */ }
+  }
+  return null
+}
+
+function chosenState(library: string, ref: AixelStyleRef, settings: GameSettings): AixelStyleChosen {
+  let latest: StyleVersion | null = null
+  try { latest = readCurrent(library, ref.styleId) } catch { latest = null }
+  // aixel keeps every saved version under styles/<id>/; the current file alone does not prove its archive exists.
+  const saved = readVersion(library, ref.styleId, ref.version)
+  const test = saved ? readTests(library, ref.styleId).find((entry) => entry.version === ref.version) : undefined
+  const palette = saved?.paletteRef ?? null
+  return {
+    styleId: ref.styleId, name: saved?.name ?? ref.name, version: ref.version, latest: latest?.version ?? null, found: saved !== null,
+    changedValues: saved && latest && latest.version !== saved.version ? changedValues(saved, latest) : 0,
+    test: test ? imagePath(library, ref.styleId, test.hash) : null,
+    examples: saved ? saved.images.map((hash) => imagePath(library, ref.styleId, hash)) : [],
+    palette: palette ? { name: paletteName(library, palette) ?? palette.paletteId, same: settings.aixelPalette?.paletteId === palette.paletteId } : null
+  }
+}
+
+/** A profile's styleRef: undefined when the profile or the field is absent. */
+export type AixelStyleRefInProfile = { styleId: string; version: number } | null | undefined
+
+const sameRef = (settings: GameSettings, written: AixelStyleRefInProfile): boolean => {
+  const ref = settings.aixelStyle
+  if (ref === undefined) return true
+  if (ref === null || !written) return ref === null && written === null
+  return written.styleId === ref.styleId && written.version === ref.version
+}
+
+/** `why`: the linked library cannot be read. `written`: the styleRef the library's game profile holds now. */
+export function styleChoices(game: Pick<GameEntry, 'aixelLibrary'>, settings: GameSettings, written: AixelStyleRefInProfile, why?: string): AixelStyleChoices {
+  const library = game.aixelLibrary ?? null
+  const ref = settings.aixelStyle ?? null
+  if (!library || why !== undefined) return { library: null, ...(why === undefined ? {} : { why }), styles: [], unreadable: [], chosen: null, unwritten: false }
+  return { library, ...listStyles(library), chosen: ref ? chosenState(library, ref, settings) : null, unwritten: !sameRef(settings, written) }
+}
+
+/** The exact saved version to record, read from the library: its current version, whose archive must exist. */
+export function styleToUse(library: string, styleId: string): AixelStyleRef | { message: string } {
+  try {
+    const style = readCurrent(library, styleId)
+    if (!readVersion(library, styleId, style.version)) return { message: `aixel에서 화풍 ${style.name}의 ${style.version}판 보관본을 찾을 수 없습니다.` }
+    return { styleId, version: style.version, name: style.name }
+  } catch (error) {
+    return { message: error instanceof Error && 'code' in error && error.code === 'ENOENT' ? `aixel에서 화풍 ${styleId}을 찾을 수 없습니다.` : error instanceof Error ? error.message : String(error) }
+  }
+}
+
+/** The styleRef the library's profile of this game holds: undefined when there is no profile or no field. */
+export function writtenStyleRef(library: string, gameId: string): AixelStyleRefInProfile {
+  try {
+    const profile: unknown = JSON.parse(readFileSync(join(library, 'profiles', `${gameId}.json`), 'utf8'))
+    if (!isRecord(profile) || !('styleRef' in profile)) return undefined
+    const ref = profile.styleRef
+    if (ref === null) return null
+    return isRecord(ref) && typeof ref.styleId === 'string' && Number.isSafeInteger(ref.version) ? { styleId: ref.styleId, version: ref.version as number } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether syncPendingStyle has anything to do: a chosen style, or a record left from before. */
+export const pendingStyleWork = (library: string, gameId: string, settings: GameSettings): boolean =>
+  !!settings.aixelStyle || existsSync(pendingPath(library, gameId))
+
+/**
+ * Keeps aixel's 「반영 전 게임 화풍」 record in step: present while the settings name a style the profile does not
+ * (so the style cannot be deleted in aixel meanwhile), removed once the profile names it or the choice is cleared.
+ * Call under withStyleLock.
+ */
+export function syncPendingStyle(library: string, gameId: string, gamePath: string, settings: GameSettings, gameName?: string): void {
+  const file = pendingPath(library, gameId)
+  const ref = settings.aixelStyle
+  if (!ref || sameRef(settings, writtenStyleRef(library, gameId))) {
+    rmSync(file, { force: true })
+    return
+  }
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeJsonAtomic(file, {
+    schemaVersion: 1, gameId, styleRef: { styleId: ref.styleId, version: ref.version },
+    ...(gameName?.trim() ? { name: gameName.trim() } : {}), folderName: basename(resolve(gamePath))
+  })
+}
+
+const STALE_MS = 30_000
+const WAIT_MS = 60_000
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
+const removeEmpty = (path: string): void => {
+  try { rmdirSync(path) } catch { /* gone, or another holder's */ }
+}
+
+/**
+ * The library's style lock, shared with aixel (`styles/.lock`, aixel src/core/stageLock.ts): a folder holding one
+ * `<pid>-<uuid>` owner folder. aixel checks the styles in use and deletes under it, so a game style is checked and
+ * recorded under it too.
+ */
+export async function withStyleLock<T>(library: string, work: () => T): Promise<T> {
+  const lock = join(stylesDir(library), '.lock')
+  await mkdir(stylesDir(library), { recursive: true })
+  const owner = `${process.pid}-${randomUUID()}`
+  const token = join(lock, owner)
+  const deadline = Date.now() + WAIT_MS
+  for (;;) {
+    try {
+      await mkdir(lock)
+      try {
+        await mkdir(token)
+        const entries = await readdir(lock)
+        if (entries.length === 1 && entries[0] === owner) break
+      } catch { /* another holder won */ }
+      removeEmpty(token)
+      removeEmpty(lock)
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+      try {
+        const owners = await readdir(lock)
+        if (owners.length || Date.now() - statSync(lock).mtimeMs >= STALE_MS) {
+          for (const name of owners) {
+            const match = /^(\d+)-[\da-f-]{36}$/.exec(name)
+            if (match && !alive(Number(match[1]))) removeEmpty(join(lock, name))
+          }
+          await rmdir(lock).catch(() => undefined)
+        }
+      } catch { /* the holder finished */ }
+    }
+    if (Date.now() >= deadline) throw new Error('aixel 화풍 저장이 끝나지 않았습니다. 잠시 뒤 다시 시도해 주세요.')
+    await sleep(25)
+  }
+  try {
+    return work()
+  } finally {
+    removeEmpty(token)
+    removeEmpty(lock)
+  }
+}

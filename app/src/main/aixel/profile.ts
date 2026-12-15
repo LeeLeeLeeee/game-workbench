@@ -75,7 +75,9 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Profi
       tileSize: { width: tile, height: tile },
       palette: palette ? palette.map((color) => color.toLowerCase()) : null,
       ...(settings.aixelPalette ? { paletteRef: { ...settings.aixelPalette } } : {}),
+      // The older free-text style stays null; the game's style is the saved version below (W79 plan 1절).
       style: null,
+      ...(settings.aixelStyle !== undefined ? { styleRef: settings.aixelStyle && { styleId: settings.aixelStyle.styleId, version: settings.aixelStyle.version } } : {}),
       // The same 사람 기준 키 the game settings show (aixel used its own 48px when this was null).
       referenceHeight: gameReferenceHeight(make),
       characters: refs.characters.map((ref) => ({ name: ref.name, file: place('characters', ref) })),

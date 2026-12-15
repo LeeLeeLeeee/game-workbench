@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonOptional, writeJsonAtomic } from './infra/jsonStore'
-import type { AixelPaletteRef, GameSettings, Judgments } from '../shared/types'
+import type { AixelPaletteRef, AixelStyleRef, GameSettings, Judgments } from '../shared/types'
 
 // <game>/.workbench/{settings,judgments}.json (spec §2). Sync I/O: the files are small, and a sync
 // read-modify-write cannot interleave with another one in the main process.
@@ -48,14 +48,27 @@ function paletteRef(value: unknown): AixelPaletteRef | null {
   return Number.isSafeInteger(version) && (version as number) >= 1 ? { paletteId, version: version as number } : null
 }
 
+/** 게임 화풍: a saved style version, or null for 「고르지 않음」; undefined when absent or unreadable. */
+function styleRef(value: unknown): AixelStyleRef | null | undefined {
+  if (value === null) return null
+  if (!isRecord(value)) return undefined
+  const { styleId, version, name } = value
+  // aixel's style ID rule (aixel src/core/styleRef.ts).
+  if (typeof styleId !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N}-]{0,79}$/u.test(styleId)) return undefined
+  if (!Number.isSafeInteger(version) || (version as number) < 1) return undefined
+  return { styleId, version: version as number, name: typeof name === 'string' && name.trim() ? name.trim() : styleId }
+}
+
 export function normalizeSettings(raw: unknown): GameSettings {
   const o = isRecord(raw) ? raw : {}
   const palette = text(o.palette)
   const aixelPalette = palette === null ? null : paletteRef(o.aixelPalette)
+  const aixelStyle = styleRef(o.aixelStyle)
   return {
     characterDir: text(o.characterDir),
     palette,
     ...(aixelPalette ? { aixelPalette } : {}),
+    ...(aixelStyle !== undefined ? { aixelStyle } : {}),
     view: o.view === 'top' ? 'top' : 'side',
   }
 }

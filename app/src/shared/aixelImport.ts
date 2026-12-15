@@ -441,6 +441,52 @@ export type AixelPaletteUse =
   | { ok: true; paletteId: string; version: number; file: string; colors: string[]; offPaletteAssets: string[] }
   | { ok: false; message: string }
 
+/** One aixel library style in the 게임 화풍 list: its current version. */
+export interface AixelStyleItem {
+  styleId: string
+  name: string
+  version: number
+  /** Saved test drawings of the current version. */
+  tests: number
+}
+
+/** The game's chosen style version as the library holds it now. Pictures are absolute paths inside the library. */
+export interface AixelStyleChosen {
+  styleId: string
+  /** The name at the saved version, else the name the settings kept. */
+  name: string
+  version: number
+  /** The library's current version; null when the style is gone. */
+  latest: number | null
+  /** The saved version itself can be read (its picture paths and values below come from it). */
+  found: boolean
+  /** Values that differ between the saved and the current version. */
+  changedValues: number
+  /** The newest test drawing made with the saved version; null when there is none. */
+  test: string | null
+  examples: string[]
+  /** The palette the saved version recommends; `same`: it is the game palette (any version). */
+  palette: { name: string; same: boolean } | null
+}
+
+/** 게임 설정 › 게임 화풍. */
+export interface AixelStyleChoices {
+  /** null: no library is linked, or it cannot be read (`why`). */
+  library: string | null
+  why?: string
+  styles: AixelStyleItem[]
+  /** Style files the library has but that could not be read. */
+  unreadable: string[]
+  /** null: no style (「고르지 않음」 or never set). */
+  chosen: AixelStyleChosen | null
+  /** The library's game profile does not name the setting yet (automatic writing is off, or the write failed). */
+  unwritten: boolean
+}
+
+export type AixelStyleUse =
+  | { ok: true; style: import('./types').AixelStyleRef | null; profile: AixelProfileWrite | null }
+  | { ok: false; message: string }
+
 // ───────────────────────── Game profile (5-5) ─────────────────────────
 
 /** `<library>/profiles/<gameId>.json`, as in export-bundle-spec.md 「게임 프로필」. */
@@ -457,7 +503,10 @@ export interface AixelGameProfile {
   palette: string[] | null
   /** The aixel palette `palette` was copied from (palettes.md 6절); absent when the game palette is a plain file. */
   paletteRef?: import('./types').AixelPaletteRef | null
+  /** Older free-text style; workbench writes null. */
   style: string | null
+  /** 게임 화풍: the saved style version new assets start from; null when 「고르지 않음」, absent when never set. */
+  styleRef?: { styleId: string; version: number } | null
   referenceHeight: number | null
   /** PNG paths relative to the profile file's folder. */
   characters: { name: string; file: string }[]

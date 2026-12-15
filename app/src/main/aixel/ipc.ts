@@ -4,7 +4,7 @@ import { resolve, sep } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
-import type { SpriteSheet } from '../../shared/types'
+import type { GameEntry, SpriteSheet } from '../../shared/types'
 import { EVENTS } from '../../shared/ipc'
 import { configuredAixelApp, getGame, godotPathFor, loadConfig, setAixelApp, setGameAixel } from '../config'
 import { handle, type MainContext } from '../context'
@@ -17,6 +17,7 @@ import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
 import { aixelRequest, findAixelApp, isAixelApp, openInAixel } from './openInAixel'
 import { paletteChoices, writePaletteCopy } from './palettes'
+import { pendingStyleWork, styleChoices, styleToUse, syncPendingStyle, withStyleLock, writtenStyleRef } from './styles'
 import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
 import { readSettings } from '../workbench'
@@ -91,6 +92,17 @@ function writtenProfile(library: string | null | undefined, gameId: string): { v
   }
 }
 
+/** After a profile write: the pending record of the game style follows what the profile now names. */
+async function settlePendingStyle(game: GameEntry): Promise<void> {
+  const library = game.aixelLibrary
+  if (!library || !pendingStyleWork(library, game.id, readSettings(game.path))) return
+  try {
+    await withStyleLock(library, () => syncPendingStyle(library, game.id, game.path, readSettings(game.path), game.displayName ?? game.name))
+  } catch (error) {
+    console.warn('aixel 반영 전 게임 화풍을 정리하지 못했습니다.', error instanceof Error ? error.message : error)
+  }
+}
+
 export function registerAixelIpc(ctx: MainContext): void {
   registerMigrationIpc(ctx)
   // Startup: the app's registration scan leaves aixel journals to recoverAixelImports, so the screen can say what happened.
@@ -131,6 +143,7 @@ export function registerAixelIpc(ctx: MainContext): void {
     const next = setGameAixel(gameId, { aixelLibrary: folder })
     // The screen says what the write did (its version, or why it failed), so it never claims a profile it did not write.
     const profile = next.aixelProfileAuto !== false ? writeProfile(next.path, next.id, folder, next.displayName ?? next.name) : undefined
+    await settlePendingStyle(next)
     ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     return profile ? { library: folder, profile } : { library: folder }
   })
@@ -169,9 +182,11 @@ export function registerAixelIpc(ctx: MainContext): void {
     if (dismissRecovery === true) recoveredSince.delete(gameId)
     return readNotices(game, recoveredSince.get(gameId))
   })
-  handle('aixelWriteProfile', (gameId) => {
+  handle('aixelWriteProfile', async (gameId) => {
     const game = getGame(gameId)
-    return writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
+    const result = writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
+    await settlePendingStyle(game)
+    return result
   })
   handle('aixelPalettes', (gameId) => {
     const game = getGame(gameId)
@@ -188,6 +203,31 @@ export function registerAixelIpc(ctx: MainContext): void {
     // The asset checks and the profile (paletteRef) follow the settings change.
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
     return { ok: true as const, paletteId, version: palette.version, file: copy.file, colors: palette.colors, offPaletteAssets: offGamePaletteAssets(game.path) }
+  })
+  handle('aixelStyles', (gameId) => {
+    const game = getGame(gameId)
+    const info = game.aixelLibrary ? readLibraryInfo(game.aixelLibrary) : null
+    const why = info && 'why' in info ? info.why : undefined
+    return styleChoices(game, readSettings(game.path), game.aixelLibrary && !why ? writtenStyleRef(game.aixelLibrary, game.id) : undefined, why)
+  })
+  // 게임 화풍: the library's current version of a style (also 「N판으로 갱신」), or null for 「고르지 않음」. The profile is
+  // written right away when it writes by itself, so aixel's new-asset screen and its delete check see the choice.
+  // Under aixel's style lock: the version is checked and the reference left (profile or pending record) before aixel
+  // can delete it (W79 plan 1절).
+  handle('aixelUseStyle', async (gameId, styleId) => {
+    const game = getGame(gameId)
+    const library = game.aixelLibrary
+    if (!library) return { ok: false as const, message: 'aixel 라이브러리를 먼저 이으세요.' }
+    const result = await withStyleLock(library, () => {
+      const style = styleId === null ? null : styleToUse(library, styleId)
+      if (style !== null && 'message' in style) return { ok: false as const, message: style.message }
+      saveRegistrationSettings(game.path, { aixelStyle: style })
+      const profile = game.aixelProfileAuto !== false ? writeProfile(game.path, game.id, library, game.displayName ?? game.name) : null
+      syncPendingStyle(library, game.id, game.path, readSettings(game.path), game.displayName ?? game.name)
+      return { ok: true as const, style, profile }
+    })
+    if (result.ok) ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
+    return result
   })
   handle('aixelManagedLock', (gameId, char) => {
     const root = getGame(gameId).path
@@ -242,6 +282,7 @@ export function registerAixelIpc(ctx: MainContext): void {
       const game = loadConfig().games.find((entry) => entry.id === gameId)
       if (!game?.aixelLibrary || game.aixelProfileAuto === false) return
       const result = writeProfile(game.path, game.id, game.aixelLibrary, game.displayName ?? game.name)
+      void settlePendingStyle(game)
       if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
       // An open 설정 reads the new version and time (W66e review 5). The unwrapped emit does not start another write.
       if (result.status === 'written') emit(EVENTS.changed, { gameId, scope: 'settings' })
