@@ -25,11 +25,15 @@ const hash = (id: string): string => id.repeat(64)
 const picture = (id: string): string => join(library, 'styles', 'ink', 'images', `${hash(id)}.png`)
 
 /** Saves a version the way aixel does (src/core/styles.ts): the archived copy, then the current file. */
-function style(styleId: string, version: number, name: string, values: { shades?: number; images?: string[]; palette?: { paletteId: string; version: number } | null } = {}): void {
+function style(styleId: string, version: number, name: string, values: { shades?: number; edgeMidtones?: boolean; images?: string[]; palette?: { paletteId: string; version: number } | null } = {}): void {
   const doc = {
     schemaVersion: 1, styleId, version, name, description: '굵은 먹선', updatedAt: '2026-12-15T00:00:00Z',
-    drawing: { outline: { mode: 'one-color', color: '#101018' }, shadingSteps: values.shades ?? 3, lightDirection: 'upper-left', proportions: 'mannequin', detail: 'normal' },
-    pixelization: { dithering: 'off', edgeMidtones: false },
+    ...(values.shades === undefined ?
+      { pixelization: { outline: { mode: 'one-color', color: '#1010af' }, dithering: 'off', edgeMidtones: values.edgeMidtones ?? false } } :
+      {
+        drawing: { outline: { mode: 'one-color', color: '#1010AF' }, shadingSteps: values.shades, lightDirection: 'upper-left', proportions: 'mannequin', detail: 'normal' },
+        pixelization: { dithering: 'off', edgeMidtones: false }
+      }),
     representativeImages: (values.images ?? ['a', 'b']).map((id) => ({ hash: hash(id), ext: 'png', name: `${id}.png`, width: 64, height: 64 })),
     paletteRef: values.palette ?? null
   }
@@ -61,7 +65,7 @@ it('tells an unlinked library, no styles and unreadable ones apart', () => {
   expect(styleChoices({ aixelLibrary: null }, readSettings(game), undefined)).toMatchObject({ library: null, styles: [], chosen: null })
   expect(choices()).toMatchObject({ library, styles: [], unreadable: [], chosen: null, unwritten: false })
   style('ink', 2, '먹선')
-  style('flat', 1, '색면')
+  style('flat', 1, '색면', { shades: 2 })
   json(join(library, 'styles', 'broken.json'), { schemaVersion: 1, styleId: 'other' })
   // Values aixel would refuse (src/core/styleValues.ts) make a style unreadable, by the name it carries.
   json(join(library, 'styles', 'empty.json'), { schemaVersion: 1, styleId: 'empty', version: 1, name: '빈 값', description: '', drawing: {}, pixelization: {}, representativeImages: [], paletteRef: null })
@@ -103,10 +107,10 @@ it('saves the current version, writes styleRef into the profile and keeps the ol
 })
 
 it('announces a newer version with the changed values and moves only when picked again', () => {
-  style('ink', 2, '먹선')
+  style('ink', 2, '먹선', { shades: 3 })
   pick('ink')
   writeProfile(game, 'pk', library)
-  style('ink', 3, '먹선', { shades: 4, images: ['a', 'b', 'c'] })
+  style('ink', 3, '먹선', { edgeMidtones: true, images: ['a', 'b', 'c'] })
   const chosen = choices({ styleId: 'ink', version: 2 }).chosen
   expect(chosen).toMatchObject({ version: 2, latest: 3, found: true, changedValues: 2 })
   // The pictures are still those of the saved version.
@@ -194,4 +198,17 @@ it('waits for a live holder of the style lock and clears one left by a stopped p
   await withStyleLock(library, () => { done = false })
   expect(done).toBe(false)
   expect(existsSync(lock)).toBe(false)
+})
+
+it('ignores retired drawing values and counts a change to the normalized outline', () => {
+  style('ink', 1, '먹선', { shades: 2 })
+  pick('ink')
+  style('ink', 2, '먹선', { shades: 5 })
+  expect(choices().chosen).toMatchObject({ latest: 2, changedValues: 0 })
+  const path = join(library, 'styles', 'ink.json')
+  const newer = { ...read(path), pixelization: { outline: { mode: 'none' }, dithering: 'off', edgeMidtones: false } }
+  json(path, newer)
+  json(join(library, 'styles', 'ink', 'v2.json'), newer)
+  expect(choices().chosen).toMatchObject({ latest: 2, changedValues: 1 })
+  expect(read(path)).toEqual(newer)
 })
