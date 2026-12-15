@@ -186,9 +186,16 @@ export function writtenStyleRef(library: string, gameId: string): AixelStyleRefI
   }
 }
 
+export const hasPendingStyle = (library: string, gameId: string): boolean => existsSync(pendingPath(library, gameId))
+
 /** Whether syncPendingStyle has anything to do: a chosen style, or a record left from before. */
 export const pendingStyleWork = (library: string, gameId: string, settings: GameSettings): boolean =>
-  !!settings.aixelStyle || existsSync(pendingPath(library, gameId))
+  !!settings.aixelStyle || hasPendingStyle(library, gameId)
+
+/** Removes this game's pending record. Call under withStyleLock. */
+export function dropPendingStyle(library: string, gameId: string): void {
+  rmSync(pendingPath(library, gameId), { force: true })
+}
 
 /**
  * Keeps aixel's 「반영 전 게임 화풍」 record in step: present while the settings name a style the profile does not
@@ -199,7 +206,7 @@ export function syncPendingStyle(library: string, gameId: string, gamePath: stri
   const file = pendingPath(library, gameId)
   const ref = settings.aixelStyle
   if (!ref || sameRef(settings, writtenStyleRef(library, gameId))) {
-    rmSync(file, { force: true })
+    dropPendingStyle(library, gameId)
     return
   }
   mkdirSync(join(file, '..'), { recursive: true })

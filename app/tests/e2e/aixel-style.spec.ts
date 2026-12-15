@@ -159,6 +159,18 @@ test('게임 화풍을 고르고 새 판으로 갱신하고 고르지 않음으�
     style('ink', 3, '먹선', 4, ['a', 'b'])
     await tab.getByRole('button', { name: '다시 찾기', exact: true }).click()
     await expect(tab.getByText('저장된 판 3판 · 최신 판과 같음')).toBeVisible()
+
+    // Another library: the record waiting in the one left is removed, the new one gets it (automatic writing is off).
+    await page.evaluate(() => window.wb.aixelWriteProfile('fresh'))
+    json(pending, { schemaVersion: 1, gameId: 'fresh', styleRef: { styleId: 'ink', version: 3 } })
+    const other = join(root, 'other')
+    json(join(other, 'library.json'), { schemaVersion: 1, libraryId: 'lib-2', name: '둘째', createdAt: '2026-12-01T00:00:00.000Z' })
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [folder] })) as typeof dialog.showOpenDialog
+    }, other)
+    await page.evaluate(() => window.wb.aixelPickLibrary('fresh'))
+    expect(existsSync(pending)).toBe(false)
+    expect(JSON.parse(readFileSync(join(other, 'styles', 'game-defaults', 'fresh.json'), 'utf8'))).toMatchObject({ styleRef: { styleId: 'ink', version: 3 } })
   } finally {
     await app.close()
     rmSync(root, { recursive: true, force: true })
