@@ -110,13 +110,13 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니다. 여기에는 Workbench가 지킬 꼴만 적습니다.
 
-- 레이어 이펙트의 `effect.json`은 값 이펙트와 같은 `version: 2` 층 문서입니다. aixel이 구운 레이어는 시트 층(`style: "sheet"`)이고 `sheet.file`이 `layers/<층 id>.png`입니다. 한 번 터지는 값 레이어는 값 층 그대로 들어 있고 Workbench가 굽습니다. `sheet.png`는 넣지 않으며, 한 이펙트에 `sheet.png` 층과 `layers/` 층을 섞으면 거절합니다.
+- 레이어 이펙트의 `effect.json`은 값 이펙트와 같은 `version: 2` 층 문서입니다. aixel이 구운 레이어는 시트 층(`style: "sheet"`)이고 `sheet.file`이 `layers/<층 id>.png`입니다. 값으로 보낸 레이어는 Workbench가 굽습니다. `sheet.png`는 넣지 않으며, 한 이펙트에 `sheet.png` 층과 `layers/` 층을 섞으면 거절합니다.
 - `layers/` 시트 층이 하나라도 있으면 Workbench는 이 묶음을 갈래 `layers`로 읽습니다. 없으면 지금처럼 값 이펙트(`values`)입니다.
 - 시트 PNG는 칸을 가로 한 줄로 놓습니다(`frameWidth × frameCount`, `frameHeight`). 칸 한 변은 1024px 이하, 컷은 1~64장입니다. 층 id와 파일 이름이 같아야 합니다.
-- `layers/` 시트의 `sheet.anchor`는 칸 밖도 허용합니다(−1024~2048). 모든 레이어가 같은 붙는 점에 놓이게 하려는 것입니다.
+- `layers/` 시트의 `sheet.anchor`는 컷 왼쪽 위에서 레이어 부착점까지의 좌표이며 칸 밖도 허용합니다(−1024~2048). Workbench는 시트를 한 변 4096px 이내로 다시 배치합니다.
 - 새 칸 `lasts`는 시트 층에만 씁니다: `"once"`, `"cast"`, `{ "ms": 100~60000 }`. 수명은 `한 바퀴 L = durations 합`일 때 `once` = `L`, `cast` = `max(1, 올림(시전 남은 시간 ÷ L)) × L`, `{ ms }` = `올림(ms ÷ L) × L`입니다. 예: 시전 800ms, 한 바퀴 480ms → 960ms. `sheet.loop`은 `once`면 false, 아니면 true입니다.
 - 새 칸 `blend`는 시트 층과 값 층 모두에 쓸 수 있고 값은 `"add"`뿐입니다. 없으면 보통 섞기입니다.
-- `order`가 0 미만이면 공격자 뒤, 1 이상이면 앞입니다. aixel은 0을 쓰지 않습니다. 시트 층의 `trigger`는 `"inherit"`, `offsetX`, `offsetY`는 0, `scale`은 1입니다.
+- `order`가 0 미만이면 공격자 뒤, 0 이상이면 앞입니다. 픽셀 방식 시트의 `trigger`는 `"inherit"`, `offsetX`, `offsetY`는 0입니다. 손질한 값 층을 시트로 보낼 때는 원래 `order`, `trigger`, `offsetX`, `offsetY`를 씁니다. 시트의 `scale`은 1이며 값 층의 배율은 픽셀에 반영합니다. 게임은 오프셋을 진행 방향에 맞춰 적용합니다. 시트로 바뀐 `orb`와 `streak`가 투사체 몸통에 붙으면 각 주기를 비행이 끝날 때까지 반복합니다.
 - 층 id는 지금 `idPattern`을 지킵니다. aixel은 시트 층에 레이어 id(`^[a-z][a-z0-9-]{0,31}$`)를, 값 층에 `<레이어 id>-<안 층 id>`를 다듬은 id를 씁니다.
 - `export.json.files`에는 `asset.json`, `effect.json`과 모든 `layers/*.png`의 SHA-256을 적습니다.
 - 새 칸은 모두 선택이므로 `sheet.png` 하나인 옛 이펙트와 값 이펙트는 읽기, 굽기 해시, 구운 칸 크기가 바뀌지 않습니다.

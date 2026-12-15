@@ -90,6 +90,7 @@
 - 설치 기록 `record.files`에 `effect.json`과 모든 `layers/*.png`를 적습니다. 값 이펙트는 지금처럼 비워 둡니다.
 - 지난 기록에 있고 새 판에 없는 `layers/*.png`는 지웁니다. 새 판이 값 이펙트(`values`)로 바뀌어도 같은 규칙이라 옛 레이어 파일이 남지 않습니다. 게임이 `layers/`에 따로 넣은 파일은 지우지 않습니다.
 - 굽기 결과 `baked/latest.json`에 `layerFileHashes`와 `nativeValues: true`를 적습니다. 레이어 그림만 바뀐 판도 다시 굽습니다.
+- 굽기는 `layers/` 시트의 컷 길이와 부착점을 읽고 한 변 4096px 이내에 컷을 다시 배치합니다. 게임 재생은 레이어 오프셋을 진행 방향에 맞춰 적용합니다. 투사체 몸통에 붙은 반복 시트는 비행이 끝날 때까지 재생합니다.
 
 움직이는 타일셋은 첫 컷 파일, `tileset.json`, `motion/` 파일을 한 트랜잭션에서 설치합니다. 첫 컷과 `motion/`이 다른 판인 상태는 만들지 않습니다. 새 판에서 빠진 `motion/` 파일과 `variants.png`는 지웁니다. 방 자료는 `motion/`을 컷마다 잘라 `RoomTiles.motion`으로 넘기고, 재료 해시에는 `tileset.json`, `tiles.png`, `lower.png`(47장), `variants.png` 다음에 `motion/` 파일을 같은 순서로 넣습니다.
 
