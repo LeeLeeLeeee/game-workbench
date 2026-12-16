@@ -2,7 +2,7 @@ import { readImportedEffectSets } from '../assets/aixelEffectSetStore'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'
-import { registrationBytes, REGISTRATION_MARKER, safeRegistrationPath } from '../assets/registrationOutput'
+import { registrationBytes, registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import type { MigrationDraftOwnership } from '../../shared/migration'
 import type {
   AixelAssetKind, AixelBase, AixelLibraryEntry, AixelLibraryView, AixelManagedLock, AixelNotices, AixelSource
@@ -120,6 +120,32 @@ export function readAixelManagement(gamePath: string, dir: string): { rig: Retur
     if (lock && 'registeredDir' in lock && resolve(gamePath, lock.registeredDir).normalize('NFC') === registered) return { rig: undefined, assetId: lock.assetId }
   }
   return null
+}
+
+/** Recover a legacy game's ID only when its profiled imports agree. A profile's name is display metadata. */
+export function legacyAixelProfileId(gamePath: string): string | undefined {
+  return withRegistrationDirectoryListing(gamePath, (entries) => {
+    const imports = '.workbench/aixel-imports'
+    const root = registrationPath(gamePath, imports)
+    if (!root.stat?.isDirectory()) return
+    const ids = new Set<string>()
+    for (const assetId of folders(root.path, entries)) {
+      if (!uuid(assetId)) continue
+      try {
+        const record = registrationJson(gamePath, `${imports}/${assetId}/registered-v2.json`)
+        if (!isRecord(record) || !safeRegistrationPath(record.dir) || !isRecord(record.source)) continue
+        const { source } = record
+        if (source.type !== 'asset-tool' || source.assetId !== assetId || !text(source.libraryId) || !edition(source.exportVersion)) continue
+        const marker = registrationJson(gamePath, `${record.dir}/${REGISTRATION_MARKER}`)
+        if (!isRecord(marker) || marker.version !== 1 || !isRecord(marker.source) || !isRecord(marker.profile)) continue
+        if (marker.source.type !== source.type || marker.source.assetId !== assetId || marker.source.libraryId !== source.libraryId ||
+            marker.source.exportVersion !== source.exportVersion || !edition(marker.profile.version)) continue
+        const id = marker.profile.gameId
+        if (safeRegistrationPath(id) && !id.includes('/')) ids.add(id)
+      } catch { /* A missing or damaged registration cannot identify the game. */ }
+    }
+    if (ids.size === 1) return [...ids][0]
+  })
 }
 
 export interface InstalledAixel {

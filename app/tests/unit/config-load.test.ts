@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
@@ -107,6 +107,81 @@ it('starts a folder retry in the rejected folder and clears it on cancel', async
   expect(picker.mock.calls[1]?.[0]).toMatchObject({ defaultPath: folder })
   await expect(invoke('addGame')).resolves.toBeNull()
   expect(picker.mock.calls[2]?.[0]).toMatchObject({ defaultPath: undefined })
+})
+
+it('keeps the ID when a game is re-added, and gives a copy its own ID', async () => {
+  const game = join(h.dir, 'game')
+  const alias = join(h.dir, 'alias')
+  const copy = join(h.dir, 'copy')
+  const moved = join(h.dir, 'moved')
+  mkdirSync(game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  symlinkSync(game, alias)
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [alias] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [copy] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [moved] })
+  const { invoke, loadConfig } = await register()
+
+  await invoke('addGame')
+  const id = loadConfig().games[0].id
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([id])
+
+  invoke('removeGame', id)
+  cpSync(game, copy, { recursive: true })
+  await invoke('addGame')
+  const copyId = loadConfig().games[0].id
+  expect(copyId).not.toBe(id)
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([copyId, id])
+
+  invoke('removeGame', id)
+  renameSync(game, moved)
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([copyId, id])
+})
+
+it('preserves an already listed legacy game ID when it has no profiled imports', async () => {
+  const game = join(h.dir, 'game')
+  mkdirSync(game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  writeFileSync(file, JSON.stringify({ games: [{ id: 'legacy', path: game, name: 'Game' }] }))
+  const { invoke } = await register()
+  invoke('removeGame', 'legacy')
+  vi.clearAllMocks()
+  vi.resetModules()
+  const reopened = await register()
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+  await expect(reopened.invoke('addGame')).resolves.toMatchObject({ game: { id: 'legacy' } })
+})
+
+it.each([
+  { profiles: ['original', 'original'], owner: false, recovers: true },
+  { profiles: ['original', 'other'], owner: false, recovers: false },
+  { profiles: ['original'], owner: true, recovers: false }
+])('uses legacy installed profiles only when they agree and the ID is free ($profiles, owner=$owner)', async ({ profiles, owner, recovers }) => {
+  const game = join(h.dir, 'game')
+  mkdirSync(game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  if (owner) writeFileSync(file, JSON.stringify({ games: [{ id: 'original', path: join(h.dir, 'other'), name: 'Other' }] }))
+  for (const [index, gameId] of profiles.entries()) {
+    const assetId = `00000000-0000-0000-0000-00000000000${index}`
+    const source = { type: 'asset-tool', assetId, libraryId: 'library', exportVersion: 1 }
+    const imports = join(game, '.workbench/aixel-imports', assetId)
+    const dir = `assets/characters/asset-${index}`
+    mkdirSync(imports, { recursive: true })
+    mkdirSync(join(game, dir), { recursive: true })
+    writeFileSync(join(imports, 'registered-v2.json'), JSON.stringify({ source, dir }))
+    writeFileSync(join(game, dir, '.workbench-registration'), JSON.stringify({ version: 1, source, profile: { gameId, version: 1 } }))
+  }
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+  const { invoke, loadConfig } = await register()
+  await invoke('addGame')
+  const id = loadConfig().games.at(-1)?.id
+  if (recovers) expect(id).toBe('original')
+  else expect(id).toMatch(/^[0-9a-f-]{36}$/)
 })
 
 it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {
