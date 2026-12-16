@@ -4,7 +4,8 @@ import type { RoomPlacement, RoomSnapshot } from './room'
 type RoomTileSets = RoomSnapshot['tiles']
 
 /** What 「타일셋으로 새 지형」 does to the room: the new terrains and link, the brush to pick and a status line. */
-export type TilesetTerrainAdd = { placement: RoomPlacement; brush: string; status: string | null } | { problem: string }
+export type TilesetTerrainAdd = { placement: RoomPlacement; brush: string; status: string | null } |
+  { problem: string; replacement?: { from: string; to: string; placement: RoomPlacement } }
 
 /**
  * M54: a side made from an aixel material uses the room's terrain of that material when there is one, so grass–lake
@@ -49,17 +50,29 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
     return mapTerrainName(terrains[index], index)
   }
   if (upper === lower) return { problem: `위와 아래가 모두 「${nameOf(upper)}」 지형이라 이 타일셋을 연결할 수 없습니다. 「타일셋 연결」에서 지형을 골라 주세요.` }
+  const link = { name, upper, lower }
+  const unusedTilesets = current.unusedTilesets?.filter((tile) => tile !== name)
   const same = current.tilesets.find((link) => (link.upper === upper && link.lower === lower) || (link.upper === lower && link.lower === upper))
   if (same) {
-    return { problem: `「${tiles[same.name]?.displayName || same.name}」 타일셋이 이미 「${nameOf(upper)}」, 「${nameOf(lower)}」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.` }
+    const from = tiles[same.name]?.displayName || same.name
+    return {
+      problem: `「${from}」 타일셋이 이미 「${nameOf(upper)}」, 「${nameOf(lower)}」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.`,
+      replacement: {
+        from, to: tile.displayName || name,
+        placement: {
+          ...current,
+          tilesets: current.tilesets.map((entry) => entry === same ? link : entry),
+          unusedTilesets: [...(unusedTilesets ?? []), same.name]
+        }
+      }
+    }
   }
   const sharedNames = shared.map((entry) => `「${nameOf(entry.id)}」`).join(', ')
   const direct = shared.filter((entry) => entry.material).map((entry) => `「${nameOf(entry.id)}」`)
   const status = shared.length ? `${sharedNames} 지형을 함께 씁니다.${direct.length
     ? ` ${direct.join(', ')} 지형은 반복 재질로 칠해 이 타일셋의 경계가 보이지 않습니다.` : ''}` : null
   return {
-    placement: { ...current, terrains, tilesets: [...current.tilesets, { name, upper, lower }],
-      unusedTilesets: current.unusedTilesets?.filter((tile) => tile !== name) },
+    placement: { ...current, terrains, tilesets: [...current.tilesets, link], unusedTilesets },
     brush: made[0] ?? upper,
     status
   }

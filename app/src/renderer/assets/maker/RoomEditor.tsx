@@ -7,7 +7,7 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { addTilesetTerrains } from '../../../shared/maker/tilesetTerrains'
+import { addTilesetTerrains, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
@@ -558,7 +558,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [focusFooting])
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
-  const [notice, setNotice] = useState(reloadNotice)
+  const [notice, setNotice] = useState<string | Extract<TilesetTerrainAdd, { problem: string }>>(reloadNotice)
+  const noticeText = typeof notice === 'string' ? notice : notice.problem
+  const tilesetReplacement = typeof notice === 'string' ? undefined : notice.replacement
   // W65d: a character or item placed just now, told once how to place another of it.
   const [justPlaced, setJustPlaced] = useState<RoomItem | null>(null)
   useEffect(() => {
@@ -2586,15 +2588,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {reachability && <p className="room-tool-hint" role="status">{reachability.message}</p>}
           </> : tool === 'terrain' ? <>
           <h2>칠할 지형</h2>
-          <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked} onAdd={(name) => {
-            // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
-            const result = addTilesetTerrains(latest.current, name, initial.tiles)
-            if (!result) return
-            if ('problem' in result) return setNotice(result.problem)
-            if (!edit(result.placement, false, remember)) return
-            setTerrain(result.brush)
-            if (result.status) setNotice(result.status)
-          }} />
+          <NewTilesetTerrain tiles={initial.tiles} room={map} disabled={locked}
+            onSelect={() => setNotice((current) => typeof current === 'string' ? current : '')} onAdd={(name) => {
+              // M54: a side from an aixel material shares the room's terrain of that material (addTilesetTerrains).
+              const result = addTilesetTerrains(latest.current, name, initial.tiles)
+              if (!result) return
+              if ('problem' in result) {
+                setNotice(result.replacement ? result : result.problem)
+                return result.replacement ? 'conflict' : undefined
+              }
+              if (!edit(result.placement, false, remember)) return
+              setTerrain(result.brush)
+              if (result.status) setNotice(result.status)
+            }} />
           {(() => {
             const index = map.terrains.findIndex((entry) => entry.id === terrain)
             const chosen = map.terrains[index]
@@ -3013,7 +3019,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {initial.tilesetReviews.map((tile) => <p key={tile}>{tile} · 제작 쪽은 재검수 중</p>)}
         </section>}
         {hasUrgent && <section className="room-card room-alerts" aria-label="알림" ref={urgentCard} tabIndex={-1}>
-          {notice && <p role="alert">{notice}</p>}
+          {noticeText && <p role="alert">{noticeText}</p>}
+          {tilesetReplacement && <Button className="room-tileset-replace" variant="primary" disabled={locked} onClick={() => {
+            const { from, to, placement } = tilesetReplacement
+            if (!window.confirm(`「${from}」 대신 「${to}」 타일셋으로 바꿀까요? 칠한 지형은 그대로 두고 바닥 그림을 바꿉니다.`)) return
+            edit(placement, false, remember)
+          }}>{tilesetReplacement.from} 대신 이걸로 바꾸기</Button>}
           {failure && <p role="alert">{failure.message}</p>}
           {linkWarning && <p role="alert">{linkWarning} <Button variant="text" onClick={() => setLinkWarning('')}>확인</Button></p>}
           {(failure || notice) && <>
@@ -3130,19 +3141,22 @@ function TerrainLabelField({ label, placeholder, disabled, onSave }: {
   </div>
 }
 
-function NewTilesetTerrain({ tiles, room, disabled, onAdd }: {
-  tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onAdd: (name: string) => void
+function NewTilesetTerrain({ tiles, room, disabled, onSelect, onAdd }: {
+  tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onSelect: () => void; onAdd: (name: string) => 'conflict' | void
 }) {
   const [selected, setSelected] = useState('')
   const options = Object.keys(tiles).filter((name) => !room.tilesets.some((link) => link.name === name))
   const name = options.includes(selected) ? selected : ''
   if (!options.length) return null
   return <div className="room-links">
-    <select aria-label="새 지형 타일셋" value={name} disabled={disabled} onChange={(event) => setSelected(event.target.value)}>
+    <select aria-label="새 지형 타일셋" value={name} disabled={disabled} onChange={(event) => {
+      setSelected(event.target.value)
+      onSelect()
+    }}>
       <option value="">타일셋 고르기</option>
       {options.map((id) => <option key={id} value={id}>{tiles[id].displayName ?? id}</option>)}
     </select>
-    <Button disabled={disabled || !name} onClick={() => { onAdd(name); setSelected('') }}>타일셋으로 새 지형</Button>
+    <Button disabled={disabled || !name} onClick={() => { if (onAdd(name) !== 'conflict') setSelected('') }}>타일셋으로 새 지형</Button>
   </div>
 }
 
