@@ -621,6 +621,20 @@ it('installs each sheet, bakes one cycle at its own anchor and invalidates when 
   expect(listPlayAssets(game).effects[0].baked).toBe(false)
 })
 
+it('imports a picture layer at its authored game scale with the original source and placement', () => {
+  const rune = { ...layerEffect.layers[0], scale: 1.5, offsetX: 3, offsetY: -2 }
+  publish('effect', 1, { 'layers/rune.png': layerEffectFiles['layers/rune.png'], 'effect.json': data({ ...layerEffect, layers: [rune] }) })
+  expect(apply()).toMatchObject({ status: 'installed' })
+  const dir = join(game, 'assets/effects', aixelEffectName(assetId))
+  expect(read(join(dir, 'effect.json')).layers).toEqual([rune])
+  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(layerEffectFiles['layers/rune.png'])
+  const { sourceHash } = read(join(dir, 'baked/latest.json'))
+  const manifest = read(join(dir, 'baked', sourceHash, 'manifest.json'))
+  expect(manifest.layers).toMatchObject([
+    { id: 'rune', frameCount: 2, cellWidth: 3, cellHeight: 3, anchor: { x: -6, y: 10 }, durations: [40, 60], loop: true }
+  ])
+})
+
 it('keeps the edited definition and sheets together by default and backs them up on replacement', () => {
   publish('effect', 1, valueEffectFiles)
   expect(apply().status).toBe('installed')

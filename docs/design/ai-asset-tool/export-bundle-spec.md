@@ -116,7 +116,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 - `layers/` 시트의 `sheet.anchor`는 컷 왼쪽 위에서 레이어 부착점까지의 좌표이며 칸 밖도 허용합니다(−1024~2048). Workbench는 시트를 한 변 4096px 이내로 다시 배치합니다.
 - 새 칸 `lasts`는 시트 층에만 씁니다: `"once"`, `"cast"`, `{ "ms": 100~60000 }`. 수명은 `한 바퀴 L = durations 합`일 때 `once` = `L`, `cast` = `max(1, 올림(시전 남은 시간 ÷ L)) × L`, `{ ms }` = `올림(ms ÷ L) × L`입니다. 예: 시전 800ms, 한 바퀴 480ms → 960ms. `sheet.loop`은 `once`면 false, 아니면 true입니다.
 - 새 칸 `blend`는 시트 층과 값 층 모두에 쓸 수 있고 값은 `"add"`뿐입니다. 없으면 보통 섞기입니다.
-- `order`가 0 미만이면 공격자 뒤, 0 이상이면 앞입니다. 픽셀 방식 시트의 `trigger`는 `"inherit"`, `offsetX`, `offsetY`는 0입니다. 손질한 값 층을 시트로 보낼 때는 원래 `order`, `trigger`, `offsetX`, `offsetY`를 씁니다. 시트의 `scale`은 1이며 값 층의 배율은 픽셀에 반영합니다. 게임은 오프셋을 진행 방향에 맞춰 적용합니다. 시트로 바뀐 `orb`와 `streak`가 투사체 몸통에 붙으면 각 주기를 비행이 끝날 때까지 반복합니다.
+- `order`가 0 미만이면 공격자 뒤, 0 이상이면 앞입니다. 픽셀 방식 시트의 `trigger`는 `"inherit"`입니다. 레이어 배율이 100%면 `scale: 1`과 오프셋 0을 씁니다. 배율을 바꾸면 기존 `scale`에 게임 배율을 기록하고, `sheet.anchor`를 레이어 원점으로 두어 `offsetX`, `offsetY`에 이펙트 부착점부터 레이어 원점까지의 거리를 기록합니다. 원본 PNG 크기와 컷 시간은 그대로 보냅니다. 손질한 값 층을 시트로 보낼 때는 원래 `order`, `trigger`, `offsetX`, `offsetY`를 쓰며 배율은 시트 픽셀에 반영해 `scale: 1`로 보냅니다. 게임은 오프셋을 진행 방향에 맞춰 적용합니다. 시트로 바뀐 `orb`와 `streak`가 투사체 몸통에 붙으면 각 주기를 비행이 끝날 때까지 반복합니다.
 - 층 id는 지금 `idPattern`을 지킵니다. aixel은 시트 층에 레이어 id(`^[a-z][a-z0-9-]{0,31}$`)를, 값 층에 `<레이어 id>-<안 층 id>`를 다듬은 id를 씁니다.
 - `export.json.files`에는 `asset.json`, `effect.json`과 모든 `layers/*.png`의 SHA-256을 적습니다.
 - 새 칸은 모두 선택이므로 `sheet.png` 하나인 옛 이펙트와 값 이펙트는 읽기, 굽기 해시, 구운 칸 크기가 바뀌지 않습니다.
