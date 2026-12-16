@@ -11,6 +11,7 @@ import type {
 import { isDirectionId } from '../../shared/animation'
 import { isAssetRole, isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { sha256 } from '../infra/jsonStore'
+import { directoryExists } from '../infra/pathGuard'
 import { isRecord, readSettings } from '../workbench'
 import { aixelAssetName, aixelEffectName, readAixelBundle, type AixelBundle } from './aixelBundle'
 import { comparison, comparePixels, existingPaths, opaqueHeight, opaqueLongSide, picture, picturePath, samePixels, type AixelInstallResult } from './aixelFiles'
@@ -319,6 +320,10 @@ function recover(game: string, id: string) {
 
 export function recoverAixelImports(game: string): { assetId: string; state: 'complete' | 'restored' }[] {
   const recovered: { assetId: string; state: 'complete' | 'restored' }[] = []
+  if (!directoryExists(game)) {
+    console.info('게임 폴더가 없어 중단된 aixel 가져오기 복구를 건너뜁니다.', game)
+    return recovered
+  }
   for (const path of registrationJournalPaths(game)) {
     try {
       const journal = registrationJson(game, path)

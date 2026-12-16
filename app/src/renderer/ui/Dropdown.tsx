@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 're
 import { Icon } from './Icon'
 import './dropdown.css'
 
-interface Option { value: string; label: string; detail?: string; action?: () => void }
+interface Option { value: string; label: string; detail?: string; listDetail?: string; action?: () => void }
 interface Props {
   id: string
   'aria-label': string
@@ -155,7 +155,7 @@ export function Dropdown({ id, 'aria-label': label, value, options, onChange, on
         onPointerMove={() => setHighlight(option.value)} onMouseDown={event => event.preventDefault()}
         onClick={() => choose(option)}>
         <span className="wb-dropdown-label">{option.label}</span>
-        {option.detail && <span className="wb-dropdown-detail">{option.detail}</span>}
+        {(option.listDetail ?? option.detail) && <span className="wb-dropdown-detail">{option.listDetail ?? option.detail}</span>}
         <span className="wb-dropdown-check">{option.value === value && <Icon name="check" size={14} />}</span>
       </div>)}
     </div>}

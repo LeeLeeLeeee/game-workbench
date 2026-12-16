@@ -10,6 +10,7 @@ import { EVENTS } from '../../shared/ipc'
 import { configuredAixelApp, getGame, godotPathFor, loadConfig, setAixelApp, setGameAixel } from '../config'
 import { handle, type MainContext } from '../context'
 import { pngThumbnail } from '../infra/pngThumb'
+import { directoryExists } from '../infra/pathGuard'
 import { applyImport, planImport, recoverImports } from './importApi'
 import { describeRecovery, folderSummary, readLibraryInfo, readLibraryView, readManagedLock, readNotices, type RecoveredImport } from './library'
 import { registerMigrationIpc } from './migrationIpc'
@@ -323,6 +324,10 @@ export function registerAixelIpc(ctx: MainContext): void {
       timers.delete(gameId)
       const game = loadConfig().games.find((entry) => entry.id === gameId)
       if (!game?.aixelLibrary || game.aixelProfileAuto === false) return
+      if (!directoryExists(game.path)) {
+        console.info('게임 폴더가 없어 aixel 게임 프로필 쓰기를 건너뜁니다.', game.path)
+        return
+      }
       const result = await writeGameProfile(game, game.aixelLibrary)
       if (result.status === 'failed') console.warn('aixel 게임 프로필을 쓰지 못했습니다.', result.why)
       // An open 설정 reads the new version and time (W66e review 5). The unwrapped emit does not start another write.

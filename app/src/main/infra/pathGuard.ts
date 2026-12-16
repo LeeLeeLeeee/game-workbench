@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
 // Game-folder containment (INV-3) in one place: what a path is after symlinks, and whether it stays under a root.
@@ -14,6 +14,10 @@ export function within(path: string, root: string, orSame = true): boolean {
  */
 export function realInside(path: string, root: string, orSame = false): boolean {
   return within(realpathSync(path), realpathSync(root), orSame)
+}
+
+export function directoryExists(path: string): boolean {
+  try { return statSync(path).isDirectory() } catch { return false }
 }
 
 export interface ResolveInsideOptions {

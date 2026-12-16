@@ -291,14 +291,18 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     savedGodotPath.current = picked
   }
 
-  const pickGamePath = async (): Promise<void> => {
+  const pickGamePath = (): Promise<void> => changeGame(async () => {
     await Promise.allSettled([save.flush(), makeSave.flush()]) // pending edits belong to the current folder
-    if (await window.wb.pickGamePath(gameId)) {
-      setGenreNotice('')
-      unsaved.current = {}
-      await load()
+    const picked = await window.wb.pickGamePath(gameId)
+    if (!picked) return
+    if ('problem' in picked) {
+      setGameProblem(picked.problem)
+      return
     }
-  }
+    setGenreNotice('')
+    unsaved.current = {}
+    await load()
+  })
 
   const changeGame = async (action: () => Promise<void>): Promise<void> => {
     setGameBusy(true)
@@ -469,7 +473,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 readOnly
                 required
               />
-              <Button icon={<Icon name="folder" />} disabled={paletteBusy} onClick={() => void pickGamePath()}>
+              <Button icon={<Icon name="folder" />} disabled={gameBusy || paletteBusy} onClick={() => void pickGamePath()}>
                 폴더 고르기
               </Button>
             </div>

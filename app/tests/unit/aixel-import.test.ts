@@ -1,9 +1,9 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { migrationBusyText } from '../../src/main/aixel/migrationFiles'
@@ -62,6 +62,31 @@ function writeEdition2() {
 
 const record = (): Record<string, unknown> =>
   JSON.parse(readFileSync(join(game, registrationRecordPath(`.workbench/aixel-imports/${fixture.assetId}`)), 'utf8'))
+
+it('skips startup recovery when a game directory is absent', () => {
+  const missing = join(root, 'missing')
+  const file = join(root, 'file')
+  const brokenLink = join(root, 'broken-link')
+  writeFileSync(file, 'ordinary file')
+  symlinkSync(missing, brokenLink, 'dir')
+  const paths = [missing, file, brokenLink]
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(() => recoverAssetRegistrations(paths.map(path => ({ path })))).not.toThrow()
+    for (const path of paths) {
+      expect(recoverAixelImports(path)).toEqual([])
+      expect(info).toHaveBeenCalledWith(expect.stringContaining('건너뜁니다'), path)
+    }
+    expect(info).toHaveBeenCalledTimes(paths.length * 2)
+    expect(warn).not.toHaveBeenCalled()
+    expect(existsSync(missing)).toBe(false)
+    expect(readFileSync(file, 'utf8')).toBe('ordinary file')
+  } finally {
+    info.mockRestore()
+    warn.mockRestore()
+  }
+})
 
 it('registers the basis PNG with provenance, installed hashes and its list entry', () => {
   expect(shortName).toMatch(ASSET_NAME)

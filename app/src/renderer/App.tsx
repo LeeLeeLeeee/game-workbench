@@ -1,6 +1,6 @@
 import { queuePositionLabel } from '../shared/agents'
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { readTab, type AddGameResult, type AppStateView, type StageTarget, type TabId } from '../shared/types'
+import { readTab, type AddGameResult, type AppStateView, type GameView, type StageTarget, type TabId } from '../shared/types'
 import type { AssetLocation } from './assets/AssetsTab'
 import { AssetsMenu, type AssetsRoute } from './assets/home/AssetsMenu'
 import type { ListMemory } from './assets/home/AssetsHome'
@@ -102,7 +102,12 @@ export function App() {
   // Any change can move a sidebar count, so every event refetches the app state.
   useEffect(() => {
     void refresh()
-    return window.wb.onChanged(() => void refresh())
+    const off = window.wb.onChanged(() => void refresh())
+    window.addEventListener('focus', refresh)
+    return () => {
+      off()
+      window.removeEventListener('focus', refresh)
+    }
   }, [refresh])
 
   const tab = savedTab ?? 'todo'
@@ -115,7 +120,10 @@ export function App() {
   useEffect(() => {
     if (openGameId !== null) void refresh()
   }, [openGameId, refresh])
-  const { todo, refresh: refreshTodo } = useTodo(openGameId, tab === 'todo')
+  useEffect(() => {
+    if (game?.pathExists === false) setSettingsOpen(false)
+  }, [game?.pathExists])
+  const { todo, refresh: refreshTodo } = useTodo(game?.pathExists ? game.id : null, tab === 'todo')
 
   const go = (nextGameId: string, nextTab: TabId): void => {
     // A menu opens at its start (the asset or skill library), as the asset tab always did.
@@ -146,7 +154,7 @@ export function App() {
   useEffect(() => window.wb.onGodotImportWait(({ gameId, waiting }) => {
     setGodotImportWaits((current) => ({ ...current, [gameId]: Math.max(0, (current[gameId] ?? 0) + (waiting ? 1 : -1)) }))
   }), [])
-  const godotImportNotice = game && godotImportWaits[game.id] > 0
+  const godotImportNotice = game?.pathExists && godotImportWaits[game.id] > 0
     ? <p role="status" className="shell-notice shell-import-wait">새 그림 Godot에 가져오는 중</p>
     : null
   const aixelNoticeTimer = useRef<number | undefined>(undefined)
@@ -197,8 +205,8 @@ export function App() {
     setSettingsOpen(true)
   }
 
-  const removeGame = async (id: string): Promise<void> => {
-    await window.wb.removeGame(id)
+  const removeGame = async (id: string, listOnly?: true): Promise<void> => {
+    if (await window.wb.removeGame(id, listOnly) === false) return
     setSettingsOpen(false)
     setAddProblem(null)
     const next = games.find((entry) => entry.id !== id)
@@ -287,7 +295,8 @@ export function App() {
             <Dropdown id="project-select" aria-label="게임" variant="game" value={game.id} onOpen={refresh} onChange={(id) => leaveNewAsset(() => go(id, tab))}
               options={[...games.map((project) => ({
                 value: project.id, label: project.name,
-                detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined
+                detail: project.attention > 0 ? `확인할 것 ${project.attention}` : undefined,
+                listDetail: project.pathExists ? undefined : '폴더 없음'
               })), { value: '', label: '게임 추가…', action: () => leaveNewAsset(() => void addGame()) }]} />
           </div>}
           <Button variant="icon" aria-label="이 화면 도움말" pressed={help.open} icon={<Icon name="help" size={18} />}
@@ -300,7 +309,7 @@ export function App() {
             aria-label="게임 설정"
             icon={<Icon name="gear" size={18} />}
             // Without a game it is off like the menus (「게임을 추가하면 켜집니다」), rather than adding a game by itself.
-            disabled={!game}
+            disabled={!game?.pathExists}
             aria-describedby={game ? undefined : hintId}
             onClick={() => setSettingsOpen(true)}
           />
@@ -310,36 +319,78 @@ export function App() {
       <TodoContext.Provider value={todo}><div className="body">
         {!settingsOpen && godotImportNotice}
         {game && addProblem && <p role="alert" className="shell-notice">{addProblem}</p>}
-        {game && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
+        {game?.pathExists && !addProblem && godotImportProblem && <p role="alert" className="shell-notice shell-aixel-notice">{godotImportProblem}
           <Button variant="text" onClick={() => setGodotImportProblems((current) => ({ ...current, [game.id]: null }))}>닫기</Button></p>}
-        {game && !addProblem && !godotImportProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
+        {game?.pathExists && !addProblem && !godotImportProblem && aixelNotice && <p role={aixelNotice.problem ? 'alert' : 'status'} className="shell-notice shell-aixel-notice">{aixelNotice.text}
           <Button variant="text" onClick={() => setAixelNotice(null)}>닫기</Button></p>}
         {error && <main className="detail-col placeholder">{error}</main>}
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
-        {!error && game && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
+        {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} onRemove={() => removeGame(game.id, true)} />}
+        {!error && game?.pathExists && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
           onOpenMake={(char) => toAssets(null, char)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
-        {!error && game && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
+        {!error && game?.pathExists && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
           route={shownRoute} onRoomShown={showLaunchRoom}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
           onGym={(location) => toSkills('effects', null, location)} onSkills={() => toSkills('library', null)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
-        {!error && game && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
+        {!error && game?.pathExists && tab === 'skills' && <SkillsTab key={`${game.id}-${skillsEntry.key}`} gameId={game.id}
           initialMode={skillsEntry.mode} initialPlay={skillsEntry.play} assetLocation={skillsEntry.asset} experimentFocus={experimentFocus}
           onAsset={(location) => toAssets(location)} onRequestMotion={onRequestMotion} onLogic={toLogic} onOpenSettings={(tab) => setSettingsOpen(tab === 'assetFolder' ? tab : true)} />}
-        {!error && game && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
-        {!error && game && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
+        {!error && game?.pathExists && tab === 'logic' && <LogicTab key={`${game.id}-${logicFocus.key}`} gameId={game.id} focus={logicFocus.scene} />}
+        {!error && game?.pathExists && tab === 'cleanup' && <CleanupTab key={game.id} gameId={game.id} />}
         {help.open && help.hosts === 0 && <HelpPanel />}
       </div></TodoContext.Provider>
 
       {guideOpen && <GuideDialog request={guideOpen} onClose={() => setGuideOpen(null)} onOpen={game ? openMenu : undefined} />}
-      {settingsOpen && game && (
+      {settingsOpen && game?.pathExists && (
         <SettingsDialog key={game.id} focusAgents={settingsOpen === 'agent'} focusPalette={settingsOpen === 'palette'} focusAssetFolder={settingsOpen === 'assetFolder'} gameId={game.id} gameName={game.name}
           activeAgentTargets={game.activeAgentTargets} globalGodotPath={state?.godotPath ?? null} godotImportNotice={godotImportNotice}
           onClose={() => setSettingsOpen(false)} onRemove={() => removeGame(game.id)}
           onOpenRoom={(name) => { setSettingsOpen(false); setAssetsRoute((r) => ({ key: r.key + 1, route: { view: 'registered', name, location: null, roomList: true } })); setTab('assets') }} />
       )}
     </div></HelpProvider></SessionMemoryContext.Provider></AgentSettingsContext.Provider>
+  )
+}
+
+function MissingGame({ game, onPicked, onRemove }: {
+  game: GameView
+  onPicked: () => Promise<void>
+  onRemove: () => Promise<void>
+}) {
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    setProblem(null)
+    setBusy(true)
+    try {
+      await action()
+    } catch (e) {
+      setProblem(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = async (): Promise<void> => {
+    const result = await window.wb.pickGamePath(game.id)
+    if (result && 'problem' in result) {
+      setProblem(result.problem)
+      return
+    }
+    await onPicked()
+  }
+  return (
+    <main className="start">
+      <div className="start-inner">
+        <h1 className="h-sheet start-title">게임 폴더를 찾을 수 없습니다</h1>
+        <p className="start-lead mono missing-game-path">· {game.path}</p>
+        <div className="start-cta missing-game-actions">
+          <Button variant="primary" disabled={busy} onClick={() => void run(pick)}>다른 폴더 고르기</Button>
+          <Button disabled={busy} onClick={() => void run(onRemove)}>목록에서 빼기</Button>
+        </div>
+        <p role={problem ? 'alert' : undefined} className="start-problem missing-game-problem">{problem}</p>
+      </div>
+    </main>
   )
 }
