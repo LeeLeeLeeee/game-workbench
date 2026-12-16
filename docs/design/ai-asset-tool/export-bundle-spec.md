@@ -86,6 +86,8 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 
+동작의 선택 필드 `asset.json.motions[동작].hand.hands`에는 리그에서 위치를 얻을 수 있는 손의 `left` 또는 `right` 배열을 넣습니다. 배열 길이는 기존 `hand.frames`와 같고 컷 순서도 같습니다. 각 칸은 `{ at: [x, y], pose, layer }` 또는 `null`입니다. 손 전체를 생략하면 그 손을 요청한 아이템은 기존 `hand.frames`를 씁니다. 손 배열의 칸이 `null`이면 해당 컷에서 아이템을 숨깁니다.
+
 ## v2 아이템, 소품, 이펙트와 스킬 그림 묶음
 
 `asset.json`에는 `version: 1`, `kind`, 제작 팔레트 `palette: { file: null, colors }`를 기록합니다. 소품, 손에 들지 않는 아이템(`grip: null`, 자세 없음), 한 장 이펙트와 값 이펙트는 제작 팔레트를 생략할 수 있습니다. Workbench의 가져오기 요약에는 「자유 색」이 표시됩니다. 아이템과 소품을 갱신할 때 묶음에 제작 팔레트가 없으면 게임에서 팔레트 파일을 지정한 경우에만 기존 값을 유지합니다. `export.json.rig`에는 `{ body: null, weaponPart: false, hasPartRig: false }`를 씁니다. `export.json.files`에는 아래 표의 파일과 `asset.json`의 해시를 기록합니다.
@@ -99,6 +101,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 | 레이어 이펙트 (M38) | `effect.json`, `layers/<id>.png`. 제작 팔레트 필수 | 레이어 편집 |
 
 - `item.json`의 `size`는 정사각형 아이콘의 한 변입니다. `grip`은 잡는 칸의 `[x, y]` 또는 `null`입니다. 자세가 있으면 `poseSet`에 `version: 1`, `sheet: "item.poses.png"`, `poses`를 넣습니다. `poses`의 `held`, `raised`, `swing_a`, `swing_b`에 각각 `cell`(0부터 시작), `grip`, `tip`, `angle`을 적습니다. PNG는 이 순서대로 아이콘 크기의 네 자세를 한 줄에 넣습니다. 아이콘은 06이 가리키는 05 판에서 가져옵니다. 최신 05 판과 다르면 06을 다시 확정해야 보낼 수 있습니다. `combat`과 `poseSet.madeFor`는 게임이 관리합니다.
+- 손에 드는 아이템의 선택 필드 `item.json.hold`에는 `hand`(`left` 또는 `right`)와 `layer`(`front` 또는 `back`) 중 하나 이상을 넣습니다. 생략한 값은 동작의 손 정보에서 읽습니다. aixel의 참고 그림 방향은 작업 화면에 저장합니다. 게임에서 자세 시트가 등록된 아이템을 장착하면 재생 중인 동작 방향의 손 정보를 씁니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
 - 레이어 소품의 `prop.json`에는 `layers: 1`을 씁니다. `exitFrame`은 생략합니다. `prop.png`에는 레이어를 겹친 첫 컷을 캔버스 크기로 잘라 넣습니다. 맵 편집기와 옛 Godot 애드온은 이 그림으로 소품을 표시합니다.
 - `layers/layers.json`에는 `version: 1`, `canvas: { width, height }`와 `layers` 목록을 씁니다. 캔버스 크기는 `prop.png`와 같습니다. 레이어는 1~12개이며 각각 `id`, `name`, `file`, `cellWidth`, `cellHeight`, `columns`, `frameCount`, `durations`, `x`, `y`, `blend`, `order`를 적습니다. `file`은 `layers/<id>.png`입니다. `x`, `y`는 캔버스 왼쪽 위를 기준으로 한 픽셀 좌표이며 음수도 허용합니다. Godot은 `order`가 낮은 것부터 그리고, `blend`의 `normal`과 `add`를 적용합니다.

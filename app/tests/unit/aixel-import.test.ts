@@ -11,7 +11,7 @@ import { adoptMigration } from '../../src/main/aixel/migrationRegistration'
 import { assetOverview } from '../../src/main/assets/overview'
 import type { AixelImportApply, AixelImportPlan } from '../../src/shared/aixelImport'
 import type { MigrationEntry, MigrationPlan } from '../../src/shared/migration'
-import { registrationJournalPaths, registrationRecordPath } from '../../src/main/assets/registrationState'
+import { registrationJournalPaths, registrationRecordPath, registrationWorkPath, type RegistrationV2 } from '../../src/main/assets/registrationState'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
 import { parseMotionLayout } from '../../src/main/assets/layout'
 import { recoverAssetRegistrations } from '../../src/main/assets/transfer'
@@ -21,6 +21,7 @@ import { proposeSkillBoxes, skillBoxParts } from '../../src/main/gym/skillBoxPro
 import { writeSettings } from '../../src/main/workbench'
 import { productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { ASSET_NAME } from '../../src/shared/validators'
+import { itemHandFrame, isMotionHand, type MotionHand } from '../../src/shared/weapon'
 import fixture from '../fixtures/aixel-bundle/export.json'
 import layout from '../fixtures/aixel-bundle/asset.json'
 import weaponFixture from '../fixtures/weapon-tip.json'
@@ -967,26 +968,66 @@ it.each(['references/attack.png', 'references/공격.PNG'])('updates %s and keep
   for (const [path, bytes] of Object.entries(kept)) expect(readFileSync(join(target, path))).toEqual(bytes)
 })
 
-it('offers a hand choice for competing edits and keeps the selected hand for the next edition', () => {
+it('keeps game-marked hands, their rendering priority and registration history across rig-hand imports', () => {
   importAixelBundle(bundle, game)
+  const original = record() as unknown as RegistrationV2
+  const originalPicture = readFileSync(join(game, destination, png))
   const path = join(game, destination, 'asset.json')
-  const localHand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'held', layer: 'front' }] }
-  const nextHand = { ...localHand, frames: [{ ...localHand.frames[0], at: [5, 3] }] }
-  const withHand = (hand: typeof localHand) => JSON.stringify({
+  const localHand: MotionHand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'held', layer: 'back' }] }
+  const nextHand: MotionHand = {
+    version: 1, source: 'rig', frames: [{ at: [5, 3], pose: 'held', layer: 'back' }],
+    hands: { left: [{ at: [8, 3], pose: 'raised', layer: 'front' }] }
+  }
+  const hold = { hand: 'left', layer: 'front' } as const
+  const withHand = (hand: MotionHand) => JSON.stringify({
     ...layout, motions: { 기준그림: { ...layout.motions.기준그림, hand } }
   })
   writeFileSync(path, withHand(localHand))
   const bytes = withHand(nextHand)
   writeFileSync(join(bundle, 'asset.json'), bytes)
-  const files = { ...fixture.files, 'asset.json': sha256(bytes) }
+  const files = { ...fixture.files, [png]: sha256(writeEdition2()), 'asset.json': sha256(bytes) }
   writeManifest({ exportVersion: 2, files })
   const plan = planAixelImport(bundle, game)
   const id = 'hand:' + fixture.motions.기준그림.motionId
   expect(plan.choices).toMatchObject([{ id, kind: 'hand' }])
   expect(apply(plan, { [id]: { kind: 'hand', pick: 'keep-game' } })).toMatchObject({ status: 'updated' })
+  const previous = record() as unknown as RegistrationV2
+  const originalWork = join(game, registrationWorkPath(original.registrationId, original.transactionId))
+  const previousWork = join(game, registrationWorkPath(previous.registrationId, previous.transactionId))
+  const historyFiles = [join(originalWork, 'staged', 'record'), join(previousWork, 'staged', 'record')]
+  const history = historyFiles.map(file => readFileSync(file))
+  const originalsDir = join(previousWork, 'originals')
+  const originals = () => readdirSync(originalsDir, { withFileTypes: true }).filter(file => file.isFile())
+    .map(file => readFileSync(join(originalsDir, file.name)))
+  const previousOriginals = originals()
+  expect(previousOriginals).toContainEqual(originalPicture)
+  expect(previousOriginals).toContainEqual(Buffer.from(withHand(localHand)))
   writeManifest({ exportVersion: 3, files })
   expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
-  expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ motions: { 기준그림: { hand: localHand } } })
+  const hand: unknown = JSON.parse(readFileSync(path, 'utf8')).motions.기준그림.hand
+  expect(hand).toEqual(localHand)
+  expect(isMotionHand(hand, 1) && itemHandFrame(hand, 0, hold)).toEqual(localHand.frames[0])
+  expect(record()).toMatchObject({
+    at: original.at, registrationId: original.registrationId, revision: 3, source: { exportVersion: 3 }
+  })
+  expect(historyFiles.map(file => readFileSync(file))).toEqual(history)
+  expect(originals()).toEqual(previousOriginals)
+})
+
+it('loads an imported hand track for equipment and keeps the legacy default', () => {
+  const hand: MotionHand = {
+    version: 1, source: 'rig', frames: [{ at: [5, 3], pose: 'held', layer: 'back' }],
+    hands: { left: [{ at: [8, 3], pose: 'raised', layer: 'front' }] }
+  }
+  const bytes = JSON.stringify({ ...layout, motions: { 기준그림: { ...layout.motions.기준그림, hand } } })
+  writeFileSync(join(bundle, 'asset.json'), bytes)
+  writeManifest({ files: { ...fixture.files, 'asset.json': sha256(bytes) } })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const installed = getCharacter(game, shortName)?.motions.find(motion => motion.name === '기준그림')?.hand
+  expect(installed).toEqual(hand)
+  expect(itemHandFrame(installed, 0, { hand: 'left' })).toEqual({ at: [8, 3], pose: 'raised', layer: 'front' })
+  expect(itemHandFrame(installed, 0, { hand: 'right', layer: 'front' })).toEqual({ at: [5, 3], pose: 'held', layer: 'front' })
+  expect(itemHandFrame(installed, 0)).toEqual({ at: [5, 3], pose: 'held', layer: 'back' })
 })
 
 it.each([

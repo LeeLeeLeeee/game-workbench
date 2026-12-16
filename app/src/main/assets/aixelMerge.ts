@@ -115,17 +115,23 @@ export function lostHandFrames(hand: unknown, at: FrameAt) {
  */
 export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: (frame: number) => number | null): unknown {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return hand
-  const frames: unknown[] = Array.from({ length: count }, () => null)
-  hand.frames.forEach((frame: unknown, index) => {
-    const to = at(index)
-    if (to !== null) frames[to] = frame
-  })
+  const moveTrack = (track: unknown[]) => {
+    const frames: unknown[] = Array.from({ length: count }, () => null)
+    track.forEach((frame, index) => {
+      const to = at(index)
+      if (to !== null) frames[to] = frame
+    })
+    return frames
+  }
+  const frames = moveTrack(hand.frames)
   // The person picked the new cut for a lost position, so it wins over a position already there.
   hand.frames.forEach((frame: unknown, index) => {
     const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
     if (to !== null) frames[to] = frame
   })
-  return { ...hand, frames }
+  const hands = isRecord(hand.hands) ? Object.fromEntries(Object.entries(hand.hands).map(([side, track]) =>
+    [side, Array.isArray(track) ? moveTrack(track) : track])) : undefined
+  return { ...hand, frames, ...(hands && { hands }) }
 }
 
 export function sameHand(first: unknown, second: unknown) {

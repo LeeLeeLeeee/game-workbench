@@ -13,6 +13,7 @@ import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImpor
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
 import { aixelMaker } from '../../src/main/assets/aixelInstalled'
 import { assetOverview } from '../../src/main/assets/overview'
+import { weaponItem } from '../../src/main/assets/equipment'
 import { listPlayAssets, readEffect } from '../../src/main/assets/playAssets'
 import { registrationRecordPath, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { getCharacter } from '../../src/main/assets/scan'
@@ -247,6 +248,7 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   const name = basename(dir)
   const itemPath = join(dir, 'item.json')
   expect(read(itemPath)).toMatchObject({ poseSet: { madeFor: holderName, sheet: name + '.poses.png' } })
+  expect(weaponItem(game, name)).not.toHaveProperty('hold')
   expect(readFileSync(join(dir, name + '.poses.png'))).toEqual(outputs['item.poses.png'])
   const combat = { damage: { add: 7, multiply: 2 }, skills: ['dash'] }
   writeFileSync(itemPath, data({ ...read(itemPath), combat, poseSet: { ...read(itemPath).poseSet, madeFor: 'game-holder' } }))
@@ -254,7 +256,8 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   mkdirSync(gameHolder)
   const gameHolderLayout = join(gameHolder, 'asset.json')
   writeFileSync(gameHolderLayout, data({ version: 1, displayName: '다른 기사' }))
-  publish('item', 2, { ...outputs, 'item.json': data({ ...item, grip: [3, 4] }) }, holder)
+  const hold = { hand: 'left', layer: 'back' }
+  publish('item', 2, { ...outputs, 'item.json': data({ ...item, grip: [3, 4], hold }) }, holder)
   const plan = planAixelImport(bundle, game)
   expect(plan.choices).toMatchObject([{ kind: 'item-made-for', gameAsset: 'game-holder', bundleAsset: holderName,
     gameName: '다른 기사', bundleName: '자세의 기사' }])
@@ -266,7 +269,8 @@ it('resolves item poses by same-library character ID and keeps game combat and t
   }])
   writeFileSync(gameHolderLayout, data({ version: 1, displayName: '다른 기사' }))
   expect(apply()).toMatchObject({ status: 'updated', to: 2, kept: expect.arrayContaining(['게임에서 고른 들 캐릭터 「다른 기사」']) })
-  expect(read(itemPath)).toMatchObject({ combat, grip: [3, 4], poseSet: { madeFor: 'game-holder' } })
+  expect(read(itemPath)).toMatchObject({ combat, grip: [3, 4], hold, poseSet: { madeFor: 'game-holder' } })
+  expect(weaponItem(game, name)).toMatchObject({ hold })
 
   publish('item', 3, outputs, { madeFor: { assetId: randomUUID(), name: '게임에 없는 캐릭터' } })
   expect(planAixelImport(bundle, game)).toMatchObject({ status: 'update', notes: [expect.stringContaining('지금 게임 연결')] })

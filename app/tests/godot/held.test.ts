@@ -20,11 +20,16 @@ it.skipIf(!existsSync(godot))('attaches the pose to Sprite2D and AnimatedSprite2
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
     writeFileSync(join(game, 'project.godot'), 'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
     const hand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'swing_a', layer: 'back' }, null] }
-    writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: { attack: { hand } } }))
+    const rig = { version: 1, source: 'rig', frames: [hand.frames[0], hand.frames[0]], hands: {
+      left: [{ at: [6, 4], pose: 'swing_a', layer: 'back' }, null],
+      right: [{ at: [1, 2], pose: 'swing_a', layer: 'back' }, null]
+    } }
+    writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: { attack: { hand }, rig: { hand: rig } } }))
     for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
       mkdirSync(join(game, name))
       writeFileSync(join(game, name, 'item.json'), JSON.stringify({
-        size, poseSet: { version: 1, sheet: 'tool.poses.png', poses: { swing_a: { cell: 2, grip } } }
+        size, poseSet: { version: 1, sheet: 'tool.poses.png', poses: { swing_a: { cell: 2, grip } } },
+        ...(name === 'pick' && { hold: { hand: 'left', layer: 'front' } })
       }))
       writeFileSync(join(game, name, 'tool.poses.png'), PNG.sync.write(new PNG({ width: 4 * size, height: size })))
     }

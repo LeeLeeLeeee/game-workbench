@@ -1,7 +1,7 @@
 import { validTileSize } from '../../shared/maker/kinds'
 import { isCollisionBox, isPropLight, propPoint, propSizeLabel } from '../../shared/maker/prop'
 import { parseEffect, readSheet } from '../../shared/playAssets'
-import { isWeaponPoseSet } from '../../shared/weapon'
+import { isItemHold, isWeaponPoseSet } from '../../shared/weapon'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -11,8 +11,8 @@ import { readImage } from './registrationOutput'
 const fields = (raw: Record<string, unknown>, keys: string[]) => Object.keys(raw).every(key => keys.includes(key))
 
 export function itemProduction(raw: Record<string, unknown>) {
-  const { size, grip, poseSet } = raw
-  return { size, grip, ...(isRecord(poseSet) ? { poseSet: {
+  const { size, grip, poseSet, hold } = raw
+  return { size, grip, ...(isItemHold(hold) && { hold }), ...(isRecord(poseSet) ? { poseSet: {
     version: poseSet.version, sheet: 'item.poses.png', poses: poseSet.poses
   } } : {}) }
 }
@@ -20,6 +20,7 @@ export function itemProduction(raw: Record<string, unknown>) {
 export function itemFits(raw: Record<string, unknown>, width: number, height: number, poses?: Buffer | null) {
   const { size, grip, poseSet } = raw
   if (size !== width || size !== height || (grip !== null && (!propPoint(grip) || grip.some(n => n < 0 || n >= width)))) return false
+  if (raw.hold !== undefined && (grip === null || !isItemHold(raw.hold))) return false
   if (poseSet === undefined) return true
   if (!isRecord(poseSet) || !poses || !isWeaponPoseSet({ ...poseSet, madeFor: 'aixel' }, width)) return false
   const png = readImage(poses, 'item.poses.png')
@@ -91,8 +92,8 @@ export function readKindBundle(kind: 'item' | 'prop' | 'effect', layout: Buffer,
     } else if (madeFor !== undefined) {
       throw new Error('자세를 맞춘 캐릭터는 아이템 자세가 있을 때만 적으세요.')
     }
-    if (!fields(json, ['size', 'grip', 'poseSet']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
-      throw new Error('item.json의 크기, 잡는 점과 자세가 PNG에 맞지 않습니다.')
+    if (!fields(json, ['size', 'grip', 'poseSet', 'hold']) || !itemFits(json, width, height, inputs.get('item.poses.png'))) {
+      throw new Error('item.json의 크기, 잡는 점, 장착 기본값과 자세를 확인하세요.')
     }
     if (!palette && (json.grip !== null || poses !== undefined)) throw new Error('손에 드는 아이템 묶음에는 제작 팔레트가 필요합니다.')
     const detail = '아이템 ' + width + '×' + height + (json.grip === null ? ' · 잡는 점 없음' : ' · 잡는 점 있음') + (target ? ' · 자세 4' : '')
