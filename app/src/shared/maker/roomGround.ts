@@ -1,10 +1,10 @@
-import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellPosition, mapTileHeight, type MapSettings, type MapV2 } from './map'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3, type QuarterFloor } from './map'
 import type { RoomPlacement } from './room'
 import { roomResizeSource, roomResizeSteps } from './roomResize'
-import { chooseTilesetVariant, diamondPixel, normalizeBlob, type TilesetLayout, type TilesetSide } from './tileset'
+import { chooseTilesetVariant, diamondPixel, normalizeBlob, type QuarterSides, type TilesetLayout, type TilesetSide } from './tileset'
 import rules from './tilesetRules.json'
 
-export interface RoomImage { width: number; height: number; data: Uint8Array }
+export interface RoomImage { width: number; height: number; data: Uint8Array; floor?: QuarterFloor }
 export type RegisteredRoomGround = RoomImage & {
   hiddenTerrains: string[]
   designBackground?: boolean
@@ -13,7 +13,7 @@ export type RegisteredRoomGround = RoomImage & {
 export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export interface RoomTiles extends RoomTileFrame {
-  upper: string; lower: string; layout: TilesetLayout
+  upper: string; lower: string; layout: TilesetLayout; quarterSides?: QuarterSides
   motion?: { durations: number[]; cuts: RoomTileFrame[] }
 }
 
@@ -135,8 +135,57 @@ export function terrainOrder(a: string, b: string): number {
   return offset - b.length
 }
 
+type GroundMap = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV3, 'seed' | 'pictures' | 'heights' | 'stairs'>>
+
+export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThickness'>, map: Pick<MapV2, 'terrain' | 'terrains'>,
+  sets: readonly RoomTiles[]): QuarterFloor | undefined {
+  if (settings.view !== 'quarter' || !settings.floorThickness) return
+  const usedTerrains = new Set(map.terrain.flat())
+  // As for pure tiles, the first link for each terrain owns its edge.
+  const styles = map.terrains.flatMap(({ id, material }) => {
+    const style = usedTerrains.has(id) && !material && sets.find(({ upper, lower }) => id === upper || id === lower)?.quarterSides
+    return style ? [[id, style] as const] : []
+  })
+  if (styles.length) return { thickness: settings.floorThickness, styles: Object.fromEntries(styles) }
+}
+
+/** RGB8, round half up. The lip repeats the unmodified edge before tint and lighting. */
+export function sidePixel(out: Uint8Array, i: number, source: Uint8Array, j: number, style: QuarterSides, left: boolean, depth: number) {
+  const color = depth > style.drop && style.color ? parseInt(style.color.slice(1), 16) : undefined
+  const light = depth <= style.drop ? 100 : left ? style.left : style.right
+  for (let c = 0; c < 3; c++) {
+    const channel = color === undefined ? source[j + c] : (color >> (16 - 8 * c)) & 255
+    out[i + c] = Math.floor((channel * light + 50) / 100)
+  }
+  out[i + 3] = source[j + 3]
+}
+
+/** Only a run of empty pixels immediately below the final top can receive a side. */
+function paintSides(image: RoomImage, settings: MapSettings, map: GroundMap, floor: QuarterFloor): void {
+  const { data, width, height } = image
+  const stairs = new Set(map.stairs?.map(({ cell }) => cell.join()))
+  const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const stride = width * 4
+  for (let y = height - floor.thickness - 1; y >= 0; y--) {
+    for (let x = 0, j = y * stride; x < width; x++, j += 4) {
+      if (!data[j + 3] || data[j + stride + 3]) continue
+      const cell = mapCellAt(settings, x + 0.5, y + 0.5) ?? mapCellAt(settings, x + 0.5, y)
+      if (!cell || Number(map.heights?.[cell[1]]?.[cell[0]]) > 0 || stairs.has(cell.join())) continue
+      const id = map.terrain[cell[1]][cell[0]]
+      if (!Object.hasOwn(floor.styles, id)) continue
+      const left = x < mapCellPosition(settings, ...cell)[0] + settings.tileSize / 2
+      // At a diamond tip the next pixel can already belong to the diagonal neighbour.
+      const next = mapCellAt(settings, x + 0.5, y + 1.5)
+      if (next && !hidden.has(map.terrain[next[1]][next[0]]) && !hidden.has(id)) continue
+      for (let d = 1; d <= floor.thickness && !data[j + d * stride + 3]; d++) {
+        sidePixel(data, j + d * stride, data, j, floor.styles[id], left, d)
+      }
+    }
+  }
+}
+
 /** Mirrors tools/map/map_geometry.py::render_ground. The parity test covers both implementations. */
-export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed' | 'pictures'>>, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
+export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
 } {
   const [canvasWidth, canvasHeight] = mapCanvas(settings)
@@ -144,7 +193,9 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
   const width = right - originX, height = bottom - originY
   const [cols, rows] = settings.size
   const w = settings.tileSize, h = mapTileHeight(settings)
-  const image = roomImage(width, height)
+  // Motion cuts are cropped samples of the top only. Sides use the still frame.
+  const floor = options ? undefined : quarterFloor(settings, map, sets)
+  const image = roomImage(width, height + (floor?.thickness ?? 0))
   const frameAt = (set: RoomTiles): RoomTileFrame => options?.cut?.set === set ? options.cut.frame : set
   const overlaps = (left: number, top: number): boolean => left < width && top < height && left + w > 0 && top + h > 0
   const used = (set: RoomTiles, left: number, top: number): void => {
@@ -347,5 +398,9 @@ export function renderRoomGround(settings: MapSettings, map: Pick<MapV2, 'terrai
     compositeRoomImage(image, layer, 0, 0)
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
+  if (floor) {
+    image.floor = floor
+    paintSides(image, settings, map, floor)
+  }
   return { image, missingTilesets, junctions }
 }

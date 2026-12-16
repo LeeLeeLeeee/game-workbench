@@ -94,9 +94,12 @@ export interface GameMakeFile {
   view: CameraView
   tileSize?: number
   characterHeightRatio?: number
+  floorThickness?: number
 }
 
 export const DEFAULT_TILE_SIZE = 16
+export const validFloorThickness = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 64
 export const validTileSize = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 8 && value <= 64
 export const hasOddQuarterTileSize = (view: unknown, tileSize: number): boolean => view === 'quarter' && tileSize % 2 !== 0
 export const QUARTER_TILE_SIZE_MESSAGE = '쿼터뷰의 한 칸 크기는 짝수로 정하세요.'

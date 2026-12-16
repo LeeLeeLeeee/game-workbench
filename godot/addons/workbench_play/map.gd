@@ -35,6 +35,7 @@ const STAIR_UP := {"N": Vector2i(0, -1), "W": Vector2i(-1, 0)}
 const PICTURE_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
+const QUARTER_FLOOR_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -96,6 +97,7 @@ var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
 var _shadow_layer: ShadowLayer
 var _shadow_ground: Texture2D
+var _base_shadow_ground: Texture2D
 var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
 var _silhouettes := false
@@ -104,6 +106,9 @@ var _silhouette_shader: Shader
 # cannot look up or drop a freed key (W7-B0).
 var _ghosts := {}
 var _wall_pieces: Array[Dictionary] = []
+var _floor_thickness := 0
+var _floor_styles := {}
+var _hidden_floor := {}
 var _brightness := 1.0
 var _outside_below := 0.0
 var _lights: Array[PointLight2D] = []
@@ -216,6 +221,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_room_nodes.clear()
 	_shadow_layer = null
 	_shadow_ground = null
+	_base_shadow_ground = null
 	_wall_top = 0.0
 	_shadow_stamps.clear()
 	_lights.clear()
@@ -262,8 +268,9 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			_add_room_node(motion)
 	if view == "quarter":
 		_build_shadows(ground, data, options)
+		_read_floor(data)
 		_build_walls(data)
-		_build_heights(data, ground)
+		_build_heights(data, floor_sprite)
 	if view == "quarter" or view == "side":
 		_build_brightness(data)
 	if view == "side":
@@ -1167,6 +1174,7 @@ func _build_shadows(ground: Texture2D, data: Dictionary, options: Dictionary) ->
 				mapped[rgb] = _shadow_color(rgb, darkest, rgb_colors, levels)
 			shaded.set_pixel(x, y, mapped[rgb])
 	_shadow_ground = ImageTexture.create_from_image(shaded)
+	_base_shadow_ground = _shadow_ground
 	_shadow_layer = ShadowLayer.new()
 	_shadow_layer.name = "Shadows"
 	_shadow_layer.z_index = -2
@@ -1235,7 +1243,7 @@ func _shadow_casters() -> Array[Node2D]:
 	return casters
 
 func _draw_shadows() -> void:
-	var bounds := Rect2i(Vector2i.ZERO, _shadow_ground.get_size())
+	var bounds := Rect2i(Vector2i.ZERO, _base_shadow_ground.get_size())
 	for child in _shadow_casters():
 		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
 		if not _shadow_stamps.has(footprint):
@@ -1246,7 +1254,7 @@ func _draw_shadows() -> void:
 		for run: Rect2i in _shadow_stamps[footprint]:
 			var rect := Rect2(Rect2i(run.position + foot, run.size).intersection(bounds))
 			if rect.has_area():
-				_shadow_layer.draw_texture_rect_region(_shadow_ground, rect, rect)
+				_shadow_layer.draw_texture_rect_region(_base_shadow_ground, rect, rect)
 
 ## Collects this frame's shadow casters and redraws the height pieces whose tops a shadow entered, moved on or left.
 func _update_casters() -> void:
@@ -1337,6 +1345,64 @@ func _build_ledges(platform_thickness: int) -> void:
 				_ledges.append(Rect2(start * tile_size, y * tile_size, (x - start) * tile_size, thickness))
 				start = -1
 
+# The flat sides are baked into map-ground.png. Raised pieces and wall feet keep their own sort points.
+func _read_floor(data: Dictionary) -> void:
+	_floor_styles.clear()
+	_hidden_floor.clear()
+	var slab: Dictionary = data.ground.get("floor", {})
+	_floor_thickness = int(slab.get("thickness", 0))
+	if _floor_thickness <= 0 or _floor_thickness > 64:
+		return
+	var hidden := {}
+	for terrain in data.terrains:
+		if not terrain.get("draw", true):
+			hidden[terrain.id] = true
+	for y in size.y:
+		for x in size.x:
+			var id: String = data.terrain[y][x]
+			if hidden.has(id):
+				_hidden_floor[Vector2i(x, y)] = true
+			if slab.styles.has(id):
+				_floor_styles[Vector2i(x, y)] = slab.styles[id]
+
+func _open_floor(cell: Vector2i) -> bool:
+	return not Rect2i(Vector2i.ZERO, size).has_point(cell) or _hidden_floor.has(cell)
+
+func _wall_foot(source: Dictionary, piece: int, cell: Vector2i) -> Texture2D:
+	if not _floor_styles.has(cell):
+		return null
+	var left := _open_floor(cell + Vector2i.DOWN)
+	var right := _open_floor(cell + Vector2i.RIGHT)
+	if not left and not right:
+		return null
+	var key := Vector3i(piece, int(left), int(right))
+	if source.feet.has(key):
+		return source.feet[key]
+	if not source.has("image"):
+		var atlas: Image = source.texture.get_image()
+		if atlas.is_compressed():
+			atlas.decompress()
+		atlas.convert(Image.FORMAT_RGBA8)
+		source.image = atlas
+	var h: int = source.region_height
+	var region := Vector2i(tile_size, h)
+	var image := Image.create_empty(tile_size, h + _floor_thickness, false, Image.FORMAT_RGBA8)
+	image.blit_rect(source.image, Rect2i(source.pieces[piece] * region, region), Vector2i.ZERO)
+	for x in tile_size:
+		if not (left if x < tile_size / 2 else right):
+			continue
+		var end := ceili(h - absf(x + 0.5 - tile_size / 2.0) / 2.0 - 0.5) + _floor_thickness
+		var y := h - 1
+		while y >= 0 and image.get_pixel(x, y).a8 == 0:
+			y -= 1
+		if y < 0:
+			continue
+		var color := image.get_pixel(x, y)
+		for row in range(y + 1, end):
+			image.set_pixel(x, row, color)
+	source.feet[key] = ImageTexture.create_from_image(image)
+	return source.feet[key]
+
 func _build_walls(data: Dictionary) -> void:
 	var walls: Array = data.get("walls", [])
 	if walls.is_empty():
@@ -1379,7 +1445,7 @@ func _build_walls(data: Dictionary) -> void:
 				pieces[int(piece.index)] = cell
 			var key: String = wall_set.name + (":low" if level == "low" else "")
 			sources[key] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": wall_height, "texture": texture,
-				"region_height": region_height, "origin": floori(height / 2.0)}
+				"region_height": region_height, "origin": floori(height / 2.0), "feet": {}}
 	var pieces_grid: Array = data.get("wallPieces", [])
 	for y in walls.size():
 		for x in walls[y].size():
@@ -1390,12 +1456,23 @@ func _build_walls(data: Dictionary) -> void:
 			var piece := int(pieces_grid[y][x])
 			if source.pieces.has(piece):
 				var cell := Vector2i(x, y)
-				layer.set_cell(cell, source.id, source.pieces[piece])
 				_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - source.height)
 				var atlas_cell: Vector2i = source.pieces[piece]
 				var size := Vector2(tile_size, source.region_height)
 				# The tile is centred on the cell centre and raised by its texture origin, as the TileMapLayer draws it.
 				var top_left := cell_center(cell) - size / 2.0 - Vector2(0, source.origin)
+				var foot := _wall_foot(source, piece, cell)
+				if foot != null:
+					var wall := Sprite2D.new()
+					wall.position = cell_center(cell)
+					wall.centered = false
+					wall.offset = top_left - wall.position
+					wall.texture = foot
+					_add_room_node(wall)
+					_wall_pieces.append({"sort_y": wall.position.y, "texture": foot, "rect": Rect2(top_left, foot.get_size()),
+						"region": Rect2(Vector2.ZERO, foot.get_size())})
+					continue
+				layer.set_cell(cell, source.id, atlas_cell)
 				_wall_pieces.append({"sort_y": cell_center(cell).y, "texture": source.texture, "rect": Rect2(top_left, size),
 					"region": Rect2(Vector2(atlas_cell) * size, size)})
 
@@ -1895,16 +1972,19 @@ func _raise(sprite: Sprite2D, height: float) -> void:
 		raise.position.y -= shift
 
 ## Raised floors and stairs as one y-sorted piece per cell (design.md 7-4, 7-6).
-func _build_heights(data: Dictionary, ground: Texture2D) -> void:
+func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 	_height_pieces.clear()
 	_pieces_by_cell.clear()
 	if _levels.is_empty():
 		return
 	var faces := _height_faces(str(data.get("heightFaces", "")))
 	# One copy of the floor and of the side-face corner for every piece (W6-B height review P2-8).
-	var floor_image := ground.get_image()
+	var floor_image := ground.texture.get_image()
 	if floor_image.is_compressed():
 		floor_image.decompress()
+	# A thin raised floor can leave a gap. Clear its former footprint after taking the sample.
+	var base: Image = floor_image.duplicate() if not _floor_styles.is_empty() else null
+	var base_shadow: Image = _shadow_ground.get_image() if base != null and _shadow_ground != null else null
 	var corner: Image = null
 	if not faces.is_empty():
 		var atlas: Image = faces.texture.get_image()
@@ -1931,6 +2011,14 @@ func _build_heights(data: Dictionary, ground: Texture2D) -> void:
 			var stair: String = _stairs.get(cell, "")
 			if level == 0 and stair.is_empty():
 				continue
+			if base != null:
+				var center := cell_center(cell)
+				for py in range(floori(center.y - tile_size / 4.0), ceili(center.y + tile_size / 4.0)):
+					for px in range(int(center.x) - tile_size / 2, int(center.x) + tile_size / 2):
+						if cell_at(Vector2(px + 0.5, py + 0.5)) == cell:
+							base.set_pixel(px, py, Color(0, 0, 0, 0))
+							if base_shadow != null:
+								base_shadow.set_pixel(px, py, Color(0, 0, 0, 0))
 			# One piece per step band, each sorted like a one-step block at that height (ground y + band × 0.5), so a tall
 			# cliff's lower bands stay behind an actor standing right in front of it (W6-B height review P2-1).
 			var bands: Array[int] = []
@@ -1962,6 +2050,10 @@ func _build_heights(data: Dictionary, ground: Texture2D) -> void:
 				_add_room_node(piece)
 			var top_px := (level + (1 if not stair.is_empty() else 0)) * _height_step
 			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top_px)
+	if base != null:
+		ground.texture = ImageTexture.create_from_image(base)
+	if base_shadow != null:
+		_base_shadow_ground = ImageTexture.create_from_image(base_shadow)
 
 ## The low wall piece used for raised-floor and stair sides: the front corner of heightFaces' low picture.
 func _height_faces(wall_set: String) -> Dictionary:
@@ -2177,7 +2269,20 @@ class HeightPiece extends Node2D:
 		var step: int = room._height_step
 		if surface.kind == "top":
 			return (ceili(float(surface.height) / step) - 1) * step
-		return floori(float(surface.low) / step) * step
+		return maxi(0, floori(float(surface.low) / step)) * step
+
+	func _bottom(delta: Vector2i, height: int) -> int:
+		var other := cell + delta
+		var low: int = room._level(other) * room._height_step
+		if not room._floor_styles.has(cell):
+			return low
+		var bottom: int = height - room._floor_thickness
+		if room._open_floor(other):
+			return bottom
+		var up: String = room._stairs.get(other, "")
+		if (up == "N" and delta.y == 1) or (up == "W" and delta.x == 1):
+			low += room._height_step
+		return maxi(bottom, low)
 
 	## map.py tile_surfaces for this cell, in drawing order.
 	func _surfaces() -> Array:
@@ -2189,17 +2294,17 @@ class HeightPiece extends Node2D:
 			var b := Vector2(end, v) if kind == "south" else Vector2(u, end)
 			var bottom := low
 			while bottom < high:
-				var top := mini(bottom + step, high)
+				var top := mini((floori(float(bottom) / step) + 1) * step, high)
 				surfaces.append({"kind": kind, "low": bottom, "span": Vector2(start, end), "start": _p(a.x, a.y, 0), "end": _p(b.x, b.y, 0),
 					"points": [_p(a.x, a.y, top), _p(b.x, b.y, top), _p(b.x, b.y, bottom), _p(a.x, a.y, bottom)]})
-				bottom += step
+				bottom = top
 		var top_surface := func(u0: float, v0: float, u1: float, v1: float, height: int, edges: Array) -> void:
 			surfaces.append({"kind": "top", "height": height, "rims": edges,
 				"points": [_p(u0, v0, height), _p(u1, v0, height), _p(u1, v1, height), _p(u0, v1, height)]})
 		if stair.is_empty():
 			var height := level * step
-			face.call("south", 0, 1, 0, 1, room._level(cell + Vector2i(0, 1)) * step, height)
-			face.call("east", 1, 0, 0, 1, room._level(cell + Vector2i(1, 0)) * step, height)
+			face.call("south", 0, 1, 0, 1, _bottom(Vector2i.DOWN, height), height)
+			face.call("east", 1, 0, 0, 1, _bottom(Vector2i.RIGHT, height), height)
 			var edges := []
 			var directions := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 			for i in 4:
@@ -2263,6 +2368,8 @@ class HeightPiece extends Node2D:
 		_owner.fill(-1)
 		var t: int = room.tile_size
 		var step: int = room._height_step
+		var style: Dictionary = room._floor_styles.get(cell, {}) if stair.is_empty() else {}
+		var rise: int = room._level(cell) * step
 		for index in surfaces.size():
 			var surface: Dictionary = surfaces[index]
 			if band >= 0 and band_of(surface) != band:
@@ -2292,7 +2399,17 @@ class HeightPiece extends Node2D:
 								_owner[out.y * _size.x + out.x] = -1
 					else:
 						_owner[out.y * _size.x + out.x] = -1
-						if corner == null:
+						if not style.is_empty():
+							var a: Vector2 = surface.start
+							var b: Vector2 = surface.end
+							var edge := ceili(a.y + (at.x - a.x) * (b.y - a.y) / (b.x - a.x) - 0.5) - 1
+							color = floor_image.get_pixel(x, edge)
+							if y + rise - edge > style.drop:
+								var tint := Color.html(style.color) if style.has("color") else color
+								var light: int = style.left if surface.kind == "south" else style.right
+								color = Color8((tint.r8 * light + 50) / 100, (tint.g8 * light + 50) / 100,
+									(tint.b8 * light + 50) / 100, color.a8)
+						elif corner == null:
 							color = rims[1]
 						else:
 							var a: Vector2 = surface.start

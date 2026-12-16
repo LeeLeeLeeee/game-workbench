@@ -67,11 +67,18 @@ test('게임 설정 saves production settings and supplies the palette to the ro
       const file = join(game, 'art/make/_game.json')
       return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
     }
+    const thickness = dialog.getByLabel('바닥 두께 (px)')
     await expect(camera).toHaveValue('side')
+    await expect(thickness).toHaveCount(0)
     await expect(camera).toHaveAccessibleDescription('탑다운에서 캐릭터 제작 방향을 따로 정할 수 있습니다.')
     await expect(tile).toHaveValue('16')
     await camera.selectOption('quarter')
     await expect.poll(gameMake).toMatchObject({ view: 'quarter', tileSize: 16 })
+    await expect(thickness).toHaveValue('0')
+    await thickness.fill('65')
+    await expect(thickness).toHaveAttribute('aria-invalid', 'true')
+    await thickness.fill('6')
+    await expect.poll(gameMake).toMatchObject({ floorThickness: 6 })
     await tile.fill('15')
     await expect(tile).toHaveAttribute('aria-invalid', 'true')
     await expect(dialog.getByText(/짝수/)).toBeVisible()
@@ -115,6 +122,9 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await expect(camera).toHaveValue('quarter')
     await expect(tile).toHaveValue('32')
     await expect(height).toHaveValue('1.5')
+    await expect(thickness).toHaveValue('6')
+    await thickness.fill('0')
+    await expect.poll(gameMake).not.toHaveProperty('floorThickness')
     await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: '방', exact: true }).click()

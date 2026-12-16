@@ -21,7 +21,7 @@ import {
   type StoredBone,
   type StoredSkeleton
 } from './skeleton3d'
-import { CAMERA_VIEW_IDS, DEFAULT_TILE_SIZE, ITEM_SIZES, characterHeightProblem, isReadyAssetKind, kindOf, validCharacterHeightRatio, validHumanHeight, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
+import { CAMERA_VIEW_IDS, DEFAULT_TILE_SIZE, ITEM_SIZES, characterHeightProblem, isReadyAssetKind, kindOf, validCharacterHeightRatio, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile, type ItemSize, type ReadyAssetKind } from './kinds'
 import { isPropFix, isPropSettings, type PropFix, type PropSettings } from './prop'
 import { isMaterialFix, isMaterialSettings, type MaterialFix, type MaterialSettings } from './material'
 import { isTilesetFix, isTilesetSettings, type TilesetFix, type TilesetSettings } from './tileset'
@@ -798,7 +798,7 @@ export const parseCandidatePreview = (v: unknown): CandidatePreview | null => {
 
 export function parseGameMake(v: unknown): Result<GameMakeFile> {
   const file = parseFile<GameMakeFile>(v, {
-    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio)
+    version: VERSION, view: oneOf(CAMERA_VIEW_IDS), tileSize: optional(validTileSize), characterHeightRatio: optional(validCharacterHeightRatio), floorThickness: optional(validFloorThickness)
   })
   if (!file.ok || file.value.characterHeightRatio === undefined) return file
   const problem = characterHeightProblem(file.value.tileSize ?? DEFAULT_TILE_SIZE, file.value.characterHeightRatio)

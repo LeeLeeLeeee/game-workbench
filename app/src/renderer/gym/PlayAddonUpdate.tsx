@@ -34,7 +34,8 @@ const featureAddons = {
   pictures: { missing: (state: PlayAddonState) => !state.roomPictures, subject: '방 그림', particle: '을' },
   propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
   effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
-  groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' }
+  groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
+  quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' }
 }
 
 type AddonFeature = keyof typeof featureAddons

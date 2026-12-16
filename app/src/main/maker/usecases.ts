@@ -1007,6 +1007,7 @@ export function newAssetDefaults(
   const game = getGameMake(store)
   const base = {
     view: game.view, tileSize: game.tileSize ?? DEFAULT_TILE_SIZE,
+    ...(game.floorThickness ? { floorThickness: game.floorThickness } : {}),
     ...(game.characterHeightRatio === undefined ? {} : { characterHeightRatio: game.characterHeightRatio })
   }
   const latest = store.listChars().flatMap((char) => {

@@ -1,7 +1,7 @@
 // One rule table is read by the renderer, request reference and Python assembler.
-import { ASSET_NAME, isRecord } from '../validators'
+import { ASSET_NAME, HEX_COLOR, isRecord } from '../validators'
 import rules from './tilesetRules.json'
-import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
+import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 
 export type TilesetLayout = 16 | 47
@@ -60,7 +60,14 @@ export interface TilesetVariants {
   lower: number
   weights: Record<TilesetSide, number[]>
 }
-export interface TilesetOutput { version: 1; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
+export interface QuarterSides { left: number; right: number; drop: number; color?: string }
+export function isQuarterSides(value: unknown): value is QuarterSides {
+  const percent = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100
+  return isRecord(value) && percent(value.left) && percent(value.right) && validFloorThickness(value.drop) &&
+    (value.color === undefined || (typeof value.color === 'string' && HEX_COLOR.test(value.color)))
+}
+
+export interface TilesetOutput { version: 1; quarterSides?: QuarterSides; layout: TilesetLayout; tileSize: number; view: CameraView; tileWidth: number; tileHeight: number; columns: number; tiles: TileEntry[]; mismatches: NeighbourMismatch[]; pairs: number; variants?: TilesetVariants; harmonized?: { changedPixels: number } }
 
 /** M41: baked water cuts sent beside the first-cut pictures. Each file stacks cut k as the k-th band from the top. */
 export const TILESET_MOTION_FILES = { tiles: 'motion/tiles.png', lower: 'motion/lower.png', variants: 'motion/variants.png' } as const
@@ -208,6 +215,7 @@ export function chooseTilesetVariant(seed: number, x: number, y: number, weights
 export function readTilesetOutput(v: unknown, settings: TilesetSettings): TilesetOutput | null {
   if (!isRecord(v) || v.version !== 1 || v.layout !== settings.layout || v.tileSize !== settings.tileSize || v.view !== settings.view || v.columns !== 8) return null
   const [w, h] = tileDimensions(settings)
+  if (v.quarterSides !== undefined && (settings.view !== 'quarter' || !isQuarterSides(v.quarterSides))) return null
   if (v.tileWidth !== w || v.tileHeight !== h || !Number.isInteger(v.pairs) || Number(v.pairs) < 0 || !Array.isArray(v.tiles) || !Array.isArray(v.mismatches)) return null
   const point = (p: unknown): p is Point => Array.isArray(p) && p.length === 2 && p.every((n) => Number.isInteger(n) && n >= 0)
   const expected = tileEntries(settings)

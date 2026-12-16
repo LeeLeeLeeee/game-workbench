@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { buildProfile } from '../../src/main/aixel/profile'
+import { getGameMake, productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { registeredAssets } from '../../src/main/assets/scan'
@@ -69,6 +71,44 @@ it('lists and installs v2 material, tileset and wall bundles with game frame met
     })]))
     expect(registeredAssets(game).assets).toEqual(expect.arrayContaining([expect.objectContaining({ kind, aixelManaged: true })]))
   }
+})
+
+it('saves quarter floor depth in the profile and installs the original optional tileset style verbatim', () => {
+  const store = productionSettings(game)
+  expect(saveGameMake(store, 'quarter', 16).ok).toBe(true)
+  const settings = join(game, 'art/make/_game.json')
+  const original = readFileSync(settings)
+  const profile = JSON.stringify(buildProfile(game, 'test').profile)
+  expect(saveGameMake(store, 'quarter', 16, null, 5).ok).toBe(true)
+  expect(getGameMake(productionSettings(game)).floorThickness).toBe(5)
+  expect(buildProfile(game, 'test').profile.floorThickness).toBe(5)
+  for (const invalid of [0.5, -1, 65]) expect(saveGameMake(store, 'quarter', 16, null, invalid).ok).toBe(false)
+  expect(saveGameMake(store, 'quarter', 16, null, 0).ok).toBe(true)
+  expect(readFileSync(settings)).toEqual(original)
+  expect(JSON.stringify(buildProfile(game, 'test').profile)).toBe(profile)
+
+  const files = tilesetFiles({ view: 'quarter' })
+  const meta = JSON.parse(files['tileset.json'].toString())
+  files['tileset.json'] = tileJson({ ...meta, quarterSides: { left: 80, right: 65, drop: 2, color: '#886643' } })
+  const bundle = publishTileBundle(library, 'tileset', 1, files)
+  const imported = importAixelBundle(bundle, game)
+  expect(imported.status).toBe('installed')
+  expect(readFileSync(join(game, imported.dir, 'tileset.json'))).toEqual(files['tileset.json'])
+  expect(planAixelImport(bundle, game).status).toBe('same')
+})
+
+it('rejects out-of-range, incomplete or non-quarter side styles before installation', () => {
+  const valid = { left: 80, right: 65, drop: 2 }
+  for (const [view, quarterSides] of [
+    ['quarter', { ...valid, left: 101 }], ['quarter', { ...valid, right: -1 }],
+    ['quarter', { ...valid, drop: 1.5 }], ['quarter', { ...valid, color: '#123' }],
+    ['quarter', { left: 80 }], ['top-down', valid]
+  ] as const) {
+    const files = tilesetFiles({ view })
+    files['tileset.json'] = tileJson({ ...JSON.parse(files['tileset.json'].toString()), quarterSides })
+    expect(planAixelImport(publishTileBundle(library, 'tileset', 1, files), game).status).toBe('blocked')
+  }
+  expect(registeredAssets(game).assets).toHaveLength(0)
 })
 
 it('warns on the import list when a 16px tileset is for a 32px game', () => {
