@@ -25,7 +25,8 @@ export function useHeldWeapon(gameId: string | undefined, item: WeaponItem | nul
   }, [key], { gameId, scopes: ['assets'] })
   const bitmap = useSheetBitmap(data?.key === key ? data.image : null)
   const poseSet = item?.poseSet
-  return useMemo(() => bitmap && poseSet ? { bitmap, poseSet } : undefined, [bitmap, poseSet])
+  const hold = item?.hold
+  return useMemo(() => bitmap && poseSet ? { bitmap, poseSet, hold } : undefined, [bitmap, poseSet, hold])
 }
 
 export function actorSprite(bitmap: ImageBitmap, motion: MotionView, weapon?: Omit<NonNullable<ActorSprite['held']>, 'hand'>, scale = 1): ActorSprite {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CharacterListView, MotionView, WeaponItem } from '../../../shared/types'
-import { WEAPON_POSES, type HandFrame, type MotionHand, type WeaponPoint } from '../../../shared/weapon'
+import { itemHandFrame, WEAPON_POSES, type HandFrame, type MotionHand, type WeaponPoint } from '../../../shared/weapon'
 import { Button } from '../../ui'
 import { heldFrame, useWeaponSheet } from './weaponPreview'
 
@@ -31,7 +31,8 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   const item = items.find((candidate) => candidate.name === selection)
   const { bitmap, failed } = useWeaponSheet(gameId, item)
   const editing = draft !== null && draft.motion === motion?.name
-  const frames = editing ? draft.frames : motion?.hand?.frames
+  const motionHand = motion?.hand
+  const frames = editing ? draft.frames : motionHand?.frames.map((_, index) => itemHandFrame(motionHand, index, item?.hold))
   const hand = frames?.[frame] ?? null
   const held = heldFrame(item, bitmap, hand)
   const pad = character === null ? 1 : items.length ? Math.max(...items.map(({ size }) => size)) : 16
@@ -52,7 +53,7 @@ export function useEquipment(gameId: string, character: string | null, weapons: 
   }
   const start = () => {
     if (!motion) return
-    setDraft({ motion: motion.name, frames: motion.hand?.frames.slice() ?? Array.from({ length: motion.sheet.frameCount }, () => null) })
+    setDraft({ motion: motion.name, frames: frames?.slice() ?? Array.from({ length: motion.sheet.frameCount }, () => null) })
   }
   const setFrame = (next: HandFrame | null) => {
     if (!editing || busy) return

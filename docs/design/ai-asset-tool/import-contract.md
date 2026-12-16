@@ -57,6 +57,10 @@
 
 `hand` 답은 새 판의 동작을 적용할 때 쓰입니다. `file`이나 `lost-frames`에서 기존 동작 전체를 유지하면 그 동작의 손 위치도 유지합니다.
 
+가져오기는 동작의 `hand.hands`, 선택 필드 `hand.sideUnknown`, 아이템의 `item.json.hold`를 등록 데이터에 저장합니다. 삭제 컷의 손 위치는 `hand.frames`, `hands.left`, `hands.right` 모두에서 찾습니다. 삭제 컷을 옮기면 그 컷에 좌표가 있는 배열에서 목적지의 좌표를 덮어씁니다. 기본 손 좌표가 이동할 때 해당 컷의 좌우 미상 표식도 이동합니다. 새 묶음의 손 데이터를 쓰는 경우에도 명시한 컷 이동을 적용합니다. 아이템의 이전 묶음 `hold`는 설치값과 따로 기록합니다. 그 뒤 잡는 점 등 다른 정보만 바뀌면 `keep-game`으로 남긴 손과 앞뒤 순서를 유지합니다.
+
+장비를 그릴 때 게임에서 찍은 손(`hand.source: "marked"`)은 위치, 자세, 앞뒤 순서까지 우선합니다. 자동 손은 먼저 아이템이 고른 손의 좌표를 찾습니다. `hands` 객체에서 고른 손의 좌표를 찾지 못했을 때 해당 컷의 `sideUnknown`이 `true`이면 `hand.frames`를 씁니다. 배열이 없거나 해당 값이 `false`이면 그 컷에서 아이템을 숨깁니다. `hands` 필드가 없는 옛 묶음과 손을 고르지 않은 아이템은 `hand.frames`를 씁니다. 아이템의 `hold.layer`는 자동 손의 앞뒤 순서를 덮어씁니다.
+
 `AixelFrameValue`가 가리키는 게임 값은 `asset.json` 동작의 `hurtboxes`(`from`, `to`), 스킬 파일의 `activeStart`·`activeEnd`·`hitFrame`과 `hitboxes[].from`·`to`, 소리와 이펙트의 `frame`입니다. 컷 번호는 모두 0부터 세고, 끝 컷을 포함합니다.
 
 `move`의 `moves`에는 그 고를 것에 든 값마다 새 컷 번호가 있어야 합니다. 새 판의 컷 수를 넘는 번호는 `needs-choices`로 거절합니다. 옮긴 범위의 자리와 크기는 가져온 뒤 게임에서 다듬습니다(시안 4-1b).

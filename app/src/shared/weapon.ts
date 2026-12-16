@@ -61,10 +61,36 @@ export interface HandFrame {
   layer: 'front' | 'back'
 }
 
+export type HoldSide = 'left' | 'right'
+
+export interface ItemHold {
+  hand?: HoldSide
+  layer?: HandFrame['layer']
+}
+
+export function isItemHold(value: unknown): value is ItemHold {
+  if (!isRecord(value) || (value.hand === undefined && value.layer === undefined)) return false
+  return Object.keys(value).every(key => key === 'hand' || key === 'layer') &&
+    (value.hand === undefined || value.hand === 'left' || value.hand === 'right') &&
+    (value.layer === undefined || value.layer === 'front' || value.layer === 'back')
+}
+
 export interface MotionHand {
   version: 1
   source: 'rig' | 'hold' | 'marked'
   frames: (HandFrame | null)[]
+  hands?: Partial<Record<HoldSide, (HandFrame | null)[]>>
+  sideUnknown?: boolean[]
+}
+
+export function itemHandFrame(hand: MotionHand | undefined, index: number, hold?: ItemHold): HandFrame | null {
+  if (!hand) return null
+  if (hand.source === 'marked' || !hold) return hand.frames[index] ?? null
+  const fallback = hand.frames[index]
+  const frame = hold.hand && hand.hands
+    ? hand.hands[hold.hand]?.[index] ?? (hand.sideUnknown?.[index] ? fallback : null)
+    : fallback
+  return frame ? (hold.layer ? { ...frame, layer: hold.layer } : frame) : null
 }
 
 export interface Equipment {
@@ -101,12 +127,16 @@ export function isItemCombat(value: unknown): value is ItemCombat {
 
 export function isMotionHand(value: unknown, frameCount: number, width?: number, height?: number): value is MotionHand {
   if (!isRecord(value) || value.version !== 1 ||
-      (value.source !== 'rig' && value.source !== 'hold' && value.source !== 'marked') ||
-      !Array.isArray(value.frames) || value.frames.length !== frameCount) return false
-  return [...value.frames].every((frame) => frame === null || (
-    isRecord(frame) && pixelPoint(frame.at, width, height) &&
-    WEAPON_POSES.some((pose) => pose === frame.pose) && (frame.layer === 'front' || frame.layer === 'back')
-  ))
+      (value.source !== 'rig' && value.source !== 'hold' && value.source !== 'marked')) return false
+  const validTrack = (track: unknown) => Array.isArray(track) && track.length === frameCount &&
+    [...track].every(frame => frame === null || (
+      isRecord(frame) && pixelPoint(frame.at, width, height) &&
+      WEAPON_POSES.some(pose => pose === frame.pose) && (frame.layer === 'front' || frame.layer === 'back')
+    ))
+  return validTrack(value.frames) && (value.hands === undefined || isRecord(value.hands) &&
+    Object.entries(value.hands).every(([side, frames]) => (side === 'left' || side === 'right') && validTrack(frames))) &&
+    (value.sideUnknown === undefined || Array.isArray(value.sideUnknown) && value.sideUnknown.length === frameCount &&
+      [...value.sideUnknown].every(flag => typeof flag === 'boolean'))
 }
 
 /** The rig's IK target already uses the resting frame's top-left origin. */

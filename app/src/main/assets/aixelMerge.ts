@@ -106,26 +106,50 @@ export function editHurtboxes(
 /** Game hand positions on cuts that are gone from the new sheet. */
 export function lostHandFrames(hand: unknown, at: FrameAt) {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return []
-  return hand.frames.flatMap((frame: unknown, index) => frame !== null && at(index) === null ? [index] : [])
+  const tracks = [hand.frames, ...Object.values(isRecord(hand.hands) ? hand.hands : {}).filter(Array.isArray)]
+  return hand.frames.flatMap((_: unknown, index) =>
+    at(index) === null && tracks.some(track => track[index] != null) ? [index] : [])
 }
 
 /**
- * The game's hand positions moved with their cuts; a new cut has no position.
- * `lost` places a position whose cut is gone (the person's pick), or drops it with null.
+ * The game's hand positions follow their cuts. With an incoming hand, only explicitly moved
+ * positions from removed cuts overwrite the incoming tracks.
  */
-export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: (frame: number) => number | null): unknown {
+export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: FrameAt, incoming?: unknown): unknown {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return hand
-  const frames: unknown[] = Array.from({ length: count }, () => null)
-  hand.frames.forEach((frame: unknown, index) => {
-    const to = at(index)
-    if (to !== null) frames[to] = frame
-  })
-  // The person picked the new cut for a lost position, so it wins over a position already there.
-  hand.frames.forEach((frame: unknown, index) => {
-    const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
-    if (to !== null) frames[to] = frame
-  })
-  return { ...hand, frames }
+  const seed = isRecord(incoming) ? incoming : undefined
+  const movedOnly = incoming !== undefined
+  const sideUnknownOn = (owner: Record<string, unknown>, index: number) =>
+    owner.hands === undefined || (Array.isArray(owner.sideUnknown) && owner.sideUnknown[index] === true)
+  const sideUnknown = Array.from({ length: count }, (_, i) => seed ? sideUnknownOn(seed, i) : false)
+  const moveTrack = (track: unknown[], initial?: unknown, onMove?: (from: number, to: number) => void) => {
+    const frames: unknown[] = Array.from({ length: count }, (_, i) => Array.isArray(initial) ? initial[i] ?? null : null)
+    if (!movedOnly) track.forEach((frame, index) => {
+      const to = at(index)
+      if (to === null) return
+      frames[to] = frame
+      onMove?.(index, to)
+    })
+    // An explicitly moved position wins over an existing position on that track.
+    track.forEach((frame, index) => {
+      const to = at(index) === null && frame != null ? lost?.(index) ?? null : null
+      if (to === null) return
+      frames[to] = frame
+      onMove?.(index, to)
+    })
+    return frames
+  }
+  const frames = moveTrack(hand.frames, seed?.frames, (from, to) => { sideUnknown[to] = sideUnknownOn(hand, from) })
+  const hands = { ...(isRecord(seed?.hands) ? seed.hands : {}) }
+  for (const [side, track] of Object.entries(isRecord(hand.hands) ? hand.hands : {})) {
+    const moved = Array.isArray(track) ? moveTrack(track, hands[side]) : track
+    if (!movedOnly || !Array.isArray(moved) || moved.some(frame => frame !== null)) hands[side] = moved
+  }
+  const result: Record<string, unknown> = { ...(seed ?? hand), frames }
+  if (isRecord((seed ?? hand).hands) || Object.keys(hands).length) result.hands = hands
+  if (result.hands && sideUnknown.includes(true)) result.sideUnknown = sideUnknown
+  else delete result.sideUnknown
+  return result
 }
 
 export function sameHand(first: unknown, second: unknown) {

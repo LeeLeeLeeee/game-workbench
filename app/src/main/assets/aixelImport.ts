@@ -480,9 +480,13 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const follow = !useLocal && moves?.mapping.byId ? moves.mapping : undefined
     const preserveHand = hand?.pick === 'keep-game' ||
       (!hand && before && !sameHand(old?.hand, before.value) && sameHand(before.value, motion.hand))
+    const picked = takeCut && cut.pick === 'move'
+      ? (frame: number) => cut.moves[handFrameId(motionId, frame)] ?? null
+      : undefined
     if (!keepLayout && preserveHand) {
-      const picked = (frame: number) => takeCut && cut.pick === 'move' ? cut.moves[handFrameId(motionId, frame)] ?? null : null
       checkLocalHand(updated, follow ? moveHand(old?.hand, follow.at, motion.frameCount, picked) : old?.hand, bundleName)
+    } else if (follow && picked && lostHandFrames(old?.hand, follow.at).some(frame => picked(frame) !== null)) {
+      checkLocalHand(updated, moveHand(old?.hand, follow.at, motion.frameCount, picked, motion.hand ?? null), bundleName)
     }
     if (moves && (takeCut || follow)) {
       const at = moves.mapping.at

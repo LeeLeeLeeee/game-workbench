@@ -1,4 +1,4 @@
-import type { MotionHand, WeaponPoseSet } from '../../shared/weapon'
+import { itemHandFrame, type ItemHold, type MotionHand, type WeaponPoseSet } from '../../shared/weapon'
 import { ringPixels } from '../../shared/effectPixels'
 import type { SceneFrame, StageLayout } from './effects'
 import type { MotionPartRig } from '../../shared/contracts/assets'
@@ -8,7 +8,7 @@ export interface ActorSprite {
   frameWidth: number
   frameHeight: number
   partRig?: MotionPartRig
-  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hand: MotionHand }
+  held?: { bitmap: ImageBitmap; poseSet: WeaponPoseSet; hold?: ItemHold; hand: MotionHand }
   /** The character's game scale (asset.json gameScale): drawn this many world pixels per sheet pixel; absent means 1. */
   scale?: number
 }
@@ -39,7 +39,7 @@ let tint: OffscreenCanvas | null = null
 /** One frame with its top-left at (x, y), at the sprite's game scale; `flash` 0–1 tints it with `color` (white = hit flash). */
 export function sprite(ctx: CanvasRenderingContext2D, s: ActorSprite, frame: number, x: number, y: number, flip: boolean, flash: number, alpha = 1, color = '255,255,255'): void {
   const { frameWidth: w, frameHeight: h, held } = s
-  const hand = held?.hand.frames[frame]
+  const hand = itemHandFrame(held?.hand, frame, held?.hold)
   const cell = hand && held?.poseSet.poses[hand.pose]
   const size = cell && held ? held.bitmap.height : 0
   const dx = hand && cell ? hand.at[0] - cell.grip[0] : 0

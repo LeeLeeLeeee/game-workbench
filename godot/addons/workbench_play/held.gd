@@ -8,6 +8,7 @@ var _target: Node2D
 var _weapon: Sprite2D
 var _character: Dictionary
 var _poses: Dictionary
+var _hold: Dictionary
 var _size := 0
 var _warned_items: Dictionary = {}
 
@@ -33,6 +34,7 @@ func set_item(path: String) -> void:
 	_weapon.hide()
 	_weapon.texture = null
 	_poses = {}
+	_hold = {}
 	if path.is_empty():
 		return
 	var item := Assets.read(path) if FileAccess.file_exists(path) else {}
@@ -56,6 +58,9 @@ func set_item(path: String) -> void:
 	_weapon.texture = texture
 	_size = int(size)
 	_poses = poses
+	var hold: Variant = item.get("hold")
+	if hold is Dictionary:
+		_hold = hold
 	_process(0.0)
 
 func _process(_delta: float) -> void:
@@ -90,6 +95,17 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	if not frames is Array or frame >= frames.size():
 		return
 	var point: Variant = frames[frame]
+	var manual: bool = hand.get("source") == "marked"
+	var side: Variant = _hold.get("hand")
+	var hands: Variant = hand.get("hands")
+	if not manual and side in ["left", "right"] and hands is Dictionary:
+		var track: Variant = hands.get(side)
+		var chosen: Variant = track[frame] if track is Array and frame < track.size() else null
+		var side_unknown: Variant = hand.get("sideUnknown")
+		var fallback: bool = (side_unknown is Array and side_unknown.size() == frames.size()
+			and side_unknown[frame] is bool and side_unknown[frame])
+		if chosen != null or not fallback:
+			point = chosen
 	if not point is Dictionary:
 		return
 	var pose: Variant = _poses.get(point.get("pose"))
@@ -103,6 +119,9 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 		return
 	if not _integer(cell) or cell < 0 or cell >= 4 or layer not in ["front", "back"]:
 		return
+	var preferred_layer: Variant = _hold.get("layer")
+	if not manual and preferred_layer in ["front", "back"]:
+		layer = preferred_layer
 	var x: float = at[0] - grip[0]
 	var y: float = at[1] - grip[1]
 	if flip_h:

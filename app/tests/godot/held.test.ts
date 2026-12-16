@@ -7,7 +7,7 @@ import { expect, it } from 'vitest'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
-it.skipIf(!existsSync(godot))('attaches the pose to Sprite2D and AnimatedSprite2D through frame, flip and item changes', () => {
+it.skipIf(!existsSync(godot))('plays marked, sided and legacy grips on Sprite2D and AnimatedSprite2D', () => {
   const game = mkdtempSync(join(tmpdir(), 'wb-held-'))
   const run = (...args: string[]) => {
     const result = spawnSync(godot, ['--headless', '--path', game, ...args], { encoding: 'utf8', timeout: 20000 })
@@ -20,10 +20,23 @@ it.skipIf(!existsSync(godot))('attaches the pose to Sprite2D and AnimatedSprite2
     cpSync(join(__dirname, '../../../godot/addons/workbench_play'), join(game, 'addons/workbench_play'), { recursive: true })
     writeFileSync(join(game, 'project.godot'), 'config_version=5\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
     const hand = { version: 1, source: 'marked', frames: [{ at: [2, 3], pose: 'swing_a', layer: 'back' }, null] }
-    writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: { attack: { hand } } }))
+    const rig = { version: 1, source: 'rig', frames: [hand.frames[0], hand.frames[0]], hands: {
+      left: [{ at: [6, 4], pose: 'swing_a', layer: 'back' }, null],
+      right: [{ at: [1, 2], pose: 'swing_a', layer: 'back' }, null]
+    } }
+    const rightOnly = { ...rig, hands: { right: rig.hands.right } }
+    const unknown = { ...rightOnly, sideUnknown: [true, false] }
+    const legacy = { ...hand, source: 'rig' }
+    writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: {
+      attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, unknown: { hand: unknown }, legacy: { hand: legacy }
+    } }))
     for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
       mkdirSync(join(game, name))
       writeFileSync(join(game, name, 'item.json'), JSON.stringify({
+        size, poseSet: { version: 1, sheet: 'tool.poses.png', poses: { swing_a: { cell: 2, grip } } },
+        hold: name === 'pick' ? { hand: 'left', layer: 'front' } : { hand: 'right' }
+      }))
+      if (name === 'pick') writeFileSync(join(game, name, 'default.json'), JSON.stringify({
         size, poseSet: { version: 1, sheet: 'tool.poses.png', poses: { swing_a: { cell: 2, grip } } }
       }))
       writeFileSync(join(game, name, 'tool.poses.png'), PNG.sync.write(new PNG({ width: 4 * size, height: size })))
@@ -87,6 +100,41 @@ func _run() -> void:
 			held.set_item("res://plain.json")
 			held.set_item("res://plain.json")
 			assert(not weapon.visible)
+			sprite.centered = true
+			sprite.flip_h = false
+			held.motions = {"swing": "rig", "기준그림": "rig"}
+			held.set_item("res://pick/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(2, -1))
+			assert(not weapon.show_behind_parent)
+			held.set_item("res://sword/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-4, -5))
+			assert(weapon.show_behind_parent)
+			sprite.frame = 1
+			await process_frame
+			await process_frame
+			assert(not weapon.visible)
+			sprite.frame = 0
+			held.motions = {"swing": "rightOnly", "기준그림": "rightOnly"}
+			held.set_item("res://pick/item.json")
+			assert(not weapon.visible)
+			held.motions = {"swing": "unknown", "기준그림": "unknown"}
+			held.set_item("res://sword/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-4, -5) and weapon.show_behind_parent)
+			held.set_item("res://pick/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2) and not weapon.show_behind_parent)
+			sprite.frame = 1
+			await process_frame
+			await process_frame
+			assert(not weapon.visible)
+			sprite.frame = 0
+			held.motions = {"swing": "legacy", "기준그림": "legacy"}
+			held.set_item("res://pick/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2))
+			assert(not weapon.show_behind_parent)
+			held.motions = {"swing": "rig", "기준그림": "rig"}
+			held.set_item("res://pick/default.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2))
+			assert(weapon.show_behind_parent)
 			actor.free()
 	print("held cases passed")
 	quit()
