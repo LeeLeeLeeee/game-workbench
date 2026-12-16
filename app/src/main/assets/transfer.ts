@@ -21,7 +21,7 @@ import { registeredAsset } from './scan'
 import { registeredDirectory, registeredDirectoryForWrite, requireSeparateRegistrationRoot } from './registeredDirectory'
 
 export { registeredDirectory } from './registeredDirectory'
-import { realInside, within } from '../infra/pathGuard'
+import { directoryExists, realInside, within } from '../infra/pathGuard'
 import { sha256 } from '../infra/jsonStore'
 
 import { changedPngPixels, compareRegistration, hasV2Registration, isStaticRegistrationStep, outputContract, registrationBytes, registrationJson, registrationPath, safeRegistrationPath } from './registrationOutput'
@@ -220,6 +220,10 @@ function runAssetRecovery(gamePath: string, maker: string, char: string, journal
 
 export function recoverAssetRegistrations(games: readonly Pick<GameEntry, 'path'>[]) {
   for (const { path: game } of games) {
+    if (!directoryExists(game)) {
+      console.info('게임 폴더가 없어 중단된 등록 복구를 건너뜁니다.', game)
+      continue
+    }
     try {
       for (const path of registrationJournalPaths(game)) {
         try {

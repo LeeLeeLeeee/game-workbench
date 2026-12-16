@@ -6,6 +6,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
+import { directoryExists } from '../infra/pathGuard'
 import { isMapPictureFile } from '../../shared/maker/map'
 import { isEffectLayerPath } from '../../shared/playAssets'
 import { isPropLayerPath } from '../../shared/maker/prop'
@@ -204,6 +205,7 @@ function ensureRegistrationGitignore(folder: string) {
 
 export function syncRegistrationGitignores(games: readonly GameEntry[]): void {
   for (const game of games) {
+    if (!directoryExists(game.path)) continue
     for (const relative of [REGISTRATION_JOURNALS, locks]) {
       try {
         const folder = registrationPath(game.path, relative)

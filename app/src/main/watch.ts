@@ -1,10 +1,11 @@
 import { watch, type FSWatcher } from 'chokidar'
-import { readdirSync, statSync, type Dirent, type Stats } from 'node:fs'
+import { readdirSync, statSync, watch as watchFs, type Dirent, type FSWatcher as FolderWatcher, type Stats } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { ASSET_EFFECTS_FILE } from '../shared/assetEffects'
 import { EVENTS } from '../shared/ipc'
 import type { ChangeScope, GameEntry } from '../shared/types'
 import type { MainContext } from './context'
+import { directoryExists } from './infra/pathGuard'
 import { makeDir } from './productionFiles'
 import { readSettings, settingsPath } from './workbench'
 
@@ -46,6 +47,7 @@ const closeWatch = (entry: GameWatch | undefined): void => {
 
 let context: MainContext | null = null
 let currentWatch: GameWatch | undefined
+let folderWatcher: FolderWatcher | undefined
 const timers = new Map<Target['scope'], NodeJS.Timeout>()
 
 export function startWatchers(ctx: MainContext): void {
@@ -158,7 +160,7 @@ const fileStamp = (file: string): string | null => {
 function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | null = null): void {
   const root = resolve(game.path)
   const { list, characterDir } = targets(root)
-  const key = JSON.stringify(list)
+  const key = JSON.stringify([directoryExists(root), list])
   const current = currentWatch
   if (current?.key === key) return
   closeWatch(current)
@@ -287,17 +289,42 @@ function arm(game: GameEntry, firstArmed = Date.now(), retiring: FSWatcher | nul
   currentWatch = { gameId: game.id, root, key, watcher, watchMissedMakerFolders, retiring, seenFiles }
 }
 
+/** Watch the parent directory itself so the game folder can be found again after a move. */
+function watchFolder(game: GameEntry): FolderWatcher | undefined {
+  const root = resolve(game.path)
+  let exists = directoryExists(root)
+  try {
+    const watcher = watchFs(dirname(root), { persistent: false }, (event) => {
+      if (event !== 'rename' || currentWatch?.root !== root || currentWatch.gameId !== game.id) return
+      const next = directoryExists(root)
+      if (exists === next) return
+      exists = next
+      arm(game)
+      context?.emit(EVENTS.changed, { gameId: game.id, scope: 'games' })
+    })
+    watcher.on('error', () => watcher.close())
+    return watcher
+  } catch {
+    // The old parent can also be missing. The game list checks its paths again when opened.
+    return undefined
+  }
+}
+
 /** Drops the previous game's watches and pending changes before arming the selected game. */
 export function watchGame(game: GameEntry | null): void {
   if (currentWatch && (game === null || currentWatch.gameId !== game.id || currentWatch.root !== resolve(game.path))) {
     const previous = currentWatch
     currentWatch = undefined
     closeWatch(previous)
+    folderWatcher?.close()
+    folderWatcher = undefined
     for (const timer of timers.values()) clearTimeout(timer)
     timers.clear()
   }
   if (game === null) return
   const starting = currentWatch === undefined
   arm(game)
-  if (starting) for (const listener of watchedListeners) listener(game.id)
+  if (!starting) return
+  folderWatcher = watchFolder(game)
+  for (const listener of watchedListeners) listener(game.id)
 }

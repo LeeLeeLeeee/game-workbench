@@ -42,7 +42,8 @@ export interface ConfigApi {
   /** Add an existing Godot project or create one in an empty folder. Null when cancelled. */
   addGame(): Promise<AddGameResult>
   renameGame(gameId: string, name: string): Promise<void>
-  removeGame(gameId: string): Promise<void>
+  /** listOnly confirms in the app and removes only the list entry. False when cancelled. */
+  removeGame(gameId: string, listOnly?: true): Promise<void | false>
   setLast(last: LastLocation): Promise<void>
   setOpenGame(gameId: string | null): Promise<void>
   /** File dialog for the Godot executable. gameId null → global path; else per-game override. Returns the chosen path or null. */
@@ -50,7 +51,7 @@ export interface ConfigApi {
   /** Typed path from the settings dialog; null clears (per-game) or unsets (global). */
   setGodotPath(gameId: string | null, path: string | null): Promise<void>
   /** Folder dialog to point an existing game at another folder (설정 › 폴더 고르기). */
-  pickGamePath(gameId: string): Promise<GameView | null>
+  pickGamePath(gameId: string): Promise<GameView | { problem: string } | null>
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>

@@ -75,3 +75,17 @@
   font-size: 14px;
   font-weight: 500;
 }
+
+.missing-game-path {
+  overflow-wrap: anywhere;
+}
+
+.missing-game-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.missing-game-problem {
+  min-block-size: 3em;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, dialog, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
@@ -18,6 +18,7 @@ import { readAddonInfo } from './gym/item'
 import { readPlayAddon, updatePlayAddon } from './gym/playAddon'
 import type { enableGym } from './gym/playConnection'
 import { openEditor, playGodotScene } from './infra/godotRunner'
+import { directoryExists } from './infra/pathGuard'
 import { FIRST_CHARACTER_PALETTE, readPaletteFile } from './maker/palette'
 import { refreshInstalledRoomRuntime } from './maker/roomRuntime'
 import { productionSettings, saveGameMake } from './productionFiles'
@@ -332,20 +333,21 @@ function attentionCount(game: GameEntry, reviews: (gameId: string) => number): n
 type GameAgents = Pick<AgentOrchestrator, 'reviewCount' | 'activeTargets' | 'waiting'>
 
 async function gameView(game: GameEntry, agents: GameAgents): Promise<GameView> {
-  const addon = await readAddonInfo(game.path)
+  const pathExists = directoryExists(game.path)
+  const addon = pathExists ? await readAddonInfo(game.path) : null
   const activeAgentTargets = agents.activeTargets(game.id)
   return {
     id: game.id,
     name: game.displayName ?? game.name,
     path: game.path,
-    pathExists: existsSync(game.path),
+    pathExists,
     genre: game.genre,
     screen: game.screen,
-    attention: attentionCount(game, agents.reviewCount),
+    attention: pathExists ? attentionCount(game, agents.reviewCount) : 0,
     activeAgentTargets,
     runningAgentCount: activeAgentTargets.filter((target) => agents.waiting(target) === null).length,
-    addonPresent: addon.present,
-    addonVersion: addon.version
+    addonPresent: addon?.present ?? false,
+    addonVersion: addon?.version ?? null
   }
 }
 
@@ -509,13 +511,28 @@ export function registerConfigIpc(
     changed(gameId)
   })
 
-  handle('removeGame', (gameId) => {
+  handle('removeGame', (gameId, listOnly) => {
     if (agents.activeTargets(gameId).length > 0) throw new Error('이 게임의 에이전트 작업을 멈추거나 끝날 때까지 기다린 뒤 목록에서 빼세요.')
+    if (listOnly) {
+      const game = getGame(gameId)
+      const options: MessageBoxOptions = {
+        type: 'question',
+        message: `“${game.displayName ?? game.name}”을 Workbench 목록에서 뺄까요?`,
+        detail: '게임 폴더와 파일은 그대로 남습니다.',
+        buttons: ['취소', '목록에서 빼기'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true
+      }
+      const win = ctx.getWindow()
+      const answer = win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options)
+      if (answer !== 1) return false
+    }
     const current = loadConfig()
     const last = current.last.gameId === gameId ? { ...current.last, gameId: null, item: null } : current.last
     const games = current.games.filter((g) => g.id !== gameId)
     const game = current.games.find((entry) => entry.id === gameId)
-    if (game && existsSync(join(game.path, 'project.godot')) && !readGameIdentity(game.path)) {
+    if (!listOnly && game && existsSync(join(game.path, 'project.godot')) && !readGameIdentity(game.path)) {
       const candidate = installedAixelProfileCandidate(game.path)
       const restore = candidate !== game.id && availableGameId(candidate, games) &&
         confirmInstalledProfile(game.displayName ?? game.name, '현재 프로필 유지')
@@ -547,10 +564,16 @@ export function registerConfigIpc(
   })
 
   handle('pickGamePath', async (gameId) => {
-    const folder = await pick({ properties: ['openDirectory'], defaultPath: getGame(gameId).path })
+    const currentPath = getGame(gameId).path
+    const folder = await pick({
+      title: '게임 폴더 고르기',
+      message: 'project.godot가 있는 게임 폴더를 고르세요.',
+      properties: ['openDirectory'],
+      defaultPath: directoryExists(currentPath) ? currentPath : dirname(currentPath)
+    })
     if (folder === null) return null
     const project = readProject(folder)
-    if (project === null) return null
+    if (project === null) return { problem: `${folder} · project.godot를 찾을 수 없습니다.` }
     const current = loadConfig()
     const game = getGame(gameId)
     const next = { ...game, path: folder, name: gameName(folder, project),
