@@ -597,6 +597,8 @@ it('installs each sheet, bakes one cycle at its own anchor and invalidates when 
     'layers/rune.png': sha256(layerEffectFiles['layers/rune.png']), 'layers/glow.png': sha256(layerEffectFiles['layers/glow.png'])
   } })
   const manifest = read(join(dir, 'baked', first.sourceHash, 'manifest.json'))
+  const firstBake = join(dir, 'baked', first.sourceHash)
+  const originalBake = new Map(readdirSync(firstBake).sort().map(file => [file, readFileSync(join(firstBake, file))]))
   expect(manifest.layers).toMatchObject([
     { id: 'rune', frameCount: 2, cellWidth: 2, cellHeight: 2, anchor: { x: -4, y: 7 }, durations: [40, 60], lasts: { ms: 270 }, loop: true },
     { id: 'glow', lasts: 'once', blend: 'add', loop: false }
@@ -614,11 +616,55 @@ it('installs each sheet, bakes one cycle at its own anchor and invalidates when 
   expect(apply()).toMatchObject({ status: 'updated' })
   const second = read(join(dir, 'baked/latest.json'))
   expect(second.sourceHash).not.toBe(first.sourceHash)
+  expect(readdirSync(firstBake).sort()).toEqual([...originalBake.keys()])
+  for (const [file, bytes] of originalBake) expect(readFileSync(join(firstBake, file)).equals(bytes), file).toBe(true)
+  const nextManifest = read(join(dir, 'baked', second.sourceHash, 'manifest.json'))
+  expect(PNG.sync.read(readFileSync(join(dir, nextManifest.layers[1].png))).data[0]).toBe(111)
   const updated = listPlayAssets(game).effects[0]
   expect(updated.layerImageHashes).toEqual({ ...entry.layerImageHashes, 'layers/glow.png': sha256(image(4, 2, 111)) })
   expect(updated.layerImageHashes?.['layers/glow.png']).not.toBe(entry.layerImageHashes?.['layers/glow.png'])
   writeFileSync(join(dir, 'layers/glow.png'), image(4, 2, 123))
   expect(listPlayAssets(game).effects[0].baked).toBe(false)
+})
+
+it('bakes the Aixel scaled ring at the same anchor-relative pixels as its preview and repeating sheet', () => {
+  const ring = {
+    ...newEffectLayer('pulse-ring', {
+      style: 'ring', params: { color: '#ffffff', lifeMs: 160, startRadius: 1, endRadius: 2, thickness: 1, squash: 100 }
+    }),
+    order: 1, scale: 1.5, offsetX: 5, offsetY: -5, curves: { opacity: [{ t: 0, value: 1 }, { t: 0.5, value: 1 }, { t: 1, value: 1 }] }
+  }
+  publish('effect', 1, { 'effect.json': data({ ...layerEffect, layers: [ring] }) })
+  const result = apply()
+  expect(result.status, 'why' in result ? result.why : undefined).toBe('installed')
+  const dir = join(game, 'assets/effects', aixelEffectName(assetId))
+  const { sourceHash } = read(join(dir, 'baked/latest.json'))
+  const baked = read(join(dir, 'baked', sourceHash, 'manifest.json')).layers[0]
+  const png = PNG.sync.read(readFileSync(join(dir, baked.png)))
+  const pixels = []
+  for (let y = 0; y < baked.cellHeight; y++) {
+    for (let x = 0; x < baked.cellWidth; x++) {
+      const at = (y * png.width + x) * 4
+      if (!png.data[at + 3]) continue
+      pixels.push([`${x - baked.anchor.x + ring.offsetX},${y - baked.anchor.y + ring.offsetY}`, [...png.data.subarray(at, at + 4)]])
+    }
+  }
+  const expected = ['4,-4', '4,-5', '4,-6', '5,-3', '5,-6', '6,-4', '6,-6', '7,-5'].map(xy => [xy, [255, 255, 255, 255]])
+  expect(pixels.sort()).toEqual(expected)
+})
+
+it('imports a picture layer at its authored game scale with the original source and placement', () => {
+  const rune = { ...layerEffect.layers[0], scale: 1.5, offsetX: 3, offsetY: -2 }
+  publish('effect', 1, { 'layers/rune.png': layerEffectFiles['layers/rune.png'], 'effect.json': data({ ...layerEffect, layers: [rune] }) })
+  expect(apply()).toMatchObject({ status: 'installed' })
+  const dir = join(game, 'assets/effects', aixelEffectName(assetId))
+  expect(read(join(dir, 'effect.json')).layers).toEqual([rune])
+  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(layerEffectFiles['layers/rune.png'])
+  const { sourceHash } = read(join(dir, 'baked/latest.json'))
+  const manifest = read(join(dir, 'baked', sourceHash, 'manifest.json'))
+  expect(manifest.layers).toMatchObject([
+    { id: 'rune', frameCount: 2, cellWidth: 3, cellHeight: 3, anchor: { x: -6, y: 10 }, durations: [40, 60], loop: true }
+  ])
 })
 
 it('keeps the edited definition and sheets together by default and backs them up on replacement', () => {
@@ -629,25 +675,31 @@ it('keeps the edited definition and sheets together by default and backs them up
   const id = aixelEffectName(assetId)
   const dir = join(game, 'assets/effects', id)
   const effectPath = join(dir, 'effect.json')
+  const runePath = join(dir, 'layers/rune.png')
   const edited = data({ ...layerEffect, id, name: '게임에서 수정' })
-  writeFileSync(effectPath, edited)
+  const editedPng = image(4, 2, 88)
+  writeFileSync(runePath, editedPng)
   writeFileSync(join(dir, 'layers/game-notes.png'), image(2, 2))
   const next = { ...layerEffectFiles, 'layers/rune.png': image(4, 2, 77) }
   publish('effect', 3, next)
   const choice = 'file:effect.json'
   expect(planAixelImport(bundle, game).choices).toMatchObject([{ id: choice, effectLayers: true,
     related: ['effect.json', 'layers/glow.png', 'layers/rune.png'] }])
+  writeFileSync(effectPath, edited)
   expect(apply()).toMatchObject({ status: 'updated', received: [] })
   expect(readFileSync(effectPath)).toEqual(edited)
-  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(layerEffectFiles['layers/rune.png'])
+  expect(readFileSync(runePath)).toEqual(editedPng)
   publish('effect', 4, next)
   expect(apply({ [choice]: { kind: 'file', pick: 'take-bundle' } }).status).toBe('updated')
   expect(read(effectPath).name).toBe(layerEffect.name)
-  expect(readFileSync(join(dir, 'layers/rune.png'))).toEqual(next['layers/rune.png'])
+  expect(readFileSync(runePath)).toEqual(next['layers/rune.png'])
   const { registrationId, transactionId, files } = read(join(game, registrationRecordPath(aixelMaker(assetId))))
   expect(Object.keys(files).sort()).toEqual(['effect.json', 'layers/glow.png', 'layers/rune.png'])
   const originals = join(game, registrationWorkPath(registrationId, transactionId), 'originals')
-  expect(readdirSync(originals).some(file => readFileSync(join(originals, file)).equals(edited))).toBe(true)
+  const backups = readdirSync(originals, { withFileTypes: true }).filter(file => file.isFile())
+    .map(file => readFileSync(join(originals, file.name)))
+  expect(backups.some(bytes => bytes.equals(edited))).toBe(true)
+  expect(backups.some(bytes => bytes.equals(editedPng))).toBe(true)
 
   publish('effect', 5, valueEffectFiles)
   expect(apply().status).toBe('updated')
