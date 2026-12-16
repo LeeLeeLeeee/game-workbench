@@ -21,6 +21,18 @@ PIXEL = "02-pixel/pixel.png"
 TERRAIN = "02-pixel/terrain.json"
 
 
+def saved_room_terrains(layout):
+    links = layout.get("tilesets")
+    has_overlay = isinstance(links, list) and any(
+        isinstance(link, dict) and "lower" in link and link["lower"] is None for link in links)
+    if "terrainOrder" not in layout and not has_overlay:
+        return []
+    terrains = layout.get("terrains")
+    if not isinstance(terrains, list):
+        return []
+    return [t for t in terrains if isinstance(t, dict) and isinstance(t.get("id"), str)]
+
+
 class PlacementReadError(status.Stop):
     def __init__(self, path, message):
         super().__init__(message)
@@ -218,10 +230,11 @@ def placement(d, spec, inputs, base=None, *, without_colour=False):
             raise PlacementReadError(source, str(e)) from e
     inherited = layouts[-1][1].get("terrainMigratedFrom")
     for source, layout in layouts:
+        room_ids = ids | {t["id"] for t in saved_room_terrains(layout)}
         if "terrainEdits" not in layout:
             if inherited and inherited == layout_fingerprint(layout):
                 continue
-            if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, ids):
+            if not valid_layout(spec["map"], {"terrain": layout.get("terrain"), "props": []}, room_ids):
                 raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 읽을 수 없습니다.")
             if without_colour:
                 cells = [{"x": x, "y": y, "terrain": cell}
@@ -234,7 +247,7 @@ def placement(d, spec, inputs, base=None, *, without_colour=False):
                 except (ValueError, OSError) as e:
                     raise PlacementReadError(source, f"{source.relative_to(d)}에서 옛 지형 칸을 복구할 수 없습니다. {e}") from e
         cells = layout["terrainEdits"]
-        if not cells_valid(spec["map"], cells, ids):
+        if not cells_valid(spec["map"], cells, room_ids):
             raise PlacementReadError(source, f"{source.relative_to(d)}에서 저장한 지형 수정 칸을 읽을 수 없습니다.")
         saved, overwritten = merge_paint(saved, cells)
         conflicts.update(overwritten)

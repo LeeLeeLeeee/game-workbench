@@ -14,7 +14,7 @@ import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput, type MapTerrain } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, samePreviewProps, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
@@ -338,6 +338,30 @@ it('does not serialize an unknown map version as a legacy room', () => {
   const room = openRoom(game, legacyRoom)
   const newer: unknown = { ...room.placement, version: 4 }
   expect(() => writeMapOutput(newer as MapOutput, {})).toThrow('지원하지 않는 맵 형식(4판)')
+})
+
+it('requires a transparent lower tile and restores its overlay and terrain order with a draft', () => {
+  const { placement, revision } = openRoom(game, legacyRoom)
+  const grass: MapTerrain = { id: 'grass', name: '풀', color: '#205021', pass: 'walk' }
+  const terrains = [...placement.terrains, grass]
+  const terrainOrder = [...terrains.filter(({ draw }) => draw === false), ...terrains.filter(({ draw }) => draw !== false)]
+    .map(({ id }) => id)
+  const tilesets = [{ name: roomTiles, upper: grass.id, lower: null }]
+  const overlay = { ...placement, terrains, terrainOrder, tilesets }
+  expect(saveRoom(game, legacyRoom, randomUUID(), revision, overlay, false)).toMatchObject({
+    ok: false, message: expect.stringContaining('아래 타일이 빈 곳')
+  })
+
+  const atlasPath = join(registeredRoomPath(game, roomTiles), 'tiles.png')
+  const atlas = PNG.sync.read(readFileSync(atlasPath))
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 16; x++) atlas.data[(y * atlas.width + x) * 4 + 3] = 0
+  }
+  writeFileSync(atlasPath, PNG.sync.write(atlas))
+  const draft = keepRoomDraft(game, legacyRoom, randomUUID(), overlay, placement)
+  expect(saveRoom(game, legacyRoom, randomUUID(), revision, { ...placement, brightness: 70 }, false).ok).toBe(true)
+  expect(openRoom(game, legacyRoom, draft).placement).toMatchObject({ terrains, terrainOrder, tilesets, brightness: 70 })
+  expect(readPlacement(game, legacyRoom)).toMatchObject({ terrainOrder, tilesets, brightness: 70 })
 })
 
 it('uses the game baseline and measures an actor without its transparent frame padding', () => {

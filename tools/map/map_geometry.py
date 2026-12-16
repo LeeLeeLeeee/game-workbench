@@ -64,6 +64,18 @@ def terrain_label(value):
     return isinstance(value, str) and not TERRAIN_LABEL_EDGE.search(value) and 1 <= len(value) <= 20
 
 
+def valid_terrain_order(layout):
+    if "terrainOrder" not in layout:
+        return True
+    terrains, order = layout.get("terrains"), layout["terrainOrder"]
+    if not (isinstance(terrains, list) and all(isinstance(t, dict) and isinstance(t.get("id"), str) for t in terrains)
+            and isinstance(order, list) and all(isinstance(id, str) for id in order)):
+        return False
+    room_ids = {t["id"] for t in terrains}
+    hidden = {t["id"] for t in terrains if t.get("draw") is False}
+    return len(order) == len(room_ids) and set(order) == room_ids and set(order[:len(hidden)]) == hidden
+
+
 def valid_v2(s, layout, ids, in_map):
     # "hazard" (W60g): walkable ground that sends the player back in play; the room editor's pass brush paints it.
     allowed = ("walk", "block", "platform", "hazard") if s["view"] == "side" else ("walk", "block", "hazard")
@@ -95,6 +107,8 @@ def valid_v2(s, layout, ids, in_map):
                    and ("label" not in t or terrain_label(t["label"]))
                    and ("material" not in t or asset_name(t["material"]))):
         return False
+    if not valid_terrain_order(layout):
+        return False
     if not entries("props", lambda p: ("pass" not in p or p["pass"] in allowed) and pair(p.get("offset", [0, 0]))
                    and positive(p.get("scale", 1)) and order(p.get("order", 0)) and type(p.get("front", False)) is bool
                    and p.get("facing", "right") in ("left", "right")):
@@ -121,8 +135,9 @@ def valid_v2(s, layout, ids, in_map):
     if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
                                         and pair(item.get("at")) and order(item.get("order"))):
         return False
-    if not entries("tilesets", lambda t: asset_name(t.get("name")) and all(isinstance(t.get(k), str) and t[k] in ids
-                   for k in ("upper", "lower")) and t["upper"] != t["lower"]):
+    if not entries("tilesets", lambda t: asset_name(t.get("name")) and isinstance(t.get("upper"), str) and t["upper"] in ids
+                   and "lower" in t and (t["lower"] is None or (isinstance(t["lower"], str)
+                   and t["lower"] in ids and t["upper"] != t["lower"]))):
         return False
     feet = layout.get("feet")
     if not isinstance(feet, dict) or not all(asset_name(name) and pair(at) for name, at in feet.items()) or type(layout.get("seed")) is not int:
@@ -539,6 +554,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     cleaned = {}
     if hidden_pixels is None:
         hidden_pixels = {}
+    sets = [ts for ts in sets if ts["lower"] is not None]
     for tileset in sets:
         pairs.setdefault(frozenset((tileset["upper"], tileset["lower"])), tileset)
         pure.setdefault(tileset["upper"], (tileset, "upper"))

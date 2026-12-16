@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
 import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
@@ -12,7 +13,8 @@ export const isAixelTileKind = (kind: unknown): kind is AixelTileKind =>
   kind === 'material' || kind === 'tileset' || kind === 'wall'
 
 type MaterialRef = { source: 'asset'; assetId: string; name: string } | { source: 'words'; description: string }
-export type AixelMaterials = { upper: MaterialRef; lower: MaterialRef }
+type LowerMaterialRef = MaterialRef | { source: 'empty' }
+export type AixelMaterials = { upper: MaterialRef; lower: LowerMaterialRef }
 
 function materialRef(raw: unknown): MaterialRef | null {
   if (!isRecord(raw)) return null
@@ -28,7 +30,7 @@ function materialRef(raw: unknown): MaterialRef | null {
 export function readAixelMaterials(raw: unknown): AixelMaterials | null {
   if (!isRecord(raw)) return null
   const upper = materialRef(raw.upper)
-  const lower = materialRef(raw.lower)
+  const lower = isRecord(raw.lower) && raw.lower.source === 'empty' ? { source: 'empty' } as const : materialRef(raw.lower)
   return upper && lower ? { upper, lower } : null
 }
 
@@ -39,10 +41,16 @@ export function readRegisteredTileMaterials(marker: unknown) {
   return materials ? { libraryId: marker.source.libraryId, materials } : null
 }
 
-export const aixelMaterialId = (libraryId: string, ref: MaterialRef) =>
-  ref.source === 'asset' ? 'aixel:' + libraryId + '/' + ref.assetId : 'words:' + ref.description
+export const aixelMaterialId = (libraryId: string, ref: LowerMaterialRef) =>
+  ref.source === 'asset' ? 'aixel:' + libraryId + '/' + ref.assetId : 'words:' + materialLabel(ref)
 
-export const materialLabel = (ref: MaterialRef) => ref.source === 'asset' ? ref.name : ref.description
+export function materialLabel(ref: LowerMaterialRef): string {
+  if (ref.source === 'asset') return ref.name
+  return ref.source === 'empty' ? '빈 곳' : ref.description
+}
+
+export const transparentLower = (image: { data: Uint8Array }) =>
+  image.data.every((value, index) => index % 4 !== 3 || value === 0)
 
 const emptyMaterial = { source: 'words', description: '' } as const
 
@@ -79,6 +87,7 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
       throw new Error(`${path}의 크기가 ${metadata}과 다릅니다. 필요 ${width}×${height}, 실제 ${image.width}×${image.height}`)
     }
     motions[path.slice(0, -4)] = { frameWidth: image.width, frameHeight: image.height, frameCount: 1 }
+    return image
   }
   if (kind === 'material') {
     const output = isMaterialSettings(raw) && readMaterialOutput(raw, raw)
@@ -94,8 +103,10 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
       throw new Error('tileset.json의 타일 구성과 export.json의 위·아래 재질을 확인하세요.')
     }
     const { layout, tileSize, tileWidth, tileHeight, columns, view } = output
-    check('tiles.png', columns * tileWidth, Math.ceil(layout / columns) * tileHeight)
-    check('lower.png', tileWidth, tileHeight)
+    const atlas = check('tiles.png', columns * tileWidth, Math.ceil(layout / columns) * tileHeight)
+    const lower = check('lower.png', tileWidth, tileHeight)
+    if (layout === 16) PNG.bitblt(atlas, lower, 0, 0, tileWidth, tileHeight, 0, 0)
+    const lowerEmpty = materials.lower.source === 'empty' || transparentLower(lower)
     if (!output.variants && files.has(TILESET_VARIANTS)) throw new Error('variants.png를 지키려면 변형을 적은 tileset.json도 지켜야 합니다.')
     validateTilesetVariants(raw, () => readImage(files.get(TILESET_VARIANTS), TILESET_VARIANTS))
     const motion = readTilesetMotion(raw)
@@ -116,7 +127,7 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     }
     const camera = CAMERA_VIEWS.find(({ id }) => id === view)!.label
     const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
-    return { motions, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
+    return { motions, lowerEmpty, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
   }
   const settings = wallSettings(raw)
   const sizes = settings && wallOutputSizes(raw, settings)

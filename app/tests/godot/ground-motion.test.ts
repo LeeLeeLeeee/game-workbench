@@ -42,7 +42,8 @@ it.skipIf(!existsSync(godot))('plays ground motion with the room clock and opens
       writeFileSync(join(root, name, 'map.json'), JSON.stringify({
         version: 2, size: [3, 3], view: 'quarter', tileSize: 16, pass: ['...', '...', '...'],
         shadowPalette: ['#666666'],
-        tilesets: [{ name: 'lake' }, { name: 'river' }],
+        terrainOrder: ['sky', 'stone', 'water'],
+        tilesets: [{ name: 'overlay', upper: 'stone', lower: null }, { name: 'lake' }, { name: 'river' }],
         ground: { file: 'map-ground.png', size: [48, 24], motion: spec }
       }))
       png(`${name}/map-ground.png`, 48, 24)

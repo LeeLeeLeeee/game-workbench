@@ -9,7 +9,7 @@ import { isGameScale } from '../../shared/contracts/assets'
 import type { ActionResult } from '../../shared/contracts/shell'
 import type { ManifestFile, StatusFile } from '../../shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT, gameReferenceHeight } from '../../shared/maker/kinds'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings } from '../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, isMapFix, isMapSettings, isRoomSize, MAP_GROUND_MOTION, mapCanvas, mapCellKey, mapFixProblem, mapPictureFile, mapRegistrationVersionProblem, mapTerrainsWithoutLabels, readMapOutput, readRoomMapOutput, roomMapSettings, readMapPictures, readTerrainReviewSettings, sameHiddenTerrains, unsupportedMapVersion, withV1MapDefaults, writeMapOutput, type MapExit, type MapOutput, type RoomExitLink, type MapPicture, type MapProp, type MapSettings, type MapV2 } from '../../shared/maker/map'
 import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/roomDoodleImport'
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
@@ -264,6 +264,11 @@ function roomSettings(game: string, name: string, raw: unknown): MapSettings {
 }
 
 const legacyExitCells = { allowDuplicateExitCells: true }
+
+function checkEmptyLowerLinks(links: MapV2['tilesets'], tiles: RoomSnapshot['tiles']) {
+  const invalid = links.find(({ name, lower }) => lower === null && !tiles[name]?.lowerEmpty)
+  if (invalid) throw new Error(`「${invalid.name}」의 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.`)
+}
 const duplicateExitMessage = '같은 칸에 있는 출입구 중 남길 출입구를 먼저 고르세요.'
 
 function roomGameSettings(game: string) {
@@ -340,6 +345,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
       existsSync(resolveInside(game, registrationRecordPath(files.maker)))) return { editRequired: true }
   const unusedTilesets = readUnusedTilesets(oldWork, map.version === 1 ? [] : map.tilesets)
   const resources = roomResources(game, settings, { ...map, tilesets: map.version === 1 ? [] : map.tilesets }, unusedTilesets, !inspect)
+  if (map.version !== 1) checkEmptyLowerLinks(map.tilesets, resources.tiles)
   const layoutForPassage = repairPropPassage
     ? { ...map, props: map.props.map(({ pass, ...prop }) => pass === 'walk' ? prop : { ...prop, pass }) }
     : map
@@ -491,6 +497,7 @@ export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement)
     'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
+    isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&
     isDeepStrictEqual(mapTerrainsWithoutLabels(a.terrains), mapTerrainsWithoutLabels(b.terrains)) &&
     (b.version !== 3 || heights.every((key) => isDeepStrictEqual(a[key], b[key]))) &&
     isDeepStrictEqual(a.items ?? [], b.items ?? []) &&
@@ -1378,10 +1385,31 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     ]
     const tileChoices = reapply(tileUses(base), tileUses(placement), tileUses(current), ({ name }) => name)
     next.tilesets = tileChoices.flatMap(({ link }) => link ? [link] : [])
+    const draftTerrainIDs = new Set([
+      ...(placement.terrainOrder ?? []),
+      ...next.tilesets.filter(({ lower }) => lower === null).map(({ upper }) => upper)
+    ])
+    const savedTerrainIDs = new Set(current.terrains.map(({ id }) => id))
+    next.terrains.push(...placement.terrains.filter(({ id }) =>
+      draftTerrainIDs.has(id) && !before.has(id) && !savedTerrainIDs.has(id)))
     if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
     if (base.passCheck && !placement.passCheck) delete next.passCheck
     if (base.seed !== placement.seed) next.seed = placement.seed
     recovered.add('settings')
+  }
+  if (base.terrainOrder || current.terrainOrder || placement.terrainOrder) {
+    const terrainNames = new Map(next.terrains.map(({ id, label, name }) => [id, label ?? name]))
+    mergeItem('terrainOrder', '지형 순서', base.terrainOrder, current.terrainOrder, placement.terrainOrder,
+      (ids) => ids.map((id) => terrainNames.get(id) ?? id).join(' → '), (value) => {
+        if (value) next.terrainOrder = value
+        else delete next.terrainOrder
+      })
+  }
+  if (next.terrainOrder) {
+    const ids = new Set(next.terrainOrder)
+    const terrains = new Map(next.terrains.map(({ id, draw }) => [id, draw]))
+    const ordered = [...next.terrainOrder.filter((id) => terrains.has(id)), ...[...terrains.keys()].filter((id) => !ids.has(id))]
+    next.terrainOrder = [...ordered.filter((id) => terrains.get(id) === false), ...ordered.filter((id) => terrains.get(id) !== false)]
   }
   return { next, recovered, conflicts, chosen }
 }
@@ -1411,6 +1439,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const selected = selectedResources
       ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), selectedSettings) : current
     if (selectedResources) {
+      checkEmptyLowerLinks(selected.tilesets, selectedResources.tiles)
       const footprints = roomFootprints(selectedResources.props)
       const resized = !equal(current.size, selected.size) || !equal(current.resizeChanges, selected.resizeChanges)
       if (checkRoomDoodleApplication(game, createMakeStore(game), files.name, files.maker, current, selected, () => footprints, resized)) {
@@ -1472,6 +1501,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
   const mergedHeight = draftChangedHeight ? draftHeight : savedHeight
   const merged = draftChangedHeight ? withMapHeight(next, draftHeight) : next
   const resources = roomResources(game, settings, merged, merged.unusedTilesets ?? [], true)
+  checkEmptyLowerLinks(merged.tilesets, resources.tiles)
   const resolved = resolveRoomWalls(merged, resources.wallSets, current)
   if (!equal(current.wallPieces, resolved.wallPieces) || !equal(current.walls, resolved.walls)) {
     resolved.wallPieceOverrides = roomWallOverrides(resolved, resources.wallSets, current)
@@ -1551,17 +1581,17 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         }
       }
       const resized = !equal(previous.size, next.size) || !equal(previous.resizeChanges, next.resizeChanges)
-      if (resized) {
-        const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
-        next.wallPieceOverrides = roomWallOverrides(next, wallSets)
-      } else if (!equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)) {
-        const { wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
-        next.wallPieceOverrides = roomWallOverrides(next, wallSets, previous)
+      const needsWalls = resized || !equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)
+      const resources = needsWalls || next.version === 3 || next.tilesets.some(({ lower }) => lower === null)
+        ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
+      if (resources) checkEmptyLowerLinks(next.tilesets, resources.tiles)
+      if (needsWalls && resources) {
+        next.wallPieceOverrides = roomWallOverrides(next, resources.wallSets, resized ? undefined : previous)
       } else {
         next.wallPieceOverrides = previous.wallPieceOverrides
       }
-      if (next.version === 3) {
-        const { props, wallSets } = roomResources(game, settings, next, next.unusedTilesets ?? [])
+      if (next.version === 3 && resources) {
+        const { props, wallSets } = resources
         const problem = roomHeightProblem(next, roomFootprints(props), wallSets, !isLoweringHeight(previous, next))
         if (problem) throw new Error(problem)
       }

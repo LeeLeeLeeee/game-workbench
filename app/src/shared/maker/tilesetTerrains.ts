@@ -23,7 +23,7 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
   const made: string[] = []
   const pick = (side: 'upper' | 'lower'): string => {
     const material = tile[side]
-    const aixel = material.startsWith('aixel:')
+    const aixel = material !== null && material.startsWith('aixel:')
     const found = aixel ? sameMaterialTerrain(current, tiles, material) : undefined
     if (found) {
       if (!shared.includes(found)) shared.push(found)
@@ -44,7 +44,8 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
     return id
   }
   const upper = pick('upper')
-  const lower = pick('lower')
+  const hidden = current.view === 'side' ? terrains.find((terrain) => terrain.draw === false && terrain.id !== upper) : undefined
+  const lower = tile.lowerEmpty ? hidden?.id ?? null : pick('lower')
   const nameOf = (id: string): string => {
     const index = terrains.findIndex((entry) => entry.id === id)
     return mapTerrainName(terrains[index], index)
@@ -53,7 +54,7 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
   const link = { name, upper, lower }
   const unusedTilesets = current.unusedTilesets?.filter((tile) => tile !== name)
   const same = current.tilesets.find((link) => (link.upper === upper && link.lower === lower) || (link.upper === lower && link.lower === upper))
-  if (same) {
+  if (same && lower !== null) {
     const from = tiles[same.name]?.displayName || same.name
     return {
       problem: `「${from}」 타일셋이 이미 「${nameOf(upper)}」, 「${nameOf(lower)}」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.`,
@@ -72,7 +73,8 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
   const status = shared.length ? `${sharedNames} 지형을 함께 씁니다.${direct.length
     ? ` ${direct.join(', ')} 지형은 반복 재질로 칠해 이 타일셋의 경계가 보이지 않습니다.` : ''}` : null
   return {
-    placement: { ...current, terrains, tilesets: [...current.tilesets, link], unusedTilesets },
+    placement: { ...current, terrains, tilesets: [...current.tilesets, link], unusedTilesets,
+      ...(current.terrainOrder && { terrainOrder: [...current.terrainOrder, ...made] }) },
     brush: made[0] ?? upper,
     status
   }
