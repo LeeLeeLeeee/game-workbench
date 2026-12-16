@@ -122,18 +122,23 @@ export function readAixelManagement(gamePath: string, dir: string): { rig: Retur
   return null
 }
 
-/** Recover a legacy game's ID only when its profiled imports agree. A profile's name is display metadata. */
-export function legacyAixelProfileId(gamePath: string): string | undefined {
+/** Legacy imports can suggest a production profile. Only the user can confirm it belongs to the game. */
+export function installedAixelProfileCandidate(gamePath: string): string | undefined {
   return withRegistrationDirectoryListing(gamePath, (entries) => {
     const imports = '.workbench/aixel-imports'
     const root = registrationPath(gamePath, imports)
     if (!root.stat?.isDirectory()) return
+    // Set members can carry a production profile even when the imported set is shared.
+    let sets: ReturnType<typeof readImportedEffectSets>
+    try { sets = readImportedEffectSets(gamePath) } catch { return }
+    const setEffects = new Set(sets.flatMap(set => Object.values(set.phases)))
     const ids = new Set<string>()
     for (const assetId of folders(root.path, entries)) {
       if (!uuid(assetId)) continue
       try {
         const record = registrationJson(gamePath, `${imports}/${assetId}/registered-v2.json`)
         if (!isRecord(record) || !safeRegistrationPath(record.dir) || !isRecord(record.source)) continue
+        if (record.dir.startsWith('assets/effects/') && setEffects.has(basename(record.dir))) continue
         const { source } = record
         if (source.type !== 'asset-tool' || source.assetId !== assetId || !text(source.libraryId) || !edition(source.exportVersion)) continue
         const marker = registrationJson(gamePath, `${record.dir}/${REGISTRATION_MARKER}`)
@@ -142,7 +147,7 @@ export function legacyAixelProfileId(gamePath: string): string | undefined {
             marker.source.exportVersion !== source.exportVersion || !edition(marker.profile.version)) continue
         const id = marker.profile.gameId
         if (safeRegistrationPath(id) && !id.includes('/')) ids.add(id)
-      } catch { /* A missing or damaged registration cannot identify the game. */ }
+      } catch { /* A missing or damaged registration cannot suggest a profile. */ }
     }
     if (ids.size === 1) return [...ids][0]
   })
