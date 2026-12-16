@@ -227,8 +227,9 @@ test('missing metadata preserves the whole image and game settings have no share
   await expect(dialog.getByText('프레임 크기와 개수는 에셋마다 따로 관리합니다.', { exact: false })).toBeVisible()
   await dialog.getByRole('group', { name: '설정 탭' }).getByRole('button', { name: '게임', exact: true }).click()
   await dialog.locator('details').filter({ hasText: '게임 폴더' }).getByText('자세히', { exact: true }).click()
-  await expect(dialog.getByRole('spinbutton')).toHaveCount(1)
-  await expect(dialog.getByRole('spinbutton')).toHaveAccessibleName('한 칸 크기 (px)')
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(2)
+  await expect(dialog.getByRole('spinbutton', { name: '한 칸 크기 (px)', exact: true })).toHaveCount(1)
+  await expect(dialog.getByRole('spinbutton', { name: '바닥 두께 (px)', exact: true })).toHaveCount(1)
   await dialog.getByRole('button', { name: '닫기', exact: true }).last().click()
 })
 

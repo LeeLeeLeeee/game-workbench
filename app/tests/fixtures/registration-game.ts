@@ -17,25 +17,39 @@ const commits = {
 }
 export type RegistrationGame = keyof typeof commits
 
+const availability = new Map<string, string | null>()
 function repository(name: RegistrationGame) {
-  return join(homedir(), 'agent-lab/games', name)
+  const configured = process.env.WB_REGISTRATION_GAMES
+  const paths = [
+    ...(configured ? [join(configured, name)] : []),
+    join(homedir(), 'agent-lab/_lead/w69/kit/games', name),
+    join(homedir(), 'agent-lab/games', name)
+  ]
+  const key = JSON.stringify(paths)
+  if (availability.has(key)) return availability.get(key) ?? undefined
+  for (const path of paths) {
+    const result = spawnSync('git', ['-C', path, 'cat-file', '-e', commits[name] + '^{commit}'], { timeout: 60_000, killSignal: 'SIGKILL' })
+    if (result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT') throw result.error
+    if (result.status !== 0) continue
+    availability.set(key, path)
+    return path
+  }
+  availability.set(key, null)
+  return undefined
 }
 
-const availability = new Map<RegistrationGame, boolean>()
 export function missingRegistrationGame(...games: RegistrationGame[]) {
   for (const name of games) {
-    if (!availability.has(name)) {
-      const result = spawnSync('git', ['-C', repository(name), 'cat-file', '-e', commits[name] + '^{commit}'], { timeout: 60_000, killSignal: 'SIGKILL' })
-      if (result.error && 'code' in result.error && result.error.code === 'ETIMEDOUT') throw result.error
-      availability.set(name, result.status === 0)
-    }
-    if (!availability.get(name)) return `Requires ${repository(name)} with Git commit ${commits[name]}`
+    if (repository(name)) continue
+    const configured = process.env.WB_REGISTRATION_GAMES
+      ? join(process.env.WB_REGISTRATION_GAMES, name) : `$WB_REGISTRATION_GAMES/${name} (not set)`
+    return `Requires Git commit ${commits[name]} in one of: ${configured}, ${join(homedir(), 'agent-lab/_lead/w69/kit/games', name)}, ${join(homedir(), 'agent-lab/games', name)}`
   }
   return undefined
 }
 
 function unpackRegistrationSnapshot(name: RegistrationGame, copy: string, paths: string[]) {
-  const git = ['-C', repository(name)]
+  const git = ['-C', repository(name)!]
   const full = paths.includes('.')
   const archive = execFileSync('git', [...git, 'archive', commits[name], '--', ...(full ? [] : paths)],
     { timeout: 60_000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })
