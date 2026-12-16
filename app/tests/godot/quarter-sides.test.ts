@@ -6,8 +6,8 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import type { MapV3 } from '../../src/shared/maker/map'
 import { roomFrame, roomPreview, roomSprites, roomWallSprites, type RoomSnapshot } from '../../src/shared/maker/room'
-import type { RoomImage } from '../../src/shared/maker/roomGround'
-import { input } from '../fixtures/quarter-sides'
+import { renderRoomGround, type RoomImage } from '../../src/shared/maker/roomGround'
+import { curvedQuarterTiles, input, picture, quarterRoom } from '../fixtures/quarter-sides'
 import composition from '../fixtures/quarter-sides/composition.json'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
@@ -78,7 +78,7 @@ it('composites the editor pixels for transparent raised floors, shadows and wall
   }
 })
 
-it.skipIf(!existsSync(godot))('renders transparent raised floors, shadows and walls at the same depth as an actor', () => {
+it.skipIf(!existsSync(godot))('renders the baked curved floor and composites raised floors, shadows, walls and actors', () => {
   const root = mkdtempSync(join(tmpdir(), 'wb-quarter-sides-'))
   const png = (file: string, image: PNG) => writeFileSync(join(root, file), PNG.sync.write(image))
   try {
@@ -99,12 +99,23 @@ it.skipIf(!existsSync(godot))('renders transparent raised floors, shadows and wa
       writeFileSync(join(root, label, 'map.json'), JSON.stringify(map))
       png(label + '/map-ground.png', rgba(composition.ground, ...map.ground.size, 8))
     }
+    mkdirSync(join(root, 'curved'))
+    const { settings, map, set } = quarterRoom()
+    const curved = { ...map, walls: [], wallPieces: [], wallSets: [] }
+    const { image } = renderRoomGround(settings, curved, [curvedQuarterTiles(set)])
+    curved.ground = { file: 'map-ground.png', size: [image.width, image.height], floor: image.floor }
+    writeFileSync(join(root, 'curved/map.json'), JSON.stringify(curved))
+    const groundPng = new PNG({ width: image.width, height: image.height })
+    groundPng.data.set(image.data)
+    png('curved/map-ground.png', groundPng)
     const result = spawnSync(godot, ['--path', root, '--script', 'res://test.gd'], { encoding: 'utf8', timeout: 20_000 })
     expect(result.status, result.stdout + result.stderr).toBe(0)
     expect(result.stderr).not.toContain('SCRIPT ERROR')
     const line = result.stdout.split('\n').find(s => s.startsWith('QUARTER_SIDES:'))
     expect(line).toBeDefined()
     const output = JSON.parse(line!.slice('QUARTER_SIDES:'.length))
+    const { width, height, data } = PNG.sync.read(readFileSync(join(root, 'curved/composition.png')))
+    expect({ width, height, data: new Uint8Array(data) }).toEqual(picture('curved-expected'))
     for (const { label, bands, expected } of cases) {
       expect(output[label]).toEqual({ actor: 10, wall: 10, bands })
       const pic = PNG.sync.read(readFileSync(join(root, label, 'composition.png')))

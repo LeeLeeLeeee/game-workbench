@@ -3999,16 +3999,19 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await settings.getByTitle('닫기 (Esc)', { exact: true }).click()
 })
 
-test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async () => {
+test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async ({}, testInfo) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const source = readFileSync(loader, 'utf8')
   writeFileSync(loader, source.replace(/^const QUARTER_FLOOR_API := .*\n/m, ''))
   const make = join(game, 'art/make')
   mkdirSync(make, { recursive: true })
-  writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16, floorThickness: 3 }))
+  writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16, floorThickness: 6 }))
   expect(createRoom(game, legacyRoom, blank, [8, 8])).toEqual({ ok: true })
   const placement = readPlacement(game, blank)
-  writeFileSync(placementPath(game, blank), JSON.stringify({ ...placement, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }))
+  const withVoid = paintRoomTerrain({ ...placement, terrains: placement.terrains.map(terrain =>
+    terrain.id === lava ? { ...terrain, draw: false } : terrain), tilesets: [{ name: roomTiles, upper: lava, lower: floor }] },
+  [[3, 3], [4, 3], [3, 4]], lava)
+  writeFileSync(placementPath(game, blank), JSON.stringify(writeMapOutput(withVoid, {})))
   const warning = () => room().getByText(/높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게/)
   const update = () => roomButton('앱 것으로 바꾸기')
   await restart()
@@ -4019,25 +4022,38 @@ test('offers the add-on update only when the room uses quarter floor sides and s
   await expect(update()).toHaveCount(0)
 
   const tile = join(registeredRoomPath(game, roomTiles), 'tileset.json')
-  const quarterSides = { left: 70, right: 45, drop: 1 }
+  const quarterSides = { left: 80, right: 45, drop: 1, color: '#a47854' }
   writeFileSync(tile, JSON.stringify({ ...JSON.parse(readFileSync(tile, 'utf8')), quarterSides }))
   await list()
   await card('make', blank).click()
   await openRoomTab()
   await expect(warning()).toBeVisible()
   await expect(update()).toBeVisible()
+  await plainView()
   await roomButton('통행 확인').click()
   await expect(publish()).toBeEnabled()
   await publish().click()
   await confirmPublish().click()
   await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
-  expect(installed.ground.floor).toMatchObject({ thickness: 3, styles: { [floor]: quarterSides } })
+  expect(installed.ground.floor).toMatchObject({ thickness: 6, styles: { [floor]: quarterSides } })
+  expect(installed.ground.size).toEqual([128, 70])
   await expect(warning()).toBeVisible()
   await update().click()
   await expect(warning()).toHaveCount(0)
   await expect(update()).toHaveCount(0)
   expect(readFileSync(loader, 'utf8')).toBe(source)
+  await roomButton('4배').click()
+  await openLayers()
+  const outside = layerDock().getByRole('slider', { name: '방 밖 바닥 불투명도' })
+  await outside.press('Home')
+  await expect(outside).toHaveValue('0')
+  await closeMore()
+  const passage = room().getByRole('button', { name: '통행 보기 켬', exact: true })
+  if (await passage.isVisible()) await passage.click()
+  await room().locator('.room-stage').evaluate(stage => { stage.scrollTop += 120 })
+  await page.mouse.move(0, 0)
+  await page.screenshot({ path: testInfo.outputPath('game-workbench-quarter-6px.png') })
 })
 
 test('updates the registered outside floor after only the add-on changes', async () => {

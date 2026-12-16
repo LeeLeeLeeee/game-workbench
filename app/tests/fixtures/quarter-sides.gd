@@ -16,26 +16,28 @@ func _actor(room: Node2D, foot: Vector2, offset: Vector2, path: String) -> Node2
 
 func _check() -> void:
 	var output := {}
-	for label: String in ["thin", "thick"]:
+	for label: String in ["curved", "thin", "thick"]:
+		var flat := label == "curved"
 		var viewport := SubViewport.new()
-		viewport.size = Vector2i(24, 30)
+		viewport.size = Vector2i(24, 15 if flat else 30)
 		viewport.transparent_bg = true
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		root.add_child(viewport)
 		var room := preload("res://map.gd").new()
-		room.position = Vector2(0, 12)
+		room.position = Vector2(0, 0 if flat else 12)
 		viewport.add_child(room)
 		var folder := "res://" + label
-		if not room.open(folder, {"outside_floor": false, "asset_root": "res://assets", "silhouettes": false}) or not room.problems.is_empty():
+		if not room.open(folder, {"outside_floor": false, "asset_root": "res://assets", "silhouettes": false, "shadows": not flat}) or not room.problems.is_empty():
 			print(room.problems)
 			quit(1)
 			return
-		var actor := _actor(room, Vector2(12, 10), Vector2(-2, -4), "res://actor.png")
-		_actor(room, Vector2(12, 2), Vector2(0, -4), "res://raised-actor.png")
-		var bands := []
-		for piece in room._height_pieces:
-			bands.append(piece.position.y)
-		output[label] = {"wall": room._wall_pieces[0].sort_y, "actor": room._actor_sort(actor), "bands": bands}
+		if not flat:
+			var actor := _actor(room, Vector2(12, 10), Vector2(-2, -4), "res://actor.png")
+			_actor(room, Vector2(12, 2), Vector2(0, -4), "res://raised-actor.png")
+			var bands := []
+			for piece in room._height_pieces:
+				bands.append(piece.position.y)
+			output[label] = {"wall": room._wall_pieces[0].sort_y, "actor": room._actor_sort(actor), "bands": bands}
 		await process_frame
 		await process_frame
 		await RenderingServer.frame_post_draw
