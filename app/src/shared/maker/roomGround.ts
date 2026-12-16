@@ -137,12 +137,13 @@ export function terrainOrder(a: string, b: string): number {
 
 type GroundMap = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV3, 'seed' | 'pictures' | 'heights' | 'stairs'>>
 
-export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThickness'>, map: Pick<MapV2, 'terrains'>,
+export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThickness'>, map: Pick<MapV2, 'terrain' | 'terrains'>,
   sets: readonly RoomTiles[]): QuarterFloor | undefined {
   if (settings.view !== 'quarter' || !settings.floorThickness) return
+  const usedTerrains = new Set(map.terrain.flat())
   // As for pure tiles, the first link for each terrain owns its edge.
   const styles = map.terrains.flatMap(({ id, material }) => {
-    const style = !material && sets.find(({ upper, lower }) => id === upper || id === lower)?.quarterSides
+    const style = usedTerrains.has(id) && !material && sets.find(({ upper, lower }) => id === upper || id === lower)?.quarterSides
     return style ? [[id, style] as const] : []
   })
   if (styles.length) return { thickness: settings.floorThickness, styles: Object.fromEntries(styles) }

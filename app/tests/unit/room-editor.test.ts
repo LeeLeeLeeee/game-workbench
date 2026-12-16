@@ -680,6 +680,9 @@ it('publishes quarter sides from the game setting and restores the exact origina
     expect(opened.inGame).toBe(false)
     expect(publishRoom(game, 'new_room', opened.revision)).toMatchObject({ ok: true, room: { inGame: true } })
   }
+  const loader = join(game, 'addons/workbench_play/map.gd')
+  mkdirSync(dirname(loader), { recursive: true })
+  writeFileSync(loader, readFileSync(join(addonScripts, 'map.gd'), 'utf8').replace(/^const QUARTER_FLOOR_API := .*\n/m, ''))
   publish(3)
   const map = JSON.parse(readFileSync(join(dir, 'map.json'), 'utf8'))
   expect(map.ground).toMatchObject({ size: [128, 67], floor: { thickness: 3, styles: { [floor]: quarterSides } } })
@@ -687,6 +690,28 @@ it('publishes quarter sides from the game setting and restores the exact origina
   expect(readMapOutput(map, openRoom(game, 'new_room').settings)).toBeTruthy()
   publish(0)
   expect(hashes()).toEqual(original)
+})
+
+it('keeps the floor metadata with the registered ground in a trial scene while tilesets are unlinked', () => {
+  const tile = join(registeredRoomPath(game, roomTiles), 'tileset.json')
+  writeJsonAtomic(tile, { ...JSON.parse(readFileSync(tile, 'utf8')), quarterSides: { left: 70, right: 45, drop: 1 } })
+  expect(saveGameMake(productionSettings(game), 'quarter', 16, null, 3)).toEqual({ ok: true })
+  const folder = registerNewRoom()
+  const groundFile = 'map-ground.png'
+  const installedMap = JSON.parse(readFileSync(join(folder, 'map.json'), 'utf8'))
+  expect(installedMap.ground.floor).toMatchObject({ thickness: 3 })
+  const room = openRoom(game, 'new_room')
+  expect(saveRoom(game, 'new_room', randomUUID(), room.revision, { ...room.placement, tilesets: [] }, false)).toMatchObject({ ok: true })
+  const unlinked = openRoom(game, 'new_room')
+  expect(unlinked.unlinked).toContain(roomTiles)
+  expect(unlinked.originalGround?.floor).toEqual(installedMap.ground.floor)
+  const scene = makeRoomScene(game, 'new_room', unlinked.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const sceneFolder = join(game, dirname(scene.scene.path))
+  const sceneMap = JSON.parse(readFileSync(join(sceneFolder, 'map.json'), 'utf8'))
+  expect(readMapOutput(sceneMap, unlinked.settings)).toMatchObject({ ground: installedMap.ground })
+  expect(PNG.sync.read(readFileSync(join(sceneFolder, groundFile))).data)
+    .toEqual(PNG.sync.read(readFileSync(join(folder, groundFile))).data)
 })
 
 it('gives a room put in the game by 확정하고 게임에 넣기 its scene for exits at once (walk check G2)', async () => {

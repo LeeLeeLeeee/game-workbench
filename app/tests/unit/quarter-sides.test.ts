@@ -47,7 +47,7 @@ it('keeps edge alpha and applies an optional color only below the lip', () => {
 it('bakes only animated top pixels, keeping the first-cut sides on the base', () => {
   const { settings, map, set, flat } = quarterRoom()
   const cut = picture('tile')
-  for (let i = 0; i < cut.data.length; i += 4) cut.data[i] = 0
+  cut.data[(8 + 3) * 4] = 0 // Animate an interior pixel and leave the front edge intact.
   const second = { ...set, tiles: Object.fromEntries(Object.keys(set.tiles).map(k => [k, cut])) }
   const moving = { ...set, name: 'rock', motion: { cuts: [set, second, set, second], durations: [80, 80, 80, 80] } }
   const plain = renderGroundMotion({ ...settings, floorThickness: 0 }, map, [moving], undefined, picture('top'))
@@ -65,6 +65,14 @@ it('retains the original dimensions and every byte without either opt-in or outs
     const old = renderRoomGround({ ...settings, view, floorThickness: undefined }, map, []).image
     expect(renderRoomGround({ ...settings, view }, map, []).image).toEqual(old)
   }
+})
+
+it('preserves every ground pixel and its dimensions when styled terrains have no cells', () => {
+  const { settings, map, set } = quarterRoom()
+  const grass = { id: 'grass', name: 'Grass', color: '#66aa44', pass: 'walk' as const }
+  const unused = { ...map, terrain: map.terrain.map(row => row.map(() => grass.id)), terrains: [...map.terrains, grass] }
+  const withoutThickness = renderRoomGround({ ...settings, floorThickness: 0 }, unused, [set]).image
+  expect(renderRoomGround(settings, unused, [set]).image).toEqual(withoutThickness)
 })
 
 it('limits raised faces to the lower neighbour or thickness and sorts them in the existing step bands', () => {

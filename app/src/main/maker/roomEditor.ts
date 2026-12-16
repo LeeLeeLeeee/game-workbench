@@ -397,6 +397,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const originalGround = ground && fallback && (placement.view !== 'side' || (ground.width === width && ground.height === height))
     ? { width: ground.width, height: ground.height, data: new Uint8Array(ground.data),
       designBackground: hasDesignBackground(fallback.version === 1 ? undefined : fallback.pictures),
+      ...(fallback.version !== 1 && fallback.ground.floor && { floor: fallback.ground.floor }),
       hiddenTerrains: fallback.terrains.filter(({ draw }) => draw === false).map(({ id }) => id), side }
     : null
   const terrainColors = (map: MapOutput) => map.terrains.map(({ id, color }) => [id, color])
@@ -1998,7 +1999,7 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   const map = room.placement
   const imageKey = ({ width, height, data }: RoomImage) => [width, height, sha256(Buffer.from(data.buffer, data.byteOffset, data.byteLength))]
   const imageKeys = (images: Record<number, RoomImage>) => Object.entries(images).map(([index, image]) => [index, imageKey(image)])
-  const tiles = original ? imageKey(original) : map.tilesets.map(({ name }) => {
+  const tiles = original ? [...imageKey(original), ...(original.floor ? [original.floor] : [])] : map.tilesets.map(({ name }) => {
     const set = room.tiles[name]
     const variantKeys = (variants: typeof set.variants) => variants
       ? [map.seed, ...[variants.upper, variants.lower].map(({ images, weights }) => [images.map(imageKey), weights])] : []

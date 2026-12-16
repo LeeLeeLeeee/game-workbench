@@ -96,7 +96,7 @@
 
 게임 설정의 두께가 바뀌면 해당 방을 다시 게임에 넣어 적용합니다. Workbench는 평지의 옆면을 `map-ground.png` 아래 여백까지 그리고 `map.json`의 `ground.size`에 실제 크기를 씁니다. 적용할 때만 `ground.floor`에 `{ thickness, styles }`를 기록합니다. `styles`는 지형 ID별 `quarterSides`입니다. Godot은 이 값으로 높은 바닥과 벽 밑단을 그립니다. 기존 게임에서는 이 동작을 지원하는 애드온(`map.gd`의 `QUARTER_FLOOR_API` 1 이상)으로 갱신합니다. 방 배치와 원본 묶음에는 게임 두께를 복사하지 않습니다.
 
-움직이는 타일셋은 첫 컷 파일, `tileset.json`, `motion/` 파일을 한 트랜잭션에서 설치합니다. 첫 컷과 `motion/`이 다른 판인 상태는 만들지 않습니다. 새 판에서 빠진 `motion/` 파일과 `variants.png`는 지웁니다. 방 자료는 `motion/`을 컷마다 잘라 `RoomTiles.motion`으로 넘기고, 재료 해시에는 `tileset.json`, `tiles.png`, `lower.png`(47장), `variants.png` 다음에 `motion/` 파일을 같은 순서로 넣습니다.
+움직이는 타일셋은 첫 컷 파일, `tileset.json`, `motion/` 파일을 한 트랜잭션에서 설치합니다. 첫 컷과 `motion/`이 다른 판인 상태는 만들지 않습니다. 새 판에서 빠진 `motion/` 파일과 `variants.png`는 지웁니다. 방 자료는 `motion/`을 컷마다 잘라 `RoomTiles.motion`으로 넘기고, 재료 해시에는 `tileset.json`, `tiles.png`, `lower.png`(47장), `variants.png` 다음에 `motion/` 파일을 같은 순서로 넣습니다. 옆면은 첫 컷에서 굽습니다. `quarterSides`가 있는 움직이는 타일셋의 노출될 앞 가장자리는 [묶음 규격](export-bundle-spec.md#쿼터뷰-바닥-옆면)에 따라 모든 컷에서 같은 위치와 RGBA를 유지합니다. 이 조건은 에셋 제작에서 확인합니다.
 
 `status: 'blocked'` 계획(낮은 판, 같은 판의 다른 내용, 다른 라이브러리의 같은 ID, 읽을 수 없는 묶음)은 `why`를 그대로 보이고 가져오기 버튼을 끕니다.
 

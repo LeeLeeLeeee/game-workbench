@@ -97,6 +97,7 @@ var _asset_root := ASSETS
 var _room_nodes: Array[Node2D] = []
 var _shadow_layer: ShadowLayer
 var _shadow_ground: Texture2D
+var _base_shadow_ground: Texture2D
 var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
 var _silhouettes := false
@@ -220,6 +221,7 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 	_room_nodes.clear()
 	_shadow_layer = null
 	_shadow_ground = null
+	_base_shadow_ground = null
 	_wall_top = 0.0
 	_shadow_stamps.clear()
 	_lights.clear()
@@ -1172,6 +1174,7 @@ func _build_shadows(ground: Texture2D, data: Dictionary, options: Dictionary) ->
 				mapped[rgb] = _shadow_color(rgb, darkest, rgb_colors, levels)
 			shaded.set_pixel(x, y, mapped[rgb])
 	_shadow_ground = ImageTexture.create_from_image(shaded)
+	_base_shadow_ground = _shadow_ground
 	_shadow_layer = ShadowLayer.new()
 	_shadow_layer.name = "Shadows"
 	_shadow_layer.z_index = -2
@@ -1240,7 +1243,7 @@ func _shadow_casters() -> Array[Node2D]:
 	return casters
 
 func _draw_shadows() -> void:
-	var bounds := Rect2i(Vector2i.ZERO, _shadow_ground.get_size())
+	var bounds := Rect2i(Vector2i.ZERO, _base_shadow_ground.get_size())
 	for child in _shadow_casters():
 		var footprint: Vector2i = child.get_meta(SHADOW_FOOTPRINT)
 		if not _shadow_stamps.has(footprint):
@@ -1251,7 +1254,7 @@ func _draw_shadows() -> void:
 		for run: Rect2i in _shadow_stamps[footprint]:
 			var rect := Rect2(Rect2i(run.position + foot, run.size).intersection(bounds))
 			if rect.has_area():
-				_shadow_layer.draw_texture_rect_region(_shadow_ground, rect, rect)
+				_shadow_layer.draw_texture_rect_region(_base_shadow_ground, rect, rect)
 
 ## Collects this frame's shadow casters and redraws the height pieces whose tops a shadow entered, moved on or left.
 func _update_casters() -> void:
@@ -1981,6 +1984,7 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 		floor_image.decompress()
 	# A thin raised floor can leave a gap. Clear its former footprint after taking the sample.
 	var base: Image = floor_image.duplicate() if not _floor_styles.is_empty() else null
+	var base_shadow: Image = _shadow_ground.get_image() if base != null and _shadow_ground != null else null
 	var corner: Image = null
 	if not faces.is_empty():
 		var atlas: Image = faces.texture.get_image()
@@ -2013,6 +2017,8 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 					for px in range(int(center.x) - tile_size / 2, int(center.x) + tile_size / 2):
 						if cell_at(Vector2(px + 0.5, py + 0.5)) == cell:
 							base.set_pixel(px, py, Color(0, 0, 0, 0))
+							if base_shadow != null:
+								base_shadow.set_pixel(px, py, Color(0, 0, 0, 0))
 			# One piece per step band, each sorted like a one-step block at that height (ground y + band × 0.5), so a tall
 			# cliff's lower bands stay behind an actor standing right in front of it (W6-B height review P2-1).
 			var bands: Array[int] = []
@@ -2046,6 +2052,8 @@ func _build_heights(data: Dictionary, ground: Sprite2D) -> void:
 			_wall_top = minf(_wall_top, cell_center(cell).y - tile_size / 4.0 - top_px)
 	if base != null:
 		ground.texture = ImageTexture.create_from_image(base)
+	if base_shadow != null:
+		_base_shadow_ground = ImageTexture.create_from_image(base_shadow)
 
 ## The low wall piece used for raised-floor and stair sides: the front corner of heightFaces' low picture.
 func _height_faces(wall_set: String) -> Dictionary:

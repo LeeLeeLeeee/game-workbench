@@ -43,7 +43,7 @@ afterEach(() => {
 })
 
 it('sees nothing to update when the game has the app add-on', () => {
-  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, propLayers: true, groundMotion: true, old: [], edited: [] })
+  expect(readPlayAddon(game, source)).toMatchObject({ installed: true, outsideFloor: true, roomPictures: true, propLayers: true, groundMotion: true, quarterFloor: true, old: [], edited: [] })
   const result = update()
   expect(result).toMatchObject({ ok: true })
   expect(result.ok && result.backup).toBeUndefined()
@@ -53,11 +53,12 @@ it.each([
   { marker: 'OUTSIDE_API', outsideFloor: false, roomPictures: true },
   { marker: 'PICTURE_API', outsideFloor: true, roomPictures: false },
   { marker: 'PROP_LAYER_API', outsideFloor: true, roomPictures: true },
-  { marker: 'GROUND_MOTION_API', outsideFloor: true, roomPictures: true }
+  { marker: 'GROUND_MOTION_API', outsideFloor: true, roomPictures: true },
+  { marker: 'QUARTER_FLOOR_API', outsideFloor: true, roomPictures: true }
 ])('reads map loader features independently without $marker', ({ marker, outsideFloor, roomPictures }) => {
   const map = join(addon, 'map.gd')
   writeFileSync(map, readFileSync(map, 'utf8').replace(new RegExp(`^const ${marker} := .*\n`, 'm'), ''))
-  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', old: ['map.gd'] })
+  expect(readPlayAddon(game, source)).toMatchObject({ outsideFloor, roomPictures, propLayers: marker !== 'PROP_LAYER_API', groundMotion: marker !== 'GROUND_MOTION_API', quarterFloor: marker !== 'QUARTER_FLOOR_API', old: ['map.gd'] })
 })
 
 it('M38: reads layer effect support from workbench_play.gd', () => {

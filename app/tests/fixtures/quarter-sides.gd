@@ -3,35 +3,46 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_check")
 
-func _snapshot(folder: String, key: String, image: Image, origin: Vector2, sort_y: float) -> Array:
-	image.save_png(folder.path_join(key + ".png"))
-	return [key, origin.x, origin.y, sort_y]
+func _actor(room: Node2D, foot: Vector2, offset: Vector2, path: String) -> Node2D:
+	var actor := Node2D.new()
+	actor.position = foot
+	var picture := Sprite2D.new()
+	picture.texture = ImageTexture.create_from_image(Image.load_from_file(path))
+	picture.centered = false
+	picture.position = offset
+	actor.add_child(picture)
+	room.add_actor(actor, -1, picture)
+	return actor
 
 func _check() -> void:
 	var output := {}
-	for label: String in ["flat", "thin", "thick"]:
-		var room = preload("res://map.gd").new()
-		root.add_child(room)
+	for label: String in ["thin", "thick"]:
+		var viewport := SubViewport.new()
+		viewport.size = Vector2i(24, 30)
+		viewport.transparent_bg = true
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(viewport)
+		var room := preload("res://map.gd").new()
+		room.position = Vector2(0, 12)
+		viewport.add_child(room)
 		var folder := "res://" + label
 		if not room.open(folder, {"outside_floor": false, "asset_root": "res://assets", "silhouettes": false}) or not room.problems.is_empty():
 			print(room.problems)
 			quit(1)
 			return
-		var floor_sprite := room.get_node("Ground") as Sprite2D
-		floor_sprite.texture.get_image().save_png(folder.path_join("ground.png"))
-		var pictures := []
-		for wall: Dictionary in room._wall_pieces:
-			pictures.append(_snapshot(folder, "wall", wall.texture.get_image().get_region(Rect2i(wall.region)), wall.rect.position, wall.sort_y))
+		var actor := _actor(room, Vector2(12, 10), Vector2(-2, -4), "res://actor.png")
+		_actor(room, Vector2(12, 2), Vector2(0, -4), "res://raised-actor.png")
+		var bands := []
 		for piece in room._height_pieces:
-			piece._ensure()
-			pictures.append(_snapshot(folder, piece.name, piece._texture.get_image(), piece._origin, piece.position.y))
-		var actors := []
-		for y in [9, 11]:
-			var actor := Node2D.new()
-			actor.position = Vector2(12, y)
-			room.add_actor(actor)
-			actors.append(room._actor_sort(actor))
-		output[label] = {"pictures": pictures, "actors": actors, "sort": room.y_sort_enabled, "z": floor_sprite.z_index}
-		room.free()
+			bands.append(piece.position.y)
+		output[label] = {"wall": room._wall_pieces[0].sort_y, "actor": room._actor_sort(actor), "bands": bands}
+		await process_frame
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var result := viewport.get_texture().get_image().save_png(folder.path_join("composition.png"))
+		if result != OK:
+			quit(result)
+			return
+		viewport.free()
 	print("QUARTER_SIDES:" + JSON.stringify(output))
 	quit()

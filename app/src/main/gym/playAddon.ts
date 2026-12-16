@@ -42,6 +42,7 @@ const supportsPropLayers = (loader: string): boolean => addonApi(loader, 'PROP_L
 /** M38: baked_effects.gd plays layer effects (layers/ sheets, lasts, blend); the marker sits in workbench_play.gd. */
 export const EFFECT_LAYER_API = 1
 const supportsEffectLayers = (main: string): boolean => addonApi(main, 'EFFECT_LAYER_API') >= EFFECT_LAYER_API
+const supportsQuarterFloor = (loader: string): boolean => addonApi(loader, 'QUARTER_FLOOR_API') >= 1
 const supportsGroundMotion = (loader: string): boolean => addonApi(loader, 'GROUND_MOTION_API') >= GROUND_MOTION_API
 
 /** An edited file whose `*_API` marker is missing or lower than the app's is still older than the app. */
@@ -201,7 +202,7 @@ export function readPlayAddon(game: string, source: string, addon: AddonName = '
   const loader = target && tree?.['map.gd'] ? readFileSync(join(target, 'map.gd'), 'utf8') : ''
   const main = target && tree?.['workbench_play.gd'] ? readFileSync(join(target, 'workbench_play.gd'), 'utf8') : ''
   const state: PlayAddonState = {
-    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader),
+    installed: !!target, skillPath, outsideFloor: supportsOutsideFloor(loader), roomPictures: supportsRoomPictures(loader), propLayers: supportsPropLayers(loader), effectLayers: supportsEffectLayers(main), groundMotion: supportsGroundMotion(loader), quarterFloor: supportsQuarterFloor(loader),
     old: ordered(old), edited: ordered(edited), token: treeToken(tree), backup: latestBackup(game, addon)
   }
   if (!stop) return state

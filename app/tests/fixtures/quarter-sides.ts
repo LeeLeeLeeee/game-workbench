@@ -6,7 +6,7 @@ import { renderRoomGround, roomImage, type RoomImage, type RoomTiles } from '../
 import type { QuarterSides } from '../../src/shared/maker/tileset'
 
 const dir = join(__dirname, 'quarter-sides')
-const input: Pick<MapSettings, 'tileSize' | 'size' | 'view' | 'floorThickness'> & Pick<MapV2, 'terrain' | 'terrains'> &
+export const input: Pick<MapSettings, 'tileSize' | 'size' | 'view' | 'floorThickness'> & Pick<MapV2, 'terrain' | 'terrains'> &
   { quarterSides: QuarterSides } = JSON.parse(readFileSync(join(dir, 'input.json'), 'utf8'))
 
 export function picture(name: string): RoomImage {
