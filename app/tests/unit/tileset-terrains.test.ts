@@ -71,11 +71,21 @@ describe('M54 타일셋으로 새 지형: 같은 재질의 지형을 함께 쓴�
     expect(both.brush).toBe(STONE)
   })
 
-  it('같은 두 지형을 잇는 타일셋이 있으면 연결하지 않고 까닭을 말한다', () => {
-    const first = add(room(), 'grass-lake')
-    expect(addTilesetTerrains(first.placement, 'lake-grass', tiles)).toEqual({
-      problem: '「풀밭-호수」 타일셋이 이미 「호수」, 「풀밭」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.'
+  it('같은 두 지형에 교체를 제안하고 새 타일셋의 위·아래에 맞춰 기존 지형을 연결한다', () => {
+    const linked = add(add(room(), 'grass-lake').placement, 'grass-stone').placement
+    const current = { ...linked, terrain: [[GRASS, LAKE, STONE]], unusedTilesets: ['lake-grass', 'mud'] }
+    const result = addTilesetTerrains(current, 'lake-grass', tiles)
+    expect(result).toMatchObject({
+      problem: '「풀밭-호수」 타일셋이 이미 「호수」, 「풀밭」 두 지형 사이를 칠합니다. 같은 두 지형에는 타일셋 하나만 씁니다.',
+      replacement: { from: '풀밭-호수', to: '호수-풀밭' }
     })
+    if (!result || !('problem' in result) || !result.replacement) throw new Error('no replacement')
+    const { placement } = result.replacement
+    expect(placement.terrains).toBe(current.terrains)
+    expect(placement.terrain).toBe(current.terrain)
+    expect(placement.tilesets).toEqual([{ name: 'lake-grass', upper: LAKE, lower: GRASS }, linked.tilesets[1]])
+    expect(placement.unusedTilesets).toEqual(['mud', 'grass-lake'])
+    expect(current.tilesets[0]).toEqual({ name: 'grass-lake', upper: GRASS, lower: LAKE })
   })
 
   it('예전 지형 id로 이어 둔 타일셋도 aixel 재질이 같으면 그 지형을 함께 쓴다', () => {

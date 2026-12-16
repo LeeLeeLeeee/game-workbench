@@ -12,7 +12,7 @@ import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
-import { publishTileBundle, tileImage, tileJson } from '../fixtures/aixel-tiles'
+import { publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
@@ -408,6 +408,75 @@ async function sentDoodleCell(x: number, y: number) {
   const dims = await canvas.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }))
   await canvas.click({ position: { x: (x + 0.5) * dims.width / 32, y: (y + 0.5) * dims.height / 16 } })
 }
+
+test('replaces the tileset for two painted terrains and restores it with a single undo', async () => {
+  const { workFile } = createRoomWithSentDoodle(game, 'top-down')
+  const oldName = 'grass_path', newName = 'sand_path'
+  const upper = 'aixel:tile-library/11111111-1111-4111-8111-111111111111'
+  const lower = 'aixel:tile-library/22222222-2222-4222-8222-222222222222'
+  const files = tilesetFiles({ layout: 16 })
+  const metadata = JSON.parse(files['tileset.json'].toString())
+  const install = (name: string, displayName: string, hue: number) => {
+    const dir = registeredRoomPath(game, name)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName }))
+    writeFileSync(join(dir, 'tileset.json'), tileJson({ ...metadata, materials: { upper, lower } }))
+    writeFileSync(join(dir, 'tiles.png'), tileImage(128, 32, hue))
+    return join(dir, 'tiles.png')
+  }
+  const originalAtlas = install(oldName, '잔디길', 0)
+  install(newName, '모래길', 60)
+  const originalBytes = readFileSync(originalAtlas)
+  const saved = () => readPlacement(game, sentDoodleRoom)
+  const base = saved()
+  const terrain = base.terrain.map((row) => row.map((_, x) => x < base.size[0] / 2 ? upper : lower))
+  writeFileSync(workFile, tileJson({ ...base, terrain,
+    terrains: [
+      { id: upper, name: '모래', color: '#c2a671', pass: 'walk' },
+      { id: lower, name: '풀밭', color: '#709050', pass: 'walk' }
+    ],
+    tilesets: [{ name: oldName, upper, lower }], unusedTilesets: [newName]
+  }))
+  await openSentDoodleRoom()
+  await roomButton('지형').click()
+  const before = saved()
+  const floorCanvas = appBoard().locator('.room-floor canvas')
+  const floorImage = () => floorCanvas.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const originalFloor = await floorImage()
+  const add = roomButton('타일셋으로 새 지형')
+  const fixedBounds = () => Promise.all([add.boundingBox(), roomCanvas().boundingBox()])
+  const bounds = await fixedBounds()
+
+  const picker = choose('새 지형 타일셋')
+  await picker.selectOption(newName)
+  expect(await fixedBounds()).toEqual(bounds)
+  await add.click()
+  const alerts = room().getByRole('region', { name: '알림', exact: true })
+  await expect(alerts.getByRole('alert')).toContainText('「잔디길」 타일셋이 이미 「모래」, 「풀밭」 두 지형 사이를 칠합니다.')
+  await expect(picker).toHaveValue(newName)
+  expect(await fixedBounds()).toEqual(bounds)
+  const replace = alerts.getByRole('button', { name: '잔디길 대신 이걸로 바꾸기', exact: true })
+  page.once('dialog', (dialog) => void dialog.dismiss())
+  await replace.click()
+  expect(saved().tilesets).toEqual(before.tilesets)
+  expect(await floorImage()).toBe(originalFloor)
+  const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
+    const message = dialog.message()
+    await dialog.accept()
+    return message
+  })
+  await replace.click()
+  expect(await confirmation).toContain('「잔디길」 대신 「모래길」 타일셋으로 바꿀까요?')
+  await expect.poll(() => saved().tilesets).toEqual([{ name: newName, upper, lower }])
+  await expect.poll(floorImage).not.toBe(originalFloor)
+  expect(saved()).toMatchObject({ terrain: before.terrain, terrains: before.terrains, pass: before.pass, unusedTilesets: [oldName] })
+  expect(readFileSync(originalAtlas)).toEqual(originalBytes)
+
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().tilesets).toEqual(before.tilesets)
+  await expect.poll(floorImage).toBe(originalFloor)
+  expect(saved().unusedTilesets).toEqual(before.unusedTilesets)
+})
 
 test('places a registered base-picture character and replaces the old room player in place', async () => {
   const fixture = createRoomWithSentDoodle(game, 'top-down')
