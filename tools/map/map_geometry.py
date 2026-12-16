@@ -130,10 +130,27 @@ def valid_v2(s, layout, ids, in_map):
     marks = ".#=!" if s["view"] == "side" else ".#!"
     rendered = layout.get("pass")
     ground = layout.get("ground")
+    if not isinstance(ground, dict):
+        return False
+    size = list(canvas(s))
+    if "floor" in ground:
+        floor = ground["floor"]
+        if s["view"] != "quarter" or not isinstance(floor, dict):
+            return False
+        depth, styles = floor.get("thickness"), floor.get("styles")
+        if type(depth) is not int or not 1 <= depth <= 64 or not isinstance(styles, dict) or not styles:
+            return False
+        for terrain, style in styles.items():
+            if terrain not in ids or not isinstance(style, dict):
+                return False
+            if not all(type(style.get(k)) is int and 0 <= style[k] <= limit for k, limit in (("left", 100), ("right", 100), ("drop", 64))):
+                return False
+            if "color" in style and not (isinstance(style["color"], str) and re.fullmatch(r"#[0-9a-f]{6}", style["color"])):
+                return False
+        size[1] += depth
     return (isinstance(rendered, list) and len(rendered) == rows
             and all(isinstance(row, str) and len(row) == cols and all(c in marks for c in row) for row in rendered)
-            and isinstance(ground, dict)
-            and {k: v for k, v in ground.items() if k != "motion"} == {"file": "map-ground.png", "size": list(canvas(s))})
+            and {k: v for k, v in ground.items() if k not in ("motion", "floor")} == {"file": "map-ground.png", "size": size})
 
 
 def valid_fix(s, edits, layout):

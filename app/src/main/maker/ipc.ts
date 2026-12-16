@@ -329,12 +329,12 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
         roomViewport(path, screen ? [screen.width, screen.height] : genre ? [GAME_GENRES[genre].screen.width, GAME_GENRES[genre].screen.height] : undefined))
     }
   })
-  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio) => {
+  handle('makerSaveGameSettings', (gameId, view, tileSize, heightRatio, floorThickness) => {
     const game = getGame(gameId).path
     const store = productionSettings(game)
     let previous: CameraView | null
     try { previous = getGameMake(store).view } catch { previous = null }
-    const result = saveGameMake(store, view, tileSize, heightRatio)
+    const result = saveGameMake(store, view, tileSize, heightRatio, floorThickness)
     // A game keeps a 전투 시점 that differs from its production view until the user changes the production view.
     if (result.ok && previous !== view) saveRegistrationSettings(game, { view: combatViewOf(view) })
     return result

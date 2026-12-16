@@ -73,6 +73,7 @@ export function buildProfile(gamePath: string, gameId: string): { profile: Profi
       view: settings.view ?? (make.view === 'side' ? 'side' : 'top'),
       camera: make.view,
       tileSize: { width: tile, height: tile },
+      ...(make.view === 'quarter' && make.floorThickness ? { floorThickness: make.floorThickness } : {}),
       palette: palette ? palette.map((color) => color.toLowerCase()) : null,
       ...(settings.aixelPalette ? { paletteRef: { ...settings.aixelPalette } } : {}),
       // The older free-text style stays null; the game's style is the saved version below (W79 plan 1절).

@@ -282,16 +282,39 @@ const sprite = (prop: Pick<RoomPropImage, 'image' | 'collision' | 'layers'>, at:
   width: Math.max(1, Math.round(prop.image.width * scale)), height: Math.max(1, Math.round(prop.image.height * scale))
 })
 
-export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces'>, sets: RoomWallSets) {
+/** Keep the wall top and sort point. Only the visible foot reaches the bottom of the slab. */
+function extendWall(source: RoomImage, depth: number, left: boolean, right: boolean) {
+  if (!left && !right) return source
+  const { width, height, data } = source
+  const image = roomImage(width, height + depth)
+  image.data.set(data)
+  for (let x = 0; x < width; x++) {
+    if (!(x < width / 2 ? left : right)) continue
+    const end = Math.ceil(height - Math.abs(x + 0.5 - width / 2) / 2 - 0.5) + depth
+    let y = height - 1
+    while (y >= 0 && !data[(y * width + x) * 4 + 3]) y--
+    if (y < 0) continue
+    const j = (y * width + x) * 4
+    for (y++; y < end; y++) image.data.set(data.subarray(j, j + 4), (y * width + x) * 4)
+  }
+  return image
+}
+
+export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'terrain' | 'terrains'>,
+  sets: RoomWallSets, floor?: RoomImage['floor']) {
   const result: ReturnType<typeof sprite>[] = []
   if (map.view !== 'quarter') return result
+  const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const open = (x: number, y: number) => !map.terrain[y]?.[x] || hidden.has(map.terrain[y][x])
   map.walls.forEach((row, y) => row.forEach((key, x) => {
     if (key === null) return
     const [name, level] = key.split(':')
     if (!Object.hasOwn(sets, name)) return
     const set = sets[name]
-    const image = (level === 'low' ? set.low : set.high)[map.wallPieces[y][x]]
-    if (!image) return
+    const source = (level === 'low' ? set.low : set.high)[map.wallPieces[y][x]]
+    if (!source) return
+    const image = floor && Object.hasOwn(floor.styles, map.terrain[y][x])
+      ? extendWall(source, floor.thickness, open(x, y + 1), open(x + 1, y)) : source
     const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, [x, y])
     const [left, top] = mapCellPosition(map, x, y)
     const height = level === 'low' ? set.lowHeight : set.height
@@ -394,7 +417,7 @@ export function roomFloorFrame(ground: RoomImage, map: RoomPlacement, props: Roo
   // Raised tops and stair treads sample this floor image before placements are drawn.
   const shaded = hatchUnreachableFloor(shadeRoomGround(ground, map, props, sprites), map, unreachable, hatchOpacity)
   if (map.version !== 3) return { ground: shaded, raised: null }
-  const frame = roomHeightImages(shaded, map, walls)
+  const frame = roomHeightImages(shaded, map, walls, ground)
   const raised = frame.sprites.map(({ image, x, y, sortY }, index) => ({
     ...sprite({ image }, [x, y], [0, 0], 1, -1, 0, 'height', index), sortY
   }))

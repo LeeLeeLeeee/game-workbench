@@ -1,12 +1,13 @@
 import heightRules from './heightRules.json'
 import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
-import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validTileSize, type CameraView } from './kinds'
+import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
 import type { MapCompatibility } from './mapCompatibility'
 import type { Point } from './projection'
-import type { TilesetSettings } from './tileset'
+import { isQuarterSides, type QuarterSides, type TilesetSettings } from './tileset'
 import { readMapHeight, withoutMapHeight, type MapHeight } from './roomHeight'
 
-export interface MapSettings { size: Point; tileSize: number; view: CameraView; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
+export interface QuarterFloor { thickness: number; styles: Record<string, QuarterSides> }
+export interface MapSettings { size: Point; tileSize: number; view: CameraView; floorThickness?: number; tilesets: string[]; wallSets?: string[]; props: string[]; description: string }
 interface MapAssetChoice { name: string; displayName: string; description: string; image: string }
 interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
@@ -115,7 +116,7 @@ export interface MapV2 extends MapLayout {
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
   seed: number
-  ground: { file: 'map-ground.png'; size: Point; motion?: MapGroundMotion }
+  ground: { file: 'map-ground.png'; size: Point; floor?: QuarterFloor; motion?: MapGroundMotion }
   shadowPalette?: string[]
   /** Room brightness in percent (10–100). Missing means 100: Godot adds no CanvasModulate. */
   brightness?: number
@@ -329,7 +330,16 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (v.brightness !== undefined && !(integer(v.brightness) && v.brightness >= 10 && v.brightness <= 100)) return false
   const passPattern = s.view === 'side' ? /^[.#=!]+$/ : /^[.#!]+$/
   if (!Array.isArray(v.pass) || v.pass.length !== h || !v.pass.every((r: unknown) => typeof r === 'string' && r.length === w && passPattern.test(r))) return false
-  return integer(v.seed) && isRecord(v.ground) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === mapCanvas(s).join() &&
+  if (!isRecord(v.ground)) return false
+  const size = mapCanvas(s)
+  const floor = v.ground.floor
+  if (floor !== undefined) {
+    if (s.view !== 'quarter' || !isRecord(floor) || !validFloorThickness(floor.thickness) || floor.thickness === 0 ||
+        !isRecord(floor.styles) || !Object.keys(floor.styles).length ||
+        !Object.entries(floor.styles).every(([id, style]) => ids.has(id) && isQuarterSides(style))) return false
+    size[1] += floor.thickness
+  }
+  return integer(v.seed) && v.ground.file === 'map-ground.png' && point(v.ground.size) && v.ground.size.join() === size.join() &&
     (v.ground.motion === undefined || readMapGroundMotion(v.ground.motion, s, v.tilesets.map((t) => t.name as string)) !== null)
 }
 

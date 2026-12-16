@@ -31,7 +31,7 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
   const used = new Map<RoomTiles, [number, number, number, number]>()
   const hiddenPixels = new Map<RoomImage, Uint32Array>()
   const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels }).image
-  const ground = base ?? first
+  const ground = base && !base.floor ? base : first
   const { width, height } = ground
   const basePixels = pixels(ground)
   const w = settings.tileSize, h = mapTileHeight(settings), area = w * h

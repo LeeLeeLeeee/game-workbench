@@ -2,7 +2,7 @@ import { GameConnectionSettings } from '../gym/PlayConnection'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { GAME_GENRES, isGameGenre } from '../../shared/gameGenre'
 import type { AgentTarget } from '../../shared/agents'
-import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
+import { CAMERA_VIEWS, DEFAULT_TILE_SIZE, MAX_HUMAN_HEIGHT, SMALL_CHARACTER_HEIGHT_NOTICE, TEMPLATE_HUMAN_HEIGHT, characterHeightProblem, evenCharacterHeight, formatHeightRatio, hasOddQuarterTileSize, QUARTER_TILE_SIZE_MESSAGE, validFloorThickness, validHumanHeight, validTileSize, type CameraView, type GameMakeFile } from '../../shared/maker/kinds'
 import type { CharacterSizeReference } from '../../shared/contracts/maker'
 import type { GameSettings, PalettePickResult, SettingsView } from '../../shared/types'
 import { errorText } from '../input'
@@ -40,7 +40,7 @@ function toSettings(patch: Partial<Form>): Partial<GameSettings> {
 }
 
 type SettingsTab = 'game' | 'agent' | 'palette' | 'style'
-type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string }
+type MakeForm = { view: CameraView; tileSize: string; characterHeightRatio: string; floorThickness: string }
 type GenreMake = Pick<GameMakeFile, 'view' | 'tileSize' | 'characterHeightRatio'>
 
 function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsView, newMake: GenreMake): string {
@@ -68,6 +68,10 @@ function genreChanges(before: SettingsView, oldMake: GenreMake, after: SettingsV
 function tileSizeProblem({ view, tileSize }: MakeForm): string | null {
   if (!validTileSize(Number(tileSize))) return '한 칸 크기는 8–64px 정수로 정하세요.'
   return hasOddQuarterTileSize(view, Number(tileSize)) ? QUARTER_TILE_SIZE_MESSAGE : null
+}
+
+function thicknessProblem({ view, floorThickness }: MakeForm): boolean {
+  return view === 'quarter' && (floorThickness === '' || !validFloorThickness(Number(floorThickness)))
 }
 
 function heightProblem({ tileSize, characterHeightRatio }: MakeForm): string | null {
@@ -174,7 +178,7 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
     setView(next)
     setCharacters(settings.registeredCharacters ?? [])
     setForm(toForm(next.settings))
-    setMake({ view: settings.view, tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
+    setMake({ view: settings.view, floorThickness: String(settings.floorThickness ?? 0), tileSize: String(settings.tileSize ?? DEFAULT_TILE_SIZE), characterHeightRatio: settings.characterHeightRatio?.toString() ?? '' })
     setPaletteProblem(null)
     setPaletteSource(next.settings.palette !== null && !next.settings.aixelPalette ? 'file' : 'aixel')
     setGodotPath(next.godotPath ?? '')
@@ -220,10 +224,10 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
 
   const updateMake = (next: MakeForm): void => {
     setMake(next)
-    if (tileSizeProblem(next) || heightProblem(next)) return
+    if (tileSizeProblem(next) || heightProblem(next) || thicknessProblem(next)) return
     makeSave.schedule(async () => {
       const ratio = next.characterHeightRatio === '' ? null : Number(next.characterHeightRatio)
-      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize), ratio)
+      const result = await window.wb.makerSaveGameSettings(gameId, next.view, Number(next.tileSize), ratio, next.view === 'quarter' ? Number(next.floorThickness) : undefined)
       if (!result.ok) throw new Error(result.problems.map((p) => p.message).join(' '))
     })
   }
@@ -513,6 +517,15 @@ export function SettingsDialog({ focusAgents, focusPalette, focusAssetFolder, ga
                 {makeProblem ?? tileHeightProblem ?? (makeSave.state.kind === 'error' ? makeSave.state.message : '')}
               </p>
             </div>
+            {make.view === 'quarter' && <div className="field">
+              <label htmlFor={`${id}-floor-thickness`} className="field-label">바닥 두께 (px)</label>
+              <input id={`${id}-floor-thickness`} className="input number" type="number" min={0} max={64} step={1}
+                aria-invalid={thicknessProblem(make)} aria-describedby={`${id}-floor-help`} value={make.floorThickness}
+                onChange={(e) => updateMake({ ...make, floorThickness: e.target.value })} />
+              <p id={`${id}-floor-help`} className="field-help" aria-live="polite">
+                {thicknessProblem(make) ? '바닥 두께는 0–64px 정수로 정하세요.' : '옆면이 있는 타일셋의 바닥과 벽 밑단에 적용합니다. 0이면 두께가 사라집니다. 기존 방은 다시 게임에 넣어 주세요.'}
+              </p>
+            </div>}
             <div className="field">
               <label htmlFor={`${id}-character-height`} className="field-label">캐릭터 기준 키</label>
               <select id={`${id}-character-height`} className="input"

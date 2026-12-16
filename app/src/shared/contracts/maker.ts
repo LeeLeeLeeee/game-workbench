@@ -291,6 +291,7 @@ export interface NewAssetDefaults {
   view: CameraView
   tileSize: number
   characterHeightRatio?: number
+  floorThickness?: number
   assetIds?: AssetIds
   characterFacing?: 'front'
   registeredCharacters?: CharacterSizeReference[]

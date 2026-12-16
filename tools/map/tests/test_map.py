@@ -1927,6 +1927,20 @@ def test_cli_keeps_wall_or_exit_saved_while_drawing(wall_map, monkeypatch, capsy
     assert "(2, 2)" in capsys.readouterr().out
 
 
+def test_v2_accepts_baked_quarter_sides_only_with_matching_size_and_style(wall_map):
+    d, path = wall_map
+    layout = read(path)
+    s = read(d / "spec.json")["map"]
+    ids = {t["id"] for t in layout["terrains"]}
+    style = {"left": 70, "right": 45, "drop": 1}
+    layout["ground"]["floor"] = {"thickness": 3, "styles": {layout["terrain"][0][0]: style}}
+    assert not valid_layout(s, layout, ids)
+    layout["ground"]["size"][1] += 3
+    assert valid_layout(s, layout, ids)
+    style["right"] = 101
+    assert not valid_layout(s, layout, ids)
+
+
 def test_v2_rejects_duplicate_exit_cells(wall_map):
     d, path = wall_map
     layout = read(path)

@@ -1,0 +1,12 @@
+{
+  "view": "quarter",
+  "tileSize": 8,
+  "size": [3, 3],
+  "terrain": [["rock", "rock", "rock"], ["rock", "void", "rock"], ["rock", "rock", "rock"]],
+  "terrains": [
+    { "id": "rock", "name": "돌", "color": "#996655", "pass": "walk" },
+    { "id": "void", "name": "빈 곳", "color": "#000000", "pass": "block", "draw": false }
+  ],
+  "floorThickness": 3,
+  "quarterSides": { "left": 70, "right": 45, "drop": 1 }
+}

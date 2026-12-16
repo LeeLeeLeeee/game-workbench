@@ -19,7 +19,7 @@ import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/
 import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
-import { hasDesignBackground, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
+import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { readAssetInfo } from '../assets/layout'
@@ -266,11 +266,12 @@ function roomSettings(game: string, name: string, raw: unknown): MapSettings {
 const legacyExitCells = { allowDuplicateExitCells: true }
 const duplicateExitMessage = '같은 칸에 있는 출입구 중 남길 출입구를 먼저 고르세요.'
 
-function roomCharacterReferenceHeight(game: string): number {
+function roomGameSettings(game: string) {
   try {
-    return gameReferenceHeight(getGameMake(productionSettings(game)))
+    const make = getGameMake(productionSettings(game))
+    return { characterReferenceHeight: gameReferenceHeight(make), floorThickness: make.view === 'quarter' ? make.floorThickness : 0 }
   } catch {
-    return TEMPLATE_HUMAN_HEIGHT
+    return { characterReferenceHeight: TEMPLATE_HUMAN_HEIGHT, floorThickness: 0 }
   }
 }
 
@@ -412,20 +413,25 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const pictures = roomPictures(game, placement, fromInstalled && !writesWork ? files.installedPicture : files.sourcePicture, resources.warnings)
   const samePictures = sameRegisteredRoomPictures(game, files, placement, pictures)
   const resizedGround = originalGround?.side && !placement.tilesets.length && placement.resizeChanges?.length
+  const { characterReferenceHeight, floorThickness } = roomGameSettings(game)
+  const renderSettings = settings.view === 'quarter' && floorThickness ? { ...settings, floorThickness } : settings
+  const floor = quarterFloor(renderSettings, placement, placement.tilesets.flatMap(({ name, upper, lower }) =>
+    resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : []))
   const snapshot: RoomSnapshot = {
-    revision: openedRevision, settings, placement, registered: hasRoomRegistration(game, name),
+    revision: openedRevision, settings: renderSettings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
     mapCompatibility: readMapCompatibility(game),
     doodleImport: readRoomDoodleImport(game, store, name, files.maker),
     outsideFloor: placement.view === 'quarter' && installedOutsideFloor(game),
-    characterReferenceHeight: roomCharacterReferenceHeight(game),
+    characterReferenceHeight,
     changedMaterials: installedRoomMaterialChanges(game, name, settings),
     materialBlockers: mapMaterialBlockers(store, roomMapMaterials({
       ...settings,
       tilesets: [...settings.tilesets, ...Object.keys(resources.tiles).filter((name) => makerNames.has(name))],
       wallSets: [...(settings.wallSets ?? []), ...Object.keys(resources.wallSets).filter((name) => makerNames.has(name))]
     }, { ...placement, unusedTilesets: undefined })),
-    inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround,
+    inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
+      isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
@@ -1598,6 +1604,10 @@ export function saveRoom(game: string, name: string, session: string, revision: 
   } catch (error) { return { ok: false, message: errorMessage(error), draft: existsSync(draftFile) ? draft : '' } }
 }
 
+function bakedGround({ width, height, floor }: RoomImage) {
+  return { file: 'map-ground.png', size: [width, height], ...(floor && { floor }) }
+}
+
 function writePng(file: string, image: RoomImage): void {
   const temp = `${file}.${randomUUID()}.tmp`
   try {
@@ -1749,8 +1759,8 @@ export function publishRoom(game: string, name: string, revision: string, readLe
       const motion = original ? null : roomGroundMotion(room.settings, map,
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []),
         room.materials, ground.image)
-      const { motion: _staleMotion, ...stillGround } = map.ground
-      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets), room.items)
+      const stillGround = bakedGround(image)
+      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets, image.floor), room.items)
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
@@ -1995,7 +2005,8 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
     // M41: the water cuts decide map-ground-motion.png, so a changed motion bakes a new scene. Still tilesets keep their old key.
     const motion = set?.motion ? [{ motion: set.motion.durations,
       cuts: set.motion.cuts.map((cut) => [imageKey(cut.lowerImage), imageKeys(cut.tiles), ...variantKeys(cut.variants)]) }] : []
-    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion]
+    const sides = room.settings.floorThickness && set?.quarterSides ? [room.settings.floorThickness, set.quarterSides] : []
+    return set && [set.layout, imageKey(set.lowerImage), imageKeys(set.tiles), ...variantKeys(set.variants), ...motion, ...sides]
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
@@ -2169,7 +2180,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const ground = original ?? renderRoomGround(room.settings, map, sets, undefined, room.materials).image
       const motion = original ? null : roomGroundMotion(room.settings, map,
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []), room.materials, ground)
-      const { motion: _staleMotion, ...stillGround } = map.ground
+      const stillGround = bakedGround(ground)
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)

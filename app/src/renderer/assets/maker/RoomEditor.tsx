@@ -434,7 +434,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const validFaces = !!faceName && initial.wallSets[faceName]?.lowHeight === stepHeight
   const stageMap = useMemo(() => flatView && map.version === 3 ? withoutMapHeight(map) : map, [flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
-  const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap) : [], [stageMap])
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => {
     if (map.view === 'side') return null
@@ -585,8 +584,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const settings = useMemo(() => ({ ...initial.settings, size: map.size }), [initial.settings, map.size])
   const setData = useMemo(() => map.tilesets.flatMap(({ name, upper, lower }) =>
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures }, setData, undefined, initial.materials),
-    [settings, map.terrain, map.terrains, map.seed, map.pictures, setData, initial.materials])
+  const stageHeights = stageMap.version === 3 ? stageMap.heights : undefined
+  const stageStairs = stageMap.version === 3 ? stageMap.stairs : undefined
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
+    heights: stageHeights, stairs: stageStairs }, setData, undefined, initial.materials),
+    [settings, map.terrain, map.terrains, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
@@ -595,6 +597,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       initial.originalGround, ground.image) : null,
     [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
+  const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
   const motionTerrains = useMemo(() => new Set(setData.filter(({ motion }) => motion).flatMap(({ upper, lower }) => [upper, lower])), [setData])
   const designGround = map.view === 'side' && hasDesignBackground(map.pictures)
   const heights = map.version === 3 ? map.heights : undefined
@@ -638,8 +641,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
     // The registered picture is baked, so lighting and layered props need the live stage.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light || initial.props[name]?.layers)
-  const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces },
-    initial.wallSets), [settings, initial.wallSets, map.version, map.walls, map.wallPieces])
+  const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces,
+    terrains: map.terrains, terrain: map.terrain }, initial.wallSets, background.floor),
+    [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.terrain, map.terrains, background.floor])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])

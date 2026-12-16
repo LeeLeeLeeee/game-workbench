@@ -92,6 +92,10 @@
 - 굽기 결과 `baked/latest.json`에 `layerFileHashes`와 `nativeValues: true`를 적습니다. 레이어 그림만 바뀐 판도 다시 굽습니다.
 - 굽기는 `layers/` 시트의 컷 길이와 부착점을 읽고 한 변 4096px 이내에 컷을 다시 배치합니다. 게임 재생은 레이어 오프셋을 진행 방향에 맞춰 적용합니다. 투사체 몸통에 붙은 반복 시트는 비행이 끝날 때까지 재생합니다.
 
+쿼터뷰 타일셋의 `tileset.json.quarterSides`는 [묶음 규격의 옆면 규칙](export-bundle-spec.md#쿼터뷰-바닥-옆면)으로 검사합니다. 다른 시점에 이 항목이 있거나 밝기·덮개 길이·색이 규격을 벗어나면 설치 전에 거절합니다. 원본 `tileset.json`을 그대로 설치하고 기존 파일별 손수정 선택과 이전 판 보관 절차를 유지합니다. 조각 크기, 기준점, 시트 파일 목록은 바뀌지 않습니다.
+
+게임 설정의 두께가 바뀌면 해당 방을 다시 게임에 넣어 적용합니다. Workbench는 평지의 옆면을 `map-ground.png` 아래 여백까지 그리고 `map.json`의 `ground.size`에 실제 크기를 씁니다. 적용할 때만 `ground.floor`에 `{ thickness, styles }`를 기록합니다. `styles`는 지형 ID별 `quarterSides`입니다. Godot은 이 값으로 높은 바닥과 벽 밑단을 그립니다. 기존 게임에서는 이 동작을 지원하는 애드온(`map.gd`의 `QUARTER_FLOOR_API` 1 이상)으로 갱신합니다. 방 배치와 원본 묶음에는 게임 두께를 복사하지 않습니다.
+
 움직이는 타일셋은 첫 컷 파일, `tileset.json`, `motion/` 파일을 한 트랜잭션에서 설치합니다. 첫 컷과 `motion/`이 다른 판인 상태는 만들지 않습니다. 새 판에서 빠진 `motion/` 파일과 `variants.png`는 지웁니다. 방 자료는 `motion/`을 컷마다 잘라 `RoomTiles.motion`으로 넘기고, 재료 해시에는 `tileset.json`, `tiles.png`, `lower.png`(47장), `variants.png` 다음에 `motion/` 파일을 같은 순서로 넣습니다.
 
 `status: 'blocked'` 계획(낮은 판, 같은 판의 다른 내용, 다른 라이브러리의 같은 ID, 읽을 수 없는 묶음)은 `why`를 그대로 보이고 가져오기 버튼을 끕니다.
@@ -107,6 +111,8 @@
 `AixelNotices`는 설정의 라이브러리 폴더에서 `exports/*/export.json`을 읽고, 설치한 aixel 에셋(등록 표식의 `source`나 잠금 파일)보다 높은 `exportVersion`이 있는 것만 담습니다. 에셋 목록과 등록 화면은 「aixel 새 판 v3 · 가져오기에서 보기」처럼 글로 보입니다. 라이브러리가 없거나 읽을 수 없으면 `library: null`, 알림은 없습니다.
 
 ## 게임 프로필
+
+`floorThickness`는 쿼터뷰 게임의 선택 항목입니다. 1~64px이면 게임 프로필에 쓰고, 0이거나 다른 시점이면 생략합니다. aixel은 누락된 값을 0으로 읽습니다.
 
 `AixelGameProfile`은 묶음 규격의 「게임 프로필」 절과 같습니다. 제작 내용이 바뀌면 `version`을 올려 쓰고, 제작 내용과 표시 이름이 모두 같으면 `unchanged`를 돌려줍니다. 게임 설정이 바뀌거나 캐릭터가 새로 등록되면 다시 쓰고(설정에서 자동을 끌 수 있음), 버튼으로도 씁니다.
 

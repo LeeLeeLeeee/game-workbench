@@ -502,6 +502,7 @@ export interface AixelGameProfile {
   version: number
   view: 'side' | 'top'
   tileSize: { width: number; height: number } | null
+  floorThickness?: number
   palette: string[] | null
   /** The aixel palette `palette` was copied from (palettes.md 6절); absent when the game palette is a plain file. */
   paletteRef?: import('./types').AixelPaletteRef | null

@@ -1,5 +1,5 @@
 import rules from './heightRules.json'
-import type { MapSettings, MapV3 } from './map'
+import type { MapSettings, MapV3, QuarterFloor } from './map'
 import type { Point } from './projection'
 import { heightLevel, type MapStair } from './roomHeight'
 
@@ -116,7 +116,8 @@ export type HeightSurface =
   | { kind: 'south' | 'east'; points: Point[]; low: number; high: number; from: Point; to: Point; span: [number, number] }
 export interface HeightTile { cell: Point; sortY: number; surfaces: HeightSurface[] }
 
-export function heightTileSurfaces(map: HeightGrid): HeightTile[] {
+export function heightTileSurfaces(map: HeightGrid & Partial<Pick<MapV3, 'terrain' | 'terrains'>>, floor?: QuarterFloor): HeightTile[] {
+  const hidden = new Set(map.terrains?.filter(({ draw }) => draw === false).map(({ id }) => id))
   const step = map.heightStep
   const grid = heightGrid(map)
   const result: HeightTile[] = []
@@ -131,10 +132,11 @@ export function heightTileSurfaces(map: HeightGrid): HeightTile[] {
       const a: Point = kind === 'south' ? [start, v] : [u, start]
       const b: Point = kind === 'south' ? [end, v] : [u, end]
       const from = p(...a, 0), to = p(...b, 0)
-      for (let bottom = low; bottom < high; bottom += step) {
-        const top = Math.min(bottom + step, high)
+      for (let bottom = low; bottom < high;) {
+        const top = Math.min((Math.floor(bottom / step) + 1) * step, high)
         surfaces.push({ kind, low: bottom, high: top, from, to, span: [start, end],
           points: [p(...a, top), p(...b, top), p(...b, bottom), p(...a, bottom)] })
+        bottom = top
       }
     }
     const top = (u0: number, v0: number, u1: number, v1: number, height: number, rims: number[]) => {
@@ -142,8 +144,17 @@ export function heightTileSurfaces(map: HeightGrid): HeightTile[] {
     }
     if (!up) {
       const h = level * step
-      face('south', 0, 1, 0, 1, neighbor(0, 1), h)
-      face('east', 1, 0, 0, 1, neighbor(1, 0), h)
+      const bottom = (dx: number, dy: number) => {
+        const low = neighbor(dx, dy)
+        if (!floor || !map.terrain || !Object.hasOwn(floor.styles, map.terrain[y][x])) return low
+        const id = map.terrain[y + dy]?.[x + dx]
+        if (!id || hidden.has(id)) return h - floor.thickness
+        const stair = grid.stair([x + dx, y + dy])
+        const reaches = (stair === 'N' && dy === 1) || (stair === 'W' && dx === 1)
+        return Math.max(h - floor.thickness, low + (reaches ? step : 0))
+      }
+      face('south', 0, 1, 0, 1, bottom(0, 1), h)
+      face('east', 1, 0, 0, 1, bottom(1, 0), h)
       const rims = directions.flatMap(([dx, dy], i) => {
         const next = add(cell, [dx, dy])
         const stair = grid.stair(next)
@@ -166,7 +177,7 @@ export function heightTileSurfaces(map: HeightGrid): HeightTile[] {
     }
     const bands = new Map<number, HeightSurface[]>()
     for (const surface of surfaces) {
-      const band = surface.kind === 'top' ? Math.ceil(surface.height / step) - 1 : Math.floor(surface.low / step)
+      const band = surface.kind === 'top' ? Math.ceil(surface.height / step) - 1 : Math.max(0, Math.floor(surface.low / step))
       const bandSurfaces = bands.get(band)
       if (bandSurfaces) bandSurfaces.push(surface)
       else bands.set(band, [surface])
