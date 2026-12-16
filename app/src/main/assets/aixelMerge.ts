@@ -112,28 +112,44 @@ export function lostHandFrames(hand: unknown, at: FrameAt) {
 }
 
 /**
- * The game's hand positions moved with their cuts; a new cut has no position.
- * `lost` places a position whose cut is gone (the person's pick), or drops it with null.
+ * The game's hand positions follow their cuts. With an incoming hand, only explicitly moved
+ * positions from removed cuts overwrite the incoming tracks.
  */
-export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: (frame: number) => number | null): unknown {
+export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: FrameAt, incoming?: unknown): unknown {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return hand
-  const moveTrack = (track: unknown[]) => {
-    const frames: unknown[] = Array.from({ length: count }, () => null)
-    track.forEach((frame, index) => {
+  const seed = isRecord(incoming) ? incoming : undefined
+  const movedOnly = incoming !== undefined
+  const sideUnknownOn = (owner: Record<string, unknown>, index: number) =>
+    owner.hands === undefined || (Array.isArray(owner.sideUnknown) && owner.sideUnknown[index] === true)
+  const sideUnknown = Array.from({ length: count }, (_, i) => seed ? sideUnknownOn(seed, i) : false)
+  const moveTrack = (track: unknown[], initial?: unknown, onMove?: (from: number, to: number) => void) => {
+    const frames: unknown[] = Array.from({ length: count }, (_, i) => Array.isArray(initial) ? initial[i] ?? null : null)
+    if (!movedOnly) track.forEach((frame, index) => {
       const to = at(index)
-      if (to !== null) frames[to] = frame
+      if (to === null) return
+      frames[to] = frame
+      onMove?.(index, to)
     })
-    // A lost position explicitly assigned to a surviving cut wins on that track.
+    // An explicitly moved position wins over an existing position on that track.
     track.forEach((frame, index) => {
-      const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
-      if (to !== null) frames[to] = frame
+      const to = at(index) === null && frame != null ? lost?.(index) ?? null : null
+      if (to === null) return
+      frames[to] = frame
+      onMove?.(index, to)
     })
     return frames
   }
-  const frames = moveTrack(hand.frames)
-  const hands = isRecord(hand.hands) ? Object.fromEntries(Object.entries(hand.hands).map(([side, track]) =>
-    [side, Array.isArray(track) ? moveTrack(track) : track])) : undefined
-  return { ...hand, frames, ...(hands && { hands }) }
+  const frames = moveTrack(hand.frames, seed?.frames, (from, to) => { sideUnknown[to] = sideUnknownOn(hand, from) })
+  const hands = { ...(isRecord(seed?.hands) ? seed.hands : {}) }
+  for (const [side, track] of Object.entries(isRecord(hand.hands) ? hand.hands : {})) {
+    const moved = Array.isArray(track) ? moveTrack(track, hands[side]) : track
+    if (!movedOnly || !Array.isArray(moved) || moved.some(frame => frame !== null)) hands[side] = moved
+  }
+  const result: Record<string, unknown> = { ...(seed ?? hand), frames }
+  if (isRecord((seed ?? hand).hands) || Object.keys(hands).length) result.hands = hands
+  if (result.hands && sideUnknown.includes(true)) result.sideUnknown = sideUnknown
+  else delete result.sideUnknown
+  return result
 }
 
 export function sameHand(first: unknown, second: unknown) {

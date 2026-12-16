@@ -92,14 +92,20 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	if not hand is Dictionary or hand.get("version") != 1:
 		return
 	var frames: Variant = hand.get("frames")
+	if not frames is Array or frame >= frames.size():
+		return
+	var point: Variant = frames[frame]
 	var manual: bool = hand.get("source") == "marked"
 	var side: Variant = _hold.get("hand")
 	var hands: Variant = hand.get("hands")
 	if not manual and side in ["left", "right"] and hands is Dictionary:
-		frames = hands.get(side)
-	if not frames is Array or frame >= frames.size():
-		return
-	var point: Variant = frames[frame]
+		var track: Variant = hands.get(side)
+		var chosen: Variant = track[frame] if track is Array and frame < track.size() else null
+		var side_unknown: Variant = hand.get("sideUnknown")
+		var fallback: bool = (side_unknown is Array and side_unknown.size() == frames.size()
+			and side_unknown[frame] is bool and side_unknown[frame])
+		if chosen != null or not fallback:
+			point = chosen
 	if not point is Dictionary:
 		return
 	var pose: Variant = _poses.get(point.get("pose"))

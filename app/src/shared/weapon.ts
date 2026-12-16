@@ -80,12 +80,16 @@ export interface MotionHand {
   source: 'rig' | 'hold' | 'marked'
   frames: (HandFrame | null)[]
   hands?: Partial<Record<HoldSide, (HandFrame | null)[]>>
+  sideUnknown?: boolean[]
 }
 
 export function itemHandFrame(hand: MotionHand | undefined, index: number, hold?: ItemHold): HandFrame | null {
   if (!hand) return null
   if (hand.source === 'marked' || !hold) return hand.frames[index] ?? null
-  const frame = hold.hand && hand.hands ? hand.hands[hold.hand]?.[index] : hand.frames[index]
+  const fallback = hand.frames[index]
+  const frame = hold.hand && hand.hands
+    ? hand.hands[hold.hand]?.[index] ?? (hand.sideUnknown?.[index] ? fallback : null)
+    : fallback
   return frame ? (hold.layer ? { ...frame, layer: hold.layer } : frame) : null
 }
 
@@ -130,7 +134,9 @@ export function isMotionHand(value: unknown, frameCount: number, width?: number,
       WEAPON_POSES.some(pose => pose === frame.pose) && (frame.layer === 'front' || frame.layer === 'back')
     ))
   return validTrack(value.frames) && (value.hands === undefined || isRecord(value.hands) &&
-    Object.entries(value.hands).every(([side, frames]) => (side === 'left' || side === 'right') && validTrack(frames)))
+    Object.entries(value.hands).every(([side, frames]) => (side === 'left' || side === 'right') && validTrack(frames))) &&
+    (value.sideUnknown === undefined || Array.isArray(value.sideUnknown) && value.sideUnknown.length === frameCount &&
+      [...value.sideUnknown].every(flag => typeof flag === 'boolean'))
 }
 
 /** The rig's IK target already uses the resting frame's top-left origin. */

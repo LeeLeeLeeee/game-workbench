@@ -25,9 +25,10 @@ it.skipIf(!existsSync(godot))('plays marked, sided and legacy grips on Sprite2D 
       right: [{ at: [1, 2], pose: 'swing_a', layer: 'back' }, null]
     } }
     const rightOnly = { ...rig, hands: { right: rig.hands.right } }
+    const unknown = { ...rightOnly, sideUnknown: [true, false] }
     const legacy = { ...hand, source: 'rig' }
     writeFileSync(join(game, 'asset.json'), JSON.stringify({ version: 1, motions: {
-      attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, legacy: { hand: legacy }
+      attack: { hand }, rig: { hand: rig }, rightOnly: { hand: rightOnly }, unknown: { hand: unknown }, legacy: { hand: legacy }
     } }))
     for (const [name, size, grip] of [['pick', 16, [4, 5]], ['sword', 32, [5, 7]]] as const) {
       mkdirSync(join(game, name))
@@ -116,6 +117,16 @@ func _run() -> void:
 			held.motions = {"swing": "rightOnly", "기준그림": "rightOnly"}
 			held.set_item("res://pick/item.json")
 			assert(not weapon.visible)
+			held.motions = {"swing": "unknown", "기준그림": "unknown"}
+			held.set_item("res://sword/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-4, -5) and weapon.show_behind_parent)
+			held.set_item("res://pick/item.json")
+			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2) and not weapon.show_behind_parent)
+			sprite.frame = 1
+			await process_frame
+			await process_frame
+			assert(not weapon.visible)
+			sprite.frame = 0
 			held.motions = {"swing": "legacy", "기준그림": "legacy"}
 			held.set_item("res://pick/item.json")
 			assert(weapon.visible and weapon.position == origin + Vector2(-2, -2))

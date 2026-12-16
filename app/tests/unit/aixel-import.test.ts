@@ -618,9 +618,9 @@ function cutPicture(cuts: string[], green = 0) {
 }
 
 /** A v2 bundle whose attack sheet paints each cut by its ID. */
-function writeCutEdition(edition: number, cuts: string[]) {
+function writeCutEdition(edition: number, cuts: string[], hand?: MotionHand) {
   const frames = cuts.length
-  const motion = { frameWidth: 2, frameHeight: 2, frameCount: frames, durations: Array.from({ length: frames }, () => 75) }
+  const motion = { frameWidth: 2, frameHeight: 2, frameCount: frames, durations: Array.from({ length: frames }, () => 75), hand }
   const picture = cutPicture(cuts)
   const bytes = JSON.stringify({ ...layout, motions: { ...layout.motions, attack: motion } })
   writeFileSync(join(bundle, 'attack.png'), picture)
@@ -759,9 +759,9 @@ it('moves all three game hand tracks on deleted cuts across two bundle updates',
   const left = { at: [0, 1], pose: 'raised', layer: 'back' }
   const right = { at: [1, 0], pose: 'held', layer: 'front' }
   const basic = { at: [1, 1], pose: 'swing_a', layer: 'back' }
-  const edit = (frames: unknown[], leftTrack: unknown[], rightTrack: unknown[]) =>
-    ({ version: 1, source: 'rig', frames, hands: { left: leftTrack, right: rightTrack } })
-  editGameAttack({ hand: edit([null, null, null, basic], [null, left, null, null], [null, null, null, right]) })
+  const edit = (frames: unknown[], leftTrack: unknown[], rightTrack: unknown[], sideUnknown: boolean[]) =>
+    ({ version: 1, source: 'rig', frames, hands: { left: leftTrack, right: rightTrack }, sideUnknown })
+  editGameAttack({ hand: edit([null, null, null, basic], [null, left, null, null], [null, null, null, right], [false, false, false, true]) })
   const move = (edition: number, cuts: string[], picks: [number, number][]) => {
     writeCutEdition(edition, cuts)
     const plan = planAixelImport(bundle, game)
@@ -772,9 +772,38 @@ it('moves all three game hand tracks on deleted cuts across two bundle updates',
     expect(apply(plan, { [choice.id]: { kind: 'lost-frames', pick: 'move', moves } })).toMatchObject({ status: 'updated' })
   }
   move(2, ['c', 'a'], [[1, 0], [3, 1]])
-  expect(gameAttack().hand).toEqual(edit([null, basic], [left, null], [null, right]))
+  expect(gameAttack().hand).toEqual(edit([null, basic], [left, null], [null, right], [false, true]))
   move(3, ['a', 'e'], [[0, 1]])
-  expect(gameAttack().hand).toEqual(edit([basic, null], [null, left], [right, null]))
+  expect(gameAttack().hand).toEqual(edit([basic, null], [null, left], [right, null], [true, false]))
+})
+
+it.each(['deleted cut only', 'surviving cut also edited'] as const)('keeps an explicit move on later imports (%s)', edits => {
+  const original: NonNullable<MotionHand['frames'][number]> = { at: [0, 0], pose: 'held', layer: 'front' }
+  const moved: typeof original = { at: [1, 1], pose: 'held', layer: 'back' }
+  const hand = (...frames: MotionHand['frames']): MotionHand => ({ version: 1, source: 'rig', frames, hands: {} })
+  writeCutEdition(1, ['a', 'b'], hand(original, null))
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const survivor = edits === 'deleted cut only' ? original : { ...original, pose: 'raised' as const }
+  editGameAttack({ hand: hand(survivor, moved) })
+  for (const edition of [2, 3, 4]) {
+    writeCutEdition(edition, ['a'], hand(original))
+    const plan = planAixelImport(bundle, game)
+    if (edition === 2) {
+      expect(plan.choices.map(choice => choice.kind)).toEqual(edits === 'deleted cut only' ? ['lost-frames'] : ['lost-frames', 'hand'])
+      const choice = plan.choices.find(choice => choice.kind === 'lost-frames')
+      const handChoice = plan.choices.find(choice => choice.kind === 'hand')
+      if (!choice) throw new Error('expected lost hand cut')
+      expect(choice.values.map(value => [value.where, value.from])).toEqual([['hand', 1]])
+      expect(apply(plan, {
+        [choice.id]: { kind: 'lost-frames', pick: 'move', moves: { [choice.values[0].id]: 0 } },
+        ...(handChoice && { [handChoice.id]: { kind: 'hand', pick: 'take-bundle' } })
+      })).toMatchObject({ status: 'updated' })
+    } else {
+      expect(plan.choices).toEqual([])
+      expect(apply(plan)).toMatchObject({ status: 'updated' })
+    }
+    expect(gameAttack().hand).toEqual(hand(moved))
+  }
 })
 
 it('matches frames by position after a v1 install and by cut ID once a v2 bundle is installed', () => {
@@ -1055,6 +1084,22 @@ it('loads an imported hand track for equipment and keeps the legacy default', ()
   const { hands: _hands, ...legacy } = hand
   expect(itemHandFrame(legacy, 0, { hand: 'right', layer: 'front' })).toEqual({ at: [5, 3], pose: 'held', layer: 'front' })
   expect(itemHandFrame(installed, 0)).toEqual({ at: [5, 3], pose: 'held', layer: 'back' })
+})
+
+it('loads per-cut side uncertainty without treating a known missing hand as a default', () => {
+  const grip: NonNullable<MotionHand['frames'][number]> = { at: [1, 1], pose: 'held', layer: 'back' }
+  const base: MotionHand = { version: 1, source: 'rig', frames: [grip, grip],
+    hands: { left: [{ at: [0, 1], pose: 'raised', layer: 'front' }, null] }, sideUnknown: [true, false] }
+  writeCutEdition(1, ['a', 'b'], base)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const installed = getCharacter(game, shortName)?.motions.find(motion => motion.name === 'attack')?.hand
+  expect(installed).toEqual(base)
+  expect(itemHandFrame(installed, 0, { hand: 'left' })).toEqual(base.hands?.left?.[0])
+  expect(itemHandFrame(installed, 0, { hand: 'right', layer: 'front' })).toEqual({ ...grip, layer: 'front' })
+  expect(itemHandFrame(installed, 1, { hand: 'right' })).toBeNull()
+  expect(itemHandFrame(installed, 1)).toEqual(grip)
+  expect(isMotionHand({ ...base, sideUnknown: [true] }, 2)).toBe(false)
+  expect(isMotionHand({ ...base, sideUnknown: ['true', false] }, 2)).toBe(false)
 })
 
 it.each([
