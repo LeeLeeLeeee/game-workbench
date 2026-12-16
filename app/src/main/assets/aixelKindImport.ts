@@ -5,6 +5,7 @@ import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { propLayerKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isPropLayerPath, PROP_LAYER_MANIFEST } from '../../shared/maker/prop'
 import { newEffectLayer, parseEffect, type SheetSpec } from '../../shared/playAssets'
+import { isItemHold, type ItemHold } from '../../shared/weapon'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, aixelEffectName, type AixelBundle } from './aixelBundle'
@@ -43,6 +44,19 @@ const takesBundle = (row: AixelFileCompare) => row.state === 'bundle-added' || r
 const sameFrames = (a: SheetSpec, b: SheetSpec) =>
   a.frameWidth === b.frameWidth && a.frameHeight === b.frameHeight && a.frameCount === b.frameCount
 const frames = (sheet: SheetSpec) => `${sheet.frameWidth}×${sheet.frameHeight} ${sheet.frameCount}컷`
+
+function mergeItemHold(base: unknown, local: unknown, bundle: ItemHold | undefined, grip: unknown) {
+  const game = isItemHold(local) ? local : undefined
+  // Older registrations can have a kept edit without a saved copy of the bundle's hold.
+  if (base !== null && !isItemHold(base)) return { conflict: jsonHash(game ?? null) !== jsonHash(bundle ?? null), hold: bundle }
+  const conflict = (['hand', 'layer'] as const).some(key =>
+    game?.[key] !== base?.[key] && bundle?.[key] !== base?.[key] && game?.[key] !== bundle?.[key])
+  const hand = bundle?.hand === base?.hand ? game?.hand : bundle?.hand
+  const layer = bundle?.layer === base?.layer ? game?.layer : bundle?.layer
+  const hold = hand || layer ? { ...(hand && { hand }), ...(layer && { layer }) } : undefined
+  return { conflict: conflict || !!hold && grip === null, hold }
+}
+
 /**
  * Whether a name read aloud ends in a final consonant: a Hangul syllable with one, a digit 영 일 삼 육 칠 팔, or l, m, n
  * (lava_shaman → 샤먼을). Other endings read as a vowel.
@@ -169,6 +183,7 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
 
   const same = previous?.same && !retryPoses
   const bundleMetaHash = jsonHash(incomingMeta)
+  const bundleHold = isItemHold(incomingMeta.hold) ? incomingMeta.hold : undefined
 
   function pngFile(path: string, name: string, bytes: Buffer | null, count: number, nextCount: number, oldCount: number) {
     const local = readAsset(path)
@@ -224,6 +239,11 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
     (firstCutEdited || metadata.game !== metadata.base || layerRows.some(row => row.game !== row.base))
   metadata.state = restorePosesOnly && !localMeta?.poseSet
     ? 'bundle-changed' : comparison(metadata.base, metadata.game, metadata.bundle, previousMeta)
+  const mergedHold = kind === 'item' && !retryPoses && metadata.state === 'bundle-changed' && metadata.base !== previousMeta
+    ? mergeItemHold(previous?.production?.bundleHold, localMeta?.hold, bundleHold, incomingMeta.grip) : null
+  if (mergedHold?.conflict) metadata.state = 'both-changed'
+  if (mergedHold && !mergedHold.conflict && mergedHold.hold) incomingMeta.hold = mergedHold.hold
+  if (mergedHold && !mergedHold.conflict && !mergedHold.hold) delete incomingMeta.hold
 
   if (poses && poses.local && !poses.row.base && !poses.old && !poses.row.bundle) poses.row.state = 'game-owned'
   const removedPoses = !!poses && !!poses.local && !incomingMeta.poseSet && poses.row.state === 'bundle-removed'
@@ -342,7 +362,8 @@ export function buildKindPlan(folder: string, game: string, bundle: KindBundle) 
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
     read, readAsset, current, displayName, raw, locals, image, metadata, poses, grouped, forcedBundle, defaults,
     layeredProp, firstCutEdited, layerRows,
-    incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName, restorePosesOnly, bundleMetaHash, gameOnlyPoses, aliasLayers, fits }
+    incomingImage, incomingMeta, incomingPoses, localMeta, localPoses, gameTarget, bundleTarget, gameTargetName, bundleTargetName,
+    restorePosesOnly, bundleMetaHash, bundleHold, gameOnlyPoses, aliasLayers, fits }
 }
 
 export function persistKind(game: string, context: ReturnType<typeof buildKindPlan>, answers: AixelImportApply['answers'],
@@ -494,6 +515,7 @@ export function persistKind(game: string, context: ReturnType<typeof buildKindPl
     transactionId: randomUUID(), bundleHash: bundle.hash, files, assetJsonFields: [],
     ...(previous?.record.aixelMigration ? { aixelMigration: previous.record.aixelMigration } : {}),
     aixelBundleFiles: oldBundle, aixelProduction: { installed: jsonHash(meta), bundle: context.bundleMetaHash,
+      ...(kind === 'item' && { bundleHold: context.bundleHold ?? null }),
       ...(kind === 'effect' ? { frameCount: meta.frameCount } : {}) },
     aixelTransactionFiles: Object.fromEntries([...writes.values()].filter(write => write.gamePath || kind === 'effect' && write.path.startsWith('baked/')).map(write => [write.path, fileHash(write.bytes)])),
     aixelDeletedFiles: Object.fromEntries([...writes.values()].filter(write => !write.gamePath && write.bytes === null).map(write => [write.path, write.before]))

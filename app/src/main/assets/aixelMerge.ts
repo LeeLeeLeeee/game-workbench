@@ -106,7 +106,9 @@ export function editHurtboxes(
 /** Game hand positions on cuts that are gone from the new sheet. */
 export function lostHandFrames(hand: unknown, at: FrameAt) {
   if (!isRecord(hand) || !Array.isArray(hand.frames)) return []
-  return hand.frames.flatMap((frame: unknown, index) => frame !== null && at(index) === null ? [index] : [])
+  const tracks = [hand.frames, ...Object.values(isRecord(hand.hands) ? hand.hands : {}).filter(Array.isArray)]
+  return hand.frames.flatMap((_: unknown, index) =>
+    at(index) === null && tracks.some(track => track[index] != null) ? [index] : [])
 }
 
 /**
@@ -121,14 +123,14 @@ export function moveHand(hand: unknown, at: FrameAt, count: number, lost?: (fram
       const to = at(index)
       if (to !== null) frames[to] = frame
     })
+    // A lost position explicitly assigned to a surviving cut wins on that track.
+    track.forEach((frame, index) => {
+      const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
+      if (to !== null) frames[to] = frame
+    })
     return frames
   }
   const frames = moveTrack(hand.frames)
-  // The person picked the new cut for a lost position, so it wins over a position already there.
-  hand.frames.forEach((frame: unknown, index) => {
-    const to = at(index) === null && frame !== null ? lost?.(index) ?? null : null
-    if (to !== null) frames[to] = frame
-  })
   const hands = isRecord(hand.hands) ? Object.fromEntries(Object.entries(hand.hands).map(([side, track]) =>
     [side, Array.isArray(track) ? moveTrack(track) : track])) : undefined
   return { ...hand, frames, ...(hands && { hands }) }

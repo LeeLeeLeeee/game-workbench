@@ -95,8 +95,8 @@ func _place(animation: String, frame: int, rect: Rect2, flip_h: bool, flip_v: bo
 	var manual: bool = hand.get("source") == "marked"
 	var side: Variant = _hold.get("hand")
 	var hands: Variant = hand.get("hands")
-	if not manual and side in ["left", "right"] and hands is Dictionary and hands.get(side) is Array:
-		frames = hands[side]
+	if not manual and side in ["left", "right"] and hands is Dictionary:
+		frames = hands.get(side)
 	if not frames is Array or frame >= frames.size():
 		return
 	var point: Variant = frames[frame]

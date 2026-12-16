@@ -753,6 +753,30 @@ it('asks only about the values on a removed middle cut and moves the later ones 
   expect(JSON.parse(readFileSync(skill, 'utf8'))).toMatchObject({ activeStart: 1, activeEnd: 2, hitFrame: 1, effects: [{ frame: 1 }] })
 })
 
+it('moves all three game hand tracks on deleted cuts across two bundle updates', () => {
+  writeCutEdition(1, ['a', 'b', 'c', 'd'])
+  importAixelBundle(bundle, game)
+  const left = { at: [0, 1], pose: 'raised', layer: 'back' }
+  const right = { at: [1, 0], pose: 'held', layer: 'front' }
+  const basic = { at: [1, 1], pose: 'swing_a', layer: 'back' }
+  const edit = (frames: unknown[], leftTrack: unknown[], rightTrack: unknown[]) =>
+    ({ version: 1, source: 'rig', frames, hands: { left: leftTrack, right: rightTrack } })
+  editGameAttack({ hand: edit([null, null, null, basic], [null, left, null, null], [null, null, null, right]) })
+  const move = (edition: number, cuts: string[], picks: [number, number][]) => {
+    writeCutEdition(edition, cuts)
+    const plan = planAixelImport(bundle, game)
+    const choice = plan.choices.find(choice => choice.kind === 'lost-frames')
+    expect(choice?.values.map(value => [value.where, value.from])).toEqual(picks.map(([from]) => ['hand', from]))
+    if (!choice) throw new Error('expected lost hand cuts')
+    const moves = Object.fromEntries(choice.values.map((value, index) => [value.id, picks[index][1]]))
+    expect(apply(plan, { [choice.id]: { kind: 'lost-frames', pick: 'move', moves } })).toMatchObject({ status: 'updated' })
+  }
+  move(2, ['c', 'a'], [[1, 0], [3, 1]])
+  expect(gameAttack().hand).toEqual(edit([null, basic], [left, null], [null, right]))
+  move(3, ['a', 'e'], [[0, 1]])
+  expect(gameAttack().hand).toEqual(edit([basic, null], [null, left], [right, null]))
+})
+
 it('matches frames by position after a v1 install and by cut ID once a v2 bundle is installed', () => {
   writeMotionEdition(1, 'attack', 4)
   importAixelBundle(bundle, game)
@@ -1026,7 +1050,10 @@ it('loads an imported hand track for equipment and keeps the legacy default', ()
   const installed = getCharacter(game, shortName)?.motions.find(motion => motion.name === '기준그림')?.hand
   expect(installed).toEqual(hand)
   expect(itemHandFrame(installed, 0, { hand: 'left' })).toEqual({ at: [8, 3], pose: 'raised', layer: 'front' })
-  expect(itemHandFrame(installed, 0, { hand: 'right', layer: 'front' })).toEqual({ at: [5, 3], pose: 'held', layer: 'front' })
+  expect(itemHandFrame(installed, 0, { hand: 'right', layer: 'front' })).toBeNull()
+  expect(itemHandFrame({ ...hand, hands: {} }, 0, { hand: 'right' })).toBeNull()
+  const { hands: _hands, ...legacy } = hand
+  expect(itemHandFrame(legacy, 0, { hand: 'right', layer: 'front' })).toEqual({ at: [5, 3], pose: 'held', layer: 'front' })
   expect(itemHandFrame(installed, 0)).toEqual({ at: [5, 3], pose: 'held', layer: 'back' })
 })
 

@@ -86,7 +86,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 
-동작의 선택 필드 `asset.json.motions[동작].hand.hands`에는 리그에서 위치를 얻을 수 있는 손의 `left` 또는 `right` 배열을 넣습니다. 배열 길이는 기존 `hand.frames`와 같고 컷 순서도 같습니다. 각 칸은 `{ at: [x, y], pose, layer }` 또는 `null`입니다. 손 전체를 생략하면 그 손을 요청한 아이템은 기존 `hand.frames`를 씁니다. 손 배열의 칸이 `null`이면 해당 컷에서 아이템을 숨깁니다.
+리그에서 손 정보를 내보낼 때 `asset.json.motions[동작].hand.hands`에 위치를 얻을 수 있는 손의 `left` 또는 `right` 배열을 넣습니다. 양쪽 모두 배열을 만들 수 없으면 빈 객체(`{}`)를 넣습니다. 배열의 길이와 컷 순서는 `hand.frames`와 같습니다. 각 칸은 `{ at: [x, y], pose, layer }` 또는 `null`입니다. 아이템이 고른 손의 배열이 없거나 칸이 `null`이면 해당 컷에서 아이템을 숨깁니다. `hands` 필드가 없는 옛 묶음과 손을 고르지 않은 아이템은 `hand.frames`를 씁니다.
 
 ## v2 아이템, 소품, 이펙트와 스킬 그림 묶음
 

@@ -85,8 +85,7 @@ export interface MotionHand {
 export function itemHandFrame(hand: MotionHand | undefined, index: number, hold?: ItemHold): HandFrame | null {
   if (!hand) return null
   if (hand.source === 'marked' || !hold) return hand.frames[index] ?? null
-  const frames = (hold.hand && hand.hands?.[hold.hand]) || hand.frames
-  const frame = frames[index]
+  const frame = hold.hand && hand.hands ? hand.hands[hold.hand]?.[index] : hand.frames[index]
   return frame ? (hold.layer ? { ...frame, layer: hold.layer } : frame) : null
 }
 

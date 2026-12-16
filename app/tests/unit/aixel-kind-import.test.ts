@@ -227,6 +227,38 @@ const poseSet = { version: 1, sheet: 'item.poses.png', poses: Object.fromEntries
 ])) }
 const holder = { madeFor: { assetId: character.assetId, name: '자세의 캐릭터' } }
 
+it('keeps the game hand after keep-game, imports a new grip and accepts a later explicit bundle choice', () => {
+  const publishItem = (version: number, grip: [number, number], hold: { hand?: string; layer?: string }) => {
+    publish('item', version, { 'item.json': data({ size: 16, grip, hold }), 'item.png': image(16, 16) })
+  }
+  publishItem(1, [2, 4], { hand: 'right' })
+  const result = apply()
+  if (result.status !== 'installed') throw new Error(JSON.stringify(result))
+  const itemPath = join(game, result.dir, 'item.json')
+  writeFileSync(itemPath, data({ ...read(itemPath), hold: { hand: 'left' } }))
+
+  publishItem(2, [3, 4], { hand: 'right' })
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ id: 'file:item.json' }])
+  expect(apply({ 'file:item.json': { kind: 'file', pick: 'keep-game' } })).toMatchObject({ status: 'updated', to: 2 })
+  expect(read(itemPath)).toMatchObject({ grip: [2, 4], hold: { hand: 'left' } })
+
+  publishItem(3, [5, 4], { hand: 'right' })
+  expect(apply()).toMatchObject({ status: 'updated', to: 3 })
+  expect(read(itemPath)).toMatchObject({ grip: [5, 4], hold: { hand: 'left' } })
+
+  publishItem(4, [6, 4], { hand: 'right', layer: 'back' })
+  expect(apply()).toMatchObject({ status: 'updated', to: 4 })
+  expect(read(itemPath)).toMatchObject({ grip: [6, 4], hold: { hand: 'left', layer: 'back' } })
+
+  publishItem(5, [7, 4], { layer: 'back' })
+  expect(planAixelImport(bundle, game).choices).toMatchObject([{ id: 'file:item.json' }])
+  expect(apply({ 'file:item.json': { kind: 'file', pick: 'take-bundle' } })).toMatchObject({ status: 'updated', to: 5 })
+  expect(read(itemPath).hold).toEqual({ layer: 'back' })
+  publishItem(6, [8, 4], { hand: 'right', layer: 'back' })
+  expect(apply()).toMatchObject({ status: 'updated', to: 6 })
+  expect(read(itemPath)).toMatchObject({ grip: [8, 4], hold: { hand: 'right', layer: 'back' } })
+})
+
 function installHolder() {
   const holderBundle = join(root, 'holder')
   cpSync(fileURLToPath(new URL('../fixtures/aixel-bundle', import.meta.url)), holderBundle, { recursive: true })
