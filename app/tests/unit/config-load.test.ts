@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { dialog, ipcMain } from 'electron'
@@ -9,7 +9,7 @@ import { IPC, type InvokeArgs, type InvokeMethod } from '../../src/shared/ipc'
 const h = vi.hoisted(() => ({ dir: '', failRename: false }))
 vi.mock('electron', () => ({
   app: { getPath: () => h.dir, getAppPath: () => resolve('.') },
-  dialog: { showOpenDialog: vi.fn() }, shell: {}, ipcMain: { handle: vi.fn() }
+  dialog: { showOpenDialog: vi.fn(), showMessageBoxSync: vi.fn(() => 0) }, shell: {}, ipcMain: { handle: vi.fn() }
 }))
 vi.mock('../../src/main/infra/godotRunner', async (original) => ({
   ...await original<typeof import('../../src/main/infra/godotRunner')>(), openEditor: vi.fn(), playGodotScene: vi.fn()
@@ -107,6 +107,127 @@ it('starts a folder retry in the rejected folder and clears it on cancel', async
   expect(picker.mock.calls[1]?.[0]).toMatchObject({ defaultPath: folder })
   await expect(invoke('addGame')).resolves.toBeNull()
   expect(picker.mock.calls[2]?.[0]).toMatchObject({ defaultPath: undefined })
+})
+
+it('keeps the ID when a game is re-added, and gives a copy its own ID', async () => {
+  const game = join(h.dir, 'game')
+  const alias = join(h.dir, 'alias')
+  const copy = join(h.dir, 'copy')
+  const moved = join(h.dir, 'moved')
+  mkdirSync(game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  symlinkSync(game, alias)
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [alias] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [copy] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [moved] })
+  const { invoke, loadConfig } = await register()
+
+  await invoke('addGame')
+  const id = loadConfig().games[0].id
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([id])
+
+  invoke('removeGame', id)
+  cpSync(game, copy, { recursive: true })
+  renameSync(join(game, 'project.godot'), join(game, 'project.godot.bak'))
+  await invoke('addGame')
+  const copyId = loadConfig().games[0].id
+  expect(copyId).not.toBe(id)
+  renameSync(join(game, 'project.godot.bak'), join(game, 'project.godot'))
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([copyId, id])
+
+  invoke('removeGame', id)
+  renameSync(game, moved)
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual([copyId, id])
+})
+
+it('preserves an already listed legacy game ID when it has no profiled imports', async () => {
+  const game = join(h.dir, 'game')
+  mkdirSync(game)
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  writeFileSync(file, JSON.stringify({ games: [{ id: 'legacy', path: game, name: 'Game' }] }))
+  const { invoke } = await register()
+  invoke('removeGame', 'legacy')
+  vi.clearAllMocks()
+  vi.resetModules()
+  const reopened = await register()
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+  await expect(reopened.invoke('addGame')).resolves.toMatchObject({ game: { id: 'legacy' } })
+})
+
+function legacyGame(game: string, profiles: string[]) {
+  mkdirSync(game, { recursive: true })
+  writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Game"\n')
+  for (const [index, gameId] of profiles.entries()) {
+    const assetId = `00000000-0000-0000-0000-00000000000${index}`
+    const source = { type: 'asset-tool', assetId, libraryId: 'library', exportVersion: 1 }
+    const imports = join(game, '.workbench/aixel-imports', assetId)
+    const dir = `assets/characters/asset-${index}`
+    mkdirSync(imports, { recursive: true })
+    mkdirSync(join(game, dir), { recursive: true })
+    writeFileSync(join(imports, 'registered-v2.json'), JSON.stringify({ source, dir }))
+    writeFileSync(join(game, dir, '.workbench-registration'), JSON.stringify({ version: 1, source, profile: { gameId, version: 1 } }))
+  }
+}
+
+it.each([
+  { profiles: ['original', 'original'], owner: false, choice: 1, prompt: true, recovers: true },
+  { profiles: ['original'], owner: false, choice: 0, prompt: true, recovers: false },
+  { profiles: ['original', 'other'], owner: false, choice: 1, prompt: false, recovers: false },
+  { profiles: ['original'], owner: true, choice: 1, prompt: false, recovers: false }
+])('only uses an agreed and available legacy profile if selected ($profiles, owner=$owner, choice=$choice)', async ({ profiles, owner, choice, prompt, recovers }) => {
+  const game = join(h.dir, 'game')
+  legacyGame(game, profiles)
+  if (owner) writeFileSync(file, JSON.stringify({ games: [{ id: 'original', path: join(h.dir, 'other'), name: 'Other' }] }))
+  const confirm = vi.mocked(dialog.showMessageBoxSync)
+  if (prompt) confirm.mockReturnValueOnce(choice)
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+  const { invoke, loadConfig } = await register()
+  await invoke('addGame')
+  const id = loadConfig().games.at(-1)?.id
+  if (recovers) expect(id).toBe('original')
+  else expect(id).toMatch(/^[0-9a-f-]{36}$/)
+  if (prompt) expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ defaultId: 0, cancelId: 0 }))
+  else expect(confirm).not.toHaveBeenCalled()
+})
+
+it('keeps a legacy copy under its configured ID when both folders are removed and the copy is added first', async () => {
+  const original = join(h.dir, 'original')
+  const copy = join(h.dir, 'copy')
+  legacyGame(original, ['original'])
+  cpSync(original, copy, { recursive: true })
+  writeFileSync(file, JSON.stringify({ games: [
+    { id: 'original', path: original, name: 'Original' },
+    { id: 'copy', path: copy, name: 'Copy' }
+  ] }))
+  const { invoke, loadConfig } = await register()
+  invoke('removeGame', 'original')
+  invoke('removeGame', 'copy')
+  expect(dialog.showMessageBoxSync).toHaveBeenCalledWith(expect.objectContaining({
+    buttons: ['현재 프로필 유지', '이전 프로필 쓰기'], defaultId: 0, cancelId: 0
+  }))
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [copy] })
+    .mockResolvedValueOnce({ canceled: false, filePaths: [original] })
+  await invoke('addGame')
+  await invoke('addGame')
+  expect(loadConfig().games.map(game => game.id)).toEqual(['copy', 'original'])
+  expect(dialog.showMessageBoxSync).toHaveBeenCalledOnce()
+})
+
+it('restores a legacy profile selected when removing a previously re-added game', async () => {
+  const game = join(h.dir, 'game')
+  legacyGame(game, ['original'])
+  writeFileSync(file, JSON.stringify({ games: [{ id: 'duplicate', path: game, name: 'Game' }] }))
+  vi.mocked(dialog.showMessageBoxSync).mockReturnValueOnce(1)
+  vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [game] })
+  const { invoke } = await register()
+  invoke('removeGame', 'duplicate')
+  await expect(invoke('addGame')).resolves.toMatchObject({ game: { id: 'original' } })
+  expect(dialog.showMessageBoxSync).toHaveBeenCalledOnce()
 })
 
 it.each(['openGodotEditor', 'playGodotScene'] as const)('refreshes installed room scripts before %s', async (method) => {

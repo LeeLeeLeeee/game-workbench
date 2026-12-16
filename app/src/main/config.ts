@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
-import { app, dialog, shell, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
+import { app, dialog, shell, type MessageBoxOptions, type OpenDialogOptions, type SaveDialogOptions } from 'electron'
 import { AGENT_IDS, DEFAULT_AGENT_SETTINGS, modelChoiceOf, readEffort, readModel, type AgentId, type AgentSettings } from '../shared/agents'
 import { GAME_GENRES, isGameGenre, type GameScreen } from '../shared/gameGenre'
 import { EVENTS } from '../shared/ipc'
 import type { ActionResult, AppConfig, GameEntry, GameView } from '../shared/types'
+import { installedAixelProfileCandidate } from './aixel/library'
+import { registrationJson, registrationPath, safeRegistrationPath } from './assets/registrationOutput'
 import { PROGRAM_DEFAULT, type ModelChoice } from './agents/launch'
 import type { AgentOrchestrator } from './agents/orchestrator'
 import { readPalette } from './assets/scan'
@@ -40,6 +42,41 @@ let preserveFile = false
 
 function configFile(): string {
   return join(app.getPath('userData'), 'config.json')
+}
+
+const GAME_IDENTITY = '.workbench/game-id.json'
+
+function canonicalFolder(path: string): string {
+  try { return realpathSync(path) } catch { return resolve(path) }
+}
+
+function readGameIdentity(folder: string): { id: string; folder: string } | undefined {
+  let value: unknown
+  try { value = registrationJson(folder, GAME_IDENTITY) } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+  if (isRecord(value) && value.version === 1 && safeRegistrationPath(value.id) && !value.id.includes('/') &&
+      typeof value.folder === 'string' && isAbsolute(value.folder) && !value.folder.includes('\0')) {
+    return { id: value.id, folder: value.folder }
+  }
+}
+
+function saveGameIdentity(folder: string, id: string): void {
+  writeJsonAtomic(registrationPath(folder, GAME_IDENTITY).path, { version: 1, id, folder: canonicalFolder(folder) })
+}
+
+function availableGameId(id: string | undefined, games: GameEntry[]): id is string {
+  return id !== undefined && !games.some(game => game.id === id)
+}
+
+function identityBelongsHere(original: string, folder: string): boolean {
+  if (canonicalFolder(original) === canonicalFolder(folder)) return true
+  // Treat the folder as moved only when the recorded path is absent.
+  try {
+    return lstatSync(original, { throwIfNoEntry: false }) === undefined
+  } catch {
+    return false
+  }
 }
 
 function defaultConfig(): AppConfig {
@@ -368,6 +405,18 @@ export function registerConfigIpc(
     if (result.canceled) return null
     return result.filePaths[0] ?? null
   }
+  const confirmInstalledProfile = (name: string, safeChoice: string): boolean => {
+    const options: MessageBoxOptions = {
+      type: 'question',
+      message: `${name}에 이전 aixel 프로필을 쓸까요?`,
+      detail: '설치한 묶음의 제작 프로필입니다. 이 게임에서 쓰던 프로필일 때만 선택하세요.',
+      buttons: [safeChoice, '이전 프로필 쓰기'],
+      defaultId: 0,
+      cancelId: 0
+    }
+    const win = ctx.getWindow()
+    return (win ? dialog.showMessageBoxSync(win, options) : dialog.showMessageBoxSync(options)) === 1
+  }
   const changed = (gameId: string | null = null): void => {
     gamesChanged(loadConfig().games)
     ctx.emit(EVENTS.changed, { gameId, scope: 'games' })
@@ -404,12 +453,20 @@ export function registerConfigIpc(
       writeFileSync(join(folder, 'project.godot'), newGameProject(basename(folder)), { flag: 'wx' })
     }
     const current = loadConfig()
-    const existing = current.games.find((g) => g.path === folder)
+    const canonical = canonicalFolder(folder)
+    const existing = current.games.find((g) => canonicalFolder(g.path) === canonical)
     if (existing) return { game: await view(existing) }
+    const name = project === null ? basename(folder) : gameName(folder, project)
+    const identity = readGameIdentity(folder)
+    const candidate = identity ? identity.id : installedAixelProfileCandidate(folder)
+    const reuse = availableGameId(candidate, current.games) && (identity
+      ? identityBelongsHere(identity.folder, folder)
+      : confirmInstalledProfile(name, '새 프로필로 추가'))
     const game: GameEntry = {
-      id: randomUUID(), path: folder, name: project === null ? basename(folder) : gameName(folder, project),
+      id: reuse ? candidate : randomUUID(), path: folder, name,
       godotPath: null, suggestFirstPalette: project === null ? true : undefined
     }
+    saveGameIdentity(folder, game.id)
     saveConfig({ ...current, games: [...current.games, game] })
     const addonProblems: string[] = []
     let playAddonAdded = false
@@ -456,7 +513,15 @@ export function registerConfigIpc(
     if (agents.activeTargets(gameId).length > 0) throw new Error('이 게임의 에이전트 작업을 멈추거나 끝날 때까지 기다린 뒤 목록에서 빼세요.')
     const current = loadConfig()
     const last = current.last.gameId === gameId ? { ...current.last, gameId: null, item: null } : current.last
-    saveConfig({ ...current, games: current.games.filter((g) => g.id !== gameId), last })
+    const games = current.games.filter((g) => g.id !== gameId)
+    const game = current.games.find((entry) => entry.id === gameId)
+    if (game && existsSync(join(game.path, 'project.godot')) && !readGameIdentity(game.path)) {
+      const candidate = installedAixelProfileCandidate(game.path)
+      const restore = candidate !== game.id && availableGameId(candidate, games) &&
+        confirmInstalledProfile(game.displayName ?? game.name, '현재 프로필 유지')
+      saveGameIdentity(game.path, restore ? candidate : game.id)
+    }
+    saveConfig({ ...current, games, last })
     changed()
   })
 

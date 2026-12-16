@@ -7,7 +7,7 @@ import { PNG } from 'pngjs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readLibraryView } from '../../src/main/aixel/library'
+import { installedAixelProfileCandidate, readLibraryView } from '../../src/main/aixel/library'
 import { aixelAssetName, aixelEffectName } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
 import { readAixelBundle } from '../../src/main/assets/aixelBundle'
@@ -518,7 +518,7 @@ it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
 })
 
-it('validates and bakes the individual members of a skill picture bundle', () => {
+it('bakes the members of a shared skill picture bundle without suggesting their production profile for the game', () => {
   const cast = randomUUID()
   const travel = randomUUID()
   const layers = [
@@ -541,7 +541,7 @@ it('validates and bakes the individual members of a skill picture bundle', () =>
     const child = 'effects/' + id + '/'
     outputs[child + 'export.json'] = data({
       version: 2, libraryId: character.libraryId, assetId: id, exportVersion: 1, kind: 'effect', name: id,
-      profile: null, motions: {}, rig, files: hashes(files)
+      profile: { gameId: 'other-game', version: 1 }, motions: {}, rig, files: hashes(files)
     })
     for (const [name, bytes] of Object.entries(files)) outputs[child + name] = bytes
   }
@@ -566,6 +566,8 @@ it('validates and bakes the individual members of a skill picture bundle', () =>
     { phases: { cast: castId, travel: travelId, hit: castId, end: null } }
   ] })
   const dir = join(game, 'assets/effects', travelId)
+  expect(read(join(dir, '.workbench-registration')).profile).toEqual({ gameId: 'other-game', version: 1 })
+  expect(installedAixelProfileCandidate(game)).toBeUndefined()
   expect(read(join(dir, 'effect.json'))).toEqual({ ...effect, id: travelId, layers: [...layers, effectSheetLayer('glow')] })
   const pointer = read(join(dir, 'baked/latest.json'))
   expect(pointer).toMatchObject({ nativeValues: true, layerFileHashes: { 'layers/glow.png': sha256(image(4, 2)) } })
