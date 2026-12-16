@@ -13,9 +13,11 @@ export type RegisteredRoomGround = RoomImage & {
 export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export interface RoomTiles extends RoomTileFrame {
-  upper: string; lower: string; layout: TilesetLayout; quarterSides?: QuarterSides
+  upper: string; lower: string | null; lowerEmpty?: true; layout: TilesetLayout; quarterSides?: QuarterSides
   motion?: { durations: number[]; cuts: RoomTileFrame[] }
 }
+
+type PairedRoomTiles = RoomTiles & { lower: string }
 
 type GroundBounds = [left: number, top: number, right: number, bottom: number]
 interface GroundRenderOptions {
@@ -143,7 +145,7 @@ export function quarterFloor(settings: Pick<MapSettings, 'view' | 'floorThicknes
   const usedTerrains = new Set(map.terrain.flat())
   // As for pure tiles, the first link for each terrain owns its edge.
   const styles = map.terrains.flatMap(({ id, material }) => {
-    const style = usedTerrains.has(id) && !material && sets.find(({ upper, lower }) => id === upper || id === lower)?.quarterSides
+    const style = usedTerrains.has(id) && !material && sets.find(({ upper, lower }) => lower !== null && (id === upper || id === lower))?.quarterSides
     return style ? [[id, style] as const] : []
   })
   if (styles.length) return { thickness: settings.floorThickness, styles: Object.fromEntries(styles) }
@@ -233,7 +235,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   tileAtPixel?.fill(-2)
   const pick = (mask: number) => tileAtPixel && { tiles: tileAtPixel, mask }
   const hidden = new Set(map.terrains.filter((t) => t.draw === false).map((t) => t.id))
-  const pairs = new Map<string, RoomTiles>(), pure = new Map<string, { set: RoomTiles; side: TilesetSide }>()
+  const pairs = new Map<string, PairedRoomTiles>(), pure = new Map<string, { set: RoomTiles; side: TilesetSide }>()
   const seed = map.seed ?? 1
   const blocks = new Map<string, RoomImage>()
   const mask = Array.from({ length: w * h }, (_, i) => settings.view !== 'quarter' || diamondPixel(i % w, Math.floor(i / w), w, h))
@@ -267,7 +269,8 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     tiles.set(phase, tile)
     return tile
   }
-  for (const set of sets) {
+  const paired = sets.filter((set): set is PairedRoomTiles => set.lower !== null)
+  for (const set of paired) {
     const key = pairKey([set.upper, set.lower])
     if (!pairs.has(key)) pairs.set(key, set)
     if (!pure.has(set.upper)) pure.set(set.upper, { set, side: 'upper' })
@@ -352,7 +355,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
 
   const stripped = new Map<RoomImage, RoomImage>()
   const hiddenPixels = options?.hiddenPixels ?? new Map<RoomImage, Uint32Array>()
-  const stripHidden = (set: RoomTiles, bitmask: number): RoomImage => {
+  const stripHidden = (set: PairedRoomTiles, bitmask: number): RoomImage => {
     const source = set.tiles[bitmask]
     const tile = frameAt(set).tiles[bitmask]
     const cached = stripped.get(tile)
@@ -389,7 +392,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       compositeRoomImage(image, hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask], left, top, undefined, pick(bitmask))
     }
   }
-  const cornerSets = sets.filter((set) => set.layout === 16)
+  const cornerSets = paired.filter((set) => set.layout === 16)
   if (cornerSets.length) {
     const layer = roomImage(width, height)
     for (let y = 0; y <= rows; y++) {

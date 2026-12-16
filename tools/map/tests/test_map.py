@@ -552,6 +552,41 @@ def test_aixel_tileset_without_maker_folder_gives_its_library_terrains(map_dir):
     assert any(file.endswith(f"/{name}/tileset.json") for file in inputs)
 
 
+@pytest.mark.parametrize("alpha", [0, 255])
+def test_map_reassembles_saved_overlay_and_terrain_order(map_dir, alpha):
+    name = "grass_overlay"
+    finished_tileset(map_dir, name)
+    atlas_path = map_dir.parent / name / "tiles.png"
+    with Image.open(atlas_path) as source:
+        atlas = source.convert("RGBA")
+    atlas.paste((77, 55, 22, 0), (0, 0, 16, 16))
+    atlas.putpixel((0, 0), (77, 55, 22, alpha))
+    atlas.save(atlas_path)
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    previous = read(path)
+    previous["terrains"].append({"id": "grass", "name": "풀", "color": "#205021", "pass": "walk"})
+    previous["terrains"][1]["draw"] = False
+    previous["terrainOrder"] = [previous["terrains"][1]["id"], previous["terrains"][0]["id"], "grass"]
+    previous["tilesets"] = [{"name": name, "upper": "grass", "lower": None}]
+    previous["terrainEdits"] = [{"x": 0, "y": 0, "terrain": "grass"}]
+    previous["terrain"][0][0] = "grass"
+    status.write_json_atomic(path, previous)
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    output = map_dir / "map.json"
+    assert map_tool.run(map_dir, no_props=True) == (0 if alpha == 0 else 1)
+    if alpha:
+        assert not output.exists()
+        assert "아래 타일이 빈 곳" in read(map_dir / "status.json")["steps"]["05-map"]["message"]
+        return
+    for saved in (read(path), read(output)):
+        assert saved["terrainOrder"] == previous["terrainOrder"]
+        assert saved["tilesets"] == previous["tilesets"]
+        assert saved["terrain"][0][0] == "grass"
+
+
 def test_colour_map_waits_for_confirmation(map_dir):
     status.prepare(map_dir)
     (map_dir / "01-design").mkdir()

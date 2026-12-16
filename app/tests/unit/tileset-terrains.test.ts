@@ -28,6 +28,8 @@ const tiles: RoomSnapshot['tiles'] = {
   'grass-stone': tileset(GRASS, STONE, '풀밭-돌바닥'),
   'stone-lake': tileset(STONE, LAKE, '돌바닥-호수'),
   'lake-grass': tileset(LAKE, GRASS, '호수-풀밭'),
+  'grass-overlay': { ...tileset(GRASS, 'words:빈 곳', '풀밭 덮개'), lowerEmpty: true },
+  'stone-overlay': { ...tileset(STONE, 'words:빈 곳', '돌바닥 덮개'), lowerEmpty: true },
   mud: tileset('words:진흙', 'words:물', '진흙-물')
 }
 
@@ -41,6 +43,23 @@ function add(current: RoomPlacement, name: string) {
   if (!result || 'problem' in result) throw new Error(result ? result.problem : 'no result')
   return result
 }
+
+it.each([
+  { view: 'top-down', hidden: false, lower: null },
+  { view: 'quarter', hidden: true, lower: null },
+  { view: 'side', hidden: false, lower: null },
+  { view: 'side', hidden: true, lower: 'color:0' }
+] as const)('adds two $view overlays without duplicating empty terrain (hidden: $hidden)', ({ view, hidden, lower }) => {
+  const start = room()
+  const placement = { ...start, view, terrains: [{ ...start.terrains[0], draw: !hidden }], terrainOrder: ['color:0'] }
+  const first = add(placement, 'grass-overlay')
+  const second = add(first.placement, 'stone-overlay')
+  expect(second.placement.terrains.map(({ id }) => id)).toEqual(['color:0', GRASS, STONE])
+  expect(second.placement.terrainOrder).toEqual(['color:0', GRASS, STONE])
+  expect(second.placement.tilesets).toEqual([
+    { name: 'grass-overlay', upper: GRASS, lower }, { name: 'stone-overlay', upper: STONE, lower }
+  ])
+})
 
 describe('M54 타일셋으로 새 지형: 같은 재질의 지형을 함께 쓴다', () => {
   it('풀밭–호수 다음 풀밭–돌바닥은 풀밭 지형을 함께 쓰고, 칠해도 막힌 칸이 없다', () => {

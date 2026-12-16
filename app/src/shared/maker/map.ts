@@ -104,7 +104,8 @@ export interface MapExit {
 
 export interface MapV2 extends MapLayout {
   version: 2
-  tilesets: { name: string; upper: string; lower: string }[]
+  tilesets: { name: string; upper: string; lower: string | null }[]
+  terrainOrder?: string[]
   wallSets: { name: string; height: number; lowHeight: number }[]
   walls: (string | null)[][]
   wallPieces: number[][]
@@ -300,11 +301,16 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const grid = (value: unknown, cell: (value: unknown) => boolean) =>
     Array.isArray(value) && value.length === h && value.every((row: unknown) => Array.isArray(row) && row.length === w && row.every(cell))
   if (!Array.isArray(v.terrains) || !v.terrains.every((t) => pass(t.pass) && (t.draw === undefined || typeof t.draw === 'boolean'))) return false
+  if (v.terrainOrder !== undefined) {
+    const hidden = new Set(v.terrains.filter((t) => t.draw === false).map((t) => t.id))
+    if (!Array.isArray(v.terrainOrder) || v.terrainOrder.length !== ids.size || new Set(v.terrainOrder).size !== ids.size ||
+      !v.terrainOrder.every((id: unknown, index) => typeof id === 'string' && ids.has(id) && hidden.has(id) === (index < hidden.size))) return false
+  }
   if (!Array.isArray(v.props) || !v.props.every((p) => (p.pass === undefined || pass(p.pass)) && (p.offset === undefined || point(p.offset)) &&
     (p.scale === undefined || scale(p.scale)) && (p.order === undefined || order(p.order)) && (p.front === undefined || typeof p.front === 'boolean') &&
     (p.facing === undefined || p.facing === 'left' || p.facing === 'right'))) return false
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
-    ids.has(t.upper) && typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)) return false
+    ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
   const wallNames = new Set(v.wallSets.flatMap((t) => [t.name, `${t.name}:low`]))
   if (!grid(v.walls, (wall) => wall === null || (s.view === 'quarter' && typeof wall === 'string' && wallNames.has(wall))) ||

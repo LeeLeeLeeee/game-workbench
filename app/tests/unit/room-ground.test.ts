@@ -124,6 +124,22 @@ function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[])
   })) as [number[], MapV2['missingTilesets'], number, string][]
 }
 
+it('ignores an overlay-only link in the legacy ground rules in both runtimes', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'quarter', tilesets: [], props: [], description: '' }
+  const base = fixture(settings, 16)
+  const sets: RoomTiles[] = [base, { ...base, lower: null, lowerEmpty: true }]
+  const map: Ground = {
+    terrains: ids.slice(0, 2).map((id) => ({ id, name: id, color: '#112233', pass: 'walk' })),
+    terrain: Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => ids[Number(x > y)]))
+  }
+  const result = renderRoomGround(settings, map, sets)
+  expect(result).toEqual(renderRoomGround(settings, map, [base]))
+  expect(pythonGround(settings, [map], sets)).toEqual(pythonGround(settings, [map], [base]))
+  expect(pythonGround(settings, [map], sets)[0]).toEqual([
+    [result.image.width, result.image.height], result.missingTilesets, result.junctions, Buffer.from(result.image.data).toString('base64')
+  ])
+})
+
 it.each([[16, 'quarter'], [47, 'quarter'], [16, 'side'], [47, 'side']] as const)(
   'matches Python byte for byte for %s tiles in %s view', (layout, view) => {
     const settings: MapSettings = { size: [8, 9], tileSize: view === 'quarter' ? 10 : 9, view, tilesets: [], props: [], description: '' }

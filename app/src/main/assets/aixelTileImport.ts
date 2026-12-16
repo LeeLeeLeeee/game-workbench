@@ -241,7 +241,7 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
     aixelDeletedFiles: Object.fromEntries(removed.map(path => [path, rows.get(path)!.game]))
   } satisfies RegistrationV2 & Record<string, unknown>
   add(REGISTRATION_MARKER, registrationJsonBytes({ version: 1, sourceId, registrationId, source, kind,
-    profile: bundle.profile, rig: bundle.rig, ...(materials ? { materials } : {}), files: markerFiles }))
+    profile: bundle.profile, rig: bundle.rig, ...(materials ? { materials } : {}), ...(output.lowerEmpty && { lowerEmpty: true }), files: markerFiles }))
   const previousHash = context.checks.find(check => check.path === registrationRecordPath(maker))?.hash ?? null
   mkdirSync(registrationPath(game, maker).path, { recursive: true })
   const { picturesChanged } = executeRegistration(game, { maker, record, previousHash, destination: previous ? 'existing' : 'absent', settingsHash: context.settingsHash,

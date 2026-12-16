@@ -230,7 +230,7 @@ export function MapOutput({ gameId, view, version, controls, editable, backdrop,
   const materialNames = new Set(drawnTerrains.flatMap(({ material }) => material ? [material] : []))
   const withoutMaterial = new Set(drawnTerrains.filter(({ material }) => !material).map(({ id }) => id))
   const tilesets = data.version === 1 ? [] : data.tilesets.filter(({ upper, lower }) =>
-    withoutMaterial.has(upper) || withoutMaterial.has(lower))
+    lower !== null && (withoutMaterial.has(upper) || withoutMaterial.has(lower)))
   const tilesetCount = data.version === 1 ? settings.tilesets.length : tilesets.length
   const tiledTerrains = new Set(tilesets.flatMap(({ upper, lower }) => [upper, lower]))
   const designBackdrop = data.version !== 1 && data.pictures?.some(({ id, layer }) => id === 'design-background' && layer === 'back')

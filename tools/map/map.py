@@ -25,8 +25,8 @@ from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
-                          render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout)
-from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, table, update_painted
+                          render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout, valid_terrain_order)
+from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -107,11 +107,15 @@ def registered_tile_materials(root, name, meta):
                 and entry.get("kind") == "tileset" and isinstance(source.get("libraryId"), str)
                 and source["libraryId"].strip() and isinstance(materials, dict)):
             pair = {}
+            lower_empty = False
             for side in ("upper", "lower"):
                 choice = materials.get(side)
                 if not isinstance(choice, dict):
                     break
-                if choice.get("source") == "words" and isinstance(choice.get("description"), str) and choice["description"].strip():
+                if side == "lower" and choice.get("source") == "empty":
+                    pair[side] = ("words:빈 곳", "빈 곳")
+                    lower_empty = True
+                elif choice.get("source") == "words" and isinstance(choice.get("description"), str) and choice["description"].strip():
                     label = choice["description"].strip()
                     pair[side] = ("words:" + label, label)
                 elif (choice.get("source") == "asset" and isinstance(choice.get("assetId"), str)
@@ -119,10 +123,10 @@ def registered_tile_materials(root, name, meta):
                         and isinstance(choice.get("name"), str) and choice["name"].strip()):
                     pair[side] = (f'aixel:{source["libraryId"]}/{choice["assetId"]}', choice["name"].strip())
             if len(pair) == 2:
-                return pair
+                return pair, lower_empty
     pair = meta.get("materials")
     if isinstance(pair, dict) and all(isinstance(pair.get(side), str) and pair[side] for side in ("upper", "lower")):
-        return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}
+        return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}, False
     return None
 
 
@@ -266,10 +270,11 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             if not valid_tileset_settings(maker):
                 raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
             ts = {**ts, "upper": maker["upper"], "lower": maker["lower"]}
+        lower_empty = (registered is not None and registered[1]) or lower.getchannel("A").getbbox() is None
         ids = {}
         for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
             if registered is not None:
-                id, label = registered[part]
+                id, label = registered[0][part]
             else:
                 choice = ts[part]
                 id = material_id(choice)
@@ -277,13 +282,15 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             if not label:
                 raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
             # Use the finished tileset's pure material tile: later material edits cannot silently change its colours.
-            terrains.setdefault(id, {"id": id, "name": label, "color": representative(image)})
+            color = "#000000" if part == "lower" and lower_empty else representative(image)
+            terrains.setdefault(id, {"id": id, "name": label, "color": color})
             ids[part] = id
         if ids["upper"] == ids["lower"]:
             raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
         if root is None and "materials" in meta and meta["materials"] != ids:
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
         loaded = {"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
+        loaded["lowerEmpty"] = lower_empty
         images = {"tiles": atlas, "lower": lower}
         variants = meta.get("variants")
         if "variants" in meta:
@@ -715,6 +722,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             base, (previous, conflicts) = snapshot
             effective_terrains = base["terrains"] if base.get("classifiedTileset") else terrains
             layout = previous if previous is not None else {"terrain": base["terrain"], "props": [], "terrainEdits": []}
+            if not valid_terrain_order(layout):
+                raise ValueError("지형 순서에 방의 지형을 한 번씩 넣고 숨김 지형은 맨 아래로 옮겨 주세요.")
+            if saved_terrains := saved_room_terrains(layout):
+                combined = {t["id"]: t for t in effective_terrains}
+                for terrain in saved_terrains:
+                    combined.setdefault(terrain["id"], terrain)
+                effective_terrains = list(combined.values())
             design_image = None
             requested = base.get("designBackground", s["view"] == "side")
             had_design = any(p.get("id") == "design-background" for p in layout.get("pictures", []))
@@ -778,7 +792,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             links = {entry["name"]: entry for entry in review_settings.get("links", [])}
             prior_links = {entry["name"]: entry for entry in prior_review.get("links", [])}
             manual = {entry["name"]: entry for entry in layout.get("tilesets", [])}
-            extra_names = [name for name in links if name not in s["tilesets"]]
+            overlays = {name: link for name, link in manual.items() if "lower" in link and link["lower"] is None}
+            extra_names = [name for name in dict.fromkeys([*links, *overlays]) if name not in s["tilesets"]]
             extra_sets = []
             if extra_names:
                 _, extra_sets, _, extra_inputs = resources(d, {**s, "tilesets": extra_names, "props": []}, record_revisions=True)
@@ -787,7 +802,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             for tileset in [*sets, *extra_sets]:
                 name = tileset["name"]
                 link = links.get(name)
-                if name in links and link != prior_links.get(name):
+                if name in overlays:
+                    if not tileset["lowerEmpty"]:
+                        raise ValueError(f"{name}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.")
+                    scene_sets.append({**tileset, **overlays[name]})
+                elif name in links and link != prior_links.get(name):
                     scene_sets.append({**tileset, **link})
                 elif name in links and name in manual:
                     scene_sets.append({**tileset, **manual[name]})
@@ -851,6 +870,11 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
+            if "terrainOrder" in layout:
+                order = layout["terrainOrder"]
+                hidden = {t["id"] for t in layers if t.get("draw") is False}
+                added = [t["id"] for t in layers if t["id"] not in order]
+                output["terrainOrder"] = sorted([*order, *added], key=lambda id: id not in hidden)
             if "items" in layout:
                 output["items"] = items
             picture_outputs, pictures = [], []
