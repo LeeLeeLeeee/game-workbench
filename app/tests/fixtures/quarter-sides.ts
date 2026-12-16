@@ -14,6 +14,20 @@ export function picture(name: string): RoomImage {
   return { width, height, data: new Uint8Array(data) }
 }
 
+export function curvedQuarterTiles(set: RoomTiles): RoomTiles {
+  const atlas = picture('curved-tiles')
+  const tile = (left: number) => {
+    const image = roomImage(atlas.width / 2, atlas.height)
+    for (let y = 0; y < image.height; y++) {
+      const start = (y * atlas.width + left) * 4
+      image.data.set(atlas.data.subarray(start, start + image.width * 4), y * image.width * 4)
+    }
+    return image
+  }
+  // The two pieces bordering the back of the void have a notch and a bulge.
+  return { ...set, tiles: { ...set.tiles, 241: tile(0), 199: tile(atlas.width / 2) } }
+}
+
 export function quarterRoom(thickness = input.floorThickness, color?: string) {
   const { size, tileSize, view, terrain, terrains, quarterSides } = input
   const settings: MapSettings = { size, tileSize, view, floorThickness: thickness, tilesets: ['rock'], props: [], description: '' }

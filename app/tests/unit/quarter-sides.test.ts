@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { renderGroundMotion } from '../../src/shared/maker/groundMotion'
 import { heightTileSurfaces } from '../../src/shared/maker/heightGeometry'
 import { readMapOutput } from '../../src/shared/maker/map'
-import { roomSprites, roomWallSprites } from '../../src/shared/maker/room'
+import { roomFrame, roomPreview, roomSprites, roomWallSprites } from '../../src/shared/maker/room'
 import { renderRoomGround, roomImage, sidePixel, type RoomImage } from '../../src/shared/maker/roomGround'
-import { picture, quarterRoom } from '../fixtures/quarter-sides'
+import { curvedQuarterTiles, picture, quarterRoom } from '../fixtures/quarter-sides'
 
 const pixel = ({ width, data }: RoomImage, x: number, y: number) => Array.from(data.slice((y * width + x) * 4, (y * width + x + 1) * 4))
 
@@ -19,7 +19,7 @@ it('copies the patterned lip, shades both faces and stops at the top on the far 
   expect(readMapOutput({ ...map, ground: { ...map.ground, size: [24, 12] } }, settings)).toBeNull()
 })
 
-it('uses the completed 16-tile surface and leaves gaps between connected cells alone', () => {
+it('uses the completed 16-tile surface and paints transparent gaps within drawn cells', () => {
   const { settings, map, set } = quarterRoom()
   const terrain = map.terrain.map(row => row.map(() => 'rock'))
   const tiles = { ...set.tiles, 0: set.lowerImage }
@@ -32,7 +32,42 @@ it('uses the completed 16-tile surface and leaves gaps between connected cells a
   hole.data.fill(0, 4 * (2 * 8 + 3), 4 * (2 * 8 + 4))
   const detailed = { ...set, tiles: { ...set.tiles, 255: hole } }
   const result = renderRoomGround(settings, { ...map, terrain }, [detailed]).image
-  expect(pixel(result, 11, 6)[3]).toBe(0)
+  expect(pixel(result, 11, 6)).toEqual(pixel(result, 11, 5))
+  expect(pixel(result, 11, 6)[3]).toBe(255)
+})
+
+it('matches the common curved floor, including the notch and the rock tip inside the void cell', () => {
+  const { settings, map, set } = quarterRoom()
+  const curved = curvedQuarterTiles(set)
+  const top = renderRoomGround({ ...settings, floorThickness: 0 }, map, [curved]).image
+  expect(top).toEqual(picture('curved-top'))
+  const { floor, ...ground } = renderRoomGround(settings, map, [curved]).image
+  expect(floor?.thickness).toBe(settings.floorThickness)
+  expect(ground).toEqual(picture('curved-expected'))
+  expect(pixel(ground, 10, 4)).toEqual(pixel(top, 10, 3))
+  expect(pixel(ground, 12, 5)).toEqual(pixel(top, 12, 4))
+  expect(pixel(ground, 13, 6)).toEqual(pixel(top, 13, 5))
+})
+
+it.each(['raised', 'stair'])('leaves the ground below a flat edge to the %s cell in front', (kind) => {
+  const { settings, set, raised, walls } = quarterRoom()
+  const map = { ...raised, heights: kind === 'raised' ? ['000', '010', '000'] : ['000', '000', '000'],
+    stairs: kind === 'stair' ? [{ cell: [1, 1] as [number, number], up: 'N' as const }] : [] }
+  const image = renderRoomGround(settings, map, [set]).image
+  expect(pixel(image, 11, 3)[3]).toBe(255) // Flat top.
+  expect(pixel(image, 11, 4)[3]).toBe(0) // The following pixel belongs to the cell in front.
+  const curved = renderRoomGround(settings, map, [curvedQuarterTiles(set)]).image
+  expect(pixel(curved, 12, 4)[3]).toBe(255)
+  expect(pixel(curved, 12, 5)[3]).toBe(0) // The protruding top belongs to the raised cell itself.
+  expect(heightTileSurfaces(map, image.floor).some(({ cell, surfaces }) =>
+    cell.join() === '1,1' && surfaces.some(surface => surface.kind !== 'top'))).toBe(true)
+  if (kind !== 'stair') return
+
+  const frame = roomFrame(image, map, {}, [], walls)
+  const preview = roomPreview(frame.ground, frame.sprites)
+  const [x, y] = preview.geometry.origin
+  expect(pixel(image, 12, 5)[3]).toBe(0)
+  expect(pixel(preview.image, 12 - x, 5 - y)[3]).toBe(255)
 })
 
 it('keeps edge alpha and applies an optional color only below the lip', () => {

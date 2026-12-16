@@ -165,20 +165,45 @@ function paintSides(image: RoomImage, settings: MapSettings, map: GroundMap, flo
   const { data, width, height } = image
   const stairs = new Set(map.stairs?.map(({ cell }) => cell.join()))
   const hidden = new Set(map.terrains.filter(({ draw }) => draw === false).map(({ id }) => id))
+  const neighbors = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const
+  const raised = ([x, y]: [number, number]) => Number(map.heights?.[y]?.[x]) > 0 || stairs.has(`${x},${y}`)
+  const styleAt = (x: number, y: number) => {
+    const id = map.terrain[y]?.[x]
+    return id !== undefined && !hidden.has(id) && Object.hasOwn(floor.styles, id) && !raised([x, y]) ? floor.styles[id] : undefined
+  }
   const stride = width * 4
-  for (let y = height - floor.thickness - 1; y >= 0; y--) {
+  const topHeight = height - floor.thickness
+  // Save the original bottom edges before any side pixels can affect the slope.
+  const edges = new Uint8Array(width * topHeight)
+  for (let i = 0, alpha = 3; i < edges.length; i++, alpha += 4) {
+    edges[i] = data[alpha] && !data[alpha + stride] ? 1 : 0
+  }
+  const nearestEdgeY = (x: number, y: number): number | undefined => {
+    if (x < 0 || x >= width) return
+    if (edges[y * width + x]) return y
+    for (let d = 1; d <= 3; d++) {
+      if (y - d >= 0 && edges[(y - d) * width + x]) return y - d
+      if (y + d < topHeight && edges[(y + d) * width + x]) return y + d
+    }
+  }
+  for (let y = topHeight - 1; y >= 0; y--) {
     for (let x = 0, j = y * stride; x < width; x++, j += 4) {
-      if (!data[j + 3] || data[j + stride + 3]) continue
+      if (!edges[y * width + x]) continue
       const cell = mapCellAt(settings, x + 0.5, y + 0.5) ?? mapCellAt(settings, x + 0.5, y)
-      if (!cell || Number(map.heights?.[cell[1]]?.[cell[0]]) > 0 || stairs.has(cell.join())) continue
-      const id = map.terrain[cell[1]][cell[0]]
-      if (!Object.hasOwn(floor.styles, id)) continue
-      const left = x < mapCellPosition(settings, ...cell)[0] + settings.tileSize / 2
-      // At a diamond tip the next pixel can already belong to the diagonal neighbour.
       const next = mapCellAt(settings, x + 0.5, y + 1.5)
-      if (next && !hidden.has(map.terrain[next[1]][next[0]]) && !hidden.has(id)) continue
+      if (!cell || raised(cell) || (next && raised(next))) continue
+      let style = styleAt(...cell)
+      // A curved edge can put solid pixels inside the nominal empty cell.
+      for (const [dx, dy] of neighbors) {
+        if (style) break
+        style = styleAt(cell[0] + dx, cell[1] + dy)
+      }
+      if (!style) continue
+      const yl = nearestEdgeY(x - 1, y), yr = nearestEdgeY(x + 1, y)
+      const left = yl !== undefined && yr !== undefined && yl !== yr
+        ? yr > yl : x < mapCellPosition(settings, ...cell)[0] + settings.tileSize / 2
       for (let d = 1; d <= floor.thickness && !data[j + d * stride + 3]; d++) {
-        sidePixel(data, j + d * stride, data, j, floor.styles[id], left, d)
+        sidePixel(data, j + d * stride, data, j, style, left, d)
       }
     }
   }
