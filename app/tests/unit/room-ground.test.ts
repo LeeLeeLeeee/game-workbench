@@ -560,7 +560,7 @@ it('composes cumulative corner masks for three and four terrains', () => {
   for (const input of [map, three]) {
     const { result: { image, ...diagnostics } } = input === map ? { result } : expectLayerParity(settings, input, sets)
     expect(diagnostics).toEqual({ missingTilesets: [], junctions: 0, missingOverlays: [], blockedCorners: 0,
-      blockedCells: 0, blockedReasons: [], motionOverlaps: 0 })
+      blockedCells: 0, blockedReasons: [], blockedTilesets: [], motionOverlaps: 0 })
     expect(image.data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true)
   }
   const { result: missing } = expectLayerParity(settings, map, sets.slice(0, 2))
@@ -758,15 +758,53 @@ it('keeps animations in separate areas without allocating collision blocks', () 
   expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
 })
 
+it.each(['top-down', 'quarter'] as const)('uses overlays over a 47-tile boundary in %s view', (view) => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(4, ['sand', 'grass', 'sand', 'stone'])
+  const sand = layerTiles(settings, 'sand', '#987654')
+  const sandPixels = sand.tiles[15].data
+  for (let i = 0; i < sandPixels.length; i += 4) {
+    if (sandPixels[i + 3]) sandPixels.set([152, 118, 84, 255], i)
+  }
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const stone = layerTiles(settings, 'stone', layerColors[2])
+  const blob = { ...fixture(settings, 47), name: 'grass_path', upper: 'grass', lower: 'sand', lowerImage: sand.tiles[15] }
+  const { result } = expectLayerParity(settings, map, [blob, grass, stone])
+  const overlayOnly = renderRoomGround(settings, map, [sand, grass, stone])
+  expect(Buffer.compare(Buffer.from(result.image.data), Buffer.from(overlayOnly.image.data))).toBe(0)
+  expect([result.blockedCorners, result.blockedCells, result.blockedTilesets]).toEqual([0, 0, []])
+  expect(result.missingOverlays).toEqual([])
+
+  const unsupported = expectLayerParity(settings, map, [blob, stone]).result
+  expect(unsupported.blockedCorners).toBeGreaterThan(0)
+  expect(unsupported.blockedCells).toBeGreaterThan(0)
+  expect(unsupported.blockedTilesets).toEqual([{ reason: 'layout47', name: 'grass_path' }])
+  expect(unsupported.image.data).not.toEqual(result.image.data)
+
+  const legacy = { ...map, terrainOrder: undefined }
+  expect(renderRoomGround(settings, legacy, [blob, grass, stone])).toEqual(renderRoomGround(settings, legacy, [blob]))
+})
+
 it('reports mixed 47-tile and direct-material edges while keeping unsupported terrain cellwise', () => {
   const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
   const map = layerRoom(4)
   map.terrains = map.terrains.map((terrain) => terrain.id === 'water' ? { ...terrain, material: 'water-texture' } : terrain)
   const sets = layerTerrains.slice(0, 2).map(({ id, color }) => layerTiles(settings, id, color))
-  sets.push({ ...fixture(settings, 47), name: 'stone', upper: 'stone', lower: 'sand' })
+  const blob = { ...fixture(settings, 47), upper: 'stone' }
+  sets.push(
+    { ...blob, name: 'stone_path', lower: 'sand' },
+    { ...blob, name: 'stone_bank', lower: 'water' },
+    { ...blob, name: 'water_path', upper: 'water', lower: 'sand' }
+  )
   const direct = layerTiles(settings, 'water', layerColors[3]).tiles[15]
   const { result } = expectLayerParity(settings, map, sets, { 'water-texture': direct })
   expect(result.blockedReasons).toEqual(['directMaterial', 'layout47'])
+  expect(result.blockedTilesets).toEqual([
+    { reason: 'directMaterial', name: 'water-texture' },
+    { reason: 'layout47', name: 'stone_bank' },
+    { reason: 'layout47', name: 'stone_path' },
+    { reason: 'layout47', name: 'water_path' }
+  ])
   expect(result.blockedCorners).toBeGreaterThan(0)
   expect(result.blockedCells).toBeGreaterThan(0)
   expect(pixel(result.image, 50, 50)).toEqual(pixel(direct, 2, 2))
