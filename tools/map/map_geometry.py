@@ -551,13 +551,15 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         dx = (2 * np.arange(w)[None, :] + 1 - w) * h
         dy = (2 * np.arange(h)[:, None] + 1 - h) * w
         corner_bits = np.where(dx + dy >= 0, np.where(dy - dx >= 0, 4, 2), np.where(dy - dx >= 0, 8, 1))
-    direct = {}
+    direct, direct_names = {}, {}
     material_tiles = {}
     if materials:
         for t in terrains:
-            source = materials.get(t.get("material"))
+            name = t.get("material")
+            source = materials.get(name)
             if source is not None:
                 direct[t["id"]] = np.asarray(source)
+                direct_names[t["id"]] = name
 
     def material_tile(terrain_id, left, top):
         phase_x, phase_y = left % w, top % w
@@ -592,7 +594,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         pure.setdefault(ts["upper"], (ts, "upper"))
         pure.setdefault(ts["lower"], (ts, "lower"))
     for terrain_id, ts in overlays.items():
-        pure.setdefault(terrain_id, (ts, "upper"))
+        if terrain_id not in pure or pure[terrain_id][0]["layout"] == 47:
+            pure[terrain_id] = (ts, "upper")
     if layered:
         for ts in sets:
             if ts["lower"] is not None and ts.get("lowerEmpty"):
@@ -687,7 +690,13 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         return [(min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)) for dx, dy, _ in corners]
 
     missing, blocked, junctions = set(), set(), 0
-    blocked_corners, missing_overlays, blocked_reasons = 0, set(), set()
+    blocked_corners, missing_overlays, blocked_names = 0, set(), {}
+
+    def mark_blocked(reason, name):
+        names = blocked_names.setdefault(reason, set())
+        if name:
+            names.add(name)
+
     if not layered:
         for y in range(rows + 1):
             for x in range(cols + 1):
@@ -701,25 +710,39 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         if a < b and frozenset((a, b)) not in pairs:
                             missing.add((a, b))
                             blocked.update(around)
-    blob_pairs = [ts for ts in pairs.values() if ts["layout"] == 47]
-    blob_uppers = {ts["upper"] for ts in (sets if layered else blob_pairs) if ts["layout"] == 47}
+    blob_pairs, blobs_by_upper = {}, {}
+    for pair, ts in pairs.items():
+        if ts["layout"] != 47:
+            continue
+        if layered and not pair & direct.keys():
+            below, above = sorted(pair, key=ranks.__getitem__)
+            # The pure tiles can still be used under an overlay.
+            if above in overlays and (below in hidden or below in pure):
+                continue
+        blob_pairs[pair] = ts
+        blobs_by_upper.setdefault(ts["upper"], []).append(ts)
     # A blob tile has one lower material for its entire eight-neighbor mask.
     for y in range(rows):
         for x in range(cols):
             own = terrain[y][x]
-            if own not in blob_uppers or own in direct:
+            blobs = blobs_by_upper.get(own)
+            if not blobs or own in direct:
                 continue
             nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
             ids = nearby - direct.keys()
-            has_blob = any(ts["upper"] == own and ts["lower"] in ids for ts in blob_pairs)
-            has_direct = bool(nearby & direct.keys())
-            if has_blob and (len(ids) > 2 or (layered and has_direct)):
-                blocked.add((x, y))
-                junctions += 1
-                if layered:
-                    blocked_reasons.add("layout47")
-                    if has_direct:
-                        blocked_reasons.add("directMaterial")
+            direct_neighbors = nearby & direct.keys()
+            if len(ids) <= 2 and not (layered and direct_neighbors):
+                continue
+            matching = [ts for ts in blobs if ts["lower"] in ids]
+            if not matching:
+                continue
+            blocked.add((x, y))
+            junctions += 1
+            if layered:
+                for ts in matching:
+                    mark_blocked("layout47", ts.get("name"))
+                for terrain_id in direct_neighbors:
+                    mark_blocked("directMaterial", direct_names[terrain_id])
     def block(id):
         a = np.zeros((h, w, 4), np.uint8)
         a[mask] = (*rgb(colors[id]), 255)
@@ -757,8 +780,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             nearby = {cell(terrain, x + b["dx"], y + b["dy"]) for b in RULES["neighbors"]} | {own}
             if nearby & direct.keys():
                 continue
-            ts = pairs.get(frozenset(nearby))
-            if ts and ts["layout"] == 47 and own == ts["upper"]:
+            ts = blob_pairs.get(frozenset(nearby))
+            if ts and own == ts["upper"]:
                 bitmask = blob_mask(terrain, x, y)
                 mark_used(ts, at)
                 if hidden & nearby:
@@ -777,7 +800,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     continue
                 if layered:
                     count, non_direct = 0, 0
-                    has_direct, has_blob = False, False
+                    has_direct = False
                     for i, (dx, dy, _) in enumerate(corners):
                         xx, yy = min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)
                         terrain_id = terrain[yy][xx]
@@ -785,7 +808,6 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         ids[i], cell_ranks[i] = terrain_id, rank
                         is_direct = terrain_id in direct
                         has_direct = has_direct or is_direct
-                        has_blob = has_blob or terrain_id in blob_uppers or (xx, yy) in blocked
                         index = 0
                         while index < count and sorted_ranks[index] < rank:
                             index += 1
@@ -797,14 +819,22 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         count += 1
                         non_direct += not is_direct
                     lowest = terrain_order[sorted_ranks[0]]
+                    has_blob = False
+                    if count > 1 and blob_pairs:
+                        for index in range(count):
+                            for blob in blobs_by_upper.get(terrain_order[sorted_ranks[index]], ()):
+                                if blob["lower"] not in ids:
+                                    continue
+                                has_blob = True
+                                mark_blocked("layout47", blob.get("name"))
                     if has_direct or has_blob:
                         if count > 1:
                             blocked_corners += 1
                             junctions += non_direct > 2
                             if has_direct:
-                                blocked_reasons.add("directMaterial")
-                            if has_blob:
-                                blocked_reasons.add("layout47")
+                                for terrain_id in ids:
+                                    if terrain_id in direct:
+                                        mark_blocked("directMaterial", direct_names[terrain_id])
                         continue
                     if count == 1:
                         material = pure.get(lowest)
@@ -920,10 +950,14 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 collision_block[y0 - by:y1 - by, x0 - bx:x1 - bx] |= collision
     missing_tilesets = [{"a": a, "b": b} for a, b in sorted(missing)]
     if diagnostics is not None:
+        blocked_reasons = sorted(blocked_names)
         diagnostics.update(missingTilesets=missing_tilesets, junctions=junctions,
                            missingOverlays=[{"terrain": id, "under": under} for id, under in sorted(missing_overlays)],
                            blockedCorners=blocked_corners, blockedCells=len(blocked) if layered else 0,
-                           blockedReasons=sorted(blocked_reasons), motionOverlaps=int(motion_overlaps))
+                           blockedReasons=blocked_reasons,
+                           blockedTilesets=[{"reason": reason, "name": name} for reason in blocked_reasons
+                                            for name in sorted(blocked_names[reason])],
+                           motionOverlaps=int(motion_overlaps))
     if styles:
         floor = {"thickness": thickness, "styles": styles}
         base = paint_ground_sides(s, base, floor, owners, terrain_order, heights, stairs)

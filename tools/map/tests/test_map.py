@@ -2368,3 +2368,21 @@ def test_layered_map_stacks_cumulative_corner_tiles_and_reports_missing_overlays
     assert diagnostics["blockedCorners"] > 0
     assert diagnostics["missingOverlays"] == [{"terrain": "rock", "under": "dirt"}, {"terrain": "rock", "under": "grass"}]
     assert ground.getpixel((68, 68)) == (204, 51, 0, 255)
+
+
+def test_layered_map_replaces_blob_boundaries_when_overlays_are_available():
+    terrains = [*TERRAINS, {"id": "rock", "name": "바위", "color": "#cc3300"}]
+    order = ["dirt", "grass", "rock"]
+    terrain = [["dirt"] * 4 + ["grass" if y < 4 else "rock"] * 4 for y in range(8)]
+    grass_path = {**synthetic_set(47), "name": "grass_path"}
+    overlays = [{**synthetic_set(upper=upper), "lower": None} for upper in ("grass", "rock")]
+    diagnostics = {}
+    ground, _, _ = render_ground(SETTINGS, terrain, terrains, [grass_path, *overlays],
+                                 terrain_order=order, diagnostics=diagnostics)
+    expected, _, _ = render_ground(SETTINGS, terrain, terrains, overlays, terrain_order=order)
+    assert ground.tobytes() == expected.tobytes()
+    assert (diagnostics["blockedCorners"], diagnostics["blockedCells"], diagnostics["blockedTilesets"]) == (0, 0, [])
+
+    render_ground(SETTINGS, terrain, terrains, [grass_path, overlays[1]], terrain_order=order, diagnostics=diagnostics)
+    assert diagnostics["blockedCorners"] > 0
+    assert diagnostics["blockedTilesets"] == [{"reason": "layout47", "name": "grass_path"}]
