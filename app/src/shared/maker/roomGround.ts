@@ -13,11 +13,13 @@ export type RegisteredRoomGround = RoomImage & {
 export interface RoomTileFrame { tiles: Record<number, RoomImage>; lowerImage: RoomImage; variants?: Record<TilesetSide, { images: RoomImage[]; weights: number[] }> }
 
 export interface RoomTiles extends RoomTileFrame {
+  name?: string
   upper: string; lower: string | null; lowerEmpty?: true; layout: TilesetLayout; quarterSides?: QuarterSides
   motion?: { durations: number[]; cuts: RoomTileFrame[] }
 }
 
 type PairedRoomTiles = RoomTiles & { lower: string }
+type GroundBlockReason = 'layout47' | 'directMaterial'
 
 type GroundBounds = [left: number, top: number, right: number, bottom: number]
 interface GroundRenderOptions {
@@ -225,7 +227,8 @@ function paintSides(image: RoomImage, settings: MapSettings, map: GroundMap, flo
 export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: readonly RoomTiles[], tileAtPixel?: Int16Array, materials?: Readonly<Record<string, RoomImage>>, options?: GroundRenderOptions): {
   image: RoomImage; missingTilesets: MapV2['missingTilesets']; junctions: number
   missingOverlays: { terrain: string; under: string }[]
-  blockedCorners: number; blockedCells: number; blockedReasons: ('layout47' | 'directMaterial')[]
+  blockedCorners: number; blockedCells: number; blockedReasons: GroundBlockReason[]
+  blockedTilesets: { reason: GroundBlockReason; name: string }[]
   motionOverlaps: number
 } {
   const [canvasWidth, canvasHeight] = mapCanvas(settings)
@@ -259,11 +262,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     mask.forEach((inside, i) => { if (inside) block.data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], i * 4) })
     blocks.set(t.id, block)
   }
-  type MaterialTexture = { source: RoomImage; tiles: Map<number, RoomImage> }
+  type MaterialTexture = { name: string; source: RoomImage; tiles: Map<number, RoomImage> }
   const direct = new Map<string, MaterialTexture>()
   for (const { id, material } of map.terrains) {
-    const source = material ? materials?.[material] : undefined
-    if (source) direct.set(id, { source, tiles: new Map() })
+    if (!material) continue
+    const source = materials?.[material]
+    if (source) direct.set(id, { name: material, source, tiles: new Map() })
   }
   // Adjacent diamonds see the same texture at a given output pixel.
   const materialTile = ({ source, tiles }: MaterialTexture, left: number, top: number): RoomImage => {
@@ -317,7 +321,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (!pure.has(set.lower)) pure.set(set.lower, { set, side: 'lower' })
   }
 
-  for (const [id, set] of overlays) if (!pure.has(id)) pure.set(id, { set, side: 'upper' })
+  for (const [id, set] of overlays) {
+    const material = pure.get(id)
+    if (!material || material.set.layout === 47) pure.set(id, { set, side: 'upper' })
+  }
   if (order) for (const set of paired) {
     if (set.lowerEmpty && !pure.has(set.lower)) pure.set(set.lower, { set, side: 'lower' })
   }
@@ -329,7 +336,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   const blocked = new Set<number>()
   const missing = new Map<string, { a: string; b: string }>()
   const missingOverlays = new Map<string, { terrain: string; under: string }>()
-  const blockedReasons = new Set<'layout47' | 'directMaterial'>()
+  const blockedNames = new Map<GroundBlockReason, Set<string>>()
+  const markBlocked = (reason: GroundBlockReason, name?: string): void => {
+    let names = blockedNames.get(reason)
+    if (!names) blockedNames.set(reason, names = new Set())
+    if (name) names.add(name)
+  }
   type MotionStamp = { left: number; top: number; id: number; coverage: Uint8Array }
   type MotionTiles = { id: number; frames: RoomTileFrame[]; varied: boolean; coverage: Map<string, Uint8Array> }
   const motionSets = new Map<RoomTiles, MotionTiles>()
@@ -356,23 +368,37 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       }))
     }
   }
-  const blobPairs = [...pairs.values()].filter((set) => set.layout === 47)
-  const blobUppers = new Set((order ? sets.filter(({ layout }) => layout === 47) : blobPairs).map(({ upper }) => upper))
+  const blobPairs = new Map([...pairs].filter(([, set]) => {
+    if (set.layout !== 47) return false
+    if (!order || direct.has(set.upper) || direct.has(set.lower)) return true
+    // A 47-tile set can supply pure tiles even when its boundary is replaced by an overlay.
+    const [below, above] = ranks.get(set.upper)! < ranks.get(set.lower)! ? [set.upper, set.lower] : [set.lower, set.upper]
+    return !overlays.has(above) || !(hidden.has(below) || pure.has(below))
+  }))
+  const blobsByUpper = new Map<string, PairedRoomTiles[]>()
+  for (const set of blobPairs.values()) {
+    let list = blobsByUpper.get(set.upper)
+    if (!list) blobsByUpper.set(set.upper, list = [])
+    list.push(set)
+  }
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const own = map.terrain[y][x]
-      if (!blobUppers.has(own) || direct.has(own)) continue
+      const blobs = blobsByUpper.get(own)
+      if (!blobs || direct.has(own)) continue
       const neighbors = adjacent(x, y)
       const ids = new Set([own, ...neighbors.filter((id) => !direct.has(id))])
-      const hasBlob = blobPairs.some((set) => set.upper === own && ids.has(set.lower))
-      const mixedBlob = ids.size > 2 && hasBlob
       const hasDirect = neighbors.some((id) => direct.has(id))
-      if (mixedBlob || (order && hasDirect && hasBlob)) {
-        blocked.add(y * cols + x)
-        junctions++
-        if (order) {
-          blockedReasons.add('layout47')
-          if (hasDirect) blockedReasons.add('directMaterial')
+      if (ids.size <= 2 && !(order && hasDirect)) continue
+      const matching = blobs.filter((set) => ids.has(set.lower))
+      if (!matching.length) continue
+      blocked.add(y * cols + x)
+      junctions++
+      if (order) {
+        for (const set of matching) markBlocked('layout47', set.name)
+        for (const id of neighbors) {
+          const texture = direct.get(id)
+          if (texture) markBlocked('directMaterial', texture.name)
         }
       }
     }
@@ -476,15 +502,15 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     stripped.set(tile, result)
     return result
   }
-  for (let y = 0; y < rows && blobPairs.length; y++) {
+  for (let y = 0; y < rows && blobPairs.size; y++) {
     for (let x = 0; x < cols; x++) {
       const [left, top] = localPosition(x, y)
       if (options?.bounds && !overlaps(left, top)) continue
       if (blocked.has(y * cols + x)) continue
       const own = map.terrain[y][x], neighbors = adjacent(x, y)
       if (direct.has(own) || neighbors.some((id) => direct.has(id))) continue
-      const set = pairs.get(pairKey([own, ...neighbors]))
-      if (set?.layout !== 47 || own !== set.upper) continue
+      const set = blobPairs.get(pairKey([own, ...neighbors]))
+      if (!set || own !== set.upper) continue
       const bitmask = normalizeBlob(rules.neighbors.reduce((sum, { bit }, i) => sum + (neighbors[i] === own ? bit : 0), 0))
       const hasHidden = hidden.has(set.upper) || hidden.has(set.lower)
       if (hasHidden) clear(left, top)
@@ -508,7 +534,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         let count: number
         if (order) {
           sortedRanks.length = 0
-          let hasDirect = false, hasBlob = false, nonDirect = 0
+          let hasDirect = false, nonDirect = 0
           for (let i = 0; i < corners.length; i++) {
             const { dx, dy } = corners[i]
             const cell = coords(x + dx, y + dy), id = terrainAt(cell), rank = ranks.get(id)!
@@ -516,7 +542,6 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
             cellRanks[i] = rank
             const isDirect = direct.has(id)
             hasDirect ||= isDirect
-            hasBlob ||= blobUppers.has(id) || blocked.has(cell)
             // Insert at most four distinct ranks in order, reusing the same array.
             let index = 0
             while (index < sortedRanks.length && sortedRanks[index] < rank) index++
@@ -527,12 +552,22 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
           }
           count = sortedRanks.length
           const lowest = order[sortedRanks[0]], upper = order[sortedRanks[1]]
+          let hasBlob = false
+          if (count > 1 && blobPairs.size) for (const rank of sortedRanks) {
+            for (const blob of blobsByUpper.get(order[rank]) ?? []) {
+              if (!ids.includes(blob.lower)) continue
+              hasBlob = true
+              markBlocked('layout47', blob.name)
+            }
+          }
           if (hasDirect || hasBlob) {
             if (count > 1) {
               blockedCorners++
               if (nonDirect > 2) junctions++
-              if (hasDirect) blockedReasons.add('directMaterial')
-              if (hasBlob) blockedReasons.add('layout47')
+              if (hasDirect) for (const id of ids) {
+                const texture = direct.get(id)
+                if (texture) markBlocked('directMaterial', texture.name)
+              }
             }
             continue
           }
@@ -579,7 +614,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 const material = pure.get(lowest)
                 if (material) {
                   const { set: ts, side } = material
-                  const bitmask = side === 'upper' ? 15 : 0
+                  const bitmask = ts.layout === 47 ? (side === 'upper' ? 255 : -1) : (side === 'upper' ? 15 : 0)
                   used(ts, left, top)
                   if (side === 'upper') markMotion(ts, bitmask, true, x, y, left, top)
                   compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
@@ -670,6 +705,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (collision) options?.motionOverlapBlocks?.set(key, collision)
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
+  const blockedReasons = [...blockedNames.keys()].sort()
   if (floor) {
     image.floor = floor
     paintSides(image, settings, map, floor, owners && ((i) => order?.[owners[i]]))
@@ -677,6 +713,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   return {
     image, missingTilesets, junctions, blockedCorners, blockedCells: order ? blocked.size : 0, motionOverlaps,
     missingOverlays: [...missingOverlays.values()].sort((a, b) => terrainOrder(a.terrain, b.terrain) || terrainOrder(a.under, b.under)),
-    blockedReasons: [...blockedReasons].sort()
+    blockedReasons,
+    blockedTilesets: blockedReasons.flatMap((reason) => [...blockedNames.get(reason)!].sort(terrainOrder).map((name) => ({ reason, name })))
   }
 }
