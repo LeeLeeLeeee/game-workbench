@@ -116,8 +116,8 @@ export interface RoomSnapshot {
   changedMaterials?: RoomMaterialChange[]
   materialBlockers?: MapMaterialBlocker[]
   inGame: boolean
-  /** The installed terrain links and order for a room put in the game before numbering. */
-  unnumberedInstalledTerrain?: Pick<RoomPlacement, 'terrainOrder' | 'tilesets'>
+  /** The terrain layer order and links before numbering. Format 1 has no layer order and its links are unknown. */
+  unnumberedInstalledTerrain?: Partial<Pick<RoomPlacement, 'terrainOrder' | 'tilesets'>>
   /** W60d: the game holds the layout draft exactly as 배치 초안 made it (nothing placed in the room editor yet), with
    * its props, so moving or removing one opens the publish dialog again (W60d review 2). */
   inGameDraft?: { props: MapProp[] }

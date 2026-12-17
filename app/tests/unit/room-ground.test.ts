@@ -660,6 +660,34 @@ it.each([true, false])('keeps paired side-view platform ends and counts the miss
   expect(pixel(image, 53, 42).slice(0, 3)).toEqual([172, 148, 151])
   expect(result.missingOverlays).toEqual([])
   expect(result.missingJunctionOverlays).toEqual([{ terrain: 'grass', corners: 2 }])
+  expect(result.blockedCorners).toBe(0)
+  expect(result.junctions).toBe(0)
+})
+
+it.each(['side', 'top-down', 'quarter'] as const)('paints a four-terrain junction with a lower pair and partial or complete covers in %s view', (view) => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(4)
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const stone = layerTiles(settings, 'stone', layerColors[2])
+  const sets = [layerPair(grass, sand, 5), stone]
+  const { result } = expectLayerParity(settings, map, sets)
+
+  expect(result.missingJunctionOverlays).toEqual([{ terrain: 'grass', corners: 1 }, { terrain: 'water', corners: 1 }])
+  expect(result.blockedCorners).toBe(5)
+  expect(result.junctions).toBe(1)
+  const sandPixelY = view === 'quarter' ? 14 : 31
+  expect(pixel(result.image, 31, sandPixelY)).toEqual([213, 173, 111, 255])
+  expect(pixel(result.image, 32, view === 'quarter' ? 17 : 32)).toEqual([89, 143, 188, 255])
+
+  // With both upper covers present, only the side view can use the pair at the junction.
+  const water = layerTiles(settings, 'water', layerColors[3])
+  const { result: complete } = expectLayerParity(settings, map, [...sets, water])
+  expect(complete.missingJunctionOverlays).toEqual([{ terrain: 'grass', corners: 1 }])
+  const blocked = view === 'side' ? 0 : 1
+  expect(complete.blockedCorners).toBe(blocked)
+  expect(complete.junctions).toBe(blocked)
+  expect(pixel(complete.image, 31, sandPixelY)).toEqual(view === 'side' ? [104, 155, 87, 255] : [213, 173, 111, 255])
 })
 
 it('uses a paired corner’s lower side style for shaded lower pixels', () => {

@@ -626,10 +626,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 }
                 incomplete = true
               }
-              if (incomplete || basePair) {
+              if (incomplete) {
                 blockedCorners++
                 if (count > 2) junctions++
-                if (incomplete) continue
+                continue
               }
               clear(left, top)
               if (basePair) {
