@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { isEditorExitName, roomActorFoot, roomExitDestination, roomExitLabel, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomExitDestination, roomExitLabel, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { propSizeLabel } from '../../../shared/maker/prop'
@@ -159,6 +159,15 @@ export function RoomItemFields({ map, room, item, at, cell, offCentre, move, nud
         </span>
       </dd>
       {offCentre && <><dt /><dd className="room-tool-hint">칸 가운데에서 가로 {offCentre[0]}px · 세로 {offCentre[1]}px</dd></>}
+      {pickup && <>
+        <dt>역할</dt>
+        <dd><label><input type="checkbox" checked={pickup.role === 'key'} disabled={disabled}
+          onChange={(event) => {
+            const { role: _role, ...entry } = pickup
+            const next = event.target.checked ? { ...entry, role: 'key' as const } : entry
+            change({ ...map, items: map.items?.map((value, index) => index === item.index ? next : value) })
+          }} />열쇠</label></dd>
+      </>}
       {actor && <>
         <dt>보는 쪽</dt>
         <dd><span className="room-seg" role="group" aria-label="보는 쪽">
@@ -271,38 +280,54 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </span>
 }
 
-export function RoomExitFields({ id, label, frame, openFrame, choices, open, hasOpenFrame, disabled, position, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
+const doorPictures = [
+  ['frame', '닫힘', '닫힌 문틀'], ['openFrame', '열림', '열린 문틀'], ['lockedFrame', '잠김', '잠긴 문틀']
+] as const
+
+export function RoomExitFields({ exit, label, choices, props, condition, preview, disabled, position, onId, onFrame, onNewProp }: {
   /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
-  id: string; label?: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
+  exit: Pick<MapExit, 'id' | 'frame' | 'openFrame' | 'lockedFrame' | 'opens'>; label?: string; disabled: boolean
+  choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
+  condition?: ReactNode
+  preview?: { picture: RoomExitPicture; change: (picture: RoomExitPicture) => void }
   position?: { value: MapExit['framePosition']; change: (value: MapExit['framePosition']) => void }
-  onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; onNewProp?: () => void; remove?: () => void
-  displayName: (name: string) => string | undefined
+  onId: (id: string) => void; onFrame: (key: RoomExitPicture, name: string) => void; onNewProp?: () => void
 }) {
-  const hintId = useId()
   // A name the editor gave (exit_1) stays out of the field, or leaving it would rename the exit to 「출구 1」.
+  const { id } = exit
   const shown = isEditorExitName(id) ? '' : id
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
-  const options = (names: string[]) => names.map((name) => <option key={name} value={name}>{displayName(name) || name}</option>)
+  const option = (name: string) => <option key={name} value={name}>{props[name]?.displayName || name}</option>
   return <div className="room-fields">
     <label>출입구 이름 <input aria-label="출입구 이름" key={id} defaultValue={shown} placeholder={label} disabled={disabled}
       onBlur={(event) => { if (event.target.value.trim() !== shown) onId(event.target.value.trim()) }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>
-    {(['frame', 'openFrame'] as const).map((key) => {
-      const selected = key === 'frame' ? frame : openFrame
-      const missing = selected && !choices.frames.includes(selected) && !choices.props.includes(selected)
-      const label = key === 'frame' ? '닫힌 문틀' : '열린 문틀'
-      const descriptionId = hintId + '-' + key
-      return <label key={key} className="room-material-select">{label}
-        <select aria-label={label} aria-describedby={selected ? descriptionId : undefined} value={selected} disabled={disabled || (!hasChoices && !selected)}
-          onChange={(event) => onFrame(key, event.target.value)}>
-          <option value="">문틀 없음</option>
-          {missing && <option value={selected}>{displayName(selected) || selected}</option>}
-          {choices.frames.length > 0 && <optgroup label="출입구 문틀">{options(choices.frames)}</optgroup>}
-          {choices.props.length > 0 && <optgroup label="한 칸 소품">{options(choices.props)}</optgroup>}
-        </select>
-        {selected && <small id={descriptionId}>{displayName(selected) || selected}</small>}
-      </label>
-    })}
+    {condition}
+    <fieldset className="room-exit-pictures">
+      <legend>문 그림</legend>
+      {doorPictures.map(([key, state, label]) => {
+        if (key === 'lockedFrame' && exit.opens !== 'key') return <div key={key} />
+        const selected = exit[key] ?? ''
+        const missing = selected && !choices.frames.includes(selected) && !choices.props.includes(selected)
+        const image = props[selected]?.image
+        const active = preview?.picture === key
+        return <div key={key} className="room-exit-picture">
+          <button type="button" aria-label={state} aria-pressed={preview ? active : undefined} disabled={disabled || !preview}
+            onClick={() => preview?.change(key)}>
+            <span className="room-exit-picture-thumb">{image && <RoomThumb image={image} size={36} />}</span>
+            <strong>{state}</strong>
+            <small>{active ? '미리 보는 중' : ' '}</small>
+          </button>
+          <select aria-label={label} title={selected ? props[selected]?.displayName || selected : undefined} value={selected} disabled={disabled || (!hasChoices && !selected)}
+            onChange={(event) => onFrame(key, event.target.value)}>
+            <option value="">그림 없음</option>
+            {missing && option(selected)}
+            {choices.frames.length > 0 && <optgroup label="출입구 문틀">{choices.frames.map(option)}</optgroup>}
+            {choices.props.length > 0 && <optgroup label="한 칸 소품">{choices.props.map(option)}</optgroup>}
+          </select>
+        </div>
+      })}
+    </fieldset>
     {position && <dl className="room-picked-rows">
       <dt>그림 위치</dt>
       <dd><span className="room-seg" role="group" aria-label="그림 위치">
@@ -311,17 +336,14 @@ export function RoomExitFields({ id, label, frame, openFrame, choices, open, has
       </span></dd>
     </dl>}
     {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 소품 가져오기</Button>}
-    <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />편집기에서 열린 문으로 보기</label>
-    {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀 없음</p>}
-    {remove && <Button disabled={disabled} onClick={remove}>출입구 빼기</Button>}
   </div>
 }
 
 /** A placed prop the player can use to open an exit: its order (map.gd's number) and how the editor names it. */
 export interface RoomSwitchChoice { order: number; label: string }
 
-export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, openRoom }: {
-  exit: MapExit; rooms: RoomLinkRoom[]; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: {
+  exit: MapExit; rooms: RoomLinkRoom[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
   openRoom?: (room: RoomLinkRoom) => void
 }) {
   // Choosing only the room saves too (W60e): the arrival exit can come later, even from an exit placed there afterwards.
@@ -349,17 +371,26 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
     {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출입구 없음
       {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}</p>}
     {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 넘어가지 않음</p>}
+    <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
+  </div>
+}
+
+export function RoomExitConditionFields({ exit, switches, disabled, change }: {
+  exit: MapExit; switches: RoomSwitchChoice[]; disabled: boolean; change: (patch: Partial<MapExit>) => void
+}) {
+  return <>
     <label className="room-material-select">열리는 때
       <select value={exit.opens ?? ''} disabled={disabled}
         onChange={(event) => {
           const opens = event.target.value
           change(opens === 'switch' ? { opens, switch: exit.switch ?? (switches.length === 1 ? switches[0].order : undefined) }
-            : { opens: opens === 'enemy-clear' ? opens : undefined, switch: undefined })
+            : { opens: opens === 'enemy-clear' || opens === 'key' ? opens : undefined, switch: undefined })
         }}>
         <option value="">늘 열림</option>
         {/* Every view fights in play since W62b (side rooms W59c). */}
         <option value="enemy-clear">적을 다 잡으면</option>
         <option value="switch">스위치를 누르면</option>
+        <option value="key">열쇠</option>
       </select>
     </label>
     {exit.opens === 'switch' && (switches.length ? <>
@@ -374,6 +405,5 @@ export function RoomExitLinkFields({ exit, rooms, switches, disabled, change, op
         : !switches.some(({ order }) => order === exit.switch) ? <p className="room-tool-hint">고른 스위치가 방에 없음</p>
         : <p className="room-tool-hint">소품 앞에서 ↑ 또는 Z로 열림</p>}
     </> : <p className="room-tool-hint">스위치로 쓸 소품 없음 · 문이 열린 채 시작 · 소품 먼저 놓기</p>)}
-    <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
-  </div>
+  </>
 }

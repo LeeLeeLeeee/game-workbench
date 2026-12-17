@@ -37,7 +37,7 @@ export function roomWallPiece(mask: number, set: Pick<RoomWallSet, 'masks' | 'fa
   return { index: piece ?? set.fallback, fallback: piece === undefined }
 }
 
-const framedCells = (exits: WallExit[]) => exits.filter((exit) => exit.frame || exit.openFrame).map(({ cell }) => cell)
+const framedCells = (exits: WallExit[]) => exits.filter((exit) => exit.frame || exit.openFrame || (exit.opens === 'key' && exit.lockedFrame)).map(({ cell }) => cell)
 
 function wallMask(walls: MapV2['walls'], frames: Set<string>, x: number, y: number) {
   let mask = 0

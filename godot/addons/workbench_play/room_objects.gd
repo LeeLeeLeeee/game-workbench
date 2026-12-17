@@ -32,18 +32,23 @@ var _notice_left := 0.0
 var _use_was_down := true
 
 ## placed: {node, sprite, mark} for every placed character, as room_preview.gd collects them.
-func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array) -> void:
+func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links: RoomLinks) -> void:
 	_host = host
 	_room = room
+	_links = links
 	for entry: Dictionary in placed:
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
 			_pickups.append({"node": entry.node, "sprite": entry.sprite})
 	var item_assets: Dictionary = data.get("itemAssets", {})
 	for item: Dictionary in data.get("items", []):
+		var order := int(item.get("order", -1))
+		var is_key: bool = item.get("role") == "key"
+		if is_key and _links.picked_key(order):
+			continue
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
 		if sprite != null:
-			room.add_actor(sprite, int(item.get("order", -1)))
-			_pickups.append({"node": sprite, "sprite": sprite})
+			room.add_actor(sprite, order)
+			_pickups.append({"node": sprite, "sprite": sprite, "key_order": order if is_key else null})
 	_total = _pickups.size()
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -62,9 +67,8 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array) -> vo
 		problem = "스위치가 방에 없어 %s을 열어 둡니다" % ("문" if missing.is_empty() else ", ".join(missing) + " 문")
 
 ## After room_links.gd closed the gated exits: opens the ones without a switch and puts the count line under info.
-func attach(info: Label, links: RoomLinks) -> void:
+func attach(info: Label) -> void:
 	_info = info
-	_links = links
 	if _links != null:
 		for id in _unswitched:
 			_links.open_exit(id)
@@ -143,12 +147,16 @@ func _physics_process(delta: float) -> void:
 			continue
 		_pickups.erase(pickup)
 		_taken += 1
+		if pickup.get("key_order") != null:
+			_links.take_key(pickup.key_order)
 		var node: Node2D = pickup.node
 		var fade := create_tween()
 		fade.tween_property(node, "modulate:a", 0.0, 0.15)
 		fade.tween_callback(node.queue_free)
 		_show()
 	if not used or _links == null:
+		return
+	if _links.try_key_door():
 		return
 	var reach := float(_room.tile_size) / 2.0
 	for entry: Dictionary in _switches.duplicate():

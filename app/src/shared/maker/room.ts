@@ -1,7 +1,7 @@
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
-import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
+import { baseWalkTerrain, mapCanvas, mapCellKey, mapCellPosition, mapTerrainsWithoutLabels, mapTileHeight, mergeTerrainCells, writeMapOutput, type MapExit, type MapFix, type MapPass, type MapProp, type MapSettings, type MapV2, type EditableMap, type RoomExitLink } from './map'
 import type { CollisionBox, PropLight } from './prop'
 import type { Point } from './projection'
 import type { RoomDoodleApplied, RoomDoodleImport } from './roomDoodleImport'
@@ -357,9 +357,17 @@ export function samePreviewProps(a: MapProp[], b: MapProp[]): boolean {
   return JSON.stringify(drawn(a)) === JSON.stringify(drawn(b))
 }
 
+export type RoomExitPicture = 'frame' | 'openFrame' | 'lockedFrame'
+export type RoomExitPreview = { id: string; picture: RoomExitPicture }
+
+export function roomExitPicture(exit: MapExit, preview?: RoomExitPreview): RoomExitPicture {
+  if (preview?.id === exit.id && (preview.picture !== 'lockedFrame' || exit.opens === 'key')) return preview.picture
+  return exit.opens === 'key' ? 'lockedFrame' : 'frame'
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
-  openExits = false, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
+  preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
   const side = map.view === 'side'
   const height = map.version === 3 ? heightGrid(map) : null
   const placed = [...walls, ...map.props.flatMap((entry, index) => {
@@ -384,7 +392,7 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     if (item) placed.push(sprite(item, at, item.anchor, 1, order, 0, 'item', index, height?.at(at)))
   })
   map.exits.forEach((exit, index) => {
-    const name = (openExits ? exit.openFrame ?? exit.frame : exit.frame) ?? ''
+    const name = exit[roomExitPicture(exit, preview)] ?? exit.frame ?? ''
     if (!Object.hasOwn(props, name)) return
     const prop = props[name]
     const [x, y] = exit.cell

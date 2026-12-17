@@ -41,7 +41,8 @@ func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "") 
 	# Called before room_links.gd uses up the arrival: keep it, so starting again enters by the same exit.
 	var arrival: Dictionary = host.get_tree().get_meta(RoomLinks.ARRIVAL, {})
 	if arrival.get("path") == host.scene_file_path:
-		_arrival = arrival.duplicate(true)
+		_arrival = arrival.duplicate()
+		_arrival.erase(RoomLinks.KEY_RUN)
 	_fall = _fall_motion(asset_file)
 	_hearts = Hearts.new()
 	_hearts.life = self

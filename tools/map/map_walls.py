@@ -83,7 +83,8 @@ def read_wall(root, s, name):
 
 
 def framed_cells(exits):
-    return {tuple(e["cell"]) for e in exits if e.get("frame") or e.get("openFrame")}
+    return {tuple(e["cell"]) for e in exits
+            if e.get("frame") or e.get("openFrame") or (e.get("opens") == "key" and e.get("lockedFrame"))}
 
 
 def resolve_pieces(walls, frames, sets, pieces, changed):
@@ -147,7 +148,7 @@ def wall_sprites(s, walls, pieces, sets):
 def exit_sprites(s, exits, props, raised=False):
     w = s["tileSize"]
     for exit in exits:
-        frame = exit.get("frame")
+        frame = (exit.get("lockedFrame") if exit.get("opens") == "key" else None) or exit.get("frame")
         if not frame:
             continue
         prop = props[frame]

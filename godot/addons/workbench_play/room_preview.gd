@@ -158,7 +158,7 @@ func _ready() -> void:
 	objects = RoomObjects.new()
 	objects.name = "RoomObjects"
 	add_child(objects)
-	objects.setup(self, room, data, placed)
+	objects.setup(self, room, data, placed, room_links)
 	if not objects.hint.is_empty():
 		controls += (" · " if not controls.is_empty() else "") + objects.hint
 	var lines: Array[String] = []
@@ -194,7 +194,7 @@ func _ready() -> void:
 	if room_links != null:
 		add_child(room_links)
 		room_links.setup(self, room, data.get("exits", []), exit_label)
-	objects.attach(info_label, room_links)
+	objects.attach(info_label)
 	if player != null:
 		walk_start = room.safe_spot(player.position, room.spot("player"))
 	_process(0.0)

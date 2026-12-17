@@ -1780,6 +1780,57 @@ function publishExitPictureRoom() {
   return { name, exits }
 }
 
+it('recovers and registers key doors and items with a locked-only picture', () => {
+  copyWallRoom(resolve('.'), game)
+  createRoomWithSentDoodle(game, 'top-down')
+  const name = 'key_room'
+  expect(createRoom(game, sentDoodleRoom, name, [10, 8])).toEqual({ ok: true })
+  const keyDir = registeredRoomPath(game, 'brass_key')
+  mkdirSync(keyDir, { recursive: true })
+  writeFileSync(join(keyDir, 'item.json'), '{}')
+  const key = new PNG({ width: 8, height: 8 })
+  key.data.fill(255)
+  writeFileSync(join(keyDir, 'brass_key.png'), PNG.sync.write(key))
+
+  const room = openRoom(game, name)
+  const exits: MapExit[] = [
+    { id: 'gate', cell: [2, 3], frame: 'gray_door', openFrame: 'gray_door_open', lockedFrame: 'test_prop', opens: 'key' },
+    { id: 'fallback', cell: [6, 3], frame: 'gray_door', opens: 'key' }
+  ]
+  const items = [{ asset: 'brass_key', at: [40, 40] as [number, number], order: 0, role: 'key' as const }]
+  const { passCheck, ...confirmed } = room.placement
+  const placement = writeMapOutput({ ...confirmed, exits, items }, roomFootprints(room.props))
+  const draft = keepRoomDraft(game, name, randomUUID(), placement, room.placement)
+  const recovered = openRoom(game, name, draft)
+  expect(recovered.placement).toMatchObject({ exits, items })
+  const pictures = (preview?: Parameters<typeof roomSprites>[3]) => roomSprites(recovered.placement, recovered.props, {}, preview)
+    .filter(({ kind }) => kind === 'exit').map(({ prop }) => prop.image)
+  expect(pictures()).toEqual([recovered.props.test_prop.image, recovered.props.gray_door.image])
+  expect(pictures({ id: 'gate', picture: 'openFrame' })).toEqual([recovered.props.gray_door_open.image, recovered.props.gray_door.image])
+
+  const saved = saveRoom(game, name, randomUUID(), recovered.revision, recovered.placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(publishRoom(game, name, saved.revision, undefined, undefined, addonScripts)).toMatchObject({
+    ok: true, room: { placement: { exits, items } }
+  })
+  expect(openRoom(game, name)).toMatchObject({ placement: { exits, items }, props: { test_prop: {} }, items: { brass_key: {} } })
+  const runtimeFile = join('generated/rooms/_runtime', 'room_links.gd')
+  const installedRuntime = readFileSync(join(game, runtimeFile), 'utf8')
+  const editedRuntime = installedRuntime + '\n# 손수 고친 코드\n'
+  writeFileSync(join(game, runtimeFile), editedRuntime)
+  const preview = makeRoomScene(game, name, openRoom(game, name).revision, addonScripts)
+  if (!preview.ok) throw new Error(preview.message)
+  expect(readFileSync(join(game, runtimeFile), 'utf8')).toBe(installedRuntime)
+  const backupFolder = join(game, '.workbench', 'room-runtime-backups')
+  const [backup] = readdirSync(backupFolder)
+  expect(readFileSync(join(backupFolder, backup, 'room_links.gd'), 'utf8')).toBe(editedRuntime)
+  expect(JSON.parse(readFileSync(join(game, dirname(preview.scene.path), 'map.json'), 'utf8'))).toMatchObject({ roomId: name, exits, items })
+  const scene = readFileSync(join(game, 'generated/rooms', name, 'published.tscn'), 'utf8')
+  expect(JSON.parse(JSON.parse(scene.match(/^map_json = (.+)$/m)![1]))).toMatchObject({
+    roomId: name, exits, items, itemAssets: { brass_key: { file: expect.stringContaining('/brass_key.png') } }
+  })
+})
+
 it('keeps exit picture positions through save and publish', () => {
   const { name, exits } = publishExitPictureRoom()
   const registered = registeredRoomPath(game, name)

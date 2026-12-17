@@ -552,6 +552,8 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	var frame: String = entry.data.get("frame", "")
 	if is_open:
 		frame = entry.data.get("openFrame", frame)
+	elif entry.data.get("opens") == "key":
+		frame = entry.data.get("lockedFrame", frame)
 	var picture_offset := Vector2.ZERO
 	if view == "top-down" and entry.data.get("framePosition") == "cell":
 		var cell := Vector2i(_point(entry.data.cell))
