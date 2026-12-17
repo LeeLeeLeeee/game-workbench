@@ -3,7 +3,7 @@ import type { MapSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement, RoomSnapshot } from '../../src/shared/maker/room'
 import { renderRoomGround, roomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { tilesetMasks } from '../../src/shared/maker/tileset'
-import { addTilesetTerrains, tilesetLinkDefaults } from '../../src/shared/maker/tilesetTerrains'
+import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells } from '../../src/shared/maker/tilesetTerrains'
 
 const GRASS = 'aixel:lib/11111111-1111-4111-8111-111111111111'
 const LAKE = 'aixel:lib/22222222-2222-4222-8222-222222222222'
@@ -155,4 +155,29 @@ it('starts the link fields of an overlay as 「빈 곳 · 덮개」 under its up
   const start = room()
   const side = { ...grass, view: 'side', terrains: [{ ...start.terrains[0], draw: false }, ...grass.terrains.slice(1)] } as RoomPlacement
   expect(tilesetLinkDefaults(side, tiles, 'grass-overlay')).toEqual({ upper: GRASS, lower: 'color:0' })
+})
+
+it('starts the link fields from the link this editor undid while its terrains remain, and leaves an unknown side empty (W84 리뷰)', () => {
+  // The overlay was linked to a terrain whose id is not its material: only the undone link knows the relation.
+  const start = room()
+  const grass = { ...start, terrains: [...start.terrains, { id: 'color:#40a040', name: 'color:#40a040', color: '#40a040', pass: 'walk' as const }] }
+  expect(tilesetLinkDefaults(grass, tiles, 'stone-overlay')).toEqual({ upper: undefined, lower: null })
+  expect(tilesetLinkDefaults(grass, tiles, 'stone-overlay', { upper: 'color:#40a040', lower: null })).toEqual({ upper: 'color:#40a040', lower: null })
+  // A terrain of the undone link is gone: back to what the tileset says.
+  expect(tilesetLinkDefaults(grass, tiles, 'stone-overlay', { upper: 'color:gone', lower: null })).toEqual({ upper: undefined, lower: null })
+  // A tileset with a drawn lower side never goes back to an empty lower side.
+  expect(tilesetLinkDefaults(grass, tiles, 'mud', { upper: 'color:#40a040', lower: null })).toBeUndefined()
+  expect(tilesetLinkDefaults(grass, tiles, 'mud', { upper: 'color:#40a040', lower: 'color:0' })).toEqual({ upper: 'color:#40a040', lower: 'color:0' })
+})
+
+it('finds the drawn cells of a link: either terrain, not a hidden one (W84 리뷰)', () => {
+  const start = room()
+  const [base] = start.terrains
+  const two = { ...start, terrains: [...start.terrains, { id: 'b', name: 'b', color: '#ffffff', pass: 'walk' as const }] }
+  expect(tilesetPaintsCells(two, { upper: 'b', lower: null })).toBe(false)
+  expect(tilesetPaintsCells(two, { upper: 'b', lower: base.id })).toBe(true)
+  const hidden = { ...two, terrains: [{ ...base, draw: false }, two.terrains[1]] }
+  expect(tilesetPaintsCells(hidden, { upper: 'b', lower: base.id })).toBe(false)
+  const painted = { ...hidden, terrain: hidden.terrain.map((row, y) => y === 0 ? ['b', ...row.slice(1)] : row) }
+  expect(tilesetPaintsCells(painted, { upper: 'b', lower: base.id })).toBe(true)
 })
