@@ -17,6 +17,7 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 import status
@@ -291,6 +292,12 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
         loaded = {"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
         loaded["lowerEmpty"] = lower_empty
+        sides = meta.get("quarterSides")
+        if (s["view"] == "quarter" and isinstance(sides, dict)
+                and all(type(sides.get(k)) is int and 0 <= sides[k] <= limit
+                        for k, limit in (("left", 100), ("right", 100), ("drop", 64)))
+                and ("color" not in sides or (isinstance(sides["color"], str) and re.fullmatch(r"#[0-9a-f]{6}", sides["color"])))):
+            loaded["quarterSides"] = sides
         images = {"tiles": atlas, "lower": lower}
         variants = meta.get("variants")
         if "variants" in meta:
@@ -822,11 +829,45 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             materials, material_inputs = registered_materials(d, s, layers)
             if materials:
                 summary += f" · 반복 재질 {', '.join(materials)}"
-            used, hidden_pixels = {}, {}
+            order = layout.get("terrainOrder")
+            render_settings = s
+            motion_overlap_pixels = None
+            if order is not None:
+                hidden = {t["id"] for t in layers if t.get("draw") is False}
+                added = [t["id"] for t in layers if t["id"] not in order]
+                order = sorted([*order, *added], key=lambda id: id not in hidden)
+                if s["view"] == "quarter":
+                    try:
+                        game_make = json.loads((d.parent / "_game.json").read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        game_make = {}
+                    thickness = (game_make.get("floorThickness") if isinstance(game_make, dict)
+                                 and game_make.get("version") == 1 and game_make.get("view") == "quarter" else None)
+                    if type(thickness) is int and 1 <= thickness <= 64:
+                        render_settings = {**s, "floorThickness": thickness}
+                        inputs.append("../_game.json")
+                if any("motion" in ts for ts in scene_sets):
+                    width, height_px = canvas(s)
+                    motion_overlap_pixels = np.zeros((height_px, width), dtype=bool)
+            height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
+            used, hidden_pixels, diagnostics = {}, {}, {}
             ground, missing, junctions = render_ground(
-                s, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
-                color_blocks=not design_back, materials=materials, used=used, hidden_pixels=hidden_pixels)
-            if scene_sets:
+                render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
+                color_blocks=not design_back, materials=materials, used=used, hidden_pixels=hidden_pixels,
+                terrain_order=order, diagnostics=diagnostics, motion_overlap_pixels=motion_overlap_pixels,
+                heights=height.get("heights"), stairs=height.get("stairs", ()))
+            if order is not None:
+                labels = {t["id"]: t.get("label", t["name"]) for t in layers}
+                notes = [f"{labels[entry['terrain']]} / 빈 곳 타일셋 필요 ({labels[entry['under']]} 위)"
+                         for entry in diagnostics["missingOverlays"]]
+                if "layout47" in diagnostics["blockedReasons"]:
+                    notes.append("47장 타일셋은 층으로 겹칠 수 없습니다.")
+                if "directMaterial" in diagnostics["blockedReasons"]:
+                    notes.append("반복 재질은 층으로 겹칠 수 없습니다.")
+                notes.append(f"막힌 모서리 {diagnostics['blockedCorners']}곳 · 막힌 칸 {diagnostics['blockedCells']}칸"
+                             f" · 움직임 겹침 {diagnostics['motionOverlaps']}픽셀")
+                preview_detail = " · ".join(notes)
+            elif scene_sets:
                 preview_detail = f"이어 줄 타일셋 없음 {len(missing)}쌍 · 세 재질 이상 만나는 곳 {junctions}곳은 색 블록"
             elif materials:
                 preview_detail = "연결한 재질 그림을 같은 색의 칸마다 반복합니다."
@@ -837,7 +878,6 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 original_layout = layout
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
-            height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
             structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors, height)
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
             placed_props = registered_props(d, s, layout["props"], props, frames)
@@ -870,11 +910,10 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                       **structure, "actors": actors,
                       "feet": feet, "passEdits": layout.get("passEdits", []), "seed": layout.get("seed", 1),
                       "ground": {"file": "map-ground.png", "size": list(ground.size)}}
-            if "terrainOrder" in layout:
-                order = layout["terrainOrder"]
-                hidden = {t["id"] for t in layers if t.get("draw") is False}
-                added = [t["id"] for t in layers if t["id"] not in order]
-                output["terrainOrder"] = sorted([*order, *added], key=lambda id: id not in hidden)
+            if order is not None:
+                output["terrainOrder"] = order
+            if floor := ground.info.get("floor"):
+                output["ground"]["floor"] = floor
             if "items" in layout:
                 output["items"] = items
             picture_outputs, pictures = [], []
@@ -912,8 +951,9 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             if height:
                 output.update(height, version=HEIGHT_RULES["mapVersion"])
                 check_height(output, footprints, wall_sets)
-            baked = render_ground_motion(s, output, scene_sets, color_blocks=not design_back, materials=materials,
-                                         base=ground, used=used, hidden_pixels=hidden_pixels)
+            baked = render_ground_motion(render_settings, output, scene_sets, color_blocks=not design_back, materials=materials,
+                                         base=ground, used=used, hidden_pixels=hidden_pixels,
+                                         motion_overlap_pixels=motion_overlap_pixels)
             motion_image = None
             if baked:
                 motion_image, output["ground"]["motion"] = baked

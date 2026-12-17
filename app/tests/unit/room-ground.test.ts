@@ -6,8 +6,8 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { renderGroundMotion } from '../../src/shared/maker/groundMotion'
 import { unprojectHeight } from '../../src/shared/maker/heightGeometry'
-import { DESIGN_BACKGROUND_ID, mapCanvas, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
-import { compositeRoomImage, hasDesignBackground, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
+import { compositeRoomImage, hasDesignBackground, quarterFloor, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { chooseTilesetVariant, diamondPixel, tileEntries, tilesetMasks, type TilesetLayout, type TilesetSettings } from '../../src/shared/maker/tileset'
 
 import { hashRoomMaterial } from '../../src/main/maker/roomMaterialRevisions'
@@ -94,34 +94,68 @@ it.each([16, 47] as const)('identifies lower material in a %s-tile quarter-view 
   expect(visible.has(0)).toBe(true)
 })
 
-type Ground = Pick<MapV2, 'terrain' | 'terrains'> & Partial<Pick<MapV2, 'seed'>>
+type Ground = Parameters<typeof renderRoomGround>[1]
+type GroundDiagnostics = Omit<ReturnType<typeof renderRoomGround>, 'image'>
+type MotionFixture = NonNullable<ReturnType<typeof renderGroundMotion>>['motion']
+type PythonGround = [number[], MapV2['missingTilesets'], number, string, GroundDiagnostics?, [string, MotionFixture]?]
 
-function pythonGround(settings: MapSettings, cases: Ground[], sets: RoomTiles[]) {
+function pythonGround(settings: MapSettings, cases: Ground[], sets: readonly (RoomTiles & { name?: string })[],
+  materials: Readonly<Record<string, RoomImage>> = {}): PythonGround[] {
   const encode = (image: RoomImage) => ({ ...image, data: Buffer.from(image.data).toString('base64') })
+  const encodeFrame = (frame: RoomTileFrame) => ({
+    lowerImage: encode(frame.lowerImage), tiles: Object.fromEntries(Object.entries(frame.tiles).map(([key, tile]) => [key, encode(tile)])),
+    variants: frame.variants && {
+      upper: { ...frame.variants.upper, images: frame.variants.upper.images.map(encode) },
+      lower: { ...frame.variants.lower, images: frame.variants.lower.images.map(encode) }
+    }
+  })
   return JSON.parse(execFileSync('python3', ['-c', [
     'import base64, json, sys',
     'from PIL import Image',
-    'from map_geometry import render_ground',
+    'from map_geometry import render_ground, render_ground_motion',
     'def image(d): return Image.frombytes("RGBA", (d["width"], d["height"]), base64.b64decode(d["data"]))',
-    's, maps, sets = json.load(sys.stdin)',
-    'for t in sets:',
+    'def frame(t):',
     '    t["tiles"] = {int(k): image(v) for k, v in t["tiles"].items()}',
     '    t["lowerImage"] = image(t["lowerImage"])',
     '    for v in t.get("variants", {}).values(): v["images"] = [image(i) for i in v["images"]]',
+    's, maps, sets, materials = json.load(sys.stdin)',
+    'materials = {name: image(i) for name, i in materials.items()}',
+    'for t in sets:',
+    '    frame(t)',
+    '    for cut in t.get("motion", {}).get("cuts", []): frame(cut)',
+    'def raw(img): return base64.b64encode(img.tobytes()).decode()',
     'def draw(m):',
-    '    img, missing, junctions = render_ground(s, m["terrain"], m["terrains"], sets, m.get("seed", 1))',
-    '    return [list(img.size), missing, junctions, base64.b64encode(img.tobytes()).decode()]',
+    '    diagnostics = {}',
+    '    blocks = not any(p["id"] == "design-background" and p["layer"] == "back" for p in m.get("pictures", []))',
+    '    img, missing, junctions = render_ground(s, m["terrain"], m["terrains"], sets, m.get("seed", 1),',
+    '        color_blocks=blocks, materials=materials, terrain_order=m.get("terrainOrder"), diagnostics=diagnostics,',
+    '        heights=m.get("heights"), stairs=m.get("stairs", []))',
+    '    result = [list(img.size), missing, junctions, raw(img)]',
+    '    if "terrainOrder" not in m: return result',
+    '    result.append(diagnostics)',
+    '    motion = render_ground_motion(s, m, sets, materials=materials, color_blocks=blocks)',
+    '    if motion: result.append([raw(motion[0]), motion[1]])',
+    '    return result',
     'print(json.dumps([draw(m) for m in maps]))'
   ].join('\n')], {
     timeout: 30_000, killSignal: 'SIGKILL',
     input: JSON.stringify([settings, cases, sets.map((set) => ({
-      ...set, variants: set.variants && {
-        upper: { ...set.variants.upper, images: set.variants.upper.images.map(encode) },
-        lower: { ...set.variants.lower, images: set.variants.lower.images.map(encode) }
-      }, lowerImage: encode(set.lowerImage), tiles: Object.fromEntries(Object.entries(set.tiles).map(([key, tile]) => [key, encode(tile)]))
-    }))]),
+      ...set, ...encodeFrame(set), motion: set.motion && { ...set.motion, cuts: set.motion.cuts.map(encodeFrame) }
+    })), Object.fromEntries(Object.entries(materials).map(([id, material]) => [id, encode(material)]))]),
     env: { ...process.env, PYTHONPATH: resolve('../tools/map') }, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
-  })) as [number[], MapV2['missingTilesets'], number, string][]
+  }))
+}
+
+function expectLayerParity(settings: MapSettings, map: Ground, sets: readonly (RoomTiles & { name?: string })[],
+  materials?: Readonly<Record<string, RoomImage>>) {
+  const [expected] = pythonGround(settings, [map], sets, materials)
+  const result = renderRoomGround(settings, map, sets, undefined, materials)
+  const { image, ...diagnostics } = result
+  expect([image.width, image.height, diagnostics]).toEqual([...expected[0], expected[4]])
+  const pixels = Buffer.from(expected[3], 'base64')
+  const firstMismatch = image.data.findIndex((byte, offset) => byte !== pixels[offset])
+  expect(firstMismatch, `byte ${firstMismatch}: TS ${image.data[firstMismatch]}, Python ${pixels[firstMismatch]}`).toBe(-1)
+  return { result, motion: expected[5] }
 }
 
 it('ignores an overlay-only link in the legacy ground rules in both runtimes', () => {
@@ -477,4 +511,179 @@ it('bakes two 16-cut sets in a 60×60 room', { timeout: 30_000 }, () => {
   } finally {
     rmSync(room, { recursive: true, force: true })
   }
+})
+
+const layerIds = ['sand', 'grass', 'stone', 'water']
+const layerColors = ['#d5ad6f', '#689b57', '#ac9497', '#598fbc']
+const layerTerrains = layerIds.map((id, index) => ({ id, name: id, color: layerColors[index] }))
+const layerRoom = (size: number, ids: [string, string, string, string] = ['sand', 'grass', 'stone', 'water']): Ground => ({
+  terrainOrder: layerIds, terrains: layerTerrains,
+  terrain: Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) =>
+    ids[Number(y >= size / 2) * 2 + Number(x >= size / 2)]))
+})
+
+function layerTiles(settings: MapSettings, id: string, color: string, alpha = 255): RoomTiles & { name: string } {
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const code = parseInt(color.slice(1), 16)
+  const tiles = Object.fromEntries(tilesetMasks(16).map((mask) => {
+    const tile = roomImage(w, h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (settings.view === 'quarter' && !diamondPixel(x, y, w, h)) continue
+      const u = (x + 0.5) / w, v = (y + 0.5) / h
+      const s = settings.view === 'quarter' ? u + v - 0.5 : u
+      const t = settings.view === 'quarter' ? v - u + 0.5 : v
+      const coverage = [ (1 - s) * (1 - t), s * (1 - t), s * t, (1 - s) * t ]
+        .reduce((sum, weight, bit) => sum + ((mask & (1 << bit)) ? weight : 0), 0)
+      if (mask !== 15 && coverage <= 0.48) continue
+      const shade = ((x * 11 + y * 19) % 17 === 0 ? -11 : 0)
+      tile.data.set([((code >> 16) & 255) + shade, ((code >> 8) & 255) + shade, (code & 255) + shade, alpha], (y * w + x) * 4)
+    }
+    return [mask, tile]
+  }))
+  return { name: id, upper: id, lower: null, lowerEmpty: true, lowerImage: tiles[0], layout: 16, tiles }
+}
+
+const pixel = ({ data, width }: RoomImage, x: number, y: number) =>
+  Array.from(data.subarray((y * width + x) * 4, (y * width + x + 1) * 4))
+
+it('composes cumulative corner masks for three and four terrains', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const sets = layerTerrains.map(({ id, color }) => layerTiles(settings, id, color))
+  const map = layerRoom(4)
+  const { result } = expectLayerParity(settings, map, sets)
+  const picked = new Int16Array(result.image.width * result.image.height)
+  renderRoomGround(settings, map, sets, picked)
+  for (const [x, y, mask] of [[26, 26, 15], [37, 26, 14], [26, 37, 12], [37, 37, 4]]) {
+    expect(picked[y * result.image.width + x]).toBe(mask)
+  }
+  const three = layerRoom(4, ['sand', 'grass', 'stone', 'grass'])
+  for (const input of [map, three]) {
+    const { result: { image, ...diagnostics } } = input === map ? { result } : expectLayerParity(settings, input, sets)
+    expect(diagnostics).toEqual({ missingTilesets: [], junctions: 0, missingOverlays: [], blockedCorners: 0,
+      blockedCells: 0, blockedReasons: [], motionOverlaps: 0 })
+    expect(image.data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true)
+  }
+  const { result: missing } = expectLayerParity(settings, map, sets.slice(0, 2))
+  expect(missing.missingOverlays).toEqual([
+    { terrain: 'stone', under: 'grass' }, { terrain: 'stone', under: 'sand' },
+    { terrain: 'water', under: 'grass' }, { terrain: 'water', under: 'stone' }
+  ])
+  expect(missing.blockedCorners).toBeGreaterThan(0)
+  expect(missing.junctions).toBe(1)
+  expect(pixel(missing.image, 37, 37)).toEqual([89, 143, 188, 255])
+})
+
+it('keeps pair-only transitions and prioritizes the existing pure variant alongside an overlay', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const variant = layerTiles(settings, 'grass', '#d0a42e').tiles[15]
+  const paired = {
+    ...grass, lower: 'sand', lowerEmpty: undefined, lowerImage: sand.tiles[15],
+    tiles: Object.fromEntries(Object.entries(grass.tiles).map(([mask, tile]) => {
+      const image = { ...sand.tiles[15], data: sand.tiles[15].data.slice() }
+      compositeRoomImage(image, tile, 0, 0)
+      return [mask, image]
+    })),
+    variants: { upper: { images: [variant], weights: [0, 1] }, lower: { images: [], weights: [1] } }
+  }
+  const map = layerRoom(4, ['sand', 'grass', 'sand', 'grass'])
+  const legacy = renderRoomGround(settings, { terrains: map.terrains, terrain: map.terrain }, [paired])
+  const { result } = expectLayerParity(settings, map, [paired])
+  expect(result).toEqual(legacy)
+  const overlay = layerTiles(settings, 'grass', '#477cab')
+  const { result: preferable } = expectLayerParity(settings, map, [overlay, paired])
+  expect(pixel(preferable.image, 50, 14)).toEqual(pixel(legacy.image, 50, 14))
+  expect(pixel(preferable.image, 34, 14)).not.toEqual(pixel(legacy.image, 34, 14))
+})
+
+it('leaves below-sky transparent and keeps visible overlay spill in the room footprint', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
+  const map = layerRoom(4, ['sand', 'sand', 'grass', 'stone'])
+  map.terrains = map.terrains.map((terrain) => ({ ...terrain, draw: terrain.id !== 'sand' }))
+  const sets = [
+    { ...layerTiles(settings, 'grass', layerColors[1]), lower: 'sand' },
+    layerTiles(settings, 'stone', layerColors[2])
+  ]
+  const { result: { image } } = expectLayerParity(settings, map, sets)
+  expect(pixel(image, 10, 6)).toEqual([0, 0, 0, 0])
+  expect(pixel(image, 42, 40)[3]).toBe(255)
+  // Edge pixels can extend over a transparent lower tile even when no terrain is hidden.
+  const protruding = { ...sets[0], tiles: { ...sets[0].tiles, 12: sets[0].tiles[15] } }
+  const two = { ...map, terrain: map.terrain.map((row) => row.map((id) => id === 'stone' ? 'grass' : id)) }
+  const legacy = { ...two, terrainOrder: undefined, terrains: layerTerrains }
+  expect(expectLayerParity(settings, two, [protruding]).result.image.data).toEqual(renderRoomGround(settings, legacy, [protruding]).image.data)
+  const legacyImage = renderRoomGround(settings, legacy, [protruding]).image
+  expect(pixel(legacyImage, 15, 27)[3]).toBe(255)
+  expect(Buffer.from(legacyImage.data).toString('base64')).toBe(pythonGround(settings, [legacy], [protruding])[0][3])
+})
+
+it('uses the painted layer for quarter-view edge color and excludes the empty lower link from styles', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 10, floorThickness: 4, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(4, ['sand', 'grass', 'stone', 'grass'])
+  map.terrains = map.terrains.map((terrain) => ({ ...terrain, draw: terrain.id !== 'sand' }))
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const stone = layerTiles(settings, 'stone', layerColors[2])
+  const style = { left: 100, right: 100, drop: 0, color: '#c62079' }
+  const sets = [grass, { ...grass, lower: 'sand', quarterSides: style },
+    { ...stone, tiles: Object.fromEntries(tilesetMasks(16).map((mask) => [mask, stone.tiles[mask === 0 ? 0 : 15]])),
+      quarterSides: { ...style, color: '#154ca4' } }]
+  expect(quarterFloor(settings, map, sets)).toEqual({
+    thickness: 4, styles: { grass: style, stone: { ...style, color: '#154ca4' } }
+  })
+  const { result: { image } } = expectLayerParity(settings, map, sets)
+  const { result: { image: top } } = expectLayerParity({ ...settings, floorThickness: undefined }, map, sets)
+  const edgeColors = new Set<string>()
+  for (let y = 0; y < top.height; y++) for (let x = 0; x < top.width; x++) {
+    const source = pixel(top, x, y)
+    if (!source[3] || (y + 1 < top.height && pixel(top, x, y + 1)[3])) continue
+    const cell = mapCellAt(settings, x + 0.5, y + 0.5) ?? mapCellAt(settings, x + 0.5, y)
+    if (cell && map.terrain[cell[1]][cell[0]] !== 'stone' && source[0] > 150) {
+      edgeColors.add(pixel(image, x, y + 1).join())
+    }
+  }
+  expect(edgeColors.has('21,76,164,255')).toBe(true)
+  expectLayerParity(settings, { ...map, heights: map.terrain.map((row, y) => row.map((_, x) => Number(x === 2 && y === 3)).join('')) }, sets)
+})
+
+it('keeps blended first-cut pixels when moving overlays collide and bakes both elsewhere', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(4, ['sand', 'grass', 'sand', 'stone'])
+  const moving = (id: string, first: string, second: string, alpha: number) => {
+    const still = layerTiles(settings, id, first, alpha)
+    return { ...still, motion: { cuts: [still, layerTiles(settings, id, second, alpha)], durations: [120, 200] } }
+  }
+  const sets = [layerTiles(settings, 'sand', layerColors[0]),
+    moving('grass', layerColors[1], '#bb9757', 255), moving('stone', layerColors[2], '#8599ad', 168)]
+  const { result, motion } = expectLayerParity(settings, map, sets)
+  const mask = new Uint8Array(result.image.width * result.image.height)
+  renderRoomGround(settings, map, sets, undefined, undefined, { motionOverlapPixels: mask })
+  expect(result.motionOverlaps).toBe(mask.reduce((sum, value) => sum + value, 0))
+  expect(result.motionOverlaps).toBeGreaterThan(0)
+  const baked = renderGroundMotion(settings, map, sets, undefined, result.image)!
+  expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['grass', 'stone'])
+  expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
+  for (const { rows, places } of baked.motion.groups) {
+    for (const [left, top, row] of places) {
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        if (!mask[(top + y) * result.image.width + left + x]) continue
+        expect(pixel(baked.image, x, (rows[0] + row) * 16 + y)[3]).toBe(0)
+        expect(pixel(baked.image, x + 16, (rows[0] + row) * 16 + y)[3]).toBe(0)
+      }
+    }
+  }
+})
+
+it('reports mixed 47-tile and direct-material edges while keeping unsupported terrain cellwise', () => {
+  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(4)
+  map.terrains = map.terrains.map((terrain) => terrain.id === 'water' ? { ...terrain, material: 'water-texture' } : terrain)
+  const sets = layerTerrains.slice(0, 2).map(({ id, color }) => layerTiles(settings, id, color))
+  sets.push({ ...fixture(settings, 47), name: 'stone', upper: 'stone', lower: 'sand' })
+  const direct = layerTiles(settings, 'water', layerColors[3]).tiles[15]
+  const { result } = expectLayerParity(settings, map, sets, { 'water-texture': direct })
+  expect(result.blockedReasons).toEqual(['directMaterial', 'layout47'])
+  expect(result.blockedCorners).toBeGreaterThan(0)
+  expect(result.blockedCells).toBeGreaterThan(0)
+  expect(pixel(result.image, 50, 50)).toEqual(pixel(direct, 2, 2))
 })

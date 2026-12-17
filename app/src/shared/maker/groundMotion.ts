@@ -1,5 +1,5 @@
 import { unprojectHeight } from './heightGeometry'
-import { mapTileHeight, type MapSettings, type MapV3 } from './map'
+import { mapCanvas, mapTileHeight, type MapSettings, type MapV3 } from './map'
 import { hasDesignBackground, renderRoomGround, roomImage, terrainOrder, type RoomImage, type RoomTiles } from './roomGround'
 
 export interface GroundMotion {
@@ -30,7 +30,9 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
   if (!animated.length || (settings.view === 'side' && hasDesignBackground(map.pictures))) return null
   const used = new Map<RoomTiles, [number, number, number, number]>()
   const hiddenPixels = new Map<RoomImage, Uint32Array>()
-  const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels }).image
+  const [canvasWidth, canvasHeight] = mapCanvas(settings)
+  const motionOverlapPixels = map.terrainOrder ? new Uint8Array(canvasWidth * canvasHeight) : undefined
+  const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels, motionOverlapPixels }).image
   const ground = base && !base.floor ? base : first
   const { width, height } = ground
   const basePixels = pixels(ground)
@@ -58,7 +60,7 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
         for (let py = Math.max(y, top); py < Math.min(y + h, bottom, height); py++) {
           for (let px = Math.max(x, left); px < Math.min(x + w, right, width); px++) {
             const i = py * width + px
-            if (ground.data[i * 4 + 3] !== 255) continue
+            if (motionOverlapPixels?.[i] || ground.data[i * 4 + 3] !== 255) continue
             const original = basePixels[i]
             const local = (py - top) * cropWidth + px - left
             if (!frames.some((frame) => frame[local] !== original)) continue
