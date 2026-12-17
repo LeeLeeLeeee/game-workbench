@@ -7,7 +7,7 @@ type OrderRoom = Pick<MapV2, 'terrain' | 'tilesets'> & { terrains: OrderTerrains
 /**
  * The order 「층으로 겹쳐 그리기」 starts from: hidden terrains at the bottom, then the linked pair tilesets' direction
  * (lower below upper) as a topological sort. Among terrains free to go next, the one with more cells goes lower, then
- * `terrains` order. A cycle is broken the same way: the remaining terrain with the most cells goes next.
+ * `terrains` order. When none is free, the cycle nothing else links into is cut at its terrain with the most cells.
  */
 export function initialTerrainOrder(room: OrderRoom): string[] {
   const cells = new Map(room.terrains.map(({ id }) => [id, 0]))
@@ -20,10 +20,25 @@ export function initialTerrainOrder(room: OrderRoom): string[] {
   for (const { upper, lower } of room.tilesets) {
     if (lower !== null && upper !== lower && left.has(upper) && left.has(lower)) below.get(upper)!.add(lower)
   }
+  // Terrains that reach `id` through the links still left (`id` itself only when it sits on a cycle).
+  const reaching = (id: string): Set<string> => {
+    const seen = new Set<string>()
+    const stack = [id]
+    while (stack.length) {
+      for (const under of below.get(stack.pop()!)!) {
+        if (!left.has(under) || seen.has(under)) continue
+        seen.add(under)
+        stack.push(under)
+      }
+    }
+    return seen
+  }
   const visible: string[] = []
   while (left.size) {
     const remaining = [...left].sort(lowerFirst)
-    const next = remaining.find((id) => [...below.get(id)!].every((under) => !left.has(under))) ?? remaining[0]
+    // Cutting a cycle that something links into would flip that link too, so a terrain hanging off a cycle stays above it.
+    const next = remaining.find((id) => [...below.get(id)!].every((under) => !left.has(under)))
+      ?? remaining.find((id) => [...reaching(id)].every((under) => reaching(under).has(id)))!
     visible.push(next)
     left.delete(next)
   }

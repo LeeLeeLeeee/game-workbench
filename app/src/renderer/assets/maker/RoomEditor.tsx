@@ -2686,6 +2686,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }
             if (order) {
               const index = new Map(map.terrains.map(({ id }, i) => [id, i]))
+              const pointerAbove = (event: DragEvent<HTMLElement>) => {
+                const box = event.currentTarget.getBoundingClientRect()
+                return event.clientY < box.top + box.height / 2
+              }
               // `to` is the place in the bottom → top order once the dragged terrain is taken out.
               const dropAt = (id: string, over: string, above: boolean) => {
                 const at = order.filter((entry) => entry !== id).indexOf(over)
@@ -2718,11 +2722,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     const drop = layerDrag?.over === id ? layerDrag.above ? 'above' : 'below' : undefined
                     return <div role="listitem" aria-label={name} key={id} className="room-terrain room-terrain-order" data-drop={drop}
                       onDragOver={(event) => {
-                        if (!layerDrag || layerDrag.id === id) return
-                        const box = event.currentTarget.getBoundingClientRect()
-                        const above = event.clientY < box.top + box.height / 2
-                        const to = dropAt(layerDrag.id, id, above)
-                        if (to === null || to < hiddenCount) return
+                        if (!layerDrag) return
+                        const above = pointerAbove(event)
+                        const to = layerDrag.id === id ? null : dropAt(layerDrag.id, id, above)
+                        if (to === null || to < hiddenCount) {
+                          if (layerDrag.over !== null) setLayerDrag({ ...layerDrag, over: null })
+                          return
+                        }
                         event.preventDefault()
                         event.dataTransfer.dropEffect = 'move'
                         if (layerDrag.over !== id || layerDrag.above !== above) setLayerDrag({ ...layerDrag, over: id, above })
@@ -2732,7 +2738,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                       }}
                       onDrop={(event) => {
                         event.preventDefault()
-                        const to = layerDrag && dropAt(layerDrag.id, id, layerDrag.above)
+                        const to = layerDrag && layerDrag.id !== id ? dropAt(layerDrag.id, id, pointerAbove(event)) : null
                         if (layerDrag && to !== null && to >= hiddenCount) moveLayer(layerDrag.id, to)
                         setLayerDrag(null)
                       }}>
@@ -2787,7 +2793,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (link === 'unused') unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
-          {map.tilesets.length > 0 && !map.terrainOrder && ground.junctions > 0 && <div className="room-order-offer">
+          {!map.terrainOrder && ground.junctions > 0 && <div className="room-order-offer">
             <p className="room-tool-hint">세 지형 이상이 만나는 곳 {ground.junctions}칸 · 색 블록</p>
             <Button disabled={locked} onClick={() => {
               const current = latest.current
@@ -3280,19 +3286,22 @@ function TileLinks({ names, tiles, room, disabled, onLink }: {
     <select id={`${id}-tile`} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)}>
       {names.map((name) => <option key={name} value={name}>{tiles[name]?.displayName || name}</option>)}
     </select>
-    <TileLinkFields key={JSON.stringify([name, link, defaults])} id={id} name={name} link={link} defaults={defaults} room={room} disabled={disabled} onLink={onLink} />
+    <TileLinkFields key={JSON.stringify([name, link, defaults])} id={id} name={name} link={link} defaults={defaults} lowerEmpty={!!tile?.lowerEmpty}
+      room={room} disabled={disabled} onLink={onLink} />
   </div>
 }
 
-function TileLinkFields({ id, name, link, defaults, room, disabled, onLink }: {
-  id: string; name: string; link?: TileLink; defaults?: Pick<TileLink, 'upper' | 'lower'>; room: RoomPlacement; disabled: boolean
+function TileLinkFields({ id, name, link, defaults, lowerEmpty, room, disabled, onLink }: {
+  id: string; name: string; link?: TileLink; defaults?: Pick<TileLink, 'upper' | 'lower'>
+  /** The tileset's lower side is empty, so it can link as an overlay (`lower: null`) whatever the saved link says. */
+  lowerEmpty: boolean; room: RoomPlacement; disabled: boolean
   onLink: (name: string, link: TileUse) => void
 }) {
   const [upper, setUpper] = useState(link?.upper ?? defaults?.upper ?? room.terrains[0].id)
   // A saved overlay link (`lower: null`) stays null until the person picks a terrain for it.
   const [lower, setLower] = useState<string | null>(link ? link.lower : defaults?.lower ?? room.terrains[1]?.id ?? upper)
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
-  const overlay = lower === null || link?.lower === null
+  const overlay = lowerEmpty || lower === null || link?.lower === null
   const unused = room.unusedTilesets?.includes(name)
   return <>
     <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
