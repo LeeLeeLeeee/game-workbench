@@ -23,14 +23,14 @@ TERRAIN = "02-pixel/terrain.json"
 
 def saved_room_terrains(layout):
     links = layout.get("tilesets")
-    has_overlay = isinstance(links, list) and any(
-        isinstance(link, dict) and "lower" in link and link["lower"] is None for link in links)
-    if "terrainOrder" not in layout and not has_overlay:
-        return []
+    links = [link for link in links if isinstance(link, dict)] if isinstance(links, list) else []
+    referenced = {link[part] for link in links for part in ("upper", "lower") if isinstance(link.get(part), str)}
+    keep_all = "terrainOrder" in layout or any("lower" in link and link["lower"] is None for link in links)
     terrains = layout.get("terrains")
     if not isinstance(terrains, list):
         return []
-    return [t for t in terrains if isinstance(t, dict) and isinstance(t.get("id"), str)]
+    return [t for t in terrains if isinstance(t, dict) and isinstance(t.get("id"), str)
+            and (keep_all or t["id"] in referenced)]
 
 
 class PlacementReadError(status.Stop):
@@ -61,7 +61,8 @@ def classified(d, spec, terrains=None, image=None, tile_hashes=None, *, source=N
         tiles = {}
         for entry in sets:
             tiles.setdefault(entry["upper"], entry["tiles"][max(entry["tiles"])])
-            tiles.setdefault(entry["lower"], entry["lowerImage"])
+            if entry["lower"] is not None and not entry["lowerEmpty"]:
+                tiles.setdefault(entry["lower"], entry["lowerImage"])
         grid = classify_materials(source, spec["map"], box, tiles, grid)
     return {"version": 1, "terrains": terrains, "terrain": grid}
 
@@ -394,7 +395,9 @@ def review_settings(s, data, settings):
     if (not isinstance(links, list) or any(
             not isinstance(entry, dict) or not isinstance(entry.get("name"), str)
             or not re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])
-            or any(not isinstance(entry.get(part), str) or entry[part] not in ids for part in ("upper", "lower"))
+            or not isinstance(entry.get("upper"), str) or entry["upper"] not in ids
+            or "lower" not in entry or (entry["lower"] is not None
+                                       and (not isinstance(entry["lower"], str) or entry["lower"] not in ids))
             or entry["upper"] == entry["lower"] for entry in links)
             or len({entry["name"] for entry in links}) != len(links)):
         raise ValueError("지형의 타일셋 연결을 읽을 수 없습니다.")
@@ -410,7 +413,7 @@ def reclassified(d, spec, state, data, cells, name):
         raise ValueError("등록 타일셋을 고르세요.")
     s = spec["map"]
     terrains, sets, _, _ = resources(
-        d, {**s, "tilesets": [name], "props": []}, record_revisions=True)
+        d, {**s, "tilesets": [name], "props": []}, record_revisions=True, preserve_legacy_empty=False)
     design = state["steps"]["01-design"]["outputs"]
     if not design:
         raise status.Stop("고른 디자인이 없습니다.")
@@ -444,7 +447,7 @@ def classification_settings(s, data, link, previous):
     styles.update(existing)
     if s["view"] == "side":
         for part, passage in (("upper", "block"), ("lower", "walk")):
-            if link[part] not in existing:
+            if link[part] is not None and link[part] not in existing:
                 styles[link[part]]["pass"] = passage
     return review_settings(s, data, {
         "styles": list(styles.values()),
@@ -488,7 +491,7 @@ def chosen_links(d, spec, data):
         return []
     ids = {terrain["id"] for terrain in data["terrains"]}
     return [{k: entry[k] for k in ("name", "upper", "lower")} for entry in sets
-            if entry["upper"] in ids and entry["lower"] in ids and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])]
+            if entry["upper"] in ids and (entry["lower"] is None or entry["lower"] in ids) and re.fullmatch(r"[a-z][a-z0-9_]{1,31}", entry["name"])]
 
 
 def saved_passes(d):
@@ -708,9 +711,14 @@ def confirm(d, expected, cells, design_background=None, settings=None, reclassif
                     raise status.Stop("지형 설정이 바뀌었습니다. 다시 열어 확인하세요.")
                 from map import registered_materials, resources
                 registered_materials(d, spec["map"], settings_change["styles"])
-                names = [link["name"] for link in settings_change["links"] if link["name"] not in spec["map"]["tilesets"]]
+                names = [link["name"] for link in settings_change["links"]
+                         if link["lower"] is None or link["name"] not in s["tilesets"]]
                 if names:
-                    resources(d, {**spec["map"], "tilesets": names, "props": []})
+                    _, sets, _, _ = resources(d, {**s, "tilesets": names, "props": []})
+                    empty = {entry["name"] for entry in sets if entry["lowerEmpty"]}
+                    for entry in settings_change["links"]:
+                        if entry["lower"] is None and entry["name"] not in empty:
+                            raise ValueError(f'{entry["name"]}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.')
             else:
                 settings_change = None
             if reclassification is not None:

@@ -7,8 +7,9 @@ import { buildProfile } from '../../src/main/aixel/profile'
 import { getGameMake, productionSettings, saveGameMake } from '../../src/main/productionFiles'
 import { readLibraryView } from '../../src/main/aixel/library'
 import { applyAixelImport, importAixelBundle, planAixelImport, recoverAixelImports } from '../../src/main/assets/aixelImport'
+import { aixelMaterialId } from '../../src/main/assets/aixelTileBundle'
 import { registeredAssets } from '../../src/main/assets/scan'
-import { roomResources } from '../../src/main/maker/roomResources'
+import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
 
@@ -36,7 +37,7 @@ const keep = { kind: 'file', pick: 'keep-game' } as const
 const read = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
 
 it.each([
-  { lower: { source: 'empty' }, alpha: 255, empty: true },
+  { lower: { source: 'empty' }, alpha: 0, empty: true },
   { lower: { source: 'words', description: '공기' }, alpha: 0, empty: true },
   { lower: { source: 'words', description: '빈 곳' }, alpha: 1, empty: false }
 ])('registers the empty lower contract for $lower with alpha $alpha', ({ lower, alpha, empty }) => {
@@ -47,7 +48,9 @@ it.each([
   }
   atlas.data[3] = alpha
   files['tiles.png'] = PNG.sync.write(atlas)
-  const bundle = publishTileBundle(library, 'tileset', 1, files, { materials: { ...TILE_MATERIALS, lower } })
+  if (lower.source === 'empty') files['lower.png'] = PNG.sync.write(new PNG({ width: 16, height: 16 }))
+  const upper = lower.source === 'empty' ? { source: 'words' as const, description: '빈 곳' } : TILE_MATERIALS.upper
+  const bundle = publishTileBundle(library, 'tileset', 1, files, { materials: { upper, lower } })
   const imported = importAixelBundle(bundle, game)
   expect(imported.status).toBe('installed')
   const markerFile = join(game, imported.dir, '.workbench-registration')
@@ -61,6 +64,27 @@ it.each([
   const { size, view, tileSize } = map
   const { tiles } = roomResources(game, { size, view, tileSize, tilesets: [name], props: [], description: '' }, map, [])
   expect(tiles[name]?.lowerEmpty).toBe(empty ? true : undefined)
+  if (empty) {
+    expect(roomMaterialChoices(game).tilesets).toMatchObject([{ name, lowerEmpty: true, terrains: [{ id: aixelMaterialId(TILE_LIBRARY, upper) }] }])
+  }
+})
+
+it.each([16, 47] as const)('rejects an empty label on an opaque lower tile in layout %s', (layout) => {
+  const bundle = publishTileBundle(library, 'tileset', 1, tilesetFiles({ layout }), {
+    materials: { ...TILE_MATERIALS, lower: { source: 'empty' } }
+  })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('모든 컷에서 투명') })
+})
+
+it('rejects an opaque lower.png even if the 16-tile atlas lower is empty', () => {
+  const files = tilesetFiles({ layout: 16 })
+  const atlas = PNG.sync.read(files['tiles.png'])
+  PNG.bitblt(new PNG({ width: 16, height: 16 }), atlas, 0, 0, 16, 16, 0, 0)
+  files['tiles.png'] = PNG.sync.write(atlas)
+  const bundle = publishTileBundle(library, 'tileset', 1, files, {
+    materials: { ...TILE_MATERIALS, lower: { source: 'empty' } }
+  })
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('모든 컷에서 투명') })
 })
 
 it('lists and installs v2 material, tileset and wall bundles with game frame metadata and aixel provenance', () => {

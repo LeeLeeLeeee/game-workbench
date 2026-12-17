@@ -21,6 +21,7 @@ it('validates nullable links and the hidden-first terrain permutation consistent
     withMapHeight({ ...overlay, terrainOrder: order }, {
       heightStep: 8, heights: ['10000000', ...Array<string>(7).fill('00000000')], stairs: [], heightFaces: 'ground'
     }),
+    { ...overlay, terrainOrder: order, terrains: [...terrains, terrains[1]] },
     { ...overlay, terrainOrder: ['stone', 'water'] },
     { ...overlay, terrainOrder: ['water', 'water'] },
     { ...overlay, terrainOrder: ['water'] },
@@ -32,7 +33,7 @@ it('validates nullable links and the hidden-first terrain permutation consistent
   ]
   const { size, view, tileSize } = linked
   const settings = { size, view, tileSize, tilesets: ['ground'], props: [], description: '' }
-  const expected = [true, true, true, true, false, false, false, false, false, false, false, false]
+  const expected = [true, true, true, true, false, false, false, false, false, false, false, false, false]
   expect(layouts.map((layout) => readMapOutput(layout, settings) !== null)).toEqual(expected)
   const python = execFileSync('python3', ['-c', [
     'import json, sys',

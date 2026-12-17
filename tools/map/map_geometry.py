@@ -73,7 +73,7 @@ def valid_terrain_order(layout):
         return False
     room_ids = {t["id"] for t in terrains}
     hidden = {t["id"] for t in terrains if t.get("draw") is False}
-    return len(order) == len(room_ids) and set(order) == room_ids and set(order[:len(hidden)]) == hidden
+    return len(terrains) == len(order) == len(room_ids) and set(order) == room_ids and set(order[:len(hidden)]) == hidden
 
 
 def valid_v2(s, layout, ids, in_map):
@@ -228,15 +228,18 @@ def classify_materials(source, s, box, tiles, fallback):
     height, width = source.shape[:2]
     foreground = sample_foreground(source)[0] if box is not None else source[..., 3] > 0
     percentiles = (20, 50, 80)
-    references = []
-    for image in tiles.values():
+    ids, references = [], []
+    for terrain, image in tiles.items():
         rgba = np.asarray(image)
         pixels = rgba[..., :3][rgba[..., 3] == 255]
-        references.append(np.percentile(material_features(pixels), percentiles, axis=0))
+        if len(pixels):
+            ids.append(terrain)
+            references.append(np.percentile(material_features(pixels), percentiles, axis=0))
+    if not references:
+        return fallback
     references = np.asarray(references)
     offsets = (np.arange(12) + .5) / 12
     x = np.arange(cols)[:, None, None] + offsets[None, None, :]
-    ids = list(tiles)
     for row in range(rows):
         y = row + offsets[None, :, None]
         if box is None:

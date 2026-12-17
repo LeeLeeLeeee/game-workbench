@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { aixelMaker } from '../../src/main/assets/aixelIdentity'
 import { applyAixelImport, importAixelBundle, planAixelImport } from '../../src/main/assets/aixelImport'
 import { registrationRecordPath, registrationWorkPath } from '../../src/main/assets/registrationState'
 import { captureRoomMaterialRevisions } from '../../src/main/maker/roomMaterialRevisions'
-import { roomResources } from '../../src/main/maker/roomResources'
+import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import type { MapSettings, MapV2 } from '../../src/shared/maker/map'
-import { motionStrip, motionTilesetFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
+import { motionStrip, motionTilesetFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
 
 vi.setConfig({ testTimeout: 30_000 })
 
@@ -152,4 +153,45 @@ it('gives the room every cut and hashes the motion strips the same way in both m
   expect(still.tiles[name].motion).toBeUndefined()
   expect(still.warnings).toEqual([])
   expect(still.tiles[name].motionProblem).toBe('『강가 타일셋』 물결 그림을 읽지 못해 멈춘 채로 보입니다.')
+})
+
+it.each([16, 47] as const)('checks every lower cut in layout %s before offering an empty link', (layout) => {
+  const cuts = 4
+  const files = motionTilesetFiles({ layout, cuts })
+  const clear = new PNG({ width: 16, height: 16 })
+  const clearAtlas = (bytes: Buffer, frames: number) => {
+    const atlas = PNG.sync.read(bytes)
+    for (let cut = 0; cut < frames; cut++) {
+      PNG.bitblt(clear, atlas, 0, 0, 16, 16, 0, cut * atlas.height / frames)
+    }
+    return PNG.sync.write(atlas)
+  }
+  if (layout === 16) files['tiles.png'] = clearAtlas(files['tiles.png'], 1)
+  files['lower.png'] = PNG.sync.write(clear)
+  files['motion/tiles.png'] = motionStrip(files['tiles.png'], cuts)
+  files['motion/lower.png'] = motionStrip(files['lower.png'], cuts)
+  // The 16 layout also has a lower tile in each atlas band. Exercise that path independently.
+  if (layout === 16) files['motion/lower.png'] = PNG.sync.write(new PNG({ width: 16, height: 16 * cuts }))
+  const explicitEmpty = { materials: { ...TILE_MATERIALS, lower: { source: 'empty' } } }
+  expect(planAixelImport(publishTileBundle(library, 'tileset', 1, files, explicitEmpty), game)).toMatchObject({
+    status: 'blocked', why: expect.stringContaining('모든 컷에서 투명')
+  })
+  const { dir } = importAixelBundle(publish(2, files), game)
+  const name = basename(dir)
+  const markerPath = join(game, dir, '.workbench-registration')
+  const marker = read(markerPath)
+  expect(marker.lowerEmpty).toBeUndefined()
+  writeFileSync(markerPath, tileJson({ ...marker, lowerEmpty: true }))
+  const resources = () => roomResources(game, { ...settings, tilesets: [name] }, map, []).tiles[name]
+  expect(resources().motion?.cuts).toHaveLength(cuts)
+  expect(resources().lowerEmpty).toBeUndefined()
+  expect(roomMaterialChoices(game).tilesets).toMatchObject([{ name, lowerEmpty: false }])
+
+  if (layout === 16) files['motion/tiles.png'] = clearAtlas(files['motion/tiles.png'], cuts)
+  files['motion/lower.png'] = PNG.sync.write(new PNG({ width: 16, height: 16 * cuts }))
+  const bundle = publishTileBundle(library, 'tileset', 3, files, explicitEmpty)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'updated' })
+  expect(read(markerPath).lowerEmpty).toBe(true)
+  expect(resources().lowerEmpty).toBe(true)
+  expect(roomMaterialChoices(game).tilesets).toMatchObject([{ name, lowerEmpty: true }])
 })

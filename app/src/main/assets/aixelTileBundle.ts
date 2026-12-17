@@ -41,8 +41,12 @@ export function readRegisteredTileMaterials(marker: unknown) {
   return materials ? { libraryId: marker.source.libraryId, materials } : null
 }
 
-export const aixelMaterialId = (libraryId: string, ref: LowerMaterialRef) =>
-  ref.source === 'asset' ? 'aixel:' + libraryId + '/' + ref.assetId : 'words:' + materialLabel(ref)
+export const EMPTY_LOWER_MATERIAL = 'empty:lower'
+
+export function aixelMaterialId(libraryId: string, ref: LowerMaterialRef): string {
+  if (ref.source === 'asset') return 'aixel:' + libraryId + '/' + ref.assetId
+  return ref.source === 'empty' ? EMPTY_LOWER_MATERIAL : 'words:' + ref.description
+}
 
 export function materialLabel(ref: LowerMaterialRef): string {
   if (ref.source === 'asset') return ref.name
@@ -51,6 +55,17 @@ export function materialLabel(ref: LowerMaterialRef): string {
 
 export const transparentLower = (image: { data: Uint8Array }) =>
   image.data.every((value, index) => index % 4 !== 3 || value === 0)
+
+export function transparentAtlasLower(atlas: PNG, width: number, height: number, cuts: number): boolean {
+  const cutHeight = atlas.height / cuts
+  for (let cut = 0; cut < cuts; cut++) {
+    for (let y = cut * cutHeight; y < cut * cutHeight + height; y++) {
+      const start = 4 * y * atlas.width
+      if (!transparentLower({ data: atlas.data.subarray(start, start + 4 * width) })) return false
+    }
+  }
+  return true
+}
 
 const emptyMaterial = { source: 'words', description: '' } as const
 
@@ -105,8 +120,7 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     const { layout, tileSize, tileWidth, tileHeight, columns, view } = output
     const atlas = check('tiles.png', columns * tileWidth, Math.ceil(layout / columns) * tileHeight)
     const lower = check('lower.png', tileWidth, tileHeight)
-    if (layout === 16) PNG.bitblt(atlas, lower, 0, 0, tileWidth, tileHeight, 0, 0)
-    const lowerEmpty = materials.lower.source === 'empty' || transparentLower(lower)
+    let lowerEmpty = layout === 16 ? transparentAtlasLower(atlas, tileWidth, tileHeight, 1) : transparentLower(lower)
     if (!output.variants && files.has(TILESET_VARIANTS)) throw new Error('variants.png를 지키려면 변형을 적은 tileset.json도 지켜야 합니다.')
     validateTilesetVariants(raw, () => readImage(files.get(TILESET_VARIANTS), TILESET_VARIANTS))
     const motion = readTilesetMotion(raw)
@@ -124,6 +138,11 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
         throw new Error(`${path}의 크기가 ${metadata}과 다릅니다. 필요 ${still.width}×${still.height * cuts}, 실제 ${strip.width}×${strip.height}`)
       }
       if (!strip.data.subarray(0, still.data.length).equals(still.data)) throw new Error(`${path}의 첫 컷이 ${first}.png와 다릅니다.`)
+      if (first === 'lower') lowerEmpty &&= transparentLower(strip)
+      if (first === 'tiles' && layout === 16) lowerEmpty &&= transparentAtlasLower(strip, tileWidth, tileHeight, cuts)
+    }
+    if (materials.lower.source === 'empty' && (!lowerEmpty || !transparentLower(lower))) {
+      throw new Error('아래 재질을 빈 곳으로 표시하려면 아래 그림이 모든 컷에서 투명해야 합니다.')
     }
     const camera = CAMERA_VIEWS.find(({ id }) => id === view)!.label
     const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''

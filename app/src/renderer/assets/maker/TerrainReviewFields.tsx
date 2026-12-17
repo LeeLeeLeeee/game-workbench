@@ -36,8 +36,10 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
   const kits = assets ? mapAssetChoices(assets, map).tilesets.filter((asset) => !asset.pending) : []
   const tile = kits.find(({ name }) => name === kit)
   const link = draft.links.find(({ name }) => name === kit)
+  const allowEmpty = link?.lower === null || tile?.lowerEmpty
   const options = terrains.map((terrain, i) => <option key={terrain.id} value={terrain.id}>{mapTerrainName(terrain, i)}</option>)
-  const terrainName = (id: string): string => {
+  const terrainName = (id: string | null): string => {
+    if (id === null) return '빈 곳'
     const i = terrains.findIndex((terrain) => terrain.id === id)
     return i < 0 ? '없는 지형' : mapTerrainName(terrains[i], i)
   }
@@ -64,7 +66,7 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         <Button type="button" aria-describedby={materialProblem} disabled={disabled} onClick={() => saveStyle(label, pass, '')}>연결 해제</Button>
       </div>}
     </div>
-    {kits.length > 0 && terrains.length > 1 && <>
+    {kits.length > 0 && <>
       <div className="mk-map-tools">
         <label>등록 타일셋 <select className="input" disabled={disabled} value={kit} onChange={(event) => { setKit(event.currentTarget.value); setChanging(false) }}>
           <option value="">고르기</option>
@@ -76,18 +78,20 @@ export function TerrainReviewFields({ gameId, map, terrains, selected, draft, di
         <p className="caption" role="status">{tile.displayName} 연결됨 · {map.view === 'side' ? '땅' : '위 지형'} {terrainName(link.upper)} · {map.view === 'side' ? '하늘' : '아래 지형'} {terrainName(link.lower)}</p>
         <Button type="button" disabled={disabled} onClick={() => setChanging(true)}>연결 바꾸기</Button>
       </div>}
-      {tile && (!link || changing) && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
+      {tile && (terrains.length > 1 || allowEmpty) && (!link || changing) && <form className="mk-map-tools" key={JSON.stringify([kit, link])} onSubmit={(event) => {
         event.preventDefault()
         setChanging(false)
         const fields = new FormData(event.currentTarget)
-        const upper = fields.get('upper'), lower = fields.get('lower')
-        if (typeof upper !== 'string' || typeof lower !== 'string' || upper === lower) return
+        const upper = fields.get('upper'), value = fields.get('lower')
+        const lower = value === '' && allowEmpty ? null : value
+        if (typeof upper !== 'string' || (lower !== null && typeof lower !== 'string') || upper === lower) return
         onChange({ ...draft, links: [...draft.links.filter(({ name }) => name !== kit), { name: kit, upper, lower }] })
       }}>
         <label>{map.view === 'side' ? '땅' : '위 지형'} ({tile.upperName}) <select name="upper" className="input" disabled={disabled}
           defaultValue={link?.upper ?? terrains.find(({ id }) => id === tile.terrains?.[0]?.id)?.id ?? selected}>{options}</select></label>
         <label>{map.view === 'side' ? '하늘(빈 곳)' : '아래 지형'} ({tile.lowerName}) <select name="lower" className="input" disabled={disabled}
-          defaultValue={link?.lower ?? terrains.find(({ id }) => id === tile.terrains?.[1]?.id)?.id ?? terrains.find(({ id }) => id !== selected)?.id}>{options}</select></label>
+          defaultValue={(link ? link.lower ?? '' : undefined) ?? terrains.find(({ id }) => id === tile.terrains?.[1]?.id)?.id ?? (allowEmpty ? '' : terrains.find(({ id }) => id !== selected)?.id)}>
+          {allowEmpty && <option value="">빈 곳</option>}{options}</select></label>
         <Button type="submit" disabled={disabled}>{link ? '연결 저장' : '연결'}</Button>
         {link && <Button type="button" disabled={disabled} onClick={() => { setChanging(false); onChange({ ...draft, links: draft.links.filter(({ name }) => name !== kit) }) }}>연결 해제</Button>}
       </form>}

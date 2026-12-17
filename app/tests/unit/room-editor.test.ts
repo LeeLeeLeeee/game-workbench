@@ -30,6 +30,7 @@ import { sha256File, writeJsonAtomic } from '../../src/main/infra/jsonStore'
 import { quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells, type RoomDoodleImportSource } from '../../src/shared/maker/roomDoodleImport'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { copyFixtureTree } from '../fixtures/fixture-tree'
+import { tileImage, tilesetFiles, tilesetRoom } from '../fixtures/aixel-tiles'
 import { copyFinishedRoomTiles, copyRoomExample, copyWallRoom, floor, lava, legacyRoom, makeWallRoom, placementPath, readPlacement, registeredRoomPath, roomTiles, wallRoom } from '../fixtures/rooms'
 
 vi.setConfig({ testTimeout: 60_000 })
@@ -362,6 +363,41 @@ it('requires a transparent lower tile and restores its overlay and terrain order
   expect(saveRoom(game, legacyRoom, randomUUID(), revision, { ...placement, brightness: 70 }, false).ok).toBe(true)
   expect(openRoom(game, legacyRoom, draft).placement).toMatchObject({ terrains, terrainOrder, tilesets, brightness: 70 })
   expect(readPlacement(game, legacyRoom)).toMatchObject({ terrainOrder, tilesets, brightness: 70 })
+})
+
+it('recovers both linked terrains in an unordered side room beside a saved brightness edit', () => {
+  const name = 'side_room'
+  const roomPath = registeredRoomPath(game, name)
+  mkdirSync(roomPath, { recursive: true })
+  writeJsonAtomic(join(roomPath, 'asset.json'), { version: 1, kind: 'map', motions: {} })
+  writeJsonAtomic(join(roomPath, 'map.json'), { ...tilesetRoom('unused'), view: 'side', tilesets: [] })
+  writeFileSync(join(roomPath, 'map-preview.png'), tileImage(128, 128))
+  writeFileSync(join(roomPath, 'map-ground.png'), tileImage(128, 128))
+  const tileset = 'side_empty'
+  const tilesetPath = registeredRoomPath(game, tileset)
+  mkdirSync(tilesetPath)
+  const files = tilesetFiles({ view: 'side', layout: 16 })
+  const atlas = PNG.sync.read(files['tiles.png'])
+  const clear = new PNG({ width: 16, height: 16 })
+  PNG.bitblt(clear, atlas, 0, 0, 16, 16, 0, 0)
+  files['tiles.png'] = PNG.sync.write(atlas)
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(tilesetPath, file), bytes)
+  writeJsonAtomic(join(tilesetPath, 'asset.json'), { version: 1, kind: 'tileset', motions: {} })
+
+  const { placement, revision } = openRoom(game, name)
+  const terrains: MapTerrain[] = [...placement.terrains,
+    { id: 'grass', name: '풀', color: '#205020', pass: 'walk' },
+    { id: 'sky', name: '빈 곳', color: '#000000', pass: 'walk', draw: false }]
+  const tilesets = [{ name: tileset, upper: 'grass', lower: 'sky' }]
+  const withLink = { ...placement, terrains, tilesets }
+  const changed = paintRoomTerrain(paintRoomTerrain(withLink, [[0, 0]], 'grass'), [[1, 0]], 'sky')
+  const draft = keepRoomDraft(game, name, randomUUID(), changed, placement)
+  expect(saveRoom(game, name, randomUUID(), revision, { ...placement, brightness: 70 }, false).ok).toBe(true)
+  const recovered = openRoom(game, name, draft)
+  expect(recovered.recovery).toBeUndefined()
+  expect(recovered.placement).toMatchObject({ terrains, tilesets, brightness: 70 })
+  expect(recovered.placement.terrainOrder).toBeUndefined()
+  expect(recovered.placement.terrain[0].slice(0, 2)).toEqual(['grass', 'sky'])
 })
 
 it('uses the game baseline and measures an actor without its transparent frame padding', () => {
