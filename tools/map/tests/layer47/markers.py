@@ -1,7 +1,8 @@
 """Test tiles encode set, mask and pixel coordinates in RGB.
 
 R = set number × 40 + kind (tile, lower, upper variant, lower variant).
-G = tile mask. B = y × 16 + x.
+G = tile mask. B = y × 16 + x for tiles up to 16 × 16.
+For wider tiles, B holds the low byte of the pixel index and R also holds its high bits.
 """
 from PIL import Image
 
@@ -10,9 +11,16 @@ from tileset_geometry import RULES, tile_mask, tile_size
 QUADRANT = {(0, 0): 1, (1, 0): 2, (1, 1): 4, (0, 1): 8}
 
 
+def marker(number, kind, mask, x, y, width, height, alpha=255):
+    if width <= 16 and height <= 16:
+        return number * 40 + kind, mask, y * 16 + x, alpha
+    index = y * width + x
+    return number * 40 + kind + 4 * (index >> 8), mask, index & 255, alpha
+
+
 def solid(number, kind, mask, width, height):
     image = Image.new("RGBA", (width, height))
-    image.putdata([(number * 40 + kind, mask, y * 16 + x, 255) for y in range(height) for x in range(width)])
+    image.putdata([marker(number, kind, mask, x, y, width, height) for y in range(height) for x in range(width)])
     return image
 
 
@@ -26,7 +34,7 @@ def cover16(number, mask, width, height):
             around = [on[j][i] for j in range(max(y - 1, 0), min(y + 2, height))
                       for i in range(max(x - 1, 0), min(x + 2, width))]
             alpha = (255 if all(around) else 128) if on[y][x] else (64 if any(around) else 0)
-            pixels.append((number * 40, mask, y * 16 + x, alpha) if alpha else (0, 0, 0, 0))
+            pixels.append(marker(number, 0, mask, x, y, width, height, alpha) if alpha else (0, 0, 0, 0))
     image = Image.new("RGBA", (width, height))
     image.putdata(pixels)
     return image

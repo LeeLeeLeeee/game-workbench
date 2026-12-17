@@ -17,7 +17,7 @@ import pixel
 import status
 from request_check import spec_matches
 from conftest import PROP_FIXTURE, read
-from layer47.cases import baseline_cases, draw, expected_cases, inputs, pair
+from layer47.cases import baseline_cases, cover, draw, expected_cases, inputs, motion_cases, pair
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
 from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
@@ -2503,13 +2503,27 @@ def test_layer47_edge_does_not_report_an_unpainted_terrain_as_missing_tileset():
     assert diagnostics["missingTilesets"] == []
 
 
+def test_layer47_rejects_translucent_base_from_an_unpainted_pair():
+    scene = {**expected_cases()["a-three-sand-grass-water"],
+             "legend": {"G": "grass", "W": "water", "S": "sand", "V": "void"},
+             "terrain": ["G G W", "G W W", "W W W"],
+             "terrainOrder": ["void", "sand", "water", "grass"],
+             "tilesets": [pair("foundation", "sand", "void"), pair("way"), cover()]}
+    s, room, sets, materials = inputs(scene)
+    assert draw(s, room, sets, materials)[1]["layer47"] == "way"
+
+    sets[0]["tiles"][255].putalpha(192)
+    image, diagnostics = draw(s, room, sets, materials)
+    assert diagnostics["layer47"] is None
+    assert diagnostics["stops47"] == [{"name": "way", "reasons": ["translucent"]}]
+    assert image.getchannel("A").getextrema() == (255, 255)
+
+
 @pytest.mark.parametrize("size", [9, 15])
 def test_layer47_motion_crops_and_bake_match_full_cuts(size):
     from map_geometry import render_ground_motion
 
-    scene = expected_cases()["i-four-terrain-edge"]
-    tilesets = [dict(ts, motion=ts["name"] in ("wcov", "rcov")) for ts in scene["tilesets"]]
-    s, room, sets, materials = inputs({**scene, "tileSize": size, "tilesets": tilesets})
+    s, room, sets, materials = inputs(motion_cases()[f"motion-{size}px"])
     used, collisions, cache = {}, {}, {}
     base, diagnostics = draw(s, room, sets, materials, used=used, motion_overlap_blocks=collisions, hidden_pixels=cache)
     assert diagnostics["layer47"] == "way"

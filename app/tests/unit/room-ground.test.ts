@@ -907,13 +907,18 @@ it('reports mixed 47-tile and direct-material edges while keeping unsupported te
 })
 
 // Shared 47-tile layer fixtures from tools/map/tests/layer47: hand-stamped expected scenes and pre-change baselines.
-interface Layer47Case {
+interface Layer47Input {
   name: string; settings: MapSettings; map: Ground; sets: (RoomTiles & { name: string })[]
   materials: Record<string, RoomImage>
+}
+
+interface Layer47Case extends Layer47Input {
   expected: { image: RoomImage; diagnostics: Record<string, unknown>; motion: { image: RoomImage; motion: MotionFixture } | null }
 }
 
-function layer47Cases(kind: 'expected' | 'baseline'): Layer47Case[] {
+function layer47Cases(kind: 'expected' | 'baseline'): Layer47Case[]
+function layer47Cases(kind: 'motion'): Layer47Input[]
+function layer47Cases(kind: 'expected' | 'baseline' | 'motion'): Layer47Input[] {
   const output = execFileSync('python3', [resolve('../tools/map/tests/layer47/cases.py'), kind], {
     timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
   })
@@ -923,7 +928,7 @@ function layer47Cases(kind: 'expected' | 'baseline'): Layer47Case[] {
       return { ...value, data: new Uint8Array(Buffer.from(value.data, 'base64')) }
     }
     return value
-  }) as Layer47Case[]
+  }) as Layer47Input[]
 }
 
 const expectSamePixels = (actual: RoomImage, expected: RoomImage, label: string) => {
@@ -966,31 +971,60 @@ it('names the reasons each used 47-tile pair stays out of the layers like Python
   })
 })
 
+it('rejects the layered 47-tile pair if its unpainted base comes from a translucent 47-tile pair', () => {
+  const { settings, map, sets } = layer47Cases('expected').find(({ name }) => name === 'a-three-sand-grass-water')!
+  const [way, water] = sets
+  const unpainted = { ...map, terrain: [['grass', 'grass', 'water'], ['grass', 'water', 'water'], ['water', 'water', 'water']],
+    terrains: [...map.terrains, { id: 'void', name: 'void', color: '#101018' }], terrainOrder: ['void', 'sand', 'water', 'grass'] }
+  const foundation = { ...way, name: 'foundation', upper: 'sand', lower: 'void' }
+  expect(expectLayerParity(settings, unpainted, [foundation, way, water]).result.layer47).toBe('way')
+
+  const upper = { ...foundation.tiles[255], data: foundation.tiles[255].data.map((byte, i) => i % 4 === 3 ? 192 : byte) }
+  const translucent = { ...foundation, tiles: { ...foundation.tiles, 255: upper } }
+  const { result } = expectLayerParity(settings, unpainted, [translucent, way, water])
+  expect(result.layer47).toBeNull()
+  expect(result.stops47).toEqual([{ name: 'way', reasons: ['translucent'] }])
+  expect(result.image.data.every((byte, i) => i % 4 !== 3 || byte === 255)).toBe(true)
+})
+
 it('matches Python and keeps every layered 47-tile room seamless across random rooms', () => {
   const scenes = layer47Cases('expected')
   const sources = ['a-three-sand-grass-water', 'g-odd-variants', 'i-four-terrain-edge'].map((name) => scenes.find((scene) => scene.name === name)!)
   let seed = 7
-  const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n
+  const random = (n: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return Math.floor(seed / 2 ** 32 * n)
+  }
   for (const source of sources) {
     const order = source.map.terrainOrder!
     const rooms: Ground[] = Array.from({ length: 12 }, (_, index) => {
       const [cols, rows] = [3 + random(4), 3 + random(4)]
-      // Keep sand lowest for half the rooms; the rest shuffle the order, including reversed pairs.
-      const shuffled = index % 2 ? [...order].sort(() => random(3) - 1) : order
+      // Keep the original order for half the rooms; shuffle the rest, including reversed pairs.
+      const shuffled = [...order]
+      if (index % 2) for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = random(i + 1)
+        const terrain = shuffled[i]
+        shuffled[i] = shuffled[j]
+        shuffled[j] = terrain
+      }
       return { ...source.map, terrainOrder: shuffled, seed: 1 + random(9),
         terrain: Array.from({ length: rows }, () => Array.from({ length: cols }, () => order[random(order.length)])) }
     })
     const settings = (room: Ground) => ({ ...source.settings, size: [room.terrain[0].length, room.terrain.length] as [number, number] })
+    expect(new Set(rooms.map((room) => settings(room).size.join())).size).toBeGreaterThan(1)
+    let layeredWithAllTerrains = false
     rooms.forEach((room, index) => {
       const [expected] = pythonGround(settings(room), [room], source.sets)
       const { image, ...diagnostics } = renderRoomGround(settings(room), room, source.sets)
       expect(diagnostics, `${source.name} #${index}`).toEqual(expected[4])
       expect(Buffer.from(image.data).toString('base64'), `${source.name} #${index}`).toBe(expected[3])
+      if (diagnostics.layer47 !== null && new Set(room.terrain.flat()).size === order.length) layeredWithAllTerrains = true
       if (diagnostics.layer47 === null || room.terrainOrder![0] !== 'sand' || source.name === 'a-three-sand-grass-water') return
       // With a cover on every upper terrain, the lowest-sand rooms leave no corner or pixel unpainted.
       expect(diagnostics.blockedCorners).toBe(0)
       expect(image.data.every((byte, offset) => offset % 4 !== 3 || byte === 255)).toBe(true)
     })
+    expect(layeredWithAllTerrains, source.name).toBe(true)
   }
 })
 
@@ -998,15 +1032,9 @@ it('crops the layered 47-tile ground and marks tile masks on its pieces', () => 
   const scene = layer47Cases('expected').find(({ name }) => name === 'a-three-sand-grass-water')!
   const { settings, map, sets } = scene
   const full = renderRoomGround(settings, map, sets)
-  const [width] = mapCanvas(settings)
   for (const bounds of [[3, 2, 17, 21], [8, 8, 24, 24], [0, 0, 5, 5]] as const) {
     const part = renderRoomGround(settings, map, sets, undefined, undefined, { bounds: [...bounds] })
-    const crop = roomImage(bounds[2] - bounds[0], bounds[3] - bounds[1])
-    for (let y = 0; y < crop.height; y++) {
-      const start = ((y + bounds[1]) * width + bounds[0]) * 4
-      crop.data.set(full.image.data.subarray(start, start + crop.width * 4), y * crop.width * 4)
-    }
-    expectSamePixels(part.image, crop, `bounds ${bounds.join()}`)
+    expectSamePixels(part.image, cropGround(full.image, bounds), `bounds ${bounds.join()}`)
   }
   const picked = new Int16Array(full.image.width * full.image.height)
   renderRoomGround(settings, map, sets, picked)
@@ -1020,3 +1048,39 @@ it('crops the layered 47-tile ground and marks tile masks on its pieces', () => 
   }
   expect(checked).toBeGreaterThan(picked.length / 2)
 })
+
+function cropGround(image: RoomImage, [left, top, right, bottom]: readonly [number, number, number, number]): RoomImage {
+  const crop = roomImage(right - left, bottom - top)
+  for (let y = 0; y < crop.height; y++) {
+    const start = ((y + top) * image.width + left) * 4
+    crop.data.set(image.data.subarray(start, start + crop.width * 4), y * crop.width * 4)
+  }
+  return crop
+}
+
+it.each(layer47Cases('motion').map((scene) => [scene.name, scene] as const))(
+  'crops layered 47-tile ground frame by frame and matches the Python motion bake for %s', (_, { settings, map, sets, materials }) => {
+    const { result, motion } = expectLayerParity(settings, map, sets, materials)
+    expect(result.layer47).toBe('way')
+    expect(result.motionOverlaps).toBeGreaterThan(0)
+
+    const used = new Map<RoomTiles, [number, number, number, number]>()
+    renderRoomGround(settings, map, sets, undefined, materials, { used })
+    const size = settings.tileSize
+    for (const set of sets) {
+      if (!set.motion) continue
+      const bounds = used.get(set)!
+      for (const [index, frame] of set.motion.cuts.entries()) {
+        const cut = { set, frame }
+        const full = renderRoomGround(settings, map, sets, undefined, materials, { cut }).image
+        for (const area of [bounds, [2, 3, size + 2, size + 4], [size + 1, size + 1, 2 * size, 2 * size]] as const) {
+          const part = renderRoomGround(settings, map, sets, undefined, materials, { bounds: [...area], cut }).image
+          expectSamePixels(part, cropGround(full, area), `${set.name} cut ${index}, bounds ${area.join()}`)
+        }
+      }
+    }
+
+    const baked = renderGroundMotion(settings, map, sets, materials, result.image)!
+    expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['rcov', 'wcov'])
+    expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
+  })
