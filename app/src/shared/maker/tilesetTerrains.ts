@@ -85,14 +85,31 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
  * A tileset whose lower side is empty starts as an overlay, 「빈 곳 · 덮개」 (the side view's sky when it has one, as
  * 「타일셋으로 새 지형」 does) under the terrain of its upper material.
  */
-export function tilesetLinkDefaults(current: RoomPlacement, tiles: RoomTileSets, name: string): { upper?: string; lower: string | null } | undefined {
+export function tilesetLinkDefaults(current: RoomPlacement, tiles: RoomTileSets, name: string,
+  remembered?: TileSide): { upper?: string; lower: string | null } | undefined {
   const tile = tiles[name]
   if (!tile) return undefined
   const has = (id: string | null): boolean => id !== null && current.terrains.some((entry) => entry.id === id)
+  // W84 리뷰: the link this editor undid, while its terrains are still in the room (an overlay may keep its empty lower side).
+  if (remembered && has(remembered.upper) && (remembered.lower === null ? tile.lowerEmpty : has(remembered.lower))) {
+    return { upper: remembered.upper, lower: remembered.lower }
+  }
   if (!tile.lowerEmpty) return tile.upper !== tile.lower && has(tile.upper) && has(tile.lower) ? { upper: tile.upper, lower: tile.lower } : undefined
   const upper = has(tile.upper) ? tile.upper : tile.upper.startsWith('aixel:') ? sameMaterialTerrain(current, tiles, tile.upper)?.id : undefined
   const hidden = current.view === 'side' ? current.terrains.find((entry) => entry.draw === false && entry.id !== upper) : undefined
   return { upper, lower: hidden?.id ?? null }
+}
+
+type TileSide = Pick<RoomPlacement['tilesets'][number], 'upper' | 'lower'>
+
+/**
+ * W84 리뷰: whether the room still has cells a tileset link draws, the drawn cells of its two terrains. 연결 해제 sets the
+ * tileset aside only when there are none; otherwise 게임에 넣기 asks for 쓰지 않음 or a new link by name.
+ */
+export function tilesetPaintsCells(current: Pick<RoomPlacement, 'terrain' | 'terrains'>, link: TileSide): boolean {
+  const hidden = new Set(current.terrains.filter((entry) => entry.draw === false).map(({ id }) => id))
+  const sides = new Set([link.upper, link.lower].filter((id): id is string => id !== null && !hidden.has(id)))
+  return current.terrain.some((row) => row.some((id) => sides.has(id)))
 }
 
 function sameMaterialTerrain(current: RoomPlacement, tiles: RoomTileSets, material: string): MapTerrain | undefined {

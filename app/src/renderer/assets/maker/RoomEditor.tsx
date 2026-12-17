@@ -7,7 +7,7 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { addTilesetTerrains, tilesetLinkDefaults, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
+import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
@@ -604,18 +604,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
     [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
   // W84: overlay tilesets draw only in layer mode, so without it their terrains stay color blocks (counted for the notice).
-  const overlayOnlyCells = useMemo(() => {
-    if (map.terrainOrder) return 0
-    const paired = new Set(map.tilesets.flatMap(({ upper, lower }) => lower === null ? [] : [upper, lower]))
-    const overlays = new Set(map.tilesets.filter(({ name, upper, lower }) => (lower === null || initial.tiles[name]?.lowerEmpty) && !paired.has(upper))
-      .map(({ upper }) => upper))
-    return overlays.size ? map.terrain.reduce((sum, row) => sum + row.filter((id) => overlays.has(id)).length, 0) : 0
-  }, [map.terrainOrder, map.tilesets, map.terrain, initial.tiles])
+  const overlayOnlyCells = useMemo(() => overlayBlockCells(map, initial.tiles, initial.materials),
+    [map, initial.tiles, initial.materials])
   const layerOffer = map.terrainOrder ? '' : overlayOnlyCells > 0
     ? `덮개 타일셋은 층으로 겹쳐 그릴 때만 쓰임 · 덮개 지형 ${overlayOnlyCells}칸 색 블록${ground.junctions > 0 ? ` · 세 지형 이상이 만나는 곳 ${ground.junctions}칸` : ''}`
     : ground.junctions > 0 ? `세 지형 이상이 만나는 곳 ${ground.junctions}칸 · 색 블록` : ''
   /** The order 층 끄기 dropped, so turning layers on again in this editor brings it back (W84). */
   const lastLayerOrder = useRef<string[]>(undefined)
+  /** Links undone here (연결 해제, 쓰지 않음), so picking the tileset again starts from its old terrains (W84 리뷰). */
+  const unlinked = useRef(new Map<string, TileLink>())
   function turnLayersOn() {
     const current = latest.current
     const kept = lastLayerOrder.current
@@ -2222,6 +2219,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [item, pickedItemCell, map])
   const draggedCell = draggedProp ? [draggedProp.x, draggedProp.y] as Point
     : draggedActor || draggedPickup ? cellAt((draggedActor ?? draggedPickup)!.at) : null
+  const stageOffer = !!layerOffer && !showOriginal && !comparing
   const stageNote = moving && draggedItem
     ? `「${placementName(initial, transient, draggedItem)}」 끄는 중 · ${draggedCell ? `칸 ${cellLabel(draggedCell)}` : '방 밖'} · ${snap ? '칸 맞춤 켬' : '칸 맞춤 끔'}`
     : asset ? `「${roomAssetName(initial, asset)}」 놓는 중 · 칸 고르기 · Esc 그만`
@@ -2668,7 +2666,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
                   aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
                   <span className="room-swatch" style={{ backgroundColor: entry.color }} />
-                  <span className="room-terrain-name">{mapTerrainName(entry, i)}</span>
+                  <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
                   {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && (fixed ? '그리지 않음 · 맨 아래 고정' : '그리지 않음')}</span>}
                 </Button>
                 <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
@@ -2777,7 +2775,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
                 </p>)}
                 {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
-                  {blockedNotice(reason, blockedName, initial.tiles, map)}
+                  {blockedNotice(reason, blockedName, initial.tiles, map, initial.materials)}
                 </p>)}
               </>
             }
@@ -2793,17 +2791,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               <summary>이름 없는 색 {unnamed.length}개</summary>{unnamed}
             </details>}</>
           })()}
-          {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} focus={linkFocus} onLink={(name, link) => {
+          {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} focus={linkFocus} unlinked={unlinked.current} onLink={(name, link) => {
             remember()
             const current = latest.current
             const tilesets = [...current.tilesets]
             const index = tilesets.findIndex((entry) => entry.name === name)
+            const old = index === -1 ? undefined : tilesets[index]
             const pair = link === 'unused' ? null : link
             if (index === -1 && pair) tilesets.push(pair)
             if (index !== -1) tilesets.splice(index, 1, ...(pair ? [pair] : []))
+            if (old && !pair) unlinked.current.set(name, old)
             const unusedTilesets = (current.unusedTilesets ?? []).filter((tile) => tile !== name)
-            // W84: 연결 해제 also sets the tileset aside; left unlinked it would only stop 게임에 넣기 until 쓰지 않음.
-            if (link === 'unused' || link === null) unusedTilesets.push(name)
+            // W84 리뷰: 연결 해제 sets the tileset aside only when no cell is drawn with it. With cells left it stays
+            // unlinked, and 게임에 넣기 names it with 「쓰지 않음」 and 「연결하기」 so the person decides.
+            if (link === 'unused' || (link === null && !(old && tilesetPaintsCells(current, old)))) unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
           {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없음 · 색 블록</p>
@@ -2974,17 +2975,23 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               return visibleBox(box) && <span className="room-chip room-problem-tag" data-warn style={{ left: box.x + box.width, top: box.y }}>문제 · 갈 수 없는 칸 {problemCells.length}칸</span>
             })()}
           </div>
-          {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
-          {/* W84: offered over the stage where the color blocks show, in a spot that does not move anything. */}
-          {layerOffer && !showOriginal && !comparing && <div className="room-stage-offer" data-below-note={stageNote ? '' : undefined}>
-            <span role="status">{layerOffer}</span>
-            <Button disabled={locked} onClick={turnLayersOn}>층으로 겹쳐 그리기</Button>
+          {/* W84 리뷰: the notes over the stage share one row that wraps, so none covers another, and pointers pass
+              through all of it but the offer's button. */}
+          {(stageNote || stageOffer || passOpacity > 0) && <div className="room-stage-notes">
+            {(stageNote || stageOffer) && <div className="room-stage-notes-left">
+              {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
+              {/* W84: offered over the stage where the color blocks show, in a spot that does not move anything. */}
+              {stageOffer && <div className="room-stage-offer">
+                <span role="status">{layerOffer}</span>
+                <Button disabled={locked} onClick={turnLayersOn}>층으로 겹쳐 그리기</Button>
+              </div>}
+            </div>}
+            {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
+              다닐 수 있음 {passCounts.walk}칸 · × 막힘 {passCounts.block}칸
+              {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
+              {problemCells.length > 0 && ` · 노랑 점선 = 갈 수 없는 칸 ${problemCells.length}칸`}
+            </p>}
           </div>}
-          {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
-            다닐 수 있음 {passCounts.walk}칸 · × 막힘 {passCounts.block}칸
-            {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
-            {problemCells.length > 0 && ` · 노랑 점선 = 갈 수 없는 칸 ${problemCells.length}칸`}
-          </p>}
           {comparing && versions.latest && newestVersion &&
             <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
           {/* W84: the review covers the bottom of the stage, so the tool bar above stays where it is. */}
@@ -3256,15 +3263,42 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
   return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
 }
 
+/** W84: the cells of terrains only an overlay tileset draws, color blocks while layers are off. */
+export function overlayBlockCells(map: Pick<RoomPlacement, 'terrainOrder' | 'tilesets' | 'terrain' | 'terrains'>,
+  tiles: RoomSnapshot['tiles'], materials: RoomSnapshot['materials']): number {
+  if (map.terrainOrder) return 0
+  const paired = new Set(map.tilesets.flatMap(({ upper, lower }) => lower === null ? [] : [upper, lower]))
+  // W84 리뷰: as the ground draws them, a hidden terrain or one with a repeated material is no color block.
+  const drawn = new Set(map.terrains.filter(({ draw, material }) => draw !== false && !(material && materials?.[material]))
+    .map(({ id }) => id))
+  const overlays = new Set(map.tilesets.filter(({ name, upper, lower }) => (lower === null || tiles[name]?.lowerEmpty) &&
+    !paired.has(upper) && drawn.has(upper)).map(({ upper }) => upper))
+  return overlays.size ? map.terrain.reduce((sum, row) => sum + row.filter((id) => overlays.has(id)).length, 0) : 0
+}
+
 /**
  * W84 써 보기: what keeps a tileset or a repeated material out of the layers, by name, and what to do about it.
  * 「「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림」
+ * W84 리뷰: the overlay named is the one of the side that is above in the room's layer order now, as the ground draws a
+ * 47-piece edge with it. A side with a repeated material keeps the edge whatever overlay is linked, so that says why.
  */
-function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement): string {
+export function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement,
+  materials: RoomSnapshot['materials']): string {
   if (reason === 'layout47') {
-    const upper = map.tilesets.find((link) => link.name === name)?.upper
-    return `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음${upper
-      ? ` · ${terrainNameById(map, upper)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림` : ''}`
+    const title = `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음`
+    const link = map.tilesets.find((entry) => entry.name === name)
+    if (!link || link.lower === null) return title
+    const sides = [link.upper, link.lower]
+    const textured = sides.flatMap((id) => {
+      const material = map.terrains.find((entry) => entry.id === id)?.material
+      return material && materials?.[material] ? [`「${terrainNameById(map, id)}」`] : []
+    })
+    if (textured.length) return `${title} · 반복 재질 지형 ${textured.join(', ')} 때문에 덮개로 못 바꿈`
+    const order = map.terrainOrder ?? []
+    const above = order.indexOf(link.upper) < order.indexOf(link.lower) ? link.lower : link.upper
+    const covered = map.tilesets.some((entry) => entry.upper === above && tiles[entry.name]?.layout === 16 &&
+      (entry.lower === null || tiles[entry.name]?.lowerEmpty))
+    return covered ? title : `${title} · ${terrainNameById(map, above)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`
   }
   const terrains = map.terrains.flatMap((entry, i) => entry.material === name ? [`「${mapTerrainName(entry, i)}」`] : [])
   return `반복 재질 지형${terrains.length ? ` ${terrains.join(', ')}` : ''}은 층으로 겹치지 않음`
@@ -3277,6 +3311,8 @@ function terrainNameById(map: RoomPlacement, id: string) {
 
 type TileLink = RoomPlacement['tilesets'][number]
 type TileUse = TileLink | 'unused' | null
+/** The value of 「지형 고르기」, a side of 「타일셋 연결」 not picked yet (no terrain id is a control character). */
+const PICK_TERRAIN = '\u0000'
 
 function TerrainLabelField({ label, placeholder, disabled, onSave }: {
   label: string | undefined; placeholder: string; disabled: boolean; onSave: (label: string | undefined) => void
@@ -3329,9 +3365,12 @@ function NewTilesetTerrain({ tiles, room, disabled, onSelect, onAdd }: {
   </div>
 }
 
-function TileLinks({ names, tiles, room, disabled, focus, onLink }: {
+function TileLinks({ names, tiles, room, disabled, focus, unlinked, onLink }: {
   names: string[]; tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean
-  focus?: { name: string; count: number }; onLink: (name: string, link: TileUse) => void
+  focus?: { name: string; count: number }
+  /** Links undone in this editor, by tileset. */
+  unlinked: ReadonlyMap<string, TileLink>
+  onLink: (name: string, link: TileUse) => void
 }) {
   const id = useId()
   const [selected, setName] = useState(names[0])
@@ -3346,7 +3385,7 @@ function TileLinks({ names, tiles, room, disabled, focus, onLink }: {
   const name = names.includes(selected) ? selected : names[0]
   const link = room.tilesets.find((entry) => entry.name === name)
   const tile = tiles[name]
-  const defaults = tilesetLinkDefaults(room, tiles, name)
+  const defaults = tilesetLinkDefaults(room, tiles, name, unlinked.get(name))
   return <div className="room-links" ref={box}>
     <h2>타일셋 연결</h2>
     <label htmlFor={`${id}-tile`}>타일셋</label>
@@ -3364,21 +3403,26 @@ function TileLinkFields({ id, name, link, defaults, lowerEmpty, room, disabled, 
   lowerEmpty: boolean; room: RoomPlacement; disabled: boolean
   onLink: (name: string, link: TileUse) => void
 }) {
-  const [upper, setUpper] = useState(link?.upper ?? defaults?.upper ?? room.terrains[0].id)
+  // W84 리뷰: a side nothing points at starts empty (「지형 고르기」) for the person to pick, not on the room's first terrain.
+  const [upper, setUpper] = useState<string | undefined>(link?.upper ?? defaults?.upper)
   // A saved overlay link (`lower: null`) stays null until the person picks a terrain for it.
-  const [lower, setLower] = useState<string | null>(link ? link.lower : defaults ? defaults.lower : room.terrains[1]?.id ?? upper)
+  const [lower, setLower] = useState<string | null | undefined>(link ? link.lower : defaults?.lower)
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
+  const pick = <option value={PICK_TERRAIN} disabled>지형 고르기</option>
   const overlay = lowerEmpty || lower === null || link?.lower === null
   const unused = room.unusedTilesets?.includes(name)
   return <>
     <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
-    <select id={`${id}-upper`} value={upper} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>{terrains}</select>
-    <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
-    <select id={`${id}-lower`} value={lower ?? ''} disabled={disabled} onChange={(event) => setLower(event.target.value || null)}>
-      {overlay && <option value="">빈 곳 · 덮개</option>}{terrains}
+    <select id={`${id}-upper`} value={upper ?? PICK_TERRAIN} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>
+      {upper === undefined && pick}{terrains}
     </select>
-    <Button disabled={disabled || upper === lower || (link?.upper === upper && link.lower === lower)}
-      onClick={() => onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>
+    <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
+    <select id={`${id}-lower`} value={lower === undefined ? PICK_TERRAIN : lower ?? ''} disabled={disabled}
+      onChange={(event) => setLower(event.target.value || null)}>
+      {lower === undefined && pick}{overlay && <option value="">빈 곳 · 덮개</option>}{terrains}
+    </select>
+    <Button disabled={disabled || upper === undefined || lower === undefined || upper === lower || (link?.upper === upper && link.lower === lower)}
+      onClick={() => upper !== undefined && lower !== undefined && onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>
     {link && <Button disabled={disabled} onClick={() => onLink(name, null)}>연결 해제</Button>}
     {unused ? <p>쓰지 않음</p> : <Button disabled={disabled} onClick={() => onLink(name, 'unused')}>쓰지 않음</Button>}
   </>
