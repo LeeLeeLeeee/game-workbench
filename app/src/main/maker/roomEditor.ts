@@ -1696,7 +1696,10 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     const materials = mapMaterialBlockers(store, requiredMaterials)
     if (materials.length) return blocked(materials, revision)
     if (room.warnings.length) throw new Error(room.warnings.join(' '))
-    if (room.unlinked.length > 0) throw new Error('사용할 타일셋의 위·아래 지형을 먼저 연결하세요.')
+    if (room.unlinked.length > 0) {
+      const names = room.unlinked.map((tile) => `「${room.tiles[tile]?.displayName || tile}」`).join(', ')
+      throw new Error(`연결 안 된 타일셋 ${names} · 「타일셋 연결」에서 「쓰지 않음」으로 빼거나 위·아래 지형을 연결하세요.`)
+    }
     checkRoomLoader(game, room)
     const previewOutsideApi = room.outsideFloor ? OUTSIDE_API : 0
     let publishedWork = work

@@ -125,6 +125,16 @@ it('numbers saved versions, refuses an unchanged one and counts what changed sin
   const three = { ...working.placement, exits: [{ id: 'a', cell: [0, 1] as [number, number] }, { id: 'b', cell: [0, 2] as [number, number] }, { id: 'c', cell: [0, 3] as [number, number] }] }
   expect(roomChangeSummary(three, { ...three, exits: three.exits.slice(1) })).toBe('출입구 1')
   expect(roomChangeSummary(three, { ...three, brightness: 60, exits: [...three.exits, { id: 'd', cell: [0, 4] }] })).toBe('출입구 1 · 방 설정 1')
+  // W84: the 게임에 다시 넣기 summary says when layer mode was turned on or off or its order moved.
+  const ids = three.terrains.map(({ id }) => id)
+  const layered = { ...three, terrainOrder: ids }
+  expect(roomChangeSummary(three, layered)).toBe('층으로 겹쳐 그리기 켬')
+  expect(roomChangeSummary(layered, three)).toBe('층으로 겹쳐 그리기 끔')
+  expect(roomChangeCount(three, layered)).toBe(1)
+  const added = { ...layered, terrains: [...three.terrains, { id: 'extra', name: '더', color: '#123456', pass: 'walk' as const }], terrainOrder: [...ids, 'extra'] }
+  expect(roomChangeSummary(layered, added)).toBe('지형 종류 1')
+  expect(ids.length).toBeGreaterThan(1)
+  expect(roomChangeSummary(layered, { ...layered, terrainOrder: [...ids].reverse() })).toBe('층 순서 바뀜')
   const second = saveRoomVersion(game, room, revision)
   if (!second.ok) throw new Error(second.message)
   expect(second.versions.versions.map(({ version }) => version)).toEqual([2, 1])

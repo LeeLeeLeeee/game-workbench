@@ -80,6 +80,21 @@ export function addTilesetTerrains(current: RoomPlacement, name: string, tiles: 
   }
 }
 
+/**
+ * The terrains 「타일셋 연결」 starts from for a tileset that is not linked (W84): its own two sides when the room has them.
+ * A tileset whose lower side is empty starts as an overlay, 「빈 곳 · 덮개」 (the side view's sky when it has one, as
+ * 「타일셋으로 새 지형」 does) under the terrain of its upper material.
+ */
+export function tilesetLinkDefaults(current: RoomPlacement, tiles: RoomTileSets, name: string): { upper?: string; lower: string | null } | undefined {
+  const tile = tiles[name]
+  if (!tile) return undefined
+  const has = (id: string | null): boolean => id !== null && current.terrains.some((entry) => entry.id === id)
+  if (!tile.lowerEmpty) return tile.upper !== tile.lower && has(tile.upper) && has(tile.lower) ? { upper: tile.upper, lower: tile.lower } : undefined
+  const upper = has(tile.upper) ? tile.upper : tile.upper.startsWith('aixel:') ? sameMaterialTerrain(current, tiles, tile.upper)?.id : undefined
+  const hidden = current.view === 'side' ? current.terrains.find((entry) => entry.draw === false && entry.id !== upper) : undefined
+  return { upper, lower: hidden?.id ?? null }
+}
+
 function sameMaterialTerrain(current: RoomPlacement, tiles: RoomTileSets, material: string): MapTerrain | undefined {
   // A terrain is reused only when every aixel material it stands for is this one: 「타일셋 연결」 can put any terrain on a
   // side, so a link that names this material may point at the terrain of another material.
