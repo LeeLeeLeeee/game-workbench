@@ -424,6 +424,9 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const renderSettings = settings.view === 'quarter' && floorThickness ? { ...settings, floorThickness } : settings
   const floor = quarterFloor(renderSettings, placement, placement.tilesets.flatMap(({ name, upper, lower }) =>
     resources.tiles[name] ? [{ ...resources.tiles[name], upper, lower }] : []))
+  const savedVersions = roomVersions(game, name, settings)
+  const installed = inGame === undefined || savedVersions.inGame !== undefined
+    ? null : readRoomMapOutput(inGame, configured, legacyExitCells)
   const snapshot: RoomSnapshot = {
     revision: openedRevision, settings: renderSettings, placement, registered: hasRoomRegistration(game, name),
     registrationMigration,
@@ -440,6 +443,8 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
+    ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? { tilesets: [] }
+      : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'
       : undefined,
@@ -449,7 +454,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     warnings: resources.warnings, wallSetProblems: resources.wallSetProblems, originalGround, originalPreview,
     originalPreviewMatchesPlacement,
     drafts: openDrafts(game, name), ...roomResizeHistorySnapshot(files.resizeHistory, name),
-    versions: roomVersions(game, name, settings)
+    versions: savedVersions
   }
   snapshot.sceneCurrent = roomSceneIsCurrent(snapshot)
   if (openedRevision !== files.revision()) throw new Error(conflict)

@@ -27,7 +27,7 @@ import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
 import { useEffectClock } from '../effects/effectClock'
 import { RoomGodotRow, RoomSavedPanel, roomCheckSummary, roomVersionDate } from './RoomVersionsPanel'
-import { roomChangeCount, roomChangeSummary, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
+import { roomChangeCount, roomChangeSummary, roomLayerChange, sameRoomVersion, type RoomCheckMark, type RoomStartState, type RoomVersions } from '../../../shared/maker/roomVersions'
 import { CAMERA_VIEWS } from '../../../shared/maker/kinds'
 import { defaultRoomLayers, isRoomLayerLocked, RoomLayers } from './RoomLayers'
 import { RoomDoodleImportOverlay, RoomDoodleImportPanel } from './RoomDoodleImportPanel'
@@ -1661,12 +1661,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const version = currentVersion?.version ?? (await saveVersion())?.versions.at(0)?.version
     if (version !== undefined) await publish(undefined, false, version)
   }
+  const installedTerrain = versions.inGame === undefined ? initial.unnumberedInstalledTerrain : publishBase
+  const installedLayerChange = installedTerrain && roomLayerChange(installedTerrain, map)
+  const newCovers = installedTerrain ? map.tilesets.flatMap(({ name, lower }) => {
+    const cover = initial.tiles[name]
+    if (lower !== null && (!cover?.lowerEmpty || cover.layout !== 16)) return []
+    if (installedTerrain.tilesets.some((link) => link.name === name)) return []
+    return [cover?.displayName ?? name]
+  }) : []
   function askPublish() {
     // W60d: the game holds only the layout draft 배치 초안 put in and this version was tried without a problem, so
     // putting the placed room in asks nothing again. Anything the dialog would warn about still opens it.
     // Props moved or removed since the draft went in still open it (W60d review 2).
     if (initial.inGameDraft && samePreviewProps(initial.inGameDraft.props, map.props) && versions.inGame === undefined &&
-      currentVersion?.check?.tried?.result === 'ok' && !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
+      currentVersion?.check?.tried?.result === 'ok' && !installedLayerChange && !newCovers.length &&
+      !hasCodeHandoff && !materialChanges.length && !footingWarning && !map.resizeChanges?.length) {
       void publishSaved()
       return
     }
@@ -2418,6 +2427,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             : versions.inGame === undefined ? '게임에 든 방을 바꿈'
               : versions.inGame === publishTarget ? `게임에 든 ${versions.inGame}판을 다시 넣음`
                 : `게임에 든 ${versions.inGame}판을 바꿈${publishBase ? ` · ${versions.inGame}판 뒤로 고친 것: ${roomChangeSummary(publishBase, map)}` : ''}`}
+            {registered && versions.inGame === undefined && installedLayerChange && ` · ${installedLayerChange}`}
+            {registered && newCovers.length > 0 && ` · 새 덮개 타일셋 ${newCovers.map((name) => `「${name}」`).join(', ')}`}
             {registered && materialChanges.length > 0 && <> · {needsMaterialCheck ? '확인할 재료' : '바뀐 재료'}: {roomMaterialSummary(materialChanges)}</>}</dd>
           <dt>들어가는 것</dt>
           <dd>캐릭터 {map.actors.length}{roleCounts && `(${roleCounts})`} · 소품 {map.props.length}개 · {map.exits.length
@@ -2661,13 +2672,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             const hiddenCount = map.terrains.filter(({ draw }) => draw === false).length
             const terrainRow = (entry: RoomPlacement['terrains'][number], i: number) => {
               const moving = motionTerrains.has(entry.id)
-              const fixed = !!order && entry.draw === false
               return <>
                 <Button className={map.view === 'side' ? 'room-terrain-side' : undefined}
                   aria-pressed={tool === 'terrain' && terrain === entry.id} onClick={() => { setTerrain(entry.id); chooseTool('terrain') }}>
                   <span className="room-swatch" style={{ backgroundColor: entry.color }} />
                   <span className="room-terrain-name" title={mapTerrainName(entry, i)}>{mapTerrainName(entry, i)}</span>
-                  {map.view === 'side' && <span className="room-terrain-draw-note">{entry.draw === false && (fixed ? '그리지 않음 · 맨 아래 고정' : '그리지 않음')}</span>}
+                  {map.view === 'side' && !order && <span className="room-terrain-draw-note">{entry.draw === false && '그리지 않음'}</span>}
                 </Button>
                 <select ref={footing?.id === entry.id ? footingPassSelect : undefined}
                   aria-label={`${mapTerrainName(entry, i)} 기본 통행`} value={entry.pass ?? 'walk'} disabled={locked}
@@ -2766,13 +2776,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                           moveLayer(id, order.indexOf(id) + (event.key === 'ArrowUp' ? 1 : -1))
                         }}>⠿</button>}
                       {terrainRow(entry, i)}
-                      {fixed && map.view !== 'side' && <span className="room-order-end room-order-fixed">맨 아래 고정</span>}
+                      {fixed && <span className="room-order-end room-order-fixed">{map.view === 'side' ? '그리지 않음 · 맨 아래 고정' : '맨 아래 고정'}</span>}
                     </div>
                   })}
                 </div>
                 <p className="room-order-end" aria-hidden>아래층</p>
                 {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
                   {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
+                </p>)}
+                {ground.missingJunctionOverlays.map(({ terrain, corners }) => <p className="room-tool-hint room-order-notice" role="status" key={terrain}>
+                  세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
                 </p>)}
                 {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
                   {blockedNotice(reason, blockedName, initial.tiles, map, initial.materials)}
@@ -2809,9 +2822,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           }} />}
           {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없음 · 색 블록</p>
             : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.blockedCorners + ground.blockedCells > 0)) && <details className="room-ground-details">
-              <summary>자세히 · 색 블록으로 남은 곳</summary>
+              <summary>{ground.missingJunctionOverlays.length > 0 ? '자세히 · 타일셋이 더 필요한 곳' : '자세히 · 색 블록으로 남은 곳'}</summary>
               <p className="room-tool-hint">{[ground.missingTilesets.length > 0 && `연결 타일셋 없는 쌍 ${ground.missingTilesets.length}개`,
-                !!map.terrainOrder && ground.blockedCorners > 0 && `층으로 못 그린 모서리 ${ground.blockedCorners}곳`,
+                !!map.terrainOrder && ground.blockedCorners > 0 && `층을 모두 그리지 못한 모서리 ${ground.blockedCorners}곳`,
                 !!map.terrainOrder && ground.blockedCells > 0 && `층으로 못 그린 칸 ${ground.blockedCells}칸`].filter(Boolean).join(' · ')}</p>
               {ground.missingTilesets.map((pair) => <p className="room-tool-hint" key={`${pair.a},${pair.b}`}>
                 이어 줄 타일셋 없음: {terrainNameById(map, pair.a)} / {terrainNameById(map, pair.b)}

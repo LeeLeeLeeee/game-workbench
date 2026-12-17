@@ -690,7 +690,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         return [(min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)) for dx, dy, _ in corners]
 
     missing, blocked, junctions = set(), set(), 0
-    blocked_corners, missing_overlays, blocked_names = 0, set(), {}
+    blocked_corners, missing_overlays, missing_junction_overlays, blocked_names = 0, set(), {}, {}
 
     def mark_blocked(reason, name):
         names = blocked_names.setdefault(reason, set())
@@ -862,6 +862,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         ts = directed_pairs.get((upper, lowest)) if count == 2 else None
                         if count != 2 or upper in overlays or ts is None:
                             layer_count, incomplete = 0, False
+                            base_pair = None
                             for index in range(1, count):
                                 rank = sorted_ranks[index]
                                 terrain_id = terrain_order[rank]
@@ -869,10 +870,18 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                     continue
                                 overlay = overlays.get(terrain_id)
                                 if overlay is None:
+                                    if count > 2:
+                                        missing_junction_overlays[terrain_id] = missing_junction_overlays.get(terrain_id, 0) + 1
+                                        # Keep the side-view silhouette beneath the covers that can already be drawn.
+                                        if index == 1 and s["view"] == "side":
+                                            base_pair = directed_pairs.get((terrain_id, lowest))
+                                            if base_pair:
+                                                continue
+                                    else:
+                                        missing_overlays.add((terrain_id, lowest))
+                                        if frozenset((terrain_id, lowest)) not in pairs:
+                                            missing.add((min(terrain_id, lowest), max(terrain_id, lowest)))
                                     incomplete = True
-                                    missing_overlays.add((terrain_id, terrain_order[sorted_ranks[index - 1]]))
-                                    if count == 2 and frozenset((terrain_id, lowest)) not in pairs:
-                                        missing.add((min(terrain_id, lowest), max(terrain_id, lowest)))
                                     continue
                                 bitmask = 0
                                 for i, (_, _, bit) in enumerate(corners):
@@ -880,12 +889,18 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                         bitmask |= bit
                                 layers[layer_count], layer_masks[layer_count] = overlay, bitmask
                                 layer_count += 1
-                            if incomplete:
+                            if incomplete or base_pair:
                                 blocked_corners += 1
                                 junctions += count > 2
-                                continue
+                                if incomplete:
+                                    continue
                             clear(at)
-                            if lowest not in hidden:
+                            if base_pair:
+                                bitmask = sum(bit for i, (_, _, bit) in enumerate(corners) if cell_ranks[i] >= sorted_ranks[1])
+                                tile = strip_hidden(base_pair, bitmask) if lowest in hidden else frame_at(base_pair)["tiles"][bitmask]
+                                mark_used(base_pair, at)
+                                paint(layer, tile, at, base_pair["upper"])
+                            elif lowest not in hidden:
                                 material = pure.get(lowest)
                                 if material:
                                     ts, side = material
@@ -969,6 +984,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         blocked_reasons = sorted(blocked_names)
         diagnostics.update(missingTilesets=missing_tilesets, junctions=junctions,
                            missingOverlays=[{"terrain": id, "under": under} for id, under in sorted(missing_overlays)],
+                           missingJunctionOverlays=[{"terrain": id, "corners": corners}
+                                                    for id, corners in sorted(missing_junction_overlays.items())],
                            blockedCorners=blocked_corners, blockedCells=len(blocked) if layered else 0,
                            blockedReasons=blocked_reasons,
                            blockedTilesets=[{"reason": reason, "name": name} for reason in blocked_reasons

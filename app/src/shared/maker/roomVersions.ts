@@ -125,9 +125,10 @@ function entryChanges(a: readonly unknown[], b: readonly unknown[]): number {
 const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'wallSets', 'seed', 'shadowPalette', 'designBackground',
   'terrainReviewSettings', 'heightStep'] as const
 
-/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
 /** W84 layer mode: turned on or off, or the terrains both versions have in a different order (a new terrain alone is not). */
-function layerChange(before: RoomPlacement, after: RoomPlacement): string | undefined {
+type LayerOrder = Pick<RoomPlacement, 'terrainOrder'>
+
+export function roomLayerChange(before: LayerOrder, after: LayerOrder): string | undefined {
   if (!before.terrainOrder || !after.terrainOrder) {
     return before.terrainOrder ? '층으로 겹쳐 그리기 끔' : after.terrainOrder ? '층으로 겹쳐 그리기 켬' : undefined
   }
@@ -136,11 +137,12 @@ function layerChange(before: RoomPlacement, after: RoomPlacement): string | unde
   return kept(before.terrainOrder) !== kept(after.terrainOrder) ? '층 순서 바뀜' : undefined
 }
 
+/** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
 export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number; text?: string }[] {
   if (sameRoomVersion(before, after)) return []
   const v3 = before.version === 3 || after.version === 3
   const field = (map: RoomPlacement, key: typeof ROOM_SETTINGS[number]) => JSON.stringify(sorted((map as unknown as Record<string, unknown>)[key]) ?? null)
-  const layers = layerChange(before, after)
+  const layers = roomLayerChange(before, after)
   const changes: { kind: string; count: number; text?: string }[] = [
     { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
     { kind: '소품', count: entryChanges(before.props, after.props) },

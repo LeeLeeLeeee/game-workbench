@@ -237,6 +237,7 @@ button.room-order-handle:focus-visible { outline: 1px solid var(--fog); outline-
 .room-order-notice { word-break: keep-all; overflow-wrap: break-word; }
 /* W84 리뷰: a long terrain name stays on one line in the layer list (the whole name in its title), so rows keep one height. */
 .room-terrain-order > button { min-width: 0; }
+.room-terrain-order .room-terrain-side { grid-template-rows: auto; }
 .room-terrain-order .room-terrain-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* W84: 등록 미리보기 sits over the bottom of the stage instead of above the tool bar, so the bar never moves. */
 .room-stage-panel {

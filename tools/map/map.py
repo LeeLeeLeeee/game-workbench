@@ -893,6 +893,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 labels = {t["id"]: t.get("label", t["name"]) for t in layers}
                 notes = [f"{labels[entry['terrain']]} / 빈 곳 타일셋 필요 ({labels[entry['under']]} 위)"
                          for entry in diagnostics["missingOverlays"]]
+                notes.extend(f"세 지형 이상이 만나는 {entry['corners']}곳에 {labels[entry['terrain']]} 덮개 타일셋 필요"
+                             for entry in diagnostics["missingJunctionOverlays"])
                 if "layout47" in diagnostics["blockedReasons"]:
                     notes.append("47장 타일셋은 층으로 겹칠 수 없습니다.")
                 if "directMaterial" in diagnostics["blockedReasons"]:
