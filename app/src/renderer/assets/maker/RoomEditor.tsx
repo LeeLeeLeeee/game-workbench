@@ -598,12 +598,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
   const stageHeights = stageMap.version === 3 ? stageMap.heights : undefined
   const stageStairs = stageMap.version === 3 ? stageMap.stairs : undefined
-  const ground = useMemo(() => {
-    // A variable, not a literal: the ground's map type takes `terrainOrder` once the layer rule lands (W84).
-    const groundMap = { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
-      heights: stageHeights, stairs: stageStairs, ...(map.terrainOrder && { terrainOrder: map.terrainOrder }) }
-    return renderRoomGround(settings, groundMap, setData, undefined, initial.materials)
-  }, [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
+  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
+    heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
+    [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
@@ -617,11 +614,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const designGround = map.view === 'side' && hasDesignBackground(map.pictures)
   const heights = map.version === 3 ? map.heights : undefined
   const stairs = map.version === 3 ? map.stairs : undefined
-  const motionRequest = useMemo(() => {
-    const motionMap = { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs,
-      ...(map.terrainOrder && { terrainOrder: map.terrainOrder }) }
-    return { settings, map: motionMap, sets: setData, materials: initial.materials, base: background }
-  }, [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, heights, stairs, setData, initial.materials, background])
+  const motionRequest = useMemo(() => ({
+    settings, map: { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures, heights, stairs, terrainOrder: map.terrainOrder },
+    sets: setData, materials: initial.materials, base: background
+  }), [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, heights, stairs, setData, initial.materials, background])
   const [bakedMotion, setBakedMotion] = useState<{
     request: typeof motionRequest; value: ReturnType<typeof renderGroundMotion>
   } | null>(null)
@@ -2703,7 +2699,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 layerFocus.current = id
                 edit({ ...current, terrainOrder: next }, false, remember)
               }
-              const overlays = missingOverlays(ground)
               return <>
                 <div className="room-order-head">
                   <span className="room-tool-hint">층으로 겹쳐 그리는 중</span>
@@ -2760,8 +2755,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   })}
                 </div>
                 <p className="room-order-end" aria-hidden>아래층</p>
-                {overlays.map(({ terrain: upper, under }) => <p className="room-tool-hint" role="status" key={`${upper},${under}`}>
+                {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
                   {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
+                </p>)}
+                {ground.blockedReasons.map((reason) => <p className="room-tool-hint room-order-notice" role="status" key={reason}>
+                  {reason === 'layout47' ? '47장 타일셋은 층으로 겹치지 않음' : '반복 재질 지형은 층으로 겹치지 않음'}
                 </p>)}
               </>
             }
@@ -2797,10 +2795,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             }}>층으로 겹쳐 그리기</Button>
           </div>}
           {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없음 · 색 블록</p>
-            : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.junctions > 0)) && <details className="room-ground-details">
+            : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.blockedCorners + ground.blockedCells > 0)) && <details className="room-ground-details">
               <summary>자세히 · 색 블록으로 남은 곳</summary>
               <p className="room-tool-hint">{[ground.missingTilesets.length > 0 && `연결 타일셋 없는 쌍 ${ground.missingTilesets.length}개`,
-                !!map.terrainOrder && ground.junctions > 0 && `세 지형 이상이 만나는 곳 ${ground.junctions}칸`].filter(Boolean).join(' · ')}</p>
+                !!map.terrainOrder && ground.blockedCorners > 0 && `층으로 못 그린 모서리 ${ground.blockedCorners}곳`,
+                !!map.terrainOrder && ground.blockedCells > 0 && `층으로 못 그린 칸 ${ground.blockedCells}칸`].filter(Boolean).join(' · ')}</p>
               {ground.missingTilesets.map((pair) => <p className="room-tool-hint" key={`${pair.a},${pair.b}`}>
                 이어 줄 타일셋 없음: {terrainNameById(map, pair.a)} / {terrainNameById(map, pair.b)}
               </p>)}
@@ -3206,14 +3205,6 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
   return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
 }
 
-/** W84 바닥 층 규칙의 `missingOverlays` ({ terrain, under }[]), read loosely until that field is part of the ground's type. */
-function missingOverlays(ground: object): { terrain: string; under: string }[] {
-  const value = 'missingOverlays' in ground ? ground.missingOverlays : undefined
-  if (!Array.isArray(value)) return []
-  return value.flatMap((entry: unknown) => isRecord(entry) && typeof entry.terrain === 'string' && typeof entry.under === 'string'
-    ? [{ terrain: entry.terrain, under: entry.under }] : [])
-}
-
 function terrainNameById(map: RoomPlacement, id: string) {
   const index = map.terrains.findIndex((terrain) => terrain.id === id)
   return index < 0 ? id : mapTerrainName(map.terrains[index], index)
@@ -3298,14 +3289,18 @@ function TileLinkFields({ id, name, link, defaults, room, disabled, onLink }: {
   onLink: (name: string, link: TileUse) => void
 }) {
   const [upper, setUpper] = useState(link?.upper ?? defaults?.upper ?? room.terrains[0].id)
-  const [lower, setLower] = useState(link?.lower ?? defaults?.lower ?? room.terrains[1]?.id ?? upper)
+  // A saved overlay link (`lower: null`) stays null until the person picks a terrain for it.
+  const [lower, setLower] = useState<string | null>(link ? link.lower : defaults?.lower ?? room.terrains[1]?.id ?? upper)
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
+  const overlay = lower === null || link?.lower === null
   const unused = room.unusedTilesets?.includes(name)
   return <>
     <label htmlFor={`${id}-upper`}>{room.view === 'side' ? '땅' : '위 지형'}</label>
     <select id={`${id}-upper`} value={upper} disabled={disabled} onChange={(event) => setUpper(event.target.value)}>{terrains}</select>
     <label htmlFor={`${id}-lower`}>{room.view === 'side' ? '하늘(빈 곳)' : '아래 지형'}</label>
-    <select id={`${id}-lower`} value={lower} disabled={disabled} onChange={(event) => setLower(event.target.value)}>{terrains}</select>
+    <select id={`${id}-lower`} value={lower ?? ''} disabled={disabled} onChange={(event) => setLower(event.target.value || null)}>
+      {overlay && <option value="">빈 곳 · 덮개</option>}{terrains}
+    </select>
     <Button disabled={disabled || upper === lower || (link?.upper === upper && link.lower === lower)}
       onClick={() => onLink(name, { name, upper, lower })}>{link ? '연결 저장' : '연결'}</Button>
     {link && <Button disabled={disabled} onClick={() => onLink(name, null)}>연결 해제</Button>}

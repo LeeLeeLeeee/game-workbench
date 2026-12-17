@@ -235,3 +235,4 @@ button.room-order-handle:disabled { cursor: default; opacity: 0.5; }
 .room-order-offer { display: grid; gap: 4px; }
 button.room-order-handle:focus-visible { outline: 1px solid var(--fog); outline-offset: -1px; }
 .room-order-fixed { grid-column: 2 / -1; }
+.room-order-notice { word-break: keep-all; overflow-wrap: break-word; }
