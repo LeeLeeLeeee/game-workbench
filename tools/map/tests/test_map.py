@@ -2169,3 +2169,34 @@ def test_large_preview_has_bounded_lighting_buffers(lights):
     assert peak < (16 if lights else 4) * 1024 * 1024
     assert result.getpixel((0, 0)) == (70, 70, 70, 255)
     assert result.getpixel((515, 259)) == ((178, 178, 178, 255) if lights else (70, 70, 70, 255))
+
+
+def test_layered_map_stacks_cumulative_corner_tiles_and_reports_missing_overlays():
+    from map_geometry import render_ground
+
+    terrains = [*TERRAINS, {"id": "rock", "name": "바위", "color": "#cc3300"}]
+    order = ["dirt", "grass", "rock"]
+    terrain = [["dirt"] * 4 + ["grass"] * 4 for _ in range(4)] + [["dirt"] * 4 + ["rock"] * 4 for _ in range(4)]
+    blank = Image.new("RGBA", (16, 16))
+    grass = {"layout": 16, "upper": "grass", "lower": None, "lowerEmpty": True, "lowerImage": blank,
+             "tiles": {i: Image.new("RGBA", (16, 16), (16, i, 96, 255)) for i in range(16)}}
+    rock = {"layout": 16, "upper": "rock", "lower": None, "lowerEmpty": True, "lowerImage": blank,
+            "tiles": {i: blank.copy() for i in range(16)}}
+    rock["tiles"][4].paste((254, 50, 32, 255), (8, 8, 16, 16))
+    rock["tiles"][15].paste((254, 50, 32, 255), (0, 0, 16, 16))
+    diagnostics = {}
+    ground, missing, junctions = render_ground(SETTINGS, terrain, terrains, [grass, rock],
+                                               terrain_order=order, diagnostics=diagnostics)
+    assert (missing, junctions) == ([], 0)
+    assert diagnostics["missingOverlays"] == []
+    assert diagnostics["blockedCorners"] == 0
+    assert ground.getchannel("A").getextrema() == (255, 255)
+    assert ground.getpixel((60, 60)) == (16, 6, 96, 255)
+    assert ground.getpixel((68, 68)) == (254, 50, 32, 255)
+
+    ground, _, junctions = render_ground(SETTINGS, terrain, terrains, [grass],
+                                        terrain_order=order, diagnostics=diagnostics)
+    assert junctions == 1
+    assert diagnostics["blockedCorners"] > 0
+    assert diagnostics["missingOverlays"] == [{"terrain": "rock", "under": "dirt"}, {"terrain": "rock", "under": "grass"}]
+    assert ground.getpixel((68, 68)) == (204, 51, 0, 255)
