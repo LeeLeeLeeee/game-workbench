@@ -896,7 +896,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 notes.extend(f"세 지형 이상이 만나는 {entry['corners']}곳에 {labels[entry['terrain']]} 덮개 타일셋 필요"
                              for entry in diagnostics["missingJunctionOverlays"])
                 if "layout47" in diagnostics["blockedReasons"]:
-                    notes.append("47장 타일셋은 층으로 겹칠 수 없습니다.")
+                    notes.append("층으로 겹치지 않은 47장 타일셋이 있습니다.")
                 if "directMaterial" in diagnostics["blockedReasons"]:
                     notes.append("반복 재질은 층으로 겹칠 수 없습니다.")
                 notes.append(f"막힌 모서리 {diagnostics['blockedCorners']}곳 · 막힌 칸 {diagnostics['blockedCells']}칸"

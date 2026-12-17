@@ -5,6 +5,7 @@ import math
 import re
 import struct
 import zlib
+from functools import cache
 from itertools import combinations
 from pathlib import Path
 
@@ -721,9 +722,53 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 continue
         blob_pairs[pair] = ts
         blobs_by_upper.setdefault(ts["upper"], []).append(ts)
-    # A blob tile has one lower material for its entire eight-neighbor mask.
+    layer47, stops47 = None, []
+    if layered and blob_pairs:
+        painted = {terrain_id for row in terrain for terrain_id in row}
+        candidates = [ts for ts in blob_pairs.values() if ts["upper"] in painted]
+        for ts in candidates:
+            upper, lower = ts["upper"], ts["lower"]
+            key = ("opaque47", id(ts))
+            if key not in hidden_pixels:
+                # The still render and motion crops share this cache for the loaded tilesets.
+                images = [*ts["tiles"].values(), ts["lowerImage"]]
+                for variants in ts.get("variants", {}).values():
+                    images.extend(variants["images"])
+                hidden_pixels[key] = all(image.getextrema()[3][0] == 255 for image in images)
+            reasons = [
+                reason for reason, failed in (
+                    ("emptyLower", ts.get("lowerEmpty")),
+                    ("hidden", upper in hidden or lower in hidden),
+                    ("material", upper in direct or lower in direct),
+                    ("motion", "motion" in ts),
+                    ("pure", pure.get(upper, (None,))[0] is not ts),
+                    ("reversed", ranks[upper] < ranks[lower]),
+                    ("several", len(candidates) > 1),
+                    ("translucent", not hidden_pixels[key]),
+                    ("view", s["view"] != "top-down"),
+                ) if failed
+            ]
+            if reasons:
+                stops47.append({"name": ts.get("name") or "", "reasons": reasons})
+            else:
+                layer47 = ts
+
+    layer_upper = layer47["upper"] if layer47 is not None else None
+    layer_lower = layer47["lower"] if layer47 is not None else None
+    upper_rank, lower_rank = ranks.get(layer_upper), ranks.get(layer_lower)
+
+    @cache
+    def layer_blob(x, y):
+        return normalize_blob(sum(b["bit"] for b in RULES["neighbors"]
+                                  if ranks[cell(terrain, x + b["dx"], y + b["dy"])] >= upper_rank))
+
+    if (layer47 is not None and layer_lower in overlays and pure[layer_lower][0] is overlays[layer_lower]
+            and any(terrain[y][x] == layer_upper and layer_blob(x, y) != 255 for y in range(rows) for x in range(cols))):
+        pure[layer_lower] = (layer47, "lower")
+
+    # A legacy blob tile has one lower material for its entire eight-neighbor mask.
     drawn_blobs = set()
-    for y in range(rows):
+    for y in range(rows if layer47 is None else 0):
         for x in range(cols):
             own = terrain[y][x]
             blobs = blobs_by_upper.get(own)
@@ -785,7 +830,11 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 mark_used(ts, at)
             if tile is not None:
                 paint(base, tile, at, terrain_id)
-    for y in range(rows if blob_pairs else 0):
+            if terrain_id == layer_upper:
+                bitmask = layer_blob(x, y)
+                if bitmask != 255:
+                    paint(base, layer47["tiles"][bitmask], at, terrain_id)
+    for y in range(rows if blob_pairs and layer47 is None else 0):
         for x in range(cols):
             at = local(position(s, x, y))
             if bounds and not overlaps(at):
@@ -804,11 +853,27 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     clear(at)
                 # A 47-tile blob uses its center cell for the side style.
                 paint(base, strip_hidden(ts, bitmask) if hidden & nearby else frame_at(ts)["tiles"][bitmask], at, own)
+
+    def paint_fragments(layer, at, x, y, ts, *, side=None, bits=15):
+        # In top-down view a fragment is the intersection of the cell and corner boxes.
+        left, top = at
+        for i in (0, 1, 3, 2):
+            dx, dy, bit = corners[i]
+            cx, cy = x + dx, y + dy
+            if not bits & bit or not (0 <= cx < cols and 0 <= cy < rows):
+                continue
+            cell_left, cell_top = cx * w - ox, cy * h - oy
+            x0, y0 = max(left, cell_left), max(top, cell_top)
+            x1, y1 = min(left + w, cell_left + w), min(top + h, cell_top + h)
+            tile = (pure_tile(ts, side, cx, cy, vary=side == "lower") if side else ts["tiles"][layer_blob(cx, cy)])
+            fragment = tile.crop((x0 - cell_left, y0 - cell_top, x1 - cell_left, y1 - cell_top))
+            layer.alpha_composite(fragment, (x0, y0))
+
     corner_sets = [ts for ts in sets if ts["lower"] is not None and ts["layout"] == 16]
     if layered or corner_sets:
         layer = Image.new("RGBA", size)
         ids, cell_ranks, sorted_ranks = [None] * 4, [0] * 4, [0] * 4
-        layers, layer_masks = [None] * 3, [0] * 3
+        layers, layer_masks = [None] * 4, [0] * 4
         for y in range(rows + 1):
             for x in range(cols + 1):
                 at = local(corner_position(s, x, y))
@@ -836,7 +901,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         non_direct += not is_direct
                     lowest = terrain_order[sorted_ranks[0]]
                     has_blob = False
-                    if count > 1 and blob_pairs:
+                    if count > 1 and blob_pairs and layer47 is None:
                         for index in range(count):
                             for blob in blobs_by_upper.get(terrain_order[sorted_ranks[index]], ()):
                                 if blob["lower"] not in ids:
@@ -859,16 +924,23 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                         ts = material[0]
                     else:
                         upper = terrain_order[sorted_ranks[1]]
+                        if layer47 is not None and count == 2 and lowest == layer_lower and upper == layer_upper:
+                            continue
                         ts = directed_pairs.get((upper, lowest)) if count == 2 else None
                         if count != 2 or upper in overlays or ts is None:
                             layer_count, incomplete = 0, False
                             base_pair = None
-                            for index in range(1, count):
-                                rank = sorted_ranks[index]
+                            present, present_count = sorted_ranks, count
+                            if layer47 is not None and layer_upper in ids and layer_lower not in ids:
+                                present = sorted((*sorted_ranks[:count], lower_rank))
+                                present_count += 1
+                                lowest = terrain_order[present[0]]
+                            for index in range(1, present_count):
+                                rank = present[index]
                                 terrain_id = terrain_order[rank]
                                 if terrain_id in hidden:
                                     continue
-                                overlay = overlays.get(terrain_id)
+                                overlay = layer47 if terrain_id == layer_upper else overlays.get(terrain_id)
                                 if overlay is None:
                                     if count > 2:
                                         missing_junction_overlays[terrain_id] = missing_junction_overlays.get(terrain_id, 0) + 1
@@ -878,14 +950,19 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                             if base_pair:
                                                 continue
                                     else:
-                                        missing_overlays.add((terrain_id, lowest))
-                                        if frozenset((terrain_id, lowest)) not in pairs:
-                                            missing.add((min(terrain_id, lowest), max(terrain_id, lowest)))
+                                        under = lowest if layer47 is None else terrain_order[present[index - 1]]
+                                        missing_overlays.add((terrain_id, under))
+                                        pair = frozenset((terrain_id, under))
+                                        if (layer47 is None or pair == frozenset(ids)) and pair not in pairs:
+                                            missing.add((min(terrain_id, under), max(terrain_id, under)))
                                     incomplete = True
                                     continue
                                 bitmask = 0
                                 for i, (_, _, bit) in enumerate(corners):
-                                    if cell_ranks[i] >= rank:
+                                    cell_rank = cell_ranks[i]
+                                    if layer47 is not None and cell_rank == upper_rank and rank < upper_rank:
+                                        cell_rank = lower_rank
+                                    if cell_rank >= rank:
                                         bitmask |= bit
                                 layers[layer_count], layer_masks[layer_count] = overlay, bitmask
                                 layer_count += 1
@@ -904,13 +981,20 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                 if material:
                                     ts, side = material
                                     mark_used(ts, at)
-                                    if side == "upper":
+                                    fragments = layer47 is not None and ts["layout"] == 47
+                                    if side == "upper" and not fragments:
                                         mark_motion(ts, 15, at, x, y, vary=True)
-                                    paint(layer, pure_tile(ts, side, x, y, vary=True), at, lowest)
+                                    if fragments:
+                                        paint_fragments(layer, at, x, y, ts, side=side)
+                                    else:
+                                        paint(layer, pure_tile(ts, side, x, y, vary=True), at, lowest)
                                 elif lowest in blocks:
                                     paint(layer, blocks[lowest], at, lowest)
                             for i in range(layer_count):
                                 ts, bitmask = layers[i], layer_masks[i]
+                                if ts is layer47:
+                                    paint_fragments(layer, at, x, y, ts, bits=bitmask)
+                                    continue
                                 mark_used(ts, at)
                                 mark_motion(ts, bitmask, at, x, y, vary=bitmask == 15)
                                 tile = pure_tile(ts, "upper", x, y, vary=True) if bitmask == 15 else frame_at(ts)["tiles"][bitmask]
@@ -989,7 +1073,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                            blockedReasons=blocked_reasons,
                            blockedTilesets=[{"reason": reason, "name": name} for reason in blocked_reasons
                                             for name in sorted(blocked_names[reason])],
-                           motionOverlaps=int(motion_overlaps))
+                           motionOverlaps=int(motion_overlaps),
+                           layer47=(layer47.get("name") or "") if layer47 is not None else None, stops47=stops47)
     if styles:
         floor = {"thickness": thickness, "styles": styles}
         base = paint_ground_sides(s, base, floor, owners, terrain_order, heights, stairs)

@@ -1,0 +1,78 @@
+{
+ "title": "숨긴 지형 옆 · 모래 덮개 없음",
+ "view": "top-down",
+ "tileSize": 8,
+ "seed": 1,
+ "legend": {
+  "G": "grass",
+  "S": "sand",
+  "V": "void"
+ },
+ "terrain": [
+  "G G V",
+  "S S V"
+ ],
+ "terrainOrder": [
+  "void",
+  "sand",
+  "grass"
+ ],
+ "hidden": [
+  "void"
+ ],
+ "tilesets": [
+  {
+   "name": "way",
+   "layout": 47,
+   "upper": "grass",
+   "lower": "sand"
+  }
+ ],
+ "expect": {
+  "layer47": "way",
+  "cells": {
+   "0,0": [
+    "way:255",
+    "way:199"
+   ],
+   "1,0": [
+    "way:255",
+    "way:193"
+   ],
+   "2,0": [],
+   "0,1": [
+    "way:lower"
+   ],
+   "1,1": [
+    "way:lower"
+   ],
+   "2,1": []
+  },
+  "corners": {},
+  "diagnostics": {
+   "blockedCorners": 3,
+   "blockedCells": 0,
+   "junctions": 1,
+   "missingOverlays": [
+    {
+     "terrain": "sand",
+     "under": "void"
+    }
+   ],
+   "missingJunctionOverlays": [
+    {
+     "terrain": "sand",
+     "corners": 1
+    }
+   ],
+   "missingTilesets": [
+    {
+     "a": "sand",
+     "b": "void"
+    }
+   ],
+   "blockedReasons": [],
+   "blockedTilesets": []
+  }
+ }
+}

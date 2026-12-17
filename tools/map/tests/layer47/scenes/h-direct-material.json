@@ -1,0 +1,68 @@
+{
+  "title": "반복 재질 옆에서 47장 타일을 그린 칸",
+  "view": "top-down",
+  "tileSize": 8,
+  "seed": 1,
+  "legend": {
+    "G": "grass",
+    "S": "sand",
+    "W": "water",
+    "R": "rock"
+  },
+  "terrain": [
+    "G S",
+    "R S"
+  ],
+  "terrainOrder": [
+    "sand",
+    "rock",
+    "grass"
+  ],
+  "hidden": [],
+  "tilesets": [
+    {
+      "name": "way",
+      "layout": 47,
+      "upper": "grass",
+      "lower": "sand"
+    }
+  ],
+  "expect": {
+    "layer47": "way",
+    "cells": {
+      "0,0": [
+        "way:193"
+      ],
+      "1,0": [
+        "way:lower"
+      ],
+      "0,1": [
+        "material:rock"
+      ],
+      "1,1": [
+        "way:lower"
+      ]
+    },
+    "corners": {},
+    "diagnostics": {
+      "blockedCorners": 3,
+      "blockedCells": 0,
+      "junctions": 0,
+      "missingOverlays": [],
+      "missingJunctionOverlays": [],
+      "missingTilesets": [],
+      "blockedReasons": [
+        "directMaterial"
+      ],
+      "blockedTilesets": [
+        {
+          "reason": "directMaterial",
+          "name": "rock_material"
+        }
+      ]
+    }
+  },
+  "materials": {
+    "rock": "#a06777"
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "title": "거꾸로인 16조각 짝이 먼저 연결된 풀밭/바위",
+  "view": "top-down",
+  "tileSize": 8,
+  "seed": 1,
+  "legend": {
+    "G": "grass",
+    "S": "sand",
+    "W": "water",
+    "R": "rock"
+  },
+  "terrain": [
+    "R G S",
+    "R S S"
+  ],
+  "terrainOrder": [
+    "sand",
+    "rock",
+    "grass"
+  ],
+  "hidden": [],
+  "tilesets": [
+    {
+      "name": "way",
+      "layout": 47,
+      "upper": "grass",
+      "lower": "sand"
+    },
+    {
+      "name": "rg",
+      "layout": 16,
+      "upper": "rock",
+      "lower": "grass"
+    },
+    {
+      "name": "gr",
+      "layout": 16,
+      "upper": "grass",
+      "lower": "rock"
+    }
+  ],
+  "expect": {
+    "layer47": "way",
+    "cells": {
+      "0,0": [
+        "rg:15"
+      ],
+      "1,0": [
+        "way:1"
+      ],
+      "2,0": [
+        "way:lower"
+      ],
+      "0,1": [
+        "rg:15"
+      ],
+      "1,1": [
+        "way:lower"
+      ],
+      "2,1": [
+        "way:lower"
+      ]
+    },
+    "corners": {
+      "0,0": [
+        "whole rg:15"
+      ],
+      "0,1": [
+        "whole rg:15"
+      ],
+      "0,2": [
+        "whole rg:15"
+      ],
+      "1,0": [
+        "whole gr:6"
+      ]
+    },
+    "diagnostics": {
+      "blockedCorners": 2,
+      "blockedCells": 0,
+      "junctions": 1,
+      "missingOverlays": [
+        {
+          "terrain": "rock",
+          "under": "sand"
+        }
+      ],
+      "missingJunctionOverlays": [
+        {
+          "terrain": "rock",
+          "corners": 1
+        }
+      ],
+      "missingTilesets": [
+        {
+          "a": "rock",
+          "b": "sand"
+        }
+      ],
+      "blockedReasons": [],
+      "blockedTilesets": []
+    }
+  }
+}

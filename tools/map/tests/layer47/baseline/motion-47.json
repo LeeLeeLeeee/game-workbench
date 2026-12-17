@@ -1,0 +1,88 @@
+{
+  "diagnostics": {
+    "missingTilesets": [],
+    "junctions": 0,
+    "missingOverlays": [],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 8,
+    "blockedCells": 0,
+    "blockedReasons": [
+      "layout47"
+    ],
+    "blockedTilesets": [
+      {
+        "reason": "layout47",
+        "name": "way"
+      }
+    ],
+    "motionOverlaps": 0
+  },
+  "motion": {
+    "version": 1,
+    "file": "map-ground-motion.png",
+    "block": [
+      8,
+      8
+    ],
+    "groups": [
+      {
+        "tileset": "way",
+        "durations": [
+          90,
+          110
+        ],
+        "rows": [
+          0,
+          4
+        ],
+        "places": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            8,
+            0,
+            1
+          ],
+          [
+            16,
+            0,
+            2
+          ],
+          [
+            0,
+            8,
+            1
+          ],
+          [
+            8,
+            8,
+            2
+          ],
+          [
+            16,
+            8,
+            2
+          ],
+          [
+            0,
+            16,
+            2
+          ],
+          [
+            8,
+            16,
+            2
+          ],
+          [
+            16,
+            16,
+            3
+          ]
+        ]
+      }
+    ]
+  }
+}

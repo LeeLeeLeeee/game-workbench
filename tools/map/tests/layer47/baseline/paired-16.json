@@ -1,0 +1,14 @@
+{
+  "diagnostics": {
+    "missingTilesets": [],
+    "junctions": 0,
+    "missingOverlays": [],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 0,
+    "blockedCells": 0,
+    "blockedReasons": [],
+    "blockedTilesets": [],
+    "motionOverlaps": 0
+  },
+  "motion": null
+}

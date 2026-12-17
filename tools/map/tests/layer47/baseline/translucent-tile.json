@@ -1,0 +1,39 @@
+{
+  "diagnostics": {
+    "missingTilesets": [
+      {
+        "a": "grass",
+        "b": "rock"
+      },
+      {
+        "a": "rock",
+        "b": "sand"
+      }
+    ],
+    "junctions": 6,
+    "missingOverlays": [
+      {
+        "terrain": "rock",
+        "under": "grass"
+      },
+      {
+        "terrain": "rock",
+        "under": "sand"
+      }
+    ],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 8,
+    "blockedCells": 3,
+    "blockedReasons": [
+      "layout47"
+    ],
+    "blockedTilesets": [
+      {
+        "reason": "layout47",
+        "name": "way"
+      }
+    ],
+    "motionOverlaps": 0
+  },
+  "motion": null
+}

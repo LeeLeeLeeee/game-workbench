@@ -1,0 +1,84 @@
+{
+ "title": "숨긴 지형 옆 · 모래 덮개 연결",
+ "view": "top-down",
+ "tileSize": 8,
+ "seed": 1,
+ "legend": {
+  "G": "grass",
+  "S": "sand",
+  "V": "void"
+ },
+ "terrain": [
+  "G G V",
+  "S S V"
+ ],
+ "terrainOrder": [
+  "void",
+  "sand",
+  "grass"
+ ],
+ "hidden": [
+  "void"
+ ],
+ "tilesets": [
+  {
+   "name": "way",
+   "layout": 47,
+   "upper": "grass",
+   "lower": "sand"
+  },
+  {
+   "name": "scov",
+   "layout": 16,
+   "upper": "sand",
+   "lower": null
+  }
+ ],
+ "expect": {
+  "layer47": "way",
+  "cells": {
+   "0,0": [
+    "way:255",
+    "way:199"
+   ],
+   "1,0": [
+    "way:255",
+    "way:193"
+   ],
+   "2,0": [],
+   "0,1": [
+    "way:lower"
+   ],
+   "1,1": [
+    "way:lower"
+   ],
+   "2,1": []
+  },
+  "corners": {
+   "2,0": [
+    "clear",
+    "whole scov:9",
+    "piece way:193 1,0"
+   ],
+   "2,1": [
+    "clear",
+    "whole scov:9",
+    "piece way:193 1,0"
+   ],
+   "2,2": [
+    "clear",
+    "whole scov:9"
+   ]
+  },
+  "diagnostics": {
+   "blockedCorners": 0,
+   "blockedCells": 0,
+   "junctions": 0,
+   "missingOverlays": [],
+   "missingJunctionOverlays": [],
+   "missingTilesets": [],
+   "blockedReasons": [],
+   "blockedTilesets": []
+  }
+ }
+}
