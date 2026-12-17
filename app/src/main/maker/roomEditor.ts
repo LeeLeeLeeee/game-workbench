@@ -443,7 +443,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
     inGame: isRecord(inGame) && sameRegisteredRoom(inGame, placement) && samePictures && !resizedGround &&
       isDeepStrictEqual(isRecord(inGame.ground) ? inGame.ground.floor : undefined, floor),
     ...(inGameIsDraft(inGame, made) && fallback && fallback.version !== 1 ? { inGameDraft: { props: fallback.props } } : {}),
-    ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? { tilesets: [] }
+    ...(installed && { unnumberedInstalledTerrain: installed.version === 1 ? {}
       : { terrainOrder: installed.terrainOrder, tilesets: installed.tilesets } }),
     legacyGameDifference: isRecord(inGame) && inGame.version === 1
       ? Array.isArray(inGame.pass) ? '작업 파일을 새 방 형식으로 열었습니다.' : '옛 방에 없던 통행 정보가 작업 파일에 추가됐습니다.'

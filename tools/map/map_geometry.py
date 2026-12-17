@@ -889,11 +889,10 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                                         bitmask |= bit
                                 layers[layer_count], layer_masks[layer_count] = overlay, bitmask
                                 layer_count += 1
-                            if incomplete or base_pair:
+                            if incomplete:
                                 blocked_corners += 1
                                 junctions += count > 2
-                                if incomplete:
-                                    continue
+                                continue
                             clear(at)
                             if base_pair:
                                 bitmask = sum(bit for i, (_, _, bit) in enumerate(corners) if cell_ranks[i] >= sorted_ranks[1])

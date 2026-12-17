@@ -1663,11 +1663,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   const installedTerrain = versions.inGame === undefined ? initial.unnumberedInstalledTerrain : publishBase
   const installedLayerChange = installedTerrain && roomLayerChange(installedTerrain, map)
-  const newCovers = installedTerrain ? map.tilesets.flatMap(({ name, lower }) => {
+  const installedTilesets = installedTerrain?.tilesets
+  const newCovers = installedTilesets ? map.tilesets.flatMap(({ name, lower }) => {
     const cover = initial.tiles[name]
-    if (lower !== null && (!cover?.lowerEmpty || cover.layout !== 16)) return []
-    if (installedTerrain.tilesets.some((link) => link.name === name)) return []
-    return [cover?.displayName ?? name]
+    if (cover?.layout !== 16 || (lower !== null && !cover.lowerEmpty)) return []
+    if (installedTilesets.some((link) => link.name === name)) return []
+    return [cover.displayName ?? name]
   }) : []
   function askPublish() {
     // W60d: the game holds only the layout draft 배치 초안 put in and this version was tried without a problem, so

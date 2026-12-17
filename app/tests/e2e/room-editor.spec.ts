@@ -4292,46 +4292,68 @@ test('names an unlinked tileset beside 게임에 넣기, sets it aside there, an
   await republishDialog().getByRole('button', { name: '취소' }).click()
 })
 
-test('names both new covers and the layer change when replacing an unnumbered room', async () => {
-  const name = 'unnumbered_side_room'
-  createSideRoom(name)
-  const before = openRoom(game, name)
-  expect(publishRoom(game, name, before.revision)).toMatchObject({ ok: true })
-  expect(openRoom(game, name).versions?.inGame).toBeUndefined()
-  const map = readPlacement(game, name)
-  const covers = [
-    { name: 'snow_cover', upper: 'snow', lower: null, displayName: '눈 덮개', color: '#e3f3ff' },
-    { name: 'grass_cover', upper: 'grass', lower: 'air', displayName: '풀 덮개', color: '#408040' }
-  ]
-  const files = tilesetFiles({ layout: 16, view: 'side' })
-  const metadata = JSON.parse(files['tileset.json'].toString())
-  const atlas = PNG.sync.read(files['tiles.png'])
-  const [ax, ay] = metadata.tiles.find(({ bitmask }: { bitmask: number }) => bitmask === 0).atlas
-  for (let y = 0; y < 16; y++) {
-    const start = ((ay * 16 + y) * atlas.width + ax * 16) * 4
-    atlas.data.fill(0, start, start + 16 * 4)
-  }
-  for (const { name: asset, upper, lower, color, displayName } of covers) {
-    const dir = registeredRoomPath(game, asset)
-    mkdirSync(dir)
-    writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName }))
-    writeFileSync(join(dir, 'tileset.json'), files['tileset.json'])
-    writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
-    map.terrains.push({ id: upper, name: upper, color, pass: 'walk' })
-    map.tilesets.push({ name: asset, upper, lower })
-  }
-  map.terrainOrder = map.terrains.map(({ id }) => id)
-  writeFileSync(placementPath(game, name), JSON.stringify(map))
+for (const installedVersion of [1, 2]) {
+  test(`summarizes layers and new covers when replacing an unnumbered room with map format ${installedVersion}`, async () => {
+    const name = 'unnumbered_side_room'
+    createSideRoom(name)
+    const map = readPlacement(game, name)
+    const tilesets = [
+      { layout: 16, name: 'snow_cover', upper: 'snow', lower: null, displayName: '눈 덮개', color: '#e3f3ff' },
+      { layout: 16, name: 'grass_cover', upper: 'grass', lower: 'air', displayName: '풀 덮개', color: '#408040' },
+      { layout: 47, name: 'sand_blob', upper: 'sand', lower: null, displayName: '모래 타일셋', color: '#ccaf73' }
+    ] as const
+    const links = installedVersion === 1 ? tilesets.slice(0, 2) : tilesets
+    for (const { layout, name: asset, upper, lower, color, displayName } of links) {
+      const files = tilesetFiles({ layout, view: 'side' })
+      const dir = registeredRoomPath(game, asset)
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName }))
+      writeFileSync(join(dir, 'tileset.json'), files['tileset.json'])
+      const atlas = PNG.sync.read(files['tiles.png'])
+      if (layout === 47) {
+        writeFileSync(join(dir, 'lower.png'), PNG.sync.write(new PNG({ width: 16, height: 16 })))
+      } else {
+        const metadata = JSON.parse(files['tileset.json'].toString())
+        const [ax, ay] = metadata.tiles.find(({ bitmask }: { bitmask: number }) => bitmask === 0).atlas
+        for (let y = 0; y < 16; y++) {
+          const start = ((ay * 16 + y) * atlas.width + ax * 16) * 4
+          atlas.data.fill(0, start, start + 16 * 4)
+        }
+      }
+      writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
+      map.terrains.push({ id: upper, name: upper, color, pass: 'walk' })
+      map.tilesets.push({ name: asset, upper, lower })
+    }
 
-  await restart()
-  await card('make', name).or(card('registered', name)).first().click()
-  await openRoomTab()
-  await republish().click()
-  await expect(dialogRow(republishDialog(), '게임에서 바뀌는 것'))
-    .toHaveText('게임에 든 방을 바꿈 · 층으로 겹쳐 그리기 켬 · 새 덮개 타일셋 「눈 덮개」, 「풀 덮개」')
-  if (process.env.W85GW_SHOTS) await page.screenshot({ path: join(process.env.W85GW_SHOTS, '03-unnumbered-republish.png') })
-  await republishDialog().getByRole('button', { name: '취소' }).click()
-})
+    const placement = placementPath(game, name)
+    // The 16-tile links are already present in the legacy room's working copy.
+    if (installedVersion === 1) writeFileSync(placement, JSON.stringify(map))
+    expect(publishRoom(game, name, openRoom(game, name).revision)).toMatchObject({ ok: true })
+    expect(openRoom(game, name).versions?.inGame).toBeUndefined()
+    if (installedVersion === 1) {
+      const installedPath = join(registeredRoomPath(game, name), 'map.json')
+      const { size, tileSize, view, terrain, terrains, props, missingTilesets, junctions, preview } =
+        JSON.parse(readFileSync(installedPath, 'utf8')) as EditableMap
+      writeFileSync(installedPath, JSON.stringify({
+        version: 1, size, tileSize, view, terrain, terrains, props, missingTilesets, junctions, preview
+      }))
+    }
+    map.terrainOrder = map.terrains.map(({ id }) => id)
+    writeFileSync(placement, JSON.stringify(map))
+
+    await restart()
+    await card('make', name).or(card('registered', name)).first().click()
+    await openRoomTab()
+    await republish().click()
+    const newCovers = installedVersion === 2 ? ' · 새 덮개 타일셋 「눈 덮개」, 「풀 덮개」' : ''
+    await expect(dialogRow(republishDialog(), '게임에서 바뀌는 것'))
+      .toHaveText(`게임에 든 방을 바꿈 · 층으로 겹쳐 그리기 켬${newCovers}`)
+    if (installedVersion === 2 && process.env.W85GW_SHOTS) {
+      await page.screenshot({ path: join(process.env.W85GW_SHOTS, '03-unnumbered-republish.png') })
+    }
+    await republishDialog().getByRole('button', { name: '취소' }).click()
+  })
+}
 
 test('연결 해제 sets a tileset aside only when no cell is drawn with it; with cells left 게임에 넣기 names it, also after undo and reopening', async () => {
   const name = 'unlink_room'
