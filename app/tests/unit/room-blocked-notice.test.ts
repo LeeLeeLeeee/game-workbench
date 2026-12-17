@@ -34,6 +34,25 @@ it('asks for no overlay the room already links, and says a repeated material kee
     .toBe('「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림')
 })
 
+it('advises the one layer step the room can take when a 47-piece tileset stays out for a single reason (W86)', () => {
+  const title = '「잔디길」(47장)은 층으로 겹치지 않음'
+  expect(blockedNotice('layout47', 'way', tiles, room(['grass', 'sand']), undefined, ['reversed']))
+    .toBe(`${title} · 층 순서에서 풀밭을 모래 위로 옮기면 겹쳐 그림`)
+  expect(blockedNotice('layout47', 'way', tiles, room(['sand', 'grass']), undefined, ['several']))
+    .toBe(`${title} · 47장은 한 방에 하나만 겹침 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
+  const covered = room(['sand', 'grass'], { tilesets: [{ name: 'way', upper: 'grass', lower: 'sand' }, { name: 'sandCover', upper: 'grass', lower: null }] })
+  expect(blockedNotice('layout47', 'way', tiles, covered, undefined, ['several'])).toBe(`${title} · 47장은 한 방에 하나만 겹침`)
+  // Two reasons, or a reason the order cannot fix, keep the overlay advice: moving the layer would not be enough.
+  expect(blockedNotice('layout47', 'way', tiles, room(['grass', 'sand']), undefined, ['emptyLower', 'reversed']))
+    .toBe(`${title} · 모래 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
+  expect(blockedNotice('layout47', 'way', tiles, room(['sand', 'grass']), undefined, ['view']))
+    .toBe(`${title} · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
+  // The particle follows the upper terrain's name: 받침 없는 「모래」 takes 를.
+  const swapped = room(['sand', 'grass'], { tilesets: [{ name: 'way', upper: 'sand', lower: 'grass' }] })
+  expect(blockedNotice('layout47', 'way', tiles, swapped, undefined, ['reversed']))
+    .toBe(`${title} · 층 순서에서 모래를 풀밭 위로 옮기면 겹쳐 그림`)
+})
+
 it('counts as color blocks only the overlay cells the ground leaves as blocks: no repeated material, no hidden terrain (W84 리뷰)', () => {
   const map = {
     terrain: [['grass', 'grass', 'sand'], ['grass', 'sand', 'sand']],
