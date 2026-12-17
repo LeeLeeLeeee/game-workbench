@@ -2068,9 +2068,25 @@ def test_exit_frame_positions(view, tile, raised, legacy_at, cell_at):
     [fitted] = exit_sprites(s, [{**exit, "framePosition": "cell"}], props, raised)
     assert legacy[1:3] == legacy_at
     assert fitted[1:3] == cell_at
-    assert fitted[0] == legacy[0]
     if view == "top-down":
-        assert fitted[0][1] == 1.5 * tile
+        assert legacy[0][1] == 1.5 * tile
+        assert fitted[0][1] == (48 if tile == 32 else 47)
+    else:
+        assert fitted[0] == legacy[0]
+
+
+@pytest.mark.parametrize(("frame_position", "front"), [({}, "prop"), ({"framePosition": "cell"}, "door")])
+def test_exit_frame_draw_order_at_odd_tile_size(frame_position, front):
+    s = {**SETTINGS, "view": "top-down", "tileSize": 31}
+    colours = {"door": (114, 84, 43, 255), "prop": (212, 77, 150, 255)}
+    props = {name: {"anchor": [16, 48], "image": Image.new("RGBA", (32, 56), colour)} for name, colour in colours.items()}
+    exits = [{"id": "gate", "cell": [2, 1], "frame": "door", **frame_position}]
+    # The prop foot is at y=47, the rounded centre of the exit's cell.
+    placements = [{"name": "prop", "x": 2, "y": 1, "offset": [0, -15]}]
+    ground = Image.new("RGBA", tuple(cell_count * 31 for cell_count in s["size"]))
+    preview, geometry = render_preview(s, ground, placements, props, exit_sprites(s, exits, props))
+    ox, oy = geometry["origin"]
+    assert preview.getpixel((77 + ox, 32 + oy)) == colours[front]
 
 
 def test_cli_exit_frame_position_defaults_only_for_new_top_down_exits(map_dir, tmp_path):

@@ -1760,8 +1760,7 @@ it.each([
   }
 })
 
-it('keeps exit picture positions through save, publish and Godot loading', () => {
-  const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+function publishExitPictureRoom() {
   copyWallRoom(resolve('.'), game)
   createRoomWithSentDoodle(game, 'top-down')
   const name = 'door_room'
@@ -1778,6 +1777,11 @@ it('keeps exit picture positions through save, publish and Godot loading', () =>
   if (!saved.ok) throw new Error(saved.message)
   expect(openRoom(game, name).placement.exits).toEqual(exits)
   expect(publishRoom(game, name, saved.revision, undefined, undefined, addonScripts)).toMatchObject({ ok: true, room: { placement: { exits } } })
+  return { name, exits }
+}
+
+it('keeps exit picture positions through save and publish', () => {
+  const { name, exits } = publishExitPictureRoom()
   const registered = registeredRoomPath(game, name)
   const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
   expect(map.exits).toEqual(exits)
@@ -1792,8 +1796,11 @@ it('keeps exit picture positions through save, publish and Godot loading', () =>
   expect(pixel(114, 62)).toEqual(doorInk)
   expect(pixel(50, 62)).not.toEqual(doorInk)
   expect(pixel(132, 62)).toEqual([212, 77, 150, 255])
+})
 
-  if (!existsSync(godot)) return
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+it.skipIf(!existsSync(godot))('keeps exit picture positions in Godot when a published door opens and closes', () => {
+  const { name } = publishExitPictureRoom()
   writeFileSync(join(game, 'test-door.gd'), `extends SceneTree
 
 func _initialize() -> void:

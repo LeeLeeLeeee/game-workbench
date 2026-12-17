@@ -158,9 +158,11 @@ def exit_sprites(s, exits, props, raised=False):
         if raised:
             sx, sy = (x - y + s["size"][1]) * w / 2, (x + y + 1) * w / 4
         ax, ay = prop["anchor"]
-        order = (-1, 0, math.inf) if s["view"] == "side" else (0, sy, math.inf)
         if s["view"] == "top-down" and exit.get("framePosition") == "cell":
             draw_x, draw_y = prop_position(s, {"x": x, "y": y}, {"anchor": prop["anchor"]})
+            # Match the editor and Godot's rounded exit point for fitted frames.
+            sy = math.floor(sy + .5)
         else:
             draw_x, draw_y = math.floor(sx - ax + .5), math.floor(sy - ay + .5)
+        order = (-1, 0, math.inf) if s["view"] == "side" else (0, sy, math.inf)
         yield order, draw_x, draw_y, prop["image"]
