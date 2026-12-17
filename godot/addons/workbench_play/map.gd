@@ -552,7 +552,11 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	var frame: String = entry.data.get("frame", "")
 	if is_open:
 		frame = entry.data.get("openFrame", frame)
-	var meta := _set_prop(entry.sprite, frame)
+	var picture_offset := Vector2.ZERO
+	if view == "top-down" and entry.data.get("framePosition") == "cell":
+		var cell := Vector2i(_point(entry.data.cell))
+		picture_offset = _prop_foot(cell, Vector2.ONE) - exit_spot(id).round()
+	var meta := _set_prop(entry.sprite, frame, picture_offset)
 	# A light-giving door frame shines while it is the frame on show.
 	if entry.has("light"):
 		_lights.erase(entry.light)
@@ -1569,7 +1573,7 @@ func _prop_foot(cell: Vector2i, footprint: Vector2) -> Vector2:
 		return Vector2(left + floori(width / 2.0), (cell.x + cell.y + footprint.x + footprint.y) * floori(tile_size / 2.0) / 2.0).round()
 	return Vector2(cell.x * tile_size + floori(footprint.x * tile_size / 2.0), (cell.y + footprint.y) * tile_size)
 
-func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
+func _set_prop(sprite: Sprite2D, asset: String, picture_offset := Vector2.ZERO) -> Dictionary:
 	var old_raise := sprite.get_node_or_null("Raise")
 	if old_raise != null:
 		old_raise.free()
@@ -1585,7 +1589,7 @@ func _set_prop(sprite: Sprite2D, asset: String) -> Dictionary:
 	if sprite.texture == null or meta.is_empty():
 		push_warning("Missing map prop: " + asset)
 		return {}
-	sprite.offset = -_point(meta.get("anchor", [0, 0]))
+	sprite.offset = picture_offset - _point(meta.get("anchor", [0, 0]))
 	if meta.get("layers") == PROP_LAYER_API and not meta.has("exitFrame"):
 		var raise := _prop_layers(sprite, folder)
 		if raise != null:

@@ -1248,7 +1248,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       return
     }
     const next: RoomPlacement = { ...current, exits: [...current.exits, { id: exitID, cell,
-      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}) }] }
+      ...(frame ? { frame } : {}), ...(openFrame ? { openFrame } : {}),
+      ...(current.view === 'top-down' ? { framePosition: 'cell' } : {}) }] }
     if (fromDoodle && doodleSource) {
       if (!id) {
         setNotice('출입구 이름 없음')
@@ -2039,6 +2040,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const next = { ...exit, ...patch }
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
+    if (!next.framePosition) delete next.framePosition
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
     if (next.opens !== 'switch' || next.switch === undefined) delete next.switch
@@ -3112,6 +3114,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </div></div>
               <RoomExitFields id={pickedExit.id} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} frame={pickedExit.frame ?? ''} openFrame={pickedExit.openFrame ?? ''}
                 choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
+                position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
                 displayName={(name) => initial.props[name]?.displayName}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />

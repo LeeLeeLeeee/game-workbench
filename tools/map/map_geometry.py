@@ -124,6 +124,7 @@ def valid_v2(s, layout, ids, in_map):
     if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
         return False
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
+                   and ("framePosition" not in e or e["framePosition"] == "cell")
                    and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame"))):
         return False
     exits = layout["exits"]

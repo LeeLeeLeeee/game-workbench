@@ -14,7 +14,7 @@ import { finishMake } from '../../src/main/maker/finish'
 import { makeEntries } from '../../src/main/maker/agentTarget'
 import type { StatusFile } from '../../src/shared/maker/files'
 import { TEMPLATE_HUMAN_HEIGHT } from '../../src/shared/maker/kinds'
-import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapOutput, type MapTerrain } from '../../src/shared/maker/map'
+import { mapHeightRegistrationMessage, missingMapHeightRegistrationMessage, readMapOutput, roomDimensionLabel, writeMapOutput, type MapExit, type MapOutput, type MapTerrain } from '../../src/shared/maker/map'
 import { emptyRoom, roomSceneLayout, paintRoomTerrain, roomCellFoot, roomFootprints, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, samePreviewProps, type RoomPlacement } from '../../src/shared/maker/room'
 import { registeredRoomGround, renderRoomGround } from '../../src/shared/maker/roomGround'
 import { OUTSIDE_API, roomOutsideFloor } from '../../src/shared/maker/roomLight'
@@ -1732,6 +1732,106 @@ it('publishes a room with wall pieces, an expanded preview, and an open route th
   const shadowPixel = ((fy + 2 + oy) * preview.width + fx + ox) * 4
   expect([...ground.data.subarray(groundPixel, groundPixel + 4)]).toEqual([52, 59, 63, 255])
   expect([...preview.data.subarray(shadowPixel, shadowPixel + 4)]).toEqual([43, 50, 58, 255])
+})
+
+it.each([
+  ['top-down', 2, 32, [64, 0], [64, 16]],
+  ['top-down', 2, 31, [62, -1], [61, 14]],
+  ['side', 2, 32, [64, 16], [64, 16]],
+  ['quarter', 2, 32, [128, -16], [128, -16]],
+  ['quarter', 3, 32, [128, -16], [128, -16]]
+] as const)('positions %s v%d %dpx exit frames without changing their sort point', (view, version, tileSize, legacyAt, cellAt) => {
+  const layout = emptyRoom({ ...openRoom(game, legacyRoom).placement, view, tileSize }, [8, 8])
+  const map = version === 3 ? raisedRoom(layout, 2, 1) : layout
+  const frame = { anchor: [16, 48] as [number, number], footprint: [1, 1] as [number, number], image: new PNG({ width: 32, height: 56 }) }
+  const exit: MapExit = { id: 'gate', cell: [2, 1], frame: 'door' }
+  const props = [{ name: 'door', x: 2, y: 1 }]
+  const sprites = (entry: MapExit) => roomSprites({ ...map, props, exits: [entry] }, { door: frame })
+  const before = sprites(exit)
+  const after = sprites({ ...exit, framePosition: 'cell' })
+  expect(after.map(({ kind }) => kind)).toEqual(before.map(({ kind }) => kind))
+  const [legacy, fitted] = [before, after].map((entries) => entries.find(({ kind }) => kind === 'exit')!)
+  expect([legacy.x, legacy.y]).toEqual(legacyAt)
+  expect([fitted.x, fitted.y]).toEqual(cellAt)
+  expect(fitted.sortY).toBe(legacy.sortY)
+  if (view === 'top-down') {
+    expect(after.map(({ kind }) => kind)).toEqual(['exit', 'prop'])
+    expect(fitted.at).toEqual(roomPropFoot(map, exit.cell, [1, 1]))
+  }
+})
+
+function publishExitPictureRoom() {
+  copyWallRoom(resolve('.'), game)
+  createRoomWithSentDoodle(game, 'top-down')
+  const name = 'door_room'
+  expect(createRoom(game, sentDoodleRoom, name, [10, 8])).toEqual({ ok: true })
+  const room = openRoom(game, name)
+  const exits: MapExit[] = [
+    { id: 'legacy', cell: [3, 3], frame: 'gray_door' },
+    { id: 'fitted', cell: [7, 3], frame: 'gray_door', openFrame: 'gray_door_open', framePosition: 'cell' }
+  ]
+  const { passCheck, ...confirmed } = room.placement
+  const props = [{ name: 'test_prop', x: 8, y: 3 }]
+  const placement = writeMapOutput({ ...confirmed, exits, props }, roomFootprints(room.props))
+  const saved = saveRoom(game, name, randomUUID(), room.revision, placement, true)
+  if (!saved.ok) throw new Error(saved.message)
+  expect(openRoom(game, name).placement.exits).toEqual(exits)
+  expect(publishRoom(game, name, saved.revision, undefined, undefined, addonScripts)).toMatchObject({ ok: true, room: { placement: { exits } } })
+  return { name, exits }
+}
+
+it('keeps exit picture positions through save and publish', () => {
+  const { name, exits } = publishExitPictureRoom()
+  const registered = registeredRoomPath(game, name)
+  const map = JSON.parse(readFileSync(join(registered, 'map.json'), 'utf8'))
+  expect(map.exits).toEqual(exits)
+  const preview = PNG.sync.read(readFileSync(join(registered, 'map-preview.png')))
+  const [ox, oy] = map.preview.origin
+  const pixel = (x: number, y: number) => {
+    const i = ((y + oy) * preview.width + x + ox) * 4
+    return [...preview.data.subarray(i, i + 4)]
+  }
+  const doorInk = [114, 84, 43, 255]
+  expect(pixel(50, 54)).toEqual(doorInk)
+  expect(pixel(114, 62)).toEqual(doorInk)
+  expect(pixel(50, 62)).not.toEqual(doorInk)
+  expect(pixel(132, 62)).toEqual([212, 77, 150, 255])
+})
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+it.skipIf(!existsSync(godot))('keeps exit picture positions in Godot when a published door opens and closes', () => {
+  const { name } = publishExitPictureRoom()
+  writeFileSync(join(game, 'test-door.gd'), `extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var scene := (load("res://generated/rooms/${name}/published.tscn") as PackedScene).instantiate()
+	root.add_child(scene)
+	var room: Node2D = scene.get("room")
+	var legacy := room.get_node("legacy") as Sprite2D
+	var fitted := room.get_node("fitted") as Sprite2D
+	var prop := room.get_node("Prop0") as Sprite2D
+	assert(room.y_sort_enabled and legacy.z_index == fitted.z_index and fitted.z_index == prop.z_index)
+	assert(prop.position.y > fitted.position.y)
+	assert(legacy.position == Vector2(56, 56) and legacy.position + legacy.offset == Vector2(40, 8))
+	assert(fitted.position == Vector2(120, 56) and fitted.position + fitted.offset == Vector2(104, 16))
+	assert(room.exit_spot("fitted") == fitted.position and room.exit_at(fitted.position) == "fitted")
+	assert(room.pass_at(Vector2i(7, 3)) == "walk")
+	room.set_exit_blocked("fitted", true)
+	assert(room.pass_at(Vector2i(7, 3)) == "block" and room.exit_spot("fitted") == fitted.position)
+	var closed := fitted.texture
+	room.set_exit_open("fitted", true)
+	assert(fitted.texture != closed and fitted.position + fitted.offset == Vector2(104, 16))
+	room.set_exit_open("fitted", false)
+	assert(fitted.position + fitted.offset == Vector2(104, 16))
+	quit()
+`)
+  const run = spawnSync(godot, ['--headless', '--path', game, '--script', 'res://test-door.gd'],
+    { encoding: 'utf8', timeout: 15_000, env: { ...process.env, QUIET_WINDOW: '1' } })
+  expect(run.stderr, run.stdout + run.stderr).not.toContain('SCRIPT ERROR')
+  expect(run.status, run.stdout + run.stderr).toBe(0)
 })
 
 it.each([true, false])('keeps the neighboring wall after undoing the first wall (undo saved first: %s)', (undoFirst) => {

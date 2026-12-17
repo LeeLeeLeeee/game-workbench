@@ -562,6 +562,8 @@ def room_structure(d, s, layout, strokes, doors, height):
     exits = {entry["id"]: entry for entry in layout.get("exits", [])}
     # --exit sets the cell and frames; how a kept exit opens and where it leads stay (W60f review 6).
     for name, door in doors.items():
+        if name not in exits and s["view"] == "top-down":
+            door = {**door, "framePosition": "cell"}
         exits[name] = door | {key: value for key, value in exits.get(name, {}).items() if key not in ("id", "cell", "frame", "openFrame")}
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):

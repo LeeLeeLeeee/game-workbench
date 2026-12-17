@@ -271,9 +271,10 @@ function ActorTag({ tag, disabled, onChange }: { tag: string; disabled: boolean;
   </span>
 }
 
-export function RoomExitFields({ id, label, frame, openFrame, choices, open, hasOpenFrame, disabled, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
+export function RoomExitFields({ id, label, frame, openFrame, choices, open, hasOpenFrame, disabled, position, onId, onFrame, onOpen, onNewProp, displayName, remove }: {
   /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
   id: string; label?: string; frame: string; openFrame: string; choices: { frames: string[]; props: string[] }; open: boolean; hasOpenFrame: boolean; disabled: boolean
+  position?: { value: MapExit['framePosition']; change: (value: MapExit['framePosition']) => void }
   onId: (id: string) => void; onFrame: (key: 'frame' | 'openFrame', name: string) => void; onOpen: (open: boolean) => void; onNewProp?: () => void; remove?: () => void
   displayName: (name: string) => string | undefined
 }) {
@@ -302,6 +303,13 @@ export function RoomExitFields({ id, label, frame, openFrame, choices, open, has
         {selected && <small id={descriptionId}>{displayName(selected) || selected}</small>}
       </label>
     })}
+    {position && <dl className="room-picked-rows">
+      <dt>그림 위치</dt>
+      <dd><span className="room-seg" role="group" aria-label="그림 위치">
+        <button type="button" disabled={disabled} aria-pressed={position.value === 'cell'} onClick={() => position.change('cell')}>칸에 맞춤</button>
+        <button type="button" disabled={disabled} aria-pressed={position.value === undefined} onClick={() => position.change(undefined)}>예전 자리</button>
+      </span></dd>
+    </dl>}
     {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 소품 가져오기</Button>}
     <label><input type="checkbox" checked={open} disabled={disabled || !hasOpenFrame} onChange={(event) => onOpen(event.target.checked)} />편집기에서 열린 문으로 보기</label>
     {!hasOpenFrame && hasChoices && <p className="room-tool-hint">열린 문틀 없음</p>}
