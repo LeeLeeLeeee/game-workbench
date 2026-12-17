@@ -158,8 +158,7 @@ def exit_sprites(s, exits, props, raised=False):
         if raised:
             sx, sy = (x - y + s["size"][1]) * w / 2, (x + y + 1) * w / 4
         ax, ay = prop["anchor"]
-        sort_y = math.floor(sy + .5) if s["view"] == "top-down" else sy
-        order = (-1, 0, math.inf) if s["view"] == "side" else (0, sort_y, math.inf)
+        order = (-1, 0, math.inf) if s["view"] == "side" else (0, sy, math.inf)
         if s["view"] == "top-down" and exit.get("framePosition") == "cell":
             draw_x, draw_y = prop_position(s, {"x": x, "y": y}, {"anchor": prop["anchor"]})
         else:

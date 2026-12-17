@@ -2070,7 +2070,7 @@ def test_exit_frame_positions(view, tile, raised, legacy_at, cell_at):
     assert fitted[1:3] == cell_at
     assert fitted[0] == legacy[0]
     if view == "top-down":
-        assert fitted[0][1] == (48 if tile == 32 else 47)
+        assert fitted[0][1] == 1.5 * tile
 
 
 def test_cli_exit_frame_position_defaults_only_for_new_top_down_exits(map_dir, tmp_path):
