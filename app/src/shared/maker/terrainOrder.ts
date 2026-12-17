@@ -74,7 +74,8 @@ export function withSyncedTerrainOrder<T extends { terrainOrder?: string[]; terr
   return same ? room : { ...room, terrainOrder }
 }
 
-function objectParticle(name: string): '을' | '를' {
+/** 을/를 after a terrain name, as in 「풀밭을」, 「모래를」. */
+export function objectParticle(name: string): '을' | '를' {
   const last = name.trimEnd().at(-1) ?? ''
   const code = last.charCodeAt(0)
   if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 ? '을' : '를'

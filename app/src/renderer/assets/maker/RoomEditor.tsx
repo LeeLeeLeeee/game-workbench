@@ -8,11 +8,11 @@ import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, proje
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
-import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
+import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
-import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type RoomImage } from '../../../shared/maker/roomGround'
+import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
@@ -2789,7 +2789,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                   세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
                 </p>)}
                 {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
-                  {blockedNotice(reason, blockedName, initial.tiles, map, initial.materials)}
+                  {blockedNotice(reason, blockedName, initial.tiles, map, initial.materials,
+                    ground.stops47.find((stop) => stop.name === blockedName)?.reasons)}
                 </p>)}
               </>
             }
@@ -3295,13 +3296,20 @@ export function overlayBlockCells(map: Pick<RoomPlacement, 'terrainOrder' | 'til
  * 「「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림」
  * W84 리뷰: the overlay named is the one of the side that is above in the room's layer order now, as the ground draws a
  * 47-piece edge with it. A side with a repeated material keeps the edge whatever overlay is linked, so that says why.
+ * W86: `stops` are the ground's reasons this tileset stays out of the layers. A single reason the user can act on
+ * (`reversed`, `several`) gets its own advice; any other set of reasons keeps the overlay advice above.
  */
 export function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement,
-  materials: RoomSnapshot['materials']): string {
+  materials: RoomSnapshot['materials'], stops?: readonly Layer47Stop[]): string {
   if (reason === 'layout47') {
     const title = `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음`
     const link = map.tilesets.find((entry) => entry.name === name)
     if (!link || link.lower === null) return title
+    const only = stops?.length === 1 ? stops[0] : undefined
+    if (only === 'reversed') {
+      const upper = terrainNameById(map, link.upper)
+      return `${title} · 층 순서에서 ${upper}${objectParticle(upper)} ${terrainNameById(map, link.lower)} 위로 옮기면 겹쳐 그림`
+    }
     const sides = [link.upper, link.lower]
     const textured = sides.flatMap((id) => {
       const material = map.terrains.find((entry) => entry.id === id)?.material
@@ -3312,7 +3320,8 @@ export function blockedNotice(reason: 'layout47' | 'directMaterial', name: strin
     const above = order.indexOf(link.upper) < order.indexOf(link.lower) ? link.lower : link.upper
     const covered = map.tilesets.some((entry) => entry.upper === above && tiles[entry.name]?.layout === 16 &&
       (entry.lower === null || tiles[entry.name]?.lowerEmpty))
-    return covered ? title : `${title} · ${terrainNameById(map, above)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`
+    const head = only === 'several' ? `${title} · 47장은 한 방에 하나만 겹침` : title
+    return covered ? head : `${head} · ${terrainNameById(map, above)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`
   }
   const terrains = map.terrains.flatMap((entry, i) => entry.material === name ? [`「${mapTerrainName(entry, i)}」`] : [])
   return `반복 재질 지형${terrains.length ? ` ${terrains.join(', ')}` : ''}은 층으로 겹치지 않음`

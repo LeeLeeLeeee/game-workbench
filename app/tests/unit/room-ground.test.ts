@@ -560,7 +560,7 @@ it('composes cumulative corner masks for three and four terrains', () => {
   for (const input of [map, three]) {
     const { result: { image, ...diagnostics } } = input === map ? { result } : expectLayerParity(settings, input, sets)
     expect(diagnostics).toEqual({ missingTilesets: [], junctions: 0, missingOverlays: [], missingJunctionOverlays: [], blockedCorners: 0,
-      blockedCells: 0, blockedReasons: [], blockedTilesets: [], motionOverlaps: 0 })
+      blockedCells: 0, blockedReasons: [], blockedTilesets: [], motionOverlaps: 0, layer47: null, stops47: [] })
     expect(image.data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true)
   }
   const { result: missing } = expectLayerParity(settings, map, sets.slice(0, 2))
@@ -904,4 +904,119 @@ it('reports mixed 47-tile and direct-material edges while keeping unsupported te
   expect(result.blockedCorners).toBeGreaterThan(0)
   expect(result.blockedCells).toBeGreaterThan(0)
   expect(pixel(result.image, 50, 50)).toEqual(pixel(direct, 2, 2))
+})
+
+// Shared 47-tile layer fixtures from tools/map/tests/layer47: hand-stamped expected scenes and pre-change baselines.
+interface Layer47Case {
+  name: string; settings: MapSettings; map: Ground; sets: (RoomTiles & { name: string })[]
+  materials: Record<string, RoomImage>
+  expected: { image: RoomImage; diagnostics: Record<string, unknown>; motion: { image: RoomImage; motion: MotionFixture } | null }
+}
+
+function layer47Cases(kind: 'expected' | 'baseline'): Layer47Case[] {
+  const output = execFileSync('python3', [resolve('../tools/map/tests/layer47/cases.py'), kind], {
+    timeout: 30_000, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
+  })
+  return JSON.parse(output, (key, value: unknown) => {
+    if (key === 'lowerEmpty' && value === false) return undefined
+    if (value && typeof value === 'object' && 'width' in value && 'data' in value && typeof value.data === 'string') {
+      return { ...value, data: new Uint8Array(Buffer.from(value.data, 'base64')) }
+    }
+    return value
+  }) as Layer47Case[]
+}
+
+const expectSamePixels = (actual: RoomImage, expected: RoomImage, label: string) => {
+  expect([actual.width, actual.height], label).toEqual([expected.width, expected.height])
+  const mismatch = actual.data.findIndex((byte, offset) => byte !== expected.data[offset])
+  const at = Math.floor(mismatch / 4)
+  expect(mismatch, `${label}: first different pixel (${at % actual.width}, ${Math.floor(at / actual.width)})`).toBe(-1)
+}
+
+it.each(layer47Cases('expected').map((scene) => [scene.name, scene] as const))('draws the hand-stamped 47-tile layer scene %s', (_, scene) => {
+  const { image, ...diagnostics } = renderRoomGround(scene.settings, scene.map, scene.sets, undefined, scene.materials)
+  expect(diagnostics).toEqual(scene.expected.diagnostics)
+  expectSamePixels(image, scene.expected.image, scene.name)
+})
+
+it.each(layer47Cases('baseline').map((scene) => [scene.name, scene] as const))('keeps the pre-change ground for the out-of-scope room %s', (_, scene) => {
+  const { image, layer47, stops47, ...diagnostics } = renderRoomGround(scene.settings, scene.map, scene.sets, undefined, scene.materials)
+  expect(diagnostics).toEqual(scene.expected.diagnostics)
+  expect(layer47).toBeNull()
+  if (!scene.map.terrainOrder) expect(stops47).toEqual([])
+  expectSamePixels(image, scene.expected.image, scene.name)
+  const motion = renderGroundMotion(scene.settings, scene.map, scene.sets, scene.materials)
+  if (!scene.expected.motion) return expect(motion).toBeNull()
+  expect(motion?.motion).toEqual(scene.expected.motion.motion)
+  expectSamePixels(motion!.image, scene.expected.motion.image, `${scene.name} motion`)
+})
+
+it('names the reasons each used 47-tile pair stays out of the layers like Python', () => {
+  const layered = layer47Cases('baseline').filter(({ map }) => map.terrainOrder)
+  const reasons = Object.fromEntries(layered.map((scene) => {
+    const { stops47 } = renderRoomGround(scene.settings, scene.map, scene.sets, undefined, scene.materials)
+    expect(stops47, scene.name).toEqual(pythonGround(scene.settings, [scene.map], scene.sets, scene.materials)[0][4]?.stops47)
+    return [scene.name, stops47.map(({ name, reasons }) => `${name}: ${reasons.join(' ')}`)]
+  }))
+  expect(reasons).toMatchObject({
+    reversed: ['way: reversed'], several: ['way: several', 'ws: several'], 'several-shared-upper': ['way: several', 'gw: pure reversed several'],
+    hidden: ['way: hidden'], material: ['way: material pure'], 'empty-lower': ['way: emptyLower pure translucent'],
+    'translucent-tile': ['way: translucent'], 'motion-47': ['way: motion'], pure: ['way: pure'],
+    'view-quarter': ['way: translucent view'], 'view-side': ['way: view'], 'covered-47': [], 'covers-only': []
+  })
+})
+
+it('matches Python and keeps every layered 47-tile room seamless across random rooms', () => {
+  const scenes = layer47Cases('expected')
+  const sources = ['a-three-sand-grass-water', 'g-odd-variants', 'i-four-terrain-edge'].map((name) => scenes.find((scene) => scene.name === name)!)
+  let seed = 7
+  const random = (n: number) => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % n
+  for (const source of sources) {
+    const order = source.map.terrainOrder!
+    const rooms: Ground[] = Array.from({ length: 12 }, (_, index) => {
+      const [cols, rows] = [3 + random(4), 3 + random(4)]
+      // Keep sand lowest for half the rooms; the rest shuffle the order, including reversed pairs.
+      const shuffled = index % 2 ? [...order].sort(() => random(3) - 1) : order
+      return { ...source.map, terrainOrder: shuffled, seed: 1 + random(9),
+        terrain: Array.from({ length: rows }, () => Array.from({ length: cols }, () => order[random(order.length)])) }
+    })
+    const settings = (room: Ground) => ({ ...source.settings, size: [room.terrain[0].length, room.terrain.length] as [number, number] })
+    rooms.forEach((room, index) => {
+      const [expected] = pythonGround(settings(room), [room], source.sets)
+      const { image, ...diagnostics } = renderRoomGround(settings(room), room, source.sets)
+      expect(diagnostics, `${source.name} #${index}`).toEqual(expected[4])
+      expect(Buffer.from(image.data).toString('base64'), `${source.name} #${index}`).toBe(expected[3])
+      if (diagnostics.layer47 === null || room.terrainOrder![0] !== 'sand' || source.name === 'a-three-sand-grass-water') return
+      // With a cover on every upper terrain, the lowest-sand rooms leave no corner or pixel unpainted.
+      expect(diagnostics.blockedCorners).toBe(0)
+      expect(image.data.every((byte, offset) => offset % 4 !== 3 || byte === 255)).toBe(true)
+    })
+  }
+})
+
+it('crops the layered 47-tile ground and marks tile masks on its pieces', () => {
+  const scene = layer47Cases('expected').find(({ name }) => name === 'a-three-sand-grass-water')!
+  const { settings, map, sets } = scene
+  const full = renderRoomGround(settings, map, sets)
+  const [width] = mapCanvas(settings)
+  for (const bounds of [[3, 2, 17, 21], [8, 8, 24, 24], [0, 0, 5, 5]] as const) {
+    const part = renderRoomGround(settings, map, sets, undefined, undefined, { bounds: [...bounds] })
+    const crop = roomImage(bounds[2] - bounds[0], bounds[3] - bounds[1])
+    for (let y = 0; y < crop.height; y++) {
+      const start = ((y + bounds[1]) * width + bounds[0]) * 4
+      crop.data.set(full.image.data.subarray(start, start + crop.width * 4), y * crop.width * 4)
+    }
+    expectSamePixels(part.image, crop, `bounds ${bounds.join()}`)
+  }
+  const picked = new Int16Array(full.image.width * full.image.height)
+  renderRoomGround(settings, map, sets, picked)
+  // Marker tiles of the first set are red 40 with the 47-tile mask in green, and red 41 for its lower base.
+  let checked = 0
+  for (let i = 0; i < picked.length; i++) {
+    const [r, g] = full.image.data.subarray(i * 4, i * 4 + 2)
+    if (r !== 40 && r !== 41) continue
+    expect(picked[i], `pixel ${i}`).toBe(r === 40 ? g : -1)
+    checked++
+  }
+  expect(checked).toBeGreaterThan(picked.length / 2)
 })

@@ -20,6 +20,8 @@ export interface RoomTiles extends RoomTileFrame {
 
 type PairedRoomTiles = RoomTiles & { lower: string }
 type GroundBlockReason = 'layout47' | 'directMaterial'
+/** Reasons a used 47-tile pair stays out of the layers, in the order the diagnostics list them. */
+export type Layer47Stop = 'emptyLower' | 'hidden' | 'material' | 'motion' | 'pure' | 'reversed' | 'several' | 'translucent' | 'view'
 
 type GroundBounds = [left: number, top: number, right: number, bottom: number]
 interface GroundRenderOptions {
@@ -119,6 +121,20 @@ export function compositeRoomImage(target: RoomImage, source: RoomImage, left: n
     }
   }
 }
+
+// Opacity is measured once per tile image because the editor redraws the ground on every stroke.
+const opaqueImages = new WeakMap<RoomImage, boolean>()
+const opaqueImage = (image: RoomImage): boolean => {
+  let opaque = opaqueImages.get(image)
+  if (opaque === undefined) {
+    opaque = true
+    for (let i = 3; i < image.data.length && opaque; i += 4) opaque = image.data[i] === 255
+    opaqueImages.set(image, opaque)
+  }
+  return opaque
+}
+const opaqueTiles = (set: RoomTiles): boolean => [...Object.values(set.tiles), set.lowerImage,
+  ...(set.variants ? [...set.variants.upper.images, ...set.variants.lower.images] : [])].every(opaqueImage)
 
 const corners = [{ dx: -1, dy: -1, bit: 1 }, { dx: 0, dy: -1, bit: 2 }, { dx: 0, dy: 0, bit: 4 }, { dx: -1, dy: 0, bit: 8 }]
 const pairKey = (ids: Iterable<string>): string => JSON.stringify([...new Set(ids)].sort())
@@ -231,6 +247,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   blockedCorners: number; blockedCells: number; blockedReasons: GroundBlockReason[]
   blockedTilesets: { reason: GroundBlockReason; name: string }[]
   motionOverlaps: number
+  layer47: string | null; stops47: { name: string; reasons: Layer47Stop[] }[]
 } {
   const [canvasWidth, canvasHeight] = mapCanvas(settings)
   const [originX, originY, right, bottom] = options?.bounds ?? [0, 0, canvasWidth, canvasHeight]
@@ -383,8 +400,48 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (!list) blobsByUpper.set(set.upper, list = [])
     list.push(set)
   }
+  // A layered 47-tile pair keeps its painted lower band and is drawn as one layer (design 4.2).
+  let layer47: PairedRoomTiles | undefined
+  const stops47: { name: string; reasons: Layer47Stop[] }[] = []
+  if (order && blobPairs.size) {
+    const painted = new Set(map.terrain.flat())
+    const candidates = [...blobPairs.values()].filter(({ upper }) => painted.has(upper))
+    for (const set of candidates) {
+      const { upper, lower } = set
+      const checks: [Layer47Stop, boolean][] = [
+        ['emptyLower', !!set.lowerEmpty],
+        ['hidden', hidden.has(upper) || hidden.has(lower)],
+        ['material', direct.has(upper) || direct.has(lower)],
+        ['motion', !!set.motion],
+        ['pure', pure.get(upper)?.set !== set],
+        ['reversed', ranks.get(upper)! < ranks.get(lower)!],
+        ['several', candidates.length > 1],
+        ['translucent', !opaqueTiles(set)],
+        ['view', settings.view !== 'top-down']
+      ]
+      const reasons = checks.filter(([, failed]) => failed).map(([reason]) => reason)
+      if (reasons.length) stops47.push({ name: set.name || '', reasons })
+      else layer47 = set
+    }
+  }
+  const layerUpper = layer47?.upper, layerLower = layer47?.lower
+  const upperRank = layerUpper === undefined ? -1 : ranks.get(layerUpper)!
+  const lowerRank = layerLower === undefined ? -1 : ranks.get(layerLower)!
+  const layerBlobs = new Int16Array(rows * cols).fill(-1)
+  // Neighbors above the upper material continue it underneath.
+  const layerBlob = (x: number, y: number): number => {
+    const i = y * cols + x
+    if (layerBlobs[i] < 0) layerBlobs[i] = normalizeBlob(rules.neighbors.reduce((sum, { dx, dy, bit }) =>
+      ranks.get(terrainAt(coords(x + dx, y + dy)))! >= upperRank ? sum + bit : sum, 0))
+    return layerBlobs[i]
+  }
+  if (layer47 && layerLower !== undefined && overlays.has(layerLower) && pure.get(layerLower)?.set === overlays.get(layerLower)
+    && map.terrain.some((row, y) => row.some((id, x) => id === layerUpper && layerBlob(x, y) !== 255))) {
+    pure.set(layerLower, { set: layer47, side: 'lower' })
+  }
   const drawnBlobs = new Set<PairedRoomTiles>()
-  for (let y = 0; y < rows; y++) {
+  // A legacy blob tile has one lower material for its entire eight-neighbor mask.
+  for (let y = 0; y < (layer47 ? 0 : rows); y++) {
     for (let x = 0; x < cols; x++) {
       const own = map.terrain[y][x]
       const blobs = blobsByUpper.get(own)
@@ -492,6 +549,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         bitmask = side === 'upper' ? (set.layout === 47 ? 255 : 15) : (set.layout === 47 ? -1 : 0)
       }
       if (tile) compositeRoomImage(image, tile, left, top, undefined, pick(bitmask), owner(id))
+      if (layer47 && id === layerUpper) {
+        const blob = layerBlob(x, y)
+        if (blob !== 255) compositeRoomImage(image, layer47.tiles[blob], left, top, undefined, pick(blob), owner(id))
+      }
     }
   }
 
@@ -518,7 +579,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     stripped.set(tile, result)
     return result
   }
-  for (let y = 0; y < rows && blobPairs.size; y++) {
+  for (let y = 0; y < rows && blobPairs.size && !layer47; y++) {
     for (let x = 0; x < cols; x++) {
       const [left, top] = localPosition(x, y)
       if (options?.bounds && !overlaps(left, top)) continue
@@ -535,13 +596,31 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       compositeRoomImage(image, hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask], left, top, undefined, pick(bitmask), owner(own))
     }
   }
+  // In top-down view a fragment is the part of a cell's tile inside the corner box.
+  const paintFragments = (target: RoomImage, left: number, top: number, x: number, y: number, set: RoomTiles,
+    side?: TilesetSide, bits = 15): void => {
+    for (const i of [0, 1, 3, 2]) {
+      const { dx, dy, bit } = corners[i]
+      const cx = x + dx, cy = y + dy
+      if (!(bits & bit) || cx < 0 || cx >= cols || cy < 0 || cy >= rows) continue
+      const [cellLeft, cellTop] = localPosition(cx, cy)
+      const x0 = Math.max(left, cellLeft), y0 = Math.max(top, cellTop)
+      const x1 = Math.min(left + w, cellLeft + w), y1 = Math.min(top + h, cellTop + h)
+      const blob = side ? (side === 'upper' ? 255 : -1) : layerBlob(cx, cy)
+      const frame = frameAt(set)
+      const tile = !side ? set.tiles[blob] : side === 'lower' ? pureTile(set, frame, side, seed, cx, cy) : upperTile(set, frame)
+      compositeRoomImage(target, tile, cellLeft, cellTop, (px, py) => px >= x0 && px < x1 && py >= y0 && py < y1 && inside(px, py), pick(blob))
+    }
+  }
   const cornerSets = paired.filter((set) => set.layout === 16)
   if (order || cornerSets.length) {
     const layer = roomImage(width, height)
     const cells = new Array<number>(4), ids = new Array<string>(4), cellRanks = new Array<number>(4)
     const sortedRanks: number[] = []
     const layers: RoomTiles[] = [], layerMasks: number[] = []
-    const layerMask = (rank: number) => corners.reduce((mask, { bit }, i) => cellRanks[i] >= rank ? mask | bit : mask, 0)
+    // Below its own layer an upper 47-tile cell counts as its painted lower material.
+    const layerMask = (rank: number) => corners.reduce((mask, { bit }, i) =>
+      (layer47 && cellRanks[i] === upperRank && rank < upperRank ? lowerRank : cellRanks[i]) >= rank ? mask | bit : mask, 0)
     for (let y = 0; y <= rows; y++) {
       for (let x = 0; x <= cols; x++) {
         const left = Math.round(settings.view === 'quarter' ? (x - y + rows - 1) * w / 2 : (x - 0.5) * w) - originX
@@ -568,9 +647,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
             if (!isDirect) nonDirect++
           }
           count = sortedRanks.length
-          const lowest = order[sortedRanks[0]], upper = order[sortedRanks[1]]
+          let lowest = order[sortedRanks[0]]
+          const upper = order[sortedRanks[1]]
           let hasBlob = false
-          if (count > 1 && blobPairs.size) for (const rank of sortedRanks) {
+          if (count > 1 && blobPairs.size && !layer47) for (const rank of sortedRanks) {
             for (const blob of blobsByUpper.get(order[rank]) ?? []) {
               if (!ids.includes(blob.lower)) continue
               hasBlob = true
@@ -594,16 +674,23 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
             if (!material || material.set.layout !== 16 || hidden.has(lowest)) continue
             set = material.set
           } else {
+            if (layer47 && count === 2 && lowest === layerLower && upper === layerUpper) continue
             if (count === 2) set = directedPairs.get(upper)?.get(lowest)
             if (count !== 2 || overlays.has(upper) || !set) {
               layers.length = 0
               layerMasks.length = 0
               let incomplete = false
               let basePair: PairedRoomTiles | undefined
-              for (let index = 1; index < count; index++) {
-                const rank = sortedRanks[index], id = order[rank]
+              // The upper 47-tile cells lay their lower material under the corner too.
+              let present = sortedRanks
+              if (layer47 && ids.includes(layerUpper!) && !ids.includes(layerLower!)) {
+                present = [...sortedRanks, lowerRank].sort((a, b) => a - b)
+                lowest = order[present[0]]
+              }
+              for (let index = 1; index < present.length; index++) {
+                const rank = present[index], id = order[rank]
                 if (hidden.has(id)) continue
-                const ts = overlays.get(id)
+                const ts = id === layerUpper ? layer47 : overlays.get(id)
                 if (ts) {
                   layers.push(ts)
                   layerMasks.push(layerMask(rank))
@@ -617,10 +704,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                     if (basePair) continue
                   }
                 } else {
-                  missingOverlays.set(JSON.stringify([id, lowest]), { terrain: id, under: lowest })
-                  const key = pairKey([lowest, id])
-                  if (!pairs.has(key)) {
-                    const [a, b] = terrainOrder(lowest, id) < 0 ? [lowest, id] : [id, lowest]
+                  const under = layer47 ? order[present[index - 1]] : lowest
+                  missingOverlays.set(JSON.stringify([id, under]), { terrain: id, under })
+                  const key = pairKey([under, id])
+                  // A lower material laid under a 47-tile cell is not painted there.
+                  if (!pairs.has(key) && (!layer47 || key === pairKey(ids))) {
+                    const [a, b] = terrainOrder(under, id) < 0 ? [under, id] : [id, under]
                     missing.set(key, { a, b })
                   }
                 }
@@ -642,9 +731,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
                 if (material) {
                   const { set: ts, side } = material
                   const bitmask = ts.layout === 47 ? (side === 'upper' ? 255 : -1) : (side === 'upper' ? 15 : 0)
+                  // 47-tile patterns are aligned to cells, so the base keeps them in cell positions.
+                  const fragments = !!layer47 && ts.layout === 47
                   used(ts, left, top)
-                  if (side === 'upper') markMotion(ts, bitmask, true, x, y, left, top)
-                  compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
+                  if (side === 'upper' && !fragments) markMotion(ts, bitmask, true, x, y, left, top)
+                  if (fragments) paintFragments(layer, left, top, x, y, ts, side)
+                  else compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
                 } else {
                   const block = blocks.get(lowest)
                   if (block) compositeRoomImage(layer, block, left, top, inside, pick(-2), owner(lowest))
@@ -652,6 +744,10 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
               }
               for (let i = 0; i < layers.length; i++) {
                 const ts = layers[i], bitmask = layerMasks[i]
+                if (ts === layer47) {
+                  paintFragments(layer, left, top, x, y, ts, undefined, bitmask)
+                  continue
+                }
                 const frame = frameAt(ts)
                 used(ts, left, top)
                 markMotion(ts, bitmask, bitmask === 15, x, y, left, top)
@@ -742,6 +838,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     missingJunctionOverlays: [...missingJunctionOverlays].sort(([a], [b]) => terrainOrder(a, b)).map(([terrain, corners]) => ({ terrain, corners })),
     missingOverlays: [...missingOverlays.values()].sort((a, b) => terrainOrder(a.terrain, b.terrain) || terrainOrder(a.under, b.under)),
     blockedReasons,
-    blockedTilesets: blockedReasons.flatMap((reason) => [...blockedNames.get(reason)!].sort(terrainOrder).map((name) => ({ reason, name })))
+    blockedTilesets: blockedReasons.flatMap((reason) => [...blockedNames.get(reason)!].sort(terrainOrder).map((name) => ({ reason, name }))),
+    layer47: layer47 ? layer47.name || '' : null, stops47
   }
 }
