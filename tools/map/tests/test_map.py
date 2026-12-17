@@ -19,7 +19,7 @@ from request_check import spec_matches
 from conftest import PROP_FIXTURE, read
 from layer47.cases import baseline_cases, cover, draw, expected_cases, inputs, motion_cases, pair
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
-from map_walls import piece_for
+from map_walls import exit_sprites, piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
 NOW = "2026-11-05T12:00:00.000Z"
@@ -2051,6 +2051,56 @@ def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path
     assert [row[2] for row in updated["wallPieces"][1:5]] == [3, -1, 1, 0]
     assert updated["exits"] == [{"id": "gate", "cell": [2, 2], **kept}]
     assert updated["pass"][2][2] == "."
+
+
+@pytest.mark.parametrize(("view", "tile", "raised", "legacy_at", "cell_at"), [
+    ("top-down", 32, False, (64, 0), (64, 16)),
+    ("top-down", 31, False, (62, -1), (61, 14)),
+    ("side", 32, False, (64, 16), (64, 16)),
+    ("quarter", 32, False, (128, -16), (128, -16)),
+    ("quarter", 32, True, (128, -16), (128, -16)),
+])
+def test_exit_frame_positions(view, tile, raised, legacy_at, cell_at):
+    s = {**SETTINGS, "view": view, "tileSize": tile}
+    props = {"door": {"anchor": [16, 48], "image": Image.new("RGBA", (32, 56))}}
+    exit = {"id": "gate", "cell": [2, 1], "frame": "door"}
+    [legacy] = exit_sprites(s, [exit], props, raised)
+    [fitted] = exit_sprites(s, [{**exit, "framePosition": "cell"}], props, raised)
+    assert legacy[1:3] == legacy_at
+    assert fitted[1:3] == cell_at
+    assert fitted[0] == legacy[0]
+    if view == "top-down":
+        assert fitted[0][1] == (48 if tile == 32 else 47)
+
+
+def test_cli_exit_frame_position_defaults_only_for_new_top_down_exits(map_dir, tmp_path):
+    fixture = Path(__file__).with_name("map_wall") / "wall_fixture.py"
+    subprocess.run([sys.executable, str(fixture), str(tmp_path)], check=True)
+    settings(map_dir, {**SETTINGS, "view": "top-down", "tileSize": 32})
+    base(map_dir)
+
+    def run(*args):
+        result = subprocess.run([sys.executable, map_tool.__file__, str(map_dir), *args], capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return read(map_dir / "map.json")
+
+    first = run("--exit", "legacy", "2", "2", "gray_door", "--exit", "fitted", "4", "2", "gray_door")
+    assert all(exit["framePosition"] == "cell" for exit in first["exits"])
+    draft_file = map_dir / "05-map/placement.json"
+    draft = read(draft_file)
+    del next(exit for exit in draft["exits"] if exit["id"] == "legacy")["framePosition"]
+    status.write_json_atomic(draft_file, draft)
+    decide(map_dir, "redo")
+    output = run("--exit", "legacy", "2", "3", "gray_door", "--exit", "fitted", "4", "3", "gray_door")
+    assert output["exits"] == [
+        {"id": "legacy", "cell": [2, 3], "frame": "gray_door"},
+        {"id": "fitted", "cell": [4, 3], "frame": "gray_door", "framePosition": "cell"},
+    ]
+    ox, oy = output["preview"]["origin"]
+    with Image.open(map_dir / "map-preview.png") as preview:
+        assert preview.getpixel((74 + ox, 110 + oy)) == (114, 84, 43, 255)
+        assert preview.getpixel((138 + ox, 126 + oy)) == (114, 84, 43, 255)
+        assert preview.getpixel((74 + ox, 126 + oy)) != (114, 84, 43, 255)
 
 
 @pytest.fixture

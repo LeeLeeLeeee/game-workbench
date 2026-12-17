@@ -1223,7 +1223,8 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
   const describeExit = (exit: RoomPlacement['exits'][number], other: typeof exit | undefined) => [
     exit.id, `칸 ${exit.cell.join(', ')}`,
     exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
-    exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`
+    exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`,
+    exit.framePosition !== other?.framePosition && `그림 위치 ${exit.framePosition === 'cell' ? '칸에 맞춤' : '예전 자리'}`
   ].filter(Boolean).join(' · ')
   const repairedExits = new Set<string>()
   for (const group of duplicateExitCells(base.exits)) {

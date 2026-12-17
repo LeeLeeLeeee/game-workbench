@@ -389,7 +389,9 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const prop = props[name]
     const [x, y] = exit.cell
     const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, exit.cell)
-    placed.push(sprite(prop, at, prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index))
+    const frameAt = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1]) : at
+    // The frame can move while the exit keeps its place in the draw order.
+    placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index), sortY: at[1] })
   })
   return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
 }

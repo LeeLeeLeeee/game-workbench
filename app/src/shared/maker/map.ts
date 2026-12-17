@@ -95,6 +95,8 @@ export interface MapExit {
   cell: Point
   frame?: string
   openFrame?: string
+  /** Top-down only. Omit to keep the original cell-centre placement. */
+  framePosition?: 'cell'
   link?: RoomExitLink
   /** When a closed exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
   opens?: 'enemy-clear' | 'switch'
@@ -319,6 +321,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
+    (e.framePosition === undefined || e.framePosition === 'cell') &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
     (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&
