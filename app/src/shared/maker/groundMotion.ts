@@ -1,5 +1,5 @@
 import { unprojectHeight } from './heightGeometry'
-import { mapCanvas, mapTileHeight, type MapSettings, type MapV3 } from './map'
+import { mapTileHeight, type MapSettings, type MapV3 } from './map'
 import { hasDesignBackground, renderRoomGround, roomImage, terrainOrder, type RoomImage, type RoomTiles } from './roomGround'
 
 export interface GroundMotion {
@@ -30,9 +30,8 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
   if (!animated.length || (settings.view === 'side' && hasDesignBackground(map.pictures))) return null
   const used = new Map<RoomTiles, [number, number, number, number]>()
   const hiddenPixels = new Map<RoomImage, Uint32Array>()
-  const [canvasWidth, canvasHeight] = mapCanvas(settings)
-  const motionOverlapPixels = map.terrainOrder ? new Uint8Array(canvasWidth * canvasHeight) : undefined
-  const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels, motionOverlapPixels }).image
+  const motionOverlapBlocks = map.terrainOrder ? new Map<number, Uint8Array>() : undefined
+  const first = renderRoomGround(settings, map, sets, undefined, materials, { used, hiddenPixels, motionOverlapBlocks }).image
   const ground = base && !base.floor ? base : first
   const { width, height } = ground
   const basePixels = pixels(ground)
@@ -56,11 +55,13 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
     const matching = new Map<number, number[]>()
     for (let y = Math.floor(top / h) * h; y < bottom; y += h) {
       for (let x = Math.floor(left / w) * w; x < right; x += w) {
+        const collision = motionOverlapBlocks?.get(y * width + x)
         let sequence: Uint32Array | undefined
         for (let py = Math.max(y, top); py < Math.min(y + h, bottom, height); py++) {
           for (let px = Math.max(x, left); px < Math.min(x + w, right, width); px++) {
             const i = py * width + px
-            if (motionOverlapPixels?.[i] || ground.data[i * 4 + 3] !== 255) continue
+            const offset = (py - y) * w + px - x
+            if (collision?.[offset] || ground.data[i * 4 + 3] !== 255) continue
             const original = basePixels[i]
             const local = (py - top) * cropWidth + px - left
             if (!frames.some((frame) => frame[local] !== original)) continue
@@ -70,7 +71,6 @@ export function renderGroundMotion(settings: MapSettings, map: GroundMap, sets: 
               if (Number(map.heights?.[v]?.[u] ?? 0) > 0 || stairs.has(u + ',' + v)) continue
             }
             sequence ??= new Uint32Array(area * cuts.length)
-            const offset = (py - y) * w + px - x
             sequence[offset] = original
             frames.forEach((frame, k) => { sequence![area * (k + 1) + offset] = frame[local] })
           }
