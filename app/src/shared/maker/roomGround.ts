@@ -25,7 +25,8 @@ interface GroundRenderOptions {
   used?: Map<RoomTiles, GroundBounds>
   cut?: { set: RoomTiles; frame: RoomTileFrame }
   hiddenPixels?: Map<RoomImage, Uint32Array>
-  motionOverlapPixels?: Uint8Array
+  // Tile-sized masks, keyed by the pixel index of each block's top-left corner.
+  motionOverlapBlocks?: Map<number, Uint8Array>
 }
 
 export function roomImage(width: number, height: number): RoomImage {
@@ -285,21 +286,33 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   const ranks = new Map(order?.map((id, rank) => [id, rank]))
   const owners = order && floor ? new Int32Array(width * height).fill(-1) : undefined
   const owner = (id: string) => owners && ((pixel: number) => { owners[pixel] = ranks.get(id)! })
-  const pairedOwner = (set: RoomTiles, bitmask: number) => owners && ((pixel: number, source: number) => {
-    const lower = set.lowerImage.data
-    const reference = set.tiles[bitmask].data
-    const isLower = [0, 1, 2, 3].every((c) => lower[source * 4 + c] === reference[source * 4 + c])
-    owners[pixel] = ranks.get(isLower && set.lower !== null ? set.lower : set.upper)!
+  // The signs of the inverse diamond axes identify the nearest of the four cells.
+  // Pixels on an axis belong to its positive side.
+  const cornerBits = owners && Uint8Array.from(mask, (_, i) => {
+    const dx = (2 * (i % w) + 1 - w) * h
+    const dy = (2 * Math.floor(i / w) + 1 - h) * w
+    return dx + dy >= 0 ? (dy - dx >= 0 ? 4 : 2) : (dy - dx >= 0 ? 8 : 1)
   })
+  const pairedOwner = (upperId: string, lowerId: string, bitmask: number) => {
+    if (!owners || !cornerBits) return undefined
+    const upper = ranks.get(upperId)!, lower = ranks.get(lowerId)!
+    return (pixel: number, source: number) => { owners[pixel] = bitmask & cornerBits[source] ? upper : lower }
+  }
   const overlays = new Map<string, RoomTiles>()
   if (order) for (const set of sets) {
     if (set.layout === 16 && (set.lower === null || set.lowerEmpty) && !overlays.has(set.upper)) overlays.set(set.upper, set)
   }
   const paired = sets.filter((set): set is PairedRoomTiles => set.lower !== null)
+  const directedPairs = new Map<string, Map<string, PairedRoomTiles>>()
   for (const set of paired) {
     const key = pairKey([set.upper, set.lower])
     if (!pairs.has(key)) pairs.set(key, set)
     if (order && set.lowerEmpty) continue
+    if (order && set.layout === 16) {
+      let below = directedPairs.get(set.upper)
+      if (!below) directedPairs.set(set.upper, below = new Map())
+      if (!below.has(set.lower)) below.set(set.lower, set)
+    }
     if (!pure.has(set.upper)) pure.set(set.upper, { set, side: 'upper' })
     if (!pure.has(set.lower)) pure.set(set.lower, { set, side: 'lower' })
   }
@@ -317,9 +330,15 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   const missing = new Map<string, { a: string; b: string }>()
   const missingOverlays = new Map<string, { terrain: string; under: string }>()
   const blockedReasons = new Set<'layout47' | 'directMaterial'>()
-  const motionSets = order ? [...overlays.values()].filter((set) => set.motion) : []
-  const movingOwner = motionSets.length > 1 && !options?.cut ? new Int32Array(width * height) : undefined
-  const motionCoverage = new Map<RoomTileFrame, Map<string, Uint8Array>>()
+  type MotionStamp = { left: number; top: number; id: number; coverage: Uint8Array }
+  type MotionTiles = { id: number; frames: RoomTileFrame[]; varied: boolean; coverage: Map<string, Uint8Array> }
+  const motionSets = new Map<RoomTiles, MotionTiles>()
+  if (!options?.cut) for (const set of overlays.values()) {
+    if (!set.motion) continue
+    const frames = [set, ...set.motion.cuts]
+    motionSets.set(set, { id: motionSets.size + 1, frames, varied: frames.some((frame) => !!frame.variants), coverage: new Map() })
+  }
+  const motionBlocks = new Map<number, MotionStamp[]>()
   let motionOverlaps = 0, blockedCorners = 0, junctions = 0
   if (!order) for (let y = 0; y <= rows; y++) {
     for (let x = 0; x <= cols; x++) {
@@ -377,35 +396,35 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   })
   const inside = (x: number, y: number) => field[y * width + x] !== 0
   const markMotion = (set: RoomTiles, bitmask: number, variant: boolean, x: number, y: number, left: number, top: number): void => {
-    if (!movingOwner || !set.motion || overlays.get(set.upper) !== set || !overlaps(left, top)) return
-    // Include pixels that first appear in a later cut.
-    const maskAt = (frame: RoomTileFrame) => {
-      const index = variant ? chooseTilesetVariant(seed, x, y, frame.variants?.upper.weights ?? [1]) : 0
-      const key = bitmask + ":" + index
-      let masks = motionCoverage.get(frame)
-      if (!masks) motionCoverage.set(frame, masks = new Map())
-      let coverage = masks.get(key)
-      if (!coverage) {
-        const tile = variant ? pureTile(set, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
-        coverage = Uint8Array.from(mask, (inside, i) => inside && tile.data[i * 4 + 3] ? 1 : 0)
-        masks.set(key, coverage)
-      }
-      return coverage
+    if (motionSets.size < 2 || !overlaps(left, top)) return
+    const motion = motionSets.get(set)
+    if (!motion) return
+    // Reuse the union across cuts, including pixels that first appear in a later cut.
+    let key = String(bitmask)
+    if (variant && motion.varied) for (const frame of motion.frames) {
+      const weights = frame.variants?.upper.weights
+      key += ':' + (weights ? chooseTilesetVariant(seed, x, y, weights) : 0)
     }
-    const coverage = [set, ...set.motion.cuts].map(maskAt)
-    const setId = motionSets.indexOf(set) + 1
-    footprint(left, top, (i) => {
-      if (!field[i] || movingOwner[i] === setId || movingOwner[i] === -1) return
-      const local = (Math.floor(i / width) - top) * w + i % width - left
-      if (!coverage.some((pixels) => pixels[local])) return
-      if (movingOwner[i] === 0) {
-        movingOwner[i] = setId
-      } else {
-        movingOwner[i] = -1
-        if (options?.motionOverlapPixels) options.motionOverlapPixels[i] = 1
-        motionOverlaps++
+    let coverage = motion.coverage.get(key)
+    if (!coverage) {
+      coverage = new Uint8Array(w * h)
+      for (const frame of motion.frames) {
+        const tile = variant ? pureTile(set, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
+        for (let i = 0; i < coverage.length; i++) {
+          if (mask[i] && tile.data[i * 4 + 3]) coverage[i] = 1
+        }
       }
-    })
+      motion.coverage.set(key, coverage)
+    }
+    const stamp = { left, top, id: motion.id, coverage }
+    for (let by = Math.max(0, Math.floor(top / h) * h); by < Math.min(height, top + h); by += h) {
+      for (let bx = Math.max(0, Math.floor(left / w) * w); bx < Math.min(width, left + w); bx += w) {
+        const key = by * width + bx
+        const stamps = motionBlocks.get(key)
+        if (stamps) stamps.push(stamp)
+        else motionBlocks.set(key, [stamp])
+      }
+    }
   }
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
@@ -470,88 +489,127 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       const hasHidden = hidden.has(set.upper) || hidden.has(set.lower)
       if (hasHidden) clear(left, top)
       used(set, left, top)
-      compositeRoomImage(image, hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask], left, top, undefined, pick(bitmask), pairedOwner(set, bitmask))
+      // A 47-tile blob uses its center cell for the side style.
+      compositeRoomImage(image, hasHidden ? stripHidden(set, bitmask) : frameAt(set).tiles[bitmask], left, top, undefined, pick(bitmask), owner(own))
     }
   }
   const cornerSets = paired.filter((set) => set.layout === 16)
   if (order || cornerSets.length) {
     const layer = roomImage(width, height)
+    const cells = new Array<number>(4), ids = new Array<string>(4), cellRanks = new Array<number>(4)
+    const sortedRanks: number[] = []
+    const layers: RoomTiles[] = [], layerMasks: number[] = []
     for (let y = 0; y <= rows; y++) {
       for (let x = 0; x <= cols; x++) {
         const left = Math.round(settings.view === 'quarter' ? (x - y + rows - 1) * w / 2 : (x - 0.5) * w) - originX
         const top = Math.round(settings.view === 'quarter' ? (x + y - 1) * h / 2 : (y - 0.5) * h) - originY
         if (options?.bounds && !overlaps(left, top)) continue
-        const cells = cornerCells(x, y)
-        const ids = cells.map(terrainAt)
-        const unique = new Set(ids)
-        let set: RoomTiles | undefined = unique.size === 1
-          ? cornerSets.find((candidate) => candidate.upper === ids[0] || candidate.lower === ids[0])
-          : pairs.get(pairKey(unique))
+        let set: RoomTiles | undefined
+        let count: number
         if (order) {
-          const sorted = [...unique].sort((a, b) => ranks.get(a)! - ranks.get(b)!)
-          const [lowest, upper] = sorted
-          const hasDirect = ids.some((id) => direct.has(id))
-          const hasBlob = ids.some((id) => blobUppers.has(id)) || set?.layout === 47 || cells.some((i) => blocked.has(i))
+          sortedRanks.length = 0
+          let hasDirect = false, hasBlob = false, nonDirect = 0
+          for (let i = 0; i < corners.length; i++) {
+            const { dx, dy } = corners[i]
+            const cell = coords(x + dx, y + dy), id = terrainAt(cell), rank = ranks.get(id)!
+            ids[i] = id
+            cellRanks[i] = rank
+            const isDirect = direct.has(id)
+            hasDirect ||= isDirect
+            hasBlob ||= blobUppers.has(id) || blocked.has(cell)
+            // Insert at most four distinct ranks in order, reusing the same array.
+            let index = 0
+            while (index < sortedRanks.length && sortedRanks[index] < rank) index++
+            if (sortedRanks[index] === rank) continue
+            for (let j = sortedRanks.length; j > index; j--) sortedRanks[j] = sortedRanks[j - 1]
+            sortedRanks[index] = rank
+            if (!isDirect) nonDirect++
+          }
+          count = sortedRanks.length
+          const lowest = order[sortedRanks[0]], upper = order[sortedRanks[1]]
           if (hasDirect || hasBlob) {
-            if (unique.size > 1) {
+            if (count > 1) {
               blockedCorners++
-              if ([...unique].filter((id) => !direct.has(id)).length > 2) junctions++
+              if (nonDirect > 2) junctions++
               if (hasDirect) blockedReasons.add('directMaterial')
               if (hasBlob) blockedReasons.add('layout47')
             }
             continue
           }
-          if (unique.size === 1) {
+          if (count === 1) {
             const material = pure.get(lowest)
             // Existing paired textures use the same pure corner as before.
-            if (!material || material.set.layout !== 16) continue
+            if (!material || material.set.layout !== 16 || hidden.has(lowest)) continue
             set = material.set
-            if (hidden.has(lowest)) continue
-          } else if (unique.size !== 2 || overlays.has(upper) || set?.upper !== upper || set?.lower !== lowest) {
-            const layers = sorted.slice(1).flatMap((id, index) => {
-              if (hidden.has(id)) return []
-              const ts = overlays.get(id)
-              if (ts) return [{ ts, bitmask: corners.reduce((sum, { bit }, i) => sum + (ranks.get(ids[i])! >= ranks.get(id)! ? bit : 0), 0) }]
-              const under = sorted[index]
-              missingOverlays.set(JSON.stringify([id, under]), { terrain: id, under })
-              if (unique.size === 2 && !set) {
-                const [a, b] = [lowest, id].sort(terrainOrder)
-                missing.set(pairKey([a, b]), { a, b })
+          } else {
+            if (count === 2) set = directedPairs.get(upper)?.get(lowest)
+            if (count !== 2 || overlays.has(upper) || !set) {
+              layers.length = 0
+              layerMasks.length = 0
+              let incomplete = false
+              for (let index = 1; index < count; index++) {
+                const rank = sortedRanks[index], id = order[rank]
+                if (hidden.has(id)) continue
+                const ts = overlays.get(id)
+                if (ts) {
+                  let bitmask = 0
+                  for (let i = 0; i < corners.length; i++) if (cellRanks[i] >= rank) bitmask |= corners[i].bit
+                  layers.push(ts)
+                  layerMasks.push(bitmask)
+                  continue
+                }
+                incomplete = true
+                const under = order[sortedRanks[index - 1]]
+                missingOverlays.set(JSON.stringify([id, under]), { terrain: id, under })
+                if (count === 2) {
+                  const key = pairKey([lowest, id])
+                  if (!pairs.has(key)) {
+                    const [a, b] = terrainOrder(lowest, id) < 0 ? [lowest, id] : [id, lowest]
+                    missing.set(key, { a, b })
+                  }
+                }
               }
-              return [null]
-            })
-            if (layers.some((entry) => entry === null)) {
-              blockedCorners++
-              if (unique.size > 2) junctions++
+              if (incomplete) {
+                blockedCorners++
+                if (count > 2) junctions++
+                continue
+              }
+              clear(left, top)
+              if (!hidden.has(lowest)) {
+                const material = pure.get(lowest)
+                if (material) {
+                  const { set: ts, side } = material
+                  const bitmask = side === 'upper' ? 15 : 0
+                  used(ts, left, top)
+                  if (side === 'upper') markMotion(ts, bitmask, true, x, y, left, top)
+                  compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
+                } else {
+                  const block = blocks.get(lowest)
+                  if (block) compositeRoomImage(layer, block, left, top, inside, pick(-2), owner(lowest))
+                }
+              }
+              for (let i = 0; i < layers.length; i++) {
+                const ts = layers[i], bitmask = layerMasks[i]
+                const frame = frameAt(ts)
+                used(ts, left, top)
+                markMotion(ts, bitmask, bitmask === 15, x, y, left, top)
+                const tile = bitmask === 15 ? pureTile(ts, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
+                compositeRoomImage(layer, tile, left, top, inside, pick(bitmask), owner(ts.upper))
+              }
               continue
             }
-            clear(left, top)
-            if (!hidden.has(lowest)) {
-              const material = pure.get(lowest)
-              if (material) {
-                const { set: ts, side } = material
-                const bitmask = side === 'upper' ? 15 : 0
-                used(ts, left, top)
-                if (side === 'upper') markMotion(ts, bitmask, true, x, y, left, top)
-                compositeRoomImage(layer, pureTile(ts, frameAt(ts), side, seed, x, y), left, top, inside, pick(bitmask), owner(lowest))
-              } else {
-                const block = blocks.get(lowest)
-                if (block) compositeRoomImage(layer, block, left, top, inside, pick(-2), owner(lowest))
-              }
-            }
-            for (const entry of layers) {
-              if (!entry) continue
-              const { ts, bitmask } = entry
-              const frame = frameAt(ts)
-              used(ts, left, top)
-              markMotion(ts, bitmask, bitmask === 15, x, y, left, top)
-              const tile = bitmask === 15 ? pureTile(ts, frame, 'upper', seed, x, y) : frame.tiles[bitmask]
-              compositeRoomImage(layer, tile, left, top, inside, pick(bitmask), owner(ts.upper))
-            }
-            continue
           }
-        } else if (cells.some((i) => blocked.has(i) || direct.has(terrainAt(i)))) {
-          continue
+        } else {
+          for (let i = 0; i < corners.length; i++) {
+            const { dx, dy } = corners[i]
+            cells[i] = coords(x + dx, y + dy)
+            ids[i] = terrainAt(cells[i])
+          }
+          if (cells.some((cell, i) => blocked.has(cell) || direct.has(ids[i]))) continue
+          const unique = new Set(ids)
+          count = unique.size
+          set = count === 1 ? cornerSets.find((candidate) => candidate.upper === ids[0] || candidate.lower === ids[0])
+            : pairs.get(pairKey(unique))
         }
         if (set?.layout !== 16) continue
         const bitmask = corners.reduce((sum, { bit }, i) => sum + (ids[i] === set.upper ? bit : 0), 0)
@@ -561,19 +619,55 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
           if (ids.every((id) => hidden.has(id))) continue
         }
         const frame = frameAt(set)
-        const tile = unique.size === 1 && frame.variants ? pureTile(set, frame, bitmask === 15 ? 'upper' : 'lower', seed, x, y)
-          : hasHidden && unique.size > 1 ? stripHidden(set, bitmask) : frame.tiles[bitmask]
+        const tile = count === 1 && frame.variants ? pureTile(set, frame, bitmask === 15 ? 'upper' : 'lower', seed, x, y)
+          : hasHidden && count > 1 ? stripHidden(set, bitmask) : frame.tiles[bitmask]
         used(set, left, top)
-        if (order && unique.size === 1 && (set.lowerEmpty || set === overlays.get(ids[0]))) {
+        if (order && count === 1 && (set.lowerEmpty || set === overlays.get(ids[0]))) {
           clear(left, top)
           if (bitmask === 15) markMotion(set, bitmask, true, x, y, left, top)
         }
-        const track = unique.size === 1 ? owner(ids[0]) : pairedOwner(set, bitmask)
+        const track = count === 1 || set.lower === null ? owner(ids[0]) : pairedOwner(set.upper, set.lower, bitmask)
         compositeRoomImage(layer, tile, left, top, order ? inside : undefined, pick(bitmask), track)
       }
     }
     for (let i = 0; i < field.length; i++) layer.data[i * 4 + 3] = Math.min(layer.data[i * 4 + 3], field[i])
     compositeRoomImage(image, layer, 0, 0)
+  }
+  // Stamps touch at most four blocks. Visit only blocks shared by distinct moving sets.
+  // The same tile-sized owner buffer also catches overlaps between adjacent diamonds.
+  let movingOwner: Int32Array | undefined
+  for (const [key, stamps] of motionBlocks) {
+    const canOverlap = stamps.some(({ left, top, id }, i) => {
+      for (let j = 0; j < i; j++) {
+        const other = stamps[j]
+        if (id !== other.id && Math.abs(left - other.left) < w && Math.abs(top - other.top) < h) return true
+      }
+      return false
+    })
+    if (!canOverlap) continue
+    movingOwner ??= new Int32Array(w * h)
+    movingOwner.fill(0)
+    const bx = key % width, by = Math.floor(key / width)
+    let collision: Uint8Array | undefined
+    for (const { left, top, id, coverage } of stamps) {
+      for (let y = Math.max(by, top); y < Math.min(by + h, top + h, height); y++) {
+        for (let x = Math.max(bx, left); x < Math.min(bx + w, left + w, width); x++) {
+          if (!field[y * width + x] || !coverage[(y - top) * w + x - left]) continue
+          const i = (y - by) * w + x - bx
+          const previous = movingOwner[i]
+          if (previous === id || previous === -1) continue
+          movingOwner[i] = previous ? -1 : id
+          if (previous) {
+            motionOverlaps++
+            if (options?.motionOverlapBlocks) {
+              collision ??= new Uint8Array(w * h)
+              collision[i] = 1
+            }
+          }
+        }
+      }
+    }
+    if (collision) options?.motionOverlapBlocks?.set(key, collision)
   }
   const missingTilesets = [...missing.values()].sort((l, r) => terrainOrder(l.a, r.a) || terrainOrder(l.b, r.b))
   if (floor) {

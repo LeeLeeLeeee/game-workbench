@@ -5,6 +5,7 @@ import math
 import re
 import struct
 import zlib
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -498,7 +499,7 @@ def pass_rows(layout, footprints):
 
 def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, materials=None,
                   bounds=None, used=None, cut=None, hidden_pixels=None, terrain_order=None, diagnostics=None,
-                  motion_overlap_pixels=None, heights=None, stairs=()):
+                  motion_overlap_blocks=None, heights=None, stairs=()):
     """Paint registered ground tiles. Diagnostics are optional for callers using the legacy tuple."""
     from PIL import Image, ImageChops
     w, h = tile_size(s)
@@ -545,6 +546,11 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             if style:
                 styles[terrain_id] = style
     owners = np.full((height, width), -1, dtype=np.int32) if styles else None
+    if owners is not None:
+        # Inverse diamond axes pick the nearest of the four cells, with ties on the positive side.
+        dx = (2 * np.arange(w)[None, :] + 1 - w) * h
+        dy = (2 * np.arange(h)[:, None] + 1 - h) * w
+        corner_bits = np.where(dx + dy >= 0, np.where(dy - dx >= 0, 4, 2), np.where(dy - dx >= 0, 8, 1))
     direct = {}
     material_tiles = {}
     if materials:
@@ -567,7 +573,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     hidden = {t["id"] for t in terrains if t.get("draw") is False}
     field = Image.new("L", size)
     footprint = Image.fromarray((mask * 255).astype("uint8"))
-    pairs = {}
+    pairs, directed_pairs = {}, {}
     pure = {}
     cleaned = {}
     if hidden_pixels is None:
@@ -581,6 +587,8 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         pairs.setdefault(frozenset((ts["upper"], ts["lower"])), ts)
         if layered and ts.get("lowerEmpty"):
             continue
+        if layered and ts["layout"] == 16:
+            directed_pairs.setdefault((ts["upper"], ts["lower"]), ts)
         pure.setdefault(ts["upper"], (ts, "upper"))
         pure.setdefault(ts["lower"], (ts, "lower"))
     for terrain_id, ts in overlays.items():
@@ -589,9 +597,15 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         for ts in sets:
             if ts["lower"] is not None and ts.get("lowerEmpty"):
                 pure.setdefault(ts["lower"], (ts, "lower"))
-    motion_sets = {id: i for i, (id, ts) in enumerate(overlays.items(), 1) if "motion" in ts}
-    moving_owner = np.zeros((height, width), dtype=np.int32) if len(motion_sets) > 1 and cut is None else None
-    motion_coverage = {}
+    motion_sets = {}
+    if cut is None:
+        for ts in overlays.values():
+            if "motion" not in ts:
+                continue
+            frames = (ts, *ts["motion"]["cuts"])
+            weights = tuple(frame.get("variants", {}).get("upper", {}).get("weights") for frame in frames)
+            motion_sets[id(ts)] = (len(motion_sets) + 1, frames, weights if any(weights) else (), {})
+    motion_blocks = {}
     motion_overlaps = 0
 
     def pure_tile(ts, side, x, y, vary=False):
@@ -638,34 +652,34 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         owner = ranks[id]
         if paired_tile:
             ts, bitmask = paired_tile
-            lower = np.all(np.asarray(ts["lowerImage"])[src] == np.asarray(ts["tiles"][bitmask])[src], axis=2)
-            owner = np.where(lower, ranks[ts["lower"]], owner)[visible]
+            owner = np.where(corner_bits[src] & bitmask, owner, ranks[ts["lower"]])[visible]
         owners[dest][visible] = owner
 
     def mark_motion(ts, bitmask, at, x, y, vary=False):
-        nonlocal motion_overlaps
-        terrain_id = ts["upper"]
-        if moving_owner is None or terrain_id not in motion_sets or overlays[terrain_id] is not ts:
+        if len(motion_sets) < 2 or not overlaps(at):
             return
-        covered = np.zeros(mask.shape, dtype=bool)
-        for frame_index, frame in enumerate((ts, *ts["motion"]["cuts"])):
-            weights = frame.get("variants", {}).get("upper", {}).get("weights", [1])
-            index = choose_variant(seed, x, y, weights) if vary else 0
-            key = (terrain_id, frame_index, bitmask, index)
-            if key not in motion_coverage:
+        motion = motion_sets.get(id(ts))
+        if motion is None:
+            return
+        set_id, frames, weights, coverage = motion
+        # Reuse the union across cuts, including pixels that first appear in a later cut.
+        indices = tuple(choose_variant(seed, x, y, wts) if wts else 0 for wts in weights) if vary else ()
+        key = bitmask, indices
+        if key not in coverage:
+            covered = np.zeros_like(mask)
+            for i, frame in enumerate(frames):
+                index = indices[i] if indices else 0
                 tile = frame["variants"]["upper"]["images"][index - 1] if index else frame["tiles"][bitmask]
-                motion_coverage[key] = mask & (np.asarray(tile)[..., 3] != 0)
-            covered |= motion_coverage[key]
-        dest, src = slices(at)
-        present = covered[src] & (inside[dest] != 0)
-        target = moving_owner[dest]
-        set_id = motion_sets[terrain_id]
-        collision = present & (target > 0) & (target != set_id)
-        target[present & (target == 0)] = set_id
-        target[collision] = -1
-        motion_overlaps += np.count_nonzero(collision)
-        if motion_overlap_pixels is not None:
-            motion_overlap_pixels[dest] |= collision
+                covered |= mask & (np.asarray(tile)[..., 3] != 0)
+            coverage[key] = covered
+        left, top = at
+        stamp = left, top, set_id, coverage[key]
+        for by in range(max(0, top // h * h), min(height, top + h), h):
+            for bx in range(max(0, left // w * w), min(width, left + w), w):
+                key = (bx, by)
+                if key not in motion_blocks:
+                    motion_blocks[key] = []
+                motion_blocks[key].append(stamp)
 
     corners = ((-1, -1, 1), (0, -1, 2), (0, 0, 4), (-1, 0, 8))
 
@@ -732,8 +746,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 mark_used(ts, at)
             if tile is not None:
                 paint(base, tile, at, terrain_id)
-    inside = np.asarray(field) if moving_owner is not None else None
-    for y in range(rows):
+    for y in range(rows if blob_pairs else 0):
         for x in range(cols):
             at = local(position(s, x, y))
             if bounds and not overlaps(at):
@@ -750,99 +763,161 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                 mark_used(ts, at)
                 if hidden & nearby:
                     clear(at)
-                paint(base, strip_hidden(ts, bitmask) if hidden & nearby else frame_at(ts)["tiles"][bitmask], at, own,
-                      paired_tile=(ts, bitmask))
+                # A 47-tile blob uses its center cell for the side style.
+                paint(base, strip_hidden(ts, bitmask) if hidden & nearby else frame_at(ts)["tiles"][bitmask], at, own)
     corner_sets = [ts for ts in sets if ts["lower"] is not None and ts["layout"] == 16]
     if layered or corner_sets:
         layer = Image.new("RGBA", size)
+        ids, cell_ranks, sorted_ranks = [None] * 4, [0] * 4, [0] * 4
+        layers, layer_masks = [None] * 3, [0] * 3
         for y in range(rows + 1):
             for x in range(cols + 1):
                 at = local(corner_position(s, x, y))
                 if bounds and not overlaps(at):
                     continue
-                around = corner_cells(x, y)
-                ids = [terrain[yy][xx] for xx, yy in around]
-                unique = frozenset(ids)
-                ts = pairs.get(unique)
-                if len(unique) == 1:
-                    ts = next((t for t in corner_sets if ids[0] in (t["upper"], t["lower"])), None)
                 if layered:
-                    sorted_ids = sorted(unique, key=ranks.__getitem__)
-                    lowest = sorted_ids[0]
-                    has_direct = bool(unique & direct.keys())
-                    has_blob = bool(unique & blob_uppers) or (ts is not None and ts["layout"] == 47) or any(c in blocked for c in around)
+                    count, non_direct = 0, 0
+                    has_direct, has_blob = False, False
+                    for i, (dx, dy, _) in enumerate(corners):
+                        xx, yy = min(max(x + dx, 0), cols - 1), min(max(y + dy, 0), rows - 1)
+                        terrain_id = terrain[yy][xx]
+                        rank = ranks[terrain_id]
+                        ids[i], cell_ranks[i] = terrain_id, rank
+                        is_direct = terrain_id in direct
+                        has_direct = has_direct or is_direct
+                        has_blob = has_blob or terrain_id in blob_uppers or (xx, yy) in blocked
+                        index = 0
+                        while index < count and sorted_ranks[index] < rank:
+                            index += 1
+                        if index < count and sorted_ranks[index] == rank:
+                            continue
+                        for j in range(count, index, -1):
+                            sorted_ranks[j] = sorted_ranks[j - 1]
+                        sorted_ranks[index] = rank
+                        count += 1
+                        non_direct += not is_direct
+                    lowest = terrain_order[sorted_ranks[0]]
                     if has_direct or has_blob:
-                        if len(unique) > 1:
+                        if count > 1:
                             blocked_corners += 1
-                            junctions += len(unique - direct.keys()) > 2
+                            junctions += non_direct > 2
                             if has_direct:
                                 blocked_reasons.add("directMaterial")
                             if has_blob:
                                 blocked_reasons.add("layout47")
                         continue
-                    if len(unique) == 1:
+                    if count == 1:
                         material = pure.get(lowest)
                         if not material or material[0]["layout"] != 16 or lowest in hidden:
                             continue
                         ts = material[0]
-                    elif len(unique) != 2 or sorted_ids[1] in overlays or ts is None or (ts["lower"], ts["upper"]) != tuple(sorted_ids):
-                        layers = []
-                        for index, terrain_id in enumerate(sorted_ids[1:]):
-                            if terrain_id in hidden:
+                    else:
+                        upper = terrain_order[sorted_ranks[1]]
+                        ts = directed_pairs.get((upper, lowest)) if count == 2 else None
+                        if count != 2 or upper in overlays or ts is None:
+                            layer_count, incomplete = 0, False
+                            for index in range(1, count):
+                                rank = sorted_ranks[index]
+                                terrain_id = terrain_order[rank]
+                                if terrain_id in hidden:
+                                    continue
+                                overlay = overlays.get(terrain_id)
+                                if overlay is None:
+                                    incomplete = True
+                                    missing_overlays.add((terrain_id, terrain_order[sorted_ranks[index - 1]]))
+                                    if count == 2 and frozenset((terrain_id, lowest)) not in pairs:
+                                        missing.add((min(terrain_id, lowest), max(terrain_id, lowest)))
+                                    continue
+                                bitmask = 0
+                                for i, (_, _, bit) in enumerate(corners):
+                                    if cell_ranks[i] >= rank:
+                                        bitmask |= bit
+                                layers[layer_count], layer_masks[layer_count] = overlay, bitmask
+                                layer_count += 1
+                            if incomplete:
+                                blocked_corners += 1
+                                junctions += count > 2
                                 continue
-                            overlay = overlays.get(terrain_id)
-                            if overlay is None:
-                                missing_overlays.add((terrain_id, sorted_ids[index]))
-                                if len(unique) == 2 and ts is None:
-                                    missing.add(tuple(sorted(unique)))
-                                continue
-                            bitmask = sum(bit for id_at, (_, _, bit) in zip(ids, corners) if ranks[id_at] >= ranks[terrain_id])
-                            layers.append((overlay, bitmask))
-                        if len(layers) != sum(id not in hidden for id in sorted_ids[1:]):
-                            blocked_corners += 1
-                            junctions += len(unique) > 2
-                            continue
-                        clear(at)
-                        if lowest not in hidden:
-                            material = pure.get(lowest)
-                            if material:
-                                ts, side = material
+                            clear(at)
+                            if lowest not in hidden:
+                                material = pure.get(lowest)
+                                if material:
+                                    ts, side = material
+                                    mark_used(ts, at)
+                                    if side == "upper":
+                                        mark_motion(ts, 15, at, x, y, vary=True)
+                                    paint(layer, pure_tile(ts, side, x, y, vary=True), at, lowest)
+                                elif lowest in blocks:
+                                    paint(layer, blocks[lowest], at, lowest)
+                            for i in range(layer_count):
+                                ts, bitmask = layers[i], layer_masks[i]
                                 mark_used(ts, at)
-                                if side == "upper":
-                                    mark_motion(ts, 15, at, x, y, vary=True)
-                                paint(layer, pure_tile(ts, side, x, y, vary=True), at, lowest)
-                            elif lowest in blocks:
-                                paint(layer, blocks[lowest], at, lowest)
-                        for ts, bitmask in layers:
-                            mark_used(ts, at)
-                            mark_motion(ts, bitmask, at, x, y, vary=bitmask == 15)
-                            tile = pure_tile(ts, "upper", x, y, vary=True) if bitmask == 15 else frame_at(ts)["tiles"][bitmask]
-                            paint(layer, tile, at, ts["upper"])
+                                mark_motion(ts, bitmask, at, x, y, vary=bitmask == 15)
+                                tile = pure_tile(ts, "upper", x, y, vary=True) if bitmask == 15 else frame_at(ts)["tiles"][bitmask]
+                                paint(layer, tile, at, ts["upper"])
+                            continue
+                else:
+                    around = corner_cells(x, y)
+                    ids[:] = [terrain[yy][xx] for xx, yy in around]
+                    unique = frozenset(ids)
+                    if unique & direct.keys() or any(c in blocked for c in around):
                         continue
-                elif unique & direct.keys() or any(c in blocked for c in around):
-                    continue
+                    count = len(unique)
+                    ts = (next((t for t in corner_sets if ids[0] in (t["upper"], t["lower"])), None)
+                          if count == 1 else pairs.get(unique))
                 if not ts or ts["layout"] != 16:
                     continue
-                bitmask = corner_mask(terrain, x, y, ts["upper"])
+                bitmask = 0
+                for i, (_, _, bit) in enumerate(corners):
+                    if ids[i] == ts["upper"]:
+                        bitmask |= bit
                 has_hidden = bool(hidden & {ts["upper"], ts["lower"]})
                 if has_hidden:
                     clear(at)
-                    if unique <= hidden:
+                    if all(terrain_id in hidden for terrain_id in ids):
                         continue
                 frame = frame_at(ts)
-                if len(unique) == 1 and "variants" in frame:
+                if count == 1 and "variants" in frame:
                     tile = pure_tile(ts, "upper" if bitmask == 15 else "lower", x, y, vary=True)
                 else:
-                    tile = strip_hidden(ts, bitmask) if has_hidden and len(unique) > 1 else frame["tiles"][bitmask]
+                    tile = strip_hidden(ts, bitmask) if has_hidden and count > 1 else frame["tiles"][bitmask]
                 mark_used(ts, at)
-                if layered and len(unique) == 1 and (ts.get("lowerEmpty") or ts is overlays.get(ids[0])):
+                if layered and count == 1 and (ts.get("lowerEmpty") or ts is overlays.get(ids[0])):
                     clear(at)
                     if bitmask == 15:
                         mark_motion(ts, bitmask, at, x, y, vary=True)
-                paint(layer, tile, at, ids[0] if len(unique) == 1 else ts["upper"],
-                      paired_tile=(ts, bitmask) if len(unique) > 1 else None)
+                paint(layer, tile, at, ids[0] if count == 1 else ts["upper"],
+                      paired_tile=(ts, bitmask) if count > 1 else None)
         layer.putalpha(ImageChops.darker(layer.getchannel("A"), field))
         base.alpha_composite(layer)
+    # Visit only blocks shared by overlapping stamps from distinct moving sets.
+    # Reuse one tile-sized owner buffer, even for overlaps between adjacent diamonds.
+    moving_owner = None
+    for (bx, by), stamps in motion_blocks.items():
+        can_overlap = any(a[2] != b[2] and abs(a[0] - b[0]) < w and abs(a[1] - b[1]) < h
+                          for a, b in combinations(stamps, 2))
+        if not can_overlap:
+            continue
+        if moving_owner is None:
+            moving_owner = np.zeros_like(mask, dtype=np.int32)
+        moving_owner.fill(0)
+        inside = np.asarray(field.crop((bx, by, min(bx + w, width), min(by + h, height))))
+        collision_block = None
+        for left, top, set_id, covered in stamps:
+            x0, y0 = max(bx, left), max(by, top)
+            x1, y1 = min(bx + w, left + w, width), min(by + h, top + h, height)
+            target = moving_owner[y0 - by:y1 - by, x0 - bx:x1 - bx]
+            present = covered[y0 - top:y1 - top, x0 - left:x1 - left] & (inside[y0 - by:y1 - by, x0 - bx:x1 - bx] != 0)
+            collision = present & (target > 0) & (target != set_id)
+            target[present & (target == 0)] = set_id
+            target[collision] = -1
+            count = np.count_nonzero(collision)
+            motion_overlaps += count
+            if count and motion_overlap_blocks is not None:
+                if collision_block is None:
+                    collision_block = np.zeros_like(mask)
+                    motion_overlap_blocks[(bx, by)] = collision_block
+                collision_block[y0 - by:y1 - by, x0 - bx:x1 - bx] |= collision
     missing_tilesets = [{"a": a, "b": b} for a, b in sorted(missing)]
     if diagnostics is not None:
         diagnostics.update(missingTilesets=missing_tilesets, junctions=junctions,
@@ -903,7 +978,7 @@ def paint_ground_sides(s, ground, floor, owners, order, heights, stairs):
 
 
 def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, base=None,
-                         used=None, hidden_pixels=None, motion_overlap_pixels=None):
+                         used=None, hidden_pixels=None, motion_overlap_blocks=None):
     from PIL import Image
 
     animated = sorted((ts for ts in sets if "motion" in ts), key=lambda ts: ts["name"])
@@ -914,13 +989,12 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
     # Animation only replaces the top pixels. Thickness belongs to the still image.
     args = ({**s, "floorThickness": 0}, layout["terrain"], layout["terrains"], sets, layout.get("seed", 1))
     order = layout.get("terrainOrder")
-    if used is None or base is None or base.info.get("floor") or (order is not None and motion_overlap_pixels is None):
+    if used is None or base is None or base.info.get("floor") or (order is not None and motion_overlap_blocks is None):
         used = {}
         if order is not None:
-            w, h = canvas(s)
-            motion_overlap_pixels = np.zeros((h, w), dtype=bool)
+            motion_overlap_blocks = {}
         first, _, _ = render_ground(*args, color_blocks=color_blocks, materials=materials, used=used,
-                                    hidden_pixels=hidden_pixels, terrain_order=order, motion_overlap_pixels=motion_overlap_pixels)
+                                    hidden_pixels=hidden_pixels, terrain_order=order, motion_overlap_blocks=motion_overlap_blocks)
         if base is None or base.info.get("floor"):
             base = first
     ground = np.asarray(base)
@@ -948,8 +1022,6 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
             opaque &= frame[:, :, 3] == 255
             frames.append(frame)
         changed &= opaque
-        if motion_overlap_pixels is not None:
-            changed &= ~motion_overlap_pixels[top:bottom, left:right]
         if s["view"] == "quarter" and (heights or stairs):
             for py, px in np.argwhere(changed):
                 u, v = map(math.floor, unproject(s, (px + left + .5, py + top + .5)))
@@ -964,6 +1036,9 @@ def render_ground_motion(s, layout, sets, *, color_blocks=True, materials=None, 
                 x1, y1 = min(x + w, right), min(y + h, bottom)
                 inside = (slice(y0 - top, y1 - top), slice(x0 - left, x1 - left))
                 mask = changed[inside]
+                collision = motion_overlap_blocks.get((x, y)) if motion_overlap_blocks is not None else None
+                if collision is not None:
+                    mask &= ~collision[y0 - y:y1 - y, x0 - x:x1 - x]
                 if not mask.any():
                     continue
                 sequence = np.zeros((len(cuts), h, w, 4), dtype=np.uint8)

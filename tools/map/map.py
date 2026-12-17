@@ -865,7 +865,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 summary += f" · 반복 재질 {', '.join(materials)}"
             order = layout.get("terrainOrder")
             render_settings = s
-            motion_overlap_pixels = None
+            motion_overlap_blocks = None
             if order is not None:
                 hidden = {t["id"] for t in layers if t.get("draw") is False}
                 added = [t["id"] for t in layers if t["id"] not in order]
@@ -881,14 +881,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         render_settings = {**s, "floorThickness": thickness}
                         inputs.append("../_game.json")
                 if any("motion" in ts for ts in scene_sets):
-                    width, height_px = canvas(s)
-                    motion_overlap_pixels = np.zeros((height_px, width), dtype=bool)
+                    motion_overlap_blocks = {}
             height = read_height(s, layout) if layout.get("version") == HEIGHT_RULES["mapVersion"] else {}
             used, hidden_pixels, diagnostics = {}, {}, {}
             ground, missing, junctions = render_ground(
                 render_settings, layout["terrain"], layers, scene_sets, layout.get("seed", 1),
                 color_blocks=not design_back, materials=materials, used=used, hidden_pixels=hidden_pixels,
-                terrain_order=order, diagnostics=diagnostics, motion_overlap_pixels=motion_overlap_pixels,
+                terrain_order=order, diagnostics=diagnostics, motion_overlap_blocks=motion_overlap_blocks,
                 heights=height.get("heights"), stairs=height.get("stairs", ()))
             if order is not None:
                 labels = {t["id"]: t.get("label", t["name"]) for t in layers}
@@ -987,7 +986,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 check_height(output, footprints, wall_sets)
             baked = render_ground_motion(render_settings, output, scene_sets, color_blocks=not design_back, materials=materials,
                                          base=ground, used=used, hidden_pixels=hidden_pixels,
-                                         motion_overlap_pixels=motion_overlap_pixels)
+                                         motion_overlap_blocks=motion_overlap_blocks)
             motion_image = None
             if baked:
                 motion_image, output["ground"]["motion"] = baked

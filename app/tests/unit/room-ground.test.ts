@@ -597,6 +597,62 @@ it('keeps pair-only transitions and prioritizes the existing pure variant alongs
   expect(pixel(preferable.image, 34, 14)).not.toEqual(pixel(legacy.image, 34, 14))
 })
 
+function layerPair(upper: ReturnType<typeof layerTiles>, lower: ReturnType<typeof layerTiles>, shade: number) {
+  return {
+    ...upper, name: upper.name + '_' + lower.name, lower: lower.upper, lowerEmpty: undefined, lowerImage: lower.tiles[15],
+    tiles: Object.fromEntries(Object.entries(upper.tiles).map(([mask, tile]) => {
+      const image = { ...lower.tiles[15], data: lower.tiles[15].data.slice() }
+      if (mask !== '0' && mask !== '15') {
+        for (let i = 0; i < image.data.length; i += 4) if (image.data[i + 3]) image.data[i] += shade
+      }
+      compositeRoomImage(image, tile, 0, 0)
+      return [mask, image]
+    }))
+  }
+}
+
+it('uses the pair in terrain order even when the reverse pair was registered first', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const forward = layerPair(grass, sand, 5)
+  const reverse = layerPair(sand, grass, 25)
+  const expected = expectLayerParity(settings, map, [forward]).result
+  expect(expected.blockedCorners).toBe(0)
+  expect(expected.missingOverlays).toEqual([])
+  const legacy = { terrain: map.terrain, terrains: map.terrains }
+  const legacyExpected = renderRoomGround(settings, legacy, [reverse]).image.data
+  expect(legacyExpected).not.toEqual(expected.image.data)
+  for (const sets of [[forward, reverse], [reverse, forward]]) {
+    expect(expectLayerParity(settings, map, sets).result).toEqual(expected)
+    const image = renderRoomGround(settings, legacy, sets).image
+    expect(image.data).toEqual(sets[0] === reverse ? legacyExpected : expected.image.data)
+    expect(Buffer.from(image.data).toString('base64')).toBe(pythonGround(settings, [legacy], sets)[0][3])
+  }
+})
+
+it('uses a paired corner’s lower side style for shaded lower pixels', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, floorThickness: 3, view: 'quarter', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+  const sand = layerTiles(settings, 'sand', '#bd9563')
+  const grass = layerTiles(settings, 'grass', '#617e55')
+  const style = { left: 100, right: 100, drop: 0, color: '#d08040' }
+  const sets = [
+    { ...sand, quarterSides: style },
+    { ...layerPair(grass, sand, 1), quarterSides: { ...style, color: '#607030' } }
+  ]
+  const { result: { image } } = expectLayerParity(settings, map, sets)
+  const top = renderRoomGround({ ...settings, floorThickness: undefined }, map, sets).image
+  let shadedEdges = 0
+  for (let y = 0; y < top.height; y++) for (let x = 0; x < top.width; x++) {
+    if (!([190, 179].includes(pixel(top, x, y)[0])) || (y + 1 < top.height && pixel(top, x, y + 1)[3])) continue
+    expect(pixel(image, x, y + 1)).toEqual([208, 128, 64, 255])
+    shadedEdges++
+  }
+  expect(shadedEdges).toBeGreaterThan(0)
+})
+
 it('leaves below-sky transparent and keeps visible overlay spill in the room footprint', () => {
   const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
   const map = layerRoom(4, ['sand', 'sand', 'grass', 'stone'])
@@ -646,32 +702,60 @@ it('uses the painted layer for quarter-view edge color and excludes the empty lo
   expectLayerParity(settings, { ...map, heights: map.terrain.map((row, y) => row.map((_, x) => Number(x === 2 && y === 3)).join('')) }, sets)
 })
 
-it('keeps blended first-cut pixels when moving overlays collide and bakes both elsewhere', () => {
-  const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
-  const map = layerRoom(4, ['sand', 'grass', 'sand', 'stone'])
+it.each(['top-down', 'quarter'] as const)('freezes overlapping motion in %s and bakes both overlays elsewhere', (view) => {
+  const settings: MapSettings = { size: [8, 8], tileSize: view === 'quarter' ? 10 : 16, view, tilesets: [], props: [], description: '' }
+  const map = layerRoom(8, ['sand', 'grass', 'sand', 'stone'])
   const moving = (id: string, first: string, second: string, alpha: number) => {
     const still = layerTiles(settings, id, first, alpha)
-    return { ...still, motion: { cuts: [still, layerTiles(settings, id, second, alpha)], durations: [120, 200] } }
+    // Make stone's boundary appear only in the last cut.
+    if (id === 'stone') for (const mask of tilesetMasks(16)) {
+      if (mask !== 15) still.tiles[mask] = still.tiles[0]
+    }
+    const later = layerTiles(settings, id, second, alpha)
+    return { ...still, motion: { cuts: [still, still, still, later], durations: [120, 100, 160, 200] } }
   }
   const sets = [layerTiles(settings, 'sand', layerColors[0]),
     moving('grass', layerColors[1], '#bb9757', 255), moving('stone', layerColors[2], '#8599ad', 168)]
   const { result, motion } = expectLayerParity(settings, map, sets)
-  const mask = new Uint8Array(result.image.width * result.image.height)
-  renderRoomGround(settings, map, sets, undefined, undefined, { motionOverlapPixels: mask })
-  expect(result.motionOverlaps).toBe(mask.reduce((sum, value) => sum + value, 0))
+  const blocks = new Map<number, Uint8Array>()
+  renderRoomGround(settings, map, sets, undefined, undefined, { motionOverlapBlocks: blocks })
+  const w = settings.tileSize, h = mapTileHeight(settings)
+  const collisionCount = [...blocks.values()].reduce((sum, block) => sum + block.reduce((n, value) => n + value, 0), 0)
+  expect(result.motionOverlaps).toBe(collisionCount)
   expect(result.motionOverlaps).toBeGreaterThan(0)
   const baked = renderGroundMotion(settings, map, sets, undefined, result.image)!
   expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['grass', 'stone'])
   expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
   for (const { rows, places } of baked.motion.groups) {
     for (const [left, top, row] of places) {
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        if (!mask[(top + y) * result.image.width + left + x]) continue
-        expect(pixel(baked.image, x, (rows[0] + row) * 16 + y)[3]).toBe(0)
-        expect(pixel(baked.image, x + 16, (rows[0] + row) * 16 + y)[3]).toBe(0)
+      const block = blocks.get(top * result.image.width + left)
+      if (!block) continue
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!block[y * w + x]) continue
+        for (let k = 0; k < 4; k++) expect(pixel(baked.image, x + k * w, (rows[0] + row) * h + y)[3]).toBe(0)
       }
     }
   }
+})
+
+it('keeps animations in separate areas without allocating collision blocks', () => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }
+  const map = layerRoom(8)
+  map.terrain = map.terrain.map((row) => row.map((_, x) => x < 2 ? 'grass' : x >= 6 ? 'stone' : 'sand'))
+  const sets = layerTerrains.slice(0, 3).map(({ id, color }) => {
+    const still = layerTiles(settings, id, color)
+    if (id === 'sand') return still
+    const later = layerTiles(settings, id, '#89777f')
+    return { ...still, motion: { cuts: [still, later, still, later], durations: [100, 140, 180, 200] } }
+  })
+  const blocks = new Map<number, Uint8Array>()
+  const { result, motion } = expectLayerParity(settings, map, sets)
+  renderRoomGround(settings, map, sets, undefined, undefined, { motionOverlapBlocks: blocks })
+  expect(result.motionOverlaps).toBe(0)
+  expect(blocks.size).toBe(0)
+  const baked = renderGroundMotion(settings, map, sets)!
+  expect(baked.motion.groups.map(({ tileset }) => tileset)).toEqual(['grass', 'stone'])
+  expect([Buffer.from(baked.image.data).toString('base64'), baked.motion]).toEqual(motion)
 })
 
 it('reports mixed 47-tile and direct-material edges while keeping unsupported terrain cellwise', () => {
