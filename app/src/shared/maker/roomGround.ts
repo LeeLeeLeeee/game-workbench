@@ -381,6 +381,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
     if (!list) blobsByUpper.set(set.upper, list = [])
     list.push(set)
   }
+  const drawnBlobs = new Set<PairedRoomTiles>()
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const own = map.terrain[y][x]
@@ -389,7 +390,12 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
       const neighbors = adjacent(x, y)
       const ids = new Set([own, ...neighbors.filter((id) => !direct.has(id))])
       const hasDirect = neighbors.some((id) => direct.has(id))
-      if (ids.size <= 2 && !(order && hasDirect)) continue
+      if (ids.size <= 2 && !(order && hasDirect)) {
+        if (!overlays.size || hasDirect || ids.size !== 2) continue
+        const set = blobs.find(({ lower }) => ids.has(lower))
+        if (set) drawnBlobs.add(set)
+        continue
+      }
       const matching = blobs.filter((set) => ids.has(set.lower))
       if (!matching.length) continue
       blocked.add(y * cols + x)
@@ -402,6 +408,14 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         }
       }
     }
+  }
+  // Match the lower layer to its first drawn 47-tile boundary in tileset order.
+  for (const set of blobPairs.values()) {
+    if (!drawnBlobs.has(set)) continue
+    const upperIsBelow = ranks.get(set.upper)! < ranks.get(set.lower)!
+    const below = upperIsBelow ? set.upper : set.lower
+    const overlay = overlays.get(below)
+    if (overlay && pure.get(below)?.set === overlay) pure.set(below, { set, side: upperIsBelow ? 'upper' : 'lower' })
   }
 
   const field = new Uint8Array(width * height)
