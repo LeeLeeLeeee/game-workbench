@@ -12,7 +12,7 @@ import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
 import { IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
-import { publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
+import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
 import { sha256File } from '../../src/main/infra/jsonStore'
 import { chooseTilesetVariant, diamondPixel } from '../../src/shared/maker/tileset'
@@ -4050,6 +4050,27 @@ test('layers a room where three terrains meet: order, drag, arrow keys, undo and
   await expect.poll(() => saved().terrainOrder).toEqual([sky, grass, floor, lava])
   await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
   expect(await layers().boundingBox()).toEqual(listBox)
+  // Above the hidden row is a place, its lower half is not: the drop line goes away there and the drop does nothing.
+  const marked = () => layers().locator('[data-drop]').evaluateAll((items) => items.map((item) => [item.getAttribute('aria-label'), item.getAttribute('data-drop')]))
+  const skyBox = (await row('하늘').boundingBox())!
+  const lavaHandle = (await handle('용암').boundingBox())!
+  // A few small moves on the spot, so the row gets its own dragover after the enter.
+  const dragOverAt = async (x: number, y: number) => {
+    for (const dy of [0, 1, 0]) {
+      await page.mouse.move(x, y + dy)
+      await page.waitForTimeout(60)
+    }
+  }
+  await page.mouse.move(lavaHandle.x + lavaHandle.width / 2, lavaHandle.y + lavaHandle.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(skyBox.x + 40, skyBox.y + 3, { steps: 4 })
+  await dragOverAt(skyBox.x + 40, skyBox.y + 3)
+  await expect.poll(marked).toEqual([['하늘', 'above']])
+  await dragOverAt(skyBox.x + 40, skyBox.y + skyBox.height - 4)
+  await expect.poll(marked).toEqual([])
+  await page.mouse.up()
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  expect(saved().terrainOrder).toEqual([sky, grass, floor, lava])
   // Nothing goes below the hidden terrain.
   await dragBelow('용암', '하늘')
   await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
@@ -4122,6 +4143,14 @@ test('keeps an overlay link (lower: null) until another lower terrain is picked'
   await choose('아래 지형').selectOption(floor)
   await roomButton('연결 저장').click()
   await expect.poll(link).toEqual({ name: cover, upper: grass, lower: floor })
+  // The tileset's lower side is empty, so it can go back to being an overlay after a terrain link.
+  await expect(choose('아래 지형')).toHaveValue(floor)
+  await choose('아래 지형').selectOption({ label: '빈 곳 · 덮개' })
+  await roomButton('연결 저장').click()
+  await expect.poll(link).toEqual({ name: cover, upper: grass, lower: null })
+  // A tileset with a drawn lower side offers no overlay.
+  await choose('타일셋').selectOption(roomTiles)
+  await expect(choose('아래 지형').getByRole('option', { name: '빈 곳 · 덮개' })).toHaveCount(0)
 })
 
 test('hiding or drawing a terrain in a layered side room keeps hidden terrains at the bottom of the order', async () => {
@@ -4155,6 +4184,163 @@ test('hiding or drawing a terrain in a layered side room keeps hidden terrains a
   await expect.poll(() => readPlacement(game, name).terrains.find(({ id }) => id === 'grass')?.draw).toBe(true)
   await expect.poll(order).toEqual(['air', 'grass', 'floor'])
   await expect(layers().getByRole('button', { name: /^풀밭 층 옮기기/ })).toHaveCount(1)
+})
+
+test('offers layers in a room without tilesets and keeps a long layer list from pushing the tools away', async () => {
+  const name = 'many_layers'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  const colors = Array.from({ length: 18 }, (_, i) => `#${(0x203040 + i * 0x060a04).toString(16)}`)
+  map.terrains = [...map.terrains, ...colors.map((color) => ({ id: `color:${color}`, name: `color:${color}`, color, pass: 'walk' as const }))]
+  map.terrain[7].fill('floor')
+  colors.forEach((color, i) => { map.terrain[Math.floor(i / 8)][i % 8] = `color:${color}` })
+  // 빈 땅, 바닥 and one color meet at a corner.
+  map.terrain[6][3] = `color:${colors[0]}`
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+  const saved = () => readPlacement(game, name)
+  expect(saved().tilesets).toEqual([])
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+
+  await roomButton('층으로 겹쳐 그리기').click()
+  await expect.poll(() => saved().terrainOrder?.length).toBe(20)
+  const layers = () => tools().getByRole('list', { name: '층 순서 · 위가 위층' })
+  const rows = () => layers().getByRole('listitem').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')!))
+  const handle = (label: string) => layers().getByRole('button', { name: `${label} 층 옮기기 · 끌기 또는 위아래 화살표` })
+  const row = (label: string) => layers().getByRole('listitem', { name: label, exact: true })
+  await expect.poll(async () => (await rows()).length).toBe(20)
+  // The list scrolls inside a capped box instead of growing the tool panel.
+  const size = await layers().evaluate((list) => [list.clientHeight, list.scrollHeight])
+  expect(size[0]).toBeLessThanOrEqual(300)
+  expect(size[1]).toBeGreaterThan(size[0])
+
+  // Drag inside the scrolled list: the bottom layer goes above the fourth one from the bottom.
+  const before = await rows()
+  await layers().evaluate((list) => { list.scrollTop = list.scrollHeight })
+  const [bottom, target] = [before.at(-1)!, before.at(-4)!]
+  const from = (await handle(bottom).boundingBox())!
+  const to = (await row(target).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 40, to.y + 3, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(rows).toEqual([...before.slice(0, -4), bottom, ...before.slice(-4, -1)])
+  // Arrow keys carry a layer up past the visible rows; the list scrolls to keep its handle in view.
+  const moved = before.at(-2)!
+  const start = (await rows()).indexOf(moved)
+  await handle(moved).focus()
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await rows()).indexOf(moved)).toBe(start - 10)
+  await expect(handle(moved)).toBeFocused()
+  await expect(handle(moved)).toBeInViewport()
+})
+
+test('draws reordered layers in the editor exactly like the saved ground and its moving cuts', async () => {
+  const name = 'layer_ground_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040', cover = 'moving_cover', cuts = 4
+  // A moving 16-piece overlay: the bitmask-0 tile of every cut and the lower strip are transparent (「아래가 빈 곳」).
+  const files = motionTilesetFiles({ cuts, layout: 16, view: 'quarter' })
+  const metadata = JSON.parse(files['tileset.json'].toString())
+  const [tw, th] = [metadata.tileWidth, metadata.tileHeight]
+  const [ax, ay] = metadata.tiles.find(({ bitmask }: { bitmask: number }) => bitmask === 0).atlas
+  const clearLower = (bytes: Buffer, count: number) => {
+    const atlas = PNG.sync.read(bytes)
+    for (let k = 0; k < count; k++) for (let y = 0; y < th; y++) {
+      const start = ((k * atlas.height / count + ay * th + y) * atlas.width + ax * tw) * 4
+      atlas.data.fill(0, start, start + tw * 4)
+    }
+    return PNG.sync.write(atlas)
+  }
+  const transparent = (bytes: Buffer) => {
+    const image = PNG.sync.read(bytes)
+    image.data.fill(0)
+    return PNG.sync.write(image)
+  }
+  const dir = registeredRoomPath(game, cover)
+  mkdirSync(join(dir, 'motion'), { recursive: true })
+  writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName: '움직이는 풀 덮개' }))
+  writeFileSync(join(dir, 'tileset.json'), tileJson({ ...metadata, motion: { ...metadata.motion, side: 'upper' } }))
+  writeFileSync(join(dir, 'tiles.png'), clearLower(files['tiles.png'], 1))
+  writeFileSync(join(dir, 'motion/tiles.png'), clearLower(files['motion/tiles.png'], cuts))
+  writeFileSync(join(dir, 'motion/lower.png'), transparent(files['motion/lower.png']))
+  const base = readPlacement(game, name)
+  let placement: RoomPlacement = { ...base,
+    terrains: [...base.terrains, { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' }],
+    tilesets: [{ name: roomTiles, upper: lava, lower: floor }, { name: cover, upper: grass, lower: null }] }
+  placement = paintRoomTerrain(placement, [[2, 2], [3, 2], [2, 3], [3, 3]], lava)
+  placement = paintRoomTerrain(placement, [[4, 2], [4, 3], [3, 4]], grass)
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...writeMapOutput(placement, {}), terrainOrder: [floor, lava, grass] }))
+  const saved = () => readPlacement(game, name)
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+  const overlay = appBoard().locator('.room-ground-motion')
+  const ready = room().locator('.read-bar').getByText('물결 준비됨', { exact: true })
+  // The still floor with the moving cut drawn over it, as one picture at game-pixel size.
+  const editorFrame = async () => PNG.sync.read(Buffer.from((await overlay.evaluate((node: HTMLCanvasElement) => {
+    const still = node.previousElementSibling as HTMLCanvasElement
+    const image = document.createElement('canvas')
+    image.width = still.width
+    image.height = still.height
+    const context = image.getContext('2d')!
+    context.drawImage(still, 0, 0)
+    context.drawImage(node, 0, 0)
+    return image.toDataURL()
+  })).split(',')[1], 'base64'))
+  await expect(ready).toBeVisible()
+  const before = await editorFrame()
+
+  const handle = tools().getByRole('button', { name: '풀밭 층 옮기기 · 끌기 또는 위아래 화살표' })
+  await handle.focus()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => saved().terrainOrder).toEqual([floor, grass, lava])
+  await expect(ready).toBeVisible()
+  await expect.poll(async () => (await editorFrame()).data.equals(before.data)).toBe(false)
+  await tryInGodot(1)
+
+  const scene = join(game, 'generated/rooms', name, '1')
+  const ground = PNG.sync.read(readFileSync(join(scene, 'map-ground.png')))
+  const strip = PNG.sync.read(readFileSync(join(scene, 'map-ground-motion.png')))
+  const motion = (JSON.parse(readFileSync(join(scene, 'map.json'), 'utf8')) as EditableMap & { ground: { motion: { block: Point; groups: { rows: Point; places: [number, number, number][] }[] } } }).ground.motion
+  const [w, h] = motion.block
+  // Saved cut k: map-ground.png with every moving block of column k drawn at its place.
+  const savedFrames = Array.from({ length: cuts }, (_, k) => {
+    const frame = new PNG({ width: ground.width, height: ground.height })
+    ground.data.copy(frame.data)
+    for (const { rows: [first], places } of motion.groups) {
+      for (const [x, y, block] of places) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const from = (((first + block) * h + j) * strip.width + k * w + i) * 4
+        if (strip.data[from + 3]) strip.data.copy(frame.data, ((y + j) * frame.width + x + i) * 4, from, from + 4)
+      }
+    }
+    return frame
+  })
+  expect(motion.groups.length).toBeGreaterThan(0)
+  expect(savedFrames[1].data.equals(savedFrames[0].data)).toBe(false)
+  // The room's own pixels: the stage fills the outside of the room with the outside floor, the saved ground leaves it clear.
+  const sameCut = (editor: PNG, frame: PNG) => {
+    if (editor.width !== frame.width || editor.height !== frame.height) return false
+    let compared = 0
+    for (let i = 0; i < frame.data.length; i += 4) {
+      if (ground.data[i + 3] === 0) continue
+      compared++
+      if (!editor.data.subarray(i, i + 4).equals(frame.data.subarray(i, i + 4))) return false
+    }
+    return compared > 1000
+  }
+  // Each picture the editor shows is one saved cut, and the cuts change as it plays.
+  const seen = new Set<number>()
+  await expect.poll(async () => {
+    const editor = await editorFrame()
+    const k = savedFrames.findIndex((frame) => sameCut(editor, frame))
+    expect(k).not.toBe(-1)
+    seen.add(k)
+    return seen.size
+  }, { timeout: 10_000 }).toBeGreaterThan(1)
 })
 
 test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async ({}, testInfo) => {

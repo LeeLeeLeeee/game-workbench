@@ -225,7 +225,7 @@
 /* W84 층 순서: the list shows the top layer first; handles drag a row or move it with the arrow keys. */
 .room-order-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .room-order-end { margin: 0; color: var(--fog); font-size: 11px; line-height: 12px; }
-.room-order-list { display: grid; gap: 4px; }
+.room-order-list { flex: none; display: grid; gap: 4px; max-block-size: min(300px, 34vh); overflow-y: auto; }
 .room-terrain-order { grid-template-columns: 16px minmax(0, 1fr) auto; }
 .room-terrain-order[data-drop='above'] { box-shadow: inset 0 2px 0 var(--white); }
 .room-terrain-order[data-drop='below'] { box-shadow: inset 0 -2px 0 var(--white); }

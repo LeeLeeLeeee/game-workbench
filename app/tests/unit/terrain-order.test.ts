@@ -45,6 +45,19 @@ describe('initialTerrainOrder', () => {
     // rock is free first; then sand → grass → water → sand is a cycle and grass (3 cells) is cut first.
     expect(initialTerrainOrder(room)).toEqual(['rock', 'grass', 'sand', 'water'])
   })
+
+  it('breaks the cycle nothing links into, so a terrain hanging off it keeps its pair direction', () => {
+    // A → B → C → A (lower → upper) with C → D hanging off; D has the most cells but must stay above C.
+    const room = {
+      terrain: grid(['aaaabbbcccdddddd'], { a: 'A', b: 'B', c: 'C', d: 'D' }),
+      terrains: [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'D' }],
+      tilesets: [
+        { name: 'ab', upper: 'B', lower: 'A' }, { name: 'bc', upper: 'C', lower: 'B' },
+        { name: 'ca', upper: 'A', lower: 'C' }, { name: 'cd', upper: 'D', lower: 'C' }
+      ]
+    }
+    expect(initialTerrainOrder(room)).toEqual(['A', 'B', 'C', 'D'])
+  })
 })
 
 describe('syncTerrainOrder', () => {
