@@ -3999,6 +3999,90 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await settings.getByTitle('닫기 (Esc)', { exact: true }).click()
 })
 
+test('layers a room where three terrains meet: order, drag, arrow keys, undo and turning layers off', async () => {
+  const name = 'layer_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040', sky = 'color:#101828'
+  const base = readPlacement(game, name)
+  const terrains = [
+    { id: floor, name: 'draft_cave_stone', label: '돌바닥', color: '#2f3644', pass: 'walk' as const },
+    { id: lava, name: 'lava', label: '용암', color: '#321f15', pass: 'walk' as const },
+    { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' as const },
+    { id: sky, name: sky, label: '하늘', color: '#101828', pass: 'walk' as const, draw: false }
+  ]
+  let placement: RoomPlacement = { ...base, terrains, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }
+  placement = paintRoomTerrain(placement, [[3, 3]], lava)
+  placement = paintRoomTerrain(placement, [[4, 3]], grass)
+  placement = paintRoomTerrain(placement, [[6, 6]], sky)
+  writeFileSync(placementPath(game, name), JSON.stringify(writeMapOutput(placement, {})))
+  const saved = () => readPlacement(game, name)
+  const shots = process.env.ROOMUI_SHOTS
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+
+  const turnOn = roomButton('층으로 겹쳐 그리기')
+  await expect(tools().getByText(/^세 지형 이상이 만나는 곳 \d+칸 · 색 블록$/)).toBeVisible()
+  if (shots) await tools().screenshot({ path: join(shots, '01-offer.png') })
+  await turnOn.click()
+  const initialOrder = [sky, floor, lava, grass]
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await expect(turnOn).toHaveCount(0)
+  const layers = () => tools().getByRole('list', { name: '층 순서 · 위가 위층' })
+  const rows = () => layers().getByRole('listitem').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  const handle = (label: string) => layers().getByRole('button', { name: `${label} 층 옮기기 · 끌기 또는 위아래 화살표` })
+  const row = (label: string) => layers().getByRole('listitem', { name: label, exact: true })
+  const dragBelow = async (from: string, to: string) => {
+    const box = await row(to).boundingBox()
+    await handle(from).dragTo(row(to), { targetPosition: { x: 40, y: box!.height - 3 } })
+  }
+  await expect.poll(rows).toEqual(['풀밭', '용암', '돌바닥', '하늘'])
+  await expect(row('하늘').getByRole('button', { name: /층 옮기기/ })).toHaveCount(0)
+  await expect(row('하늘')).toContainText('맨 아래 고정')
+  if (shots) await tools().screenshot({ path: join(shots, '02-layers.png') })
+
+  // Drag 풀밭 under 돌바닥: it lands right above the hidden 하늘.
+  const listBox = await layers().boundingBox()
+  await dragBelow('풀밭', '돌바닥')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, grass, floor, lava])
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  expect(await layers().boundingBox()).toEqual(listBox)
+  // Nothing goes below the hidden terrain.
+  await dragBelow('용암', '하늘')
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  // Arrow keys move one layer at a time and keep the handle focused.
+  await handle('풀밭').focus()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await expect(handle('풀밭')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, grass, floor, lava])
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  if (shots) {
+    await handle('풀밭').blur()
+    await page.screenshot({ path: join(shots, '03-layers-moved.png') })
+  }
+
+  // One undo per move, and one more takes layers off again.
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await roomButton('되돌리기').click()
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toBeUndefined()
+  await expect(turnOn).toBeVisible()
+
+  await turnOn.click()
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await roomButton('층 끄기').click()
+  await expect.poll(() => saved().terrainOrder).toBeUndefined()
+  await expect(layers()).toHaveCount(0)
+  await expect(turnOn).toBeVisible()
+})
+
 test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async ({}, testInfo) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const source = readFileSync(loader, 'utf8')
