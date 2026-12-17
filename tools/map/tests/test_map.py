@@ -2386,3 +2386,37 @@ def test_layered_map_replaces_blob_boundaries_when_overlays_are_available():
     render_ground(SETTINGS, terrain, terrains, [grass_path, overlays[1]], terrain_order=order, diagnostics=diagnostics)
     assert diagnostics["blockedCorners"] > 0
     assert diagnostics["blockedTilesets"] == [{"reason": "layout47", "name": "grass_path"}]
+
+
+@pytest.mark.parametrize("view", ["top-down", "quarter"])
+@pytest.mark.parametrize("reversed_pair", [False, True])
+def test_layered_map_uses_retained_blob_material_inside_the_lower_layer(view, reversed_pair):
+    s = {**SETTINGS, "view": view}
+    terrain = [["dirt"] * 4 + ["grass"] * 4 for _ in range(8)]
+    w, h = tile_size(s)
+    mask = tile_mask(s)
+
+    def tile(color):
+        pixels = np.zeros((h, w, 4), np.uint8)
+        pixels[mask] = color
+        return Image.fromarray(pixels)
+
+    pure_dirt, pure_grass, edge = (128, 80, 48, 255), (32, 80, 32, 255), (196, 96, 40, 255)
+    boundary = tile(pure_dirt)
+    boundary.putpixel((w // 2, h // 2), edge)
+    upper, lower = ("dirt", "grass") if reversed_pair else ("grass", "dirt")
+    blob = {**synthetic_set(47, view, upper, lower), "name": "grass_path", "tiles": {
+        bits: tile(pure_dirt if reversed_pair else pure_grass) if bits == 255 else boundary for bits in RULES["layouts"]["47"]
+    }, "lowerImage": tile(pure_grass if reversed_pair else pure_dirt)}
+    dirt = {**synthetic_set(view=view, upper="dirt", lower=None)}
+    dirt["tiles"][15] = tile((152, 118, 84, 255))
+    ground, _, _ = render_ground(s, terrain, TERRAINS, [blob, dirt], terrain_order=["dirt", "grass"])
+
+    def sample(x, dx=0):
+        left, top = position(s, x, 3)
+        return ground.getpixel((left + w // 2 + dx, top + h // 2))
+
+    boundary_x = 3 if reversed_pair else 4
+    assert sample(boundary_x) == edge
+    assert sample(boundary_x, -1) == pure_dirt
+    assert sample(1) == pure_dirt

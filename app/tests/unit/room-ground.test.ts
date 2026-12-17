@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { renderGroundMotion } from '../../src/shared/maker/groundMotion'
 import { unprojectHeight } from '../../src/shared/maker/heightGeometry'
-import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
+import { DESIGN_BACKGROUND_ID, mapCanvas, mapCellAt, mapCellPosition, mapTileHeight, type MapSettings, type MapV2, type MapV3 } from '../../src/shared/maker/map'
 import { compositeRoomImage, hasDesignBackground, quarterFloor, renderRoomGround, roomImage, type RoomImage, type RoomTileFrame, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { chooseTilesetVariant, diamondPixel, tileEntries, tilesetMasks, type TilesetLayout, type TilesetSettings } from '../../src/shared/maker/tileset'
 
@@ -784,6 +784,44 @@ it.each(['top-down', 'quarter'] as const)('uses overlays over a 47-tile boundary
   const legacy = { ...map, terrainOrder: undefined }
   expect(renderRoomGround(settings, legacy, [blob, grass, stone])).toEqual(renderRoomGround(settings, legacy, [blob]))
 })
+
+it.each([['top-down', false], ['top-down', true], ['quarter', false], ['quarter', true]] as const)(
+  'uses the retained 47-tile boundary material inside the lower layer in %s view (reversed pair: %s)', (view, reversed) => {
+    const settings: MapSettings = { size: [8, 8], tileSize: 16, view, tilesets: [], props: [], description: '' }
+    const map = layerRoom(8, ['sand', 'grass', 'sand', 'grass'])
+    const sand = layerTiles(settings, 'sand', '#987654')
+    const grass = layerTiles(settings, 'grass', layerColors[1])
+    const pureSand = [128, 80, 48, 255], pureGrass = [32, 80, 32, 255], edge = [196, 96, 40, 255]
+    const w = settings.tileSize, h = mapTileHeight(settings)
+    const tile = (color: number[]) => {
+      const image = roomImage(w, h)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (view !== 'quarter' || diamondPixel(x, y, w, h)) image.data.set(color, (y * w + x) * 4)
+      }
+      return image
+    }
+    const boundary = tile(pureSand)
+    boundary.data.set(edge, (h / 2 * w + w / 2) * 4)
+    const blob: RoomTiles = {
+      layout: 47, name: 'grass_path', upper: reversed ? 'sand' : 'grass', lower: reversed ? 'grass' : 'sand',
+      lowerImage: tile(reversed ? pureGrass : pureSand),
+      tiles: Object.fromEntries(tilesetMasks(47).map((mask) => [mask, mask === 255 ? tile(reversed ? pureSand : pureGrass) : boundary]))
+    }
+    const { result } = expectLayerParity(settings, map, [blob, sand])
+    const sample = (x: number, dx = 0) => {
+      const [left, top] = mapCellPosition(settings, x, 3)
+      return pixel(result.image, left + w / 2 + dx, top + h / 2)
+    }
+    const boundaryX = reversed ? 3 : 4
+    expect(sample(boundaryX)).toEqual(edge)
+    expect(sample(boundaryX, -1)).toEqual(pureSand)
+    expect(sample(1)).toEqual(pureSand)
+
+    const covered = renderRoomGround(settings, map, [blob, sand, grass]).image
+    expect(covered).toEqual(renderRoomGround(settings, map, [sand, grass]).image)
+    const sandOnly = { ...map, terrain: map.terrain.map((row) => row.map(() => 'sand')) }
+    expect(renderRoomGround(settings, sandOnly, [blob, sand]).image).toEqual(renderRoomGround(settings, sandOnly, [sand]).image)
+  })
 
 it('reports mixed 47-tile and direct-material edges while keeping unsupported terrain cellwise', () => {
   const settings: MapSettings = { size: [4, 4], tileSize: 16, view: 'top-down', tilesets: [], props: [], description: '' }

@@ -722,6 +722,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
         blob_pairs[pair] = ts
         blobs_by_upper.setdefault(ts["upper"], []).append(ts)
     # A blob tile has one lower material for its entire eight-neighbor mask.
+    drawn_blobs = set()
     for y in range(rows):
         for x in range(cols):
             own = terrain[y][x]
@@ -732,6 +733,11 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
             ids = nearby - direct.keys()
             direct_neighbors = nearby & direct.keys()
             if len(ids) <= 2 and not (layered and direct_neighbors):
+                if not overlays or direct_neighbors or len(ids) != 2:
+                    continue
+                ts = blob_pairs.get(frozenset(ids))
+                if ts and ts["upper"] == own:
+                    drawn_blobs.add(id(ts))
                 continue
             matching = [ts for ts in blobs if ts["lower"] in ids]
             if not matching:
@@ -743,6 +749,16 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     mark_blocked("layout47", ts.get("name"))
                 for terrain_id in direct_neighbors:
                     mark_blocked("directMaterial", direct_names[terrain_id])
+    # Match the lower layer to its first drawn 47-tile boundary in tileset order.
+    for ts in blob_pairs.values():
+        if id(ts) not in drawn_blobs:
+            continue
+        upper_is_below = ranks[ts["upper"]] < ranks[ts["lower"]]
+        below = ts["upper"] if upper_is_below else ts["lower"]
+        overlay = overlays.get(below)
+        if overlay is not None and pure[below][0] is overlay:
+            pure[below] = (ts, "upper" if upper_is_below else "lower")
+
     def block(id):
         a = np.zeros((h, w, 4), np.uint8)
         a[mask] = (*rgb(colors[id]), 255)
