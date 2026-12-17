@@ -2097,7 +2097,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(initial.materialBlockers ?? []), ...(registrationReview?.materialBlockers ?? [])
   ].filter(({ name }) => requiredNames.has(name)).map((entry) => [entry.name, entry]))
   const materialIssues = [...materialBlockers.values()]
-  // W84: a tileset of the room's materials that is neither linked nor set aside stops 게임에 넣기 (the main side checks it too).
+  // W84: a tileset of the room's materials that is neither linked nor set aside stops 게임에 넣기 on the main side, after
+  // the registration checks that come first there; the Godot row names it beforehand with 쓰지 않음 beside it.
   const unlinkedTilesets = [...new Set([...initial.unlinked, ...settings.tilesets])].filter((tile) => initial.tiles[tile] &&
     !map.tilesets.some((link) => link.name === tile) && !map.unusedTilesets?.includes(tile))
   const unlinkedNames = unlinkedTilesets.map((tile) => `「${initial.tiles[tile].displayName || tile}」`).join(', ')
@@ -2152,7 +2153,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const gameLine = versions.inGame !== undefined ? `게임에는 ${versions.inGame}판` : gameState
   const saveState = failure ? '저장 실패' : saving ? '저장 중…' : '저절로 저장됨'
   const publishBlocked = needsPassCheck ? '통행 확인 전' : materialIssues.length ? '재료 확정 전'
-    : unlinkedTilesets.length ? '타일셋 연결 전'
     : heightRegistrationProblem ? '게임이 높이 있는 방을 못 읽음' : acknowledgingResize ? '크기 변경 기록 중' : ''
   const lockReason = failure ? '저장 실패로 멈춤' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
@@ -2776,8 +2776,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
                   {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
                 </p>)}
-                {ground.blockedReasons.map((reason) => <p className="room-tool-hint room-order-notice" role="status" key={reason}>
-                  {reason === 'layout47' ? '47장 타일셋은 층으로 겹치지 않음' : '반복 재질 지형은 층으로 겹치지 않음'}
+                {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
+                  {blockedNotice(reason, blockedName, initial.tiles, map)}
                 </p>)}
               </>
             }
@@ -3254,6 +3254,20 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
     saved: entry.saved ? passLabels[entry.saved] : '기본 통행', mine: entry.mine ? passLabels[entry.mine] : '기본 통행' }
   if (entry.kind === 'wall') return { label: `벽 · ${entry.x}, ${entry.y}`, saved: entry.saved ?? '벽 없음', mine: entry.mine ?? '벽 없음' }
   return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
+}
+
+/**
+ * W84 써 보기: what keeps a tileset or a repeated material out of the layers, by name, and what to do about it.
+ * 「「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림」
+ */
+function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement): string {
+  if (reason === 'layout47') {
+    const upper = map.tilesets.find((link) => link.name === name)?.upper
+    return `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음${upper
+      ? ` · ${terrainNameById(map, upper)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림` : ''}`
+  }
+  const terrains = map.terrains.flatMap((entry, i) => entry.material === name ? [`「${mapTerrainName(entry, i)}」`] : [])
+  return `반복 재질 지형${terrains.length ? ` ${terrains.join(', ')}` : ''}은 층으로 겹치지 않음`
 }
 
 function terrainNameById(map: RoomPlacement, id: string) {
