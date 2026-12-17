@@ -1,18 +1,32 @@
 import { expect, it } from 'vitest'
+import type { MapSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement, RoomSnapshot } from '../../src/shared/maker/room'
-import { roomImage } from '../../src/shared/maker/roomGround'
+import { renderRoomGround, roomImage } from '../../src/shared/maker/roomGround'
+import { moveTerrainInOrder } from '../../src/shared/maker/terrainOrder'
+import { tilesetMasks } from '../../src/shared/maker/tileset'
 import { blockedNotice, overlayBlockCells } from '../../src/renderer/assets/maker/RoomEditor'
 
-const tile = (layout: 16 | 47, displayName: string, lowerEmpty = false) =>
-  ({ layout, upper: 'u', lower: lowerEmpty ? 'words:빈 곳' : 'l', displayName, lowerImage: roomImage(1, 1), tiles: {}, lowerEmpty }) as unknown as RoomSnapshot['tiles'][string]
+const tile = (layout: 16 | 47, displayName: string, lowerEmpty?: true): RoomSnapshot['tiles'][string] => {
+  const image = roomImage(8, 8)
+  image.data.fill(255)
+  return { layout, upper: 'u', lower: lowerEmpty ? 'words:빈 곳' : 'l', displayName, lowerImage: image,
+    tiles: Object.fromEntries(tilesetMasks(layout).map((mask) => [mask, image])), lowerEmpty }
+}
 const tiles: RoomSnapshot['tiles'] = { way: tile(47, '잔디길'), sandCover: tile(16, '모래 덮개', true) }
 const room = (terrainOrder: string[], extra: Partial<RoomPlacement> = {}) => ({
+  size: [2, 2],
+  terrain: [['grass', 'grass'], ['sand', 'sand']],
   terrains: [
     { id: 'grass', name: 'grass', label: '풀밭', color: '#40a040', pass: 'walk' },
     { id: 'sand', name: 'sand', label: '모래', color: '#c0a060', pass: 'walk' }
   ],
   tilesets: [{ name: 'way', upper: 'grass', lower: 'sand' }], terrainOrder, ...extra
 }) as unknown as RoomPlacement
+const previewFor = (map: RoomPlacement, images = tiles) => {
+  const settings: MapSettings = { size: map.size, tileSize: 8, view: 'top-down', tilesets: [], props: [], description: '' }
+  const sets = map.tilesets.map((link) => ({ ...images[link.name], ...link }))
+  return { settings, sets }
+}
 
 it('names the overlay of the side that is above in the layer order now (W84 리뷰)', () => {
   expect(blockedNotice('layout47', 'way', tiles, room(['sand', 'grass']), undefined))
@@ -36,7 +50,8 @@ it('asks for no overlay the room already links, and says a repeated material kee
 
 it('advises the one layer step the room can take when a 47-piece tileset stays out for a single reason (W86)', () => {
   const title = '「잔디길」(47장)은 층으로 겹치지 않음'
-  expect(blockedNotice('layout47', 'way', tiles, room(['grass', 'sand']), undefined, ['reversed']))
+  const reversed = room(['grass', 'sand'])
+  expect(blockedNotice('layout47', 'way', tiles, reversed, undefined, ['reversed'], previewFor(reversed)))
     .toBe(`${title} · 층 순서에서 풀밭을 모래 위로 옮기면 겹쳐 그림`)
   expect(blockedNotice('layout47', 'way', tiles, room(['sand', 'grass']), undefined, ['several']))
     .toBe(`${title} · 47장은 한 방에 하나만 겹침 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
@@ -49,8 +64,28 @@ it('advises the one layer step the room can take when a 47-piece tileset stays o
     .toBe(`${title} · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림`)
   // The particle follows the upper terrain's name: 받침 없는 「모래」 takes 를.
   const swapped = room(['sand', 'grass'], { tilesets: [{ name: 'way', upper: 'sand', lower: 'grass' }] })
-  expect(blockedNotice('layout47', 'way', tiles, swapped, undefined, ['reversed']))
+  expect(blockedNotice('layout47', 'way', tiles, swapped, undefined, ['reversed'], previewFor(swapped)))
     .toBe(`${title} · 층 순서에서 모래를 풀밭 위로 옮기면 겹쳐 그림`)
+})
+
+it('checks if moving the reversed layer exposes a second 47-piece candidate', () => {
+  const terrainOrder = ['grass', 'water', 'sand']
+  const map = room(terrainOrder)
+  map.terrain[1][0] = 'water'
+  map.terrains.push({ id: 'water', name: 'water', color: '#5088c8', pass: 'block' })
+  map.tilesets.push({ name: 'bank', upper: 'grass', lower: 'water' }, { name: 'waterCover', upper: 'water', lower: null })
+  const images = { ...tiles, bank: tile(47, '물가'), waterCover: tile(16, '물 덮개', true) }
+  const preview = previewFor(map, images)
+  const current = renderRoomGround(preview.settings, map, preview.sets)
+  expect(current.stops47).toEqual([{ name: 'way', reasons: ['reversed'] }])
+
+  const movedOrder = moveTerrainInOrder(terrainOrder, map.terrains, 'grass', terrainOrder.indexOf('sand'))
+  expect(movedOrder).toEqual(['water', 'sand', 'grass'])
+  const moved = renderRoomGround(preview.settings, { ...map, terrainOrder: movedOrder }, preview.sets)
+  expect(moved.layer47).toBeNull()
+  expect(moved.stops47.filter(({ reasons }) => reasons.includes('several')).map(({ name }) => name)).toEqual(['way', 'bank'])
+  expect(blockedNotice('layout47', 'way', images, map, undefined, current.stops47[0].reasons, preview))
+    .toBe('「잔디길」(47장)은 층으로 겹치지 않음 · 층 순서에서 풀밭을 모래 위로 옮겨도 겹쳐 그리지 않음')
 })
 
 it('counts as color blocks only the overlay cells the ground leaves as blocks: no repeated material, no hidden terrain (W84 리뷰)', () => {

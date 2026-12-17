@@ -33,3 +33,9 @@ def test_layer47_expected_scene(scene):
     assert_pixels(image, expected_picture(scene, sets, materials))
     assert diagnostics == {**scene["expect"]["diagnostics"], "layer47": scene["expect"]["layer47"],
                            "stops47": [], "motionOverlaps": 0}
+
+
+def test_32px_markers_distinguish_every_coordinate():
+    _, _, (way, water), _ = inputs(expected_cases()["j-32px-cell-alignment"])
+    for tile in (way["tiles"][255], way["lowerImage"], water["tiles"][15]):
+        assert len({tile.getpixel((x, y)) for y in range(32) for x in range(32)}) == 32 * 32

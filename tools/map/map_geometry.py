@@ -726,15 +726,35 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
     if layered and blob_pairs:
         painted = {terrain_id for row in terrain for terrain_id in row}
         candidates = [ts for ts in blob_pairs.values() if ts["upper"] in painted]
-        for ts in candidates:
-            upper, lower = ts["upper"], ts["lower"]
-            key = ("opaque47", id(ts))
+        def opaque_47(ts, side=None):
+            key = ("opaque47", id(ts), side)
             if key not in hidden_pixels:
                 # The still render and motion crops share this cache for the loaded tilesets.
-                images = [*ts["tiles"].values(), ts["lowerImage"]]
-                for variants in ts.get("variants", {}).values():
-                    images.extend(variants["images"])
+                if side is None:
+                    images = [*ts["tiles"].values(), ts["lowerImage"]]
+                    for variants in ts.get("variants", {}).values():
+                        images.extend(variants["images"])
+                else:
+                    images = []
+                    for frame in (ts, *ts.get("motion", {}).get("cuts", ())):
+                        images.append(frame["tiles"][255] if side == "upper" else frame["lowerImage"])
+                        images.extend(frame.get("variants", {}).get(side, {}).get("images", ()))
                 hidden_pixels[key] = all(image.getextrema()[3][0] == 255 for image in images)
+            return hidden_pixels[key]
+
+        def translucent_base(terrain_id):
+            material = pure.get(terrain_id)
+            if material is None or terrain_id in hidden or terrain_id in direct:
+                return False
+            ts, side = material
+            return ts["layout"] == 47 and not opaque_47(ts, side)
+
+        translucent_painted_base = bool(candidates) and any(translucent_base(terrain_id) for terrain_id in painted)
+        for ts in candidates:
+            upper, lower = ts["upper"], ts["lower"]
+            # An unpainted lower terrain can still provide the base of a mixed corner.
+            translucent = (not opaque_47(ts) or translucent_painted_base
+                           or (len(painted) > 1 and translucent_base(lower)))
             reasons = [
                 reason for reason, failed in (
                     ("emptyLower", ts.get("lowerEmpty")),
@@ -744,7 +764,7 @@ def render_ground(s, terrain, terrains, sets, seed=1, *, color_blocks=True, mate
                     ("pure", pure.get(upper, (None,))[0] is not ts),
                     ("reversed", ranks[upper] < ranks[lower]),
                     ("several", len(candidates) > 1),
-                    ("translucent", not hidden_pixels[key]),
+                    ("translucent", translucent),
                     ("view", s["view"] != "top-down"),
                 ) if failed
             ]

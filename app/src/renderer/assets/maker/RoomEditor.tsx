@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture } from '../../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -12,7 +12,7 @@ import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice,
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
-import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage } from '../../../shared/maker/roomGround'
+import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
@@ -603,6 +603,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
     heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
     [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
+  const blockedNotices = useMemo(() => ground.blockedTilesets.map(({ reason, name }) => ({
+    key: `${reason},${name}`,
+    text: blockedNotice(reason, name, initial.tiles, map, initial.materials,
+      ground.stops47.find((stop) => stop.name === name)?.reasons, { settings, sets: setData })
+  })), [ground, initial.tiles, initial.materials, map, settings, setData])
   // W84: overlay tilesets draw only in layer mode, so without it their terrains stay color blocks (counted for the notice).
   const overlayOnlyCells = useMemo(() => overlayBlockCells(map, initial.tiles, initial.materials),
     [map, initial.tiles, initial.materials])
@@ -2788,9 +2793,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 {ground.missingJunctionOverlays.map(({ terrain, corners }) => <p className="room-tool-hint room-order-notice" role="status" key={terrain}>
                   세 지형 이상이 만나는 모서리 {corners}곳에 {terrainNameById(map, terrain)} 덮개 타일셋이 필요합니다
                 </p>)}
-                {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
-                  {blockedNotice(reason, blockedName, initial.tiles, map, initial.materials,
-                    ground.stops47.find((stop) => stop.name === blockedName)?.reasons)}
+                {blockedNotices.map(({ key, text }) => <p className="room-tool-hint room-order-notice" role="status" key={key}>
+                  {text}
                 </p>)}
               </>
             }
@@ -3300,15 +3304,20 @@ export function overlayBlockCells(map: Pick<RoomPlacement, 'terrainOrder' | 'til
  * (`reversed`, `several`) gets its own advice; any other set of reasons keeps the overlay advice above.
  */
 export function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement,
-  materials: RoomSnapshot['materials'], stops?: readonly Layer47Stop[]): string {
+  materials: RoomSnapshot['materials'], stops?: readonly Layer47Stop[],
+  preview?: { settings: MapSettings; sets: readonly RoomTiles[] }): string {
   if (reason === 'layout47') {
     const title = `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음`
     const link = map.tilesets.find((entry) => entry.name === name)
     if (!link || link.lower === null) return title
     const only = stops?.length === 1 ? stops[0] : undefined
-    if (only === 'reversed') {
+    if (only === 'reversed' && map.terrainOrder && preview) {
+      const order = syncTerrainOrder(map.terrainOrder, map.terrains)
+      const terrainOrder = moveTerrainInOrder(order, map.terrains, link.upper, order.indexOf(link.lower))
+      const moved = renderRoomGround(preview.settings, { ...map, terrainOrder }, preview.sets, undefined, materials)
       const upper = terrainNameById(map, link.upper)
-      return `${title} · 층 순서에서 ${upper}${objectParticle(upper)} ${terrainNameById(map, link.lower)} 위로 옮기면 겹쳐 그림`
+      const move = `${title} · 층 순서에서 ${upper}${objectParticle(upper)} ${terrainNameById(map, link.lower)} 위로`
+      return moved.layer47 === name ? `${move} 옮기면 겹쳐 그림` : `${move} 옮겨도 겹쳐 그리지 않음`
     }
     const sides = [link.upper, link.lower]
     const textured = sides.flatMap((id) => {

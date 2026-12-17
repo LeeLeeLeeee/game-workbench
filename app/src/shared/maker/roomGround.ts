@@ -406,8 +406,20 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
   if (order && blobPairs.size) {
     const painted = new Set(map.terrain.flat())
     const candidates = [...blobPairs.values()].filter(({ upper }) => painted.has(upper))
+    const translucentBase = (id: string): boolean => {
+      const material = pure.get(id)
+      if (!material || material.set.layout !== 47 || hidden.has(id) || direct.has(id)) return false
+      const { set, side } = material
+      return [set, ...(set.motion?.cuts ?? [])].some((frame) => {
+        const tile = side === 'upper' ? frame.tiles[255] : frame.lowerImage
+        return !opaqueImage(tile) || frame.variants?.[side].images.some((image) => !opaqueImage(image))
+      })
+    }
+    const translucentPaintedBase = candidates.length > 0 && [...painted].some(translucentBase)
     for (const set of candidates) {
       const { upper, lower } = set
+      // An unpainted lower terrain can still provide the base of a mixed corner.
+      const translucent = !opaqueTiles(set) || translucentPaintedBase || (painted.size > 1 && translucentBase(lower))
       const checks: [Layer47Stop, boolean][] = [
         ['emptyLower', !!set.lowerEmpty],
         ['hidden', hidden.has(upper) || hidden.has(lower)],
@@ -416,7 +428,7 @@ export function renderRoomGround(settings: MapSettings, map: GroundMap, sets: re
         ['pure', pure.get(upper)?.set !== set],
         ['reversed', ranks.get(upper)! < ranks.get(lower)!],
         ['several', candidates.length > 1],
-        ['translucent', !opaqueTiles(set)],
+        ['translucent', translucent],
         ['view', settings.view !== 'top-down']
       ]
       const reasons = checks.filter(([, failed]) => failed).map(([reason]) => reason)

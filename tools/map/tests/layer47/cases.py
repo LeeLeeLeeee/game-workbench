@@ -35,7 +35,15 @@ def cover(name="wcov", terrain="water", **options):
 
 
 def expected_cases():
-    return {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((HERE / "scenes").glob("*.json"))}
+    cases = {path.stem: json.loads(path.read_text(encoding="utf-8")) for path in sorted((HERE / "scenes").glob("*.json"))}
+    cases["j-32px-cell-alignment"] = {**cases["a-three-sand-grass-water"], "title": "32px 타일의 조각 자리", "tileSize": 32}
+    return cases
+
+
+def motion_cases():
+    scene = expected_cases()["i-four-terrain-edge"]
+    tilesets = [dict(ts, motion=ts["name"] in ("wcov", "rcov")) for ts in scene["tilesets"]]
+    return {f"motion-{size}px": {**scene, "tileSize": size, "tilesets": tilesets} for size in (9, 15)}
 
 
 def baseline_cases():
@@ -142,9 +150,12 @@ def serialize(value):
 
 
 def export_cases(kind):
-    cases = expected_cases() if kind == "expected" else baseline_cases()
-    for name, scene in cases.items():
+    cases = {"expected": expected_cases, "baseline": baseline_cases, "motion": motion_cases}
+    for name, scene in cases[kind]().items():
         settings, room, sets, materials = inputs(scene)
+        if kind == "motion":
+            yield dict(name=name, settings=settings, map=room, sets=sets, materials=materials)
+            continue
         if kind == "expected":
             image = expected_picture(scene, sets, materials)
             diagnostics = {**scene["expect"]["diagnostics"], "layer47": scene["expect"]["layer47"],
@@ -159,7 +170,7 @@ def export_cases(kind):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("expected", "baseline", "bake-baseline"))
+    parser.add_argument("kind", choices=("expected", "baseline", "motion", "bake-baseline"))
     args = parser.parse_args()
     if args.kind == "bake-baseline":
         bake_baseline()
