@@ -26,7 +26,6 @@ def test_pre_layer47_baseline(name, scene):
     assert motion[1] == expected_motion[1]
 
 
-@pytest.mark.skip(reason="Requires the layered 47-tile renderer")
 @pytest.mark.parametrize("scene", expected_cases().values(), ids=expected_cases())
 def test_layer47_expected_scene(scene):
     settings, room, sets, materials = inputs(scene)

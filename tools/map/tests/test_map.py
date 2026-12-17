@@ -17,6 +17,7 @@ import pixel
 import status
 from request_check import spec_matches
 from conftest import PROP_FIXTURE, read
+from layer47.cases import baseline_cases, draw, expected_cases, inputs, pair
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
 from map_walls import piece_for
 from tileset_geometry import RULES, entries, tile_mask, tile_size
@@ -2421,3 +2422,120 @@ def test_layered_map_uses_retained_blob_material_inside_the_lower_layer(view, re
     assert sample(boundary_x) == edge
     assert sample(boundary_x, -1) == pure_dirt
     assert sample(1) == pure_dirt
+
+
+@pytest.mark.parametrize("name,stops", [
+    ("off-47", []),
+    ("view-quarter", [("way", ["translucent", "view"])]),
+    ("view-side", [("way", ["view"])]),
+    ("reversed", [("way", ["reversed"])]),
+    ("several", [("way", ["several"]), ("ws", ["several"])]),
+    ("several-shared-upper", [("way", ["several"]), ("gw", ["pure", "reversed", "several"])]),
+    ("several-cycle", [("way", ["several"]), ("sw", ["pure", "reversed", "several"]), ("wg", ["pure", "several"])]),
+    ("hidden", [("way", ["hidden"])]),
+    ("material", [("way", ["material", "pure"])]),
+    ("empty-lower", [("way", ["emptyLower", "pure", "translucent"])]),
+    ("motion-47", [("way", ["motion"])]),
+    ("translucent-tile", [("way", ["translucent"])]),
+    ("translucent-lower", [("way", ["translucent"])]),
+    ("translucent-upper-variant", [("way", ["translucent"])]),
+    ("translucent-lower-variant", [("way", ["translucent"])]),
+    ("pure", [("way", ["pure"])]),
+    ("covered-47", []),
+    ("covers-only", []),
+    ("paired-16", []),
+])
+def test_layer47_stop_reasons(name, stops):
+    _, diagnostics = draw(*inputs(baseline_cases()[name]))
+    assert diagnostics["layer47"] is None
+    assert diagnostics["stops47"] == [{"name": name, "reasons": reasons} for name, reasons in stops]
+
+
+def test_layer47_two_terrains_keep_legacy_pixels_with_variants():
+    scene = {**baseline_cases()["off-47"], "tileSize": 15,
+             "terrain": ["G G G S", "G G S S", "S S S G"],
+             "tilesets": [pair("", variants=True)]}
+    s, room, sets, materials = inputs(scene)
+    sets[0]["variants"]["upper"]["weights"] = [0, 1]
+    off, _ = draw(s, room, sets, materials)
+    on, diagnostics = draw(s, {**room, "terrainOrder": ["sand", "grass"]}, sets, materials)
+    assert on.tobytes() == off.tobytes()
+    assert on.crop((0, 0, 15, 15)).tobytes() == sets[0]["variants"]["upper"]["images"][0].tobytes()
+    assert (diagnostics["layer47"], diagnostics["stops47"]) == ("", [])
+    assert diagnostics["blockedCorners"] == 0
+    assert diagnostics["blockedReasons"] == []
+
+
+@pytest.mark.parametrize("size", [9, 15])
+def test_layer47_fragments_keep_cell_alignment_without_cover(size):
+    scene = {**expected_cases()["g-odd-variants"], "tileSize": size}
+    s, room, sets, materials = inputs(scene)
+    way, water = sets
+    water["tiles"] = {mask: Image.new("RGBA", (size, size)) for mask in range(16)}
+    image, diagnostics = draw(s, room, sets, materials)
+    assert diagnostics["blockedCorners"] == 0
+    assert image.getchannel("A").getextrema() == (255, 255)
+    lower, variant = way["lowerImage"], way["variants"]["lower"]["images"][0]
+    for (x, y), tile in {
+        (0, 0): way["tiles"][255], (1, 0): way["tiles"][241], (2, 0): lower,
+        (0, 1): way["tiles"][199], (2, 1): variant,
+        (0, 2): lower, (1, 2): variant, (2, 2): variant,
+    }.items():
+        assert image.crop((x * size, y * size, (x + 1) * size, (y + 1) * size)).tobytes() == tile.tobytes()
+
+
+def test_layer47_four_terrains_match_lower_base_without_holes():
+    scene = expected_cases()["i-four-terrain-edge"]
+    s, room, sets, materials = inputs(scene)
+    image, diagnostics = draw(s, room, sets, materials)
+    assert diagnostics["blockedCorners"] == 0
+    assert image.getchannel("A").getextrema() == (255, 255)
+    assert image.crop((12, 12, 16, 16)).tobytes() == sets[0]["lowerImage"].crop((4, 4, 8, 8)).tobytes()
+
+
+def test_layer47_edge_does_not_report_an_unpainted_terrain_as_missing_tileset():
+    scene = {**expected_cases()["i-four-terrain-edge"], "terrain": ["G W"],
+             "terrainOrder": ["rock", "water", "sand", "grass"], "tilesets": [pair("way")]}
+    s, room, sets, materials = inputs(scene)
+    _, diagnostics = draw(s, room, sets, materials)
+    assert diagnostics["blockedCorners"] == 2
+    assert diagnostics["missingOverlays"] == [{"terrain": "sand", "under": "water"}]
+    assert diagnostics["missingTilesets"] == []
+
+
+@pytest.mark.parametrize("size", [9, 15])
+def test_layer47_motion_crops_and_bake_match_full_cuts(size):
+    from map_geometry import render_ground_motion
+
+    scene = expected_cases()["i-four-terrain-edge"]
+    tilesets = [dict(ts, motion=ts["name"] in ("wcov", "rcov")) for ts in scene["tilesets"]]
+    s, room, sets, materials = inputs({**scene, "tileSize": size, "tilesets": tilesets})
+    used, collisions, cache = {}, {}, {}
+    base, diagnostics = draw(s, room, sets, materials, used=used, motion_overlap_blocks=collisions, hidden_pixels=cache)
+    assert diagnostics["layer47"] == "way"
+    assert diagnostics["motionOverlaps"] > 0
+
+    atlas, motion = render_ground_motion(s, room, sets, materials=materials, base=base, used=used,
+                                        motion_overlap_blocks=collisions, hidden_pixels=cache)
+    assert motion["block"] == [size, size]
+    assert [group["tileset"] for group in motion["groups"]] == ["rcov", "wcov"]
+    animated = {ts["name"]: ts for ts in sets if "motion" in ts}
+    for group in motion["groups"]:
+        ts = animated[group["tileset"]]
+        assert group["durations"] == [90, 110]
+        assert group["places"]
+        decoded = base.copy()
+        for frame in ts["motion"]["cuts"]:
+            full, _ = draw(s, room, sets, materials, cut=(ts, frame))
+            for bounds in (used[ts["name"]], (2, 3, size + 2, size + 4), (size + 1, size + 1, 2 * size, 2 * size)):
+                cropped, _ = draw(s, room, sets, materials, cut=(ts, frame), bounds=bounds)
+                assert cropped.tobytes() == full.crop(bounds).tobytes()
+        for x, y, row in group["places"]:
+            top = (group["rows"][0] + row) * size
+            tile = atlas.crop((size, top, 2 * size, top + size))
+            decoded.alpha_composite(tile, (x, y))
+        for (x, y), collision in collisions.items():
+            box = (x, y, x + size, y + size)
+            assert np.array_equal(np.asarray(decoded.crop(box))[collision], np.asarray(base.crop(box))[collision])
+            full.paste(base.crop(box), (x, y), Image.fromarray(collision))
+        assert decoded.tobytes() == full.tobytes()
