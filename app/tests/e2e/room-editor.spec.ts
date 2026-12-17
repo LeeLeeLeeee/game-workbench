@@ -3999,6 +3999,164 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await settings.getByTitle('닫기 (Esc)', { exact: true }).click()
 })
 
+test('layers a room where three terrains meet: order, drag, arrow keys, undo and turning layers off', async () => {
+  const name = 'layer_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040', sky = 'color:#101828'
+  const base = readPlacement(game, name)
+  const terrains = [
+    { id: floor, name: 'draft_cave_stone', label: '돌바닥', color: '#2f3644', pass: 'walk' as const },
+    { id: lava, name: 'lava', label: '용암', color: '#321f15', pass: 'walk' as const },
+    { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' as const },
+    { id: sky, name: sky, label: '하늘', color: '#101828', pass: 'walk' as const, draw: false }
+  ]
+  let placement: RoomPlacement = { ...base, terrains, tilesets: [{ name: roomTiles, upper: lava, lower: floor }] }
+  placement = paintRoomTerrain(placement, [[3, 3]], lava)
+  placement = paintRoomTerrain(placement, [[4, 3]], grass)
+  placement = paintRoomTerrain(placement, [[6, 6]], sky)
+  writeFileSync(placementPath(game, name), JSON.stringify(writeMapOutput(placement, {})))
+  const saved = () => readPlacement(game, name)
+  const shots = process.env.ROOMUI_SHOTS
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+
+  const turnOn = roomButton('층으로 겹쳐 그리기')
+  await expect(tools().getByText(/^세 지형 이상이 만나는 곳 \d+칸 · 색 블록$/)).toBeVisible()
+  if (shots) await tools().screenshot({ path: join(shots, '01-offer.png') })
+  await turnOn.click()
+  const initialOrder = [sky, floor, lava, grass]
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await expect(turnOn).toHaveCount(0)
+  const layers = () => tools().getByRole('list', { name: '층 순서 · 위가 위층' })
+  const rows = () => layers().getByRole('listitem').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  const handle = (label: string) => layers().getByRole('button', { name: `${label} 층 옮기기 · 끌기 또는 위아래 화살표` })
+  const row = (label: string) => layers().getByRole('listitem', { name: label, exact: true })
+  const dragBelow = async (from: string, to: string) => {
+    const box = await row(to).boundingBox()
+    await handle(from).dragTo(row(to), { targetPosition: { x: 40, y: box!.height - 3 } })
+  }
+  await expect.poll(rows).toEqual(['풀밭', '용암', '돌바닥', '하늘'])
+  await expect(row('하늘').getByRole('button', { name: /층 옮기기/ })).toHaveCount(0)
+  await expect(row('하늘')).toContainText('맨 아래 고정')
+  // 풀밭 has no overlay tileset yet, so the ground names the one it needs.
+  await expect(tools().getByText('풀밭을 돌바닥 위에 얹으려면 풀밭 / 빈 곳 타일셋이 필요합니다', { exact: true })).toBeVisible()
+  if (shots) await tools().screenshot({ path: join(shots, '02-layers.png') })
+
+  // Drag 풀밭 under 돌바닥: it lands right above the hidden 하늘.
+  const listBox = await layers().boundingBox()
+  await dragBelow('풀밭', '돌바닥')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, grass, floor, lava])
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  expect(await layers().boundingBox()).toEqual(listBox)
+  // Nothing goes below the hidden terrain.
+  await dragBelow('용암', '하늘')
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  // Arrow keys move one layer at a time and keep the handle focused.
+  await handle('풀밭').focus()
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await expect(handle('풀밭')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, grass, floor, lava])
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(rows).toEqual(['용암', '돌바닥', '풀밭', '하늘'])
+  if (shots) {
+    await handle('풀밭').blur()
+    await page.screenshot({ path: join(shots, '03-layers-moved.png') })
+  }
+
+  // One undo per move, and one more takes layers off again.
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await roomButton('되돌리기').click()
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await roomButton('되돌리기').click()
+  await expect.poll(() => saved().terrainOrder).toBeUndefined()
+  await expect(turnOn).toBeVisible()
+
+  await turnOn.click()
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await roomButton('층 끄기').click()
+  await expect.poll(() => saved().terrainOrder).toBeUndefined()
+  await expect(layers()).toHaveCount(0)
+  await expect(turnOn).toBeVisible()
+})
+
+test('keeps an overlay link (lower: null) until another lower terrain is picked', async () => {
+  const name = 'overlay_link_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040', cover = 'grass_cover'
+  // A 16-piece tileset whose lower picture (the bitmask-0 tile) is fully transparent: 「아래가 빈 곳」.
+  const files = tilesetFiles({ layout: 16, view: 'quarter' })
+  const metadata = JSON.parse(files['tileset.json'].toString())
+  const atlas = PNG.sync.read(files['tiles.png'])
+  const [ax, ay] = metadata.tiles.find(({ bitmask }: { bitmask: number }) => bitmask === 0).atlas
+  const [tw, th] = [metadata.tileWidth, metadata.tileHeight]
+  for (let y = 0; y < th; y++) atlas.data.fill(0, ((ay * th + y) * atlas.width + ax * tw) * 4, ((ay * th + y) * atlas.width + ax * tw + tw) * 4)
+  const dir = registeredRoomPath(game, cover)
+  mkdirSync(dir)
+  writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName: '풀 덮개' }))
+  writeFileSync(join(dir, 'tileset.json'), tileJson(metadata))
+  writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
+  const base = readPlacement(game, name)
+  const placement = paintRoomTerrain({ ...base,
+    terrains: [...base.terrains, { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' }],
+    tilesets: [{ name: cover, upper: grass, lower: null }] }, [[3, 3]], grass)
+  writeFileSync(placementPath(game, name), JSON.stringify(writeMapOutput(placement, {})))
+  const link = () => readPlacement(game, name).tilesets.find((entry) => entry.name === cover)
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+
+  await choose('타일셋').selectOption(cover)
+  await expect(choose('아래 지형')).toHaveValue('')
+  await expect(choose('아래 지형').locator('option:checked')).toHaveText('빈 곳 · 덮개')
+  await choose('위 지형').selectOption(lava)
+  await roomButton('연결 저장').click()
+  await expect.poll(link).toEqual({ name: cover, upper: lava, lower: null })
+  await choose('위 지형').selectOption(grass)
+  await choose('아래 지형').selectOption(floor)
+  await roomButton('연결 저장').click()
+  await expect.poll(link).toEqual({ name: cover, upper: grass, lower: floor })
+})
+
+test('hiding or drawing a terrain in a layered side room keeps hidden terrains at the bottom of the order', async () => {
+  const name = 'side_layers'
+  createSideRoom(name)
+  const map = readPlacement(game, name)
+  map.terrain[7].fill('floor')
+  map.terrain[6][3] = 'grass'
+  map.terrains = [
+    ...map.terrains.map((terrain) => terrain.id === 'air' ? { ...terrain, name: '하늘', draw: false } : terrain),
+    { id: 'grass', name: '풀밭', color: '#40a040', pass: 'walk' }
+  ]
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...map, terrainOrder: ['air', 'floor', 'grass'] }))
+  const order = () => readPlacement(game, name).terrainOrder
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+  const layers = () => tools().getByRole('list', { name: '층 순서 · 위가 위층' })
+  const rows = () => layers().getByRole('listitem').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
+  await expect.poll(rows).toEqual(['풀밭', '바닥', '하늘'])
+
+  await roomButton('풀밭').click()
+  const hide = room().getByRole('checkbox', { name: '그리지 않음(게임 배경이 보임)', exact: true })
+  await hide.check()
+  await expect.poll(order).toEqual(['air', 'grass', 'floor'])
+  await expect.poll(rows).toEqual(['바닥', '풀밭', '하늘'])
+  await expect(layers().getByRole('listitem', { name: '풀밭', exact: true })).toContainText('그리지 않음 · 맨 아래 고정')
+  await expect(layers().getByRole('button', { name: /^풀밭 층 옮기기/ })).toHaveCount(0)
+  await hide.uncheck()
+  await expect.poll(() => readPlacement(game, name).terrains.find(({ id }) => id === 'grass')?.draw).toBe(true)
+  await expect.poll(order).toEqual(['air', 'grass', 'floor'])
+  await expect(layers().getByRole('button', { name: /^풀밭 층 옮기기/ })).toHaveCount(1)
+})
+
 test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async ({}, testInfo) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const source = readFileSync(loader, 'utf8')
