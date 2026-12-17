@@ -1,0 +1,91 @@
+{
+  "diagnostics": {
+    "missingTilesets": [],
+    "junctions": 0,
+    "missingOverlays": [],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 0,
+    "blockedCells": 0,
+    "blockedReasons": [],
+    "blockedTilesets": [],
+    "motionOverlaps": 0
+  },
+  "motion": {
+    "version": 1,
+    "file": "map-ground-motion.png",
+    "block": [
+      8,
+      8
+    ],
+    "groups": [
+      {
+        "tileset": "wcov",
+        "durations": [
+          90,
+          110
+        ],
+        "rows": [
+          0,
+          11
+        ],
+        "places": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            8,
+            0,
+            1
+          ],
+          [
+            16,
+            0,
+            2
+          ],
+          [
+            0,
+            8,
+            3
+          ],
+          [
+            8,
+            8,
+            4
+          ],
+          [
+            16,
+            8,
+            5
+          ],
+          [
+            24,
+            8,
+            6
+          ],
+          [
+            0,
+            16,
+            7
+          ],
+          [
+            8,
+            16,
+            8
+          ],
+          [
+            16,
+            16,
+            9
+          ],
+          [
+            24,
+            16,
+            10
+          ]
+        ]
+      }
+    ]
+  }
+}

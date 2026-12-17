@@ -1,0 +1,23 @@
+{
+  "diagnostics": {
+    "missingTilesets": [
+      {
+        "a": "grass",
+        "b": "water"
+      },
+      {
+        "a": "sand",
+        "b": "water"
+      }
+    ],
+    "junctions": 6,
+    "missingOverlays": [],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 0,
+    "blockedCells": 0,
+    "blockedReasons": [],
+    "blockedTilesets": [],
+    "motionOverlaps": 0
+  },
+  "motion": null
+}

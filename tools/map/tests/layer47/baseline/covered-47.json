@@ -1,0 +1,37 @@
+{
+  "diagnostics": {
+    "missingTilesets": [
+      {
+        "a": "grass",
+        "b": "rock"
+      },
+      {
+        "a": "rock",
+        "b": "sand"
+      }
+    ],
+    "junctions": 1,
+    "missingOverlays": [
+      {
+        "terrain": "rock",
+        "under": "grass"
+      },
+      {
+        "terrain": "rock",
+        "under": "sand"
+      }
+    ],
+    "missingJunctionOverlays": [
+      {
+        "terrain": "rock",
+        "corners": 1
+      }
+    ],
+    "blockedCorners": 4,
+    "blockedCells": 0,
+    "blockedReasons": [],
+    "blockedTilesets": [],
+    "motionOverlaps": 0
+  },
+  "motion": null
+}

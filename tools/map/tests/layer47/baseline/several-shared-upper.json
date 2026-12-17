@@ -1,0 +1,51 @@
+{
+  "diagnostics": {
+    "missingTilesets": [
+      {
+        "a": "grass",
+        "b": "rock"
+      },
+      {
+        "a": "rock",
+        "b": "sand"
+      },
+      {
+        "a": "sand",
+        "b": "water"
+      }
+    ],
+    "junctions": 6,
+    "missingOverlays": [
+      {
+        "terrain": "rock",
+        "under": "grass"
+      },
+      {
+        "terrain": "rock",
+        "under": "sand"
+      },
+      {
+        "terrain": "water",
+        "under": "sand"
+      }
+    ],
+    "missingJunctionOverlays": [],
+    "blockedCorners": 12,
+    "blockedCells": 3,
+    "blockedReasons": [
+      "layout47"
+    ],
+    "blockedTilesets": [
+      {
+        "reason": "layout47",
+        "name": "gw"
+      },
+      {
+        "reason": "layout47",
+        "name": "way"
+      }
+    ],
+    "motionOverlaps": 0
+  },
+  "motion": null
+}
