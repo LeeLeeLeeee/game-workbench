@@ -3,8 +3,8 @@ import { PNG } from 'pngjs'
 import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type MapAssets, type MapSettings, type MapTerrain } from '../../shared/maker/map'
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
-import { readTilesetOutput, tileDimensions, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
-import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, tileSettings } from '../assets/aixelTileBundle'
+import { readTilesetMotion, readTilesetOutput, tileDimensions, type TilesetMotion, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
+import { aixelMaterialId, EMPTY_LOWER_MATERIAL, materialLabel, readRegisteredTileMaterials, tileSettings, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { pngThumbnail } from '../infra/pngThumb'
 import type { MakeAssetRepo, MakeMediaPort, RegisteredMapMaterialReader, RegisteredPropLister } from './ports'
@@ -119,45 +119,67 @@ function mapWallChoice(
 }
 
 /** The same pure tiles and opaque-pixel means used by map.py, including rounding ties to even. */
-export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: string, settings: TilesetSettings): { terrain: MapTerrain; tile: PNG }[] {
-  const read = (file: string): PNG => {
+export function mapPureTiles(store: Pick<MakeMediaPort, 'readImage'>, name: string, settings: TilesetSettings,
+  motion?: TilesetMotion | null): { terrain: MapTerrain; tile: PNG }[] {
+  const read = (file: string) => {
     const image = store.readImage(name, file)
-    if (!image) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
-    return PNG.sync.read(Buffer.from(image.split(',')[1], 'base64'))
+    return image ? PNG.sync.read(Buffer.from(image.split(',')[1], 'base64')) : null
   }
   const terrain = (part: 'upper' | 'lower') => {
     const choice = settings[part]
     const label = choice.source === 'asset' ? choice.name : choice.description.trim()
     return { id: choice.source + ':' + label, name: label }
   }
-  return pureTiles(name, settings, read, terrain)
+  return pureTiles(name, settings, read, terrain, motion)
 }
 
 function pureTiles(name: string, settings: TilesetSettings, read: (file: string) => PNG | null,
-  identity: (part: 'upper' | 'lower') => Pick<MapTerrain, 'id' | 'name'>): { terrain: MapTerrain; tile: PNG }[] {
+  identity: (part: 'upper' | 'lower') => Pick<MapTerrain, 'id' | 'name'>,
+  motion?: TilesetMotion | null): { terrain: MapTerrain; tile: PNG }[] {
   const atlas = read('tiles.png')
   if (!atlas) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
   const [w, h] = tileDimensions(settings)
-  return (['upper', 'lower'] as const).map((part) => {
+  return (['upper', 'lower'] as const).flatMap((part) => {
     const index = part === 'upper' ? settings.layout - 1 : 0
     const tile = new PNG({ width: w, height: h })
     const source = part === 'lower' && settings.layout === 47 ? read('lower.png') : atlas
     if (!source) throw new Error(`${name}을 다시 완성한 뒤 다시 요청하세요.`)
     PNG.bitblt(source, tile, source === atlas ? index % 8 * w : 0, source === atlas ? Math.floor(index / 8) * h : 0, w, h, 0, 0)
+    const pictures = [tile]
+    if (part === 'lower' && motion) {
+      const strip = read(motion.files.lower)
+      const movingAtlas = settings.layout === 16 ? read(motion.files.tiles) : null
+      for (const image of [strip, movingAtlas]) {
+        if (!image || image.height % motion.cuts !== 0 || image.height / motion.cuts < h || image.width < w) continue
+        for (let cut = 0; cut < motion.cuts; cut++) {
+          const frame = new PNG({ width: w, height: h })
+          PNG.bitblt(image, frame, 0, cut * image.height / motion.cuts, w, h, 0, 0)
+          pictures.push(frame)
+        }
+      }
+    }
+    if (part === 'lower' && pictures.every(transparentLower)) {
+      return settings.view === 'side'
+        ? [{ tile, terrain: { id: EMPTY_LOWER_MATERIAL, name: '빈 곳', color: '#000000', draw: false } }]
+        : []
+    }
     const sums = [0, 0, 0]
     let count = 0
-    for (let i = 0; i < tile.data.length; i += 4) {
-      if (tile.data[i + 3] !== 255) continue
-      for (let c = 0; c < 3; c++) sums[c] += tile.data[i + c]
-      count++
+    for (const picture of pictures) {
+      for (let i = 0; i < picture.data.length; i += 4) {
+        if (picture.data[i + 3] !== 255) continue
+        for (let c = 0; c < 3; c++) sums[c] += picture.data[i + c]
+        count++
+      }
+      if (count) break
     }
-    if (!count) throw new Error(`${name}의 재질 색을 읽을 수 없습니다.`)
+    if (!count && part === 'upper') throw new Error(`${name}의 재질 색을 읽을 수 없습니다.`)
     const color = '#' + sums.map((sum) => {
-      const mean = sum / count, low = Math.floor(mean)
+      const mean = count ? sum / count : 0, low = Math.floor(mean)
       const value = mean - low === 0.5 ? low + low % 2 : Math.round(mean)
       return value.toString(16).padStart(2, '0')
     }).join('')
-    return { tile, terrain: { ...identity(part), color } }
+    return [{ tile, terrain: { ...identity(part), color } }]
   })
 }
 
@@ -189,7 +211,7 @@ function installedTileset(store: MapAssetSources, name: string, marker: Record<s
   if (!ids || !settings || !output || !tilesetImagesMatch(output, image)) return null
   const pure = pureTiles(name, settings, image, part => ({
     id: aixelMaterialId(ids.libraryId, ids.materials[part]), name: materialLabel(ids.materials[part])
-  }))
+  }), readTilesetMotion(raw))
   return { settings, upperName: materialLabel(ids.materials.upper), lowerName: materialLabel(ids.materials.lower), pure }
 }
 
@@ -215,10 +237,11 @@ function installedMapAsset(store: MapAssetSources, name: string) {
   if (!tileset) return null
   const { settings, upperName, lowerName, pure } = tileset
   const { tile } = pure[0]
+  const lowerEmpty = pure.length === 1 || pure[1].terrain.draw === false
   return { tileset: { name, displayName, description: displayName, settings: {
     ...settings, upper: { source: 'words' as const, description: upperName }, lower: { source: 'words' as const, description: lowerName }
   }, upperName, lowerName, upperDescription: upperName, lowerDescription: lowerName,
-    terrains: pure.map(entry => entry.terrain), image: pngThumbnail(tile, tile.width, tile.height).image } }
+    terrains: pure.map(entry => entry.terrain), lowerEmpty, image: pngThumbnail(tile, tile.width, tile.height).image } }
 }
 
 /** One pure tile per terrain of these tilesets, maker or installed from aixel, first tileset first (terrain-ref.png). */
@@ -228,7 +251,7 @@ export function mapTerrainTiles(store: MapAssetSources, names: readonly string[]
     const marker = installedMarker(store, name)
     const spec = marker ? null : store.readSpec(name)
     const pure = marker?.kind === 'tileset' ? installedTileset(store, name, marker)?.pure ?? []
-      : spec?.kind === 'tileset' ? mapPureTiles(store, name, spec.tileset) : []
+      : spec?.kind === 'tileset' ? mapPureTiles(store, name, spec.tileset, readTilesetMotion(store.readJson(name, 'tileset.json'))) : []
     for (const entry of pure) if (!tiles.has(entry.terrain.id)) tiles.set(entry.terrain.id, entry)
   }
   return [...tiles.values()]
@@ -277,7 +300,8 @@ export function listMapAssets(store: MapAssetSources, only?: readonly string[]):
       const steps = store.readStatus(name)?.steps
       const tileState = steps?.['05-tileset']?.state
       if (spec.kind === 'tileset' && ready(tileState)) {
-        const output = readTilesetOutput(store.readJson(name, 'tileset.json'), spec.tileset)
+        const raw = store.readJson(name, 'tileset.json')
+        const output = readTilesetOutput(raw, spec.tileset)
         if (!output || !tilesetImagesMatch(output, (file) => readImage(name, file))) continue
         const describe = (key: 'upper' | 'lower'): string => {
           const choice = spec.tileset[key]
@@ -287,12 +311,13 @@ export function listMapAssets(store: MapAssetSources, only?: readonly string[]):
           const choice = spec.tileset[key]
           return choice.source === 'asset' ? readAssetDisplayName(store, choice.name) : choice.description
         }
-        const pure = mapPureTiles(store, name, spec.tileset)
+        const pure = mapPureTiles(store, name, spec.tileset, readTilesetMotion(raw))
         const { tile } = pure[0]
+        const lowerEmpty = pure.length === 1 || pure[1].terrain.draw === false
         result.tilesets.push({ name, displayName: readAssetDisplayName(store, name), settings: spec.tileset, description: spec.criteria.description,
           upperName: materialName('upper'), lowerName: materialName('lower'),
           upperDescription: describe('upper'), lowerDescription: describe('lower'), terrains: pure.map((entry) => entry.terrain),
-          image: pngThumbnail(tile, tile.width, tile.height).image, ...(tileState === 'needs_review' ? { pending: true } : {}) })
+          lowerEmpty, image: pngThumbnail(tile, tile.width, tile.height).image, ...(tileState === 'needs_review' ? { pending: true } : {}) })
       }
       if (spec.kind !== 'prop' || steps?.['05-prop']?.state !== 'done') continue
       const sprite = readImage(name, `${name}.png`)

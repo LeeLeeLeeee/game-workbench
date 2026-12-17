@@ -60,11 +60,13 @@ def settings(d, s):
     status.write_json_atomic(d / "requests/manifest.json", manifest)
 
 
-def prepare_pixel_design(d):
+def prepare_pixel_design(d, image=None):
     status.prepare(d)
     design = d / "01-design/design.png"
     design.parent.mkdir(exist_ok=True)
-    Image.new("RGBA", (128, 128), "#205020").save(design)
+    if image is None:
+        image = Image.new("RGBA", (128, 128), "#205020")
+    image.save(design)
     status.finish(d, "01-design", "done", [{"file": "01-design/design.png", "label": "디자인"}])
     return design
 
@@ -550,6 +552,172 @@ def test_aixel_tileset_without_maker_folder_gives_its_library_terrains(map_dir):
     assert [(t["id"], t["name"]) for t in terrains] == [(f"aixel:{library}/{grass}", "풀밭"), ("words:호수", "호수")]
     assert [(ts["name"], ts["upper"], ts["lower"]) for ts in sets] == [(name, f"aixel:{library}/{grass}", "words:호수")]
     assert any(file.endswith(f"/{name}/tileset.json") for file in inputs)
+
+
+def registered_empty_tileset(d, name, view, layout, upper, lower):
+    path = d.parents[2] / "assets/characters" / name
+    path.mkdir(parents=True)
+    ts = {"tileSize": 16, "view": view, "layout": layout}
+    w, h = tile_size(ts)
+    status.write_json_atomic(path / "tileset.json", {
+        "version": 1, **ts, "tileWidth": w, "tileHeight": h, "columns": 8,
+        "tiles": entries(ts), "pairs": 0, "mismatches": [],
+    })
+    status.write_json_atomic(path / ".workbench-registration", {
+        "version": 1, "kind": "tileset", "source": {"type": "asset-tool", "libraryId": "library"},
+        "materials": {"upper": {"source": "words", "description": upper}, "lower": lower},
+    })
+    atlas = Image.new("RGBA", (8 * w, ((layout + 7) // 8) * h), "#205020")
+    if layout == 16:
+        atlas.paste((0, 0, 0, 0), (0, 0, w, h))
+    atlas.save(path / "tiles.png")
+    Image.new("RGBA", (w, h)).save(path / "lower.png")
+    return path
+
+
+@pytest.mark.parametrize("view", ["side", "top-down", "quarter"])
+def test_room_starts_with_one_shared_empty_lower_or_null(map_dir, view):
+    names = ["floor_a", "floor_b", "floor_c"]
+    upper_names = ["빈 곳", "돌", "풀"]
+    for name, layout, upper, lower in zip(names, [16, 47, 16], upper_names, [
+        {"source": "empty"}, {"source": "words", "description": "공기"}, {"source": "words", "description": "허공"},
+    ]):
+        registered_empty_tileset(map_dir, name, view, layout, upper, lower)
+    settings(map_dir, {**SETTINGS, "view": view, "tilesets": names})
+    image, _, _, box = quarter_concept() if view == "quarter" else (None, None, None, None)
+    prepare_pixel_design(map_dir, image)
+    assert pixel.run(map_dir, box=box) == 0
+    draft = map_terrain.review(map_dir)
+    upper_ids = ["words:" + label for label in upper_names]
+    lower_id = "empty:lower" if view == "side" else None
+    links = [{"name": name, "upper": upper, "lower": lower_id} for name, upper in zip(names, upper_ids)]
+    assert draft["settings"]["links"] == links
+    assert {t["id"] for t in draft["terrains"]} == set(upper_ids + ([lower_id] if lower_id else []))
+    map_terrain.confirm(map_dir, draft["revision"], [], design_background=False, settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    output = read(map_dir / "map.json")
+    assert output["tilesets"] == links
+    assert [t["id"] for t in output["terrains"] if t.get("draw") is False] == ([lower_id] if lower_id else [])
+
+
+@pytest.mark.parametrize("layout", [16, 47])
+def test_later_motion_cut_keeps_a_lower_terrain(map_dir, layout):
+    name = "floor_motion"
+    lower = {"source": "words", "description": "물"}
+    path = registered_empty_tileset(map_dir, name, "top-down", layout, "돌", lower)
+    motion = install_motion(path, read(path / "tileset.json"))
+    s = {**SETTINGS, "view": "top-down", "tilesets": [name]}
+    assert map_tool.resources(map_dir, s)[1][0]["lowerEmpty"]
+    file = path / motion["files"]["tiles" if layout == 16 else "lower"]
+    with Image.open(file) as png:
+        image = png.convert("RGBA")
+    y = image.height // motion["cuts"]
+    image.paste("#296580", (0, y, 16, y + 16))
+    image.save(file)
+    terrains, sets, _, _ = map_tool.resources(map_dir, s)
+    assert not sets[0]["lowerEmpty"]
+    assert sets[0]["lower"] == "words:물"
+    assert terrains[-1] == {"id": "words:물", "name": "물", "color": "#296580"}
+
+
+@pytest.mark.parametrize("view", ["top-down", "quarter"])
+@pytest.mark.parametrize("layout", [16, 47])
+def test_reclassifying_an_empty_lower_uses_only_the_upper_tile(map_dir, view, layout):
+    name = "floor_empty"
+    registered_empty_tileset(map_dir, name, view, layout, "돌", {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "view": view})
+    image, _, _, box = quarter_concept() if view == "quarter" else (None, None, None, None)
+    prepare_pixel_design(map_dir, image)
+    assert pixel.run(map_dir, box=box) == 0
+    draft = map_terrain.review(map_dir)
+    comparison = map_terrain.preview_classification(map_dir, draft["revision"], [], name)
+    assert {cell for row in comparison["terrain"] for cell in row} == {"words:돌"}
+    assert [t["id"] for t in comparison["terrains"]] == ["words:돌"]
+    applied = map_terrain.preview_classification(map_dir, draft["revision"], [], name, applied_token=comparison["token"])
+    links = [{"name": name, "upper": "words:돌", "lower": None}]
+    assert applied["settings"]["links"] == links
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=applied["settings"], reclassification={
+        "tileset": name, "cells": [], "token": applied["token"],
+    })
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["tilesets"] == links
+
+
+def test_reassembles_old_side_room_byte_for_byte_and_retains_new_string_link(map_dir):
+    name = "floor_old"
+    registered_empty_tileset(map_dir, name, "side", 16, "돌", {"source": "words", "description": "공기"})
+    settings(map_dir, {**SETTINGS, "tilesets": [name]})
+    prepare_pixel_design(map_dir)
+    (map_dir / "02-pixel").mkdir()
+    # A saved colour table from before the empty-lower policy used the original material ID.
+    status.write_json_atomic(map_dir / map_terrain.TERRAIN, {
+        "version": 1,
+        "terrains": [{"id": "words:돌", "name": "돌", "color": "#205020"},
+                     {"id": "words:공기", "name": "공기", "color": "#000000"}],
+        "terrain": [["words:돌"] * 8 for _ in range(8)],
+    })
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    map_terrain.confirm(map_dir, draft["revision"], [], settings=draft["settings"])
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    previous = read(path)
+    assert "terrainOrder" not in previous and previous["tilesets"][0]["lower"] == "words:공기"
+    files = [path, *(map_dir / file for file in ("map.json", "map-ground.png", "map-preview.png"))]
+    before = [file.read_bytes() for file in files]
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert [file.read_bytes() for file in files] == before
+
+    registered_empty_tileset(map_dir, "floor_added", "side", 47, "풀", {"source": "empty"})
+    new_terrains = [{"id": "grass", "name": "풀", "color": "#205020", "pass": "walk"},
+                    {"id": "sky", "name": "빈 곳", "color": "#000000", "pass": "walk", "draw": False}]
+    previous["terrains"].extend(new_terrains)
+    previous["tilesets"].append({"name": "floor_added", "upper": "grass", "lower": "sky"})
+    previous["terrainEdits"] = [{"x": 0, "y": 0, "terrain": "grass"}, {"x": 1, "y": 0, "terrain": "sky"}]
+    previous["terrain"][0][:2] = ["grass", "sky"]
+    status.write_json_atomic(path, previous)
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    for result in (read(path), read(map_dir / "map.json")):
+        assert "terrainOrder" not in result
+        assert result["tilesets"] == previous["tilesets"]
+        assert result["terrains"][-2:] == new_terrains
+        assert result["terrain"][0][:2] == ["grass", "sky"]
+
+
+def test_colour_review_preserves_manual_null_until_a_link_changes(map_dir):
+    name = "floor_overlay"
+    registered_empty_tileset(map_dir, name, "top-down", 16, "돌", {"source": "empty"})
+    settings(map_dir, {**SETTINGS, "view": "top-down"})
+    prepare_pixel_design(map_dir)
+    assert pixel.run(map_dir) == 0
+    draft = map_terrain.review(map_dir)
+    grass, stone = [t["id"] for t in draft["terrains"]]
+    previous_link = {"name": name, "upper": stone, "lower": grass}
+    map_terrain.confirm(map_dir, draft["revision"], [], settings={**draft["settings"], "links": [previous_link]})
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    previous = read(path)
+    manual_link = {**previous_link, "lower": None}
+    status.write_json_atomic(path, {**previous, "tilesets": [manual_link]})
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert read(path)["tilesets"] == [manual_link]
+    draft = map_terrain.review(map_dir)
+    new_link = {"name": name, "upper": grass, "lower": stone}
+    map_terrain.confirm(map_dir, draft["revision"], [], settings={**draft["settings"], "links": [new_link]})
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert read(path)["tilesets"] == [new_link]
+    decide(map_dir, "redo")
+    assert status.prepare(map_dir)["next"] == "05-map"
+    assert map_tool.run(map_dir) == 0
+    assert read(path)["tilesets"] == [new_link]
 
 
 @pytest.mark.parametrize("alpha", [0, 255])

@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import { readManagedLock } from '../../src/main/aixel/library'
 import { createMigration, migrationView, type MigrationCli } from '../../src/main/aixel/migration'
@@ -12,7 +13,7 @@ import { writeMapOutput, type MapOutput } from '../../src/shared/maker/map'
 import { copyRoomExample, floor, lava, legacyRoom, placementPath, registeredRoomPath, roomTiles } from '../fixtures/rooms'
 
 describe('aixel migration', () => {
-  it('replays a room with its own color links and still requires a linked tileset to load', async () => {
+  it.each([false, true])('replays a room with its own links (empty lower: %s) and still requires the linked tileset', async (emptyLower) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-migration-tileset-'))
     try {
       copyRoomExample(process.cwd(), root)
@@ -23,6 +24,13 @@ describe('aixel migration', () => {
       const tileset = JSON.parse(readFileSync(metadata, 'utf8'))
       const tilesetJson = JSON.stringify({ ...tileset, materials: { upper: floor, lower: lava } })
       writeFileSync(metadata, tilesetJson)
+      if (emptyLower) {
+        const atlasPath = join(registeredRoomPath(root, roomTiles), 'tiles.png')
+        const atlas = PNG.sync.read(readFileSync(atlasPath))
+        const clear = new PNG({ width: 16, height: 8 })
+        PNG.bitblt(clear, atlas, 0, 0, clear.width, clear.height, 0, 0)
+        writeFileSync(atlasPath, PNG.sync.write(atlas))
+      }
       const legacy: MapOutput = JSON.parse(readFileSync(installed, 'utf8'))
       const [upper, lower] = legacy.terrains.map(({ color }) => `color:${color}`)
       const placement = writeMapOutput({
@@ -30,7 +38,7 @@ describe('aixel migration', () => {
         terrains: legacy.terrains.map((terrain) => ({ ...terrain, id: `color:${terrain.color}` })),
         terrain: legacy.terrain.map(row => row.map(id => id === floor ? upper : lower)),
         missingTilesets: []
-      }, {}, [{ name: roomTiles, upper, lower }])
+      }, {}, [{ name: roomTiles, upper, lower: emptyLower ? null : lower }])
       writeFileSync(installed, JSON.stringify(placement))
       writeFileSync(work, JSON.stringify(placement))
       const registeredDir = `assets/characters/${roomTiles}`

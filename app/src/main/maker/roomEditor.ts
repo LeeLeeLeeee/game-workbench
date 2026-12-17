@@ -1387,11 +1387,11 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     next.tilesets = tileChoices.flatMap(({ link }) => link ? [link] : [])
     const draftTerrainIDs = new Set([
       ...(placement.terrainOrder ?? []),
-      ...next.tilesets.filter(({ lower }) => lower === null).map(({ upper }) => upper)
+      ...next.tilesets.flatMap(({ upper, lower }) => lower === null ? [upper] : [upper, lower])
     ])
     const savedTerrainIDs = new Set(current.terrains.map(({ id }) => id))
     next.terrains.push(...placement.terrains.filter(({ id }) =>
-      draftTerrainIDs.has(id) && !before.has(id) && !savedTerrainIDs.has(id)))
+      draftTerrainIDs.has(id) && !savedTerrainIDs.has(id)))
     if (current.unusedTilesets || placement.unusedTilesets) next.unusedTilesets = tileChoices.filter(({ link }) => !link).map(({ name }) => name)
     if (base.passCheck && !placement.passCheck) delete next.passCheck
     if (base.seed !== placement.seed) next.seed = placement.seed

@@ -27,7 +27,7 @@ from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout, valid_terrain_order)
-from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, saved_room_terrains, table, update_painted
+from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
@@ -35,6 +35,7 @@ from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
 
 STEP = "05-map"
+EMPTY_LOWER = "empty:lower"
 
 
 def prop_light_entry(meta):
@@ -108,14 +109,12 @@ def registered_tile_materials(root, name, meta):
                 and entry.get("kind") == "tileset" and isinstance(source.get("libraryId"), str)
                 and source["libraryId"].strip() and isinstance(materials, dict)):
             pair = {}
-            lower_empty = False
             for side in ("upper", "lower"):
                 choice = materials.get(side)
                 if not isinstance(choice, dict):
                     break
                 if side == "lower" and choice.get("source") == "empty":
-                    pair[side] = ("words:빈 곳", "빈 곳")
-                    lower_empty = True
+                    pair[side] = (EMPTY_LOWER, "빈 곳")
                 elif choice.get("source") == "words" and isinstance(choice.get("description"), str) and choice["description"].strip():
                     label = choice["description"].strip()
                     pair[side] = ("words:" + label, label)
@@ -124,10 +123,10 @@ def registered_tile_materials(root, name, meta):
                         and isinstance(choice.get("name"), str) and choice["name"].strip()):
                     pair[side] = (f'aixel:{source["libraryId"]}/{choice["assetId"]}', choice["name"].strip())
             if len(pair) == 2:
-                return pair, lower_empty
+                return pair
     pair = meta.get("materials")
     if isinstance(pair, dict) and all(isinstance(pair.get(side), str) and pair[side] for side in ("upper", "lower")):
-        return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}, False
+        return {side: (pair[side], pair[side].split(":", 1)[-1]) for side in ("upper", "lower")}
     return None
 
 
@@ -175,10 +174,26 @@ def tileset_motion(name, motion, variants, masks, w, h, images, read_images):
     return {"durations": motion["durations"], "cuts": cuts}
 
 
-def resources(d, s, *, tile_hashes=None, record_revisions=False):
+def previous_empty_palette_ids(d):
+    # Old rooms already classified their empty lower into a named terrain. Keep that ID on redraw.
+    sources = recent_files(d / TERRAIN)
+    for path in reversed(sources or placement_sources(d)):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            palette = data.get("terrains", []) if isinstance(data, dict) else []
+        except (OSError, ValueError):
+            continue
+        if isinstance(palette, list):
+            return {t["id"] for t in palette if isinstance(t, dict) and isinstance(t.get("id"), str)
+                    and t.get("color") == "#000000"}
+    return set()
+
+
+def resources(d, s, *, tile_hashes=None, record_revisions=False, preserve_legacy_empty=True):
     # Registered paths are resolved. Use the same base for relative input hashes.
     d = d.resolve()
     terrains, sets, props, inputs = {}, [], {}, []
+    previous_ids = None
     def read(name, file):
         path = d.parent / name / file
         inputs.append(str(Path("..") / name / file))
@@ -271,27 +286,21 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
             if not valid_tileset_settings(maker):
                 raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
             ts = {**ts, "upper": maker["upper"], "lower": maker["lower"]}
-        lower_empty = (registered is not None and registered[1]) or lower.getchannel("A").getbbox() is None
-        ids = {}
-        for part, image in (("upper", tiles[masks[-1]]), ("lower", lower)):
+        ids, labels = {}, {}
+        for part in ("upper", "lower"):
             if registered is not None:
-                id, label = registered[0][part]
+                ids[part], labels[part] = registered[part]
             else:
                 choice = ts[part]
-                id = material_id(choice)
-                label = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
-            if not label:
-                raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
-            # Use the finished tileset's pure material tile: later material edits cannot silently change its colours.
-            color = "#000000" if part == "lower" and lower_empty else representative(image)
-            terrains.setdefault(id, {"id": id, "name": label, "color": color})
-            ids[part] = id
+                ids[part] = material_id(choice)
+                labels[part] = choice["name"] if choice["source"] == "asset" else choice["description"].strip()
         if ids["upper"] == ids["lower"]:
             raise ValueError(f"{name}: 서로 다른 두 재질이 필요합니다.")
+        if not all(labels.values()):
+            raise ValueError(f"{name}: 재질 설명이 비어 있습니다.")
         if root is None and "materials" in meta and meta["materials"] != ids:
             raise ValueError(f"{name}: 타일셋의 재질 연결을 다시 확인하세요.")
-        loaded = {"name": name, **ids, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
-        loaded["lowerEmpty"] = lower_empty
+        loaded = {"name": name, "layout": ts["layout"], "tiles": tiles, "lowerImage": lower}
         sides = meta.get("quarterSides")
         if (s["view"] == "quarter" and isinstance(sides, dict)
                 and all(type(sides.get(k)) is int and 0 <= sides[k] <= limit
@@ -313,6 +322,30 @@ def resources(d, s, *, tile_hashes=None, record_revisions=False):
                 loaded["motion"] = tileset_motion(name, meta["motion"], variants, masks, w, h, images, motion_images)
             except (OSError, ValueError, Image.DecompressionBombError):
                 print(f"{name}: 물결 그림을 읽지 못해 정지 그림으로 계속합니다.", file=sys.stderr)
+        cuts = loaded.get("motion", {}).get("cuts", [])
+        lower_pictures = [lower, *(cut["lowerImage"] for cut in cuts)]
+        if ts["layout"] == 16:
+            lower_pictures.extend(cut["tiles"][0] for cut in cuts)
+        lower_empty = all(image.getchannel("A").getbbox() is None for image in lower_pictures)
+        upper_id, lower_id = ids["upper"], ids["lower"]
+        if upper_id not in terrains:
+            terrains[upper_id] = {"id": upper_id, "name": labels["upper"], "color": representative(tiles[masks[-1]])}
+        legacy_id = "words:빈 곳" if lower_id == EMPTY_LOWER else lower_id
+        if lower_empty and preserve_legacy_empty and previous_ids is None:
+            previous_ids = previous_empty_palette_ids(d)
+        if lower_empty and legacy_id != upper_id and legacy_id in (previous_ids or ()):
+            lower_id = legacy_id
+            terrains.setdefault(lower_id, {"id": lower_id, "name": labels["lower"], "color": "#000000"})
+        elif lower_empty and s["view"] == "side":
+            lower_id = EMPTY_LOWER
+            terrains.setdefault(lower_id, {"id": lower_id, "name": "빈 곳", "color": "#000000", "draw": False})
+        elif lower_empty:
+            lower_id = None
+        elif lower_id not in terrains:
+            opaque = next((image for image in lower_pictures if image.getchannel("A").getextrema()[1] == 255), None)
+            terrains[lower_id] = {"id": lower_id, "name": labels["lower"],
+                                  "color": representative(opaque) if opaque is not None else "#000000"}
+        loaded.update(upper=upper_id, lower=lower_id, lowerEmpty=lower_empty)
         if record_revisions:
             loaded["revision"] = material_revision(digests)
         sets.append(loaded)
@@ -783,7 +816,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             prior_review = layout.get("terrainReviewSettings", {})
             styles = {entry["id"]: entry for entry in review_settings.get("styles", [])}
             prior_styles = {entry["id"]: entry for entry in prior_review.get("styles", [])}
-            for terrain in layers:
+            for index, terrain in enumerate(layers):
                 previous = old_terrains.get(terrain["id"], {})
                 terrain["pass"] = previous.get("pass", "walk")
                 for key in ("draw", "label", "material"):
@@ -796,11 +829,13 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                         terrain["material"] = style["material"]
                     else:
                         terrain.pop("material", None)
+                if terrain == previous:
+                    layers[index] = previous  # Preserve the saved key order when serializing unchanged terrain.
             links = {entry["name"]: entry for entry in review_settings.get("links", [])}
             prior_links = {entry["name"]: entry for entry in prior_review.get("links", [])}
             manual = {entry["name"]: entry for entry in layout.get("tilesets", [])}
-            overlays = {name: link for name, link in manual.items() if "lower" in link and link["lower"] is None}
-            extra_names = [name for name in dict.fromkeys([*links, *overlays]) if name not in s["tilesets"]]
+            extra_names = [name for name in dict.fromkeys([*links, *manual])
+                           if name not in s["tilesets"] and (name in links or name not in prior_links)]
             extra_sets = []
             if extra_names:
                 _, extra_sets, _, extra_inputs = resources(d, {**s, "tilesets": extra_names, "props": []}, record_revisions=True)
@@ -809,16 +844,15 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             for tileset in [*sets, *extra_sets]:
                 name = tileset["name"]
                 link = links.get(name)
-                if name in overlays:
-                    if not tileset["lowerEmpty"]:
-                        raise ValueError(f"{name}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.")
-                    scene_sets.append({**tileset, **overlays[name]})
-                elif name in links and link != prior_links.get(name):
-                    scene_sets.append({**tileset, **link})
-                elif name in links and name in manual:
-                    scene_sets.append({**tileset, **manual[name]})
-                elif name not in links or name not in prior_links:
-                    scene_sets.append(tileset)
+                if link == prior_links.get(name):
+                    link = manual.get(name)
+                if link is None:
+                    if name in s["tilesets"] or name not in prior_links:
+                        scene_sets.append(tileset)
+                    continue
+                if link["lower"] is None and not tileset["lowerEmpty"]:
+                    raise ValueError(f"{name}: 아래 타일이 빈 곳일 때만 아래 지형 없이 연결할 수 있습니다.")
+                scene_sets.append({**tileset, **link})
             if s["view"] == "side" and design_back and not old_terrains:
                 # W60d: a side room shown over its concept leaves its linked 하늘(빈 곳) undrawn, so the concept shows. Only
                 # the room's first layout draft: an existing room's sky drew before and keeps drawing (W60d review 4).

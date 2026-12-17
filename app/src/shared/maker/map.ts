@@ -11,7 +11,7 @@ export interface MapSettings { size: Point; tileSize: number; view: CameraView; 
 interface MapAssetChoice { name: string; displayName: string; description: string; image: string }
 interface MapMaterialChoice extends MapAssetChoice { pending?: boolean }
 export interface MapAssets {
-  tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[] })[]
+  tilesets: (MapMaterialChoice & { settings: TilesetSettings; upperName: string; lowerName: string; upperDescription: string; lowerDescription: string; terrains?: MapTerrain[]; lowerEmpty?: boolean })[]
   materials?: { name: string; displayName: string; tileSize: number }[]
   wallSets?: (MapMaterialChoice & { tileSize: number; view: CameraView })[]
   /**
@@ -36,7 +36,7 @@ export type MapFacing = 'left' | 'right'
 export interface MapTerrain { id: string; name: string; color: string; pass?: MapPass; draw?: boolean; label?: string; material?: string }
 export interface TerrainReviewSettings {
   styles: { id: string; label: string; pass: MapPass; material?: string }[]
-  links: { name: string; upper: string; lower: string }[]
+  links: { name: string; upper: string; lower: string | null }[]
 }
 export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTerrain[], view: CameraView): TerrainReviewSettings | undefined {
   if (!isRecord(raw) || !Array.isArray(raw.styles) || !Array.isArray(raw.links)) return undefined
@@ -51,8 +51,8 @@ export function readTerrainReviewSettings(raw: unknown, terrains: readonly MapTe
   }
   for (const entry of raw.links as unknown[]) {
     if (!isRecord(entry) || typeof entry.name !== 'string' || !ASSET_NAME.test(entry.name)
-        || typeof entry.upper !== 'string' || typeof entry.lower !== 'string'
-        || !ids.has(entry.upper) || !ids.has(entry.lower) || entry.upper === entry.lower
+        || typeof entry.upper !== 'string' || !ids.has(entry.upper)
+        || (entry.lower !== null && (typeof entry.lower !== 'string' || !ids.has(entry.lower) || entry.upper === entry.lower))
         || links.some(({ name }) => name === entry.name)) return undefined
     links.push({ name: entry.name, upper: entry.upper, lower: entry.lower })
   }

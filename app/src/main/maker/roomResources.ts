@@ -8,7 +8,7 @@ import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint } from '../../sh
 import type { RoomSnapshot, RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
-import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentLower } from '../assets/aixelTileBundle'
+import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
 import { readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
@@ -178,14 +178,15 @@ export function roomResources(game: string, settings: MapSettings,
       const legacyPair = isRecord(legacy) && typeof legacy.upper === 'string' && typeof legacy.lower === 'string'
         ? { upper: legacy.upper, lower: legacy.lower } : null
       const savedPair = map.tilesets.find(pair => pair.name === name)
-      const pairs = [aixelPair, legacyPair]
+      const oldEmptyPair = ids?.materials.lower.source === 'empty' && aixelPair && aixelPair.upper !== 'words:빈 곳'
+        ? { upper: aixelPair.upper, lower: 'words:빈 곳' } : null
+      const pairs = [aixelPair, legacyPair, oldEmptyPair]
       const pair = pairs.find(pair => pair && pair.upper === savedPair?.upper && pair.lower === savedPair.lower) ??
         pairs.find(pair => pair && terrainIds.has(pair.upper) && terrainIds.has(pair.lower)) ?? aixelPair ?? legacyPair
       const decoded: (typeof tiles)[string] = {
         displayName: roomMaterialDisplayName(game, name), hasProduction: spec?.kind === 'tileset',
         ...(aixelPair && { aixelMaterials: aixelPair }),
         ...(ids && { materialNames: { upper: materialLabel(ids.materials.upper), lower: materialLabel(ids.materials.lower) } }),
-        ...((ids?.materials.lower.source === 'empty' || transparentLower(lowerImage)) && { lowerEmpty: true }),
         ...(meta.quarterSides && { quarterSides: meta.quarterSides }),
         layout: meta.layout, upper: pair?.upper ?? '', lower: pair?.lower ?? '', lowerImage: pixels(lowerImage),
         tiles: Object.fromEntries(Object.entries(images).map(([mask, image]) => [mask, pixels(image)]))
@@ -208,10 +209,13 @@ export function roomResources(game: string, settings: MapSettings,
       }
       const motion = readTilesetMotion(raw)
       const strips = motion && readTilesetMotionPictures(motion, (path) => readFileSync(file(from, path)))
+      let lowerEmpty = transparentLower(lowerImage)
       if (motion && strips) {
         bytes.push(...strips)
         try {
-          decoded.motion = tilesetMotionCuts(motion.durations, strips.map((strip) => PNG.sync.read(strip)), decoded, meta.tiles, w, h)
+          const images = strips.map((strip) => PNG.sync.read(strip))
+          decoded.motion = tilesetMotionCuts(motion.durations, images, decoded, meta.tiles, w, h)
+          lowerEmpty &&= transparentLower(images[1]) && (meta.layout === 47 || transparentAtlasLower(images[0], w, h, motion.cuts))
         } catch {
           // The still pictures remain usable.
         }
@@ -219,6 +223,7 @@ export function roomResources(game: string, settings: MapSettings,
       if (motion !== undefined && !decoded.motion) {
         decoded.motionProblem = `『${decoded.displayName ?? name}』 물결 그림을 읽지 못해 멈춘 채로 보입니다.`
       }
+      if (lowerEmpty) decoded.lowerEmpty = true
       tiles[name] = decoded
       materialRevisions.tilesets[name] = hashRoomMaterial(...bytes)
       if (state === 'needs_review') tilesetReviews.push(name)
