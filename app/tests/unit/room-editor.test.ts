@@ -1474,7 +1474,13 @@ it('registers a one-terrain room after persisting that it will not use the candi
   const room = openRoom(game, 'new_room')
   expect(room.unlinked).toEqual([roomTiles])
   const { passCheck, ...confirmed } = room.placement
-  const saved = saveRoom(game, 'new_room', randomUUID(), room.revision, { ...confirmed, unusedTilesets: [roomTiles] }, true)
+  // W84: the block names the tileset and both ways out of it.
+  const pending = saveRoom(game, 'new_room', randomUUID(), room.revision, confirmed, true)
+  if (!pending.ok) throw new Error(pending.message)
+  const name = room.tiles[roomTiles].displayName || roomTiles
+  expect(publishRoom(game, 'new_room', pending.revision)).toEqual({ ok: false,
+    message: `연결 안 된 타일셋 「${name}」 · 「타일셋 연결」에서 「쓰지 않음」으로 빼거나 위·아래 지형을 연결하세요.` })
+  const saved = saveRoom(game, 'new_room', randomUUID(), pending.revision, { ...confirmed, unusedTilesets: [roomTiles] }, true)
   expect(saved).toMatchObject({ ok: true })
   const reopened = openRoom(game, 'new_room')
   expect(reopened.unlinked).toEqual([])

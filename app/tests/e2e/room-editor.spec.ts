@@ -4023,8 +4023,12 @@ test('layers a room where three terrains meet: order, drag, arrow keys, undo and
   await roomButton('지형').click()
 
   const turnOn = roomButton('층으로 겹쳐 그리기')
-  await expect(tools().getByText(/^세 지형 이상이 만나는 곳 \d+칸 · 색 블록$/)).toBeVisible()
-  if (shots) await tools().screenshot({ path: join(shots, '01-offer.png') })
+  // W84 써 보기: the offer sits over the stage, not at the bottom of the tool panel.
+  const offer = room().locator('.room-stage-shell .room-stage-offer')
+  await expect(offer.getByText(/^세 지형 이상이 만나는 곳 \d+칸 · 색 블록$/)).toBeInViewport()
+  await expect(offer.getByRole('button', { name: '층으로 겹쳐 그리기' })).toBeInViewport()
+  await expect(tools().getByRole('button', { name: '층으로 겹쳐 그리기' })).toHaveCount(0)
+  if (shots) await room().locator('.room-stage-shell').screenshot({ path: join(shots, '01-offer.png') })
   await turnOn.click()
   const initialOrder = [sky, floor, lava, grass]
   await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
@@ -4104,6 +4108,18 @@ test('layers a room where three terrains meet: order, drag, arrow keys, undo and
   await expect.poll(() => saved().terrainOrder).toBeUndefined()
   await expect(layers()).toHaveCount(0)
   await expect(turnOn).toBeVisible()
+
+  // W84 써 보기: turning layers on again brings back the order they were turned off with, not a new one.
+  await turnOn.click()
+  await expect.poll(() => saved().terrainOrder).toEqual(initialOrder)
+  await handle('풀밭').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await roomButton('층 끄기').click()
+  await expect.poll(() => saved().terrainOrder).toBeUndefined()
+  await turnOn.click()
+  await expect.poll(() => saved().terrainOrder).toEqual([sky, floor, grass, lava])
+  await expect.poll(rows).toEqual(['용암', '풀밭', '돌바닥', '하늘'])
 })
 
 test('keeps an overlay link (lower: null) until another lower terrain is picked', async () => {
@@ -4132,6 +4148,9 @@ test('keeps an overlay link (lower: null) until another lower terrain is picked'
   await card('make', name).click()
   await openRoomTab()
   await roomButton('지형').click()
+  // W84 써 보기: without layers the overlay draws nothing, and the stage says so with the cells it leaves as blocks.
+  await expect(room().locator('.room-stage-offer').getByText(/^덮개 타일셋은 층으로 겹쳐 그릴 때만 쓰임 · 덮개 지형 1칸 색 블록( · 세 지형 이상이 만나는 곳 \d+칸)?$/)).toBeInViewport()
+  if (process.env.WROOM_SHOTS) await room().locator('.room-stage-shell').screenshot({ path: join(process.env.WROOM_SHOTS, '04-overlay-only.png') })
 
   await choose('타일셋').selectOption(cover)
   await expect(choose('아래 지형')).toHaveValue('')
@@ -4148,9 +4167,98 @@ test('keeps an overlay link (lower: null) until another lower terrain is picked'
   await choose('아래 지형').selectOption({ label: '빈 곳 · 덮개' })
   await roomButton('연결 저장').click()
   await expect.poll(link).toEqual({ name: cover, upper: grass, lower: null })
+  // W84 써 보기: 연결 해제 also sets the tileset aside, and its fields start again as an overlay.
+  await roomButton('연결 해제').click()
+  await expect.poll(link).toBeUndefined()
+  await expect.poll(() => readPlacement(game, name).unusedTilesets).toEqual([cover])
+  await expect(tools().getByText('쓰지 않음', { exact: true })).toBeVisible()
+  await expect(choose('아래 지형').locator('option:checked')).toHaveText('빈 곳 · 덮개')
+  await choose('위 지형').selectOption(grass)
+  await roomButton('연결').click()
+  await expect.poll(link).toEqual({ name: cover, upper: grass, lower: null })
+  await expect.poll(() => readPlacement(game, name).unusedTilesets ?? []).toEqual([])
   // A tileset with a drawn lower side offers no overlay.
   await choose('타일셋').selectOption(roomTiles)
   await expect(choose('아래 지형').getByRole('option', { name: '빈 곳 · 덮개' })).toHaveCount(0)
+})
+
+test('names an unlinked tileset beside 게임에 넣기, sets it aside there, and says the layers turned on when it goes in again', async () => {
+  const name = 'unlinked_room'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040'
+  const { passCheck: _passCheck, ...base } = readPlacement(game, name)
+  let placement: RoomPlacement = { ...base, tilesets: [], unusedTilesets: undefined,
+    terrains: [...base.terrains, { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' }] }
+  placement = paintRoomTerrain(placement, [[3, 3]], lava)
+  placement = paintRoomTerrain(placement, [[4, 3]], grass)
+  writeFileSync(placementPath(game, name), JSON.stringify(writeMapOutput(placement, {})))
+  const saved = () => readPlacement(game, name)
+  const shots = process.env.WROOM_SHOTS
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await expect(roomCanvas()).toBeVisible()
+  const toolBar = room().getByRole('group', { name: '방 편집 도구' })
+  const barBox = await toolBar.boundingBox()
+
+  // The room's tileset is neither linked nor set aside: the Godot row names it, and 게임에 넣기 stops with its name
+  // in a box over the stage that leaves the tool bar where it was.
+  const tileName = openRoom(game, name).tiles[roomTiles].displayName || roomTiles
+  const alert = godotRow().getByText(`타일셋 「${tileName}」 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결`, { exact: true })
+  await expect(alert).toBeVisible()
+  if (shots) await page.screenshot({ path: join(shots, '01-unlinked-alert.png') })
+  await publish().click()
+  await confirmPublish().click()
+  const review = room().locator('.room-stage-shell').getByRole('region', { name: '등록 미리보기' })
+  await expect(review).toContainText(`연결 안 된 타일셋 「${tileName}」 · 「타일셋 연결」에서 「쓰지 않음」으로 빼거나 위·아래 지형을 연결하세요.`)
+  expect(await toolBar.boundingBox()).toEqual(barBox)
+  if (shots) await page.screenshot({ path: join(shots, '01b-unlinked-blocked.png') })
+  // 「연결하기」 opens the link fields on that tileset.
+  await godotRow().getByRole('button', { name: '연결하기', exact: true }).click()
+  await expect(roomButton('지형')).toHaveAttribute('aria-pressed', 'true')
+  await expect(choose('타일셋')).toHaveValue(roomTiles)
+  await expect(choose('타일셋')).toBeFocused()
+  await godotRow().getByRole('button', { name: '쓰지 않음', exact: true }).click()
+  await expect.poll(() => saved().unusedTilesets).toEqual([roomTiles])
+  await expect(alert).toHaveCount(0)
+  await expect(review).toHaveCount(0)
+  expect(await toolBar.boundingBox()).toEqual(barBox)
+  await publish().click()
+  await confirmPublish().click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  expect(await toolBar.boundingBox()).toEqual(barBox)
+
+  // Layers turned on after it went in show in the 「게임에서 바뀌는 것」 row of 게임에 다시 넣기.
+  await room().locator('.room-stage-offer').getByRole('button', { name: '층으로 겹쳐 그리기' }).click()
+  await expect.poll(() => saved().terrainOrder?.length).toBe(saved().terrains.length)
+  await republish().click()
+  await expect(dialogRow(republishDialog(), '게임에서 바뀌는 것')).toContainText('층으로 겹쳐 그리기 켬')
+  if (shots) await page.screenshot({ path: join(shots, '02-republish-layers.png') })
+  await republishDialog().getByRole('button', { name: '취소' }).click()
+})
+
+test('names the 47-piece tileset that keeps its edge out of the layers and the overlay that would draw it', async () => {
+  const name = 'blob_layers'
+  expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
+  const grass = 'color:#40a040', way = 'grass_way'
+  const files = tilesetFiles({ layout: 47, view: 'quarter' })
+  const dir = registeredRoomPath(game, way)
+  mkdirSync(dir)
+  writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName: '잔디길' }))
+  for (const [file, data] of Object.entries(files)) if (file !== 'asset.json') writeFileSync(join(dir, file), data)
+  const base = readPlacement(game, name)
+  let placement: RoomPlacement = { ...base,
+    terrains: [...base.terrains, { id: grass, name: grass, label: '풀밭', color: '#40a040', pass: 'walk' }],
+    tilesets: [{ name: roomTiles, upper: lava, lower: floor }, { name: way, upper: grass, lower: floor }] }
+  placement = paintRoomTerrain(placement, [[3, 3]], lava)
+  placement = paintRoomTerrain(placement, [[4, 3]], grass)
+  writeFileSync(placementPath(game, name), JSON.stringify({ ...writeMapOutput(placement, {}), terrainOrder: [floor, lava, grass] }))
+  await restart()
+  await card('make', name).click()
+  await openRoomTab()
+  await roomButton('지형').click()
+  await expect(tools().getByText('「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림', { exact: true })).toBeVisible()
+  if (process.env.WROOM_SHOTS) await tools().screenshot({ path: join(process.env.WROOM_SHOTS, '03-47-notice.png') })
 })
 
 test('hiding or drawing a terrain in a layered side room keeps hidden terrains at the bottom of the order', async () => {

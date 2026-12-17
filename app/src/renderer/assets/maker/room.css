@@ -232,7 +232,21 @@
 .room-order-handle { width: 16px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--fog); font-size: 12px; cursor: grab; }
 button.room-order-handle:hover, button.room-order-handle:focus-visible { color: var(--white); }
 button.room-order-handle:disabled { cursor: default; opacity: 0.5; }
-.room-order-offer { display: grid; gap: 4px; }
 button.room-order-handle:focus-visible { outline: 1px solid var(--fog); outline-offset: -1px; }
 .room-order-fixed { grid-column: 2 / -1; }
 .room-order-notice { word-break: keep-all; overflow-wrap: break-word; }
+/* W84: 등록 미리보기 sits over the bottom of the stage instead of above the tool bar, so the bar never moves. */
+.room-stage-panel {
+  position: absolute; z-index: 6; left: 12px; right: 12px; bottom: 12px; max-height: 60%; overflow: auto;
+  border: 1px solid var(--iron); border-radius: 8px; background: var(--charcoal);
+}
+.room-stage-panel-head { display: flex; flex: 1 0 100%; justify-content: space-between; align-items: center; gap: 8px; }
+.room-stage-panel-head h2 { margin: 0; font-size: 13px; }
+/* W84: 「층으로 겹쳐 그리기」 over the stage, under the tool note when there is one. */
+.room-stage-offer {
+  position: absolute; z-index: 4; top: 12px; left: 12px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+  padding: 3px 4px 3px 8px; border-radius: 4px; background: rgb(0 0 0 / 0.86); color: var(--white); font-size: 12px; font-weight: 600;
+}
+.room-stage-offer[data-below-note] { top: 40px; }
+.room-stage-offer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-stage-offer button { flex: none; }

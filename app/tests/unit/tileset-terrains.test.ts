@@ -3,7 +3,7 @@ import type { MapSettings } from '../../src/shared/maker/map'
 import type { RoomPlacement, RoomSnapshot } from '../../src/shared/maker/room'
 import { renderRoomGround, roomImage, type RoomTiles } from '../../src/shared/maker/roomGround'
 import { tilesetMasks } from '../../src/shared/maker/tileset'
-import { addTilesetTerrains } from '../../src/shared/maker/tilesetTerrains'
+import { addTilesetTerrains, tilesetLinkDefaults } from '../../src/shared/maker/tilesetTerrains'
 
 const GRASS = 'aixel:lib/11111111-1111-4111-8111-111111111111'
 const LAKE = 'aixel:lib/22222222-2222-4222-8222-222222222222'
@@ -139,4 +139,20 @@ describe('M54 타일셋으로 새 지형: 같은 재질의 지형을 함께 쓴�
       .toEqual([['tileset:mud:upper', '진흙-물 · 위 지형'], ['tileset:mud:lower', '진흙-물 · 아래 지형']])
     expect(first.status).toBeNull()
   })
+})
+
+it('starts the link fields of an overlay as 「빈 곳 · 덮개」 under its upper material, also after it was unlinked (W84)', () => {
+  const grass = add(room(), 'grass-lake').placement
+  expect(tilesetLinkDefaults(grass, tiles, 'grass-overlay')).toEqual({ upper: GRASS, lower: null })
+  expect(tilesetLinkDefaults(grass, tiles, 'stone-overlay')).toEqual({ upper: undefined, lower: null })
+  expect(tilesetLinkDefaults(grass, tiles, 'grass-lake')).toEqual({ upper: GRASS, lower: LAKE })
+  expect(tilesetLinkDefaults(grass, tiles, 'mud')).toBeUndefined()
+  // Linked once and unlinked again: the defaults do not depend on the saved link.
+  const linked = add(grass, 'grass-overlay').placement
+  expect(tilesetLinkDefaults({ ...linked, tilesets: linked.tilesets.filter(({ name }) => name !== 'grass-overlay') }, tiles, 'grass-overlay'))
+    .toEqual({ upper: GRASS, lower: null })
+  // A side room links an overlay under its sky, as 「타일셋으로 새 지형」 does.
+  const start = room()
+  const side = { ...grass, view: 'side', terrains: [{ ...start.terrains[0], draw: false }, ...grass.terrains.slice(1)] } as RoomPlacement
+  expect(tilesetLinkDefaults(side, tiles, 'grass-overlay')).toEqual({ upper: GRASS, lower: 'color:0' })
 })

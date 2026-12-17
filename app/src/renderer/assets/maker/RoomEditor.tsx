@@ -7,8 +7,8 @@ import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCell
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
-import { addTilesetTerrains, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
-import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
+import { addTilesetTerrains, tilesetLinkDefaults, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
+import { initialTerrainOrder, moveTerrainInOrder, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
 import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
@@ -567,6 +567,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setFocusFooting(false)
   }, [focusFooting])
   const [registrationReview, setRegistrationReview] = useState<Extract<RoomPublishResult, { ok: false }> | null>(null)
+  /** 「연결하기」 from the unlinked-tileset alert: the tileset the link fields should show (count re-shows the same one). */
+  const [linkFocus, setLinkFocus] = useState<{ name: string; count: number }>()
   const [registrationBackups, setRegistrationBackups] = useState<MakerRegistrationBackup[]>([])
   const [notice, setNotice] = useState<string | Extract<TilesetTerrainAdd, { problem: string }>>(reloadNotice)
   const noticeText = typeof notice === 'string' ? notice : notice.problem
@@ -601,6 +603,24 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
     heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
     [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
+  // W84: overlay tilesets draw only in layer mode, so without it their terrains stay color blocks (counted for the notice).
+  const overlayOnlyCells = useMemo(() => {
+    if (map.terrainOrder) return 0
+    const paired = new Set(map.tilesets.flatMap(({ upper, lower }) => lower === null ? [] : [upper, lower]))
+    const overlays = new Set(map.tilesets.filter(({ name, upper, lower }) => (lower === null || initial.tiles[name]?.lowerEmpty) && !paired.has(upper))
+      .map(({ upper }) => upper))
+    return overlays.size ? map.terrain.reduce((sum, row) => sum + row.filter((id) => overlays.has(id)).length, 0) : 0
+  }, [map.terrainOrder, map.tilesets, map.terrain, initial.tiles])
+  const layerOffer = map.terrainOrder ? '' : overlayOnlyCells > 0
+    ? `덮개 타일셋은 층으로 겹쳐 그릴 때만 쓰임 · 덮개 지형 ${overlayOnlyCells}칸 색 블록${ground.junctions > 0 ? ` · 세 지형 이상이 만나는 곳 ${ground.junctions}칸` : ''}`
+    : ground.junctions > 0 ? `세 지형 이상이 만나는 곳 ${ground.junctions}칸 · 색 블록` : ''
+  /** The order 층 끄기 dropped, so turning layers on again in this editor brings it back (W84). */
+  const lastLayerOrder = useRef<string[]>(undefined)
+  function turnLayersOn() {
+    const current = latest.current
+    const kept = lastLayerOrder.current
+    edit({ ...current, terrainOrder: kept ? syncTerrainOrder(kept, current.terrains) : initialTerrainOrder(current) }, false, remember)
+  }
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
@@ -2077,6 +2097,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(initial.materialBlockers ?? []), ...(registrationReview?.materialBlockers ?? [])
   ].filter(({ name }) => requiredNames.has(name)).map((entry) => [entry.name, entry]))
   const materialIssues = [...materialBlockers.values()]
+  // W84: a tileset of the room's materials that is neither linked nor set aside stops 게임에 넣기 on the main side, after
+  // the registration checks that come first there; the Godot row names it beforehand with 쓰지 않음 beside it.
+  const unlinkedTilesets = [...new Set([...initial.unlinked, ...settings.tilesets])].filter((tile) => initial.tiles[tile] &&
+    !map.tilesets.some((link) => link.name === tile) && !map.unusedTilesets?.includes(tile))
+  const unlinkedNames = unlinkedTilesets.map((tile) => `「${initial.tiles[tile].displayName || tile}」`).join(', ')
+  function setAsideUnlinked() {
+    remember()
+    const current = latest.current
+    const unused = current.unusedTilesets ?? []
+    edit({ ...current, unusedTilesets: [...unused, ...unlinkedTilesets.filter((tile) => !unused.includes(tile))] })
+  }
+  function openTileLink(tile: string) {
+    chooseTool('terrain')
+    setLinkFocus((focus) => ({ name: tile, count: (focus?.count ?? 0) + 1 }))
+  }
   const materialChanges = initial.changedMaterials ?? []
   const needsMaterialCheck = materialChanges.some(({ needsCheck }) => needsCheck)
   const registration = registrationReview?.registration
@@ -2257,6 +2292,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       }}>{footing?.useDefault ? '기본 통행 바꾸기' : '통행 붓 열기'}</Button>}
       {needsPassCheck && <Button disabled={locked || saving} aria-describedby={passHintId} onClick={confirmPass}>통행 확인</Button>}
       {hasUrgent && showUrgent}
+    </> : unlinkedTilesets.length ? <>
+      <span className="room-chip" data-warn>알림</span>
+      <span>타일셋 {unlinkedNames} 연결 안 됨 · 「쓰지 않음」으로 빼거나 위·아래 지형을 연결</span>
+      <Button disabled={locked} onClick={setAsideUnlinked}>{unlinkedTilesets.length > 1 ? '모두 쓰지 않음' : '쓰지 않음'}</Button>
+      <Button disabled={locked} onClick={() => openTileLink(unlinkedTilesets[0])}>연결하기</Button>
+      {hasUrgent && showUrgent}
     </> : hasUrgent ? <>
       <span className="room-chip" data-warn>알림</span> <span>급한 알림 · 오른쪽 아래 「알림」</span>
       {showUrgent}
@@ -2405,38 +2446,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         </div>
       </form>
     </dialog>
-    {registrationReview && <section className="room-exit-repair" aria-label="등록 미리보기">
-      <h2>등록 미리보기</h2>
-      <p role="status">{registrationReview.message}</p>
-      {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={addonFeatures} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
-      {registrationReview.conflict && <>
-        <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
-        <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>
-      </>}
-      {registration?.dir && <p><code>{registration.dir}</code></p>}
-      {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
-        previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
-      {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
-      {registration?.fileChoices && <RegistrationFileChoiceForm key={registration.fileChoices.token} review={registration.fileChoices}
-        disabled={locked || saving || publishing} onApprove={token => void publish({ phase: 'prepared', token })} />}
-      {!registration?.fileChoices && registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
-        {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
-          : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
-      </Button>}
-      {registration?.state === 'recovery-needed' && (registrationConflict ? <>
-        <details><summary>파일 위치</summary>
-          <p>게임 경로 <code>{registrationConflict.target}</code></p>
-          <p>편집한 파일 <code>{registrationConflict.current}</code></p>
-          {registrationConflict.original && <p>보관한 원본 <code>{registrationConflict.original}</code></p>}
-        </details>
-        {registrationConflict.cancelRegistration
-          ? <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'archive' })}>편집본 보관하고 등록 취소</Button>
-          : <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'current' })}>편집한 파일 유지</Button>}
-        {registrationConflict.original && <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'original' })}>보관한 원본 복원</Button>}
-      </> : <Button disabled={publishing} onClick={() => void recoverRegistration()}>중단된 등록 복구</Button>)}
-      {registration?.journal && <details><summary>등록 일지 위치</summary><code>{registration.journal}</code></details>}
-      <RegistrationBackups gameId={gameId} backups={registration?.backups ?? []} />
-    </section>}
     <RegistrationBackups gameId={gameId} backups={registrationBackups} />
     {form?.(map.size)}
     {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name}
@@ -2707,8 +2716,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <div className="room-order-head">
                   <span className="room-tool-hint">층으로 겹쳐 그리는 중</span>
                   <Button variant="text" disabled={locked} onClick={() => {
-                    const { terrainOrder: _order, ...current } = latest.current
-                    edit(current, false, remember)
+                    const { terrainOrder: order, ...current } = latest.current
+                    edit(current, false, () => {
+                      remember()
+                      lastLayerOrder.current = order
+                    })
                   }}>층 끄기</Button>
                 </div>
                 <p className="room-order-end" aria-hidden>위층</p>
@@ -2764,8 +2776,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 {ground.missingOverlays.map(({ terrain: upper, under }) => <p className="room-tool-hint room-order-notice" role="status" key={`${upper},${under}`}>
                   {overlayNotice(terrainNameById(map, upper), terrainNameById(map, under))}
                 </p>)}
-                {ground.blockedReasons.map((reason) => <p className="room-tool-hint room-order-notice" role="status" key={reason}>
-                  {reason === 'layout47' ? '47장 타일셋은 층으로 겹치지 않음' : '반복 재질 지형은 층으로 겹치지 않음'}
+                {ground.blockedTilesets.map(({ reason, name: blockedName }) => <p className="room-tool-hint room-order-notice" role="status" key={`${reason},${blockedName}`}>
+                  {blockedNotice(reason, blockedName, initial.tiles, map)}
                 </p>)}
               </>
             }
@@ -2781,7 +2793,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               <summary>이름 없는 색 {unnamed.length}개</summary>{unnamed}
             </details>}</>
           })()}
-          {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} onLink={(name, link) => {
+          {tileNames.length > 0 && <TileLinks names={tileNames} tiles={initial.tiles} room={map} disabled={locked} focus={linkFocus} onLink={(name, link) => {
             remember()
             const current = latest.current
             const tilesets = [...current.tilesets]
@@ -2790,16 +2802,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (index === -1 && pair) tilesets.push(pair)
             if (index !== -1) tilesets.splice(index, 1, ...(pair ? [pair] : []))
             const unusedTilesets = (current.unusedTilesets ?? []).filter((tile) => tile !== name)
-            if (link === 'unused') unusedTilesets.push(name)
+            // W84: 연결 해제 also sets the tileset aside; left unlinked it would only stop 게임에 넣기 until 쓰지 않음.
+            if (link === 'unused' || link === null) unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
-          {!map.terrainOrder && ground.junctions > 0 && <div className="room-order-offer">
-            <p className="room-tool-hint">세 지형 이상이 만나는 곳 {ground.junctions}칸 · 색 블록</p>
-            <Button disabled={locked} onClick={() => {
-              const current = latest.current
-              edit({ ...current, terrainOrder: initialTerrainOrder(current) }, false, remember)
-            }}>층으로 겹쳐 그리기</Button>
-          </div>}
           {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없음 · 색 블록</p>
             : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.blockedCorners + ground.blockedCells > 0)) && <details className="room-ground-details">
               <summary>자세히 · 색 블록으로 남은 곳</summary>
@@ -2969,6 +2975,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             })()}
           </div>
           {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
+          {/* W84: offered over the stage where the color blocks show, in a spot that does not move anything. */}
+          {layerOffer && !showOriginal && !comparing && <div className="room-stage-offer" data-below-note={stageNote ? '' : undefined}>
+            <span role="status">{layerOffer}</span>
+            <Button disabled={locked} onClick={turnLayersOn}>층으로 겹쳐 그리기</Button>
+          </div>}
           {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">
             다닐 수 있음 {passCounts.walk}칸 · × 막힘 {passCounts.block}칸
             {(map.view === 'side' || passCounts.platform > 0) && ` · 발판 ${passCounts.platform}칸`}{passCounts.hazard > 0 && ` · 위험 ${passCounts.hazard}칸`}
@@ -2976,6 +2987,40 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </p>}
           {comparing && versions.latest && newestVersion &&
             <RoomCompare room={initial} before={versions.latest} after={map} beforeLabel={`${newestVersion.version}판`} zoom={zoom} />}
+          {/* W84: the review covers the bottom of the stage, so the tool bar above stays where it is. */}
+          {registrationReview && <section className="room-exit-repair room-stage-panel" aria-label="등록 미리보기">
+            <div className="room-stage-panel-head"><h2>등록 미리보기</h2>
+              <Button variant="text" onClick={() => setRegistrationReview(null)}>닫기</Button></div>
+            <p role="status">{registrationReview.message}</p>
+            {registrationReview.addonOutdated && <PlayAddonUpdate gameId={gameId} addon={addon} features={addonFeatures} outside={map.view === 'quarter'} install onUpdated={(note, addon) => { updateRoomAddon(note, addon.outsideFloor); void publish(undefined, true) }} />}
+            {registrationReview.conflict && <>
+              <Button aria-describedby={`${reloadHintId}-registration`} onClick={() => onReload()}>최신 방 다시 읽기</Button>
+              <p className="caption" id={`${reloadHintId}-registration`}>{reloadHint}</p>
+            </>}
+            {registration?.dir && <p><code>{registration.dir}</code></p>}
+            {registration?.nextAction === 'find-registration' && <RegistrationFinder gameId={gameId} char={name}
+              previous={registration.registrationSearchPath} onChanged={() => setRegistrationReview(null)} />}
+            {!!registration?.files.length && <ul>{registration.files.map(({ path, detail }) => <li key={path}><code>{path}</code> · {detail}</li>)}</ul>}
+            {registration?.fileChoices && <RegistrationFileChoiceForm key={registration.fileChoices.token} review={registration.fileChoices}
+              disabled={locked || saving || publishing} onApprove={token => void publish({ phase: 'prepared', token })} />}
+            {!registration?.fileChoices && registrationReview.approval && <Button variant="primary" disabled={locked || saving} onClick={() => void publish(registrationReview.approval)}>
+              {registration?.state === 'migrate' ? '등록 기록 이전하고 다시 넣기' : registration?.state === 'repair' ? '누락 파일 복구'
+                : registration?.replacesPreserved ? '게임 파일을 보관하고 다시 넣기' : '파일 인수하고 다시 넣기'}
+            </Button>}
+            {registration?.state === 'recovery-needed' && (registrationConflict ? <>
+              <details><summary>파일 위치</summary>
+                <p>게임 경로 <code>{registrationConflict.target}</code></p>
+                <p>편집한 파일 <code>{registrationConflict.current}</code></p>
+                {registrationConflict.original && <p>보관한 원본 <code>{registrationConflict.original}</code></p>}
+              </details>
+              {registrationConflict.cancelRegistration
+                ? <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'archive' })}>편집본 보관하고 등록 취소</Button>
+                : <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'current' })}>편집한 파일 유지</Button>}
+              {registrationConflict.original && <Button disabled={publishing} onClick={() => void recoverRegistration({ token: registrationConflict.token, use: 'original' })}>보관한 원본 복원</Button>}
+            </> : <Button disabled={publishing} onClick={() => void recoverRegistration()}>중단된 등록 복구</Button>)}
+            {registration?.journal && <details><summary>등록 일지 위치</summary><code>{registration.journal}</code></details>}
+            <RegistrationBackups gameId={gameId} backups={registration?.backups ?? []} />
+          </section>}
         </div>
         <RoomGodotRow versions={versions} current={currentVersion} changes={changesSinceVersion}
           stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
@@ -3211,6 +3256,20 @@ function conflictLabels(entry: RoomConflict, map: RoomPlacement) {
   return { label: `지형 · ${entry.x}, ${entry.y}`, saved: terrainNameById(map, entry.saved), mine: terrainNameById(map, entry.mine) }
 }
 
+/**
+ * W84 써 보기: what keeps a tileset or a repeated material out of the layers, by name, and what to do about it.
+ * 「「잔디길」(47장)은 층으로 겹치지 않음 · 풀밭 덮개 타일셋을 연결하면 그 경계는 덮개로 그림」
+ */
+function blockedNotice(reason: 'layout47' | 'directMaterial', name: string, tiles: RoomSnapshot['tiles'], map: RoomPlacement): string {
+  if (reason === 'layout47') {
+    const upper = map.tilesets.find((link) => link.name === name)?.upper
+    return `「${tiles[name]?.displayName || name}」(47장)은 층으로 겹치지 않음${upper
+      ? ` · ${terrainNameById(map, upper)} 덮개 타일셋을 연결하면 그 경계는 덮개로 그림` : ''}`
+  }
+  const terrains = map.terrains.flatMap((entry, i) => entry.material === name ? [`「${mapTerrainName(entry, i)}」`] : [])
+  return `반복 재질 지형${terrains.length ? ` ${terrains.join(', ')}` : ''}은 층으로 겹치지 않음`
+}
+
 function terrainNameById(map: RoomPlacement, id: string) {
   const index = map.terrains.findIndex((terrain) => terrain.id === id)
   return index < 0 ? id : mapTerrainName(map.terrains[index], index)
@@ -3270,17 +3329,25 @@ function NewTilesetTerrain({ tiles, room, disabled, onSelect, onAdd }: {
   </div>
 }
 
-function TileLinks({ names, tiles, room, disabled, onLink }: {
-  names: string[]; tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean; onLink: (name: string, link: TileUse) => void
+function TileLinks({ names, tiles, room, disabled, focus, onLink }: {
+  names: string[]; tiles: RoomSnapshot['tiles']; room: RoomPlacement; disabled: boolean
+  focus?: { name: string; count: number }; onLink: (name: string, link: TileUse) => void
 }) {
   const id = useId()
   const [selected, setName] = useState(names[0])
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!focus || !names.includes(focus.name)) return
+    setName(focus.name)
+    box.current?.scrollIntoView({ block: 'nearest' })
+    box.current?.querySelector('select')?.focus()
+    // Only a new request moves the fields, not a change of the names.
+  }, [focus])
   const name = names.includes(selected) ? selected : names[0]
   const link = room.tilesets.find((entry) => entry.name === name)
   const tile = tiles[name]
-  const defaults = tile && tile.upper !== tile.lower && room.terrains.some(({ id }) => id === tile.upper)
-    && room.terrains.some(({ id }) => id === tile.lower) ? { upper: tile.upper, lower: tile.lower } : undefined
-  return <div className="room-links">
+  const defaults = tilesetLinkDefaults(room, tiles, name)
+  return <div className="room-links" ref={box}>
     <h2>타일셋 연결</h2>
     <label htmlFor={`${id}-tile`}>타일셋</label>
     <select id={`${id}-tile`} value={name} disabled={disabled} onChange={(event) => setName(event.target.value)}>
@@ -3292,14 +3359,14 @@ function TileLinks({ names, tiles, room, disabled, onLink }: {
 }
 
 function TileLinkFields({ id, name, link, defaults, lowerEmpty, room, disabled, onLink }: {
-  id: string; name: string; link?: TileLink; defaults?: Pick<TileLink, 'upper' | 'lower'>
+  id: string; name: string; link?: TileLink; defaults?: { upper?: string; lower: string | null }
   /** The tileset's lower side is empty, so it can link as an overlay (`lower: null`) whatever the saved link says. */
   lowerEmpty: boolean; room: RoomPlacement; disabled: boolean
   onLink: (name: string, link: TileUse) => void
 }) {
   const [upper, setUpper] = useState(link?.upper ?? defaults?.upper ?? room.terrains[0].id)
   // A saved overlay link (`lower: null`) stays null until the person picks a terrain for it.
-  const [lower, setLower] = useState<string | null>(link ? link.lower : defaults?.lower ?? room.terrains[1]?.id ?? upper)
+  const [lower, setLower] = useState<string | null>(link ? link.lower : defaults ? defaults.lower : room.terrains[1]?.id ?? upper)
   const terrains = room.terrains.map((entry, i) => <option key={entry.id} value={entry.id}>{mapTerrainName(entry, i)}</option>)
   const overlay = lowerEmpty || lower === null || link?.lower === null
   const unused = room.unusedTilesets?.includes(name)

@@ -126,11 +126,22 @@ const ROOM_SETTINGS = ['size', 'tileSize', 'view', 'brightness', 'wallSets', 'se
   'terrainReviewSettings', 'heightStep'] as const
 
 /** 판 뒤로 고친 곳을 종류별로 (W65d): 놓은 것 하나, 칸 하나를 한 건으로, 방 설정이 바뀌었으면 한 건을 따로 셉니다. */
-export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number }[] {
+/** W84 layer mode: turned on or off, or the terrains both versions have in a different order (a new terrain alone is not). */
+function layerChange(before: RoomPlacement, after: RoomPlacement): string | undefined {
+  if (!before.terrainOrder || !after.terrainOrder) {
+    return before.terrainOrder ? '층으로 겹쳐 그리기 끔' : after.terrainOrder ? '층으로 겹쳐 그리기 켬' : undefined
+  }
+  const both = new Set(before.terrainOrder.filter((id) => after.terrainOrder!.includes(id)))
+  const kept = (order: string[]) => order.filter((id) => both.has(id)).join('\n')
+  return kept(before.terrainOrder) !== kept(after.terrainOrder) ? '층 순서 바뀜' : undefined
+}
+
+export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind: string; count: number; text?: string }[] {
   if (sameRoomVersion(before, after)) return []
   const v3 = before.version === 3 || after.version === 3
   const field = (map: RoomPlacement, key: typeof ROOM_SETTINGS[number]) => JSON.stringify(sorted((map as unknown as Record<string, unknown>)[key]) ?? null)
-  const changes = [
+  const layers = layerChange(before, after)
+  const changes: { kind: string; count: number; text?: string }[] = [
     { kind: '캐릭터', count: entryChanges(before.actors, after.actors) },
     { kind: '소품', count: entryChanges(before.props, after.props) },
     { kind: '아이템', count: entryChanges(before.items ?? [], after.items ?? []) },
@@ -144,7 +155,8 @@ export function roomChanges(before: RoomPlacement, after: RoomPlacement): { kind
     { kind: '높이 칸', count: v3 ? gridChanges((before.version === 3 ? before.heights : []).map((row) => [...row]),
       (after.version === 3 ? after.heights : []).map((row) => [...row])) : 0 },
     { kind: '계단', count: v3 ? entryChanges(before.version === 3 ? before.stairs : [], after.version === 3 ? after.stairs : []) : 0 },
-    { kind: '방 설정', count: ROOM_SETTINGS.some((key) => field(before, key) !== field(after, key)) ? 1 : 0 }
+    { kind: '방 설정', count: ROOM_SETTINGS.some((key) => field(before, key) !== field(after, key)) ? 1 : 0 },
+    { kind: '층', count: layers ? 1 : 0, text: layers }
   ].filter(({ count }) => count > 0)
   // Anything the lists, grids and settings above did not explain still makes the version differ.
   return changes.length ? changes : [{ kind: '방 설정', count: 1 }]
@@ -157,5 +169,5 @@ export function roomChangeCount(before: RoomPlacement, after: RoomPlacement): nu
 
 /** 「캐릭터 1 · 출입구 1 · 지형 칸 4」 */
 export function roomChangeSummary(before: RoomPlacement, after: RoomPlacement): string {
-  return roomChanges(before, after).map(({ kind, count }) => `${kind} ${count}`).join(' · ')
+  return roomChanges(before, after).map(({ kind, count, text }) => text ?? `${kind} ${count}`).join(' · ')
 }
