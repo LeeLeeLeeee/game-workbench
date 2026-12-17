@@ -4292,6 +4292,47 @@ test('names an unlinked tileset beside 게임에 넣기, sets it aside there, an
   await republishDialog().getByRole('button', { name: '취소' }).click()
 })
 
+test('names both new covers and the layer change when replacing an unnumbered room', async () => {
+  const name = 'unnumbered_side_room'
+  createSideRoom(name)
+  const before = openRoom(game, name)
+  expect(publishRoom(game, name, before.revision)).toMatchObject({ ok: true })
+  expect(openRoom(game, name).versions?.inGame).toBeUndefined()
+  const map = readPlacement(game, name)
+  const covers = [
+    { name: 'snow_cover', upper: 'snow', lower: null, displayName: '눈 덮개', color: '#e3f3ff' },
+    { name: 'grass_cover', upper: 'grass', lower: 'air', displayName: '풀 덮개', color: '#408040' }
+  ]
+  const files = tilesetFiles({ layout: 16, view: 'side' })
+  const metadata = JSON.parse(files['tileset.json'].toString())
+  const atlas = PNG.sync.read(files['tiles.png'])
+  const [ax, ay] = metadata.tiles.find(({ bitmask }: { bitmask: number }) => bitmask === 0).atlas
+  for (let y = 0; y < 16; y++) {
+    const start = ((ay * 16 + y) * atlas.width + ax * 16) * 4
+    atlas.data.fill(0, start, start + 16 * 4)
+  }
+  for (const { name: asset, upper, lower, color, displayName } of covers) {
+    const dir = registeredRoomPath(game, asset)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'asset.json'), tileJson({ version: 1, kind: 'tileset', displayName }))
+    writeFileSync(join(dir, 'tileset.json'), files['tileset.json'])
+    writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
+    map.terrains.push({ id: upper, name: upper, color, pass: 'walk' })
+    map.tilesets.push({ name: asset, upper, lower })
+  }
+  map.terrainOrder = map.terrains.map(({ id }) => id)
+  writeFileSync(placementPath(game, name), JSON.stringify(map))
+
+  await restart()
+  await card('make', name).or(card('registered', name)).first().click()
+  await openRoomTab()
+  await republish().click()
+  await expect(dialogRow(republishDialog(), '게임에서 바뀌는 것'))
+    .toHaveText('게임에 든 방을 바꿈 · 층으로 겹쳐 그리기 켬 · 새 덮개 타일셋 「눈 덮개」, 「풀 덮개」')
+  if (process.env.W85GW_SHOTS) await page.screenshot({ path: join(process.env.W85GW_SHOTS, '03-unnumbered-republish.png') })
+  await republishDialog().getByRole('button', { name: '취소' }).click()
+})
+
 test('연결 해제 sets a tileset aside only when no cell is drawn with it; with cells left 게임에 넣기 names it, also after undo and reopening', async () => {
   const name = 'unlink_room'
   expect(createRoom(game, legacyRoom, name, [8, 8])).toEqual({ ok: true })
@@ -4410,12 +4451,13 @@ test('names the 47-piece tileset that keeps its edge out of the layers and the o
 
 test('hiding or drawing a terrain in a layered side room keeps hidden terrains at the bottom of the order', async () => {
   const name = 'side_layers'
+  const sky = 'A long background terrain name that needs to stay on one line'
   createSideRoom(name)
   const map = readPlacement(game, name)
   map.terrain[7].fill('floor')
   map.terrain[6][3] = 'grass'
   map.terrains = [
-    ...map.terrains.map((terrain) => terrain.id === 'air' ? { ...terrain, name: '하늘', draw: false } : terrain),
+    ...map.terrains.map((terrain) => terrain.id === 'air' ? { ...terrain, name: sky, draw: false } : terrain),
     { id: 'grass', name: '풀밭', color: '#40a040', pass: 'walk' }
   ]
   writeFileSync(placementPath(game, name), JSON.stringify({ ...map, terrainOrder: ['air', 'floor', 'grass'] }))
@@ -4426,13 +4468,28 @@ test('hiding or drawing a terrain in a layered side room keeps hidden terrains a
   await roomButton('지형').click()
   const layers = () => tools().getByRole('list', { name: '층 순서 · 위가 위층' })
   const rows = () => layers().getByRole('listitem').evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')))
-  await expect.poll(rows).toEqual(['풀밭', '바닥', '하늘'])
+  await expect.poll(rows).toEqual(['풀밭', '바닥', sky])
+
+  const skyRow = layers().getByRole('listitem', { name: sky, exact: true })
+  const skyName = skyRow.getByText(sky, { exact: true })
+  const skyNote = skyRow.getByText('그리지 않음 · 맨 아래 고정', { exact: true })
+  await expect(skyName).toHaveAttribute('title', sky)
+  await expect(skyName).toHaveCSS('white-space', 'nowrap')
+  await expect(skyName).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await skyName.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  const nameBox = await skyRow.getByRole('button', { name: sky, exact: true }).boundingBox()
+  const noteBox = await skyNote.boundingBox()
+  const rowBox = await skyRow.boundingBox()
+  expect(noteBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
+  expect(noteBox!.x + noteBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1)
+  expect(await skyNote.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  if (process.env.W85GW_SHOTS) await page.screenshot({ path: join(process.env.W85GW_SHOTS, '04-hidden-row-long-name.png') })
 
   await roomButton('풀밭').click()
   const hide = room().getByRole('checkbox', { name: '그리지 않음(게임 배경이 보임)', exact: true })
   await hide.check()
   await expect.poll(order).toEqual(['air', 'grass', 'floor'])
-  await expect.poll(rows).toEqual(['바닥', '풀밭', '하늘'])
+  await expect.poll(rows).toEqual(['바닥', '풀밭', sky])
   await expect(layers().getByRole('listitem', { name: '풀밭', exact: true })).toContainText('그리지 않음 · 맨 아래 고정')
   await expect(layers().getByRole('button', { name: /^풀밭 층 옮기기/ })).toHaveCount(0)
   await hide.uncheck()

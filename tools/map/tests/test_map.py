@@ -2367,6 +2367,7 @@ def test_layered_map_stacks_cumulative_corner_tiles_and_reports_missing_overlays
     assert junctions == 1
     assert diagnostics["blockedCorners"] > 0
     assert diagnostics["missingOverlays"] == [{"terrain": "rock", "under": "dirt"}, {"terrain": "rock", "under": "grass"}]
+    assert diagnostics["missingJunctionOverlays"] == [{"terrain": "rock", "corners": 1}]
     assert ground.getpixel((68, 68)) == (204, 51, 0, 255)
 
 

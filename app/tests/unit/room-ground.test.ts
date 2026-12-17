@@ -559,15 +559,15 @@ it('composes cumulative corner masks for three and four terrains', () => {
   const three = layerRoom(4, ['sand', 'grass', 'stone', 'grass'])
   for (const input of [map, three]) {
     const { result: { image, ...diagnostics } } = input === map ? { result } : expectLayerParity(settings, input, sets)
-    expect(diagnostics).toEqual({ missingTilesets: [], junctions: 0, missingOverlays: [], blockedCorners: 0,
+    expect(diagnostics).toEqual({ missingTilesets: [], junctions: 0, missingOverlays: [], missingJunctionOverlays: [], blockedCorners: 0,
       blockedCells: 0, blockedReasons: [], blockedTilesets: [], motionOverlaps: 0 })
     expect(image.data.filter((_, index) => index % 4 === 3).every((alpha) => alpha === 255)).toBe(true)
   }
   const { result: missing } = expectLayerParity(settings, map, sets.slice(0, 2))
   expect(missing.missingOverlays).toEqual([
-    { terrain: 'stone', under: 'grass' }, { terrain: 'stone', under: 'sand' },
-    { terrain: 'water', under: 'grass' }, { terrain: 'water', under: 'stone' }
+    { terrain: 'stone', under: 'sand' }, { terrain: 'water', under: 'grass' }, { terrain: 'water', under: 'stone' }
   ])
+  expect(missing.missingJunctionOverlays).toEqual([{ terrain: 'stone', corners: 1 }, { terrain: 'water', corners: 1 }])
   expect(missing.blockedCorners).toBeGreaterThan(0)
   expect(missing.junctions).toBe(1)
   expect(pixel(missing.image, 37, 37)).toEqual([89, 143, 188, 255])
@@ -630,6 +630,36 @@ it('uses the pair in terrain order even when the reverse pair was registered fir
     expect(image.data).toEqual(sets[0] === reverse ? legacyExpected : expected.image.data)
     expect(Buffer.from(image.data).toString('base64')).toBe(pythonGround(settings, [legacy], sets)[0][3])
   }
+})
+
+it.each([true, false])('keeps paired side-view platform ends and counts the missing cover at junctions (hidden background: %s)', (hidden) => {
+  const settings: MapSettings = { size: [8, 8], tileSize: 16, view: 'side', tilesets: [], props: [], description: '' }
+  const terrains = layerTerrains.map((entry) => entry.id === 'sand' ? { ...entry, draw: !hidden } : entry)
+  const platform = Array.from({ length: 8 }, () => Array<string>(8).fill('sand'))
+  platform[3].fill('grass', 2, 6)
+  const sand = layerTiles(settings, 'sand', layerColors[0])
+  const grass = layerTiles(settings, 'grass', layerColors[1])
+  const pair = layerPair(grass, sand, 0)
+  const maps = { terrain: platform, terrains }
+  const { image: legacy } = renderRoomGround(settings, maps, [pair])
+  const terrain = platform.map((row) => [...row])
+  terrain[2][3] = 'stone'
+  terrain[2][4] = 'water'
+  const map = { ...maps, terrain, terrainOrder: layerIds }
+  const { result } = expectLayerParity(settings, map, [pair, layerTiles(settings, 'stone', layerColors[2]),
+    layerTiles(settings, 'water', layerColors[3])])
+  const { image } = result
+  // The uncovered ends use the original pair pixel for pixel.
+  for (const left of [24, 88]) {
+    for (let y = 40; y < 72; y++) for (let x = left; x < left + 16; x++) {
+      expect(pixel(image, x, y)).toEqual(pixel(legacy, x, y))
+    }
+  }
+  // The lower paired edge and the higher cover both draw at the junction.
+  expect(pixel(image, 47, 47)).toEqual([104, 155, 87, 255])
+  expect(pixel(image, 53, 42).slice(0, 3)).toEqual([172, 148, 151])
+  expect(result.missingOverlays).toEqual([])
+  expect(result.missingJunctionOverlays).toEqual([{ terrain: 'grass', corners: 2 }])
 })
 
 it('uses a paired corner’s lower side style for shaded lower pixels', () => {
