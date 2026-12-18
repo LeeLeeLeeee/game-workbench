@@ -35,6 +35,10 @@ func _shade(id: String) -> int:
 	var door := _room().get_node(id) as Sprite2D
 	return roundi(door.texture.get_image().get_pixel(0, 0).r * 255.0)
 
+func _notice_on_screen(notice: Label) -> bool:
+	var bounds := Rect2(Vector2.ZERO, notice.size).grow(notice.get_theme_constant("outline_size"))
+	return notice.get_viewport_rect().encloses(notice.get_global_transform_with_canvas() * bounds)
+
 func _run() -> void:
 	change_scene_to_file(SOURCE)
 	await scene_changed
@@ -47,6 +51,15 @@ func _run() -> void:
 	var notice := current_scene.get("links").get("_key_notice") as Label
 	assert(notice != null, "Z needs to reach the key door while Up is held")
 	assert(notice.text == "열쇠 필요" and notice.position.y < _room().exit_spot("gate").y)
+	assert(_notice_on_screen(notice), "The right-wall notice and its outline must fit")
+	var camera := _room().get_viewport().get_camera_2d()
+	var camera_start := camera.position
+	camera.position += Vector2(80, 16)
+	camera.force_update_scroll()
+	await _frames()
+	assert(_notice_on_screen(notice), "The notice must also fit at the left and top after the camera moves")
+	camera.position = camera_start
+	camera.force_update_scroll()
 	assert(_room().pass_at(Vector2i(5, 2)) == "block")
 	assert(_room().pass_at(Vector2i(5, 3)) == "block")
 	await _press(false, KEY_UP)

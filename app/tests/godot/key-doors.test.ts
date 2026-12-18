@@ -9,7 +9,7 @@ const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/Ma
 const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
 const missingGodot = version.error !== undefined && 'code' in version.error && version.error.code === 'ENOENT'
 
-it.skipIf(missingGodot)('uses one key per door and carries the run between the preview and installed rooms', () => {
+it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries keys between rooms', () => {
   expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
   const write = (path: string, content: string | Buffer) => {
@@ -49,7 +49,11 @@ it.skipIf(missingGodot)('uses one key per door and carries the run between the p
       'map_folder = "res://source"\nmap_json = ' + JSON.stringify(JSON.stringify(data)) + '\n')
   }
   try {
-    write('project.godot', '[application]\nconfig/name="Key doors test"\n')
+    write('project.godot', [
+      '[application]', 'config/name="Key doors test"', '', '[display]',
+      'window/size/viewport_width=96', 'window/size/viewport_height=64',
+      'window/stretch/mode="canvas_items"', ''
+    ].join('\n'))
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
     for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_objects.gd', 'player_life.gd']) {
       copyFileSync(join(addon, file), join(project, file))
