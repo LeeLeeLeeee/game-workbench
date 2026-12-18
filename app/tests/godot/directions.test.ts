@@ -32,9 +32,10 @@ func _initialize() -> void:
 	var quarter: Dictionary = {
 		"directions": {"set": "quarter", "base": "se", "flip": {"sw": "se", "nw": "ne"}},
 		"motions": {
+			"walk": {"frameHeight": 32, "groundY": 20},
 			"walk-far": {"of": "walk", "dir": "ne"},
-			"기준그림": {"frameHeight": 32.0, "groundY": 27.0},
-			"기준그림-ne": {"of": "기준그림", "dir": "ne", "frameHeight": 32, "groundY": 25},
+			"기준그림": {"frameHeight": 32.0, "directionGroundY": 27.0},
+			"기준그림-ne": {"of": "기준그림", "dir": "ne", "frameHeight": 32, "groundY": 20, "directionGroundY": 25},
 		},
 	}
 	assert(Directions.pick(quarter, "walk", Vector2(2, 1)) == {"motion": "walk", "flip": false})
@@ -45,7 +46,7 @@ func _initialize() -> void:
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, 1)) == {"motion": "기준그림", "flip": true, "groundY": 27})
 	assert(Directions.pick(quarter, "기준그림", Vector2(2, -1)) == {"motion": "기준그림-ne", "flip": false, "groundY": 25})
 	assert(Directions.pick(quarter, "기준그림", Vector2(-2, -1)) == {"motion": "기준그림-ne", "flip": true, "groundY": 25})
-	quarter.motions["기준그림-ne"].groundY = 32
+	quarter.motions["기준그림-ne"].directionGroundY = 32
 	assert(Directions.pick(quarter, "기준그림", Vector2(2, -1)) == {"motion": "기준그림-ne", "flip": false})
 	assert(Directions.pick({}, "walk", Vector2.LEFT) == {"motion": "walk", "flip": true})
 	for i in range(2):

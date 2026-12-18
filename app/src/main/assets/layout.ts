@@ -163,7 +163,7 @@ export function parseMotionLayout(name: string, value: unknown) {
   return { frameWidth: value.frameWidth, frameHeight: value.frameHeight, frameCount: value.frameCount,
     ...hurtboxes(value.hurtboxes, value.frameCount, `motions.${name}.hurtboxes`),
     ...(isMotionHand(value.hand, value.frameCount, value.frameWidth, value.frameHeight) ? { hand: value.hand } : {}),
-    ...(isGroundY(value.groundY, value.frameHeight) ? { groundY: value.groundY } : {}),
+    ...(isGroundY(value.directionGroundY, value.frameHeight) ? { directionGroundY: value.directionGroundY } : {}),
     ...(partRig ? { partRig } : {}),
     ...(partRig && validHash(value.partRigSheetSha256) ? { partRigSheetSha256: value.partRigSheetSha256 } : {}),
     ...(value.durations === undefined ? {} : { durations: value.durations as number[] }),

@@ -435,12 +435,16 @@ it('uses the imported foot row for actor previews and scenes and lets the room o
   const folder = registeredRoomPath(game, 'still_knight')
   mkdirSync(folder)
   cpSync(join(registeredRoomPath(game, 'knight'), 'idle.png'), join(folder, '기준그림.png'))
-  const meta = (groundY?: number) => writeJsonAtomic(join(folder, 'asset.json'), {
-    version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 80, frameHeight: 64, frameCount: 1, groundY } }
+  const sheet = { frameWidth: 80, frameHeight: 64, frameCount: 1, groundY: 53 }
+  const meta = (name: string, directionGroundY?: number) => writeJsonAtomic(join(folder, 'asset.json'), {
+    version: 1, kind: 'character', motions: { [name]: { ...sheet, directionGroundY } }
   })
-  meta()
+  cpSync(join(folder, '기준그림.png'), join(folder, 'walk.png'))
+  meta('walk')
+  expect(openRoom(game, legacyRoom).actors.still_knight).toMatchObject({ file: expect.stringMatching(/walk\.png$/), anchor: [40, 64] })
+  meta('기준그림', 64)
   expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([40, 64])
-  meta(53)
+  meta('기준그림', 53)
   const room = openRoom(game, legacyRoom)
   const at = roomCellFoot(room.placement, [7, 5])
   const map: RoomPlacement = {

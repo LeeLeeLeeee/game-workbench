@@ -447,6 +447,13 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
       if (!exists) add(basisPath, bytes, true)
     }
   }
+  function keepDirectionPicture(row: AixelFileCompare, oldPath: string) {
+    if (row.state === 'game-changed') return true
+    if (row.state !== 'unchanged' || row.game === row.bundle) return false
+    // Identical pixels can have different PNG bytes. Keep them only if the game edited or previously kept its copy.
+    const lastBundle = (previous?.oldBundle ?? migrated?.bundleFiles)?.get(oldPath) ?? row.base
+    return row.game !== row.base || row.base !== lastBundle
+  }
 
   for (const pair of plan.motions) {
     const { gameName, bundleName, motionId } = pair
@@ -478,15 +485,19 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const localShape = row.images?.game
     const fits = (localShape?.frameWidth ?? 0) * (localShape?.frameCount ?? 0) === motion.frameWidth * motion.frameCount &&
       localShape?.frameHeight === motion.frameHeight
-    const useLocal = keepMotion || (!takeCut && (row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle))
+    const isBase = bundleName === '기준그림'
+    const keepPicture = isBase && (directions || priorDirections) ? keepDirectionPicture(row, oldPath) :
+      row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle
+    const useLocal = keepMotion || (!takeCut && keepPicture)
     const keepLayout = keepMotion || (useLocal && !fits)
     const updated = keepLayout ? { ...old } : mergeProductionMotion(old, motion)
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
-    const groundY = useLocal ? old?.groundY : motion.groundY
-    delete updated.groundY
-    if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.groundY = groundY
+    if (isBase && !useLocal) {
+      delete updated.directionGroundY
+      if (bundle.baseDirectionGroundY !== undefined) updated.directionGroundY = bundle.baseDirectionGroundY
+    }
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
@@ -550,18 +561,20 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const updated: Record<string, unknown> = old?.of === '기준그림' && old.frameCount === 1
       ? { ...old, ...fields }
       : mergeProductionMotion(old, productionMotion(name, fields))
-    const groundY = source === 'game' ? old?.groundY : bundleGroundY
-    delete updated.groundY
-    if (isGroundY(groundY, height)) updated.groundY = groundY
+    const groundY = source === 'game' ? old?.directionGroundY : bundleGroundY
+    delete updated.directionGroundY
+    if (isGroundY(groundY, height)) updated.directionGroundY = groundY
     layout.motions[name] = updated
   }
   for (const row of plan.files) {
     if (!bundle.inputs.has(row.path) || row.motion !== null) continue
-    const useLocal = row.state === 'game-changed' || (row.state === 'unchanged' && row.game !== row.bundle) ||
+    const picture = bundle.directionPictures.get(row.path)
+    const keepPicture = picture ? keepDirectionPicture(row, row.path) :
+      row.state === 'game-changed' || row.state === 'unchanged' && row.game !== row.bundle
+    const useLocal = keepPicture ||
       answers['file:' + row.path]?.pick === 'keep-game'
     const bytes = useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!
     install(row.path, bytes)
-    const picture = bundle.directionPictures.get(row.path)
     if (picture) indexDirection(picture.direction, bytes, useLocal ? 'game' : 'bundle', picture.groundY)
   }
   for (const choice of removedDirections) {

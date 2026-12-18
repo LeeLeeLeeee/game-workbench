@@ -11,7 +11,7 @@ static func _choice(motions: Variant, motion: String, flip: bool) -> Dictionary:
 	var entry: Variant = motions.get(motion) if motions is Dictionary else null
 	if not entry is Dictionary:
 		return result
-	var y: Variant = entry.get("groundY")
+	var y: Variant = entry.get("directionGroundY")
 	var height: Variant = entry.get("frameHeight")
 	if (y is int or y is float) and (height is int or height is float) and y == floor(y) and y >= 0 and y < height:
 		result["groundY"] = int(y)

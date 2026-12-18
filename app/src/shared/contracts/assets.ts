@@ -57,7 +57,7 @@ export interface SheetLayout {
   frameCount: number | null
   durations?: number[]
   hand?: MotionHand
-  groundY?: number
+  directionGroundY?: number
   partRig?: MotionPartRig
   partRigSheetSha256?: string
   hurtboxes?: FrameBox[]
