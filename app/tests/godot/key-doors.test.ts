@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
+const missingGodot = version.error !== undefined && 'code' in version.error && version.error.code === 'ENOENT'
 
-it.skipIf(!existsSync(godot))('uses one key per door and carries the run between the preview and installed rooms', () => {
+it.skipIf(missingGodot)('uses one key per door and carries the run between the preview and installed rooms', () => {
+  expect(version.status, version.error?.message ?? version.stderr).toBe(0)
   const project = mkdtempSync(join(tmpdir(), 'wb-key-doors-'))
   const write = (path: string, content: string | Buffer) => {
     const file = join(project, path)
@@ -33,7 +36,7 @@ it.skipIf(!existsSync(godot))('uses one key per door and carries the run between
   }
   const key = (at: [number, number], order: number) => ({ asset: 'key', at, order, role: 'key' })
   const frames = { frame: 'closed', openFrame: 'open', opens: 'key' }
-  const source = { ...map, roomId: 'source', items: [key([24, 24], 5), key([24, 40], 6)], exits: [
+  const source = { ...map, roomId: 'source', items: [key([24, 24], 5), key([24, 40], 5), key([56, 40], 6)], exits: [
     { ...frames, id: 'gate', cell: [5, 2], lockedFrame: 'locked', link: { room: 'other', exit: 'gate' } },
     { ...frames, id: 'spare', cell: [2, 0] },
     { id: 'switch', cell: [5, 3], opens: 'switch', switch: 7 }
@@ -61,7 +64,7 @@ it.skipIf(!existsSync(godot))('uses one key per door and carries the run between
     png('source/map-ground.png', 96, 64)
     write('source/preview.tscn', scene)
     write('source/map.json', JSON.stringify(source))
-    installed('source', source)
+    installed('source', { ...source, items: [...source.items].reverse() })
     installed('other', other)
     const result = spawnSync(godot, ['--headless', '--path', project, '--fixed-fps', '60', '--quit-after', '240', '--script', 'res://test.gd'],
       { encoding: 'utf8', timeout: 15_000 })

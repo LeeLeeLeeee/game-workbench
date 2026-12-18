@@ -804,6 +804,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     onAccept?.()
     latest.current = next
     setMap(next)
+    if (exitPreview && !next.exits.some((exit) => exit.id === exitPreview.id)) setExitPreview(undefined)
     const installed = publishedPlacement.current
     setPublished(installed !== null && sameRoomPlacementIgnoringTerrainLabels(installed, next, 'game'))
     setJustPublished(null)

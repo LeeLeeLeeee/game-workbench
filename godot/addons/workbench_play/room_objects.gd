@@ -29,7 +29,8 @@ var _label: Label
 var _info: Label
 var _notice := ""
 var _notice_left := 0.0
-var _use_was_down := true
+var _up_was_down := true
+var _z_was_down := true
 
 ## placed: {node, sprite, mark} for every placed character, as room_preview.gd collects them.
 func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links: RoomLinks) -> void:
@@ -40,15 +41,22 @@ func setup(host: Node2D, room: MapLoader, data: Dictionary, placed: Array, links
 		if str(entry.mark.get("tag", "")) in PICKUP_TAGS:
 			_pickups.append({"node": entry.node, "sprite": entry.sprite})
 	var item_assets: Dictionary = data.get("itemAssets", {})
+	var key_occurrences := {}
 	for item: Dictionary in data.get("items", []):
 		var order := int(item.get("order", -1))
-		var is_key: bool = item.get("role") == "key"
-		if is_key and _links.picked_key(order):
-			continue
+		var key_id := ""
+		if item.get("role") == "key":
+			# Order can repeat. Even identical placements get a separate occurrence.
+			var placement := JSON.stringify([order, item.get("asset"), item.get("at")])
+			var occurrence: int = key_occurrences.get(placement, 0)
+			key_occurrences[placement] = occurrence + 1
+			key_id = "%s:%d" % [placement, occurrence]
+			if _links.picked_key(key_id):
+				continue
 		var sprite := _item_sprite(item, item_assets.get(item.get("asset", ""), {}))
 		if sprite != null:
 			room.add_actor(sprite, order)
-			_pickups.append({"node": sprite, "sprite": sprite, "key_order": order if is_key else null})
+			_pickups.append({"node": sprite, "sprite": sprite, "key_id": key_id})
 	_total = _pickups.size()
 	var missing: Array[String] = []
 	for exit: Dictionary in data.get("exits", []):
@@ -131,9 +139,11 @@ func _rect(node: Node2D) -> Rect2:
 
 func _physics_process(delta: float) -> void:
 	var rect: Variant = _player_rect()
-	var use_down := Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_Z)
-	var used := use_down and not _use_was_down
-	_use_was_down = use_down
+	var up_down := Input.is_physical_key_pressed(KEY_UP)
+	var z_down := Input.is_physical_key_pressed(KEY_Z)
+	var used := (up_down and not _up_was_down) or (z_down and not _z_was_down)
+	_up_was_down = up_down
+	_z_was_down = z_down
 	if _notice_left > 0.0:
 		_notice_left -= delta
 		if _notice_left <= 0.0:
@@ -147,8 +157,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		_pickups.erase(pickup)
 		_taken += 1
-		if pickup.get("key_order") != null:
-			_links.take_key(pickup.key_order)
+		var key_id: String = pickup.get("key_id", "")
+		if not key_id.is_empty():
+			_links.take_key(key_id)
 		var node: Node2D = pickup.node
 		var fade := create_tween()
 		fade.tween_property(node, "modulate:a", 0.0, 0.15)

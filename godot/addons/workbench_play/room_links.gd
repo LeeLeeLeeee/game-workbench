@@ -88,11 +88,11 @@ func open_exit(id: String) -> bool:
 	_room.set_exit_blocked(id, false)
 	return true
 
-func picked_key(order: int) -> bool:
-	return _picked_keys.has(order)
+func picked_key(key_id: String) -> bool:
+	return _picked_keys.has(key_id)
 
-func take_key(order: int) -> void:
-	_picked_keys[order] = true
+func take_key(key_id: String) -> void:
+	_picked_keys[key_id] = true
 	_key_run.count += 1
 
 ## The same use press goes to a nearby key door first, even when the player is out of keys.
