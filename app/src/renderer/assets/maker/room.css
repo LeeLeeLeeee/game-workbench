@@ -197,9 +197,17 @@
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
 .room-layer-list { max-block-size: min(300px, 34vh); overflow-y: auto; }
-.room-resize-history, .room-addon-note, .room-screen > .play-addon-update { padding: 8px 12px; }
-.room-screen > .play-addon-update { flex: none; }
-.room-resize-history { max-block-size: 24vh; overflow-y: auto; }
+.room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; block-size: 36px; padding-inline: 12px; }
+.room-addon-slot > button { flex: none; }
+.room-addon-details { min-inline-size: 0; }
+.room-addon-details > summary { margin: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-addon-panel {
+  position: absolute; z-index: 9; inset-block-start: 100%; inset-inline-start: 12px;
+  inline-size: min(560px, calc(100% - 24px)); max-block-size: 40vh; overflow: auto; padding: 8px 12px;
+  background: var(--charcoal); border: 1px solid var(--graphite); border-radius: 4px;
+}
+.room-addon-panel p { margin-block: 0 4px; }
+.room-resize-history { padding: 8px 12px; max-block-size: 24vh; overflow-y: auto; }
 .room-resize-history h2 { margin: 6px 0 0; font-size: 13px; }
 .room-resize-history .room-resize-notice { padding-inline: 0; }
 .room-hidden-layer { min-height: 1lh; margin: 0; padding: 0 10px; color: #ffae75; font-size: 12px; }

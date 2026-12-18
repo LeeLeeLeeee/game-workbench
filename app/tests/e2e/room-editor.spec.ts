@@ -23,6 +23,7 @@ import { paintRoomTerrain, roomCellFoot, roomPropFoot, type RoomOpen, type RoomP
 import type { AppConfig } from '../../src/shared/types'
 import { copyRoomExample, copyWallRoom, floor, lava, legacyRoom, placementPath, readPlacement, registeredRoomPath, roomTiles,
   setGamePalette, wallActorColor, wallRoom } from '../fixtures/rooms'
+import { topDoorFiles, topDoorName } from '../fixtures/top-wall'
 import { createRoomWithSentDoodle, sentDoodleRoom } from '../fixtures/room-doodle-room'
 import { roomChecksPath } from '../../src/shared/maker/roomChecks'
 import { roomVersionsFolder } from '../../src/shared/maker/roomVersions'
@@ -2230,6 +2231,7 @@ function createSideRoom(name: string) {
 const wallSettings: MapSettings = { ...settings, size: [8, 8], tileSize: 32 }
 const roomButton = (name: string) => room().getByRole('button', { name, exact: true })
 const appBoard = () => room().locator('.room-board')
+const addonSummary = () => room().locator('.room-addon-details > summary')
 const wallDraft = () => readPlacement(game, wallRoom)
 const wallClick = async (point: Point) => page.mouse.click(...await cell(wallSettings, point))
 const rgba = ({ width, data }: PNG, x: number, y: number) =>
@@ -3148,6 +3150,44 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await expect.poll(() => wallDraft().items?.[0]?.role).toBeUndefined()
 })
 
+test('reselects quarter-view door frames when moving an exit across walls', async () => {
+  copyWallRoom(appDir, game)
+  for (const [path, bytes] of Object.entries(topDoorFiles(1, wallSettings.tileSize))) {
+    const [, name, file] = path.split('/')
+    const destination = registeredRoomPath(game, name)
+    mkdirSync(destination, { recursive: true })
+    writeFileSync(join(destination, file), bytes)
+  }
+  await restart()
+  await openWallRoom()
+  await roomButton('벽').click()
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => wallDraft().walls[0][3]).toBe('gray_wall')
+  await roomButton('출입구').click()
+  await wallClick([3, 0])
+
+  const frames = (side: 'up' | 'down') => ({
+    frame: topDoorName(side, 'closed'), openFrame: topDoorName(side, 'open'), lockedFrame: topDoorName(side, 'locked'),
+  })
+  const expectExit = (point: Point, side: 'up' | 'down', open = topDoorName(side, 'open'), flipped?: boolean) =>
+    expect.poll(() => wallDraft().exits).toEqual([
+      { id: 'exit_1', cell: point, ...frames(side), openFrame: open, ...(flipped ? { frameFlip: true } : {}) },
+    ])
+  const move = async (point: Point) => {
+    await roomButton('출입구 옮기기').click()
+    await wallClick(point)
+  }
+  await expectExit([3, 0], 'up')
+  const manualOpen = topDoorName('down', 'open')
+  await choose('열린 문틀').selectOption(manualOpen)
+  await move([5, 0])
+  await expectExit([5, 0], 'up', manualOpen)
+  await move([7, 3])
+  await expectExit([7, 3], 'down', undefined, true)
+  await move([1, 0])
+  await expectExit([1, 0], 'up')
+})
+
 test('keeps the placed list still and stays in the room when its save fails while 「그 방 열기」 waits (W60e reviews 3, 7)', async () => {
   copyWallRoom(appDir, game)
   // A second registered room without exits: a link to it waits for an exit placed there.
@@ -3593,8 +3633,10 @@ test('a large room picture gets a resolution suggestion and is counted before re
     }) as typeof dialog.showOpenDialog
   }, path)
   await room().getByRole('button', { name: '방 그림', exact: true }).click()
-  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온 필요/)).toBeVisible()
   await expect(room().getByRole('button', { name: '앱의 애드온 넣기' })).toBeVisible()
+  await addonSummary().click()
+  await expect(room().getByText(/방 그림을 게임에서 쓰려면 실행 애드온 필요/)).toBeVisible()
+  await addonSummary().click()
   await room().getByRole('button', { name: '그림 가져오기' }).click()
   await expect(choose('표시 방식')).toHaveValue('smooth')
   await expect(room().getByLabel('게임 1px당 그림 px')).toHaveValue('2')
@@ -3977,7 +4019,7 @@ test('keeps a wide prop until it moves inside the new boundary', async () => {
   expect(placedProps()).toEqual([[3, 2], [6, 2]])
 })
 
-test('labels a layered prop in the room palette and offers the Godot add-on update', async () => {
+function prepareLayeredRoomProp() {
   const prop = registeredRoomPath(game, 'draft_cave_rock')
   const meta = join(prop, 'prop.json')
   writeFileSync(meta, JSON.stringify({ ...JSON.parse(readFileSync(meta, 'utf8')), layers: 1 }))
@@ -3990,6 +4032,10 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
     { id: 'water', name: '물줄기', file: 'layers/water.png', cellWidth: width, cellHeight: height,
       frameCount: 1, columns: 1, durations: [100], x: 0, y: 0, blend: 'normal', order: 0 }
   ] }))
+}
+
+test('labels a layered prop in the room palette and offers the Godot add-on update', async () => {
+  prepareLayeredRoomProp()
   const loader = join(game, 'addons/workbench_play/map.gd')
   const original = readFileSync(loader, 'utf8')
   writeFileSync(loader, original.replace(/^const PROP_LAYER_API := .*\n/m, ''))
@@ -4002,6 +4048,9 @@ test('labels a layered prop in the room palette and offers the Godot add-on upda
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).toContainText(/바닥 1×1칸 · 그림 \d+×\d+px/)
   await expect(palette.getByRole('button', { name: 'extra_rock', exact: true })).not.toContainText('움직임 있음')
   const warning = room().getByText('Godot에서는 지금 정지 그림', { exact: true })
+  await expect(warning).toBeHidden()
+  await expect(roomButton('앱 것으로 바꾸기')).toBeVisible()
+  await addonSummary().click()
   await expect(warning).toBeVisible()
   await roomButton('앱 것으로 바꾸기').click()
   await expect(warning).toHaveCount(0)
@@ -4143,7 +4192,7 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   const camera = await outside('.room-camera-preview')
 
   await roomButton('앱 것으로 바꾸기').click()
-  await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
+  await expect(addonSummary()).toContainText('애드온을 앱 것으로 바꿈')
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 재료나 애드온이 바뀜 · 다시 해 보기')
   expect(readFileSync(loader, 'utf8')).toBe(source)
   await expect(warning).toHaveCount(0)
@@ -4169,9 +4218,10 @@ test('refreshes the outside floor and flags an old Godot scene after updating th
   await settings.getByTitle('닫기 (Esc)', { exact: true }).click()
   await menu.getByRole('button', { name: '에셋', exact: true }).click()
   await openLegacy()
+  await addonSummary().click()
   await expect(warning).toBeVisible()
   await roomButton('앱 것으로 바꾸기').click()
-  await expect(room().getByText(/애드온을 앱 것으로 바꿈/)).toBeVisible()
+  await expect(addonSummary()).toContainText('애드온을 앱 것으로 바꿈')
   expect(readFileSync(loader, 'utf8')).toBe(source)
   await expect(warning).toHaveCount(0)
   await expect.poll(() => outside('.room-stage-pad')).not.toBe(board)
@@ -4859,10 +4909,10 @@ test('draws reordered layers in the editor exactly like the saved ground and its
   }, { timeout: 10_000 }).toBeGreaterThan(1)
 })
 
-test('offers the add-on update only when the room uses quarter floor sides and still allows publishing', async ({}, testInfo) => {
+test('offers the add-on update for quarter floor sides and layered props and still allows publishing', async ({}, testInfo) => {
   const loader = join(game, 'addons/workbench_play/map.gd')
   const source = readFileSync(loader, 'utf8')
-  writeFileSync(loader, source.replace(/^const QUARTER_FLOOR_API := .*\n/m, ''))
+  writeFileSync(loader, source.replace(/^const (QUARTER_FLOOR_API|PROP_LAYER_API) := .*\n/gm, ''))
   const make = join(game, 'art/make')
   mkdirSync(make, { recursive: true })
   writeFileSync(join(make, '_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: 16, floorThickness: 6 }))
@@ -4887,9 +4937,38 @@ test('offers the add-on update only when the room uses quarter floor sides and s
   await list()
   await card('make', blank).click()
   await openRoomTab()
-  await expect(warning()).toBeVisible()
+  await expect(addonSummary()).toContainText('애드온 업데이트 필요 · 안내 2')
+  await expect(warning()).toBeHidden()
+  await expect(update()).toBeVisible()
+
+  prepareLayeredRoomProp()
+  const withProp = { ...withVoid, props: [...withVoid.props, { name: 'draft_cave_rock', x: 2, y: 2 }] }
+  writeFileSync(placementPath(game, blank), JSON.stringify(writeMapOutput(withProp, {})))
+  await list()
+  await card('make', blank).click()
+  await openRoomTab()
+  const motionWarning = room().getByText('Godot에서는 지금 정지 그림', { exact: true })
+  await expect(addonSummary()).toContainText('애드온 업데이트 필요 · 안내 3')
+  await expect(motionWarning).toBeHidden()
   await expect(update()).toBeVisible()
   await plainView()
+  const board = await appBoard().boundingBox()
+  expect(board).not.toBeNull()
+  await addonSummary().click()
+  await expect(warning()).toBeVisible()
+  await expect(motionWarning).toBeVisible()
+  const panel = room().locator('.room-addon-panel')
+  await expect(panel).toContainText('쿼터뷰 바닥 두께')
+  const detail = await panel.boundingBox()
+  const stage = await room().locator('.room-stage').boundingBox()
+  if (!detail || !stage) throw new Error('The expanded notice or board stage is missing')
+  expect(detail.y).toBeCloseTo(stage.y, 0)
+  expect(detail.x + detail.width).toBeGreaterThan(stage.x)
+  await expect.poll(() => appBoard().boundingBox()).toEqual(board)
+  await page.screenshot({ path: testInfo.outputPath('room-addon-details.png') })
+  await addonSummary().click()
+  await expect(panel).toBeHidden()
+  await expect.poll(() => appBoard().boundingBox()).toEqual(board)
   await roomButton('통행 확인').click()
   await expect(publish()).toBeEnabled()
   await publish().click()
@@ -4898,7 +4977,7 @@ test('offers the add-on update only when the room uses quarter floor sides and s
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, blank), 'map.json'), 'utf8'))
   expect(installed.ground.floor).toMatchObject({ thickness: 6, styles: { [floor]: quarterSides } })
   expect(installed.ground.size).toEqual([128, 70])
-  await expect(warning()).toBeVisible()
+  await expect(addonSummary()).toContainText('애드온 업데이트 필요')
   await update().click()
   await expect(warning()).toHaveCount(0)
   await expect(update()).toHaveCount(0)

@@ -28,6 +28,7 @@ const doorId = (side: ExitSide, state: string) =>
   `5a0d0000-0000-4000-8000-${String(doorSides.indexOf(side) * 3 + TOP_DOOR_STATES.indexOf(state as 'closed')).padStart(12, '0')}`
 /** The game's name for a door frame imported from aixel (W93 review 8): `aixel_<ID>`, its set still `top_door`. */
 const door = (side: ExitSide, state: string) => aixelAssetName(doorId(side, state))
+const rightDoorId = (state: BoxDoorState) => `5a0d0000-0000-4000-8000-00000000001${BOX_DOOR_STATES.indexOf(state)}`
 const size: Point = [10, 8]
 const setting: Pick<MapSettings, 'size' | 'tileSize' | 'view'> = { size, tileSize: TOP_WALL_TILE, view: 'top-down' }
 let root: string, game: string, library: string, app: ElectronApplication | null, page: Page
@@ -123,6 +124,14 @@ function publishDoor(id: string, name: string, meta: Buffer, image: Buffer) {
     profile: null, motions: {}, exportedAt: '2026-12-08T08:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },
     files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, createHash('sha256').update(bytes).digest('hex')]))
   }))
+}
+
+function publishRightDoors() {
+  const frames = boxDoorFiles()
+  for (const state of BOX_DOOR_STATES) {
+    const name = boxDoorName('side-right', state)
+    publishDoor(rightDoorId(state), name, frames[`assets/${name}/prop.json`], frames[`assets/${name}/${name}.png`])
+  }
 }
 
 test.beforeEach(() => {
@@ -310,12 +319,7 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   for (const side of doorSides) {
     for (const state of TOP_DOOR_STATES) rmSync(join(library, 'exports', doorId(side, state)), { recursive: true, force: true })
   }
-  const rightDoorId = (state: BoxDoorState) => `5a0d0000-0000-4000-8000-00000000001${BOX_DOOR_STATES.indexOf(state)}`
-  const frames = boxDoorFiles()
-  for (const state of BOX_DOOR_STATES) {
-    const name = boxDoorName('side-right', state)
-    publishDoor(rightDoorId(state), name, frames[`assets/${name}/prop.json`], frames[`assets/${name}/${name}.png`])
-  }
+  publishRightDoors()
   await launch()
   await importWall()
   const assets = join(game, 'assets/characters')
@@ -337,23 +341,56 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   expect(emptyStatus?.height).toBeGreaterThan(0)
 
   const saved = () => readPlacement(game, 'box_room')
+  const painted = () => saved().walls.flatMap((row, y) => row.flatMap((key, x) => key === wall ? [[x, y]] : []))
+  const boxPieces = (current: RoomPlacement) => topWallPieces(topWallGrid(current), { [wall]: { shape: 'box', shade: true } })
   const verifyPieces = () => {
     const current = saved()
-    const expected = topWallPieces(topWallGrid(current), { [wall]: { shape: 'box', shade: true } })
+    const expected = boxPieces(current)
     expect(current.wallPieces).toEqual(expected.pieces)
     expect(current.wallShades).toEqual(expected.shades)
   }
-  await drag([2, 2], [4, 2])
-  await expect(room().getByText('닫히지 않은 벽 3칸', { exact: true })).toBeVisible()
+  const addonRow = room().locator('.room-addon-slot')
+  const addonSummary = addonRow.locator('summary').first()
+  const addonWarning = addonRow.getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)
+  await expect(addonSummary).toBeHidden()
+  const rowHeight = (await addonRow.boundingBox())?.height ?? 0
+  expect(rowHeight).toBeGreaterThan(0)
+  expect(rowHeight).toBeLessThanOrEqual(40)
+  const board = room().locator('.room-board')
+  const initialBoard = await board.boundingBox()
+  expect(initialBoard).not.toBeNull()
+  const endpoint = await cell([4, 2])
+  await page.mouse.move(...await cell([2, 2]))
+  await page.mouse.down()
+  await expect(wallStatus).toHaveText('닫히지 않은 벽 1칸')
+  await expect(addonSummary).toHaveText('애드온 업데이트 필요 · 자세히')
+  expect(await board.boundingBox()).toEqual(initialBoard)
+  await page.mouse.move(...endpoint, { steps: 8 })
+  await page.mouse.up()
+  const openWall = [[2, 2], [3, 2], [4, 2]]
+  await expect.poll(painted).toEqual(openWall)
+  expect(boxPieces(saved()).unclosed).toEqual(openWall)
+  await expect(wallStatus).toHaveText('닫히지 않은 벽 3칸')
+  await expect(addonWarning).toBeHidden()
+  await expect(roomButton('앱 것으로 바꾸기')).toBeVisible()
+  await addonSummary.click()
+  await expect(addonWarning).toBeVisible()
+  expect(await board.boundingBox()).toEqual(initialBoard)
   expect(await statusPosition()).toEqual(emptyStatus)
   await shot('box-unclosed')
+  await addonSummary.click()
+  await expect(addonWarning).toBeHidden()
+  expect(await board.boundingBox()).toEqual(initialBoard)
   await roomButton('벽 지우기').click()
   await drag([2, 2], [4, 2])
-  await expect.poll(() => saved().walls[2][3]).toBeNull()
+  await expect.poll(painted).toEqual([])
+  await expect(addonSummary).toBeHidden()
+  expect(await board.boundingBox()).toEqual(initialBoard)
   await roomButton('방 둘레에 벽 두르기').click()
   await expect.poll(() => saved().walls[7][9]).toBe(wall)
   verifyPieces()
-  await expect(room().getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)).toBeVisible()
+  await expect(addonSummary).toBeVisible()
+  expect(await board.boundingBox()).toEqual(initialBoard)
   await shot('box-room')
 
   await roomButton('벽 그리기').click()
@@ -403,4 +440,51 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await expect(room().getByRole('alert').filter({ hasText: blocked })).toHaveText(blocked)
   expect(existsSync(join(game, 'generated/rooms', 'box_room'))).toBe(false)
   await shot('box-scene-blocked')
+})
+
+test('chooses a floor frame among imported sets and leaves unclear exits for manual choice', async () => {
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'top-down', tileSize: TOP_WALL_TILE }))
+  registerRoom('box_source')
+  expect(createRoom(game, 'box_source', 'box_room', size)).toEqual({ ok: true })
+  const prefix = `assets/${BOX_WALL_SET}/`
+  publishTileBundle(library, 'wall', 1, Object.fromEntries(Object.entries(boxWallSetFiles())
+    .map(([path, bytes]) => [path.slice(prefix.length), bytes])))
+  publishRightDoors()
+
+  await launch()
+  await importWall()
+  await page.getByRole('button', { name: '새로 12개 한꺼번에 가져오기' }).click()
+  const assets = join(game, 'assets/characters')
+  const [standing, floor] = [door('up', 'closed'), aixelAssetName(rightDoorId('closed'))]
+  await expect.poll(() => [standing, floor].every((name) => existsSync(join(assets, name, 'prop.json')))).toBe(true)
+
+  const saved = () => readPlacement(game, 'box_room')
+  await openRoom('make', 'box_room')
+  await roomButton('벽').click()
+  await choose('벽 세트').selectOption(wall)
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => saved().walls[7][9]).toBe(wall)
+
+  await roomButton('출입구').click()
+  const placeExit = async (x: number, y: number) => {
+    await roomButton('새 출입구').click()
+    await room().locator('.room-board').click({ position: { x: (x + 0.5) * TOP_WALL_TILE, y: (y + 0.5) * TOP_WALL_TILE } })
+  }
+  await placeExit(9, 3)
+  await expect.poll(() => saved().exits[0]).toMatchObject({
+    cell: [9, 3], frame: floor, openFrame: aixelAssetName(rightDoorId('open')),
+    lockedFrame: aixelAssetName(rightDoorId('locked')), framePosition: 'cell'
+  })
+  expect(saved().exits[0].frameFlip).toBeUndefined()
+  await shot('door-set-floor')
+
+  await placeExit(0, 0)
+  const manualHint = room().getByText('문틀 벌 직접 고르기', { exact: true })
+  await expect(manualHint).toBeVisible()
+  await expect.poll(() => saved().exits[1]).toMatchObject({ cell: [0, 0] })
+  expect(saved().exits[1].frame).toBeUndefined()
+  await shot('door-set-manual')
+  await choose('닫힌 문틀').selectOption(standing)
+  await expect.poll(() => saved().exits[1]).toMatchObject({ frame: standing, openFrame: door('up', 'open') })
+  await expect(manualHint).toBeHidden()
 })

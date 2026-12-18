@@ -374,16 +374,22 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
   return rows.size ? { ...next, wallPieces: pieces } : next
 }
 
-type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet'>>>
+type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer'>>>
+const frameSets = (props: FrameProps) => new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
+
+/** Draft props stay available to draw existing doors. Only registered frames can be picked automatically. */
+export function registeredExitFrameProps(props: Readonly<Record<string, FrameProps[string] & Pick<RoomPropImage, 'folder'>>>): FrameProps {
+  return Object.fromEntries(Object.entries(props).filter(([, prop]) => prop.folder && prop.exitSet))
+}
 
 /** W93: the set a door frame prop belongs to, or the room's only set when `frame` is empty. */
 export function exitFrameSet(props: FrameProps, frame?: string): string | undefined {
   if (frame) return Object.hasOwn(props, frame) ? props[frame].exitSet : undefined
-  const sets = new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
+  const sets = frameSets(props)
   return sets.size === 1 ? [...sets][0] : undefined
 }
 
-type ExitFrames = Pick<WallExit, 'frame' | 'openFrame' | 'lockedFrame' | 'frameFlip'>
+type ExitFrames = { frame: string } & Pick<WallExit, 'openFrame' | 'lockedFrame' | 'frameFlip'>
 
 /**
  * W93: the frames of `set` for one side of a wall, or null without a closed frame of that side. A missing locked frame
@@ -420,29 +426,57 @@ function firstSideFrames(props: FrameProps, set: string, choices: ExitFrameChoic
   return null
 }
 
+/** When the room has several sets, prefer its existing doors, then the layer of the wall at the new door. */
+function newExitFrames(room: RoomPlacement, exit: WallExit, props: FrameProps, choices: ExitFrameChoice[], wallSets: RoomWallSets) {
+  const used = new Set(room.exits.flatMap((other) => {
+    const set = other !== exit && other.frame ? exitFrameSet(props, other.frame) : undefined
+    return set ? [set] : []
+  }))
+  const inherited = used.size === 1 ? firstSideFrames(props, [...used][0], choices) : null
+  if (inherited) return inherited
+
+  const [x, y] = exit.cell
+  const adjacent = choices[0].side === 'up' || choices[0].side === 'down'
+    ? [room.walls[y][x - 1], room.walls[y][x + 1]]
+    : [room.walls[y - 1]?.[x], room.walls[y + 1]?.[x]]
+  const nearby = adjacent.flatMap((wall) => wall ? [wallName(wall)] : [])
+  const wallNames = nearby.length ? nearby : [...usedWallNames(room.walls)]
+  const layers = new Set(wallNames.map((name) => Object.hasOwn(wallSets, name) ? !!wallSets[name].box : undefined))
+  const [floor] = layers
+  if (layers.size !== 1 || floor === undefined) return null
+
+  const matching = [...frameSets(props)].map((set) => firstSideFrames(props, set, choices))
+    .filter((frames) => frames && (props[frames.frame].exitLayer === 'floor') === floor)
+  return matching.length === 1 ? matching[0] : null
+}
+
 const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a === b || (!!a && !!b && a.side === b.side && a.flip === b.flip)
 
 /**
  * W93 review 1, 2: after any edit (walls painted or erased, an exit placed or moved), the exits whose wall side changed
  * from `before` take the frames of their set (`exitFrameSet`) for the new side, with nothing of the old pictures left.
- * An exit whose side stays keeps its pictures, the person's choice included. An exit is matched by name, then by cell;
- * a new one counts as changed. Unclear sides and exits without a frame set are left to the person.
+ * An exit whose side stays keeps its pictures, the person's choice included. A cell match is for a renamed exit;
+ * a new top-down one can also take the room's choice or a set matching the wall's layer.
  */
-export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, props: FrameProps): RoomPlacement {
+export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, props: FrameProps,
+  wallSets: RoomWallSets): RoomPlacement {
   if (room.view !== 'quarter' && room.view !== 'top-down') return room
   const now = topWallRoom(topWallGrid(room))
   const then = topWallRoom(topWallGrid(before))
+  const currentIds = new Set(room.exits.map(({ id }) => id))
   let changed = false
   const exits = room.exits.map((exit) => {
-    const set = exitFrameSet(props, exit.frame)
-    if (!set) return exit
     const cell = now.exitCell(...exit.cell)
-    const choice = exitWallSide(room.view, cell)
+    const choices = exitWallSides(room.view, cell)
+    const choice = choices.at(-1)
     if (!choice) return exit
     const previous = before.exits.find(({ id }) => id === exit.id) ??
-      before.exits.find(({ cell: [x, y] }) => x === exit.cell[0] && y === exit.cell[1])
+      before.exits.find(({ id, cell: [x, y] }) => !currentIds.has(id) && x === exit.cell[0] && y === exit.cell[1])
     if (previous && sameChoice(choice, exitWallSide(before.view, then.exitCell(...previous.cell)))) return exit
-    const frames = firstSideFrames(props, set, exitWallSides(room.view, cell))
+    const set = exitFrameSet(props, exit.frame)
+    const frames = set ? firstSideFrames(props, set, choices)
+      : !previous && room.view === 'top-down' && !exit.frame && !exit.openFrame && !exit.lockedFrame
+        ? newExitFrames(room, exit, props, choices, wallSets) : null
     if (!frames) return exit
     changed = true
     const { frame: _frame, openFrame: _open, lockedFrame: _locked, frameFlip: _flip, ...rest } = exit

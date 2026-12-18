@@ -623,7 +623,7 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height):
             declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
         if top and exits:
             frames = registered_door_frames(registered_root(d), s["tileSize"])
-            exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys())
+            exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys(), sets)
             for exit in exits:
                 door = doors.get(exit["id"], {})
                 if "openFrame" not in door:

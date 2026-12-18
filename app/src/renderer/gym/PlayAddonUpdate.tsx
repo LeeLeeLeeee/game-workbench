@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PlayAddonState } from '../../shared/gymPlayConnection'
 import { errorText } from '../input'
 import { Button } from '../ui'
@@ -58,10 +58,11 @@ function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readon
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
-export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], wallReasons = [], outside = false, install = features.length > 0 || wallReasons.length > 0, featureOnly = false, compact = false, inline = false, installLabel, addon, onUpdated }: {
+export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], wallReasons = [], outside = false, install = features.length > 0 || wallReasons.length > 0, featureOnly = false, compact = false, inline = false, installLabel, addon, onUpdated, renderNotice }: {
   gameId: string; feature?: AddonFeature; features?: readonly AddonFeature[]; wallReasons?: readonly AddonSubject[]; outside?: boolean; install?: boolean; featureOnly?: boolean
   compact?: boolean; inline?: boolean; installLabel?: string
   addon?: ReturnType<typeof usePlayAddon>; onUpdated?: (note: string, state: PlayAddonState) => void
+  renderNotice?: (summary?: string, details?: ReactNode, action?: ReactNode) => ReactNode
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -100,16 +101,16 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   }
 
   const stopped = state?.interrupted
+  const alert = !inline && message && <p role="alert" className="caption gym-play-reason">{message}</p>
   if (stopped) {
     const label = '애드온 바꾸기 중단'
     const details = label +
       (stopped.backup ? ` · 바꾸기 전 애드온 ${stopped.backup}/workbench_play` : '') +
       (stopped.problem ? `\n${stopped.problem}` : '')
-    return <div className="play-addon-update" data-inline={inline || undefined}>
-      <p role="alert" className="caption gym-play-reason" title={inline ? [details, message].filter(Boolean).join(' ') : undefined}>{inline ? message || label : details}</p>
-      {stopped.restorable && <Button variant={inline ? 'text' : undefined} disabled={busy} onClick={() => void restore()}>되돌리기</Button>}
-      {!inline && message && <p role="alert" className="caption gym-play-reason">{message}</p>}
-    </div>
+    const notice = <p role="alert" className="caption gym-play-reason" title={inline ? [details, message].filter(Boolean).join(' ') : undefined}>{inline ? message || label : details}</p>
+    const action = stopped.restorable && <Button variant={inline ? 'text' : undefined} disabled={busy} onClick={() => void restore()}>되돌리기</Button>
+    if (renderNotice) return renderNotice(label, <>{notice}{alert}</>, action)
+    return <div className="play-addon-update" data-inline={inline || undefined}>{notice}{action}{alert}</div>
   }
   const needed = state ? [...features.map(key => featureAddons[key]).filter(({ missing }) => missing(state)), ...wallReasons] : []
   const legacyOutside = outside && !!state?.installed && !state.outsideFloor
@@ -120,14 +121,19 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
     if (inline) return message ? <div className="play-addon-update" data-inline>
       <p role="status" className="caption gym-play-reason" title={message}>{message}</p>
     </div> : null
-    return <>
+    const backup = !message && !features.length && !addon && state?.backup
+    const notice = <>
       {message && <p role="status" className="caption gym-play-reason">{message}</p>}
       {outsideInstallNote && <p className="caption gym-play-reason">{outsideInstallNote}</p>}
-      {!message && !features.length && !addon && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
+      {backup && <p className="caption gym-play-reason">{addonBackupNote(backup)}</p>}
     </>
+    if (!renderNotice) return notice
+    if (outsideInstallNote) return renderNotice('실행 애드온 필요', notice)
+    return message || backup ? renderNotice('애드온 안내', notice) : renderNotice()
   }
   if (state.installed && !state.old.length && wallReasons.length && !legacyOutside) {
-    return <p className="caption gym-play-reason" role="status">{featureNote(wallReasons, true)}</p>
+    const notice = <p className="caption gym-play-reason" role="status">{featureNote(wallReasons, true)}</p>
+    return renderNotice ? renderNotice('애드온 업데이트 필요', notice) : notice
   }
   const needsFeature = !state.installed ? featureNote(needed) : ''
   const edited = state.edited.length > 0
@@ -148,15 +154,17 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
     edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
     state.installed ? '바꾸기 전 애드온은 .workbench/addon-backups에 보관' : ''
   ].filter(Boolean).join('\n')
+  const notice = <>
+    <p className="caption gym-play-reason">{lead}</p>
+    {state.installed && state.old.length > 0 && <details className="caption play-addon-files">
+      <summary>바꿀 파일 {state.old.length}개</summary>{state.old.join(', ')}
+    </details>}
+  </>
+  const action = <Button variant={inline ? 'text' : undefined} disabled={busy} onClick={() => void update()}>{state.installed ? '앱 것으로 바꾸기' : installLabel ?? '앱의 애드온 넣기'}</Button>
+  if (renderNotice) return renderNotice(state.installed ? '애드온 업데이트 필요' : '실행 애드온 필요', <>{notice}{alert}</>, action)
   return <div className="play-addon-update" data-inline={inline || undefined}>
     {inline ? <p role={message ? 'alert' : undefined} className="caption gym-play-reason" title={[details, message].filter(Boolean).join(' ')}>{summary}</p>
-      : (!compact || edited) && <>
-        <p className="caption gym-play-reason">{lead}</p>
-        {state.installed && state.old.length > 0 && <details className="caption play-addon-files">
-          <summary>바꿀 파일 {state.old.length}개</summary>{state.old.join(', ')}
-        </details>}
-      </>}
-    <Button variant={inline ? 'text' : undefined} disabled={busy} onClick={() => void update()}>{state.installed ? '앱 것으로 바꾸기' : installLabel ?? '앱의 애드온 넣기'}</Button>
-    {!inline && message && <p role="alert" className="caption gym-play-reason">{message}</p>}
+      : (!compact || edited) && notice}
+    {action}{alert}
   </div>
 }
