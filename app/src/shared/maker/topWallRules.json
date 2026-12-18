@@ -1,0 +1,25 @@
+{
+  "pieces": [
+    "top", "bottom", "left", "right",
+    "outer-top-left", "outer-top-right", "outer-bottom-left", "outer-bottom-right",
+    "inner-top-left", "inner-top-right", "inner-bottom-left", "inner-bottom-right",
+    "tee-up", "tee-down", "tee-left", "tee-right", "cross"
+  ],
+  "required": 12,
+  "mirrors": {
+    "right": "left",
+    "outer-top-right": "outer-top-left",
+    "outer-bottom-right": "outer-bottom-left",
+    "inner-top-right": "inner-top-left",
+    "inner-bottom-right": "inner-bottom-left",
+    "tee-right": "tee-left"
+  },
+  "corners": {
+    "20": ["outer-top-left", "inner-bottom-right"],
+    "80": ["outer-top-right", "inner-bottom-left"],
+    "65": ["outer-bottom-right", "inner-top-left"],
+    "5": ["outer-bottom-left", "inner-top-right"]
+  },
+  "tees": { "69": "tee-up", "84": "tee-down", "81": "tee-left", "21": "tee-right" },
+  "cross": 85
+}
