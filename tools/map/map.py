@@ -515,10 +515,11 @@ def structure_arguments(s, walls, exits):
             manual_doors.discard(name)
         entry = {"id": name, "cell": list(point(s, x, y, name))}
         for key, frame in zip(("frame", "openFrame"), frames):
-            if frame != "none":
-                if not asset_name(frame):
-                    raise ValueError(f"문틀 이름을 확인하세요. {frame}")
-                entry[key] = frame
+            if frame == "none" and (s["view"] != "top-down" or key == "frame"):
+                continue
+            if frame != "none" and not asset_name(frame):
+                raise ValueError(f"문틀 이름을 확인하세요. {frame}")
+            entry[key] = None if frame == "none" else frame
         doors[name] = entry
     return strokes, doors, manual_doors
 
@@ -574,16 +575,15 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height):
     top = s["view"] == "top-down"
     for name, door in doors.items():
         saved = exits.get(name, {"framePosition": "cell"} if top else {})
-        if top and name not in manual_doors:
-            exits[name] = saved | door
-            continue
         # The exit keeps its opening condition and link when the command supplies pictures.
-        replace = {"id", "cell", "frame", "openFrame"}
-        if top and saved.get("frame") != door.get("frame"):
-            replace.add("frameFlip")
-        if top and "frame" not in door and "openFrame" not in door:
-            replace.update(("frameFlip", "lockedFrame"))
-        exits[name] = door | {key: value for key, value in saved.items() if key not in replace}
+        if not top:
+            replace = {"id", "cell", "frame", "openFrame"}
+            exits[name] = door | {key: value for key, value in saved.items() if key not in replace}
+            continue
+        exits[name] = saved | door
+        if name in manual_doors and "frame" not in door:
+            for key in ("frame", "openFrame", "lockedFrame", "frameFlip"):
+                exits[name].pop(key, None)
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):
         raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
@@ -624,6 +624,14 @@ def room_structure(d, s, layout, strokes, doors, manual_doors, height):
         if top and exits:
             frames = registered_door_frames(registered_root(d), s["tileSize"])
             exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys())
+            for exit in exits:
+                door = doors.get(exit["id"], {})
+                if "openFrame" not in door:
+                    continue
+                if door["openFrame"] is None:
+                    exit.pop("openFrame", None)
+                else:
+                    exit["openFrame"] = door["openFrame"]
         if not top:
             frames = framed_cells(exits)
             changed.update(frames ^ framed_cells(old_exits))
@@ -962,8 +970,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 material_inputs.extend(os.path.relpath(file, d.resolve()) for file in files)
             for entry in active_doors.values():
                 for key in ("frame", "openFrame"):
-                    if key in entry and placed_props[entry[key]]["footprint"] != [1, 1]:
-                        raise ValueError(f"{entry[key]}: 문틀은 1×1칸 프롭이어야 합니다.")
+                    if (frame := entry.get(key)) and placed_props[frame]["footprint"] != [1, 1]:
+                        raise ValueError(f"{frame}: 문틀은 1×1칸 프롭이어야 합니다.")
             sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets, structure.get("wallShades", ())),
                        *exit_sprites(s, structure["exits"], placed_props, bool(height))]
             actors, feet = layout.get("actors", []), layout.get("feet", {})

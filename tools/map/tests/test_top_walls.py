@@ -10,7 +10,7 @@ from PIL import Image
 import map as map_tool
 from conftest import REPO, read, write
 from map_geometry import render_preview
-from map_walls import exit_sprites, reframe_top_exits
+from map_walls import exit_sprites, read_wall, reframe_top_exits, wall_sprites
 from test_map import SETTINGS, base, decide, map_dir, settings
 from top_walls import FRONT, TopWallRoom, top_wall_pieces
 
@@ -37,12 +37,14 @@ def test_wall_pieces_shades_and_exit_sides_match_app(tmp_path):
         [".........", ".##D##F#.", ".#.....F.", ".D.fff.D.", ".#.....F.", ".###d#F#.", "........."],
         ["###F###", "#.#F##.", "D.....D", "#BBdBB#", "###D###"],
         ["#######", "#######", "#.....#", "#.fff.#", "#..F..#", "#######"],
+        ["#######", "S.....#", "S.....#", "#######"],
     ]
-    grids.extend(["".join(rng.choices(".#BFfDd", weights=(15, 4, 2, 3, 2, 1, 1), k=9)) for _ in range(6)]
+    grids.extend(["".join(rng.choices(".#BSFfDd", weights=(15, 4, 2, 2, 3, 2, 1, 1), k=9)) for _ in range(6)]
                  for _ in range(60))
     front = {"regions": list(range(FRONT["required"])), "fallback": 1}
     sets = {"F": front, "f": {**front, "regions": list(range(len(FRONT["pieces"])))},
-            "#": {"shape": "box", "shade": True}, "B": {"shape": "box", "shade": None}}
+            "#": {"shape": "box", "shade": True}, "S": {"shape": "box", "shade": True},
+            "B": {"shape": "box", "shade": None}}
     reference = app_contract(tmp_path, """
 const { topWallPieces, topWallRoom, exitWallSides } = await server.ssrLoadModule('/src/shared/maker/topWalls.ts')
 const { grids, sets } = JSON.parse(readFileSync(0, 'utf8'))
@@ -52,7 +54,7 @@ for (const [name, set] of Object.entries(sets)) {
 const result = grids.map(rows => {
   const grid = {
     size: [rows[0].length, rows.length],
-    wall: (x, y) => '#BFf'.includes(rows[y]?.[x] ?? '.') ? rows[y][x] : null,
+    wall: (x, y) => Object.hasOwn(sets, rows[y]?.[x]) ? rows[y][x] : null,
     exit: (x, y) => rows[y]?.[x] === 'D' ? 'framed' : rows[y]?.[x] === 'd' ? 'open' : null
   }
   const room = topWallRoom(grid)
@@ -71,6 +73,40 @@ console.log(JSON.stringify(result))
         result["sides"] = [[list(side) for side in room.exit_sides(cell)] for cell in exits]
         actual.append(result)
     assert actual == json.loads(reference)
+    # North and west are different sets at (1, 1). The combined shade uses the north set's image.
+    assert {"at": [1, 1], "set": "#", "piece": 2} in actual[3]["shades"]
+
+
+def test_box_variant_pictures_match_app_for_counts_one_to_three(tmp_path):
+    expected = json.loads(app_contract(tmp_path, r"""
+const { mkdirSync, writeFileSync } = await import('node:fs')
+const { join, dirname } = await import('node:path')
+const { boxWallSetFiles } = await server.ssrLoadModule('/tests/fixtures/box-wall.ts')
+const { boxWallVariant } = await server.ssrLoadModule('/src/shared/maker/boxWalls.ts')
+const { readBoxWallOutput } = await server.ssrLoadModule('/src/shared/maker/wall.ts')
+console.log(JSON.stringify([1, 2, 3].map(count => {
+  const folder = join(process.argv[2], String(count))
+  for (const [name, bytes] of Object.entries(boxWallSetFiles(16, count))) {
+    const path = join(folder, name)
+    mkdirSync(dirname(path), { recursive: true })
+    const data = name.endsWith('wall.json') ? bytes.toString().replace(/"count": (\d+)/, '"count": $1.0') : bytes
+    writeFileSync(path, data)
+  }
+  const meta = readBoxWallOutput(JSON.parse(readFileSync(join(folder, 'assets/box_stone/wall.json'), 'utf8')))
+  return Array.from({ length: 6 }, (_, x) => boxWallVariant(x, 1, meta.variants))
+})))
+""", args=(str(tmp_path),)))
+    s = {"view": "top-down", "tileSize": 16}
+    walls = [[None] * 6, ["box_stone"] * 6]
+    pieces = [[-1] * 6, [0] * 6]
+    for count, variants in enumerate(expected, 1):
+        root = tmp_path / str(count) / "assets"
+        wall = read_wall(root, s, "box_stone")
+        sprites = list(wall_sprites(s, walls, pieces, {"box_stone": wall}))
+        assert len(sprites) == len(variants)
+        with Image.open(root / "box_stone/walls.png") as atlas:
+            expected_pictures = [atlas.crop((0, v * 16, 16, (v + 1) * 16)).tobytes() for v in variants]
+        assert [image.tobytes() for _, _, _, image in sprites] == expected_pictures
 
 
 def test_stage_05_top_walls_and_door_frames(map_dir, tmp_path, capsys):
@@ -124,6 +160,36 @@ writeBoxWallFixture(process.argv[2])
     assert map_tool.run(map_dir) == 0
     assert read(map_dir / "map.json") == output
     assert (map_dir / "map-preview.png").read_bytes() == preview
+
+    draft_file = map_dir / "05-map/placement.json"
+    draft = read(draft_file)
+    east = next(exit for exit in draft["exits"] if exit["id"] == "east")
+    east.update(opens="key", link={"room": "hall", "exit": "west"})
+    write(draft_file, draft)
+    picks = ["box_door_side_closed", "box_door_side_right_closed"]
+    props = {path.parent.name: read(path) for path in assets.glob("*/prop.json")}
+    expected = json.loads(app_contract(tmp_path, """
+const { pickClosedFrame } = await server.ssrLoadModule('/src/shared/maker/roomWalls.ts')
+const { room, east, props, picks } = JSON.parse(readFileSync(0, 'utf8'))
+let exit = east
+console.log(JSON.stringify(picks.map(frame => {
+  exit = pickClosedFrame(room, { ...exit, frame }, props)
+  return exit
+})))
+""", {"room": draft, "east": east, "props": props, "picks": picks}))
+    for frame, picked in zip(picks, expected):
+        decide(map_dir, "redo")
+        assert map_tool.run(map_dir, exits=[("east", 6, 3, frame)]) == 0
+        assert next(exit for exit in read(map_dir / "map.json")["exits"] if exit["id"] == "east") == picked
+    decide(map_dir, "redo")
+    opened = "box_door_side_right_open"
+    assert map_tool.run(map_dir, exits=[("east", 6, 3, picks[0], opened)]) == 0
+    explicit = next(exit for exit in read(map_dir / "map.json")["exits"] if exit["id"] == "east")
+    assert explicit == {**expected[0], "openFrame": opened}
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, exits=[("east", 6, 3, picks[0], "none")]) == 0
+    explicit = next(exit for exit in read(map_dir / "map.json")["exits"] if exit["id"] == "east")
+    assert explicit == {key: value for key, value in expected[0].items() if key != "openFrame"}
 
 
 def test_right_door_falls_back_to_a_mirrored_floor_frame():
