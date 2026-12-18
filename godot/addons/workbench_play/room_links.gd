@@ -4,6 +4,7 @@ extends Node
 const MapLoader = preload("map.gd")
 const ARRIVAL := &"workbench_room_arrival"
 const KEY_RUN := "key_run"
+const KEY_NOTICE_OUTLINE := 4
 const ENEMY := &"workbench_enemy"
 const PUBLISHED_ROOMS := "res://generated/rooms"
 
@@ -17,6 +18,7 @@ var _key_run := {"count": 0, "picked": {}, "opened": {}}
 var _picked_keys: Dictionary
 var _opened_key_doors: Dictionary
 var _key_notice: Label
+var _key_notice_anchor := Vector2.ZERO
 var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
@@ -125,14 +127,26 @@ func _show_key_notice(id: String) -> void:
 	var notice := Label.new()
 	notice.text = "열쇠 필요"
 	notice.z_index = 100
-	notice.add_theme_constant_override("outline_size", 4)
+	notice.add_theme_constant_override("outline_size", KEY_NOTICE_OUTLINE)
 	_host.add_child(notice)
 	var bounds := notice.get_combined_minimum_size()
-	notice.position = _room.exit_spot(id) - Vector2(bounds.x / 2.0, _room.tile_size + bounds.y)
+	_key_notice_anchor = _room.exit_spot(id) - Vector2(bounds.x / 2.0, _room.tile_size + bounds.y)
 	_key_notice = notice
+	_fit_key_notice()
 	var expiry := notice.create_tween()
 	expiry.tween_interval(2.0)
 	expiry.tween_callback(notice.queue_free)
+
+func _fit_key_notice() -> void:
+	if not is_instance_valid(_key_notice):
+		return
+	# Clamp in viewport coordinates so camera movement and zoom are included.
+	var to_view := _host.get_global_transform_with_canvas()
+	var bounds := to_view * Rect2(_key_notice_anchor, _key_notice.size).grow(KEY_NOTICE_OUTLINE)
+	var viewport := _host.get_viewport_rect()
+	var limit := (viewport.end - bounds.size).max(viewport.position)
+	var shift := bounds.position.clamp(viewport.position, limit) - bounds.position
+	_key_notice.position = _key_notice_anchor + to_view.affine_inverse().basis_xform(shift)
 
 func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
@@ -164,6 +178,7 @@ func _inside(id: String) -> Vector2:
 	return spot
 
 func _process(_delta: float) -> void:
+	_fit_key_notice()
 	if _changing or _hero_down():
 		return
 	if get_tree().get_nodes_in_group(ENEMY).is_empty():
