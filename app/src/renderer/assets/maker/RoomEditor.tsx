@@ -671,9 +671,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [motionPending, motionRequest])
   const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && addon[0] !== null && !addon[0].groundMotion
   const needsQuarterFloorAddon = !!background.floor && addon[0] !== null && !addon[0].quarterFloor
-  // A wall warning above the stage changes its position. Keep its reasons fixed until the stroke ends.
-  const wallAddonMap = stroke.current ? latest.current : map
-  const wallReasons = addon[0] ? roomWallAddonMissing(addon[0].wallApis, wallAddonMap, initial.wallSets, initial.props) : []
+  const wallReasons = addon[0] ? roomWallAddonMissing(addon[0].wallApis, map, initial.wallSets, initial.props) : []
   const addonFeatures = [
     ...(tool === 'picture' ? ['pictures' as const] : []),
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
@@ -2472,13 +2470,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
-    {needsPropLayerAddon && <p className="caption room-addon-note" role="status">Godot에서는 지금 정지 그림</p>}
-    {needsGroundMotionAddon && <p className="caption room-addon-note" role="status">게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)</p>}
-    {needsQuarterFloorAddon && <p className="caption room-addon-note" role="status">현재 실행 애드온에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.</p>}
-    {!registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0) &&
-      <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
-        features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
-    {!justPublished && addonNote && <p className="caption room-addon-note" role="status">{addonNote}</p>}
+    <div className="room-addon-slot">
+      {needsPropLayerAddon && <p className="caption" role="status">Godot에서는 지금 정지 그림</p>}
+      {needsGroundMotionAddon && <p className="caption" role="status">게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)</p>}
+      {needsQuarterFloorAddon && <p className="caption" role="status">현재 실행 애드온에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.</p>}
+      {!registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0) &&
+        <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
+          features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
+      {!justPublished && addonNote && <p className="caption" role="status">{addonNote}</p>}
+    </div>
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()

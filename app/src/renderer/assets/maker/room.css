@@ -197,9 +197,8 @@
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
 .room-layer-list { max-block-size: min(300px, 34vh); overflow-y: auto; }
-.room-resize-history, .room-addon-note, .room-screen > .play-addon-update { padding: 8px 12px; }
-.room-screen > .play-addon-update { flex: none; }
-.room-resize-history { max-block-size: 24vh; overflow-y: auto; }
+.room-addon-slot { flex: none; block-size: 80px; padding: 8px 12px; overflow-y: auto; }
+.room-resize-history { padding: 8px 12px; max-block-size: 24vh; overflow-y: auto; }
 .room-resize-history h2 { margin: 6px 0 0; font-size: 13px; }
 .room-resize-history .room-resize-notice { padding-inline: 0; }
 .room-hidden-layer { min-height: 1lh; margin: 0; padding: 0 10px; color: #ffae75; font-size: 12px; }
