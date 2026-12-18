@@ -37,6 +37,7 @@ const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 const QUARTER_FLOOR_API := 1
 const TOP_WALL_API := 1
+const BOX_WALL_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -101,6 +102,7 @@ var _shadow_ground: Texture2D
 var _base_shadow_ground: Texture2D
 var _shadow_stamps: Dictionary[Vector2i, Array] = {}
 var _wall_top := 0.0
+var _wall_floor: Node2D
 var _silhouettes := false
 var _silhouette_shader: Shader
 # Actor (Node2D) → GhostMask. Untyped like _lifted: a game frees its actors (an enemy dies) and a typed dictionary
@@ -217,9 +219,10 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 			problems.append("높이 정보가 맞지 않아 방을 열지 못했습니다: " + problem[1])
 			return false
 	for node in _room_nodes:
-		remove_child(node)
+		node.get_parent().remove_child(node)
 		node.queue_free()
 	_room_nodes.clear()
+	_wall_floor = null
 	_shadow_layer = null
 	_shadow_ground = null
 	_base_shadow_ground = null
@@ -317,7 +320,13 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_exits[exit.id] = {"data": exit, "sprite": sprite}
 		sprite.position = exit_spot(exit.id).round()
 		set_exit_open(exit.id, false)
-		_add_room_node(sprite)
+		var frame: String = exit.get("frame", "")
+		var closed := _read(_asset_root.path_join(frame).path_join("prop.json")) if not frame.is_empty() else {}
+		if closed.get("exitFrame") == true and closed.get("exitLayer") == "floor":
+			sprite.z_index = 0
+			_add_room_node(sprite, _flat_wall_floor())
+		else:
+			_add_room_node(sprite)
 	_build_pictures(folder, data.get("pictures", []))
 	# Last, so the walls and props that widen the camera's room are known (W11-M1).
 	if view == "quarter" and options.get("outside_floor", true):
@@ -1425,13 +1434,62 @@ func _wall_foot(source: Dictionary, piece: int, cell: Vector2i) -> Texture2D:
 	source.feet[key] = ImageTexture.create_from_image(image)
 	return source.feet[key]
 
+func _flat_wall_floor() -> Node2D:
+	if _wall_floor == null:
+		_wall_floor = Node2D.new()
+		_wall_floor.name = "WallFloor"
+		# Ground and its motion are at −3. Side rooms use −2 for props behind the actor.
+		_wall_floor.z_index = -3 if view == "side" else -2
+		_add_room_node(_wall_floor)
+	return _wall_floor
+
+func _flat_wall_atlas(layer: TileMapLayer, folder: String, meta: Dictionary, rows: int) -> Dictionary:
+	var file: String = meta.get("file", "")
+	var texture := _texture(folder.path_join(file)) if not file.is_empty() else null
+	if texture == null or not meta.get("pieces") is Array:
+		push_warning("Missing flat wall atlas: " + folder.path_join(file))
+		return {}
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = texture
+	atlas.texture_region_size = Vector2i(tile_size, tile_size)
+	var pieces := {}
+	for piece: Dictionary in meta.pieces:
+		var column := int(piece.atlas[0])
+		for row in rows:
+			atlas.create_tile(Vector2i(column, row))
+		pieces[int(piece.index)] = column
+	return {"id": layer.tile_set.add_source(atlas), "pieces": pieces}
+
 func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
 	var sources := {}
+	var box_sources := {}
+	var shade_sources := {}
+	var box_layer: TileMapLayer
+	var shade_layer: TileMapLayer
+	var shades: Array = data.get("wallShades", [])
 	for wall_set: Dictionary in data.get("wallSets", []):
 		var folder := _asset_root.path_join(wall_set.name)
 		var meta := _read(folder.path_join("wall.json"))
+		if meta.get("view") == "top-down" and meta.get("tileSize") == tile_size and meta.get("version") == 3 and meta.get("shape") == "box":
+			var variants: Variant = meta.get("variants")
+			if not variants is Dictionary or variants.get("pick") != "cell-sum" or not _layer_int(variants.get("count"), 1, 4):
+				push_warning("Incompatible box wall variants: " + wall_set.name)
+				continue
+			if box_layer == null:
+				var floor := _flat_wall_floor()
+				if not shades.is_empty():
+					shade_layer = _tile_layer("WallShades", floor)
+				box_layer = _tile_layer("BoxWalls", floor)
+			var count := int(variants.count)
+			var box := _flat_wall_atlas(box_layer, folder, meta, count)
+			if not box.is_empty():
+				box["variants"] = count
+				box_sources[wall_set.name] = box
+			if shade_layer != null and meta.has("shade"):
+				shade_sources[wall_set.name] = _flat_wall_atlas(shade_layer, folder, meta.shade, 1)
+			continue
 		var front_height: Variant = meta.get("frontHeight", 1)
-		if meta.get("version") != 2 or meta.get("view") != "top-down" or meta.get("tileSize") != tile_size or not _layer_int(front_height, 1, 2):
+		if meta.get("version") != 2 or meta.has("shape") or meta.get("view") != "top-down" or meta.get("tileSize") != tile_size or not _layer_int(front_height, 1, 2):
 			push_warning("Missing or incompatible top-down wall set: " + wall_set.name)
 			continue
 		var height := tile_size * int(front_height)
@@ -1462,13 +1520,24 @@ func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
 	var pieces_grid: Array = data.get("wallPieces", [])
 	for y in mini(walls.size(), pieces_grid.size()):
 		for x in mini(walls[y].size(), pieces_grid[y].size()):
-			var source: Dictionary = sources.get(walls[y][x], {})
+			var key: Variant = walls[y][x]
 			var piece := int(pieces_grid[y][x])
+			var cell := Vector2i(x, y)
+			var box: Dictionary = box_sources.get(key, {})
+			if not box.is_empty() and box.pieces.has(piece):
+				box_layer.set_cell(cell, box.id, Vector2i(box.pieces[piece], (x + y) % int(box.variants)))
+				continue
+			var source: Dictionary = sources.get(key, {})
 			if source.is_empty() or not source.pieces.has(piece):
 				continue
 			var tile: Vector3i = source.pieces[piece]
-			layer.set_cell(Vector2i(x, y), source.id, Vector2i(tile.x, tile.y), tile.z)
+			layer.set_cell(cell, source.id, Vector2i(tile.x, tile.y), tile.z)
 			_wall_top = minf(_wall_top, (y + 1) * tile_size - source.height)
+	for shade: Dictionary in shades:
+		var source: Dictionary = shade_sources.get(shade.set, {})
+		var piece := int(shade.piece)
+		if not source.is_empty() and source.pieces.has(piece):
+			shade_layer.set_cell(Vector2i(_point(shade.at)), source.id, Vector2i(source.pieces[piece], 0))
 
 func _build_walls(data: Dictionary) -> void:
 	var walls: Array = data.get("walls", [])
@@ -1605,7 +1674,7 @@ func _build_collision(layer_number: int, platform_thickness: int) -> void:
 		body.add_child(collision)
 	_add_room_node(body)
 
-func _tile_layer(layer_name: String) -> TileMapLayer:
+func _tile_layer(layer_name: String, parent: Node2D = null) -> TileMapLayer:
 	var layer := TileMapLayer.new()
 	layer.name = layer_name
 	layer.tile_set = TileSet.new()
@@ -1615,7 +1684,7 @@ func _tile_layer(layer_name: String) -> TileMapLayer:
 		layer.tile_set.tile_shape = TileSet.TILE_SHAPE_ISOMETRIC
 		layer.tile_set.tile_layout = TileSet.TILE_LAYOUT_DIAMOND_DOWN
 	layer.position = cell_center(Vector2i.ZERO) - layer.map_to_local(Vector2i.ZERO)
-	_add_room_node(layer)
+	_add_room_node(layer, parent)
 	return layer
 
 func _build_side_boundaries(layer_number: int) -> void:
@@ -1845,9 +1914,9 @@ static func _display_texture(texture: Texture2D, smooth: bool) -> Texture2D:
 		image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-func _add_room_node(node: Node2D) -> void:
+func _add_room_node(node: Node2D, parent: Node2D = null) -> void:
 	_room_nodes.append(node)
-	add_child(node, true)
+	(parent if parent != null else self).add_child(node, true)
 
 func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 	if rows.size() != int(dimensions.y):
