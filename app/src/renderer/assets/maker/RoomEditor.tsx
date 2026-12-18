@@ -671,7 +671,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [motionPending, motionRequest])
   const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && addon[0] !== null && !addon[0].groundMotion
   const needsQuarterFloorAddon = !!background.floor && addon[0] !== null && !addon[0].quarterFloor
-  const wallReasons = addon[0] ? roomWallAddonMissing(addon[0].wallApis, map, initial.wallSets, initial.props) : []
+  // A wall warning above the stage changes its position. Keep its reasons fixed until the stroke ends.
+  const wallAddonMap = stroke.current ? latest.current : map
+  const wallReasons = addon[0] ? roomWallAddonMissing(addon[0].wallApis, wallAddonMap, initial.wallSets, initial.props) : []
   const addonFeatures = [
     ...(tool === 'picture' ? ['pictures' as const] : []),
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
