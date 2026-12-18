@@ -9,7 +9,7 @@ import {
 } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces, type ExitSide } from '../../src/shared/maker/topWalls'
 import { TOP_DOOR_SET, TOP_DOOR_STATES, TOP_WALL_SET, TOP_WALL_TILE, topDoorName } from '../fixtures/top-wall'
-import { BOX_DOOR_ROOM, BOX_WALL_SET, boxDoorName, boxRoomFixture } from '../fixtures/box-wall'
+import { BOX_DOOR_ROOM, BOX_DOOR_SET, BOX_WALL_SET, boxDoorName, boxRoomFixture } from '../fixtures/box-wall'
 
 const tile = TOP_WALL_TILE
 const topSet = (frontHeight = 1) => ({
@@ -194,12 +194,45 @@ it('reads a top-down map with set names and frameFlip, and refuses :low keys and
   expect(readMapOutput({ ...output, walls: output.walls.map((row) => row.map((key) => key && `${key}:low`)) }, settings)).toBeNull()
 })
 
+describe('choosing a frame set for a new exit', () => {
+  const box = { ...topSet(), box: { variants: [topSet().high] } }
+  const wallSets = { ...sets, [BOX_WALL_SET]: box }
+  const right = boxDoorName('side-right', 'closed')
+  const floorFrame = { exitSide: 'side-right', exitState: 'closed', exitSet: BOX_DOOR_SET, exitLayer: 'floor' } as const
+  const props = { ...doorProps(), [right]: floorFrame }
+  const walled = () => surroundRoom(blank([7, 5]), BOX_WALL_SET, wallSets)
+  const exit = { id: 'new', cell: [6, 2] as [number, number] }
+  const addExit = (room: RoomPlacement, available = props) => {
+    const next = resolveRoomWalls({ ...room, exits: [...room.exits, exit] }, wallSets, room)
+    return reframeExits(next, room, available, wallSets).exits.at(-1)
+  }
+
+  it('uses the local wall layer, or leaves the choice open when two sets fit it', () => {
+    const room = walled()
+    expect(addExit(room)).toMatchObject({ frame: right, lockedFrame: right })
+    expect(addExit(room, { ...props, other: { ...floorFrame, exitSet: 'other' } })).toBe(exit)
+
+    room.walls[1][6] = TOP_WALL_SET
+    room.walls[3][6] = TOP_WALL_SET
+    expect(addExit(room)).toMatchObject({ frame: topDoorName('side', 'closed'), frameFlip: true })
+    room.walls[1][6] = BOX_WALL_SET
+    expect(addExit(room)).toBe(exit)
+  })
+
+  it('uses the room’s set first when it has the needed side', () => {
+    const room = walled()
+    room.exits = [{ id: 'up', cell: [3, 0], frame: topDoorName('up', 'closed') }]
+    expect(addExit(room)).toMatchObject({ frame: topDoorName('side', 'closed'), frameFlip: true })
+    expect(addExit(room, { ...doorProps(TOP_DOOR_STATES, ['up']), [right]: floorFrame })).toMatchObject({ frame: right })
+  })
+})
+
 describe('W93 review', () => {
   const props = doorProps()
   /** The editor's `resolveWalls`: walls, then the frames of exits whose wall side changed, then pieces again. */
   const after = (before: RoomPlacement, next: RoomPlacement) => {
     const resolved = resolveRoomWalls(next, sets, before)
-    const framed = reframeExits(resolved, before, props)
+    const framed = reframeExits(resolved, before, props, sets)
     return framed === resolved ? resolved : resolveRoomWalls(framed, sets, before)
   }
   const place = (room: RoomPlacement, cell: [number, number]) => after(room, { ...room, exits: [{ id: 'door', cell }] })

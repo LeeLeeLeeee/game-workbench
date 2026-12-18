@@ -192,15 +192,54 @@ console.log(JSON.stringify(picks.map(frame => {
     assert explicit == {key: value for key, value in expected[0].items() if key != "openFrame"}
 
 
+def test_new_door_frame_set_matches_app(tmp_path):
+    door = {"id": "right", "cell": [4, 2], "framePosition": "cell"}
+    entry = {"id": "up", "cell": [2, 0], "frame": "standing_up"}
+    wall_sets = {"box": {"shape": "box"}, "front": {}}
+    frames = {"floor_right": ("floor", "side-right", "closed", True),
+              "standing_side": ("standing", "side", "closed", False),
+              "standing_up": ("standing", "up", "closed", False)}
+    batch = []
+    for nearby, prior, extra, expected in [
+        (("box", "box"), [], {}, "floor_right"),
+        (("front", "front"), [], {}, "standing_side"),
+        (("box", "box"), [entry], {}, "standing_side"),
+        (("box", "front"), [], {}, None),
+        (("box", "box"), [], {"other_right": ("other", "side-right", "closed", True)}, None),
+    ]:
+        box = "box"
+        walls = [[box, box, None, box, box], [box, None, None, None, nearby[0]],
+                 [box, None, None, None, None], [box, None, None, None, nearby[1]], [box] * 5]
+        exits = [*prior, door]
+        names = {**frames, **extra}
+        actual = reframe_top_exits(walls, exits, walls, prior, names, set(), wall_sets)
+        assert actual[-1].get("frame") == expected
+        assert actual[-1].get("frameFlip", False) == (expected == "standing_side")
+        batch.append({"walls": walls, "prior": prior, "exits": exits, "names": names, "actual": actual})
+
+    app_frames = json.loads(app_contract(tmp_path, """
+const { reframeExits } = await server.ssrLoadModule('/src/shared/maker/roomWalls.ts')
+const wallSets = { box: { box: { variants: [] } }, front: {} }
+console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(({walls, prior, exits, names}) => {
+  const before = { view: 'top-down', size: [walls[0].length, walls.length], walls, exits: prior }
+  const props = Object.fromEntries(Object.entries(names).map(([name, [exitSet, exitSide, exitState, floor]]) =>
+    [name, { exitSet, exitSide, exitState, exitLayer: floor ? 'floor' : undefined }]))
+  return reframeExits({ ...before, exits }, before, props, wallSets).exits
+})))
+""", batch))
+    assert app_frames == [case["actual"] for case in batch]
+
+
 def test_right_door_falls_back_to_a_mirrored_floor_frame():
     walls = [["box", "box", "box"], ["box", None, None], ["box", "box", "box"]]
     exits = [{"id": "right", "cell": [2, 1], "framePosition": "cell"}]
-    names = {"door": ("doors", "side", "closed")}
-    framed = reframe_top_exits(walls, exits, walls, [], names, set())
+    names = {"door": ("doors", "side", "closed", True)}
+    sets = {"box": {"shape": "box"}}
+    framed = reframe_top_exits(walls, exits, walls, [], names, set(), sets)
     assert framed == [{**exits[0], "frame": "door", "lockedFrame": "door", "frameFlip": True}]
-    assert reframe_top_exits(walls, exits, walls, [], names, {"right"}) == exits
-    names["right_door"] = ("doors", "side-right", "closed")
-    assert reframe_top_exits(walls, framed, walls, framed, names, set()) == framed
+    assert reframe_top_exits(walls, exits, walls, [], names, {"right"}, sets) == exits
+    names["right_door"] = ("doors", "side-right", "closed", True)
+    assert reframe_top_exits(walls, framed, walls, framed, names, set(), sets) == framed
 
     frame = Image.new("RGBA", (12, 12), "red")
     frame.putpixel((0, 0), (0, 255, 0, 255))
