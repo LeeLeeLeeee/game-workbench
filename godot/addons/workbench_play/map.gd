@@ -36,6 +36,7 @@ const PICTURE_API := 1
 const PROP_LAYER_API := 1
 const GROUND_MOTION_API := 1
 const QUARTER_FLOOR_API := 1
+const TOP_WALL_API := 1
 const PICTURE_ID := "^[a-z][a-z0-9-]{0,47}$"
 const PICTURE_EDGE := 4096
 # Back pictures sit right behind the ground (−3), over the outside floor (−5) and a game's own backdrop (ember miner −5).
@@ -271,6 +272,8 @@ func open_data(folder: String, data: Dictionary, options: Dictionary = {}) -> bo
 		_read_floor(data)
 		_build_walls(data)
 		_build_heights(data, floor_sprite)
+	elif view == "top-down":
+		_build_walls(data)
 	if view == "quarter" or view == "side":
 		_build_brightness(data)
 	if view == "side":
@@ -558,7 +561,17 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	if view == "top-down" and entry.data.get("framePosition") == "cell":
 		var cell := Vector2i(_point(entry.data.cell))
 		picture_offset = _prop_foot(cell, Vector2.ONE) - exit_spot(id).round()
-	var meta := _set_prop(entry.sprite, frame, picture_offset)
+	var sprite: Sprite2D = entry.sprite
+	var meta := _set_prop(sprite, frame, picture_offset)
+	sprite.flip_h = bool(entry.data.get("frameFlip", false))
+	# Layer children use the original offsets and need their own reflection.
+	var artwork := sprite.get_node_or_null("Raise") as Node2D
+	if sprite.flip_h and artwork != null:
+		artwork.position.x = 2 * picture_offset.x
+		artwork.scale.x = -1.0
+	if sprite.flip_h and sprite.texture != null:
+		# Mirror the picture around its anchor while keeping the exit's sort point.
+		sprite.offset.x = 2 * picture_offset.x - sprite.offset.x - sprite.texture.get_width()
 	# A light-giving door frame shines while it is the frame on show.
 	if entry.has("light"):
 		_lights.erase(entry.light)
@@ -798,7 +811,10 @@ func _add_light(sprite: Sprite2D, light: Variant) -> PointLight2D:
 	point.texture = glow
 	point.color = Color.html(light.color)
 	point.energy = LIGHT_ENERGY
-	point.position = sprite.position + (sprite.offset + _point(light.at)) * sprite.scale
+	var light_at := _point(light.at)
+	if sprite.flip_h:
+		light_at.x = sprite.texture.get_width() - light_at.x
+	point.position = sprite.position + (sprite.offset + light_at) * sprite.scale
 	# The radius is the room's, not the picture's: a prop placed larger lights the same area.
 	# Quarter rooms lie on the floor (a flat ellipse); side rooms face the camera (a circle).
 	point.scale = Vector2(1, LIGHT_FLATTEN if view == "quarter" else 1.0)
@@ -1409,12 +1425,60 @@ func _wall_foot(source: Dictionary, piece: int, cell: Vector2i) -> Texture2D:
 	source.feet[key] = ImageTexture.create_from_image(image)
 	return source.feet[key]
 
+func _build_top_walls(data: Dictionary, layer: TileMapLayer) -> void:
+	var sources := {}
+	for wall_set: Dictionary in data.get("wallSets", []):
+		var folder := _asset_root.path_join(wall_set.name)
+		var meta := _read(folder.path_join("wall.json"))
+		var front_height: Variant = meta.get("frontHeight", 1)
+		if meta.get("version") != 2 or meta.get("view") != "top-down" or meta.get("tileSize") != tile_size or not _layer_int(front_height, 1, 2):
+			push_warning("Missing or incompatible top-down wall set: " + wall_set.name)
+			continue
+		var height := tile_size * int(front_height)
+		var rise := height - tile_size
+		var texture := _texture(folder.path_join(meta.file))
+		if texture != null and rise % 2 != 0:
+			# Keep the bottom edge fixed when the texture origin needs a half pixel.
+			texture = _pad_wall_atlas(texture, height)
+		if texture == null:
+			push_warning("Missing top-down wall texture: " + wall_set.name)
+			continue
+		var atlas := TileSetAtlasSource.new()
+		atlas.texture = texture
+		atlas.texture_region_size = Vector2i(tile_size, height + rise % 2)
+		var origin := Vector2i(0, ceili(rise / 2.0))
+		var pieces := {}
+		for piece: Dictionary in meta.pieces:
+			var coord := Vector2i(_point(piece.atlas))
+			if not atlas.has_tile(coord):
+				atlas.create_tile(coord)
+				atlas.get_tile_data(coord, 0).texture_origin = origin
+			var alternative := 0
+			if piece.get("flipX", false):
+				alternative = TileSetAtlasSource.TRANSFORM_FLIP_H
+			pieces[int(piece.index)] = Vector3i(coord.x, coord.y, alternative)
+		sources[wall_set.name] = {"id": layer.tile_set.add_source(atlas), "pieces": pieces, "height": height}
+	var walls: Array = data.walls
+	var pieces_grid: Array = data.get("wallPieces", [])
+	for y in mini(walls.size(), pieces_grid.size()):
+		for x in mini(walls[y].size(), pieces_grid[y].size()):
+			var source: Dictionary = sources.get(walls[y][x], {})
+			var piece := int(pieces_grid[y][x])
+			if source.is_empty() or not source.pieces.has(piece):
+				continue
+			var tile: Vector3i = source.pieces[piece]
+			layer.set_cell(Vector2i(x, y), source.id, Vector2i(tile.x, tile.y), tile.z)
+			_wall_top = minf(_wall_top, (y + 1) * tile_size - source.height)
+
 func _build_walls(data: Dictionary) -> void:
 	var walls: Array = data.get("walls", [])
 	if walls.is_empty():
 		return
 	var layer := _tile_layer("Walls")
 	layer.y_sort_enabled = true
+	if view == "top-down":
+		_build_top_walls(data, layer)
+		return
 	var sources := {}
 	for wall_set: Dictionary in data.get("wallSets", []):
 		var folder := _asset_root.path_join(wall_set.name)
