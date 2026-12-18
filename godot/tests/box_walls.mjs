@@ -1,7 +1,7 @@
 // Run with node godot/tests/box_walls.mjs [capture-directory] and the installed app dependencies.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -15,7 +15,7 @@ const godot = process.env.GODOT_BIN ?? (process.platform === 'darwin' ? '/Applic
 const captureDir = process.argv[2] && resolve(process.argv[2])
 const project = mkdtempSync(join(tmpdir(), 'wb-box-walls-'))
 const ground = [106, 102, 90, 255]
-const movingGround = [128, 118, 96, 255]
+const groundCuts = [[128, 118, 96, 255], [86, 135, 160, 255], [150, 88, 94, 255], [92, 146, 108, 255]]
 const actor = [249, 195, 76, 255]
 const prop = [38, 180, 125, 255]
 const pixel = (png, x, y) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x + 1) * 4)]
@@ -61,11 +61,10 @@ function writeActor() {
   write('actor.png', PNG.sync.write(art))
 }
 
-function checkCross(map, atlas, shades) {
-  const image = png('cross.png')
+function checkWallPixels(file, map, atlas, variants) {
+  const image = png(file)
   const tile = map.tileSize
   const seen = new Set()
-  const seenShades = new Set()
   for (const [y, row] of map.wallPieces.entries()) {
     for (const [x, piece] of row.entries()) {
       if (piece < 0) continue
@@ -73,10 +72,18 @@ function checkCross(map, atlas, shades) {
       // Whole-cell comparison catches any flip, incorrect variant, crop or rise.
       for (let py = 0; py < tile; py++) for (let px = 0; px < tile; px++) {
         assert.deepEqual(pixel(image, x * tile + px, y * tile + py),
-          pixel(atlas, piece * tile + px, ((x + y) % 4) * tile + py), `wall at ${x},${y} pixel ${px},${py}`)
+          pixel(atlas, piece * tile + px, ((x + y) % variants) * tile + py), `${file} wall at ${x},${y} pixel ${px},${py}`)
       }
     }
   }
+  assert.equal(seen.size, 12, 'The cross covers every wall piece')
+  assert.deepEqual(pixel(image, tile / 2, tile / 2), ground, 'A hidden wall leaves the floor visible')
+}
+
+function checkShadedFloor(file, map, shades, movingGround) {
+  const image = png(file)
+  const tile = map.tileSize
+  const seenShades = new Set()
   for (const { at: [x, y], piece } of map.wallShades) {
     seenShades.add(piece)
     const base = x === 3 && y === 1 ? movingGround : ground
@@ -84,13 +91,10 @@ function checkCross(map, atlas, shades) {
       const rgba = pixel(image, x * tile + px, y * tile + py)
       const alpha = pixel(shades, piece * tile + px, py)[3]
       const expected = base.map((channel, i) => i === 3 ? channel : Math.round(channel * (255 - alpha) / 255))
-      assert.ok(rgba.every((channel, i) => Math.abs(channel - expected[i]) <= 1), `shade at ${x},${y} pixel ${px},${py}`)
+      assert.ok(rgba.every((channel, i) => Math.abs(channel - expected[i]) <= 1), `${file} shade at ${x},${y} pixel ${px},${py}`)
     }
   }
-  assert.equal(seen.size, 12, 'The cross covers every wall piece')
   assert.equal(seenShades.size, 4, 'The cross covers every shade')
-  assert.deepEqual(pixel(image, 16, 16), ground, 'A hidden wall leaves the floor visible')
-  assert.deepEqual(pixel(png('cross/map-ground.png'), 3 * tile + 1, tile + 1), ground, 'The floor PNG stays unchanged')
 }
 
 function checkDoors(map) {
@@ -110,7 +114,7 @@ function checkDoors(map) {
 
 function saveCaptures() {
   mkdirSync(captureDir, { recursive: true })
-  for (const name of readdirSync(project).filter(name => /^(cross|doors-|mixed).*\.png$/.test(name))) {
+  for (const name of ['cross.png', 'cross-motion.png', 'doors-closed.png', 'doors-open.png', 'doors-locked.png', 'mixed.png']) {
     copyFileSync(join(project, name), join(captureDir, name))
   }
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', '12', '-i', join(project, 'walk-%03d.png'),
@@ -141,7 +145,39 @@ try {
     groups: [{ tileset: 'motion', durations: [200, 200, 200, 200], rows: [0, 1], places: [[64, 0, 0], [96, 32, 0]] }]
   }
   json('cross/map.json', crossMap)
-  write('cross/map-ground-motion.png', flat(128, 32, movingGround))
+  const motion = new PNG({ width: 128, height: 32 })
+  for (let y = 0; y < motion.height; y++) {
+    for (let x = 0; x < motion.width; x++) {
+      motion.data.set(groundCuts[Math.floor(x / 32)], (y * motion.width + x) * 4)
+    }
+  }
+  write('cross/map-ground-motion.png', PNG.sync.write(motion))
+
+  const asset = `assets/${box.BOX_WALL_SET}`
+  const smallCross = box.boxRoomFixture(box.BOX_CROSS_ROOM, 16)
+  smallCross.walls[0][0] = box.BOX_WALL_SET
+  for (const variants of [1, 2, 3]) {
+    const files = box.boxWallSetFiles(smallCross.tileSize, variants)
+    const meta = JSON.parse(files[`${asset}/wall.json`].toString())
+    const label = `variants-${variants}`
+    if (variants === 1) delete meta.shade
+    json(`${label}/${asset}/wall.json`, meta)
+    write(`${label}/${asset}/walls.png`, files[`${asset}/walls.png`])
+    if (meta.shade) write(`${label}/${asset}/shade.png`, files[`${asset}/shade.png`])
+    writeRoom(label, { ...smallCross, wallShades: meta.shade ? smallCross.wallShades : [] }, box.BOX_CROSS_ROOM)
+  }
+  const boxMeta = readJson(`${asset}/wall.json`)
+  const boxAtlas = readFileSync(join(project, asset, 'walls.png'))
+  for (const [label, override] of Object.entries({
+    'wrong-v1-box': { version: 1 },
+    'wrong-v2-box': { version: 2 },
+    'wrong-v3-missing-shape': { shape: undefined },
+    'wrong-v3-other-shape': { shape: 'front' }
+  })) {
+    json(`${label}/${asset}/wall.json`, { ...boxMeta, ...override })
+    write(`${label}/${asset}/walls.png`, boxAtlas)
+    writeRoom(label, cross, box.BOX_CROSS_ROOM)
+  }
 
   const doors = box.boxRoomFixture(box.BOX_DOOR_ROOM)
   // The north door carries its closed frame's layer when the other states omit it.
@@ -173,7 +209,7 @@ try {
 
   const quiet = { ...process.env, QUIET_WINDOW: '1' }
   const run = (...args) => {
-    const result = spawnSync(godot, ['--path', project, '--script', 'res://test.gd', ...args],
+    const result = spawnSync(godot, ['--path', project, '--fixed-fps', '100', '--script', 'res://test.gd', ...args],
       { encoding: 'utf8', timeout: 30_000, env: { ...quiet, ...quietGodotEnv(quiet) } })
     const output = result.stdout + result.stderr
     assert.ifError(result.error)
@@ -183,8 +219,18 @@ try {
   }
   run('--headless')
   run('--', 'capture', ...(captureDir ? ['walk'] : []))
-  const asset = `assets/${box.BOX_WALL_SET}`
-  checkCross(cross, png(`${asset}/walls.png`), png(`${asset}/shade.png`))
+  const shades = png(`${asset}/shade.png`)
+  checkWallPixels('cross.png', cross, png(`${asset}/walls.png`), 4)
+  checkShadedFloor('cross.png', cross, shades, groundCuts[0])
+  checkShadedFloor('cross-motion.png', cross, shades, groundCuts[1])
+  assert.deepEqual(pixel(png('cross/map-ground.png'), 97, 33), ground, 'The floor PNG stays unchanged')
+  for (const variants of [1, 2, 3]) {
+    checkWallPixels(`variants-${variants}.png`, smallCross, png(`variants-${variants}/${asset}/walls.png`), variants)
+  }
+  for (const { at: [x, y] } of smallCross.wallShades) {
+    assert.deepEqual(pixel(png('variants-1.png'), x * smallCross.tileSize, y * smallCross.tileSize),
+      ground, 'A set without shade leaves the floor visible')
+  }
   checkDoors(doors)
   const image = png('mixed.png')
   assert.deepEqual(pixel(image, 80, 20), [95, 85, 110, 255], 'W93 wall rises over the box wall')

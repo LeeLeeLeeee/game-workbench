@@ -24,10 +24,9 @@ func _check() -> void:
 	_check_that(not room.get_node("WallFloor").y_sort_enabled, "Box wall floor group is flat")
 	var walls := room.get_node("WallFloor/BoxWalls") as TileMapLayer
 	var shades := room.get_node("WallFloor/WallShades") as TileMapLayer
+	var old_floor := room.get_node("WallFloor")
 	var data := room._read("res://cross/map.json")
-	for cell in walls.get_used_cells():
-		_check_that(walls.get_cell_atlas_coords(cell) == Vector2i(int(data.wallPieces[cell.y][cell.x]), (cell.x + cell.y) % 4), "Box variant at %s" % cell)
-		_check_that(walls.get_cell_alternative_tile(cell) == 0, "Box wall never flips")
+	_check_wall_cells("cross", 4)
 	_check_that(walls.get_cell_source_id(Vector2i.ZERO) == -1, "Skip the hidden box wall")
 	_check_that(room.get_node("Collision").get_cell_source_id(Vector2i.ZERO) != -1, "Hidden box wall still collides")
 	_check_that(not room.can_move(room.cell_center(Vector2i(3, 1)), room.cell_center(Vector2i(2, 1))), "A wall blocks movement")
@@ -37,24 +36,25 @@ func _check() -> void:
 		_check_that(shades.get_cell_atlas_coords(cell) == Vector2i(int(shade.piece), 0), "Shade column at %s" % cell)
 	if capture:
 		await _save("cross.png")
+		for frame in 25:
+			await process_frame
+		await _save("cross-motion.png")
 	if not _open("doors"):
 		quit(1)
 		return
-	var floor := room.get_node("WallFloor")
-	_check_that(floor != walls.get_parent(), "Replacing the room removes the previous wall floor")
-	for state: String in STATES:
-		for id: String in room._exits:
-			var entry: Dictionary = room._exits[id]
-			entry.data["opens"] = "key" if state == "locked" else ""
-			room.set_exit_open(id, state == "open")
-			_check_that(entry.sprite.get_parent() == floor, "%s remains on the floor when %s" % [id, state])
-		if capture:
-			await _save("doors-%s.png" % state)
-	if walk:
-		await _walk()
+	await process_frame
+	await process_frame
+	_check_that(not is_instance_valid(old_floor), "Replacing a room frees its wall floor")
+	_check_that(not is_instance_valid(walls), "Replacing a room frees its box tiles")
+	_check_that(not is_instance_valid(shades), "Replacing a room frees its shade tiles")
+	var old_door := room.get_node("WallFloor/exit-1")
+	await _check_doors()
 	if not _open("mixed"):
 		quit(1)
 		return
+	await process_frame
+	await process_frame
+	_check_that(not is_instance_valid(old_door), "Replacing a room frees its floor door")
 	var upright := room.get_node("exit-3") as Sprite2D
 	_check_that(upright.get_parent() == room, "A standing closed frame sorts with actors")
 	for is_open in [true, false]:
@@ -68,6 +68,7 @@ func _check() -> void:
 	_add_actor(Vector2(208, 78))
 	if capture:
 		await _save("mixed.png")
+	await _check_formats()
 	if not failed:
 		print("BOX_WALLS_OK")
 	quit(1 if failed else 0)
@@ -77,13 +78,71 @@ func _check_that(condition: bool, message: String) -> void:
 		push_error(message)
 		failed = true
 
-func _open(label: String) -> bool:
+func _open(label: String, local_assets := false) -> bool:
 	var folder := "res://" + label
-	if not room.open(folder, {"asset_root": "res://assets", "outside_floor": false, "shadows": false}):
+	var assets := folder.path_join("assets") if local_assets else "res://assets"
+	if not room.open(folder, {"asset_root": assets, "outside_floor": false, "shadows": false}):
 		push_error("Cannot open " + label + ": " + str(room.problems))
 		return false
 	viewport.size = room.size * room.tile_size
 	return true
+
+func _check_wall_cells(label: String, variants: int) -> void:
+	var walls := room.get_node_or_null("WallFloor/BoxWalls") as TileMapLayer
+	_check_that(walls != null, "%s has a box wall layer" % label)
+	if walls == null:
+		return
+	var pieces: Array = room._read("res://%s/map.json" % label).wallPieces
+	var used := 0
+	for y in pieces.size():
+		for x in pieces[y].size():
+			var piece := int(pieces[y][x])
+			if piece < 0:
+				continue
+			used += 1
+			var cell := Vector2i(x, y)
+			_check_that(walls.get_cell_atlas_coords(cell) == Vector2i(piece, (x + y) % variants), "%s tile at %s" % [label, cell])
+			_check_that(walls.get_cell_alternative_tile(cell) == 0, "%s never flips at %s" % [label, cell])
+	_check_that(walls.get_used_cells().size() == used, "%s draws exactly the mapped wall cells" % label)
+
+func _check_doors() -> void:
+	var floor := room.get_node("WallFloor")
+	var inner := room.cell_center(Vector2i(3, 2))
+	_check_that(room._exits.size() == 4, "The room has four doors")
+	for state: String in STATES:
+		var is_open := state == "open"
+		for id: String in room._exits:
+			var entry: Dictionary = room._exits[id]
+			entry.data["opens"] = "key" if state == "locked" else ""
+			room.set_exit_open(id, is_open)
+			room.set_exit_blocked(id, not is_open)
+			_check_that(entry.sprite.get_parent() == floor, "%s remains on the floor when %s" % [id, state])
+			var spot := room.exit_spot(id)
+			_check_that(room.can_move(inner, spot) == is_open, "%s admits entry into its cell only while open (%s)" % [id, state])
+			_check_that(room.can_move(spot, inner) == is_open, "%s admits return into the room only while open (%s)" % [id, state])
+		if capture:
+			await _save("doors-%s.png" % state)
+		if is_open and walk:
+			await _walk()
+
+func _check_formats() -> void:
+	for variants in [1, 2, 3]:
+		var label := "variants-%s" % variants
+		if not _open(label, true):
+			failed = true
+			return
+		_check_that(room.tile_size == 16, "%s uses 16px tiles" % label)
+		_check_wall_cells(label, variants)
+		_check_that(room.has_node("WallFloor/WallShades") == (variants > 1), "%s creates a shade layer only with shade entries" % label)
+		if capture:
+			await _save("%s.png" % label)
+	for label in ["wrong-v1-box", "wrong-v2-box", "wrong-v3-missing-shape", "wrong-v3-other-shape"]:
+		if not _open(label, true):
+			failed = true
+			return
+		_check_that(not room.has_node("WallFloor"), "%s is rejected as a box set" % label)
+		var standing := room.get_node("Walls") as TileMapLayer
+		_check_that(standing.get_used_cells().is_empty(), "%s is also rejected as a standing set" % label)
 
 func _add_actor(foot: Vector2) -> Node2D:
 	var actor := Node2D.new()
@@ -98,8 +157,6 @@ func _add_actor(foot: Vector2) -> Node2D:
 	return actor
 
 func _walk() -> void:
-	for id: String in room._exits:
-		room.set_exit_open(id, true)
 	var route := [Vector2(112, 16), Vector2(112, 80), Vector2(176, 80), Vector2(176, 112),
 		Vector2(48, 112), Vector2(48, 80), Vector2(112, 80), Vector2(112, 16)]
 	var actor := _add_actor(route[0])
