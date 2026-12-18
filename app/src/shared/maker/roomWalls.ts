@@ -377,6 +377,11 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
 type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet' | 'exitLayer'>>>
 const frameSets = (props: FrameProps) => new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
 
+/** Draft props stay available to draw existing doors. Only registered frames can be picked automatically. */
+export function registeredExitFrameProps(props: Readonly<Record<string, FrameProps[string] & Pick<RoomPropImage, 'folder'>>>): FrameProps {
+  return Object.fromEntries(Object.entries(props).filter(([, prop]) => prop.folder && prop.exitSet))
+}
+
 /** W93: the set a door frame prop belongs to, or the room's only set when `frame` is empty. */
 export function exitFrameSet(props: FrameProps, frame?: string): string | undefined {
   if (frame) return Object.hasOwn(props, frame) ? props[frame].exitSet : undefined
@@ -450,7 +455,7 @@ const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a =
 /**
  * W93 review 1, 2: after any edit (walls painted or erased, an exit placed or moved), the exits whose wall side changed
  * from `before` take the frames of their set (`exitFrameSet`) for the new side, with nothing of the old pictures left.
- * An exit whose side stays keeps its pictures, the person's choice included. An exit is matched by name, then by cell;
+ * An exit whose side stays keeps its pictures, the person's choice included. A cell match is for a renamed exit;
  * a new top-down one can also take the room's choice or a set matching the wall's layer.
  */
 export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, props: FrameProps,
@@ -458,6 +463,7 @@ export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | '
   if (room.view !== 'quarter' && room.view !== 'top-down') return room
   const now = topWallRoom(topWallGrid(room))
   const then = topWallRoom(topWallGrid(before))
+  const currentIds = new Set(room.exits.map(({ id }) => id))
   let changed = false
   const exits = room.exits.map((exit) => {
     const cell = now.exitCell(...exit.cell)
@@ -465,7 +471,7 @@ export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | '
     const choice = choices.at(-1)
     if (!choice) return exit
     const previous = before.exits.find(({ id }) => id === exit.id) ??
-      before.exits.find(({ cell: [x, y] }) => x === exit.cell[0] && y === exit.cell[1])
+      before.exits.find(({ id, cell: [x, y] }) => !currentIds.has(id) && x === exit.cell[0] && y === exit.cell[1])
     if (previous && sameChoice(choice, exitWallSide(before.view, then.exitCell(...previous.cell)))) return exit
     const set = exitFrameSet(props, exit.frame)
     const frames = set ? firstSideFrames(props, set, choices)

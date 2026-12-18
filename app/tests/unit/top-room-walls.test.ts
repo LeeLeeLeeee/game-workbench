@@ -251,14 +251,16 @@ describe('W93 review', () => {
     expect(frames(horizontal)).toEqual(sideFrames('up'))
   })
 
-  it('2: keeps the person\'s frames when a door moves along a wall of the same side, and picks again when the side changes', () => {
-    const ring = painted(['########', '#......#', '#......#', '#......#', '########'])
+  it.each(['top-down', 'quarter'] as const)('2: keeps the person\'s frames on the same wall and picks again around a corner in %s', (view) => {
+    const ring = { ...painted(['########', '#......#', '#......#', '#......#', '########']), view }
     const placed = place(ring, [3, 0])
     const chosen = { ...placed, exits: [{ ...placed.exits[0], openFrame: topDoorName('down', 'open') }] }
     const moved = after(chosen, { ...chosen, exits: [{ ...chosen.exits[0], cell: [5, 0] }] })
     expect(frames(moved)).toEqual({ ...sideFrames('up'), openFrame: topDoorName('down', 'open') })
     const turned = after(moved, { ...moved, exits: [{ ...moved.exits[0], cell: [7, 2] }] })
-    expect(frames(turned)).toEqual(sideFrames('side', true))
+    expect(frames(turned)).toEqual(sideFrames(view === 'quarter' ? 'down' : 'side', true))
+    const left = after(turned, { ...turned, exits: [{ ...turned.exits[0], cell: [0, 2] }] })
+    expect(frames(left)).toEqual(sideFrames(view === 'quarter' ? 'up' : 'side', view === 'quarter'))
     // Painting a wall elsewhere is no reason to pick again.
     const painted2 = after(chosen, paintRoomWalls(chosen, [[2, 2]], TOP_WALL_SET, sets))
     expect(frames(painted2)).toEqual(frames(chosen))

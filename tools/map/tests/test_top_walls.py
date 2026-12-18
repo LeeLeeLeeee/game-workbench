@@ -127,6 +127,14 @@ writeBoxWallFixture(process.argv[2])
     atlas = Image.new("RGBA", (size * count, size * 2))
     atlas.paste("orange", (size * 2, size, size * 2 + 4, size * 2))
     atlas.save(front / "walls.png")
+    for prop in assets.glob("box_door_*/prop.json"):
+        name = prop.parent.name.replace("box_door", "front_door")
+        folder = assets / name
+        folder.mkdir()
+        meta = read(prop)
+        meta.pop("exitLayer")
+        write(folder / "prop.json", {**meta, "exitSet": "front_door"})
+        shutil.copyfile(prop.with_name(f"{prop.parent.name}.png"), folder / f"{name}.png")
     settings(map_dir, {**SETTINGS, "view": "top-down", "tileSize": size})
     base(map_dir)
     walls = [("box_stone", 1, 1, 6, 1), ("box_stone", 1, 1, 1, 6), ("box_stone", 1, 6, 6, 6),
@@ -167,7 +175,26 @@ writeBoxWallFixture(process.argv[2])
     east.update(opens="key", link={"room": "hall", "exit": "west"})
     write(draft_file, draft)
     picks = ["box_door_side_closed", "box_door_side_right_closed"]
-    props = {path.parent.name: read(path) for path in assets.glob("*/prop.json")}
+    props = {path.parent.name: {**read(path), "folder": str(path.parent)} for path in assets.glob("*/prop.json")}
+    before_placing = {**output, "walls": [row.copy() for row in output["walls"]]}
+    for door in output["exits"]:
+        x, y = door["cell"]
+        before_placing["walls"][y][x] = "front_wall" if door["id"] == "east" else "box_stone"
+    automatic = json.loads(app_contract(tmp_path, """
+const { reframeExits, registeredExitFrameProps } = await server.ssrLoadModule('/src/shared/maker/roomWalls.ts')
+const { room, props, steps } = JSON.parse(readFileSync(0, 'utf8'))
+const wallSets = { box_stone: { box: {} }, front_wall: {} }
+let current = { ...room, exits: [] }
+for (const exit of steps) {
+  const [x, y] = exit.cell
+  const walls = current.walls.map(row => row.slice())
+  walls[y][x] = null
+  current = reframeExits({ ...current, walls, exits: [...current.exits, exit] }, current, registeredExitFrameProps(props), wallSets)
+}
+console.log(JSON.stringify(current.exits))
+""", {"room": before_placing, "props": props,
+      "steps": [{key: door[key] for key in ("id", "cell", "framePosition")} for door in output["exits"][:2]]}))
+    assert automatic == output["exits"][:2]
     expected = json.loads(app_contract(tmp_path, """
 const { pickClosedFrame } = await server.ssrLoadModule('/src/shared/maker/roomWalls.ts')
 const { room, east, props, picks } = JSON.parse(readFileSync(0, 'utf8'))
@@ -190,6 +217,16 @@ console.log(JSON.stringify(picks.map(frame => {
     assert map_tool.run(map_dir, exits=[("east", 6, 3, picks[0], "none")]) == 0
     explicit = next(exit for exit in read(map_dir / "map.json")["exits"] if exit["id"] == "east")
     assert explicit == {key: value for key, value in expected[0].items() if key != "openFrame"}
+
+    decide(map_dir, "redo")
+    assert map_tool.run(map_dir, exits=[("north", 6, 2), ("new_north", 3, 1)]) == 0
+    doors = {exit["id"]: exit for exit in read(map_dir / "map.json")["exits"]}
+    assert doors["north"] == {
+        "id": "north", "cell": [6, 2], "framePosition": "cell",
+        "frame": "box_door_side_right_closed", "openFrame": "box_door_side_right_open",
+        "lockedFrame": "box_door_side_right_locked",
+    }
+    assert doors["new_north"] == {**output["exits"][0], "id": "new_north"}
 
 
 def test_new_door_frame_set_matches_app(tmp_path):
@@ -228,6 +265,61 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(({walls, prio
 })))
 """, batch))
     assert app_frames == [case["actual"] for case in batch]
+
+
+def test_door_batch_order_renames_and_registered_frames_match_app(tmp_path):
+    walls = [["box", "box", None, "box", "box"], ["box", None, None, None, "front"],
+             ["box", None, None, None, None], ["box", None, None, None, "front"], ["box"] * 5]
+    sets = {"box": {"shape": "box"}, "front": {}}
+    frames = {"floor_up": ("floor", "up", "closed", True), "floor_right": ("floor", "side-right", "closed", True),
+              "standing_up": ("standing", "up", "closed", False), "standing_side": ("standing", "side", "closed", False)}
+    north = {"id": "north", "cell": [2, 0]}
+    east = {"id": "east", "cell": [4, 2]}
+    old = {**north, "frame": "standing_up", "openFrame": "chosen_open"}
+    moved = {**old, "cell": east["cell"]}
+    renamed = {**old, "id": "renamed"}
+    replacement = {**north, "id": "replacement"}
+    draft = {"id": "draft", "cell": [1, 0], "frame": "draft_up"}
+    draft_walls = [row.copy() for row in walls]
+    draft_walls[0][1] = None
+    cases = [
+        (walls, [], [[north], [north, east]], frames, ["floor_up", "floor_right"], False),
+        (walls, [], [[east], [east, north]], frames, ["standing_side", "standing_up"], False),
+        (walls, [old], [[renamed]], frames, ["standing_up"], False),
+        (walls, [old], [[moved], [moved, replacement]], frames, ["standing_side", "standing_up"], False),
+        (draft_walls, [draft], [[draft, north]], {key: value for key, value in frames.items() if value[1] != "up"},
+         ["draft_up", None], True),
+    ]
+    batch = []
+    actual = []
+    for grid, prior, steps, registered, expected, include_draft in cases:
+        result = reframe_top_exits(grid, steps[-1], grid, prior, registered, set(), sets)
+        assert [door.get("frame") for door in result] == expected
+        actual.append(result)
+        batch.append({"walls": grid, "prior": prior, "steps": steps, "registered": registered, "includeDraft": include_draft})
+    assert actual[2] == [renamed]
+    assert "openFrame" not in actual[3][0] and actual[3][0]["frameFlip"] is True
+
+    expected = json.loads(app_contract(tmp_path, """
+const { reframeExits, registeredExitFrameProps } = await server.ssrLoadModule('/src/shared/maker/roomWalls.ts')
+const wallSets = { box: { box: {} }, front: {} }
+console.log(JSON.stringify(JSON.parse(readFileSync(0, 'utf8')).map(({walls, prior, steps, registered, includeDraft}) => {
+  const props = Object.fromEntries(Object.entries(registered).map(([name, [exitSet, exitSide, exitState, floor]]) =>
+    [name, { folder: `assets/characters/${name}`, exitSet, exitSide, exitState, exitLayer: floor ? 'floor' : undefined }]))
+  if (includeDraft) props.draft_up = { exitSet: 'draft', exitSide: 'up', exitState: 'closed', exitLayer: 'floor' }
+  const frames = registeredExitFrameProps(props)
+  let room = { view: 'top-down', size: [walls[0].length, walls.length], walls, exits: prior }
+  for (const step of steps) {
+    const exits = step.map(door => {
+      const existing = room.exits.find(({id}) => id === door.id)
+      return existing ? { ...existing, cell: door.cell } : door
+    })
+    room = reframeExits({ ...room, exits }, room, frames, wallSets)
+  }
+  return room.exits
+})))
+""", batch))
+    assert actual == expected
 
 
 def test_right_door_falls_back_to_a_mirrored_floor_frame():

@@ -14,7 +14,7 @@ import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoo
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
-import { exitFrameSet, exitFramePick, paintRoomWalls, pickClosedFrame, reframeExits, refreshBoxWalls, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
+import { exitFrameSet, exitFramePick, paintRoomWalls, pickClosedFrame, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -678,6 +678,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
     ...(needsQuarterFloorAddon ? ['quarterFloor' as const] : [])
   ]
+  const addonWarnings = [
+    needsPropLayerAddon && 'Godot에서는 지금 정지 그림',
+    needsGroundMotionAddon && '게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)',
+    needsQuarterFloorAddon && '현재 실행 애드온에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.'
+  ].filter((warning) => typeof warning === 'string')
+  const showAddonUpdate = !registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0)
   const tileNames = [...new Set([...Object.keys(initial.tiles), ...map.tilesets.map((link) => link.name), ...(map.unusedTilesets ?? [])])]
   const editablePlacements = tool === 'place' || tool === 'exit' || tool === 'picture'
   const showOriginal = !editablePlacements && tool !== 'wall' && !map.pictures?.length && map.version !== 3 && useOriginalGround && !!initial.originalPreview &&
@@ -691,8 +697,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.wallShades, map.terrain, map.terrains, background.floor])
   const { fallbacks: wallFallbacks, unfit, unclosed } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits])
-  const frameSetCount = useMemo(() => new Set(Object.values(initial.props)
-    .flatMap(({ exitSet }) => exitSet ? [exitSet] : [])).size, [initial.props])
+  const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
+  const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const registeredPlayer = useMemo(() => {
@@ -1031,7 +1037,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   /** Walls and pieces after an edit, with the door frames of exits whose wall side changed (W93 review 1, 2). */
   function resolveWalls(next: RoomPlacement, current: RoomPlacement): RoomPlacement {
     const resolved = resolveRoomWalls(next, initial.wallSets, current)
-    const framed = reframeExits(resolved, current, initial.props, initial.wallSets)
+    const framed = reframeExits(resolved, current, registeredFrames, initial.wallSets)
     return framed === resolved ? resolved : resolveRoomWalls(framed, initial.wallSets, current)
   }
 
@@ -1269,10 +1275,28 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const room = latest.current
     const exit = room.exits[index]
     if (!exit) return ''
-    const set = exitFrameSet(initial.props, exit.frame)
+    const set = exitFrameSet(registeredFrames, exit.frame)
     if (!set) return ''
-    if (!exitFramePick(room, exit.cell, initial.props, set)) return '문틀 방향 모름 · 직접 고르기'
+    if (!exitFramePick(room, exit.cell, registeredFrames, set)) return '문틀 방향 모름 · 직접 고르기'
     return exit.openFrame ? '' : '열린 그림 없음'
+  }
+
+  function roomAddonNotice(summary?: string, details?: ReactNode, action?: ReactNode) {
+    const updated = !justPublished && addonNote
+    if (!summary && !addonWarnings.length && !updated) return null
+    const count = addonWarnings.length + Number(!!summary)
+    const label = summary ?? (updated ? '애드온을 앱 것으로 바꿈' : `안내 ${count}`)
+    return <>
+      <details className="room-addon-details">
+        <summary className="caption">{label}{summary && count > 1 && ` · 안내 ${count}`} · 자세히</summary>
+        <div className="room-addon-panel">
+          {addonWarnings.map((warning) => <p className="caption" key={warning}>{warning}</p>)}
+          {details}
+          {updated && <p className="caption" role="status">{updated}</p>}
+        </div>
+      </details>
+      {action}
+    </>
   }
 
   function putExit(cell: Point, fromDoodle = false) {
@@ -2470,15 +2494,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </span>{' '}
       <Button disabled={locked} onClick={() => replaceRoomPlayer(registeredPlayer)}>새 주인공으로 바꾸기</Button>
     </div>}
-    <div className="room-addon-slot">
-      {needsPropLayerAddon && <p className="caption" role="status">Godot에서는 지금 정지 그림</p>}
-      {needsGroundMotionAddon && <p className="caption" role="status">게임에서는 지금 멈춘 물(Godot에서 해 보기에서는 움직임)</p>}
-      {needsQuarterFloorAddon && <p className="caption" role="status">현재 실행 애드온에서는 높은 바닥의 옆면과 벽 밑단이 편집 화면과 다르게 보여요.</p>}
-      {!registrationReview?.addonOutdated && (map.view === 'quarter' || addonFeatures.length > 0 || wallReasons.length > 0) &&
-        <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
-          features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)} />}
-      {!justPublished && addonNote && <p className="caption" role="status">{addonNote}</p>}
-    </div>
     <dialog ref={publishDialog} className="mk-manage-dialog room-publish-dialog" aria-labelledby={publishTitleId} aria-describedby={publishCopyId}>
       <form onSubmit={(event) => {
         event.preventDefault()
@@ -2590,6 +2605,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
       </div>
     </ViewBar>
+    <div className="room-addon-slot">
+      {showAddonUpdate ?
+        <PlayAddonUpdate gameId={gameId} addon={addon} outside={map.view === 'quarter'} install featureOnly
+          features={addonFeatures} wallReasons={wallReasons} onUpdated={(note, state) => updateRoomAddon(note, state.outsideFloor)}
+          renderNotice={roomAddonNotice} /> : roomAddonNotice()}
+    </div>
     <div className="room-workspace">
       <aside className="room-tools" aria-label="도구 설정">
         {showDoodle && doodleImport && <RoomDoodleImportPanel id={doodlePanelId} problem={doodleProblem}

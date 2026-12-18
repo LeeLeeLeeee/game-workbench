@@ -248,7 +248,7 @@ def first_side_frames(names, frame_set, choices):
 
 
 def new_exit_frames(walls, exits, exit, props, choices, wall_sets, names, frame_sets):
-    used = {props[other["frame"]][0] for other in exits if other is not exit and other.get("frame") in props}
+    used = {props[other["frame"]][0] for other in exits if other.get("frame") in props}
     if len(used) == 1 and (inherited := first_side_frames(names, next(iter(used)), choices)):
         return inherited
 
@@ -275,30 +275,33 @@ def reframe_top_exits(walls, exits, previous, old_exits, props, manual, wall_set
         names.setdefault(fields[:3], name)
     now, then = top_room(walls, exits), top_room(previous, old_exits)
     old_by_id = {exit["id"]: exit for exit in old_exits}
-    old_by_cell = {tuple(exit["cell"]): exit for exit in old_exits}
-    result = []
+    current_ids = {exit["id"] for exit in exits}
+    renamed_by_cell = {tuple(exit["cell"]): exit for exit in old_exits if exit["id"] not in current_ids}
+    # Existing doors are visible before any new door is placed. Process new doors in input order.
+    matched = {exit["id"]: old_by_id.get(exit["id"], renamed_by_cell.get(tuple(exit["cell"]))) for exit in exits}
+    placed = {exit["id"]: exit for exit in exits if matched[exit["id"]] is not None}
     for exit in exits:
+        name = exit["id"]
         cell = tuple(exit["cell"])
+        choices = now.exit_sides(cell)
+        placed[name] = exit
+        if name in manual:
+            placed[name] = pick_top_closed_frame(exit, choices, props, names)
+            continue
+        old = matched[name]
+        if not choices or (old is not None and choices[-1:] == then.exit_sides(tuple(old["cell"]))[-1:]):
+            continue
         frame = exit.get("frame")
         frame_set = props.get(frame, (None,))[0] if frame else only_set
-        choices = now.exit_sides(cell)
-        old = old_by_id.get(exit["id"], old_by_cell.get(cell))
-        if exit["id"] in manual:
-            result.append(pick_top_closed_frame(exit, choices, props, names))
-            continue
-        if not choices or (old is not None and choices[-1:] == then.exit_sides(tuple(old["cell"]))[-1:]):
-            result.append(exit)
-            continue
         frames = {}
         if frame_set:
             frames = first_side_frames(names, frame_set, choices)
         elif old is None and not (frame or exit.get("openFrame") or exit.get("lockedFrame")):
-            frames = new_exit_frames(walls, exits, exit, props, choices, wall_sets, names, frame_sets)
+            frames = new_exit_frames(walls, placed.values(), exit, props, choices, wall_sets, names, frame_sets)
         if frames:
-            exit = {key: value for key, value in exit.items() if key not in ("frame", "openFrame", "lockedFrame", "frameFlip")}
-            exit.update(frames)
-        result.append(exit)
-    return result
+            non_frame = {key: value for key, value in exit.items() if key not in ("frame", "openFrame", "lockedFrame", "frameFlip")}
+            placed[name] = non_frame | frames
+    return [placed[exit["id"]] for exit in exits]
 
 
 def resolve_pieces(walls, frames, sets, pieces, changed):
