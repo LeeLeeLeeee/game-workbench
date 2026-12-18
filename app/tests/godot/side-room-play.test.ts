@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 const skill = (id: string, character: string) => ({
   version: 2, id, name: id, description: '', character, motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,
@@ -60,7 +60,7 @@ it.skipIf(!existsSync(godot))('clears a side room with the player and walks out 
     }
     const frames = { frame: 'closed', openFrame: 'open' }
     // The room being tried, in a scene folder as the app writes it.
-    for (const file of scripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
     png('rooms/source/map-ground.png', 384, 96)
     write('rooms/source/room.tscn', scene('res://rooms/source/room_preview.gd'))
     write('rooms/source/map.json', JSON.stringify({
@@ -73,7 +73,7 @@ it.skipIf(!existsSync(godot))('clears a side room with the player and walks out 
       exits: [{ ...frames, id: 'gate', cell: [23, 3], opens: 'enemy-clear', link: { room: 'bell', exit: 'west' } }]
     }))
     // The linked room as 「게임에 넣기」 installs it: the shared scripts in _runtime and no hero of its own.
-    for (const file of scripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     png('assets/bell/map-ground.png', 384, 96)
     write('generated/rooms/bell/published.tscn', scene('res://generated/rooms/_runtime/room_preview.gd', [
       'map_folder = "res://assets/bell"',

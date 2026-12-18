@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
@@ -44,7 +45,7 @@ it.skipIf(!existsSync(godot))('opens a gate after clearing enemies and enters th
   try {
     write('project.godot', '[application]\nconfig/name="Room links test"\n')
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_objects.gd', 'player_life.gd']) {
+    for (const file of previewScripts) {
       if (existsSync(join(addon, file))) copyFileSync(join(addon, file), join(project, file))
     }
     copyFileSync(join(__dirname, '../fixtures/room-links.gd'), join(project, 'test.gd'))

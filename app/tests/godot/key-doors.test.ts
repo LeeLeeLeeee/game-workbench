@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const version = spawnSync(godot, ['--version'], { encoding: 'utf8', timeout: 5_000 })
@@ -55,7 +56,7 @@ it.skipIf(missingGodot)('keeps the right-wall key notice visible and carries key
       'window/stretch/mode="canvas_items"', ''
     ].join('\n'))
     const addon = join(__dirname, '../../../godot/addons/workbench_play')
-    for (const file of ['map.gd', 'room_preview.gd', 'room_links.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_objects.gd', 'player_life.gd']) {
+    for (const file of previewScripts) {
       copyFileSync(join(addon, file), join(project, file))
     }
     copyFileSync(join(__dirname, '../fixtures/key-doors.gd'), join(project, 'test.gd'))

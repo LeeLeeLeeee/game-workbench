@@ -8,6 +8,7 @@ const TopFight = preload("top_fight.gd")
 const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
+const CharacterMotion = preload("character_motion.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -21,6 +22,7 @@ const PlayerLife = preload("player_life.gd")
 
 var room: MapLoader
 var player: Node2D
+var character_motion: CharacterMotion
 var exit_label: Label
 ## In a room with heights: the cell the player stands on, why the last move stopped, and what the loader could not use,
 ## in Korean (the output window has the same in English).
@@ -89,6 +91,8 @@ func _ready() -> void:
 	room_links.add_arriving_player(data, get_tree(), scene_file_path)
 	var player_order := 9223372036854775807
 	var player_file := ""
+	var player_picture: Sprite2D
+	var player_room_feet := false
 	var placed: Array[Dictionary] = []
 	heights = int(data.get("version", 0)) >= 3
 	for mark: Dictionary in data.get("actors", []):
@@ -138,17 +142,27 @@ func _ready() -> void:
 			player = actor
 			player_order = order
 			player_file = texture_path
+			player_picture = sprite
+			player_room_feet = data.get("feet", {}).has(mark.asset)
+	if player != null:
+		character_motion = CharacterMotion.new()
+		add_child(character_motion)
+		character_motion.setup(player_picture, player_file.get_base_dir().path_join("asset.json"),
+			{"side": room.view == "side", "baseMotion": player_file.get_file().get_basename(),
+				"roomFeet": player_room_feet, "legacyFall": true})
 	if room.view == "side" and player != null:
 		side_body = SideBody.new()
 		side_body.speed = walk_speed
 		add_child(side_body)
-		side_body.setup(room, player, player as Sprite2D, player_file)
+		side_body.setup(room, player)
+		side_body.state_motion = character_motion
+		side_body.facing = -1 if player_picture.flip_h else 1
 		controls = "← → 이동 · Space 점프"
 	if player != null:
 		life = PlayerLife.new()
 		life.name = "PlayerLife"
 		add_child(life)
-		life.setup(self, hud, player as Sprite2D if player is Sprite2D else player.get_child(0) as Sprite2D, player_file)
+		life.setup(self, hud, player_picture, player_file, character_motion)
 	fight = SideFight.new() if room.view == "side" else TopFight.new()
 	fight.name = "SideFight" if room.view == "side" else "TopFight"
 	add_child(fight)
@@ -212,6 +226,7 @@ func _process(delta: float) -> void:
 		int(Input.is_physical_key_pressed(KEY_RIGHT)) - int(Input.is_physical_key_pressed(KEY_LEFT)),
 		int(Input.is_physical_key_pressed(KEY_DOWN)) - int(Input.is_physical_key_pressed(KEY_UP))
 	)
+	var before := player.position
 	var remaining := direction.normalized() * walk_speed * delta
 	var stopped := ""
 	# A long frame must still stop at the first blocked cell. A very short frame walks its tiny step too (W68a review):
@@ -225,6 +240,8 @@ func _process(delta: float) -> void:
 			break
 		player.position = next
 		remaining -= step
+	var moved := player.position - before
+	character_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
 	if room.hazard_at(room.cell_at(player.position)):
 		player.position = walk_start
 	if links == null:

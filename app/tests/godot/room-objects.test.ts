@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 // W60f: a dark side room lights its torch, the hero picks up a 「보물」 character and an item placed from the 아이템 tab,
 // and a 「스위치를 누르면」 exit opens with Z at its lever; an exit whose switch is gone stays open with a note.
@@ -40,7 +40,7 @@ it.skipIf(!existsSync(godot))('lights a side room, picks things up and opens an 
     png('assets/lever/lever.png', 16, 16)
     write('assets/lever/prop.json', JSON.stringify({ anchor: [8, 16], footprint: [1, 1] }))
     png('assets/items/coin/coin.png', 8, 8)
-    for (const file of scripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
     png('rooms/source/map-ground.png', 384, 96)
     write('rooms/source/room.tscn', ['[gd_scene load_steps=2 format=3]', '',
       '[ext_resource type="Script" path="res://rooms/source/room_preview.gd" id="1"]', '',

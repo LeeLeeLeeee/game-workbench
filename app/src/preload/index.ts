@@ -26,6 +26,8 @@ const config: ConfigApi = {
   pickGodotPath: invoke('pickGodotPath'),
   setGodotPath: invoke('setGodotPath'),
   pickGamePath: invoke('pickGamePath'),
+  getCharacterMotions: invoke('getCharacterMotions'),
+  saveCharacterMotions: invoke('saveCharacterMotions'),
   getSettings: invoke('getSettings'),
   saveSettings: invoke('saveSettings'),
   exportGame: invoke('exportGame'),

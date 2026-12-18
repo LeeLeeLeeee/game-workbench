@@ -81,7 +81,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)
-	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
+	play.attack_frame.connect(func(motion: String, frame: int, way: Vector2) -> void: _show(fighter, motion, frame, way))
 	return play
 
 ## Review 1: a skill made for side rooms puts its hit boxes above the feet (the kit's 「추 내려치기」: y −40 to −12).
@@ -132,6 +132,8 @@ func _track_hero() -> void:
 	if moved.length_squared() < 0.0001 or keys == Vector2.ZERO:
 		return
 	facing = moved.normalized()
+	if _character_motion(player) != null:
+		return
 	if absf(moved.x) > 0.001 and (moved.x < 0.0) != player.left:
 		_face(player, moved.x < 0.0)
 

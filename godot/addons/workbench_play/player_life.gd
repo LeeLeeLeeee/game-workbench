@@ -21,9 +21,11 @@ var hp := MAX_HP
 var max_hp := MAX_HP
 ## True from the fall until the room starts again.
 var down := false
+var reaction_picture := false
 
 var _host: Node2D
 var _picture: Sprite2D
+var _state_motion: Node
 var _arrival: Dictionary = {}
 var _safe_left := 0.0
 var _blink := 0.0
@@ -35,15 +37,17 @@ var _restarting := false
 
 ## host: room_preview.gd. hud: the CanvasLayer for the hearts. picture: the hero's Sprite2D (blinks, plays 「쓰러짐」).
 ## asset_file: a picture next to the hero's asset.json, for 「쓰러짐」.
-func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "") -> void:
+func setup(host: Node2D, hud: CanvasLayer, picture: Sprite2D, asset_file := "", state_motion: Node = null) -> void:
 	_host = host
 	_picture = picture
+	_state_motion = state_motion
 	# Called before room_links.gd uses up the arrival: keep it, so starting again enters by the same exit.
 	var arrival: Dictionary = host.get_tree().get_meta(RoomLinks.ARRIVAL, {})
 	if arrival.get("path") == host.scene_file_path:
 		_arrival = arrival.duplicate()
 		_arrival.erase(RoomLinks.KEY_RUN)
-	_fall = _fall_motion(asset_file)
+	if _state_motion == null:
+		_fall = _fall_motion(asset_file)
 	_hearts = Hearts.new()
 	_hearts.life = self
 	hud.add_child(_hearts)
@@ -56,6 +60,9 @@ func hit(damage: int) -> bool:
 	_hearts.queue_redraw()
 	if hp > 0:
 		_safe_left = SAFE_SECONDS
+		reaction_picture = _state_motion != null and _state_motion.report_state("hit")
+		if reaction_picture:
+			_show_picture(true)
 		return true
 	_fall_down()
 	return true
@@ -68,6 +75,7 @@ func _fall_down() -> void:
 	if body is Object and is_instance_valid(body):
 		body.set("player_input", false)
 		body.set("animate", false)
+	reaction_picture = _state_motion != null and _state_motion.report_state("defeat")
 	if not _fall.is_empty():
 		# A swing may have left its sheet on the picture (side_fight.gd uses hframes).
 		_picture.hframes = 1
@@ -77,7 +85,7 @@ func _fall_down() -> void:
 		_picture.region_enabled = true
 		_fall_ms = 0.0
 		_show_fall_frame()
-	elif _picture != null:
+	elif not reaction_picture and _picture != null:
 		_picture.self_modulate = Color(1, 1, 1, 0.45)
 	var info: Variant = _host.get("info_label")
 	if info is Label:
@@ -95,8 +103,9 @@ func _process(delta: float) -> void:
 		return
 	if _safe_left > 0.0:
 		_safe_left -= delta
-		_blink += delta
-		_show_picture(_safe_left <= 0.0 or int(_blink / BLINK_SECONDS) % 2 == 0)
+		if not reaction_picture:
+			_blink += delta
+			_show_picture(_safe_left <= 0.0 or int(_blink / BLINK_SECONDS) % 2 == 0)
 
 func _show_picture(shown: bool) -> void:
 	if _picture != null:

@@ -6,6 +6,7 @@ import type { PathListing, PathRef, PathResult, PathSnapshot, SkillPathLinkEdit,
 import type { AgentEnqueueResult, AgentId, AgentModelsView, AgentRunLog, AgentRunView, AgentSettings, AgentSettingsView, AgentStartResult, AgentTarget, StrongerRetry } from '../agents'
 import type { AssetEffect, AssetEffectsRead, EffectMaterialMakeResult, EffectMaterialView, EffectSaveResult } from '../assetEffects'
 import type { BugMemoDraft, BugMemoEntry } from '../bugMemos'
+import type { CharacterMotionNames } from '../characterMotions'
 import type { CleanupPick, CleanupResult, CleanupView } from '../cleanup'
 import type { FrameBox, SkillChecksAdoptCommand, SkillChecksFile } from '../combat'
 import type { ExportExclusions } from '../exportExclusions'
@@ -55,6 +56,8 @@ export interface ConfigApi {
 
   // Settings
   getSettings(gameId: string): Promise<SettingsView>
+  getCharacterMotions(gameId: string): Promise<CharacterMotionNames>
+  saveCharacterMotions(gameId: string, expectedPath: string, names: CharacterMotionNames): Promise<CharacterMotionNames>
   setGameGenre(gameId: string, genre: GameGenre | null): Promise<void>
   saveSettings(gameId: string, settings: Partial<GameSettings>, acceptFirstPalette?: true): Promise<void>
   exportGame(gameId: string, approval?: GameExportApproval): Promise<GameExportResult>

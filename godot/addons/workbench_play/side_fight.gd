@@ -316,7 +316,8 @@ func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
 	var damage: Variant = event.get("damage")
-	if _life() != null and (damage is int or damage is float) and _life().hit(int(damage)):
+	var life := _life()
+	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture:
 		_flash(player)
 
 ## room_preview.gd's player_life.gd (W62a), or null.
@@ -383,8 +384,20 @@ func _face(fighter: Dictionary, left: bool) -> void:
 	sprite.flip_h = left
 	sprite.offset.x = fighter.anchor.x - width if left else -fighter.anchor.x
 
+func _character_motion(fighter: Dictionary) -> Node:
+	if is_same(fighter, player) and is_instance_valid(_host) and "character_motion" in _host:
+		return _host.get("character_motion")
+	return null
+
 ## Shows the attack motion's frame from its sheet (<motion>.png beside asset.json), so the weapon tip effects find it.
-func _show(fighter: Dictionary, motion: String, frame: int) -> void:
+func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO) -> void:
+	var state_motion := _character_motion(fighter)
+	if state_motion != null:
+		if not _down():
+			if way == Vector2.ZERO:
+				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
+			state_motion.report_state("attack", way, motion, frame)
+		return
 	var sprite: Variant = fighter.sprite
 	if not sprite is Sprite2D:
 		return
@@ -408,7 +421,13 @@ func _show(fighter: Dictionary, motion: String, frame: int) -> void:
 
 ## Back to the placed picture once the swing and its cooldown are over.
 func _settle(fighter: Dictionary, plays: Array) -> void:
-	if fighter.sheet.is_empty() or plays.any(func(play: Node2D) -> bool: return not play.can_act()):
+	if plays.any(func(play: Node2D) -> bool: return not play.can_act()):
+		return
+	var state_motion := _character_motion(fighter)
+	if state_motion != null:
+		state_motion.finish_attack()
+		return
+	if fighter.sheet.is_empty():
 		return
 	var sprite: Sprite2D = fighter.sprite
 	var left := _facing_left(fighter)

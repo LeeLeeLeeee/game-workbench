@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 const skill = (id: string, character: string, knockback = 0) => ({
   version: 2, id, name: id, description: '', character, motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,
@@ -62,7 +62,7 @@ it.skipIf(!existsSync(godot))('takes health on hits, falls at 0 and starts the r
     const enemy = { asset: 'slime_lava', at: [124, 64], tag: 'enemy', scale: 1, order: 1 }
     const slime = { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
     // The start room: the hero, an enemy next to it and a gem to pick up.
-    for (const file of scripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`rooms/source/${file}`, readFileSync(join(addon, file)))
     png('rooms/source/map-ground.png', 384, 96)
     write('rooms/source/room.tscn', scene('res://rooms/source/room_preview.gd'))
     write('rooms/source/map.json', JSON.stringify({
@@ -73,7 +73,7 @@ it.skipIf(!existsSync(godot))('takes health on hits, falls at 0 and starts the r
     }))
     // Two installed rooms joined by doors: the bell's east door leads to the yard's west door and back. In the yard a
     // shaman stands by the door and pushes hard.
-    for (const file of scripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     const installed = (id: string, actors: object[], actorAssets: object, exits: object[]) => {
       png(`assets/${id}/map-ground.png`, 384, 96)
       write(`generated/rooms/${id}/published.tscn`, scene('res://generated/rooms/_runtime/room_preview.gd', [

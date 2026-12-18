@@ -19,6 +19,8 @@ export const IPC = {
   pickGodotPath: 'wb:pick-godot-path',
   setGodotPath: 'wb:set-godot-path',
   pickGamePath: 'wb:pick-game-path',
+  getCharacterMotions: 'wb:get-character-motions',
+  saveCharacterMotions: 'wb:save-character-motions',
   getSettings: 'wb:get-settings',
   saveSettings: 'wb:save-settings',
   exportGame: 'wb:export-game',

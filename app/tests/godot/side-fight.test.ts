@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
@@ -37,7 +38,7 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     for (const [room, hero, enemy] of [['fight', 100, 124], ['chase', 100, 170], ['far', 30, 300]]) {
       const folder = join(root, 'rooms', room as string)
       mkdirSync(folder, { recursive: true })
-      for (const file of readdirSync(addon).filter((file) => ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd'].includes(file))) copyFileSync(join(addon, file), join(folder, file))
+      for (const file of previewScripts) copyFileSync(join(addon, file), join(folder, file))
       writeFileSync(join(folder, 'ground.png'), PNG.sync.write(ground))
       writeFileSync(join(folder, 'room.tscn'), [
         '[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://rooms/${room}/room_preview.gd" id="1"]`,

@@ -60,6 +60,32 @@ test('게임 설정 saves production settings and supplies the palette to the ro
     await open.click()
     const dialog = page.getByRole('dialog')
     await dialog.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
+    const motionNames = dialog.getByRole('form', { name: '캐릭터 동작 이름' })
+    const values = [
+      ['걷기 동작', '걷기', '달리기'],
+      ['쏘기 동작', '쏘기', '발사'],
+      ['맞음 동작', '맞음', '비틀림'],
+      ['쓰러짐 동작', '쓰러짐', '눕기']
+    ]
+    for (const [label, fallback, custom] of values) {
+      await expect(motionNames.getByLabel(label)).toHaveValue(fallback)
+      await motionNames.getByLabel(label).fill(custom)
+    }
+    await motionNames.getByRole('button', { name: '동작 이름 저장' }).click()
+    await expect(motionNames.getByRole('status')).toHaveText('동작 이름을 저장했습니다.')
+    const motionFile = join(game, 'workbench-character-motions.json')
+    expect(JSON.parse(readFileSync(motionFile, 'utf8'))).toEqual({
+      version: 1, names: { move: '달리기', attack: '발사', hit: '비틀림', defeat: '눕기' }
+    })
+    await dialog.getByTitle('닫기 (Esc)').click()
+    await open.click()
+    await dialog.locator('details').filter({ hasText: '목록에 표시할 이름' }).getByText('자세히', { exact: true }).click()
+    for (const [label, , custom] of values) await expect(motionNames.getByLabel(label)).toHaveValue(custom)
+    await motionNames.getByLabel('걷기 동작').fill('')
+    await motionNames.getByRole('button', { name: '동작 이름 저장' }).click()
+    await expect(motionNames.getByLabel('걷기 동작')).toHaveValue('걷기')
+    expect(JSON.parse(readFileSync(motionFile, 'utf8')).names).toEqual({ attack: '발사', hit: '비틀림', defeat: '눕기' })
+
     const camera = dialog.getByLabel('제작 시점')
     const tile = dialog.getByLabel('한 칸 크기 (px)')
     const height = dialog.getByLabel('캐릭터 기준 키')
