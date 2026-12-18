@@ -2,7 +2,7 @@ import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
 import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
-import { isTopWallJson, isWallSettings, readTopWallOutput, topWallPictureSize, wallOutputSizes } from '../../shared/maker/wall'
+import { boxWallPictureSizes, isWallSettings, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat, wallOutputSizes } from '../../shared/maker/wall'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -92,6 +92,19 @@ export function tileMetadata(bytes: Buffer | null | undefined, path: string): un
   }
 }
 
+export function wallPictures(raw: unknown): string[] {
+  switch (wallFormat(raw)) {
+    case 'quarter': return ['walls.png', 'walls-low.png']
+    case 'top-front': return ['walls.png']
+    case 'top-box': {
+      const output = readBoxWallOutput(raw)
+      if (!output) throw new Error('wall.json의 상자 벽 조각, 변형과 그늘 구성을 확인하세요.')
+      return output.shade ? ['walls.png', 'shade.png'] : ['walls.png']
+    }
+    default: throw new Error('wall.json의 판·시점·모양 조합을 읽을 수 없습니다.')
+  }
+}
+
 export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, Buffer>, materials: AixelMaterials | null) {
   const metadata = kind + '.json'
   const raw = tileMetadata(files.get(metadata), metadata)
@@ -148,7 +161,19 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
     return { motions, lowerEmpty, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
   }
-  if (isTopWallJson(raw)) {
+  const pictures = wallPictures(raw)
+  if (!pictures.includes('shade.png') && files.has('shade.png')) {
+    throw new Error('shade.png를 지키려면 그늘을 적은 wall.json도 지켜야 합니다.')
+  }
+  const format = wallFormat(raw)
+  if (format === 'top-box') {
+    const box = readBoxWallOutput(raw)!
+    const { walls, shade } = boxWallPictureSizes(box)
+    check('walls.png', walls.width, walls.height)
+    if (shade) check('shade.png', shade.width, shade.height)
+    return { motions, detail: `벽 세트 위에서 봄 · 상자 · 조각 ${box.pieces.length} · 변형 ${box.variants}` }
+  }
+  if (format === 'top-front') {
     const top = readTopWallOutput(raw)
     if (!top) throw new Error('wall.json의 위에서 본 조각 구성과 앞면 높이를 확인하세요.')
     const { width, height } = topWallPictureSize(top)
@@ -179,8 +204,7 @@ export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials
   }
   const metadata = kind + '.json'
   const meta = read(metadata)
-  // W93: a top-down wall set (wall.json v2) has walls.png only.
-  const paths = kind === 'wall' ? isTopWallJson(tileMetadata(meta, metadata)) ? ['walls.png'] : ['walls.png', 'walls-low.png']
+  const paths = kind === 'wall' ? wallPictures(tileMetadata(meta, metadata))
     : kind === 'tileset' ? ['tiles.png', 'lower.png'] : ['tiles.png']
   const inputs = new Map([[metadata, meta], ...paths.map(path => [path, read(path)] as const)])
   if (kind === 'tileset' && hasTilesetVariants(tileMetadata(inputs.get(metadata), metadata))) {

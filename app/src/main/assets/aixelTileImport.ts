@@ -20,6 +20,7 @@ type TileBundle = Extract<AixelBundle, { kind: AixelTileKind }>
 const settingsPath = '.workbench/settings.json'
 const lowWall = 'walls-low.png'
 const highWall = 'walls.png'
+const wallShade = 'shade.png'
 const choiceId = (path: string) => 'file:' + path
 const agedEditors = new Set(['tiles.aseprite', 'walls.aseprite'])
 
@@ -84,6 +85,10 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     (metaState === 'bundle-changed' || metaState === 'both-changed')
   const removedEditedVariant = variant?.state === 'bundle-removed' && variant.game !== null &&
     (variant.game !== variant.base || previouslyKept)
+  const shade = rows.get(wallShade)
+  const removedEditedShade = shade?.state === 'bundle-removed' && shade.game !== null &&
+    (shade.game !== shade.base || previous?.oldBundle && !previous.oldBundle.has(wallShade) &&
+      (metaState === 'bundle-changed' || metaState === 'both-changed'))
   const changedInGame = (row: AixelFileCompare) => row.state === 'game-changed' || row.state === 'both-changed'
   // M41: first cuts and motion/ strips of a moving tileset are never mixed across versions.
   const motionTileset = kind === 'tileset' && [...rows.keys()].some(isTilesetMotionPath)
@@ -106,7 +111,8 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     if (motionTileset || row.path === lowWall) continue
     const pair = row.path === highWall ? rows.get(lowWall) : undefined
     if (!changedInGame(row) && !(pair && changedInGame(pair)) &&
-        !(removedEditedVariant && (row.path === TILESET_VARIANTS || row.path === metadata))) continue
+        !(removedEditedVariant && (row.path === TILESET_VARIANTS || row.path === metadata)) &&
+        !(removedEditedShade && (row.path === wallShade || row.path === metadata))) continue
     const missing = row.game === null || pair?.game === null
     choices.push({ kind: 'file', id: choiceId(row.path), path: row.path, motion: null, pixels: row.pixels,
       ...(pair ? { related: [pair.path] } : {}),
@@ -163,16 +169,19 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   const kept: string[] = []
   const chosenMeta = takeMeta ? bundle.inputs.get(metadata) : context.readAsset(metadata)
   const wantsVariants = kind === 'tileset' && hasTilesetVariants(tileMetadata(chosenMeta, metadata))
+  const wallMeta = kind === 'wall' ? tileMetadata(chosenMeta, metadata) : null
+  const wantsShade = isRecord(wallMeta) && wallMeta.shade !== undefined
   const removed: string[] = []
   for (const row of rows.values()) {
     const { path } = row
     const answer = answers[choiceId(path)]?.pick
-    const variantRemoved = (path === TILESET_VARIANTS || context.motionTileset) && !row.bundle
-    const useBundle = context.motionTileset || (variantRemoved ? answer === 'take-bundle' || !wantsVariants && answer !== 'keep-game' : take(path))
+    const optionalRemoved = (path === TILESET_VARIANTS || path === wallShade || context.motionTileset) && !row.bundle
+    const wantsFile = path === wallShade ? wantsShade : wantsVariants
+    const useBundle = context.motionTileset || (optionalRemoved ? answer === 'take-bundle' || !wantsFile && answer !== 'keep-game' : take(path))
     const bytes = useBundle ? bundle.inputs.get(path) : context.readAsset(path)
     if (bytes) selected.set(path, bytes)
     if (useBundle && row.game !== row.bundle) received.push(path)
-    if (useBundle && variantRemoved && row.game !== null) removed.push(path)
+    if (useBundle && optionalRemoved && row.game !== null) removed.push(path)
     if (!useBundle && row.game !== row.bundle && row.game !== null) kept.push(path)
   }
   let output: ReturnType<typeof checkTileFiles>
@@ -218,6 +227,7 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   for (const path of removed) add(path, null)
   const motions = { ...current?.motions }
   if (rows.has(TILESET_VARIANTS) && !wantsVariants) delete motions.variants
+  if (removed.includes(wallShade)) delete motions.shade
   for (const [motion, geometry] of Object.entries(output.motions)) motions[motion] = { ...motions[motion], ...geometry }
   const layout: Record<string, unknown> = { ...current, version: 1, kind, displayName, motions }
   const paletteFile = isRecord(current?.palette) && typeof current.palette.file === 'string' ? current.palette.file : null

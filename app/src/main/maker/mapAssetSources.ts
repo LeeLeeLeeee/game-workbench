@@ -4,7 +4,7 @@ import { MAP_ASSET_FIELDS, fitsMap, mapAssetChoices, readRoomMapOutput, type Map
 import { isRecord } from '../../shared/validators'
 import { isPropFix, propCanvas, propFixProblem, propSizeLabel } from '../../shared/maker/prop'
 import { readTilesetMotion, readTilesetOutput, tileDimensions, type TilesetMotion, type TilesetOutput, type TilesetSettings } from '../../shared/maker/tileset'
-import { isTopWallJson, readTopWallOutput, topWallPictureSize } from '../../shared/maker/wall'
+import { boxWallPictureSizes, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { aixelMaterialId, EMPTY_LOWER_MATERIAL, materialLabel, readRegisteredTileMaterials, tileSettings, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER } from '../assets/registrationOutput'
 import { pngThumbnail } from '../infra/pngThumb'
@@ -92,14 +92,27 @@ const ready = (state: unknown): boolean => state === 'done' || state === 'needs_
 function mapWallChoice(
   raw: unknown, image: (file: string) => PNG | null
 ): { tileSize: number; view: 'quarter' | 'top-down'; atlas: PNG; pieceHeight: number } | null {
-  if (isTopWallJson(raw)) {
+  const format = wallFormat(raw)
+  if (format === 'top-box') {
+    const box = readBoxWallOutput(raw)
+    if (!box) return null
+    const { walls, shade } = boxWallPictureSizes(box)
+    const atlas = image('walls.png')
+    if (atlas?.width !== walls.width || atlas.height !== walls.height) return null
+    if (shade) {
+      const strip = image('shade.png')
+      if (strip?.width !== shade.width || strip.height !== shade.height) return null
+    }
+    return { tileSize: box.tileSize, view: 'top-down', atlas, pieceHeight: box.tileSize }
+  }
+  if (format === 'top-front') {
     const top = readTopWallOutput(raw)
     const atlas = top && image('walls.png')
     if (!top || !atlas) return null
     const { width, height } = topWallPictureSize(top)
     return atlas.width === width && atlas.height === height ? { tileSize: top.tileSize, view: 'top-down', atlas, pieceHeight: height } : null
   }
-  if (!isRecord(raw) || raw.version !== 1 || raw.view !== 'quarter' || typeof raw.tileSize !== 'number' ||
+  if (format !== 'quarter' || !isRecord(raw) || typeof raw.tileSize !== 'number' ||
       !Number.isSafeInteger(raw.tileSize) || raw.tileSize < 8 || raw.tileSize > 64 || raw.tileSize % 2 ||
       raw.tileWidth !== raw.tileSize || raw.tileHeight !== raw.tileSize / 2 || typeof raw.columns !== 'number' ||
       !Number.isSafeInteger(raw.columns) || raw.columns < 1 || !isRecord(raw.high) || !isRecord(raw.low) ||
@@ -123,7 +136,7 @@ function mapWallChoice(
     indices.add(piece.index)
     masks.set(piece.mask, piece.index)
   }
-  return masks.has(65) && masks.get(65) === raw.fallback ? { tileSize: raw.tileSize, view: raw.view, atlas: high, pieceHeight: highStep } : null
+  return masks.has(65) && masks.get(65) === raw.fallback ? { tileSize: raw.tileSize, view: 'quarter', atlas: high, pieceHeight: highStep } : null
 }
 
 /** The same pure tiles and opaque-pixel means used by map.py, including rounding ties to even. */
