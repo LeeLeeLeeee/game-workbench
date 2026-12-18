@@ -664,7 +664,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [motionPending, motionRequest])
   const needsGroundMotionAddon = hasMotionTiles && !!bakedMotion?.value && addon[0] !== null && !addon[0].groundMotion
   const needsQuarterFloorAddon = !!background.floor && addon[0] !== null && !addon[0].quarterFloor
+  const needsTopWallAddon = (map.view === 'top-down' && map.walls.some(row => row.some(Boolean))) ||
+    map.exits.some(exit => 'frameFlip' in exit && exit.frameFlip === true)
   const addonFeatures = [
+    ...(needsTopWallAddon ? ['topWall' as const] : []),
     ...(tool === 'picture' ? ['pictures' as const] : []),
     ...(needsPropLayerAddon ? ['propLayers' as const] : []),
     ...(needsGroundMotionAddon ? ['groundMotion' as const] : []),
