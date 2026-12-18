@@ -1,4 +1,4 @@
-import type { DirectionId } from '../../shared/contracts/assets'
+import { isGameScale, type DirectionId } from '../../shared/contracts/assets'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { sha256 } from '../infra/jsonStore'
@@ -202,7 +202,10 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
   const hash = sha256(JSON.stringify({ source, name: manifest.name, motions: motionRefs, rig, profile: profileRef, files: hashes,
     ...('bodySize' in common ? { bodySize: common.bodySize } : {}),
     ...(cutIds ? { cutIds } : {}) }))
-  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds }
+  // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
+  const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
+  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds,
+    bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 
 export function readAixelBundle(folder: string) {

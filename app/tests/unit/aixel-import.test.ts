@@ -121,15 +121,34 @@ it.each([
 })
 
 /** A library bundle whose game profile sets the reference height; the basis picture draws a 48-row body in a 64-row frame. */
-function writeProfileBundle(referenceHeight: number, body: 'biped' | 'quadruped' | null) {
+function writeProfileBundle(referenceHeight: number, body: 'biped' | 'quadruped' | null, version?: number) {
   const library = join(root, 'library')
   bundle = join(library, 'exports', fixture.assetId)
   cpSync(fixtureDir, bundle, { recursive: true })
   mkdirSync(join(library, 'profiles'))
   const gameId = 'size-reference'
-  writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, referenceHeight }))
+  writeFileSync(join(library, 'profiles', gameId + '.json'), JSON.stringify({ gameId, version, referenceHeight }))
   writeManifest({ rig: { ...fixture.rig, body }, profile: { gameId, version: 1 } })
 }
+
+it.each(['biped', 'quadruped'] as const)('suggests original size for a %s drawn against the current game height', body => {
+  expect(saveGameMake(productionSettings(game), 'side', 20, 2)).toEqual({ ok: true })
+  writeProfileBundle(40, body, 1)
+  expect(planAixelImport(bundle, game)).toMatchObject({ status: 'first-install', suggested: { gameScale: 1 } })
+})
+
+it('uses the creation height when it is recorded, even after the profile changes edition', () => {
+  expect(saveGameMake(productionSettings(game), 'side', 20, 2)).toEqual({ ok: true })
+  writeProfileBundle(40, 'quadruped', 2)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 40 / 96 } })
+  const profile = { gameId: 'size-reference', version: 1 }
+  writeManifest({ profile, bodySize: { measure: 'length', times: 1.5, cells: 60, personHeight: 40 } })
+  const digest = readAixelBundle(bundle).hash
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 1 } })
+  writeManifest({ profile, bodySize: { measure: 'length', times: 1.5, cells: 72, personHeight: 48 } })
+  expect(readAixelBundle(bundle).hash).toBe(digest)
+  expect(planAixelImport(bundle, game)).toMatchObject({ suggested: { gameScale: 40 * 1.5 / 58 } })
+})
 
 // W75 size 리뷰 1: aixel fits a lying body (물개) by its length, so the game sizes it by that measure and not its height.
 it.each([

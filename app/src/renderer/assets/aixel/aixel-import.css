@@ -120,14 +120,17 @@
 .ai-bar { flex: none; display: flex; align-items: center; gap: 16px; margin: 0 24px 0 414px; padding: 14px 0; border-top: 1px solid var(--charcoal); }
 .ai-bar-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .ai-bar-text b { font-size: 13px; }
+.ai-import-role { min-width: 0; overflow-wrap: anywhere; }
 /* 「aixel 3번째 보냄 · 가져오기에서 보기」 in the registered screen head (Editor.src.html). */
 .aixel-new-link { padding: 0; border: 0; background: transparent; color: var(--white); font: inherit; font-size: 12px; line-height: 17px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ap-locked { display: flex; flex-direction: column; gap: 8px; max-width: 640px; }
 .ap-aixel-version { min-height: 1lh; }
 .ai-stage { position: relative; flex: none; border-radius: 10px; overflow: hidden; background: var(--midnight); }
 .ai-stage-floor { position: absolute; left: 0; right: 0; bottom: 0; background: repeating-linear-gradient(90deg, #1d2633 0 16px, #18202b 16px 32px); }
-.ai-stage-corner { position: absolute; top: 12px; padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
-.ai-stage-corner.ai-left { left: 12px; } .ai-stage-corner.ai-right { right: 12px; }
+.ai-stage-corner { padding: 2px 8px; border-radius: 4px; background: var(--obsidian); font-size: 12px; font-weight: 700; }
+.ai-stage-corner.ai-right { position: absolute; top: 12px; right: 12px; }
+.ai-stage-controls { position: absolute; top: 12px; left: 12px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ai-stage-controls .ai-small { background: var(--obsidian); }
 .ai-stage-actor { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .ai-stage-tag { padding: 1px 6px; border-radius: 4px; background: var(--obsidian); font-size: 11px; font-weight: 700; white-space: nowrap; }
 .ai-stage-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #58c478; }
