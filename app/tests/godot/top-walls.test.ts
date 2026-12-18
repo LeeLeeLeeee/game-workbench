@@ -83,6 +83,56 @@ function testRoom(root: string): void {
   write('quarter/map-ground.png', flatImage(160, 80, ground))
 }
 
+const layerColors = {
+  closed: [255, 0, 0, 255], open: [0, 255, 0, 255], locked: [0, 0, 255, 255]
+}
+
+function addDoorLayers(project: string): void {
+  for (const folder of ['h1/assets', 'h2/assets', 'assets']) {
+    const height = folder === 'h2/assets' ? 64 : 32
+    for (const state of TOP_DOOR_STATES) {
+      const asset = join(project, folder, topDoorName('side', state))
+      const frameCount = state === 'open' ? 2 : 1
+      const width = 6 * frameCount
+      const sheet = new PNG({ width, height: 6 })
+      // Mark only the left edge of each frame so a shifted but unmirrored sprite also fails.
+      for (let x = 0; x < width; x += 6) sheet.data.set(layerColors[state], x * 4)
+      const layers = join(asset, 'layers')
+      mkdirSync(layers)
+      writeFileSync(join(layers, 'door.png'), PNG.sync.write(sheet))
+      writeFileSync(join(layers, 'layers.json'), JSON.stringify({
+        version: 1, canvas: { width: 32, height }, layers: [
+          { id: 'door', file: 'layers/door.png', order: 0, x: 2, y: 8, cellWidth: 6, cellHeight: 6,
+            blend: 'normal', frameCount, columns: frameCount, durations: Array<number>(frameCount).fill(90) }
+        ]
+      }))
+      writeFileSync(join(asset, 'prop.json'), JSON.stringify({
+        footprint: [1, 1], anchor: [11, height], layers: 1, light: { at: [5, 16], color: '#fff', radius: 3 }
+      }))
+    }
+  }
+}
+
+function runGodot(project: string, headless: boolean, ...scriptArgs: string[]): void {
+  const result = spawnSync(godot, [
+    ...(headless ? ['--headless'] : []), '--path', project, '--script', 'res://test.gd', '--', ...scriptArgs
+  ], { encoding: 'utf8', timeout: 20_000 })
+  const output = result.stdout + result.stderr
+  expect(result.status, output).toBe(0)
+  expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
+  expect(output).toContain('TOP_WALLS_OK')
+}
+
+function copyCaptures(project: string, ...folders: string[]): void {
+  const captures = process.env.WB_TOP_WALL_CAPTURES
+  if (!captures) return
+  for (const label of ['h1', 'h2', 'quarter']) {
+    const dest = join(captures, ...folders, label)
+    mkdirSync(dest, { recursive: true })
+    for (const state of TOP_DOOR_STATES) copyFileSync(join(project, label, state + '.png'), join(dest, state + '.png'))
+  }
+}
+
 it('reports TOP_WALL_API support and flags an installed loader without the marker for update', () => {
   const project = mkdtempSync(join(tmpdir(), 'wb-top-wall-addon-'))
   try {
@@ -103,22 +153,9 @@ it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mi
   const project = mkdtempSync(join(tmpdir(), 'wb-top-walls-'))
   try {
     testRoom(project)
-    for (const args of [['--headless'], ['--', 'capture']]) {
-      const headless = args[0] === '--headless'
-      const result = spawnSync(godot, [...(headless ? args : []), '--path', project, '--script', 'res://test.gd', ...(!headless ? args : [])],
-        { encoding: 'utf8', timeout: 20_000 })
-      const output = result.stdout + result.stderr
-      expect(result.status, output).toBe(0)
-      expect(output).not.toMatch(/SCRIPT ERROR|Parse Error/)
-      expect(output).toContain('TOP_WALLS_OK')
-    }
-    const captures = process.env.WB_TOP_WALL_CAPTURES
-    if (captures) {
-      for (const label of ['h1', 'h2', 'quarter']) {
-        mkdirSync(join(captures, label), { recursive: true })
-        for (const state of TOP_DOOR_STATES) copyFileSync(join(project, label, state + '.png'), join(captures, label, state + '.png'))
-      }
-    }
+    runGodot(project, true)
+    runGodot(project, false, 'capture')
+    copyCaptures(project)
     for (const label of ['h1', 'h2']) {
       const shot = join(project, label, 'closed.png')
       expect(color(shot, 24, 112)).toEqual(dot)
@@ -136,6 +173,28 @@ it.skipIf(!existsSync(godot))('blocks wall cells and draws both wall heights, mi
       expect(color(shot, 100, 40)).toEqual(player)
     }
     expect(color(join(project, 'quarter/closed.png'), 96, 38)).toEqual(dot)
+  } finally {
+    rmSync(project, { recursive: true, force: true })
+  }
+})
+
+it.skipIf(!existsSync(godot))('mirrors the drawn layer and light of a door as its state changes', () => {
+  const project = mkdtempSync(join(tmpdir(), 'wb-layered-doors-'))
+  try {
+    testRoom(project)
+    addDoorLayers(project)
+    runGodot(project, true, 'layers')
+    runGodot(project, false, 'layers', 'capture')
+    copyCaptures(project, 'layered')
+    for (const { label, edge, y } of [
+      { label: 'h1', edge: 152, y: 104 }, { label: 'h2', edge: 152, y: 72 }, { label: 'quarter', edge: 120, y: 64 }
+    ]) {
+      for (const state of TOP_DOOR_STATES) {
+        const frame = join(project, label, state + '.png')
+        expect(color(frame, edge, y), `${label} ${state}`).toEqual(layerColors[state])
+        expect(color(frame, edge - 5, y)).not.toEqual(layerColors[state])
+      }
+    }
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

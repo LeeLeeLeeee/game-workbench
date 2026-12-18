@@ -6,7 +6,9 @@ func _initialize() -> void:
 	call_deferred("_check")
 
 func _check() -> void:
-	var capture := OS.get_cmdline_user_args().has("capture")
+	var args := OS.get_cmdline_user_args()
+	var capture := args.has("capture")
+	var layered := args.has("layers")
 	for label in ["h1", "h2", "quarter"]:
 		var viewport := SubViewport.new()
 		viewport.size = Vector2i(160, 192)
@@ -31,6 +33,9 @@ func _check() -> void:
 				push_error("Hidden wall must still block movement and physics")
 				quit(1)
 				return
+			# TileMapLayer registers shapes in a deferred update before the first physics tick.
+			await process_frame
+			await physics_frame
 			await physics_frame
 			var query := PhysicsPointQueryParameters2D.new()
 			query.position = Vector2(80, 112)
@@ -48,13 +53,13 @@ func _check() -> void:
 			_add_actor(room, Vector2(80, 24))
 			room.set_exit_open("north", true)
 		var side := room.get_node("side") as Sprite2D
-		var state_frames := ["closed", "open", "locked"]
+		var state_frames := ["closed", "open", "locked", "open"]
 		for state: String in state_frames:
+			if state == "locked":
+				room._exits.side.data.opens = "key"
 			room.set_exit_open("side", state == "open")
 			var expected: String = room._exits.side.data.get("openFrame" if state == "open" else "frame")
 			if state == "locked":
-				room._exits.side.data.opens = "key"
-				room.set_exit_open("side", false)
 				expected = room._exits.side.data.lockedFrame
 			var prop := room._read(assets.path_join("%s/prop.json" % expected))
 			var offset := Vector2(0, 16) if label != "quarter" else Vector2.ZERO
@@ -64,6 +69,18 @@ func _check() -> void:
 				push_error("Exit %s %s needs its mirrored image at the original anchor" % [label, state])
 				quit(1)
 				return
+			if layered:
+				var artwork := side.get_node_or_null("Raise") as Node2D
+				if artwork == null or artwork.get_child_count() != 1 or side.self_modulate.a != 0.0:
+					push_error("Expected one visible artwork layer for %s %s" % [label, state])
+					quit(1)
+					return
+				var layer := artwork.get_child(0) as Node2D
+				var corner := offset + Vector2(prop.anchor[0] - 2, 8 - prop.anchor[1])
+				if layer.to_global(Vector2.ZERO) != side.to_global(corner) or layer.to_global(Vector2(6, 0)) != side.to_global(corner - Vector2(6, 0)):
+					push_error("Layer of %s %s needs its image mirrored about the original anchor" % [label, state])
+					quit(1)
+					return
 			if label == "quarter":
 				var light_at := side.position + offset + Vector2(prop.anchor[0] - prop.light.at[0], prop.light.at[1] - prop.anchor[1])
 				if room._exits.side.light.position != light_at:

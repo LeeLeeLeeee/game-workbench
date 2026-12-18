@@ -564,6 +564,11 @@ func set_exit_open(id: String, is_open: bool) -> void:
 	var sprite: Sprite2D = entry.sprite
 	var meta := _set_prop(sprite, frame, picture_offset)
 	sprite.flip_h = bool(entry.data.get("frameFlip", false))
+	# Layer children use the original offsets and need their own reflection.
+	var artwork := sprite.get_node_or_null("Raise") as Node2D
+	if sprite.flip_h and artwork != null:
+		artwork.position.x = 2 * picture_offset.x
+		artwork.scale.x = -1.0
 	if sprite.flip_h and sprite.texture != null:
 		# Mirror the picture around its anchor while keeping the exit's sort point.
 		sprite.offset.x = 2 * picture_offset.x - sprite.offset.x - sprite.texture.get_width()
