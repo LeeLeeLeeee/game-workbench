@@ -1,7 +1,7 @@
 // W93 ③: a top-down wall set from aixel goes into a room: import, wall tool, surround (with the base floor question),
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
@@ -194,6 +194,18 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   await page.mouse.click(...await cell([0, 0]))
   await expect(room().getByText('문틀 방향 모름 · 직접 고르기', { exact: true })).toBeVisible()
   expect(readPlacement(game, 'top_room').exits[4].frame).toBeUndefined()
+
+  // Put in the game (the copied add-on draws top-down walls): walls, pieces and the mirrored frame reach map.json.
+  await room().getByRole('region', { name: 'Godot에서 해 보기' })
+    .getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
+  const publishDialog = room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ })
+  await shot('publish-dialog')
+  await publishDialog.getByRole('button', { name: '확인하고 넣기' }).click()
+  await expect(room().getByText('게임에 넣었습니다', { exact: true })).toBeVisible()
+  const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, 'top_room'), 'map.json'), 'utf8')) as RoomPlacement
+  const saved = readPlacement(game, 'top_room')
+  expect(installed).toMatchObject({ view: 'top-down', wallSets: [{ name: wall }], walls: saved.walls, wallPieces: saved.wallPieces })
+  expect(installed.exits[2]).toMatchObject({ cell: [9, 3], frame: topDoorName('side', 'closed'), frameFlip: true })
 
   // An L room drawn by hand: the corner cut away on the upper right.
   await openRoom('make', 'top_l')
