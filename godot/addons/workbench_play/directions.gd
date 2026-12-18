@@ -18,19 +18,26 @@ static func _choice(motions: Variant, motion: String, flip: bool) -> Dictionary:
 	return result
 
 
-static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictionary:
-	var motions: Variant = asset.get("motions")
-	var fallback := _choice(motions, motion, facing.x < 0)
+static func sector(asset: Dictionary, facing: Vector2) -> String:
 	var directions: Variant = asset.get("directions")
 	if not directions is Dictionary or facing == Vector2.ZERO:
-		return fallback
+		return ""
 	var camera: Variant = directions.get("set")
 	if camera != "top-down" and camera != "quarter":
-		return fallback
+		return ""
 	var quarter: bool = camera == "quarter"
 	var order := QUARTER if quarter else TOP_DOWN
 	var offset := PI / 4.0 if quarter else 0.0
-	var direction: String = order[posmod(roundi((facing.angle() - offset) / (PI / 2.0)), 4)]
+	return order[posmod(roundi((facing.angle() - offset) / (PI / 2.0)), 4)]
+
+
+static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictionary:
+	var motions: Variant = asset.get("motions")
+	var fallback := _choice(motions, motion, facing.x < 0)
+	var direction := sector(asset, facing)
+	if direction.is_empty():
+		return fallback
+	var directions: Dictionary = asset.directions
 	var mirrors: Variant = directions.get("flip")
 	var source: Variant = mirrors.get(direction, direction) if mirrors is Dictionary else direction
 	var flip: bool = source != direction

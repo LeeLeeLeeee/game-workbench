@@ -1,0 +1,320 @@
+extends Node
+## Picture-only connection to the game's movement, attack, hit and defeat events.
+
+const Directions = preload("directions.gd")
+const SETTINGS := "res://workbench-character-motions.json"
+const DEFAULT_NAMES := {"move": "걷기", "attack": "쏘기", "hit": "맞음", "defeat": "쓰러짐"}
+const PRIORITY := {"attack": 1, "hit": 2, "defeat": 3}
+
+var motion := ""
+var facing := Vector2.ZERO
+
+var _sprite: Sprite2D
+var _asset: Dictionary
+var _folder: String
+var _names: Dictionary
+var _base: Dictionary
+var _base_name: String
+var _anchor: Vector2
+var _side: bool
+var _room_feet: bool
+var _sheets: Dictionary = {}
+var _choices: Dictionary = {}
+var _travel := "idle"
+var _event := ""
+var _attack_sheet: Dictionary = {}
+var _attack_frame := 0
+var _legacy_fall := false
+var _sheet: Dictionary = {}
+var _ms := 0.0
+
+## The sprite shows its base picture when bound. Its offset places the feet at its origin.
+func setup(sprite: Sprite2D, asset_path: String, options := {}) -> void:
+	_names = DEFAULT_NAMES.duplicate()
+	_sheets.clear()
+	_choices.clear()
+	_travel = "idle"
+	_event = ""
+	_attack_sheet = {}
+	_attack_frame = 0
+	_select({}, true)
+	_sprite = sprite
+	_asset = _read(asset_path)
+	_folder = asset_path.get_base_dir()
+	_side = options.get("side", false)
+	_room_feet = options.get("roomFeet", false)
+	_legacy_fall = options.get("legacyFall", false)
+	_base_name = options.get("baseMotion", "기준그림")
+	_base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect, "flip": sprite.flip_h,
+		"hframes": sprite.hframes, "vframes": sprite.vframes, "frame": sprite.frame}
+	var rect := sprite.get_rect()
+	_anchor = -rect.position
+	if sprite.flip_h:
+		_anchor.x = rect.size.x - _anchor.x
+	facing = (Vector2.LEFT if sprite.flip_h else Vector2.RIGHT) if _side else Vector2.ZERO
+	var settings := _read(SETTINGS)
+	var names: Variant = settings.get("names")
+	if settings.get("version") == 1 and names is Dictionary:
+		for key: String in DEFAULT_NAMES:
+			var name: Variant = names.get(key)
+			if name is String:
+				var trimmed: String = name.strip_edges()
+				if _valid_name(trimmed):
+					_names[key] = trimmed
+
+## Report idle/move/jump each update and attack/hit/defeat once per event. A skill can also supply its own frame.
+## Returns whether the requested event has a picture, so the caller can keep its existing visual fallback.
+func report_state(state: String, way := Vector2.ZERO, skill := "", frame := -1) -> bool:
+	if not is_instance_valid(_sprite):
+		return false
+	if state in ["idle", "move", "jump"]:
+		_travel = state
+		if way != Vector2.ZERO and way != facing:
+			facing = way
+			if _side and not _attack_sheet.is_empty():
+				_attack_sheet = _pick(_attack_sheet.name, facing)
+			if _side and _event in ["attack", "hit"]:
+				_sheet = _pick(_sheet.name, facing)
+				_place(_sheet.size, _sheet.flip, _sheet.ground)
+		return true
+	if not PRIORITY.has(state) or _event == "defeat":
+		return false
+	var direction := facing if way == Vector2.ZERO else way
+	if state == "attack" and frame >= 0:
+		var attack := _pick(skill, direction)
+		if not attack.is_empty():
+			_attack_sheet = attack
+			_attack_frame = frame
+			if _event != "hit":
+				_show_attack()
+			return true
+		if frame > 0:
+			return _event == "attack"
+	if PRIORITY.get(_event, 0) > PRIORITY[state]:
+		return false
+	var sheet := _pick(_names[state], direction)
+	if sheet.is_empty() and _legacy_fall and state == "defeat" and _names.defeat == DEFAULT_NAMES.defeat:
+		sheet = _pick("die", direction)
+		if sheet.is_empty():
+			sheet = _pick("death", direction)
+	if sheet.is_empty() and state != "defeat":
+		return false
+	if state != "hit":
+		_attack_sheet = {}
+	_event = state
+	if sheet.is_empty():
+		_sheet = {}
+		return false
+	_select(sheet, true)
+	_show_frame(0)
+	return true
+
+## The skill's existing clock owns the end of an attack with explicit frames.
+func finish_attack() -> void:
+	if _attack_sheet.is_empty():
+		return
+	_attack_sheet = {}
+	if _event == "attack":
+		_event = ""
+		_show_travel(0.0)
+
+func _show_attack() -> void:
+	_event = "attack"
+	_select(_attack_sheet, true)
+	_show_frame(_attack_frame, true)
+
+## Weapon cues use the skill's picture even if a hit is currently drawn over it.
+func attack_pose(skill: String, way: Vector2) -> Dictionary:
+	if not is_instance_valid(_sprite):
+		return {}
+	var sheet := _pick(skill, facing if way == Vector2.ZERO else way)
+	if sheet.is_empty():
+		return {}
+	var size: Vector2 = sheet.size
+	return {"rect": Rect2(_picture_origin(size, sheet.flip, sheet.ground), size),
+		"frames": sheet.count, "flip": sheet.flip}
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_sprite):
+		return
+	if _event.is_empty():
+		_show_travel(delta * 1000.0)
+		return
+	if _sheet.is_empty():
+		return
+	if _event == "attack" and not _attack_sheet.is_empty():
+		return
+	_ms += delta * 1000.0
+	if _event != "defeat" and _ms >= _sheet.total:
+		_event = ""
+		if _attack_sheet.is_empty():
+			_show_travel(0.0)
+		else:
+			_show_attack()
+		return
+	_timed_frame(false)
+
+func _show_travel(ms: float) -> void:
+	var sheet := {}
+	if _side and (_travel == "jump" or (_travel == "move" and _names.move == DEFAULT_NAMES.move)):
+		sheet = _pick("뛰기", facing)
+	if sheet.is_empty() and _travel != "idle":
+		sheet = _pick(_names.move, facing)
+	if _side and _travel == "idle":
+		sheet = _pick("대기", facing)
+	if sheet.is_empty():
+		sheet = _pick(_base_name, facing) if not _side and facing != Vector2.ZERO else {}
+		_select(sheet)
+		if sheet.is_empty():
+			_show_base(_base.flip if facing == Vector2.ZERO else facing.x < 0)
+		elif sheet.name == _base_name:
+			_show_base(sheet.flip, sheet.ground)
+		else:
+			_show_frame(0)
+		return
+	_select(sheet)
+	_ms += ms
+	_timed_frame(bool(_sheet.loop))
+
+func _pick(name: String, way: Vector2) -> Dictionary:
+	# Two headings in the same sector can still have different fallback flips.
+	var sector := "" if _side else Directions.sector(_asset, way)
+	var left: bool = _base.flip if way == Vector2.ZERO else way.x < 0
+	var key := "%s:%d:%s" % [sector, int(left), name]
+	if not _choices.has(key):
+		_choices[key] = _resolve(name, way, left)
+	return _choices[key]
+
+func _resolve(name: String, way: Vector2, left: bool) -> Dictionary:
+	var motions: Variant = _asset.get("motions")
+	if not motions is Dictionary or not motions.get(name) is Dictionary:
+		return {}
+	# Side-view art uses horizontal mirroring even when a character has a top/quarter direction set.
+	var base := {"motions": motions}
+	var choice := Directions.pick(base if _side else _asset, name, way)
+	var sheet := _read_sheet(choice.motion)
+	if sheet.is_empty() and choice.motion != name:
+		choice = Directions.pick(base, name, way)
+		sheet = _read_sheet(name)
+	if sheet.is_empty():
+		return {}
+	var result := sheet.duplicate()
+	result.flip = left if way == Vector2.ZERO else choice.flip
+	result.ground = choice.get("groundY")
+	return result
+
+func _read_sheet(name: String) -> Dictionary:
+	if _sheets.has(name):
+		return _sheets[name]
+	var sheet := _load_sheet(name)
+	_sheets[name] = sheet
+	return sheet
+
+func _load_sheet(name: String) -> Dictionary:
+	if not _valid_name(name):
+		return {}
+	var entry: Variant = _asset.motions.get(name)
+	if not entry is Dictionary:
+		return {}
+	var width := _positive_int(entry.get("frameWidth"))
+	var height := _positive_int(entry.get("frameHeight"))
+	var count := _positive_int(entry.get("frameCount"))
+	if width == 0 or height == 0 or count == 0:
+		return {}
+	var path := _folder.path_join(name + ".png")
+	var texture: Texture2D
+	if ResourceLoader.exists(path, "Texture2D"):
+		texture = load(path) as Texture2D
+	elif FileAccess.file_exists(path):
+		var image := Image.load_from_file(path)
+		if not image.is_empty():
+			texture = ImageTexture.create_from_image(image)
+	if texture == null or texture.get_width() % width != 0 or texture.get_height() % height != 0:
+		return {}
+	var columns := int(texture.get_width() / float(width))
+	var rows := int(texture.get_height() / float(height))
+	if count > columns * rows:
+		return {}
+	var durations: Variant = entry.get("durations", [])
+	if not durations is Array or (not durations.is_empty() and durations.size() != count):
+		return {}
+	if durations.is_empty():
+		durations = []
+		durations.resize(count)
+		durations.fill(100)
+	var total := 0.0
+	for duration: Variant in durations:
+		if not (duration is int or duration is float) or duration <= 0:
+			return {}
+		total += float(duration)
+	return {"name": name, "texture": texture, "size": Vector2(width, height), "count": count,
+		"columns": columns, "rows": rows, "durations": durations, "total": total, "loop": entry.get("loop", true)}
+
+func _select(sheet: Dictionary, restart := false) -> void:
+	if restart or _sheet.get("name") != sheet.get("name"):
+		_ms = 0.0
+	_sheet = sheet
+	motion = sheet.get("name", "")
+
+func _timed_frame(loop: bool) -> void:
+	var time := fmod(_ms, _sheet.total) if loop else _ms
+	var frame := 0
+	for duration: Variant in _sheet.durations:
+		time -= float(duration)
+		if time < 0.0 or frame == _sheet.count - 1:
+			break
+		frame += 1
+	_show_frame(frame)
+
+func _show_frame(frame: int, driven := false) -> void:
+	var sprite := _sprite
+	var size: Vector2 = _sheet.size
+	var flip: bool = _sheet.flip
+	var cut := clampi(frame, 0, _sheet.count - 1)
+	sprite.texture = _sheet.texture
+	if driven:
+		sprite.region_enabled = false
+		sprite.hframes = _sheet.columns
+		sprite.vframes = _sheet.rows
+		sprite.frame = cut
+	else:
+		sprite.hframes = 1
+		sprite.vframes = 1
+		sprite.region_enabled = true
+		var row := floori(cut / float(_sheet.columns))
+		sprite.region_rect = Rect2(Vector2(cut % _sheet.columns, row) * size, size)
+	_place(size, flip, _sheet.ground)
+
+func _show_base(flip: bool, ground: Variant = null) -> void:
+	var sprite := _sprite
+	sprite.texture = _base.texture
+	sprite.hframes = _base.hframes
+	sprite.vframes = _base.vframes
+	sprite.frame = _base.frame
+	sprite.region_enabled = _base.region
+	sprite.region_rect = _base.rect
+	_place(sprite.get_rect().size, flip, ground)
+
+func _place(size: Vector2, flip: bool, ground: Variant) -> void:
+	_sprite.flip_h = flip
+	_sprite.offset = _picture_origin(size, flip, ground)
+	if _sprite.centered:
+		_sprite.offset += size / 2.0
+
+func _picture_origin(size: Vector2, flip: bool, ground: Variant) -> Vector2:
+	var anchor := _anchor
+	if ground != null and not _room_feet:
+		anchor.y = float(ground)
+	return Vector2(anchor.x - size.x if flip else -anchor.x, -anchor.y)
+
+static func _valid_name(name: String) -> bool:
+	return not name.is_empty() and name not in [".", ".."] and not name.contains("/") and not name.contains("\\")
+
+static func _positive_int(value: Variant) -> int:
+	return int(value) if (value is int or value is float) and value >= 1 and value <= 65536 and value == floor(value) else 0
+
+static func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var json := JSON.new()
+	return json.data if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary else {}

@@ -41,17 +41,16 @@ func _run() -> void:
 	var preview := current_scene
 	var result := {"hint": (preview.get("info_label") as Label).text.get_slice("\n", 0), "fights": _fights(preview)}
 	var hero := preview.get("player") as Sprite2D
-	var fight: Node = preview.get("fight")
 	var room: Node = preview.get("room")
 
 	# Turning left in the middle of a swing keeps the picture on the hero's feet (review W59a 2).
 	_tap(KEY_Z)
 	await _frames(2)
-	var turned := true
+	var turned := hero.hframes > 1
 	_press(KEY_LEFT, true)
 	for i in 3:
 		await process_frame
-		turned = turned and (fight.get("player").sheet.is_empty() or _on_feet(hero))
+		turned = turned and _on_feet(hero)
 	_press(KEY_LEFT, false)
 	turned = turned and hero.flip_h
 	_press(KEY_RIGHT, true)
@@ -61,7 +60,7 @@ func _run() -> void:
 
 	# After the swing the hero shows its 「대기」 frames again, never an empty cut of the placed picture (review W59a 1).
 	for i in 60:
-		if fight.get("player").sheet.is_empty():
+		if hero.hframes == 1:
 			break
 		await process_frame
 	var shown := true

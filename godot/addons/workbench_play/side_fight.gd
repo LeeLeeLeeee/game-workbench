@@ -177,11 +177,21 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.shot_test = func(x: float, y: float, _radius: float) -> bool:
 			return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)) - Vector2(0, 0.001))) == "block"
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
-			{"view": "side", "sprite": fighter.sprite}):
+			_play_options(fighter, "side")):
 		play.queue_free()
 		return null
 	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
 	return play
+
+func _play_options(fighter: Dictionary, view: String) -> Dictionary:
+	var options := {"view": view, "sprite": fighter.sprite}
+	var pictures := _character_motion(fighter)
+	if pictures != null:
+		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
+			if view == "side":
+				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
+			return pictures.attack_pose(motion, way)
+	return options
 
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
 func _reach(skill: Dictionary) -> float:
@@ -316,7 +326,8 @@ func _on_enemy_hit(target: Node2D, event: Dictionary) -> void:
 func _on_player_hit(_target: Node2D, event: Dictionary, play: Node2D) -> void:
 	play.set_target_hp("player", PLAYER_HP)
 	var damage: Variant = event.get("damage")
-	if _life() != null and (damage is int or damage is float) and _life().hit(int(damage)):
+	var life := _life()
+	if life != null and (damage is int or damage is float) and life.hit(int(damage)) and not life.reaction_picture:
 		_flash(player)
 
 ## room_preview.gd's player_life.gd (W62a), or null.
@@ -383,8 +394,20 @@ func _face(fighter: Dictionary, left: bool) -> void:
 	sprite.flip_h = left
 	sprite.offset.x = fighter.anchor.x - width if left else -fighter.anchor.x
 
+func _character_motion(fighter: Dictionary) -> Node:
+	if is_same(fighter, player) and is_instance_valid(_host) and "character_motion" in _host:
+		return _host.get("character_motion")
+	return null
+
 ## Shows the attack motion's frame from its sheet (<motion>.png beside asset.json), so the weapon tip effects find it.
-func _show(fighter: Dictionary, motion: String, frame: int) -> void:
+func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO) -> void:
+	var state_motion := _character_motion(fighter)
+	if state_motion != null:
+		if not _down():
+			if way == Vector2.ZERO:
+				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
+			state_motion.report_state("attack", way, motion, frame)
+		return
 	var sprite: Variant = fighter.sprite
 	if not sprite is Sprite2D:
 		return
@@ -408,7 +431,13 @@ func _show(fighter: Dictionary, motion: String, frame: int) -> void:
 
 ## Back to the placed picture once the swing and its cooldown are over.
 func _settle(fighter: Dictionary, plays: Array) -> void:
-	if fighter.sheet.is_empty() or plays.any(func(play: Node2D) -> bool: return not play.can_act()):
+	if plays.any(func(play: Node2D) -> bool: return not play.can_act()):
+		return
+	var state_motion := _character_motion(fighter)
+	if state_motion != null:
+		state_motion.finish_attack()
+		return
+	if fighter.sheet.is_empty():
 		return
 	var sprite: Sprite2D = fighter.sprite
 	var left := _facing_left(fighter)

@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 // A skill made for a game seen from above: its hit box lies ahead of the feet, centred across the facing.
 const skill = (id: string, character: string) => ({
@@ -58,7 +58,7 @@ it.skipIf(!existsSync(godot))('fights in a room seen from above and in a quarter
     for (const [name, room] of Object.entries(rooms)) {
       for (const check of ['fight', 'chase', 'aim'] as const) {
         const folder = `rooms/${name}_${check}`
-        for (const file of scripts.filter((file) => existsSync(join(addon, file)))) write(`${folder}/${file}`, readFileSync(join(addon, file)))
+        for (const file of previewScripts.filter((file) => existsSync(join(addon, file)))) write(`${folder}/${file}`, readFileSync(join(addon, file)))
         png(`${folder}/ground.png`, room.ground[0], room.ground[1])
         write(`${folder}/room.tscn`, [
           '[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://${folder}/room_preview.gd" id="1"]`,

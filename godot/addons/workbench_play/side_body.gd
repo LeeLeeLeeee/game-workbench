@@ -29,6 +29,8 @@ var facing := 1
 var start := Vector2.ZERO
 ## The motion on show: "", 「대기」, 「뛰기」 or 「걷기」.
 var motion := ""
+## The room preview can give the picture to character_motion.gd while keeping this body for movement.
+var state_motion: Node
 ## false while the game plays its own motion on the picture (an attack, say); the body then leaves the picture alone.
 var animate := true
 ## false for a body something else steps (an enemy): the arrow keys and Space are left alone.
@@ -85,7 +87,15 @@ func step(delta: float, direction: int, jump: bool) -> void:
 	if body.position.y - box_cells.y * cell > room.size.y * cell or _touches_hazard(body.position):
 		body.position = start
 		velocity = Vector2.ZERO
-	if animate:
+	if state_motion != null:
+		var state := "idle"
+		if not on_floor:
+			state = "jump"
+		elif direction != 0:
+			state = "move"
+		state_motion.report_state(state, Vector2(facing, 0))
+		motion = state_motion.motion
+	elif animate:
 		_animate(delta * 1000.0, direction != 0)
 
 func _move_x(distance: float) -> void:

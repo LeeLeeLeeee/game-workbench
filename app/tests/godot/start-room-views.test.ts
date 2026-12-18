@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
 import { setGameStartRoom } from '../../src/main/maker/roomMainScene'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 const skill = {
   version: 2, id: 'skill-1', name: 'skill-1', description: '', character: 'knight', motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,
@@ -51,7 +51,7 @@ it.skipIf(!existsSync(godot))('starts the game in a start room seen from above o
     write('assets/skills/skill-1/skill.json', JSON.stringify(skill))
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     write('probe.gd', probe)
-    for (const file of scripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     const rooms = {
       lawn: { view: 'top-down', size: [16, 10], tileSize: 16, ground: [256, 160], at: [72, 88] },
       yard: { view: 'quarter', size: [10, 10], tileSize: 32, ground: [320, 160], at: [160, 72] }

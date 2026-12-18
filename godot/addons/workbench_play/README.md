@@ -75,7 +75,7 @@ func configure_attack(play, hero, hero_asset, options):
 
 위에서 보는 방과 쿼터뷰 방은 `top_fight.gd`로 싸움을 붙입니다(W62b). 이 파일도 방 장면 폴더에 복사되고, 스킬 고르기·체력·쓰러뜨림·체력 막대·공격 그림은 옆모습과 같습니다(`side_fight.gd`를 이어받음). 다른 점은 움직임과 조준입니다.
 
-- **주인공**: 화살표로 걷던 쪽을 바라보고, Z를 누르면 그쪽(대각선 포함)으로 스킬을 씁니다. 왼쪽으로 걸으면 그림이 좌우로 뒤집힙니다. 안내 줄 첫 줄에 「Z 공격」이 붙습니다(높이가 있는 방에서도 첫 줄). 주인공에게 공격 스킬이 없는데 적이 있으면 그 자리에 「주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다」가 붙습니다.
+- **주인공**: 화살표로 걷던 쪽을 바라보고, Z를 누르면 그쪽(대각선 포함)으로 스킬을 씁니다. 방향별 그림이 있으면 걷던 방향의 그림을 고릅니다. 안내 줄 첫 줄에 「Z 공격」이 붙습니다(높이가 있는 방에서도 첫 줄). 주인공에게 공격 스킬이 없는데 적이 있으면 그 자리에 「주인공에게 공격 스킬이 없어 적을 잡을 수 없습니다」가 붙습니다.
 - **투사체**: 걸으면서 쏴도 쏘는 순간 주인공이 선 자리에서 시전 때 바라본 쪽으로 날아갑니다.
 - **주인공 체력**: 적에게 맞으면 「해 보기의 주인공 체력과 다시 시작」 절의 하트가 줄고, 쓰러지면 방 처음에서 다시 시작합니다. 쓰러져 있는 동안 적은 공격하지 않고 제자리를 오갑니다.
 - **적**: 중력 없이 자기 자리에서 앞뒤 2칸을 오갑니다(위에서 보는 방은 좌우, 쿼터뷰 방은 칸 줄을 따라 비스듬히). 주인공이 5칸 안에 오면 어느 방향이든 다가가 공격합니다. 다가가는 길은 `map.gd`의 `next_step`을 따르고, 막힌 칸 앞에서는 멈춥니다. 보스의 날리는 스킬은 12칸 안에서 씁니다.
@@ -138,6 +138,34 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 
 선택한 그림의 동작 항목에 가져온 방향 발 높이(`directionGroundY`)가 있으면 `pick`은 그 값을 `groundY`로 돌려줍니다. 뒤집어도 같은 값입니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
 
+## 캐릭터 동작을 게임 상태에 잇기
+
+게임 설정 → 게임 → 자세히에서 걷기·쏘기·맞음·쓰러짐 동작 이름을 정합니다. 기본 이름은 「걷기」, 「쏘기」, 「맞음」, 「쓰러짐」입니다. 방 「해 보기」는 세 시점 모두 주인공에게 이 설정을 적용합니다. 동작은 방향 그림과 반전을 따릅니다. 멈추면 기준 그림으로 돌아가며, 옆모습 방은 「대기」와 「뛰기」도 재생합니다. 스킬이 고른 공격 그림이 있으면 그 그림을 먼저 씁니다.
+
+직접 짠 게임에서는 필요한 캐릭터에 `CharacterMotion` 노드를 붙입니다. `Sprite2D`에 기준 그림을 표시하고 오프셋을 발밑에 맞춘 뒤 `setup`에 넘깁니다. 옆모습이면 `{"side": true}`, 기준 그림의 등록 이름이 다르면 `{"baseMotion": "idle"}` 옵션을 넘깁니다.
+
+```gdscript
+const CharacterMotion = preload("res://addons/workbench_play/character_motion.gd")
+var picture_motion := CharacterMotion.new()
+
+func _ready() -> void:
+	add_child(picture_motion)
+	picture_motion.setup($Sprite2D, "res://assets/characters/hero/asset.json")
+
+func show_movement(moved: Vector2) -> void:
+	picture_motion.report_state("idle" if moved == Vector2.ZERO else "move", moved)
+
+func show_shot(aim: Vector2) -> void:
+	picture_motion.report_state("attack", aim)
+
+func show_damage(defeated: bool) -> void:
+	picture_motion.report_state("defeat" if defeated else "hit")
+```
+
+이동을 처리한 뒤 매 프레임 `idle`, `move` 또는 `jump`를 알립니다. 공격·피격·패배는 게임이 그 상태에 들어갈 때 한 번 알립니다. 방향을 생략하면 마지막으로 보던 방향을 씁니다. `hit`이나 `defeat`가 `false`를 돌려주면 게임이 기존 깜박임이나 흐려짐을 적용할 수 있습니다. 투사체 발사, 무적 시간, 쓰러짐 판단, 다음 화면은 게임 코드가 처리합니다.
+
+스킬의 공격 그림과 컷을 따르려면 `attack_frame` 신호의 인수로 `report_state("attack", facing, motion, frame)`을 호출하고, 공격이 끝났을 때 `finish_attack()`을 호출합니다. 피격 중에도 이펙트가 공격 그림의 무기 끝을 따라가려면 `WorkbenchPlay.configure` 옵션에 `"attackPose": picture_motion.attack_pose`를 넘깁니다. 내보내기에는 게임 폴더의 `workbench-character-motions.json`과 캐릭터의 PNG·`asset.json`을 포함합니다.
+
 ## 맵 로더
 
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.
@@ -193,7 +221,7 @@ func control_hero(room, hero: Sprite2D, asset_file: String) -> void:
 
 ## 「해 보기」의 주인공 체력과 다시 시작
 
-주인공이 있는 방이면 시점과 상관없이 `room_preview.gd`가 `player_life.gd` 노드(`life`)를 하나 만듭니다. 화면 오른쪽 위에 체력 하트 5칸이 보입니다. 맞으면 하트가 줄고, 1초 동안은 다시 맞아도 줄지 않으며 주인공이 깜빡입니다. 0이 되면 쓰러집니다. 캐릭터에 그림과 크기가 같은 「쓰러짐」(또는 `die`, `death`) 동작이 있으면 한 번 재생하고 마지막 컷에 멈추며, 없으면 흐려진 채 멈춥니다. 안내 줄에 「쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다」가 나오고, R을 누르거나 2.5초가 지나면 방 장면을 새로 열어 방에 처음 들어온 때로 돌아갑니다. 시작 방이면 처음 자리에, 출구로 들어왔으면 그 출구에 서고, 적·체력·주운 것·스위치·문도 처음 상태입니다. 수치는 `player_life.gd` 맨 위에 모여 있습니다.
+주인공이 있는 방이면 시점과 상관없이 `room_preview.gd`가 `player_life.gd` 노드(`life`)를 하나 만듭니다. 화면 오른쪽 위에 체력 하트 5칸이 보입니다. 맞으면 하트가 줄고 1초 동안은 다시 맞아도 줄지 않습니다. 맞는 그림이 없으면 주인공이 깜빡입니다. 0이 되면 쓰러집니다. 쓰러지는 그림이 있으면 한 번 재생하고 마지막 컷에 멈추며, 없으면 흐려진 채 멈춥니다. 예전 방에서 쓰던 `die`, `death`도 기본 쓰러짐 이름을 쓸 때 찾습니다. 안내 줄에 「쓰러졌습니다 · R 키를 누르거나 잠시 기다리면 방 처음에서 다시 시작합니다」가 나오고, R을 누르거나 2.5초가 지나면 방 장면을 새로 열어 방에 처음 들어온 때로 돌아갑니다. 시작 방이면 처음 자리에, 출구로 들어왔으면 그 출구에 서고, 적·체력·주운 것·스위치·문도 처음 상태입니다. 수치는 `player_life.gd` 맨 위에 모여 있습니다.
 
 싸움이 주인공을 맞히면 그 피해를 넘깁니다. 위에서 보는 방이나 쿼터뷰 방의 싸움도 같은 방법으로 잇습니다.
 

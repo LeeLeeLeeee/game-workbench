@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 const skill = (id: string, character: string) => ({
   version: 2, id, name: id, description: '', character, motion: 'attack', activeStart: 1, activeEnd: 3, hitFrame: 1,
@@ -59,7 +59,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       slime_lava: { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
     }
     const frames = { frame: 'closed', openFrame: 'open' }
-    for (const folder of ['side', 'top']) for (const file of scripts) write(`rooms/${folder}/${file}`, readFileSync(join(addon, file)))
+    for (const folder of ['side', 'top']) for (const file of previewScripts) write(`rooms/${folder}/${file}`, readFileSync(join(addon, file)))
 
     png('rooms/side/map-ground.png', 384, 96)
     write('rooms/side/room.tscn', scene('res://rooms/side/room_preview.gd'))
@@ -94,7 +94,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
     for (let i = 0; i < 20 * 12; i++) lamp.data.set(i % 20 < 10 ? [255, 0, 0, 255] : [0, 0, 255, 255], i * 4)
     write('assets/lamp/lamp.png', PNG.sync.write(lamp))
     write('assets/lamp/prop.json', JSON.stringify({ anchor: [6, 12], footprint: [1, 1], light: { at: [16, 4], color: '#ffcc66', radius: 40 } }))
-    for (const file of scripts) write(`rooms/quarter/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`rooms/quarter/${file}`, readFileSync(join(addon, file)))
     png('rooms/quarter/map-ground.png', 256, 128)
     write('rooms/quarter/room.tscn', scene('res://rooms/quarter/room_preview.gd'))
     write('rooms/quarter/map.json', JSON.stringify({
@@ -102,7 +102,7 @@ it.skipIf(!existsSync(godot))('sends the player back from hazards, blocks tall d
       ground: { file: 'map-ground.png', size: [256, 128] }, props: [{ name: 'lamp', x: 3, y: 3, pass: 'block', scale: 2, facing: 'left' }],
       actors: [], actorAssets: {}, exits: []
     }))
-    for (const file of scripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
+    for (const file of previewScripts) write(`generated/rooms/_runtime/${file}`, readFileSync(join(addon, file)))
     png('assets/hall/map-ground.png', 128, 96)
     write('generated/rooms/hall/published.tscn', scene('res://generated/rooms/_runtime/room_preview.gd', [
       'map_folder = "res://assets/hall"',

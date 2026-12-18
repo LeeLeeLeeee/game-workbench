@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
+import { previewScripts } from '../../src/main/maker/roomRuntime'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 const repo = join(__dirname, '../../..')
 const addon = join(repo, 'godot/addons/workbench_play')
-const scripts = ['map.gd', 'room_preview.gd', 'side_body.gd', 'side_fight.gd', 'top_fight.gd', 'room_links.gd', 'room_objects.gd', 'player_life.gd']
 
 // The 녹슨 종탑 kit's skills as aixel sent them, made for side rooms: 「추 내려치기」 (skill-4) strikes a box above the
 // feet, 「울림 탄」 (skill-5) is a shot. Only the character, its attack motion's name and the effects (not in this test
@@ -73,7 +73,7 @@ it.skipIf(!existsSync(godot))('fights with side-made kit skills from above, fall
       const heroes = { kit: 'knight', shot: 'lava_shaman', bare: 'bare_knight' }
       for (const [check, hero] of Object.entries(heroes)) {
         const folder = `rooms/${name}_${check}`
-        for (const file of scripts) write(`${folder}/${file}`, readFileSync(join(addon, file)))
+        for (const file of previewScripts) write(`${folder}/${file}`, readFileSync(join(addon, file)))
         png(`${folder}/ground.png`, room.ground[0], room.ground[1])
         write(`${folder}/room.tscn`, [
           '[gd_scene load_steps=2 format=3]', '', `[ext_resource type="Script" path="res://${folder}/room_preview.gd" id="1"]`,
