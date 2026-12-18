@@ -2642,9 +2642,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 updatePlacement(current.view === 'top-down' ? withBaseFloorUnderWalls(current, next) : next)
                 setWallSkipped([...skipped])
               }}>방 둘레에 벽 두르기</Button>
-            {(unfit.length > 0 || unclosed.length > 0) && <p className="room-tool-hint" role="status">
-              {[unfit.length > 0 && `그릴 수 없는 벽 칸 ${unfit.length}칸 · 소품으로`,
-                unclosed.length > 0 && `닫히지 않은 벽 ${unclosed.length}칸`].filter(Boolean).join(' · ')}
+            {wallNames.some((name) => initial.wallSets[name].box) && <p className="room-tool-hint room-wall-status" role="status" aria-label="벽 상태">
+              <span>{unfit.length > 0 && `그릴 수 없는 벽 칸 ${unfit.length}칸 · 소품으로`}</span>
+              <span>{unclosed.length > 0 && `닫히지 않은 벽 ${unclosed.length}칸`}</span>
             </p>}
             {!wall && <p className="room-tool-hint">벽 세트 없음 · 기존 벽 지우기만</p>}
             {!wall && onNewRoomAsset && <Button variant="text" disabled={locked}

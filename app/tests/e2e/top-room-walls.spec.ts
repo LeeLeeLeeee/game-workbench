@@ -2,7 +2,7 @@
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
@@ -328,6 +328,13 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await openRoom('make', 'box_room')
   await roomButton('벽').click()
   await choose('벽 세트').selectOption(wall)
+  const wallStatus = room().getByRole('status', { name: '벽 상태' })
+  const statusPosition = async () => {
+    const [box, button] = await Promise.all([wallStatus.boundingBox(), roomButton('방 둘레에 벽 두르기').boundingBox()])
+    return box && button && { offset: box.y - (button.y + button.height), height: box.height }
+  }
+  const emptyStatus = await statusPosition()
+  expect(emptyStatus?.height).toBeGreaterThan(0)
 
   const saved = () => readPlacement(game, 'box_room')
   const verifyPieces = () => {
@@ -338,6 +345,7 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   }
   await drag([2, 2], [4, 2])
   await expect(room().getByText('닫히지 않은 벽 3칸', { exact: true })).toBeVisible()
+  expect(await statusPosition()).toEqual(emptyStatus)
   await shot('box-unclosed')
   await roomButton('벽 지우기').click()
   await drag([2, 2], [4, 2])
@@ -351,6 +359,7 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await roomButton('벽 그리기').click()
   await drag([4, 1], [4, 6])
   await expect(room().getByText(/그릴 수 없는 벽 칸 \d+칸 · 소품으로/)).toBeVisible()
+  expect(await statusPosition()).toEqual(emptyStatus)
   await shot('box-unfit')
   await roomButton('벽 지우기').click()
   await drag([4, 1], [4, 6])
@@ -374,4 +383,24 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   await expect.poll(() => saved().wallShades).toEqual(wallShades)
   verifyPieces()
   await shot('box-reopened')
+
+  const godot = room().getByRole('region', { name: 'Godot에서 해 보기' })
+  const blocked = '상자 벽, 벽 그늘, 바닥 층 문틀 · 게임에서 그리려면 새 실행 애드온이 필요합니다.'
+  await godot.getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
+  await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
+  const review = room().getByRole('region', { name: '등록 미리보기' })
+  await expect(review.getByText(blocked, { exact: true })).toBeVisible()
+  expect(existsSync(join(registeredRoomPath(game, 'box_room'), 'map.json'))).toBe(false)
+  await shot('box-publish-blocked')
+  await review.getByRole('button', { name: '닫기' }).click()
+
+  // Trying the room uses the add-on bundled with the app. Give it an old loader too.
+  const scripts = join(root, 'godot/addons/workbench_play')
+  cpSync(join(appDir, '../godot/addons/workbench_play'), scripts, { recursive: true })
+  writeFileSync(join(scripts, 'map.gd'), readFileSync(oldLoader))
+  await app!.evaluate(({ app }, appPath) => { app.getAppPath = () => appPath }, join(root, 'app'))
+  await godot.getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+  await expect(room().getByRole('alert').filter({ hasText: blocked })).toHaveText(blocked)
+  expect(existsSync(join(game, 'generated/rooms', 'box_room'))).toBe(false)
+  await shot('box-scene-blocked')
 })

@@ -101,7 +101,11 @@ export function wallPictures(raw: unknown): string[] {
       if (!output) throw new Error('wall.json의 상자 벽 조각, 변형과 그늘 구성을 확인하세요.')
       return output.shade ? ['walls.png', 'shade.png'] : ['walls.png']
     }
-    default: throw new Error('wall.json의 판·시점·모양 조합을 읽을 수 없습니다.')
+    default: {
+      const { version, view, shape } = isRecord(raw) ? raw : {}
+      const value = (field: unknown) => JSON.stringify(field) ?? '없음'
+      throw new Error(`wall.json에서 지원하지 않는 벽 세트 형식입니다 (version=${value(version)}, view=${value(view)}, shape=${value(shape)}). 앱을 새로 받으세요. 최신 앱에서도 같은 문제가 나면 aixel에서 다시 내보내세요.`)
+    }
   }
 }
 

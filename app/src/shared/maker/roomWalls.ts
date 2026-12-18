@@ -109,7 +109,7 @@ export function topRoomWallPieces(room: Pick<MapV2, 'size' | 'walls' | 'wallPiec
 
 /** Replaces only the changed rows, so an unchanged room stays the same object. */
 function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
-  const { pieces, shades } = topRoomWallPieces(room, sets)
+  const { pieces, shades: drawnShades } = topRoomWallPieces(room, sets)
   let changed = false
   const wallPieces = room.wallPieces.map((row, y) => {
     if (row.every((piece, x) => piece === pieces[y][x])) return row
@@ -117,6 +117,18 @@ function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlaceme
     return pieces[y]
   })
   const saved = room.wallShades
+  let shades = drawnShades
+  if (saved?.length) {
+    const names = usedWallNames(room.walls)
+    const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
+    const unavailable = saved.filter(({ at: [x, y], set }) =>
+      !Object.hasOwn(sets, set) && names.has(set) && room.walls[y]?.[x] === null && !exits.has(cellKey([x, y])))
+    if (unavailable.length) {
+      const byCell = new Map(drawnShades.map((shade) => [cellKey(shade.at), shade]))
+      for (const shade of unavailable) byCell.set(cellKey(shade.at), shade)
+      shades = [...byCell.values()].sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0])
+    }
+  }
   const sameShades = shades.length === 0 ? saved === undefined : saved?.length === shades.length && shades.every(({ at, set, piece }, i) =>
     saved?.[i].at[0] === at[0] && saved[i].at[1] === at[1] && saved[i].set === set && saved[i].piece === piece)
   if (!changed && sameShades) return room

@@ -53,12 +53,21 @@ it('installs a box wall atlas and shade, then removes the shade when the new exp
   expect(existsSync(shade)).toBe(false)
 })
 
-it('blocks an unknown wall format and a shade strip with the wrong dimensions', () => {
+it.each([
+  [{ version: 4 }, 'version=4, view="top-down", shape="box"'],
+  [{ shape: 'unknown' }, 'version=3, view="top-down", shape="unknown"'],
+  [{ view: 'quarter', shape: undefined }, 'version=3, view="quarter", shape=없음']
+])('reports the unsupported wall format %j and how to recover', (override, combination) => {
   const files = boxFiles()
   const wall = JSON.parse(files['wall.json'].toString())
-  const unknown = publishTileBundle(library, 'wall', 1, { ...files, 'wall.json': tileJson({ ...wall, shape: 'unknown' }) })
-  expect(planAixelImport(unknown, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('판·시점·모양') })
-  const badShade = publishTileBundle(library, 'wall', 2, { ...files, 'shade.png': files['walls.png'] })
+  const unknown = publishTileBundle(library, 'wall', 1, { ...files, 'wall.json': tileJson({ ...wall, ...override }) })
+  expect(planAixelImport(unknown, game)).toMatchObject({ status: 'blocked',
+    why: expect.stringContaining(`${combination}). 앱을 새로 받으세요. 최신 앱에서도 같은 문제가 나면 aixel에서 다시 내보내세요.`) })
+})
+
+it('blocks a shade strip with the wrong dimensions', () => {
+  const files = boxFiles()
+  const badShade = publishTileBundle(library, 'wall', 1, { ...files, 'shade.png': files['walls.png'] })
   expect(planAixelImport(badShade, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('shade.png의 크기') })
 })
 

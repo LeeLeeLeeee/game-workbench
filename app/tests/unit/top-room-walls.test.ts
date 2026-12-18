@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { readMapOutput, writeMapOutput, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { roomSprites, roomWallAddonMissing, roomWallSprites, type RoomPlacement, type RoomPropImage } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
+import { resizeRoom } from '../../src/shared/maker/roomResize'
 import {
-  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallFallbacks,
+  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, refreshBoxWalls, resolveRoomWalls, roomWallFallbacks,
   surroundRoom, topRoomWallPieces, topWallGrid, type RoomWallSets
 } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces, type ExitSide } from '../../src/shared/maker/topWalls'
@@ -49,6 +50,33 @@ it('validates shade cells on top-down floors, away from walls and exits', () => 
   ]) expect(readMapOutput({ ...room, wallShades: wrong }, settings)).toBeNull()
   expect(readMapOutput({ ...room, version: 1 }, settings)).toBeNull()
   expect(readMapOutput({ ...room, view: 'quarter' }, { ...settings, view: 'quarter' })).toBeNull()
+})
+
+it('keeps saved shades for unreadable wall sets while recomputing readable sets', () => {
+  const room = boxRoom()
+  const saved = room.wallShades!
+  expect(refreshBoxWalls(room, {})).toBe(room)
+
+  const other = 'other_box'
+  room.wallSets.push({ name: other, height: tile, lowHeight: tile })
+  room.walls[0][3] = other
+  const variants = [topSet().high]
+  const shades = Object.fromEntries([0, 1, 2, 3].map((piece) => [piece, roomImage(tile, tile)]))
+  const readable = { ...topSet(), box: { variants, shades } }
+  expect(refreshBoxWalls(room, { [other]: readable }).wallShades).toEqual(saved)
+  const at = saved[0].at
+  const wallShades = saved.filter(({ at: [x, y] }) => x !== 3 || y !== 1)
+  const updated = refreshBoxWalls({ ...room, wallShades, exits: [...room.exits, { id: 'new', cell: at }] }, { [other]: readable })
+  expect(updated.wallShades?.filter(({ set }) => set === BOX_WALL_SET)).toEqual(wallShades.slice(1))
+  expect(updated.wallShades).toContainEqual({ at: [3, 1], set: other, piece: 0 })
+  expect(refreshBoxWalls(room, { [BOX_WALL_SET]: { ...readable, box: { variants } } }).wallShades).toBeUndefined()
+})
+
+it('moves the surviving saved shades when resizing with an unreadable wall set', () => {
+  const room = boxRoom()
+  const { placement } = resizeRoom(room, [5, 5], { mode: 'edge', anchor: [2, 0], terrain: 'floor' }, {}, {})
+  expect(placement.wallShades).toEqual(room.wallShades!.filter(({ at: [x] }) => x >= 2)
+    .map((shade) => ({ ...shade, at: [shade.at[0] - 2, shade.at[1]] })))
 })
 
 it('uses cell variants and draws shades, box walls and floor frames under the y-sorted front walls', () => {
