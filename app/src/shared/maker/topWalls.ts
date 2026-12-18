@@ -1,3 +1,4 @@
+import { BOX_NEIGHBOURS, boxShadeChoice, boxWallChoice } from './boxWalls'
 import type { CameraView } from './kinds'
 import rules from './topWallRules.json'
 
@@ -52,6 +53,12 @@ export interface TopWallRoom {
   cell(x: number, y: number): TopWallCell
   /** For an exit cell. */
   exitCell(x: number, y: number): TopWallCell
+  /**
+   * W95, for a box wall cell: the room floor around it, where no exit is floor (an exit stands in the wall line, with a
+   * frame or without, so the walls beside it stay straight). `closed` is false while the cell's wall group touches no
+   * inside (a wall still being painted): every open cell is its floor then.
+   */
+  boxCell(x: number, y: number): { floor: CellTest; closed: boolean }
 }
 
 const N = 1, E = 4, S = 16, W = 64
@@ -133,6 +140,11 @@ export function topWallRoom(grid: TopWallGrid): TopWallRoom {
   return {
     inside,
     hidden,
+    boxCell: (x, y) => {
+      const closed = facesInside[group[at(x, y)]]
+      const roomSide = closed ? inside : open
+      return { floor: (dx, dy) => roomSide(x + dx, y + dy), closed }
+    },
     cell: (x, y) => {
       const floor = floorFor(x, y), set = grid.wall(x, y)
       return {
@@ -207,28 +219,106 @@ export function topWallPiece(choice: TopWallChoice, present: ReadonlySet<number>
   return { index: fallbackIndex, fallback: true }
 }
 
-export interface TopWallSet { present: ReadonlySet<number>; fallback: number }
+/** A W93 「앞면만」 set (`wall.json` version 2). */
+export interface TopFrontWallSet { present: ReadonlySet<number>; fallback: number }
+/** A W95 「상자 안」 set (`wall.json` version 3, shape box); `shade` says whether it has `shade.png`. */
+export interface TopBoxWallSet { shape: 'box'; shade: boolean }
+export type TopWallSet = TopFrontWallSet | TopBoxWallSet
+const isBox = (set: TopWallSet | undefined): set is TopBoxWallSet => !!set && 'shape' in set
+
+/** `map.json` `wallShades`: the shade piece `piece` of `set` (a column of its `shade.png`) over the floor cell `at`. */
+export interface WallShade { at: [number, number]; set: string; piece: number }
 
 /**
  * `wallPieces` for a top-down map: −1 for no wall and for hidden cells, else the chosen index of the cell's set.
- * `substituted` counts the cells drawn with another piece. A set missing from `sets` draws nothing.
+ * A set missing from `sets` draws nothing. Each cell follows the rule of its own set, so one room may mix both shapes.
+ * - 「앞면만」 cells (W93): `topWallRole`; `substituted` counts the cells drawn with another piece.
+ * - 「상자 안」 cells (W95): `boxWallChoice` on `TopWallRoom.boxCell`. `unfit` lists the cells no piece fits in a closed
+ *   room (「그릴 수 없는 벽 칸」) and `unclosed` the cells of walls that close no room yet (「닫히지 않은 벽」); both
+ *   are still drawn.
+ * `shades` is `wallShades`: for each room floor cell (never an exit or a wall), the shade cast by the drawn box wall
+ * cells north, west and north-west of it whose set has a shade, top row first. A cell is floor for a wall as `boxCell`
+ * says, so the outside of a closed room gets none.
  */
 export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, TopWallSet>>) {
   const room = topWallRoom(grid)
-  let substituted = 0
-  const pieces = Array.from({ length: grid.size[1] }, (_, y) => Array.from({ length: grid.size[0] }, (_, x) => {
+  const [width, height] = grid.size
+  const setAt = (x: number, y: number) => {
     const name = grid.wall(x, y)
-    const set = name === null || !Object.hasOwn(sets, name) ? undefined : sets[name]
-    if (!set || room.hidden(x, y)) return -1
+    return name === null || !Object.hasOwn(sets, name) ? undefined : sets[name]
+  }
+  let substituted = 0
+  const unfit: [number, number][] = [], unclosed: [number, number][] = []
+  const pieces = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => {
+    const set = setAt(x, y)
+    if (!set) return -1
+    if (isBox(set)) {
+      const { floor, closed } = room.boxCell(x, y)
+      const { role, fit } = boxWallChoice(BOX_NEIGHBOURS.reduce((mask, [dx, dy, bit]) => floor(dx, dy) ? mask | bit : mask, 0))
+      if (role === null) return -1
+      if (!closed) unclosed.push([x, y])
+      else if (!fit) unfit.push([x, y])
+      return TOP_WALL_ROLES.indexOf(role)
+    }
+    if (room.hidden(x, y)) return -1
     const piece = topWallPiece(topWallRole(room.cell(x, y)), set.present, set.fallback)
     if (piece.fallback) substituted++
     return piece.index
   }))
-  return { pieces, substituted }
+  const inMap = (x: number, y: number) => x >= 0 && y >= 0 && x < width && y < height
+  const shades: WallShade[] = []
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (grid.wall(x, y) !== null || grid.exit(x, y) !== null) continue
+      const casts = (dx: number, dy: number) => {
+        const cx = x + dx, cy = y + dy
+        const set = inMap(cx, cy) ? setAt(cx, cy) : undefined
+        return isBox(set) && set.shade && pieces[cy][cx] >= 0 && room.boxCell(cx, cy).floor(-dx, -dy)
+      }
+      const shade = boxShadeChoice(BOX_NEIGHBOURS.reduce((mask, [dx, dy, bit]) => casts(dx, dy) ? mask | bit : mask, 0))
+      if (!shade) continue
+      const [dx, dy] = BOX_NEIGHBOURS.find(([, , bit]) => bit === shade.from) ?? [0, 0]
+      shades.push({ at: [x, y], set: grid.wall(x + dx, y + dy) ?? '', piece: shade.index })
+    }
+  }
+  return { pieces, substituted, unfit, unclosed, shades }
 }
 
-export type ExitSide = 'up' | 'down' | 'side'
+/**
+ * The `*_API` markers of `map.gd` a room needs, as the lowest number of each (0: not needed), so the app asks for an
+ * addon by what the room really uses (W95 review 12). `boxSets` are the room's box wall sets and `floorFrames` the door
+ * frame props with `exitLayer: "floor"`.
+ * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
+ * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose frame is drawn on the floor layer.
+ */
+export function wallAddonNeeds(
+  map: { view: CameraView; walls: readonly (readonly (string | null)[])[]; wallShades?: readonly unknown[]
+    exits: readonly { frame?: string; openFrame?: string; lockedFrame?: string; frameFlip?: boolean }[] },
+  boxSets: ReadonlySet<string>, floorFrames: ReadonlySet<string>
+): { TOP_WALL_API: number; BOX_WALL_API: number } {
+  const cells = map.view === 'top-down' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
+  const front = cells.some((key) => !boxSets.has(key)) || map.exits.some((exit) => exit.frameFlip === true)
+  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length ||
+    map.exits.some((exit) => [exit.frame, exit.openFrame, exit.lockedFrame].some((name) => name !== undefined && floorFrames.has(name)))
+  return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box ? 1 : 0 }
+}
+
+/**
+ * Door frame `exitSide` values (prop.json). W95 adds `side-right`: the frame of a top-down room's right wall, drawn as
+ * it is. A set without it mirrors `side`, as before.
+ */
+export const EXIT_SIDES = ['up', 'down', 'side', 'side-right'] as const
+export type ExitSide = typeof EXIT_SIDES[number]
 export interface ExitFrameChoice { side: ExitSide; flip: boolean }
+
+/**
+ * W95 prop.json `exitLayer` of a door frame: `"floor"` draws it flat with the box walls, under every actor and prop.
+ * Missing keeps the W93 order (sorted with actors at the cell centre). `undefined` when missing, null when wrong.
+ */
+export function readExitLayer(raw: Record<string, unknown>): 'floor' | undefined | null {
+  if (raw.exitLayer === undefined) return undefined
+  return raw.exitFrame === true && raw.exitLayer === 'floor' ? 'floor' : null
+}
 
 /**
  * Which door frame picture an exit in a wall wants (prop `exitSide`) and whether it is mirrored (exit `frameFlip`),
@@ -241,6 +331,15 @@ export interface ExitFrameChoice { side: ExitSide; flip: boolean }
  * (lower right) `down` mirrored. Side view is not covered (W93).
  */
 export function exitWallSide(view: CameraView, cell: TopWallCell): ExitFrameChoice | null {
+  return exitWallSides(view, cell).at(-1) ?? null
+}
+
+/**
+ * W95: every door frame picture that suits the exit, the best first; the app takes the first one whose set has a closed
+ * frame. A top-down right wall wants `side-right` as drawn, then `side` mirrored (the W93 choice, always last, so sets
+ * made before W95 are picked as before). Empty where `exitWallSide` is null.
+ */
+export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameChoice[] {
   const floors = sides.filter(([dx, dy]) => cell.floor(dx, dy)).map(([, , bit]) => bit)
   const mask = floors.reduce((sum, bit) => sum | bit, 0)
   const opposite: Record<number, number> = { [N]: S, [S]: N, [E]: W, [W]: E }
@@ -248,12 +347,13 @@ export function exitWallSide(view: CameraView, cell: TopWallCell): ExitFrameChoi
   if (floors.length === 1) compass = opposite[floors[0]]
   else if (mask === (N | S) && cell.wall(1, 0) && cell.wall(-1, 0)) compass = N
   else if (mask === (E | W) && cell.wall(0, 1) && cell.wall(0, -1)) compass = W
-  else return null
+  else return []
   if (view === 'top-down') {
-    if (compass === N) return { side: 'up', flip: false }
-    if (compass === S) return { side: 'down', flip: false }
-    return { side: 'side', flip: compass === E }
+    if (compass === N) return [{ side: 'up', flip: false }]
+    if (compass === S) return [{ side: 'down', flip: false }]
+    if (compass === W) return [{ side: 'side', flip: false }]
+    return [{ side: 'side-right', flip: false }, { side: 'side', flip: true }]
   }
-  if (view === 'quarter') return { side: compass === N || compass === W ? 'up' : 'down', flip: compass === W || compass === E }
-  return null
+  if (view === 'quarter') return [{ side: compass === N || compass === W ? 'up' : 'down', flip: compass === W || compass === E }]
+  return []
 }

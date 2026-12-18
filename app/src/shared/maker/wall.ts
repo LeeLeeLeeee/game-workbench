@@ -1,6 +1,8 @@
 import { isRecord } from '../validators'
 import { validTileSize } from './kinds'
 import rules from './wallRules.json'
+import boxRules from './boxWallRules.json'
+import { BOX_SHADE_ROLES, BOX_WALL_ROLES, BOX_WALL_VARIANT_MAX, BOX_WALL_VARIANT_PICK } from './boxWalls'
 import { TOP_WALL_REQUIRED, TOP_WALL_ROLES } from './topWalls'
 
 export interface WallSettings {
@@ -87,3 +89,65 @@ export function readTopWallOutput(value: unknown): TopWallOutput | null {
 
 export const topWallPictureSize = ({ tileSize, frontHeight, columns }: TopWallOutput) =>
   ({ width: columns * tileSize, height: tileSize * frontHeight })
+
+/**
+ * Which wall set a `wall.json` is, by `version`, `view` and `shape` together (W95 review 5, 7), or null for one this app
+ * does not read. A reader made before a format never takes it for an older one: each checks its own `version`.
+ * - `quarter`: version 1, view quarter (`wallOutputSizes`).
+ * - `top-front`: version 2, view top-down, no `shape`: W93 「앞면만」 (`readTopWallOutput`).
+ * - `top-box`: version 3, view top-down, shape box: W95 「상자 안」 (`readBoxWallOutput`).
+ * Version 3 always names a `shape`. Version 3 with view quarter is kept for the new quarter set (W96) and is null here.
+ */
+export type WallFormat = 'quarter' | 'top-front' | 'top-box'
+export function wallFormat(value: unknown): WallFormat | null {
+  if (!isRecord(value)) return null
+  if (value.version === 1 && value.view === 'quarter' && value.shape === undefined) return 'quarter'
+  if (value.version === 2 && value.view === 'top-down' && value.shape === undefined) return 'top-front'
+  const { version, view, shape } = boxRules.format
+  return value.version === version && value.view === view && value.shape === shape ? 'top-box' : null
+}
+
+/** W95 box wall set, `wall.json` `version: 3` (export-bundle-spec.md 「위에서 본 상자 벽 세트」). */
+export interface BoxWallPieceOutput { index: number; atlas: readonly [number, number] }
+export interface BoxWallOutput {
+  tileSize: number; columns: number; variants: number; pieces: BoxWallPieceOutput[]
+  /** The four shade pieces of `shade.png` in `boxWallRules.json` `shade.roles` order, or null without a shade. */
+  shade: BoxWallPieceOutput[] | null
+}
+
+/** Every role once, in order, each in its own column of the first row; a mirrored piece (`flipX`) is refused. */
+function boxPieces(value: unknown, roles: readonly string[], columns: number): BoxWallPieceOutput[] | null {
+  if (!Array.isArray(value) || value.length !== roles.length) return null
+  const pieces: BoxWallPieceOutput[] = []
+  for (const [index, piece] of value.entries()) {
+    if (!isRecord(piece) || piece.index !== index || piece.role !== roles[index] || piece.flipX !== undefined ||
+        !Array.isArray(piece.atlas) || piece.atlas.length !== 2 || !Number.isInteger(piece.atlas[0]) || piece.atlas[1] !== 0) return null
+    const x = Number(piece.atlas[0])
+    if (x < 0 || x >= columns || pieces.some(({ atlas }) => atlas[0] === x)) return null
+    pieces.push({ index, atlas: [x, 0] })
+  }
+  return pieces
+}
+
+/**
+ * The v3 box set as the bundle spec writes it, or null. `walls.png` has one column per piece and one row per variant:
+ * variant `v` of a piece is the tile `[atlas[0], v]`. All twelve pieces are there and none is mirrored.
+ */
+export function readBoxWallOutput(value: unknown): BoxWallOutput | null {
+  if (wallFormat(value) !== 'top-box' || !isRecord(value) || !validTileSize(value.tileSize) || value.file !== 'walls.png' ||
+      !Number.isInteger(value.columns) || !isRecord(value.variants) || !Number.isInteger(value.variants.count) ||
+      value.variants.pick !== BOX_WALL_VARIANT_PICK) return null
+  const columns = Number(value.columns), variants = Number(value.variants.count)
+  if (variants < 1 || variants > BOX_WALL_VARIANT_MAX) return null
+  const pieces = boxPieces(value.pieces, BOX_WALL_ROLES, columns)
+  if (!pieces) return null
+  if (value.shade === undefined) return { tileSize: value.tileSize, columns, variants, pieces, shade: null }
+  const shade = isRecord(value.shade) && value.shade.file === 'shade.png' ? boxPieces(value.shade.pieces, BOX_SHADE_ROLES, BOX_SHADE_ROLES.length) : null
+  return shade && { tileSize: value.tileSize, columns, variants, pieces, shade }
+}
+
+/** Pixel sizes of the set's pictures: `walls.png`, and `shade.png` (one row of four cells) when it has a shade. */
+export const boxWallPictureSizes = ({ tileSize, columns, variants, shade }: BoxWallOutput) => ({
+  walls: { width: columns * tileSize, height: variants * tileSize },
+  shade: shade && { width: BOX_SHADE_ROLES.length * tileSize, height: tileSize }
+})

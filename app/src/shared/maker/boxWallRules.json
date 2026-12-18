@@ -1,0 +1,19 @@
+{
+  "format": { "version": 3, "view": "top-down", "shape": "box" },
+  "roles": [
+    "top", "bottom", "left", "right",
+    "outer-top-left", "outer-top-right", "outer-bottom-left", "outer-bottom-right",
+    "inner-top-left", "inner-top-right", "inner-bottom-left", "inner-bottom-right"
+  ],
+  "variants": { "max": 4, "pick": "cell-sum" },
+  "side": { "16": "top", "1": "bottom", "4": "left", "64": "right" },
+  "sides": { "20": "inner-top-left", "80": "inner-top-right", "5": "inner-bottom-left", "65": "inner-bottom-right" },
+  "diagonal": { "8": "outer-top-left", "32": "outer-top-right", "2": "outer-bottom-left", "128": "outer-bottom-right" },
+  "diagonalOrder": [8, 32, 2, 128],
+  "opposite": { "17": "top", "68": "left", "85": "top" },
+  "shade": {
+    "roles": ["top", "left", "both", "point"],
+    "cast": { "1": "top", "64": "left", "65": "both", "128": "point" },
+    "from": [1, 64, 128]
+  }
+}
