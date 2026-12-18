@@ -2,7 +2,7 @@
 import { CAMERA_VIEW_IDS, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 import lightRules from './roomLightRules.json'
-import type { ExitSide } from './topWalls'
+import { EXIT_SIDES as EXIT_SIDE_VALUES, type ExitSide } from './topWalls'
 import { ASSET_NAME } from '../validators'
 
 export const PROP_LAYER_API = 1
@@ -121,7 +121,7 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): Finis
 /** W93 door frame fields of a `prop.json` with `exitFrame: true` (export-bundle-spec.md 「문틀 소품」). */
 export type ExitFrameState = 'closed' | 'open' | 'locked'
 export interface ExitFrameFields { exitSide: ExitSide; exitState: ExitFrameState; exitSet: string }
-const EXIT_SIDES: readonly unknown[] = ['up', 'down', 'side']
+const EXIT_SIDES: readonly unknown[] = EXIT_SIDE_VALUES
 const EXIT_STATES: readonly unknown[] = ['closed', 'open', 'locked']
 
 /**

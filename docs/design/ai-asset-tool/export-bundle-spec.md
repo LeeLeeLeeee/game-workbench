@@ -110,7 +110,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 - 손에 드는 아이템의 선택 필드 `item.json.hold`에는 `hand`(`left` 또는 `right`)와 `layer`(`front` 또는 `back`) 중 하나 이상을 넣습니다. 생략한 값은 동작의 손 정보에서 읽습니다. aixel의 참고 그림 방향은 작업 화면에 저장합니다. 게임에서 자세 시트가 등록된 아이템을 장착하면 재생 중인 동작 방향의 손 정보를 씁니다.
 - `prop.json`의 `footprint`는 `[가로 칸 수, 세로 칸 수]`, `tileSize`는 한 칸의 픽셀 크기, `anchor`는 `[x, y]`입니다. `collision`은 그림의 픽셀 경계 좌표로 적은 사각형입니다. 설정했으면 `light`의 `color`, `radius`, `at`과 `exitFrame`도 포함합니다.
 - **문틀 소품 (W93).** `exitFrame: true`인 소품은 선택 필드 `exitSide`, `exitState`, `exitSet`을 함께 넣을 수 있습니다. 셋은 모두 넣거나 모두 뺍니다. 세 필드가 없는 옛 문틀은 지금처럼 사람이 출입구마다 고릅니다.
-  - `exitSide`: 문틀이 서는 벽의 방향. `"up"`, `"down"`, `"side"` 중 하나입니다. 위에서 봄은 위쪽 벽(방이 남쪽)이 `up`, 아래쪽 벽이 `down`, 왼쪽 벽(방이 동쪽)이 `side`입니다. 오른쪽 벽은 `side` 그림을 출입구 `frameFlip`으로 뒤집어 씁니다. 쿼터뷰는 화면 오른쪽 위 변(N)이 `up`, 왼쪽 아래 변(S)이 `down`이고, 왼쪽 위 변(W)과 오른쪽 아래 변(E)은 각각 `up`, `down`을 뒤집어 씁니다.
+  - `exitSide`: 문틀이 서는 벽의 방향. `"up"`, `"down"`, `"side"`, `"side-right"`(W95) 중 하나입니다. 위에서 봄은 위쪽 벽(방이 남쪽)이 `up`, 아래쪽 벽이 `down`, 왼쪽 벽(방이 동쪽)이 `side`, 오른쪽 벽이 `side-right`입니다. 벌에 `side-right`의 닫힌 문틀이 없으면 오른쪽 벽은 W93처럼 `side` 그림을 출입구 `frameFlip`으로 뒤집어 씁니다. 빛이 한쪽에서 오는 상자 벽의 문틀은 뒤집으면 빛도 뒤집히므로 네 방향을 따로 그립니다. 쿼터뷰는 `side-right`를 쓰지 않습니다(새 쿼터뷰 문틀 방향은 W96에서 정합니다). 쿼터뷰는 화면 오른쪽 위 변(N)이 `up`, 왼쪽 아래 변(S)이 `down`이고, 왼쪽 위 변(W)과 오른쪽 아래 변(E)은 각각 `up`, `down`을 뒤집어 씁니다.
   - `exitState`: `"closed"`, `"open"`, `"locked"` 중 하나입니다. Workbench는 출입구의 `frame`, `openFrame`, `lockedFrame`에 각각 넣습니다.
   - `exitSet`: 한 벌의 문틀을 묶는 이름입니다. 에셋 이름 규칙(`^[a-z][a-z0-9_]{1,31}$`, 하이픈 없음. 예: `top_door`)을 따릅니다. 한 벌 안에서 `exitSide`와 `exitState`의 짝은 하나씩만 있습니다. 모든 짝이 있을 필요는 없습니다.
   - **빠진 짝.** Workbench가 벌에서 한 방향의 문틀을 고를 때 다음을 따릅니다.
@@ -118,7 +118,8 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
     - `locked`가 없으면 `lockedFrame`에 `closed`를 넣습니다.
     - `open`이 없으면 `openFrame`을 비웁니다. Godot은 문이 열려도 닫힌 그림을 그대로 둡니다. 앱은 출구 옆에 「열린 그림 없음」을 글자로 보입니다.
   - 위에서 본 문틀 그림은 벽 조각과 같은 크기(가로 `tileSize`, 세로 `tileSize × frontHeight`)이고 `anchor`는 그림의 아래 가운데 `[floor(tileSize / 2), 그림 세로]`입니다. 좌표는 정수입니다(`propPoint`). 뒤집어 그릴 때는 [맵 설계 2-4절](../map-wall/design.md#2-4-출구와-문틀)의 기준점 축 뒤집기를 따릅니다. 출입구는 `framePosition: "cell"`로 그 기준점을 칸의 아래 가운데에 둡니다. 쿼터뷰 문틀은 지금 규칙(1×1칸, 위쪽 여유를 벽 높이와 같게)을 따릅니다.
-  - 벽에 출입구를 놓으면 Workbench가 벽 방향(`topWalls.ts`의 `exitWallSide`)으로 `exitSide`와 뒤집기를 정하고, 고른 벌에서 맞는 문틀을 넣습니다. 모서리처럼 방향이 하나로 정해지지 않으면 사람이 고릅니다.
+  - 벽에 출입구를 놓으면 Workbench가 벽 방향(`topWalls.ts`의 `exitWallSides`)으로 `exitSide`와 뒤집기의 후보를 좋은 순서로 내고, 고른 벌에 닫힌 문틀이 있는 첫 후보를 넣습니다. 위에서 본 방의 오른쪽 벽은 `side-right`(뒤집지 않음), 그다음 `side`(뒤집음)입니다. 다른 벽은 후보가 하나입니다. 모서리처럼 방향이 하나로 정해지지 않으면 후보가 없고 사람이 고릅니다. `exitWallSide`는 마지막 후보(W93의 답)입니다.
+  - **그리는 층 `exitLayer` (W95).** 문틀 소품의 선택 필드 `exitLayer: "floor"`는 그 문틀을 상자 벽과 같은 바닥 층에 평평하게 그리라는 뜻입니다. 인물과 소품은 늘 그 위에 그려집니다. 필드가 없으면 W93처럼 칸 가운데를 기준으로 인물과 앞뒤를 정렬합니다. `exitFrame: true`인 소품에만 쓰고 값은 `"floor"`뿐입니다(`readExitLayer`). `exitSide` 세 필드와는 따로 넣거나 뺄 수 있습니다. 상자 벽에 놓을 문틀은 한 칸(`tileSize × tileSize`) 그림이고 `anchor`는 `[floor(tileSize / 2), tileSize]`입니다.
 - 레이어 소품의 `prop.json`에는 `layers: 1`을 씁니다. `exitFrame`은 생략합니다. `prop.png`에는 레이어를 겹친 첫 컷을 캔버스 크기로 잘라 넣습니다. 맵 편집기와 옛 Godot 애드온은 이 그림으로 소품을 표시합니다.
 - `layers/layers.json`에는 `version: 1`, `canvas: { width, height }`와 `layers` 목록을 씁니다. 캔버스 크기는 `prop.png`와 같습니다. 레이어는 1~12개이며 각각 `id`, `name`, `file`, `cellWidth`, `cellHeight`, `columns`, `frameCount`, `durations`, `x`, `y`, `blend`, `order`를 적습니다. `file`은 `layers/<id>.png`입니다. `x`, `y`는 캔버스 왼쪽 위를 기준으로 한 픽셀 좌표이며 음수도 허용합니다. Godot은 `order`가 낮은 것부터 그리고, `blend`의 `normal`과 `add`를 적용합니다.
 - 레이어 시트는 한 줄에 `columns`칸씩 왼쪽부터 채웁니다. 시트 가로는 `cellWidth × columns`, 세로는 `cellHeight × ceil(frameCount ÷ columns)`이며 각 변은 1024px 이하입니다. 남은 칸은 투명하게 둡니다. 레이어마다 컷 수는 1~64장이고 `durations`에 컷마다 20~60000ms를 적습니다. Godot은 레이어마다 이 시간으로 반복합니다. `export.json.files`에는 목록과 시트의 SHA-256을 모두 적습니다.
@@ -151,7 +152,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 |---|---|---|
 | 재질 | `tiles.png`, `material.json` | 05 마무리 |
 | 타일셋 | `tiles.png`, `lower.png`, `tileset.json`. 변형이 있으면 `variants.png` 추가. 움직이는 타일셋은 `motion/tiles.png`, `motion/lower.png`, 변형이 있으면 `motion/variants.png` 추가 | 05 마무리, 움직임을 켰으면 06 움직임 첫 확정부터 06 |
-| 벽 세트 | 쿼터뷰는 `walls.png`, `walls-low.png`, `wall.json`. 위에서 봄은 `walls.png`, `wall.json` | 05 마무리 |
+| 벽 세트 | 쿼터뷰는 `walls.png`, `walls-low.png`, `wall.json`. 위에서 봄 「앞면만」은 `walls.png`, `wall.json`. 위에서 봄 「상자 안」(W95)은 `walls.png`, `wall.json`, 그늘이 있으면 `shade.png` | 05 마무리 |
 
 - 재질 `tiles.png`는 변형을 순서대로 가로 한 줄에 놓습니다(한 칸×변형 수, 한 칸). `material.json`은 `version: 1`, `tileSize`, `repeat`(`horizontal`, `vertical`, `both`), `variants`(실제로 만든 변형 수), `seams`(변형마다 반복하는 가장자리별 `edge`, `difference`, `inside`, `threshold`, `score`, `ok`, `severity`, `detail`)를 담습니다. 견본에서 자른 변형이면 변형 쌍을 두 순서로 이어 붙인 `mixedSeams`(`axis`, `from`, `to`, `score`, `severity`)를 더합니다. `readMaterialOutput`으로 읽습니다.
 - 타일셋 `tiles.png`는 마스크 오름차순 타일을 한 줄 8장씩 놓은 시트입니다. 마지막 줄의 남는 칸은 투명합니다. `lower.png`는 47장이면 아래 바탕 타일, 16장이면 0번 타일과 같은 그림입니다. `tileset.json`은 `tools/make/tileset.py`가 쓰는 모양입니다: `version: 1`, `layout`(16 또는 47), `tileSize`, `view`, `tileWidth`, `tileHeight`(쿼터뷰는 `tileSize / 2`), `columns: 8`, `tiles`(`index`, `bitmask`, `atlas`, `source`), `pairs`, `mismatches`, `lower`(47장은 `"lower.png"`, 16장은 `null`), `godot`, 선택 항목 `harmonized: { changedPixels }`. `materials`는 `tileset.json`에 넣지 않고 `export.json`에 둡니다. `readTilesetOutput`으로 읽습니다.
@@ -163,7 +164,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 
 ### 위에서 본 벽 세트 (W93)
 
-위에서 본 게임의 벽 세트는 `wall.json`을 `version: 2`로 보냅니다. 쿼터뷰 벽 세트는 위의 `version: 1`을 그대로 씁니다. W93 앞뒤로 같은 쿼터뷰 그림을 내보내면 `wall.json`, `walls.png`, `walls-low.png`가 바이트까지 같아야 합니다. 읽는 쪽은 `version`과 `view`로 둘을 가립니다(1은 `"quarter"`, 2는 `"top-down"`). 옆보기 벽 세트는 없습니다.
+위에서 본 게임의 벽 세트는 `wall.json`을 `version: 2`로 보냅니다. 쿼터뷰 벽 세트는 위의 `version: 1`을 그대로 씁니다. W93 앞뒤로 같은 쿼터뷰 그림을 내보내면 `wall.json`, `walls.png`, `walls-low.png`가 바이트까지 같아야 합니다. 읽는 쪽은 `version`, `view`, `shape`를 함께 보고 세트를 가립니다([형식 판별](#위에서-본-상자-벽-세트-w95)). 이 절의 세트는 `version: 2`, `view: "top-down"`이고 `shape`가 없습니다. 앱에서는 「앞면만」이라고 부릅니다. 옆보기 벽 세트는 없습니다.
 
 ```json
 {
@@ -208,6 +209,109 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
   - 모서리는 두 벽 사이의 대각선 칸이 바닥이면 바깥 모서리(`outer-*`), 아니면 안쪽 모서리(`inner-*`)입니다.
   - aixel `resources/rules/topWallRules.json`은 같은 내용의 사본입니다. 한쪽을 바꾸면 다른 쪽도 바꿉니다.
 - Godot은 규칙을 읽지 않습니다. `wallPieces`의 `index`로 조각을 찾아 `atlas`와 `flipX`대로 그립니다. 이 동작은 애드온의 `TOP_WALL_API`가 알립니다([맵 설계 2-6절](../map-wall/design.md#위에서-본-방의-벽-w93)).
+
+### 위에서 본 상자 벽 세트 (W95)
+
+상자 안을 내려다본 모양의 벽 세트입니다. 네 벽 모두 방 안쪽 면이 보이고, 조각은 방 격자 한 칸에 꼭 맞으며 위로 솟지 않습니다. 앱에서는 「상자 안」이라고 부릅니다. W93 「앞면만」(`version: 2`)과 쿼터뷰(`version: 1`) 세트, 그것으로 만든 방은 그대로 읽고 그립니다. 자동으로 바꾸지 않습니다.
+
+#### 형식 판별
+
+`wall.json`은 `version`, `view`, `shape` 세 값을 함께 보고 가립니다(`app/src/shared/maker/wall.ts`의 `wallFormat`).
+
+| `version` | `view` | `shape` | 세트 | 읽는 함수 |
+|---|---|---|---|---|
+| 1 | `quarter` | 없음 | 쿼터뷰 | `wallOutputSizes` |
+| 2 | `top-down` | 없음 | 위에서 봄 「앞면만」 (W93) | `readTopWallOutput` |
+| 3 | `top-down` | `box` | 위에서 봄 「상자 안」 (W95) | `readBoxWallOutput` |
+| 3 | `quarter` | W96에서 정함 | 새 쿼터뷰 세트의 자리 | 지금은 읽지 않음 |
+
+- `version` 3부터는 `shape`를 꼭 적습니다. 표에 없는 조합은 읽지 못하는 형식입니다. 가져오기는 「가져오기 불가」와 까닭(이 앱이 읽지 못하는 벽 세트 형식과 세 값)을 보이고, 방 편집은 그 세트를 쓰지 않습니다.
+- `version: 2`에 `shape`만 더하지 않고 판을 올린 까닭은 옛 앱과 옛 애드온입니다. W93 앱은 위에서 본 세트를 `version === 2`로, 쿼터뷰를 `version === 1`로만 받고, 방 자원도 두 판만 읽습니다. `version: 3`은 어디서도 받지 않아 가져오기에서 거절됩니다. W93 애드온(`TOP_WALL_API` 1)은 `version`이 2가 아닌 위에서 본 세트를 그리지 않습니다. 어느 쪽도 상자 벽을 「앞면만」 벽으로 그리지 않습니다. 거꾸로 `version` 1이나 2에 `shape`가 적힌 `wall.json`도 읽지 않습니다. `wallFormat`뿐 아니라 옛 읽기 함수(`readTopWallOutput`, `wallOutputSizes`)도 `shape`가 있으면 거절하므로, `version: 2`에 `shape: "box"`를 적은 묶음이 「앞면만」 세트로 들어오지 않습니다. 옛 애드온에서는 벽이 보이지 않고 통행만 막히므로, 앱은 방을 게임에 넣기 전에 애드온을 검사합니다([맵 설계 2-6절](../map-wall/design.md#위에서-본-상자-벽-w95)).
+- 새 쿼터뷰 세트(W96)는 `version: 3`, `view: "quarter"`에 자기 `shape`를 적습니다. 파일 구성, 조각 크기, 원점은 W96에서 정합니다. 쿼터뷰 `version: 1`은 바이트까지 그대로 둡니다.
+
+#### `wall.json`
+
+```json
+{
+  "version": 3, "view": "top-down", "shape": "box", "tileSize": 32,
+  "file": "walls.png", "columns": 12,
+  "variants": { "count": 4, "pick": "cell-sum" },
+  "pieces": [
+    { "index": 0, "role": "top", "atlas": [0, 0] },
+    { "index": 1, "role": "bottom", "atlas": [1, 0] },
+    { "index": 2, "role": "left", "atlas": [2, 0] },
+    { "index": 3, "role": "right", "atlas": [3, 0] },
+    { "index": 4, "role": "outer-top-left", "atlas": [4, 0] },
+    { "index": 5, "role": "outer-top-right", "atlas": [5, 0] },
+    { "index": 6, "role": "outer-bottom-left", "atlas": [6, 0] },
+    { "index": 7, "role": "outer-bottom-right", "atlas": [7, 0] },
+    { "index": 8, "role": "inner-top-left", "atlas": [8, 0] },
+    { "index": 9, "role": "inner-top-right", "atlas": [9, 0] },
+    { "index": 10, "role": "inner-bottom-left", "atlas": [10, 0] },
+    { "index": 11, "role": "inner-bottom-right", "atlas": [11, 0] }
+  ],
+  "shade": {
+    "file": "shade.png",
+    "pieces": [
+      { "index": 0, "role": "top", "atlas": [0, 0] },
+      { "index": 1, "role": "left", "atlas": [1, 0] },
+      { "index": 2, "role": "both", "atlas": [2, 0] },
+      { "index": 3, "role": "point", "atlas": [3, 0] }
+    ]
+  }
+}
+```
+
+- **조각 12개.** `pieces`는 `boxWallRules.json`의 `roles` 순서 그대로 12개를 모두 적습니다. `columns`는 12이고 다른 값은 거절합니다. 조각 `index`의 `atlas`는 `[index, 0]`입니다. 그림의 열, `map.json`의 조각 번호, `atlas`가 늘 같은 열을 가리키게 하려는 것입니다. 이름과 `index`는 `topWallRules.json`의 앞 12개와 같습니다. T자, 十자 조각과 `fallback`은 없습니다. 조각 하나는 `tileSize × tileSize`입니다. `frontHeight`, `raised`, 위쪽 여백도 없습니다.
+- **뒤집기 없음.** 12개는 저마다 다른 그림입니다. 빛이 왼쪽 위에서 오므로 왼쪽 조각을 뒤집어 오른쪽에 쓰면 빛도 뒤집힙니다. `flipX`는 적지 않고, 적혀 있으면 값과 관계없이 거절합니다.
+- **변형과 아틀라스.** `walls.png`는 조각이 열, 변형이 줄입니다. 크기는 `columns × tileSize` × `variants.count × tileSize`이고, 조각의 변형 `v`는 칸 `[atlas[0], v]`에 있습니다(`atlas[1]`은 늘 0). `variants.count`는 1부터 `boxWallRules.json`의 `variants.max`(4)까지입니다. aixel은 4장을 만듭니다.
+- **변형 고르기.** `variants.pick`은 `"cell-sum"`뿐입니다: 맵 칸 `(x, y)`의 변형은 `(x + y) mod count`입니다(`boxWalls.ts`의 `boxWallVariant`). 앱과 Godot이 같은 식을 쓰고 `map.json`에는 적지 않습니다. 옆으로 맞닿은 두 칸은 늘 이어지는 변형(`v`, `v + 1`)을 그리므로, 재질 띠를 `count` 토막 낸 무늬가 벽을 따라 이어집니다. 모르는 `pick` 값은 거절합니다.
+- **조각 안의 면.** 벽 면은 윗단(벽 꼭대기의 밝은 띠)에서 벽 밑 줄(바닥에 닿는 어두운 줄)까지 한 칸입니다. `top`은 윗단이 칸의 북쪽 가장자리, 벽 밑 줄이 남쪽입니다. `bottom`은 반대, `left`는 윗단이 서쪽, `right`는 동쪽입니다. 모서리 조각은 두 벽의 면을 대각선으로 잇습니다. `outer-top-left`와 `inner-top-left`는 둘 다 `top` 면과 `left` 면을 쓰고, 바깥 모서리는 두 윗단이 칸의 바깥 두 가장자리에서, 안쪽 모서리는 두 벽 밑 줄이 바닥 쪽 두 가장자리에서 만납니다. 픽셀마다 어느 면인지는 aixel `python/box_wall.py`의 `face_map`과 시험 세트의 `boxWallFace`가 같은 식으로 정합니다.
+- **빛과 두께.** 빛은 왼쪽 위로 고정이고 벽 두께는 한 칸입니다. 그래서 필드가 없습니다. 다른 빛이나 두 칸을 덮는 조각은 새 `shape`나 새 판으로 정합니다. 두 방 사이에 벽을 두 줄로 칠하는 것은 지금 형식 그대로 됩니다(각 줄이 자기 방 쪽 면을 그림).
+- **그늘 `shade`.** 없어도 됩니다. 있으면 `shade.png`에 그늘 조각 넷을 `boxWallRules.json` `shade.roles` 순서로 가로 한 줄에 놓습니다(`4 × tileSize` × `tileSize`). 그늘 조각도 `index`의 `atlas`가 `[index, 0]`이어야 합니다(`top` 0열, `left` 1열, `both` 2열, `point` 3열). `wallShades`의 `piece`는 이 `index`이자 열 번호입니다. 반투명 RGBA 그림이고 팔레트 검사를 받지 않습니다. `top`은 위쪽 벽 아래 바닥 칸에 까는 띠, `left`는 왼쪽 벽 오른쪽 바닥 칸의 띠, `both`는 두 벽이 만나는 구석 칸, `point`는 벽 모서리가 방 안으로 튀어나온 자리의 대각선 칸에 까는 작은 조각입니다. 그늘은 칸 하나를 넘지 않습니다.
+
+#### 조각 고르기
+
+Workbench가 `topWallPieces`(`topWalls.ts`)로 칸마다 조각을 골라 `map.json`의 `wallPieces`에 씁니다. 세트를 `{ shape: 'box', shade }`로 넘기면 그 세트의 칸은 아래 규칙을 따릅니다. 상자 벽은 이웃 벽이 아니라 **바닥이 어느 쪽에 있는지**로 면을 고릅니다. 표는 `boxWallRules.json`(aixel `resources/rules/boxWallRules.json`과 같은 바이트)이고 식은 `boxWalls.ts`의 `boxWallChoice`입니다.
+
+- **방 닫기.** 방 안과 밖은 W93의 `topWallRoom` 그대로입니다. 모든 세트의 벽과 모든 출구가 막힌 칸이고, 맵 가장자리에서 막힌 칸을 지나지 않고 닿는 빈 칸이 방 밖입니다. 문틀이 없는 출구도 방을 닫습니다.
+- **면 고르기에서 출구.** 출구는 문틀이 있든 없든 바닥이 아닙니다(`TopWallRoom.boxCell`). 출구는 벽 줄 안에 선 칸이므로, 출구 옆의 벽은 곧은 면 그대로입니다. 문틀을 붙이거나 떼도 옆 벽의 조각이 바뀌지 않습니다. 문틀 없는 출구의 끝 마감 조각은 W93처럼 아직 없습니다.
+- **바닥 마스크.** 여덟 이웃 가운데 바닥인 칸을 N=1, NE=2, E=4, SE=8, S=16, SW=32, W=64, NW=128로 더합니다. 256가지 모두에 답이 있습니다.
+
+| 둘레의 바닥 | 조각 | 맞는 조각인가 |
+|---|---|---|
+| 네 쪽 가운데 한 쪽 | 그 벽의 면. 남쪽이 바닥이면 `top`, 북쪽 `bottom`, 동쪽 `left`, 서쪽 `right` | 예 |
+| 이웃한 두 쪽 | 안쪽 모서리. 남·동 `inner-top-left`, 남·서 `inner-top-right`, 북·동 `inner-bottom-left`, 북·서 `inner-bottom-right` | 예 |
+| 네 쪽에 없고 대각선 한 칸 | 바깥 모서리. 남동 `outer-top-left`, 남서 `outer-top-right`, 북동 `outer-bottom-left`, 북서 `outer-bottom-right` | 예 |
+| 네 쪽에 없고 한 쪽의 두 대각선(남동·남서 등) | 그 쪽의 면. 곧은 벽에 다른 벽이 와서 붙은 자리입니다 | 예 |
+| 한 쪽이나 이웃한 두 쪽, 그리고 그 쪽들과 붙지 않은 대각선(남쪽과 북서 등) | 쪽으로 고른 조각 그대로. 대각선의 바닥은 다른 방의 것이라 그 방의 모서리까지는 그리지 못합니다 | 아니오 |
+| 여덟 칸 어디에도 없음 | 숨은 칸. `wallPieces` −1, 그리지 않고 통행만 막음. 사방이 벽, 출구, 맵 밖뿐인 칸입니다 | — |
+| 마주 보는 두 쪽(한 칸 칸막이) | 남·북이면 `top`, 동·서면 `left` | 아니오 |
+| 세 쪽 | 마주 보는 두 쪽을 지우고 남은 한 쪽의 면 | 아니오 |
+| 네 쪽(기둥) | `top` | 아니오 |
+| 네 쪽에 없고 마주 보는 대각선 둘 | `diagonalOrder`(남동, 남서, 북동, 북서)에서 먼저 나오는 쪽의 바깥 모서리 | 아니오 |
+| 네 쪽에 없고 대각선 셋 | 두 대각선이 모두 바닥인 두 쪽의 안쪽 모서리 | 아니오 |
+| 네 쪽에 없고 대각선 넷(十자 접점) | `top` | 아니오 |
+
+- **대각선이 붙었는지.** 대각선은 두 쪽 사이에 있습니다(북동은 북과 동 사이, 표는 `adjoins`). 바닥인 대각선의 두 쪽 가운데 하나라도 바닥이면 그 대각선은 같은 바닥이 이어진 것입니다. 둘 다 바닥이 아니면 벽 건너 다른 방의 바닥입니다. 두 방이 모서리끼리 맞닿아 벽 한 칸을 함께 쓰는 자리가 그렇습니다. 이때 한 방의 면은 그려지고 다른 방의 모서리는 빠지므로 맞는 조각이 아닙니다.
+- **그릴 수 없는 벽 칸.** 「맞는 조각인가」가 아니오인 칸은 어느 조각으로도 제 모습이 나오지 않습니다. 그래도 표의 조각으로 그리고, `topWallPieces`가 `unfit`에 칸을 냅니다. 앱은 「그릴 수 없는 벽 칸 N칸 · 소품으로」를 보입니다(한 칸 칸막이와 기둥은 소품으로 놓습니다). W93의 「대신 그린 벽 조각」(`substituted`)은 「앞면만」 세트에만 있습니다.
+- **닫히지 않은 벽.** 여덟 이웃 어디에도 방 안 바닥이 없는 벽 칸은 빈 칸을 모두 바닥으로 보고 위 표로 그립니다. 칠하는 중인 둘레, 빈터에 선 벽, 닫힌 방에서 밖으로 이어 그린 벽, 두 칸 두께 벽의 바깥 줄이 그렇습니다. 판정은 이어진 벽 무리가 아니라 칸마다 합니다. 그래서 닫힌 방에 붙여 그린 벽도 그려지고, 통행을 막는 벽이 화면에서 빠지지 않습니다. 이런 칸은 `unfit`이 아니라 `unclosed`에 냅니다. 앱은 「닫히지 않은 벽 N칸」을 보입니다. 방이 닫히면 둘레 조각으로 바뀝니다. 「앞면만」 세트는 W93 그대로 무리 단위로 봅니다.
+- **섞인 방.** 칸마다 자기 세트의 규칙을 따릅니다. 한 방에 「앞면만」 세트와 「상자 안」 세트가 섞이면 「앞면만」 칸은 W93 규칙(`topWallRole`), 상자 칸은 위 규칙입니다. 상자 칸은 이웃 벽이 어느 세트인지 보지 않습니다.
+- 문도 칸막이도 없는 닫힌 방(사각, ㄱ자, 十자)에서는 위 규칙과 W93 규칙이 같은 조각 이름을 냅니다. 256가지 답은 두 저장소의 단위 시험이 같은 글자열로 확인합니다(`box-walls.test.ts`, aixel `test_w95_box_wall.py`).
+
+#### 그늘 놓기
+
+`topWallPieces`가 조각과 함께 `shades`(`map.json`의 `wallShades`)를 냅니다.
+
+- **받는 칸.** 방 안 바닥 칸입니다. 벽 칸과 출구 칸에는 깔지 않습니다. 닫힌 방의 바깥 빈 칸에도 깔지 않습니다(닫히지 않은 벽은 옆의 빈 칸이 받습니다).
+- **드리우는 칸.** 그 바닥 칸의 북, 서, 북서에 있는 상자 벽 칸 가운데 그려지는 칸(`wallPieces` 0 이상)이고 세트에 `shade`가 있는 칸입니다. 출구, 「앞면만」 벽, 그늘 없는 세트, 숨은 칸은 드리우지 않습니다. 빛이 왼쪽 위에서 오므로 남쪽과 동쪽의 벽은 드리우지 않습니다.
+- **조각.** 북만 `top`, 서만 `left`, 북과 서 `both`, 북서만 `point`입니다(`boxShadeChoice`, 표는 `shade.cast`). 북이나 서가 드리우면 북서는 보지 않습니다. 구석 칸은 `both` 한 장이라 두 띠가 겹쳐 두 번 어두워지지 않습니다.
+- **어느 세트의 그늘인가.** 드리우는 칸의 세트입니다. 여럿이면 북, 서, 북서 순서(`shade.from`)로 먼저 나오는 칸의 세트입니다.
+- **문 앞.** 출구는 드리우지 않으므로 위쪽 벽의 문 바로 아래 칸에는 띠가 없습니다. 문 왼쪽 벽 끝이 드리우는 `point`만 남습니다.
+- **맵 가장자리.** 맵 밖은 벽이 아니므로 드리우지 않습니다. 그늘 조각은 한 칸이라 맵 밖으로 나가지 않습니다.
+- **다시 계산.** 벽 칸이나 출구가 하나라도 바뀌면 `wallPieces`와 `wallShades`를 같은 호출로 다시 계산합니다. 사람이 그늘을 따로 고치는 길은 없습니다.
+
+Godot은 규칙을 읽지 않습니다. `wallPieces`의 `index`와 칸 좌표의 변형으로 벽을, `wallShades`의 `set`과 `piece`로 그늘을 그립니다. 이 동작은 애드온의 `BOX_WALL_API`가 알립니다([맵 설계 2-6절](../map-wall/design.md#위에서-본-상자-벽-w95)). aixel이 조각과 그늘을 만드는 규칙은 aixel `docs/contracts/w95-box-wall.md`에 있습니다.
 
 ### 쿼터뷰 바닥 옆면
 
@@ -255,7 +359,7 @@ aixel 약속 `docs/contracts/m38-effect-layers.md`(5절, 2절)가 기준입니�
 | 캐릭터 기준 그림 (M0) | `기준그림.png`, `asset.json`의 한 프레임 동작 | 기존 등록도 `기준그림.png`를 설치합니다. 목록은 이 이름을 기준 그림으로 표시하고 크기와 개수를 동작 메타데이터에서 읽습니다. `app/src/main/assets/registrationOutput.ts:281`, `app/src/main/assets/scan.ts:424`, `app/src/main/assets/layout.ts:114` |
 | 캐릭터 방향과 동작 | `기준그림-<방향>.png`, `<동작>.png`, `keyPoses.file`의 참조 PNG. `asset.json`의 `directions`와 동작별 `durations`, `loop`, `keyPoses`, `of`, `dir`, `hand`는 해당하는 경우 기록 | 동작 PNG는 한 줄의 가로 시트입니다. 프레임 시간은 정수 밀리초이며 `keyPoses`는 1부터 셉니다. `app/src/main/assets/registrationOutput.ts:269`, `app/src/main/assets/layout.ts:114`, `docs/asset-layout.md:27` |
 | 재질과 타일셋 | `tiles.png`와 `material.json` 또는 `tileset.json`. 타일셋에 `lower.png`와 선택 파일 `variants.png`, 움직이는 타일셋의 `motion/*` | `app/src/main/assets/registrationOutput.ts:305` |
-| 벽 세트 | 쿼터뷰는 `walls.png`, `walls-low.png`, `wall.json`. 위에서 봄(W93)은 `walls.png`, `wall.json` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313`. 위에서 봄은 [위에서 본 벽 세트](#위에서-본-벽-세트-w93) |
+| 벽 세트 | 쿼터뷰는 `walls.png`, `walls-low.png`, `wall.json`. 위에서 봄 「앞면만」(W93)은 `walls.png`, `wall.json`. 「상자 안」(W95)은 `walls.png`, `wall.json`, 그늘이 있으면 `shade.png` | `app/src/main/assets/registrationOutput.ts:18`, `app/src/main/assets/registrationOutput.ts:313`. 위에서 봄은 [위에서 본 벽 세트](#위에서-본-벽-세트-w93) |
 
 캐릭터 동작에 무기 부위가 있으면 `asset.json`의 동작별 `partRig.weapon`이 부위 ID와 끝 ID를 가리킵니다. 끝 좌표는 각 컷의 `parts[].tips`에 넣습니다.
 

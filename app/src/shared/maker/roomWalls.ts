@@ -2,7 +2,7 @@ import type { MapV2 } from './map'
 import type { Point } from './projection'
 import type { RoomPlacement, RoomPropImage } from './room'
 import type { RoomImage } from './roomGround'
-import { exitWallSide, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
+import { exitWallSide, exitWallSides, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
@@ -416,7 +416,9 @@ export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | '
 /**
  * W93 review 3, 4: the exit after the person picks its closed frame. A frame of a set brings that set's open and locked
  * frames of the same side and drops pictures of any other set (a missing open frame stays empty). The mirroring follows
- * the wall when the frame is the one the wall asks for; otherwise it stays the person's (the 「좌우」 buttons).
+ * the wall when the frame is one the wall asks for (`exitWallSides`: a right wall takes `side-right` as it is and
+ * `side` mirrored, so a `side-right` frame picked over a mirrored `side` one loses the mirroring); otherwise it stays
+ * the person's (the 「좌우」 buttons).
  */
 export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, exit: T, props: FrameProps): T {
   if (!exit.frame) return exit
@@ -427,15 +429,13 @@ export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | '
     if (name && (!Object.hasOwn(props, name) ? set !== undefined : props[name].exitSet !== set)) delete next[key]
   }
   if (!set) return next
-  const choice = exitSide(room, exit.cell)
-  const wanted = choiceFrames(props, set, choice)
-  const own = wanted?.frame === exit.frame ? wanted : exitSideFrames(props, set, props[exit.frame].exitSide)
+  const [x, y] = exit.cell
+  const wanted = exitWallSides(room.view, topWallRoom(topWallGrid(room)).exitCell(x, y))
+    .map((choice) => choiceFrames(props, set, choice)).find((frames) => frames?.frame === exit.frame)
+  const own = wanted ?? exitSideFrames(props, set, props[exit.frame].exitSide)
   if (!own) return next
   delete next.openFrame
   Object.assign(next, own, { frame: exit.frame })
-  if (wanted?.frame === exit.frame) {
-    if (wanted.frameFlip) next.frameFlip = true
-    else delete next.frameFlip
-  }
+  if (wanted && !wanted.frameFlip) delete next.frameFlip
   return next
 }

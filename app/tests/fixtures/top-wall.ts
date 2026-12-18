@@ -38,7 +38,7 @@ const COLUMNS: readonly Column[] = [
 ]
 const ATLAS: readonly string[] = COLUMNS.map((column) => column.role)
 const column = (role: string) => COLUMNS[ATLAS.indexOf(role)]
-const DOOR_COLUMN: Record<ExitSide, string> = { up: 'top', side: 'left', down: 'bottom' }
+const DOOR_COLUMN: Record<Exclude<ExitSide, 'side-right'>, string> = { up: 'top', side: 'left', down: 'bottom' }
 
 type Pixels = Buffer
 const put = (data: Pixels, width: number, x: number, y: number, rgb: Rgb | null) =>
