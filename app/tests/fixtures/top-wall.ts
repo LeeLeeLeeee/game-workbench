@@ -9,12 +9,12 @@ import { fixturePng } from './png'
  * Godot tests before aixel draws one. Files are keyed by their place in a game (`assets/<name>/...`). Plain colour
  * blocks only: top face, front face, a shadow line, the outside edge, and one dot toward the room's floor.
  */
-export const TOP_WALL_SET = 'top-stone'
-export const TOP_DOOR_SET = 'top-door'
+export const TOP_WALL_SET = 'top_stone'
+export const TOP_DOOR_SET = 'top_door'
 export const TOP_WALL_TILE = 32
 export const TOP_DOOR_STATES = ['closed', 'open', 'locked'] as const
 export type TopDoorState = typeof TOP_DOOR_STATES[number]
-export const topDoorName = (side: ExitSide, state: TopDoorState) => `${TOP_DOOR_SET}-${side}-${state}`
+export const topDoorName = (side: ExitSide, state: TopDoorState) => `${TOP_DOOR_SET}_${side}_${state}`
 
 type Rgb = readonly [number, number, number]
 const TOP: Rgb = [150, 150, 160], FRONT: Rgb = [95, 85, 110], SHADOW: Rgb = [40, 32, 52], OUTSIDE: Rgb = [20, 16, 28]
@@ -61,7 +61,7 @@ function paint(data: Pixels, left: number, width: number, size: number, height: 
   for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) put(data, width, left + dotX + x, dotY + y, DOT)
 }
 
-/** `top-stone` with the 12 required pieces from 7 columns (right-hand ones flipped) and no T or cross piece. */
+/** `top_stone` with the 12 required pieces from 7 columns (right-hand ones flipped) and no T or cross piece. */
 export function topWallSetFiles(frontHeight = 1, size = TOP_WALL_TILE): Record<string, Buffer> {
   const height = size * frontHeight
   const mirrors: Record<string, string> = rules.mirrors

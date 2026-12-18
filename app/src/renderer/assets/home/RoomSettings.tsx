@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { MAP_ASSET_FIELDS, isRoomSize, mapAssetChoices, mapSizeProblem, type MapAssets, type MapSettings } from '../../../shared/maker/map'
+import { MAP_ASSET_FIELDS, isRoomSize, mapAssetChoices, mapSizeProblem, wallView, type MapAssets, type MapSettings } from '../../../shared/maker/map'
 import { MapAssetCards } from '../maker/MapAssetCards'
 import { MapGuide } from '../maker/MapSetup'
 
@@ -18,7 +18,7 @@ export function RoomSettings({ map, update, mapAssets }: { map: MapSettings; upd
     <div role="group" aria-label="쓸 재료">{MAP_ASSET_FIELDS.map(({ key, label }) => {
       const selected = map[key] ?? []
       const available = choices[key]
-      if (key === 'wallSets' && map.view !== 'quarter' && !selected.length) return null
+      if (key === 'wallSets' && !wallView(map.view) && !selected.length) return null
       return <div className="na-field" role="group" aria-label={`쓸 ${label}`} key={key}>
         <span className="na-label">쓸 {label}</span>
         <MapAssetCards choices={available} selected={selected} onChange={(names) => update({ ...map, [key]: names })} />

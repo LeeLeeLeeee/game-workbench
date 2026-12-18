@@ -681,8 +681,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces,
     terrains: map.terrains, terrain: map.terrain }, initial.wallSets, background.floor),
     [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.terrain, map.terrains, background.floor])
-  const wallFallbacks = useMemo(() => roomWallFallbacks({ walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
-    initial.wallSets), [initial.wallSets, map.walls, map.wallPieces, map.exits])
+  const wallFallbacks = useMemo(() => roomWallFallbacks({ view: map.view, size: map.size, walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
+    initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const registeredPlayer = useMemo(() => {

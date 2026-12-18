@@ -2,9 +2,13 @@ import type { MapV2 } from './map'
 import type { Point } from './projection'
 import type { RoomPlacement } from './room'
 import type { RoomImage } from './roomGround'
+import { topWallPiece, topWallRole, topWallRoom, type TopWallGrid, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
+  /** W93: a top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
+   * are empty and `lowHeight` equals `height` (the piece height). Missing: a quarter set. */
+  view?: 'top-down'
   displayName?: string
   height: number
   lowHeight: number
@@ -56,7 +60,63 @@ function pieceAt(walls: MapV2['walls'], sets: RoomWallSets, frames: Set<string>,
   return roomWallPiece(wallMask(walls, frames, x, y), sets[name])
 }
 
-export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
+/** The room as walls and exits for `topWalls.ts`; exits with any frame picture are 「framed」. */
+export function topWallGrid(room: Pick<MapV2, 'size' | 'walls' | 'exits'>): TopWallGrid {
+  const exits = new Map(room.exits.map(({ cell }) => [cellKey(cell), 'open' as 'framed' | 'open']))
+  for (const cell of framedCells(room.exits)) exits.set(cellKey(cell), 'framed')
+  return {
+    size: room.size,
+    wall: (x, y) => {
+      const key = room.walls[y]?.[x] ?? null
+      return key === null ? null : wallName(key)
+    },
+    exit: (x, y) => exits.get(cellKey([x, y])) ?? null
+  }
+}
+
+const topWallSets = (sets: RoomWallSets): Record<string, TopWallSet> => Object.fromEntries(Object.entries(sets)
+  .filter(([, set]) => set.view === 'top-down')
+  .map(([name, set]) => [name, { present: new Set(Object.keys(set.high).map(Number)), fallback: set.fallback }]))
+
+/**
+ * W93: every piece of a top-down room, as `topWallPieces` picks them (the room's inside decides each cell, so any change
+ * may change any piece), with the cells drawn by another piece (「대신 그린 벽 조각」). A cell whose set is not loaded
+ * keeps its saved piece.
+ */
+export function topRoomWallPieces(room: Pick<MapV2, 'size' | 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets) {
+  const grid = topWallGrid(room)
+  const top = topWallSets(sets)
+  const plan = topWallRoom(grid)
+  const fallbacks: Point[] = []
+  const pieces = room.walls.map((row, y) => row.map((key, x) => {
+    if (key === null) return -1
+    const name = wallName(key)
+    if (!Object.hasOwn(top, name)) return room.wallPieces[y]?.[x] ?? -1
+    if (plan.hidden(x, y)) return -1
+    const piece = topWallPiece(topWallRole(plan.cell(x, y)), top[name].present, top[name].fallback)
+    if (piece.fallback) fallbacks.push([x, y])
+    return piece.index
+  }))
+  return { pieces, fallbacks }
+}
+
+/** Replaces only the changed rows, so an unchanged room stays the same object. */
+function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  const { pieces } = topRoomWallPieces(room, sets)
+  let changed = false
+  const wallPieces = room.wallPieces.map((row, y) => {
+    if (row.every((piece, x) => piece === pieces[y][x])) return row
+    changed = true
+    return pieces[y]
+  })
+  return changed ? { ...room, wallPieces } : room
+}
+
+export function roomWallFallbacks(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
+  if (room.view === 'top-down') {
+    const { pieces, fallbacks } = topRoomWallPieces(room, sets)
+    return fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x])
+  }
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const cells: Point[] = []
   room.walls.forEach((row, y) => row.forEach((wall, x) => {
@@ -73,6 +133,8 @@ const sixPieceRules = {
 }
 
 export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, before = room): Point[] {
+  // A top-down room's pieces are always the automatic ones.
+  if (room.view === 'top-down') return []
   const saved = new Set(before.wallPieceOverrides?.map(cellKey))
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const expanded = new Set(Object.entries(sets).filter(([, set]) =>
@@ -102,6 +164,13 @@ export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, befor
 
 /** Refresh set heights and automatic pieces, preserving valid manual choices. */
 export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  if (room.view === 'top-down' && room.wallSets.length) {
+    const wallSets = room.wallSets.map((wall) => {
+      const set = sets[wall.name]
+      return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
+    })
+    return { ...withTopWallPieces({ ...room, wallSets }, sets), wallPieceOverrides: [] }
+  }
   if (room.view !== 'quarter' || !room.wallSets.length) return room
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const wallSets = room.wallSets.map((wall) => {
@@ -144,9 +213,18 @@ function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSet
   return { ...room, walls, wallSets: [...wallSets.values()] }
 }
 
+/** Whether `wall` (a set key, or null to erase) may be painted in this room: a set of the room's view, no `:low` top-down. */
+function wallRoom(room: RoomPlacement, wall: string | null, sets: RoomWallSets): boolean {
+  if (room.view !== 'quarter' && room.view !== 'top-down') return false
+  if (wall === null) return true
+  const name = wallName(wall)
+  if (!Object.hasOwn(sets, name)) return false
+  return room.view === 'top-down' ? sets[name].view === 'top-down' && wall === name : sets[name].view === undefined
+}
+
 export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets,
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
-  if (room.view !== 'quarter' || (wall !== null && !Object.hasOwn(sets, wallName(wall)))) return room
+  if (!wallRoom(room, wall, sets)) return room
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   return updateWalls(room, cells.filter((cell) => room.walls[cell[1]][cell[0]] !== wall && !exits.has(cellKey(cell)) &&
     (wall === null || !isOccupied?.(cell)))
@@ -155,7 +233,9 @@ export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string
 
 export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets,
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
-  if (room.view !== 'quarter' || !Object.hasOwn(sets, name)) return room
+  if (!wallRoom(room, name, sets)) return room
+  // Quarter rooms keep the two front sides low; top-down pieces show their own faces (W93).
+  const low = room.view === 'quarter' ? `${name}:low` : name
   const [cols, rows] = room.size
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   const cells: WallCell[] = []
@@ -165,13 +245,13 @@ export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSe
   }
   for (let x = 0; x < cols; x++) add(x, 0, name)
   for (let y = 1; y < rows; y++) add(0, y, name)
-  for (let x = 1; x < cols; x++) add(x, rows - 1, `${name}:low`)
-  for (let y = 1; y < rows - 1; y++) add(cols - 1, y, `${name}:low`)
+  for (let x = 1; x < cols; x++) add(x, rows - 1, low)
+  for (let y = 1; y < rows - 1; y++) add(cols - 1, y, low)
   return updateWalls(room, cells, sets)
 }
 
 export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
-  if (source.view !== 'quarter') return room
+  if (source.view !== 'quarter' && source.view !== 'top-down') return room
   const [width, height] = room.size
   const [sourceWidth, sourceHeight] = source.size
   const perimeter: Point[] = []
@@ -222,9 +302,10 @@ export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, se
 }
 
 export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previous: RoomPlacement): RoomPlacement {
-  if (room.view !== 'quarter') return room
+  if (room.view !== 'quarter' && room.view !== 'top-down') return room
   const next = updateWalls(room, room.exits.filter(({ cell: [x, y] }) => room.walls[y][x] !== null)
     .map(({ cell }) => ({ cell, wall: null })), sets)
+  if (room.view === 'top-down') return withTopWallPieces(next, sets)
   const affected = new Map<string, Point>()
   const add = (x: number, y: number) => {
     if (next.walls[y]?.[x] !== undefined) affected.set(cellKey([x, y]), [x, y])

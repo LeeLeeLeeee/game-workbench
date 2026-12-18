@@ -2,6 +2,8 @@
 import { CAMERA_VIEW_IDS, validTileSize, type CameraView } from './kinds'
 import type { Point } from './projection'
 import lightRules from './roomLightRules.json'
+import type { ExitSide } from './topWalls'
+import { ASSET_NAME } from '../validators'
 
 export const PROP_LAYER_API = 1
 export const GROUND_MOTION_API = 1
@@ -114,4 +116,22 @@ export function finishedPropSettings(prop: PropSettings, output: unknown): Finis
   if (!isPropLight(output.light)) return rest
   const { color, range } = propLightPresets(output.light)
   return { ...rest, light: { color: color ?? light?.color ?? 'warm', range: range ?? output.light.radius } }
+}
+
+/** W93 door frame fields of a `prop.json` with `exitFrame: true` (export-bundle-spec.md 「문틀 소품」). */
+export type ExitFrameState = 'closed' | 'open' | 'locked'
+export interface ExitFrameFields { exitSide: ExitSide; exitState: ExitFrameState; exitSet: string }
+const EXIT_SIDES: readonly unknown[] = ['up', 'down', 'side']
+const EXIT_STATES: readonly unknown[] = ['closed', 'open', 'locked']
+
+/**
+ * The three fields together, `undefined` when none is there (an older frame the person picks by hand), `null` when only
+ * some are there, one is wrong, or the prop is not a 1×1 door frame.
+ */
+export function readExitFrameFields(raw: Record<string, unknown>): ExitFrameFields | undefined | null {
+  const { exitSide, exitState, exitSet } = raw
+  if (exitSide === undefined && exitState === undefined && exitSet === undefined) return undefined
+  if (raw.exitFrame !== true || !EXIT_SIDES.includes(exitSide) || !EXIT_STATES.includes(exitState) ||
+      typeof exitSet !== 'string' || !ASSET_NAME.test(exitSet)) return null
+  return { exitSide: exitSide as ExitSide, exitState: exitState as ExitFrameState, exitSet }
 }
