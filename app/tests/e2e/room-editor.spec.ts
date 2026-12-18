@@ -10,9 +10,9 @@ import { PNG } from 'pngjs'
 import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
-import { createSkill } from '../../src/main/assets/playAssets'
-import { newSkill } from '../../src/shared/playAssets'
-import { IPC } from '../../src/shared/ipc'
+import { createEffect, createRoomPlayerAttack, createSkill } from '../../src/main/assets/playAssets'
+import { newSkill, TEMPLATES } from '../../src/shared/playAssets'
+import { EVENTS, IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
 import { createRoom, openRoom, publishRoom } from '../../src/main/maker/roomEditor'
@@ -405,72 +405,144 @@ async function openSentDoodleRoom() {
   await expect(roomCanvas()).toBeVisible()
 }
 
-for (const mode of ['쏘기', '공격', '동작 없음'] as const) {
-  test(`creates a room player attack when available · ${mode}`, async ({}, testInfo) => {
-    const hero = registeredRoomPath(game, 'knight')
-    const enemy = registeredRoomPath(game, 'room_target')
-    mkdirSync(enemy)
-    cpSync(join(hero, 'idle.png'), join(enemy, 'idle.png'))
-    const idle = { frameWidth: 80, frameHeight: 64, frameCount: 4 }
-    writeFileSync(join(enemy, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', motions: { idle } }))
-    if (mode !== '동작 없음') cpSync(join(hero, 'attack.png'), join(hero, mode + '.png'))
-    rmSync(join(hero, 'attack.png'))
-    const motions = mode === '동작 없음' ? { idle } : { idle, [mode]: { ...idle, frameCount: 6 } }
-    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '시험 주인공', motions }))
-    const { workFile } = createRoomWithSentDoodle(game, 'top-down')
-    const placement = readPlacement(game, sentDoodleRoom)
-    writeFileSync(workFile, JSON.stringify({ ...placement, actors: [
-      { asset: 'knight', at: [72, 88], scale: 1, tag: 'player', order: 0 },
-      { asset: 'room_target', at: [168, 88], scale: 1, tag: 'enemy', order: 1 }
-    ] }))
-    if (mode === '쏘기') {
-      expect(createSkill(game, newSkill('new', '시험 주인공 쏘기', 'room_target', 'idle', 4, 1, 'melee', 'top')).ok).toBe(true)
-    }
-    await openSentDoodleRoom()
-    const status = () => godotRow().locator('.room-player-start')
-    await expect(status().getByRole('status')).toHaveText('공격 없음')
-    await status().screenshot({ path: testInfo.outputPath('before.png') })
+type AttackMode = '쏘기' | '공격' | '동작 없음' | '프레임 정보 없음'
 
-    const create = () => status().getByRole('button')
-    if (mode === '동작 없음') {
-      await expect(create()).toHaveCount(0)
+function prepareRoomAttack(mode: AttackMode, enemyShot?: 'no-picture' | 'unbaked') {
+  const hero = registeredRoomPath(game, 'knight')
+  const enemy = registeredRoomPath(game, 'room_target')
+  mkdirSync(enemy)
+  cpSync(join(hero, 'idle.png'), join(enemy, 'idle.png'))
+  const idle = { frameWidth: 80, frameHeight: 64, frameCount: 4 }
+  const attack = { ...idle, frameCount: 6 }
+  writeFileSync(join(enemy, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', motions: { idle } }))
+  const manifest = { version: 1, kind: 'character', displayName: '시험 주인공' }
+  if (mode === '쏘기') {
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions: { idle, attack } }))
+    expect(createSkill(game, newSkill('new', '시험 주인공 쏘기', 'knight', 'attack', 6, 2, 'melee', 'top'))).toMatchObject({ ok: true })
+    cpSync(join(hero, 'attack.png'), join(hero, '쏘기.png'))
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions: { idle, 쏘기: attack } }))
+  } else if (mode === '공격') {
+    cpSync(join(hero, 'attack.png'), join(hero, 'attack-s.png'))
+    cpSync(join(hero, 'attack.png'), join(hero, 'attack-e.png'))
+    const motions = { idle, 'attack-s': { ...attack, of: 'attack', dir: 's' }, 'attack-e': { ...attack, of: 'attack', dir: 'e' } }
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions, directions: { set: 'top-down', base: 'n' } }))
+  } else {
+    if (mode === '프레임 정보 없음') cpSync(join(hero, 'attack.png'), join(hero, '쏘기.png'))
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ ...manifest, motions: { idle } }))
+  }
+  rmSync(join(hero, 'attack.png'))
+  if (enemyShot) {
+    const skill = newSkill('new', '적의 탄', 'room_target', 'idle', 4, 1, 'projectile', 'top')
+    if (enemyShot === 'unbaked') {
+      const effect = createEffect(game, { version: 1, id: 'ring-1', name: '탄의 그림', description: '', ...TEMPLATES.ring })
+      if (!effect.ok) throw new Error(effect.message)
+      const delivery = skill.combat?.delivery
+      if (delivery?.kind !== 'projectile') throw new Error('적의 날리기 스킬이 필요합니다.')
+      delivery.bodyEffect = effect.id
+    }
+    expect(createSkill(game, skill)).toMatchObject({ ok: true })
+  }
+  const { workFile } = createRoomWithSentDoodle(game, 'top-down')
+  const placement = readPlacement(game, sentDoodleRoom)
+  writeFileSync(workFile, JSON.stringify({ ...placement, actors: [
+    { asset: 'knight', at: [72, 88], scale: 1, tag: 'player', order: 0 },
+    { asset: 'room_target', at: [mode === '공격' ? 96 : 168, 88], scale: 1, tag: 'enemy', order: 1 }
+  ] }))
+}
+
+const attackRow = () => godotRow().locator('.room-player-start')
+const attackStatus = () => attackRow().getByRole('status')
+const attackButton = () => attackRow().getByRole('button')
+const attackTextPosition = () => attackStatus().evaluate((element) => {
+  const range = element.ownerDocument.createRange()
+  range.selectNodeContents(element)
+  const { x, y } = range.getBoundingClientRect()
+  return { x, y }
+})
+
+for (const mode of ['쏘기', '공격', '동작 없음', '프레임 정보 없음'] as const) {
+  test(`creates a room player attack when available · ${mode}`, async ({}, testInfo) => {
+    prepareRoomAttack(mode)
+    await openSentDoodleRoom()
+    await expect(attackStatus()).toHaveText(mode === '프레임 정보 없음' ? '공격 없음 · 동작 프레임 정보 없음' : '공격 없음')
+    await attackRow().screenshot({ path: testInfo.outputPath('before.png') })
+
+    if (mode === '동작 없음' || mode === '프레임 정보 없음') {
+      await expect(attackButton()).toHaveCount(0)
+      expect(createRoomPlayerAttack(game, 'knight', 'top').ok).toBe(false)
       expect(existsSync(join(game, 'assets/skills'))).toBe(false)
       return
     }
-    await expect(create()).toHaveText(mode === '쏘기' ? '쏘기로 공격 만들기' : '공격 스킬 만들기')
-    await create().click()
-    await expect(status().getByRole('status')).toHaveText('공격 있음')
-    await expect(create()).toHaveCount(0)
-    await status().screenshot({ path: testInfo.outputPath('after.png') })
+    await expect(attackButton()).toHaveText(mode === '쏘기' ? '쏘기로 공격 만들기' : '공격 스킬 만들기')
+    const statusPosition = await attackTextPosition()
+    await attackButton().click()
+    await expect(attackStatus()).toHaveText('공격 있음')
+    await expect(attackButton()).toHaveCount(0)
+    expect(await attackTextPosition()).toEqual(statusPosition)
+    await attackRow().screenshot({ path: testInfo.outputPath('after.png') })
 
     const id = mode === '쏘기' ? 'skill-2' : 'skill-1'
     const skill = JSON.parse(readFileSync(join(game, 'assets/skills', id, 'skill.json'), 'utf8'))
-    expect(skill).toMatchObject({ version: 2, character: 'knight', motion: mode, damage: 1, cooldownMs: 600,
+    expect(skill).toMatchObject({ version: 2, character: 'knight', motion: mode === '쏘기' ? mode : 'attack', damage: 1, cooldownMs: 600,
       name: mode === '쏘기' ? '시험 주인공 쏘기 2' : '시험 주인공 공격',
       combat: { delivery: { kind: mode === '쏘기' ? 'projectile' : 'melee' } } })
     expect(skill.effects).toEqual([])
     expect(skill.combat.delivery.bodyEffect).toBeUndefined()
 
     await openSentDoodleRoom()
-    await expect(status().getByRole('status')).toHaveText('공격 있음')
-    await expect(create()).toHaveCount(0)
-    if (mode === '공격') return
+    await expect(attackStatus()).toHaveText('공격 있음')
+    await expect(attackButton()).toHaveCount(0)
+  })
+}
+
+test('clears a room player attack lookup error after a successful reload', async () => {
+  prepareRoomAttack('동작 없음')
+  await openSentDoodleRoom()
+  await expect(attackStatus()).toHaveText('공격 없음')
+  const reload = (success: boolean) => app!.evaluate(({ BrowserWindow, ipcMain }, { lookup, changed, success }) => {
+    ipcMain.removeHandler(lookup)
+    ipcMain.handle(lookup, () => {
+      if (!success) throw new Error('시험 조회 오류')
+      return { hasSkill: false, motion: null }
+    })
+    BrowserWindow.getAllWindows()[0].webContents.send(changed, { gameId: 'room', scope: 'assets' })
+  }, { lookup: IPC.roomPlayerAttack, changed: EVENTS.changed, success })
+  await reload(false)
+  await expect(attackStatus()).toContainText('시험 조회 오류')
+  await reload(true)
+  await expect(attackStatus()).toHaveText('공격 없음')
+})
+
+const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+
+for (const [scenario, mode, enemyShot] of [
+  ['projectile', '쏘기', undefined],
+  ['melee', '공격', undefined],
+  ['enemy without a picture', '쏘기', 'no-picture'],
+  ['enemy with an unbaked picture', '쏘기', 'unbaked']
+] as const) {
+  test(`runs the room player attack in Godot · ${scenario}`, async ({}, testInfo) => {
+    test.skip(!existsSync(godot), 'Godot 실행 파일 없음')
+    prepareRoomAttack(mode, enemyShot)
+    const created = createRoomPlayerAttack(game, 'knight', 'top')
+    if (!created.ok) throw new Error(created.message)
+    await openSentDoodleRoom()
     await tryInGodot(1)
 
-    const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
-    if (!existsSync(godot)) return
     cpSync(join(appDir, 'tests/fixtures/room-player-shot.gd'), join(game, 'room-player-shot.gd'))
     const args = ['--path', game, '--fixed-fps', '60', '--script', 'res://room-player-shot.gd', '--',
-      `res://generated/rooms/${sentDoodleRoom}/1/room.tscn`, id]
+      `res://generated/rooms/${sentDoodleRoom}/1/room.tscn`, created.id, enemyShot ? 'enemy' : scenario]
     const go = promisify(execFile)
-    const headless = await go(godot, ['--headless', ...args], { timeout: 30_000 })
-    expect(headless.stderr).not.toMatch(/SCRIPT ERROR|Parse Error/)
-    expect(headless.stdout).toContain('PROJECTILE_HIT 3 2')
+    if (!enemyShot) {
+      const headless = await go(godot, ['--headless', ...args], { timeout: 30_000 })
+      expect(headless.stderr).not.toMatch(/SCRIPT ERROR|Parse Error/)
+      expect(headless.stdout).toContain('ATTACK_HIT 3 2')
+    }
+    if (scenario === 'melee') return
 
     const capture = testInfo.outputPath('godot-projectile.png')
     const rendered = await go(godot, ['--rendering-method', 'gl_compatibility', '--resolution', '512x256', ...args, capture], { timeout: 30_000 })
     expect(rendered.stderr).not.toMatch(/SCRIPT ERROR|Parse Error/)
-    expect(rendered.stdout).toContain('PROJECTILE_HIT 3 2')
     const { x, y } = /PROJECTILE_PIXEL (?<x>\d+) (?<y>\d+)/.exec(rendered.stdout)?.groups ?? {}
     const image = PNG.sync.read(readFileSync(capture))
     const point = (Number(y) * image.width + Number(x)) * 4

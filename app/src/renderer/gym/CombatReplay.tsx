@@ -3,7 +3,7 @@ import type { CharacterView, WeaponItem, MotionView, StageTarget, StageState } f
 import { COMBAT_FLOOR, COMBAT_WIDTH, DEFAULT_COMBAT, combatSample, frameAt, simulateCombat, type CombatBox, type CombatScene, type CombatView } from '../../shared/combat'
 import { deliveryOf, type ArenaPoint, type CombatEvent } from '../../shared/arena'
 import { arenaRules, laneArena } from '../../shared/arenaCombat'
-import { effectLayers, effectLife, type PlayBundle } from '../../shared/playAssets'
+import { findSkillMotion, effectLayers, effectLife, type PlayBundle } from '../../shared/playAssets'
 import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
 import { registerStage, type PlaybackChange } from '../control/appControl'
@@ -59,7 +59,7 @@ function LaneCombatReplay({ gameId, view, bundle, scene, attacker, target, item,
   const [effectsOn, setEffectsOn] = useState(true)
   const [boxes, setBoxes] = useState(true)
   const c = bundle.skill.combat ?? DEFAULT_COMBAT
-  const a = attacker?.motions.find((m) => m.name === bundle.skill.motion) ?? null
+  const a = findSkillMotion(attacker?.motions, bundle.skill.motion) ?? null
   const idle = (target && findMotionFor(target.motions, 'idle')) ?? target?.motions[0] ?? null
   const obstacle = useMemo(() => propCollider(scene, prop), [scene, prop])
   const damage = item?.combat?.damage

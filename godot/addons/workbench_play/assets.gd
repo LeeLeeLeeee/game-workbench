@@ -39,7 +39,20 @@ static func projectile_effect(path: String, skill: Variant) -> String:
 	return effect if effect is String and RegEx.create_from_string("^[a-z][a-z0-9-]{0,47}$").search(effect) != null else ""
 
 static func motion(asset: Dictionary, name: String, fps: float) -> Dictionary:
-	var entry: Dictionary = asset.get("motions", {}).get(name, {})
+	var motions: Dictionary = asset.get("motions", {})
+	var direct := _motion_timing(motions.get(name), fps)
+	if not direct.is_empty():
+		return direct
+	for entry: Variant in motions.values():
+		if entry is Dictionary and entry.get("of") == name and entry.get("dir") in ["e", "s", "w", "n", "se", "sw", "nw", "ne"]:
+			var variant := _motion_timing(entry, fps)
+			if not variant.is_empty():
+				return variant
+	return {}
+
+static func _motion_timing(entry: Variant, fps: float) -> Dictionary:
+	if not entry is Dictionary or not entry.get("durations", []) is Array:
+		return {}
 	var frames := int(entry.get("frameCount", 0))
 	var times: Array = entry.get("durations", []).duplicate()
 	if times.is_empty() and frames > 0:

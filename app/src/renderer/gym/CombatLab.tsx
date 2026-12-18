@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { RequestMotion } from '../assets/AssetsTab'
 import type { CharacterView, PlayAssetList, WeaponItem } from '../../shared/types'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatPlacementProblems, combatSceneProblems, type CombatScene, type CombatSettings, type CombatRunResult } from '../../shared/combat'
-import { attackBoxes, skillEffectIds, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, attackBoxes, skillEffectIds, withDelivery, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import { REACTION_LABELS, targetReactions, type ReactionKey } from '../../shared/play/types'
 import { errorText } from '../input'
 import { Button, ReviewLayout, ScreenHeader, Spinner, useScreenHelp, type MoreItem, type ScreenHelp, type ScreenStatus } from '../ui'
@@ -286,7 +286,7 @@ function OnceScreen(common: LabCommon) {
   const [tab, setTab] = useState<OnceTab>('scene')
   const underTab = useUnderTab(common.run.report)
   const c = skill.combat ?? DEFAULT_COMBAT
-  const motion = assets[skill.character]?.motions.find((m) => m.name === skill.motion)
+  const motion = findSkillMotion(assets[skill.character]?.motions, skill.motion)
   const selectedDelivery = deliveryOf(skill)
   const firstBox = attackBoxes(skill)[0]
   const setActiveWindow = (activeStart: number, activeEnd: number): void => {

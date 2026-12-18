@@ -6,7 +6,7 @@ const QUARTER := ["se", "sw", "nw", "ne"]
 static var _warned_missing: Dictionary = {}
 
 
-static func _choice(motions: Variant, motion: String, flip: bool) -> Dictionary:
+static func choice(motions: Variant, motion: String, flip: bool) -> Dictionary:
 	var result := {"motion": motion, "flip": flip}
 	var entry: Variant = motions.get(motion) if motions is Dictionary else null
 	if not entry is Dictionary:
@@ -33,7 +33,7 @@ static func sector(asset: Dictionary, facing: Vector2) -> String:
 
 static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictionary:
 	var motions: Variant = asset.get("motions")
-	var fallback := _choice(motions, motion, facing.x < 0)
+	var fallback := choice(motions, motion, facing.x < 0)
 	var direction := sector(asset, facing)
 	if direction.is_empty():
 		return fallback
@@ -42,12 +42,12 @@ static func pick(asset: Dictionary, motion: String, facing: Vector2) -> Dictiona
 	var source: Variant = mirrors.get(direction, direction) if mirrors is Dictionary else direction
 	var flip: bool = source != direction
 	if source == directions.get("base"):
-		return _choice(motions, motion, flip)
+		return choice(motions, motion, flip)
 	if motions is Dictionary:
 		for name in motions:
 			var entry: Variant = motions[name]
 			if entry is Dictionary and entry.get("of") == motion and entry.get("dir") == source:
-				return _choice(motions, name, flip)
+				return choice(motions, name, flip)
 	var warning_key := "%s:%s:%s" % [asset.hash(), motion, direction]
 	if not _warned_missing.has(warning_key):
 		_warned_missing[warning_key] = true

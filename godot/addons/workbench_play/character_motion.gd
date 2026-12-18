@@ -187,7 +187,7 @@ func _pick(name: String, way: Vector2) -> Dictionary:
 
 func _resolve(name: String, way: Vector2, left: bool) -> Dictionary:
 	var motions: Variant = _asset.get("motions")
-	if not motions is Dictionary or not motions.get(name) is Dictionary:
+	if not motions is Dictionary:
 		return {}
 	# Side-view art uses horizontal mirroring even when a character has a top/quarter direction set.
 	var base := {"motions": motions}
@@ -196,6 +196,15 @@ func _resolve(name: String, way: Vector2, left: bool) -> Dictionary:
 	if sheet.is_empty() and choice.motion != name:
 		choice = Directions.pick(base, name, way)
 		sheet = _read_sheet(name)
+	if sheet.is_empty():
+		for variant: String in motions:
+			var entry: Variant = motions[variant]
+			if not entry is Dictionary or entry.get("of") != name or not entry.get("dir") in Directions.TOP_DOWN + Directions.QUARTER:
+				continue
+			sheet = _read_sheet(variant)
+			if not sheet.is_empty():
+				choice = Directions.choice(motions, variant, left)
+				break
 	if sheet.is_empty():
 		return {}
 	var result := sheet.duplicate()

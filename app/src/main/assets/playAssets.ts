@@ -2,7 +2,7 @@ import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
 import type { CombatView } from '../../shared/play/types'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
@@ -297,45 +297,53 @@ function roomAttackSkills(game: string): SkillFile[] {
   return ids(game, 'skills').flatMap((id) => readSkill(game, id).skill ?? [])
 }
 
-function isRoomAttack(skill: SkillFile, character: string): boolean {
-  return skill.version === 2 && skill.character === character && ['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')
-}
-
-function roomAttackMotion(actor: ReturnType<typeof getCharacter>) {
-  if (actor?.kind !== 'character') return null
+function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[]) {
+  const motions = actor?.kind === 'character' ? actor.motions : []
+  const ready = motions.flatMap((motion) =>
+    motion.expectedFrames !== null && motion.expectedFrames <= motion.sheet.frameCount &&
+    motion.checks.some(({ id, status }) => id === 'size' && status === 'pass')
+      ? [{ ...motion, frameCount: motion.expectedFrames }] : [])
+  const existing = skills.find((skill) => {
+    if (skill.version !== 2 || skill.character !== actor?.name || !['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')) return false
+    const motion = findSkillMotion(ready, skill.motion)
+    return motion !== undefined && skill.activeEnd < motion.frameCount
+  })
   const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: string[] }[] = [
     { label: '쏘기', kind: 'projectile', names: ['쏘기', 'shoot'] },
     { label: '공격', kind: 'melee', names: ['공격', 'attack'] }
   ]
   for (const { label, kind, names } of choices) {
-    const motion = actor.motions.find(({ name }) => names.includes(name))
-      ?? actor.motions.find(({ of }) => of !== undefined && names.includes(of))
-    if (motion) return { motion, label, kind }
+    const motion = ready.find(({ name }) => names.includes(name))
+      ?? ready.find(({ of }) => of !== undefined && names.includes(of))
+    if (motion) return { existing, attack: { motion, label, kind }, missingFrames: false }
   }
-  return null
+  const missingFrames = motions.some(({ name, of }) => choices.some(({ names }) => names.includes(of ?? name)))
+  return { existing, attack: null, missingFrames }
 }
 
+const MISSING_ATTACK_FRAMES = '공격 동작의 프레임 정보가 없습니다.'
+
 export function roomPlayerAttack(game: string, character: string): RoomPlayerAttackStatus {
-  const hasSkill = roomAttackSkills(game).some((skill) => isRoomAttack(skill, character))
-  return { hasSkill, motion: hasSkill ? null : roomAttackMotion(getCharacter(game, character))?.label ?? null }
+  const { existing, attack, missingFrames } = roomAttackChoices(getCharacter(game, character), roomAttackSkills(game))
+  if (existing) return { hasSkill: true, motion: null }
+  return { hasSkill: false, motion: attack?.label ?? null, ...(missingFrames ? { missingFrames } : {}) }
 }
 
 export function createRoomPlayerAttack(game: string, character: string, view: CombatView): PlaySaveResult {
   try {
     const skills = roomAttackSkills(game)
-    const existing = skills.find((skill) => isRoomAttack(skill, character))
-    if (existing) return { ok: true, id: existing.id }
     const actor = getCharacter(game, character)
-    const attack = roomAttackMotion(actor)
-    if (!attack) return { ok: false, message: '주인공에게 쏘기나 공격 동작이 없습니다.' }
+    const { existing, attack, missingFrames } = roomAttackChoices(actor, skills)
+    if (existing) return { ok: true, id: existing.id }
+    if (!attack) return { ok: false, message: missingFrames ? MISSING_ATTACK_FRAMES : '주인공에게 쏘기나 공격 동작이 없습니다.' }
     const { motion, label, kind } = attack
     const names = new Set(skills.map(({ name }) => name))
     const displayName = actor?.displayName ?? character
     const nameWith = (suffix: string) => displayName.slice(0, 39 - label.length - suffix.length).trimEnd() + ' ' + label + suffix
     let name = nameWith('')
     for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
-    const { frameCount } = motion.sheet
-    return createSkill(game, newSkill('new', name, character, motion.name, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
+    const { frameCount } = motion
+    return createSkill(game, newSkill('new', name, character, motion.of ?? motion.name, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
   } catch (error) { return fail(error) }
 }
 
@@ -383,7 +391,7 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
 }
 
 function validateSkillReferences(game: string, skill: SkillFile): string[] {
-  const motion = getCharacter(game, skill.character)?.motions.find((m) => m.name === skill.motion)
+  const motion = findSkillMotion(getCharacter(game, skill.character)?.motions, skill.motion)
   if (!motion) return ['등록한 캐릭터와 동작을 선택하세요.']
   const effects = new Map(skillEffectIds(skill).flatMap((id) => {
     const effect = readEffect(game, id).effect

@@ -9,7 +9,7 @@ import { DEFAULT_PATH_PLACEMENT, isSkillGuidePath, parsePlacement, PATH_VIEW_NOT
 import { AixelOpenButton } from '../assets/aixel/entry'
 import { PATH_IN_AIXEL, pathOption, PATH_VIEW_LABEL, PathPlacementFields, usePathGameView, usePathListing, usePathPose } from '../assets/play/PathGuide'
 import { proposalBase, type StagingConditions } from '../../shared/experiments'
-import { bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, bundleOf, canonical, mergeBundles, mergeChanges, parseSkill, sameValue, skillDeliveryConflict, skillIssues, STAGING_SPECS, withDelivery, type AttackBox, type EffectFile, type PlayBundle, type SkillFile } from '../../shared/playAssets'
 import type { CharacterRow, CharacterView, ExperimentView, PlayAssetList, SkillEntry } from '../../shared/types'
 import { SKILL_FIELD_HELP, SkillBasicFields, SkillBundleFields, SkillDamageFields, SkillEffectFields, SkillSoundFields, SkillStagingFields, SkillTimingFields } from '../assets/play/SkillFields'
 import { SoundPage } from '../assets/sound/SoundPage'
@@ -243,7 +243,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const views = useMemo(() => Object.fromEntries(Object.entries(loadedViews).map(([name, view]) => [name, view && {
     ...view, motions: view.motions.map((m) => savedHurt[`${name}/${m.name}`] ? { ...m, hurtboxes: savedHurt[`${name}/${m.name}`] } : m) }])), [loadedViews, savedHurt])
 
-  const frameCount = draft ? views[draft.character]?.motions.find((m) => m.name === draft.motion)?.sheet.frameCount ?? null : null
+  const frameCount = draft ? findSkillMotion(views[draft.character]?.motions, draft.motion)?.sheet.frameCount ?? null : null
   const issues = draft ? [...(draft.version === 1 ? ['옛 형식 · 공격 방식을 골라 새 형식으로 저장'] : []), ...(() => { const parsed = parseSkill(draft); return parsed.ok ? [] : parsed.problems })(), ...skillIssues(draft, frameCount, effects)] : []
   const save = useAutosave(draft ? canonical(draft) : '', dirty, issues.length, async () => {
     if (!draft) return { ok: false, message: '스킬 없음' }
@@ -306,13 +306,13 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   const confirmReverts = confirmBundle && confirmFrom ? bundleDiff(current, mergeBundles(confirmFrom, current, confirmBundle, true)) : []
   const handEdited = offered !== null && from !== null && entry.skill !== null && !sameBundle(from, bundleOf(entry.skill, effects))
   const aView = views[shown.skill.character] ?? null
-  const aMotion = aView?.motions.find((m) => m.name === shown.skill.motion) ?? null
+  const aMotion = findSkillMotion(aView?.motions, shown.skill.motion) ?? null
   const tView = views[shownStage.target] ?? null
   const tMotionName = conditions && conditions.target.name === shownStage.target ? conditions.target.motion
     : tView ? defaultMotion({ name: tView.name, kind: 'character', motions: tView.motions.map((m) => ({ name: m.name, frameCount: m.sheet.frameCount })) }, 'target') : ''
   const tMotion = tView?.motions.find((m) => m.name === tMotionName) ?? tView?.motions[0] ?? null
   const play: StagePlay = { skill: shown.skill, effects: new Map(shown.effects.map((effect) => [effect.id, effect])), sheets }
-  const draftMotion = views[draft.character]?.motions.find((m) => m.name === draft.motion) ?? null
+  const draftMotion = findSkillMotion(views[draft.character]?.motions, draft.motion) ?? null
   const durationsOf = (m: typeof aMotion): number[] | null => m ? motionDurations({ durations: m.durations, fps: m.fps, frameCount: m.sheet.frameCount }) : null
   const rangeTarget: RangeTarget = { character: shownStage.target, title: tView?.displayName ?? shownStage.target, motion: tMotion, scale: tView?.gameScale }
   const mapScene = conditions?.combat?.arena ? conditions.combat : mapPreviewScene(shown.skill, mapName || null, aView, tView, combatView)
@@ -347,7 +347,7 @@ export function SkillSheet({ gameId, entry, plays, characters, layout = 'page', 
   }
   const effectEntry = openEffect === null ? null : plays.effects.find((item) => item.id === openEffect) ?? null
   const pickMotion = (character: string, motionView: CharacterView | null | undefined, motion: string): void => {
-    const count = motionView?.motions.find((m) => m.name === motion)?.sheet.frameCount ?? 1
+    const count = findSkillMotion(motionView?.motions, motion)?.sheet.frameCount ?? 1
     const clamp = (value: number): number => Math.max(0, Math.min(count - 1, value))
     set({ character, motion, hitFrame: clamp(draft.hitFrame), activeStart: clamp(draft.activeStart), activeEnd: clamp(draft.activeEnd),
       effects: draft.effects.map((item) => ({ ...item, frame: clamp(item.frame) })),

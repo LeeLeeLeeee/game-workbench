@@ -34,7 +34,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 	if not player.is_empty():
 		_last = player.node.position
 		facing = Vector2.LEFT if player.left else Vector2.RIGHT
-		var chosen := pick(skills.values(), used, player.mark.asset)
+		var chosen := _pick_for(player, skills.values(), used)
 		if not chosen.main.is_empty():
 			player_play = _play(player, chosen.main)
 		if player_play != null:
@@ -57,7 +57,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
-		var chosen := pick(skills.values(), used, enemy.mark.asset)
+		var chosen := _pick_for(enemy, skills.values(), used)
 		for id: String in [chosen.main, chosen.ranged if enemy.role == "boss" else ""]:
 			if id.is_empty():
 				continue
@@ -218,7 +218,7 @@ func _defeat(enemy: Dictionary) -> void:
 
 ## The health bar sits over the drawn picture, which a room with heights lifts above the ground point.
 func _draw() -> void:
-	_draw_player_shots()
+	_draw_shots()
 	for enemy in enemies:
 		if not is_instance_valid(enemy.node):
 			continue

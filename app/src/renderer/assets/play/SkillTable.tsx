@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { DEFAULT_COMBAT } from '../../../shared/combat'
 import { deliveryOf } from '../../../shared/arena'
-import type { SkillFile } from '../../../shared/playAssets'
+import { findSkillMotion, type SkillFile } from '../../../shared/playAssets'
 import type { CharacterRow, CharacterView, EffectEntry, SkillEntry } from '../../../shared/types'
 import { motionDurations } from '../../gym/effects'
 import { NumberInput } from '../../gym/NumberInput'
@@ -68,7 +68,7 @@ export function SkillTable({ gameId, skills, effects, characters, grouped, onOpe
     const skill = entry.skill ? { ...entry.skill, ...edits[entry.id] } : null
     if (!skill) return { entry, skill, character: '', timing: null, motionNote: null }
     const view: CharacterView | null | undefined = views[skill.character]
-    const motion = view?.motions.find((m) => m.name === skill.motion)
+    const motion = findSkillMotion(view?.motions, skill.motion)
     const durations = motion ? motionDurations({ durations: motion.durations, fps: motion.fps, frameCount: motion.sheet.frameCount }) : null
     const motionNote = view === undefined ? '불러오는 중' : !view ? '캐릭터 없음' : !motion ? `${skill.motion} 동작 없음` : null
     return { entry, skill, character: display(skill.character), timing: durations ? timingOf(skill, durations) : null, motionNote }

@@ -100,6 +100,7 @@ export function SkillBasicFields({ draft, set, characters, aView, aMotion, pickM
       {characters.map((row) => <option key={row.name} value={row.name}>{row.displayName ?? row.name}</option>)}</select></label>
     <label className="xp-field"><span className="fx-lbl">동작</span><select className="input" aria-label="스킬 동작" value={draft.motion} disabled={!aView} onChange={(event) => pickMotion(draft.character, aView, event.target.value)}>
       {aView && !aMotion && <option value={draft.motion}>{draft.motion} (없음)</option>}
+      {aMotion?.of === draft.motion && <option value={draft.motion}>{draft.motion} · {aMotion.sheet.frameCount}컷</option>}
       {aView?.motions.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.sheet.frameCount}컷</option>)}</select></label>
     {aView && !aMotion && draft.motion && onRequestMotion && <Button variant="text" onClick={() => onRequestMotion(aView.name, draft.motion)}>{draft.motion} 동작 만드는 곳 보기</Button>}
     {legacyMulti ? <p className="caption">기존 반복 타격은 v2 편집에서 옮길 수 없습니다.</p> :

@@ -2,7 +2,7 @@ import { effectImageSources } from '../gym/playDraw'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { deliveryOf, type Delivery } from '../../shared/arena'
 import { DEFAULT_COMBAT } from '../../shared/combat'
-import { AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
+import { findSkillMotion, AT_LABEL, ATTACH_LABEL, sameValue, STAGING_SPECS, WHEN_LABEL, type PlayBundle, type SkillEffect, type SkillSound } from '../../shared/playAssets'
 import { feedbackDiff } from '../../shared/skillFeedback'
 import type { AttemptView, CharacterView, ExperimentView, MotionView, StageTarget } from '../../shared/types'
 import { useUnsaved } from '../control/appControl'
@@ -180,7 +180,7 @@ export function StagingReview({ gameId, view, attempt, playhead, onPlayAsset, fo
   const weaponLabel = conditions.combat && item
     ? <span className="caption">{aView?.displayName ?? bundle?.skill.character} · 들고 있는 무기: {item.displayName ?? item.name}</span>
     : null
-  const aMotion: MotionView | null = bundle ? aView?.motions.find((m) => m.name === bundle.skill.motion) ?? null : null
+  const aMotion: MotionView | null = bundle ? findSkillMotion(aView?.motions, bundle.skill.motion) ?? null : null
   const tMotion: MotionView | null = tView?.motions.find((m) => m.name === conditions.target.motion) ?? null
   const diff = mine && other ? bundleDiff(other, mine) : []
   const missing = bundle && aView === null && bundle.skill.character in views ? `${bundle.skill.character} 없음 · 원본 캐릭터가 바뀌거나 사라짐` : null

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterView } from '../../../shared/types'
-import { effectLife, effectLayers, materialLife, STYLE_LABEL, type EffectFile, type EffectLayer, type EffectPalettes, type SkillFile } from '../../../shared/playAssets'
+import { findSkillMotion, effectLife, effectLayers, materialLife, STYLE_LABEL, type EffectFile, type EffectLayer, type EffectPalettes, type SkillFile } from '../../../shared/playAssets'
 import { Button, Icon, Keycap } from '../../ui'
 import { drawEffect, effectImageSources, layerSheetRect, type EffectDrawOptions } from '../../gym/playDraw'
 import { useOwnedBitmaps } from '../../gym/stageAssets'
@@ -90,7 +90,7 @@ export function useEffectPreview({ effect, sheet, layerImages, palettes, attacke
   const [seed, setSeed] = useState(1)
   const clock = useRef<EffectClock>({ age: 0, time: null, read: null, draw: () => undefined })
   const preview = mode === 'actors' && !skills.length || mode === 'map' && !mapName ? 'original' : mode
-  const motion = attacker?.motions.find((item) => item.name === skill?.motion)
+  const motion = findSkillMotion(attacker?.motions, skill?.motion)
   const targetMotion = target?.motions.find((item) => item.name === 'idle') ?? target?.motions[0]
   const effectId = effect?.id ?? ''
   const sheets = useMemo(() => new Map(effectImageSources({ id: effectId, sheetImage: sheet, layerImages })), [effectId, sheet, layerImages])

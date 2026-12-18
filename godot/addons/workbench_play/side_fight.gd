@@ -56,6 +56,27 @@ static func pick(skills: Array, used: Dictionary, character: String) -> Dictiona
 			break
 	return result
 
+func _pick_for(fighter: Dictionary, skills: Array, used: Dictionary) -> Dictionary:
+	var ready := skills.filter(func(skill: Dictionary) -> bool:
+		return skill.get("character") == fighter.mark.asset and _has_attack_motion(fighter, skill))
+	return pick(ready, used, fighter.mark.asset)
+
+func _has_attack_motion(fighter: Dictionary, skill: Dictionary) -> bool:
+	var name: Variant = skill.get("motion")
+	var last: Variant = skill.get("activeEnd")
+	if not name is String or name.is_empty() or not (last is int or last is float) or last < 0:
+		return false
+	for key: String in fighter.motions:
+		var entry: Variant = fighter.motions[key]
+		if not entry is Dictionary or (key != name and entry.get("of") != name):
+			continue
+		if not (entry.get("frameCount") is int or entry.get("frameCount") is float) or entry.frameCount <= last:
+			continue
+		var path: String = fighter.folder.path_join(key + ".png")
+		if ResourceLoader.exists(path, "Texture2D") or FileAccess.file_exists(path):
+			return true
+	return false
+
 static func _kind(skill: Dictionary) -> String:
 	var combat: Variant = skill.get("combat")
 	if not combat is Dictionary or not combat.get("delivery") is Dictionary:
@@ -105,7 +126,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		if fighter.mark.get("tag", "") in HP and not is_same(fighter, player):
 			enemies.append(fighter)
 	if not player.is_empty():
-		var chosen := pick(skills.values(), used, player.mark.asset)
+		var chosen := _pick_for(player, skills.values(), used)
 		if not chosen.main.is_empty():
 			player_play = _play(player, chosen.main)
 		if player_play != null:
@@ -131,7 +152,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
 		if player.is_empty():
 			continue
-		var chosen := pick(skills.values(), used, enemy.mark.asset)
+		var chosen := _pick_for(enemy, skills.values(), used)
 		for id: String in [chosen.main, chosen.ranged if enemy.role == "boss" else ""]:
 			if id.is_empty():
 				continue
@@ -459,19 +480,36 @@ func _texture(path: String) -> Texture2D:
 	var image := Image.load_from_file(path)
 	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
-func _draw_player_shots() -> void:
-	if not is_instance_valid(player_play) or player_play.delivery.get("kind") != "projectile":
+func _draw_shots() -> void:
+	_draw_shots_for(player_play)
+	for enemy in enemies:
+		for entry: Dictionary in enemy.plays:
+			_draw_shots_for(entry.play)
+
+func _draw_shots_for(play: Node2D) -> void:
+	if not is_instance_valid(play) or play.delivery.get("kind") != "projectile":
 		return
-	if player_play.delivery.get("bodyEffect", "") or ("_projectile_picture" in player_play and player_play.get("_projectile_picture")):
-		return
-	for shot: Dictionary in player_play.state.get("shots", []):
+	for shot: Dictionary in play.state.get("shots", []):
+		if _has_projectile_picture(play, shot.id):
+			continue
 		var center := to_local(Vector2(shot.x, shot.y))
-		var radius := float(player_play.delivery.radius)
-		draw_circle(center, radius, Color("d4d4d5"))
+		draw_circle(center, float(play.delivery.radius), Color("d4d4d5"))
+
+func _has_projectile_picture(play: Node2D, shot_id: int) -> bool:
+	# The preview also runs with the game's installed addon. Check the live layers it actually drew.
+	var baked: Variant = play.get("_baked") if "_baked" in play else null
+	if baked == null or not "_layers" in baked:
+		return false
+	for layer: Dictionary in baked.get("_layers"):
+		var sprite: Variant = layer.get("sprite")
+		if layer.get("attach") == "projectile" and layer.cast.id == shot_id and is_instance_valid(sprite) \
+			and sprite.texture != null and sprite.is_visible_in_tree():
+			return true
+	return false
 
 ## A small health bar over each enemy.
 func _draw() -> void:
-	_draw_player_shots()
+	_draw_shots()
 	for enemy in enemies:
 		if not is_instance_valid(enemy.node):
 			continue

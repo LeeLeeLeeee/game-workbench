@@ -7,7 +7,7 @@ import { combatSceneProblems, type CombatScene, type CombatRunInput, type Combat
 import { arenaRules } from '../../shared/arenaCombat'
 import { parseBundle } from '../../shared/experiments'
 import type { ActionResult, CharacterView, MotionView } from '../../shared/types'
-import type { PlayBundle } from '../../shared/playAssets'
+import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
 import { getCharacter } from '../assets/scan'
 import { installArenaRuntime, runHeadless, runtimeSkill, sha256 } from './arenaRuntime'
 import type { GymGame } from './service'
@@ -36,7 +36,7 @@ function prepareArena(game: ArenaInput['game'], input: CombatRunInput): ArenaInp
   const skill = parsed.bundle.skill
   const attacker = getCharacter(game.path, skill.character)
   const target = getCharacter(game.path, input.target)
-  const motion = attacker?.motions.find((m) => m.name === skill.motion)
+  const motion = findSkillMotion(attacker?.motions, skill.motion)
   if (!attacker || !motion || !target || (target.kind ?? 'character') !== 'character') return { ok: false, message: '공격자·동작·피격자를 찾을 수 없습니다.' }
   if (skill.activeEnd >= motion.sheet.frameCount) return { ok: false, message: '유효 구간이 동작 프레임 수를 넘습니다.' }
   const map = input.scene.map ? getCharacter(game.path, input.scene.map) : null

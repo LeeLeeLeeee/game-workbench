@@ -852,7 +852,12 @@ export function defaultHitFrame(frameCount: number, intents?: FrameIntent[]): nu
 }
 
 export type RoomAttackMotion = '쏘기' | '공격'
-export type RoomPlayerAttackStatus = { hasSkill: boolean; motion: RoomAttackMotion | null }
+export type RoomPlayerAttackStatus = { hasSkill: boolean; motion: RoomAttackMotion | null; missingFrames?: boolean }
+
+export function findSkillMotion<T extends { name: string; of?: string }>(motions: readonly T[] | undefined, name: string | undefined): T | undefined {
+  if (!name) return undefined
+  return motions?.find((motion) => motion.name === name) ?? motions?.find((motion) => motion.of === name)
+}
 
 export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number, kind?: Delivery['kind'], view: CombatView = 'side'): SkillFile {
   const hit = Math.max(0, Math.min(frameCount - 1, hitFrame))

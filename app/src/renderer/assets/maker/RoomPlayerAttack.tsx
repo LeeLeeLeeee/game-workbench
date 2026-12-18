@@ -15,7 +15,9 @@ export function RoomPlayerAttack({ gameId, character, view, disabled }: {
     const load = (): void => {
       const id = ++request
       void window.wb.roomPlayerAttack(gameId, character).then((next) => {
-        if (id === request) setStatus(next)
+        if (id !== request) return
+        setProblem('')
+        setStatus(next)
       }).catch((error: unknown) => {
         if (id === request) setProblem(errorText(error))
       })
@@ -37,9 +39,9 @@ export function RoomPlayerAttack({ gameId, character, view, disabled }: {
     } catch (error) { setProblem(errorText(error)) } finally { setCreating(false) }
   }
 
-  return <div className="room-godot-line room-player-start">
+  return <div className="room-godot-line room-player-start room-player-attack">
     <span className="room-chip">주인공</span>
-    <span role="status">{problem || (status ? (status.hasSkill ? '공격 있음' : '공격 없음') : '공격 확인 중…')}</span>
+    <span role="status">{problem || (status ? `공격 ${status.hasSkill ? '있음' : '없음'}${status.missingFrames ? ' · 동작 프레임 정보 없음' : ''}` : '공격 확인 중…')}</span>
     {status?.motion && <Button disabled={disabled || creating} onClick={() => void create()}>
       {creating ? '만드는 중…' : status.motion === '쏘기' ? '쏘기로 공격 만들기' : '공격 스킬 만들기'}
     </Button>}
