@@ -315,7 +315,8 @@ export function roomResources(game: string, settings: MapSettings,
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
-        anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), isGroundY(frame.groundY, height) ? frame.groundY : height],
+        anchor: propPoint(registeredAnchor) ? registeredAnchor :
+          [Math.floor(width / 2), isGroundY(frame.directionGroundY, height) ? frame.directionGroundY : height],
         file: join(from, `${motion}.png`)
       }
     } catch {

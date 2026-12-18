@@ -30,9 +30,9 @@ it.skipIf(!hasGodot)('connects the room hero’s pictures in three views and let
       const directions = view === 'quarter' ? { set: view, base: 'se', flip: { sw: 'se' } }
         : view === 'top-down' ? { set: view, base: 'e', flip: { w: 'e' } } : undefined
       const motion = folder === 'missing' ? { 기준그림: base } : {
-        기준그림: base, 걷기: { ...frame, groundY: 11 }, 맞음: frame, 쓰러짐: frame, 쏘기: frame,
-        위걷기: { ...frame, of: '걷기', dir: 'n', groundY: 9 },
-        대각걷기: { ...frame, of: '걷기', dir: 'ne', groundY: 8 },
+        기준그림: base, 걷기: { ...frame, directionGroundY: 11 }, 맞음: frame, 쓰러짐: frame, 쏘기: frame,
+        위걷기: { ...frame, of: '걷기', dir: 'n', directionGroundY: 9 },
+        대각걷기: { ...frame, of: '걷기', dir: 'ne', directionGroundY: 8 },
         휘두르기: frame, 뛰기: frame, 달리기: frame, 비틀림: frame
       }
       write(`${folder}/asset.json`, JSON.stringify({ motions: motion, directions }))

@@ -1234,8 +1234,8 @@ it('registers foot rows for each PNG and retains the row that belongs to a kept 
   const { path } = directionEdition(1, { se: 61, ne: 0 })
   expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
   const installed = () => JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8')).motions
-  expect(installed()['기준그림'].groundY).toBe(61)
-  expect(installed()['기준그림-ne'].groundY).toBe(0)
+  expect(installed()['기준그림'].directionGroundY).toBe(61)
+  expect(installed()['기준그림-ne'].directionGroundY).toBe(0)
   const target = join(game, destination, path)
   const image = PNG.sync.read(readFileSync(target))
   image.data.set([23, 17, 12, 255], 0)
@@ -1244,8 +1244,8 @@ it('registers foot rows for each PNG and retains the row that belongs to a kept 
 
   directionEdition(2, { se: 60, ne: 58 })
   expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
-  expect(installed()['기준그림'].groundY).toBe(60)
-  expect(installed()['기준그림-ne'].groundY).toBe(0)
+  expect(installed()['기준그림'].directionGroundY).toBe(60)
+  expect(installed()['기준그림-ne'].directionGroundY).toBe(0)
   expect(readFileSync(target)).toEqual(edited)
 
   image.data.set([47, 37, 27, 255], 0)
@@ -1253,13 +1253,66 @@ it('registers foot rows for each PNG and retains the row that belongs to a kept 
   directionEdition(3, { se: 64, ne: 57 }, replacement)
   const answer = { ['file:' + path]: { kind: 'file', pick: 'take-bundle' } } as const
   expect(apply(planAixelImport(bundle, game), answer)).toMatchObject({ status: 'updated' })
-  expect(installed()['기준그림']).not.toHaveProperty('groundY')
-  expect(installed()['기준그림-ne'].groundY).toBe(57)
+  expect(installed()['기준그림']).not.toHaveProperty('directionGroundY')
+  expect(installed()['기준그림-ne'].directionGroundY).toBe(57)
   expect(readFileSync(target)).toEqual(replacement)
 
   directionEdition(4)
   expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
-  expect(installed()['기준그림-ne']).not.toHaveProperty('groundY')
+  expect(installed()['기준그림-ne']).not.toHaveProperty('directionGroundY')
+})
+
+it.each([false, true])('installs a re-encoded direction picture and its foot row according to game edits (%s)', gameEdited => {
+  const { path } = directionEdition()
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const old = readFileSync(join(game, destination, path))
+  const decoded = PNG.sync.read(old)
+  const incoming = PNG.sync.write(decoded, { deflateLevel: 0 })
+  expect(incoming).not.toEqual(old)
+  expect(PNG.sync.read(incoming).data).toEqual(decoded.data)
+  const local = gameEdited ? PNG.sync.write(decoded, { deflateLevel: 1 }) : old
+  if (gameEdited) {
+    expect(local).not.toEqual(old)
+    expect(local).not.toEqual(incoming)
+    for (const file of [png, path]) writeFileSync(join(game, destination, file), local)
+  }
+
+  directionEdition(2, { se: 61, ne: 59 }, incoming)
+  addBundleFiles({ [png]: incoming })
+  const plan = planAixelImport(bundle, game)
+  for (const file of [png, path]) {
+    expect(plan.files).toContainEqual(expect.objectContaining({ path: file, state: 'unchanged', base: sha256(old),
+      game: sha256(local), bundle: sha256(incoming) }))
+  }
+  expect(apply(plan)).toMatchObject({ status: 'updated' })
+  for (const file of [png, path]) expect(readFileSync(join(game, destination, file))).toEqual(gameEdited ? local : incoming)
+  const installed = JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))
+  expect(installed.motions['기준그림'].directionGroundY).toBe(gameEdited ? undefined : 61)
+  expect(installed.motions['기준그림-ne'].directionGroundY).toBe(gameEdited ? undefined : 59)
+})
+
+it('keeps game motion metadata and installs only an in-bounds direction foot row', () => {
+  directionEdition(1, { se: 64, ne: 0 })
+  const source = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+  source.motions['기준그림'].groundY = 50
+  addBundleFiles({ 'asset.json': JSON.stringify(source) })
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  const path = join(game, destination, 'asset.json')
+  const installed = JSON.parse(readFileSync(path, 'utf8'))
+  expect(installed.motions['기준그림']).not.toHaveProperty('directionGroundY')
+  expect(installed.motions['기준그림-ne'].directionGroundY).toBe(0)
+
+  installed.motions['기준그림'].groundY = 51
+  installed.motions['기준그림-ne'].groundY = 52
+  installed.motions.attack.groundY = 1
+  writeFileSync(path, JSON.stringify(installed))
+  directionEdition(2, { se: 60, ne: 59 })
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(JSON.parse(readFileSync(path, 'utf8')).motions).toMatchObject({
+    기준그림: { groundY: 51, directionGroundY: 60 },
+    '기준그림-ne': { groundY: 52, directionGroundY: 59 },
+    attack: { groundY: 1 }
+  })
 })
 
 it.each(['keep', 'delete'] as const)('lets the game %s an edited direction picture missing from the new edition', pick => {
@@ -1289,7 +1342,7 @@ it.each(['keep', 'delete'] as const)('lets the game %s an edited direction pictu
   const installed = JSON.parse(readFileSync(join(game, destination, 'asset.json'), 'utf8'))
   if (pick === 'keep') {
     expect(readFileSync(target)).toEqual(edited)
-    expect(installed.motions['기준그림-ne']).toMatchObject({ of: '기준그림', dir: 'ne', groundY: 59 })
+    expect(installed.motions['기준그림-ne']).toMatchObject({ of: '기준그림', dir: 'ne', directionGroundY: 59 })
     expect(installed.directions).toEqual({ ...directions, drawn: ['se', 'nw', 'ne'], flip: { sw: 'se' } })
   } else {
     expect(installed.motions).not.toHaveProperty('기준그림-ne')

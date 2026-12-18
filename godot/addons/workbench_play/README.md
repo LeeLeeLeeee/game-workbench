@@ -136,7 +136,7 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 
 해당 방향 동작이 없으면 기준 동작으로 돌아가고, 왼쪽을 향하면 좌우로 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
 
-방향 기준그림에 발 높이가 있으면 `pick`은 선택한 그림의 `groundY`도 돌려줍니다. 뒤집어도 같은 값입니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
+선택한 그림의 동작 항목에 가져온 방향 발 높이(`directionGroundY`)가 있으면 `pick`은 그 값을 `groundY`로 돌려줍니다. 뒤집어도 같은 값입니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
 
 ## 캐릭터 동작을 게임 상태에 잇기
 
