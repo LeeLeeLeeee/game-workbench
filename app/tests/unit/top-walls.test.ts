@@ -1,18 +1,29 @@
 import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import rules from '../../src/shared/maker/topWallRules.json'
-import { TOP_DOOR_SET, TOP_WALL_SET, topDoorName, topWallFixture } from '../fixtures/top-wall'
-import { exitWallSide, TOP_WALL_REQUIRED, TOP_WALL_ROLES, topWallPiece, topWallRole, type TopWallCell } from '../../src/shared/maker/topWalls'
+import { TOP_DOOR_SET, TOP_WALL_COLOURS, TOP_WALL_SET, topDoorName, topWallFixture } from '../fixtures/top-wall'
+import {
+  exitWallSide, TOP_WALL_RAISED, TOP_WALL_REQUIRED, TOP_WALL_ROLES, topWallPiece, topWallPieces, topWallRole, topWallRoom, type TopWallGrid
+} from '../../src/shared/maker/topWalls'
 
-/** `#` wall, `.` floor, `D` exit with a door frame (counts as wall), `d` exit without one (floor), space outside. */
-function room(rows: string[]) {
+/**
+ * `#` wall of set A, `b` wall of set B, `D` exit with a door frame, `d` exit without one. Every other character is an
+ * open cell: `.` and space look different only to the reader, since terrain is not an input.
+ */
+function grid(rows: string[]): TopWallGrid {
   const at = (x: number, y: number) => rows[y]?.[x] ?? ' '
-  const cell = (x: number, y: number): TopWallCell => ({
-    wall: (dx, dy) => '#D'.includes(at(x + dx, y + dy)),
-    floor: (dx, dy) => '.d'.includes(at(x + dx, y + dy))
-  })
-  const roles = rows.map((row, y) => [...row].map((char, x) => char === '#' ? topWallRole(cell(x, y)).role : null))
-  return { cell, roles }
+  return {
+    size: [Math.max(...rows.map((row) => row.length)), rows.length],
+    wall: (x, y) => at(x, y) === '#' ? 'a' : at(x, y) === 'b' ? 'b' : null,
+    exit: (x, y) => at(x, y) === 'D' ? 'framed' : at(x, y) === 'd' ? 'open' : null
+  }
+}
+
+function room(rows: string[]) {
+  const walls = topWallRoom(grid(rows))
+  const roles = rows.map((row, y) => [...row].map((char, x) =>
+    '#b'.includes(char) && !walls.hidden(x, y) ? topWallRole(walls.cell(x, y)).role : null))
+  return { cell: walls.cell, exitCell: walls.exitCell, roles, walls }
 }
 
 const role = (rows: string[], x: number, y: number) => room(rows).roles[y][x]
@@ -25,6 +36,51 @@ describe('topWallRules.json', () => {
       expect(TOP_WALL_ROLES).toContain(mirror)
       expect(TOP_WALL_ROLES).toContain(source)
     }
+  })
+
+  it('lets the walls that run east–west over floor draw above their cell, and no others', () => {
+    expect(TOP_WALL_RAISED).toEqual(expect.arrayContaining(['top', 'outer-top-left', 'inner-top-right', 'tee-down', 'cross']))
+    for (const low of ['bottom', 'left', 'right', 'outer-bottom-left', 'inner-bottom-right'] as const) expect(TOP_WALL_RAISED).not.toContain(low)
+  })
+})
+
+describe('topWallRoom', () => {
+  it('finds the inside from the walls, so open ground around the room is outside', () => {
+    const rows = [
+      '         ',
+      ' ####### ',
+      ' #.....# ',
+      ' #.....# ',
+      ' ####### ',
+      '         '
+    ]
+    const { roles, walls } = room(rows)
+    expect([walls.inside(3, 2), walls.inside(0, 0), walls.inside(4, 5)]).toEqual([true, false, false])
+    expect([roles[1][1], roles[1][4], roles[4][4], roles[2][7], roles[4][7]]).toEqual(['outer-top-left', 'top', 'bottom', 'right', 'outer-bottom-right'])
+  })
+
+  it('draws only the ring of a two-cell wall that faces the room', () => {
+    const rows = [
+      '########',
+      '########',
+      '##....##',
+      '##....##',
+      '########',
+      '########'
+    ]
+    const { roles, walls } = room(rows)
+    expect([walls.hidden(0, 0), walls.hidden(3, 0), walls.hidden(0, 3), walls.hidden(1, 1)]).toEqual([true, true, true, false])
+    expect([roles[1][1], roles[1][3], roles[1][6], roles[2][1], roles[3][6], roles[4][1], roles[4][3]])
+      .toEqual(['outer-top-left', 'top', 'outer-top-right', 'left', 'right', 'outer-bottom-left', 'bottom'])
+    const sets = { a: { present: new Set(Array.from({ length: TOP_WALL_REQUIRED }, (_, index) => index)), fallback: 0 } }
+    const { pieces, substituted } = topWallPieces(grid(rows), sets)
+    expect(pieces[0]).toEqual([-1, -1, -1, -1, -1, -1, -1, -1])
+    expect(pieces[1]).toEqual([-1, 4, 0, 0, 0, 0, 5, -1])
+    expect(substituted).toBe(0)
+  })
+
+  it('draws a wall line in the open as a partition until it closes a room', () => {
+    expect(room(['.....', '.###.', '.....']).roles[1]).toEqual([null, 'top', 'top', 'top', null])
   })
 })
 
@@ -138,7 +194,7 @@ describe('topWallPiece', () => {
 })
 
 describe('exitWallSide', () => {
-  const { cell } = room([
+  const { exitCell: cell } = room([
     ' ##D## ',
     '#.....#',
     'D.....D',
@@ -163,9 +219,55 @@ describe('exitWallSide', () => {
 
   it('treats a door in a partition as facing north and leaves a corner door to the person', () => {
     expect(exitWallSide('top-down', cell(3, 3))).toEqual({ side: 'up', flip: false })
-    const corner = room(['D###', '#..#', '####']).cell
+    const corner = room(['D###', '#..#', '####']).exitCell
     expect(exitWallSide('top-down', corner(0, 0))).toBeNull()
     expect(exitWallSide('side', cell(3, 0))).toBeNull()
+  })
+
+  it('leaves a door in an inner corner to the person', () => {
+    const bend = room([
+      '####    ',
+      '#..#    ',
+      '#..D####',
+      '#......#',
+      '########'
+    ]).exitCell
+    expect(exitWallSide('top-down', bend(3, 2))).toBeNull()
+  })
+
+  it('counts a wall of another set beside a partition door as wall', () => {
+    const mixed = room([
+      '#######',
+      '#.....#',
+      'bbbD###',
+      '#.....#',
+      '#######'
+    ]).exitCell
+    expect(exitWallSide('top-down', mixed(3, 2))).toEqual({ side: 'up', flip: false })
+  })
+
+  it('takes no terrain, so a passable cell with hidden terrain beside a door is room floor like any other', () => {
+    const hiddenTerrain = room([
+      '#####',
+      '##D##',
+      '#,,,#',
+      '#...#',
+      '#####'
+    ]).exitCell
+    expect(exitWallSide('top-down', hiddenTerrain(2, 1))).toEqual({ side: 'up', flip: false })
+  })
+
+  it('reads the room from the walls, so a room off the map edge still faces its doors inward', () => {
+    const away = room([
+      '         ',
+      ' ###D### ',
+      ' #.....# ',
+      ' D.....# ',
+      ' ####### ',
+      '         '
+    ]).exitCell
+    expect(exitWallSide('top-down', away(4, 1))).toEqual({ side: 'up', flip: false })
+    expect(exitWallSide('top-down', away(1, 3))).toEqual({ side: 'side', flip: false })
   })
 })
 
@@ -196,6 +298,25 @@ describe('hand-made top-down wall fixture', () => {
         expect(JSON.parse(files[`assets/${name}/prop.json`].toString())).toMatchObject({
           footprint: [1, 1], tileSize: 32, anchor: [16, 64], exitFrame: true, exitSide: side, exitState: state, exitSet: TOP_DOOR_SET
         })
+      }
+    }
+  })
+
+  it.each([30, 31])('paints whole pixels in the known colours and anchors doors on a whole pixel at %ipx', (size) => {
+    const files = topWallFixture(2, size)
+    const known = new Set(TOP_WALL_COLOURS.map((rgb) => rgb.join()))
+    for (const [path, bytes] of Object.entries(files)) {
+      if (path.endsWith('prop.json')) {
+        const { anchor } = JSON.parse(bytes.toString())
+        expect(anchor).toEqual([Math.floor(size / 2), size * 2])
+        continue
+      }
+      if (!path.endsWith('.png')) continue
+      const { data } = PNG.sync.read(bytes)
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue
+        expect(data[i + 3]).toBe(255)
+        expect(known.has([data[i], data[i + 1], data[i + 2]].join()), `${path} pixel ${i / 4}`).toBe(true)
       }
     }
   })

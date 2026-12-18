@@ -6,6 +6,10 @@
     "tee-up", "tee-down", "tee-left", "tee-right", "cross"
   ],
   "required": 12,
+  "raised": [
+    "top", "outer-top-left", "outer-top-right", "inner-top-left", "inner-top-right",
+    "tee-up", "tee-down", "tee-left", "tee-right", "cross"
+  ],
   "mirrors": {
     "right": "left",
     "outer-top-right": "outer-top-left",
