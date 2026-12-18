@@ -1,3 +1,4 @@
+import { boxWallVariant } from './boxWalls'
 import type { RoomPropLayer } from './propLayers'
 import { heightGrid, heightSortY, projectHeight } from './heightGeometry'
 import { roomHeightImages } from './heightImage'
@@ -10,6 +11,7 @@ import { compositeRoomImage, roomImage, type RegisteredRoomGround, type RoomImag
 import { heightLevel, withoutMapHeight } from './roomHeight'
 import { shadeRoomGround } from './shadow'
 import { usedWallNames, type RoomWallSets } from './roomWalls'
+import { wallAddonNeeds } from './topWalls'
 import { diamondPixel } from './tileset'
 import type { AssetManifest } from '../contracts/assets'
 
@@ -25,7 +27,7 @@ export type RoomPlacement = EditableMap & {
 
 /** `exitSide`, `exitState`, `exitSet`: a door frame of a set (W93), chosen by the wall an exit stands in. */
 export interface RoomPropImage { image: RoomImage; footprint: Point; anchor: Point; collision?: CollisionBox; folder?: string; displayName?: string; exitFrame?: boolean; light?: PropLight; animated?: boolean; layers?: RoomPropLayer[]
-  exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string }
+  exitSide?: ExitFrameFields['exitSide']; exitState?: ExitFrameFields['exitState']; exitSet?: string; exitLayer?: 'floor' }
 /** file: the picture's game-relative path, for the Godot play-test scenes (characters always have one). */
 export interface RoomItemImage { image: RoomImage; anchor: Point; displayName?: string; file?: string }
 export interface RoomActorImage extends RoomItemImage {
@@ -190,6 +192,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
     map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  if (map.wallShades?.length) layout.push({ wallShades: map.wallShades })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
   if (map.pictures?.length) layout.push({ pictures: map.pictures })
@@ -215,7 +218,7 @@ export function emptyRoom(source: RoomPlacement, size: Point): RoomPlacement {
   if (!fill) throw new Error('걸을 수 있는 지형이 필요합니다. 원래 방의 지형 통행을 먼저 정하세요.')
   const [cols, rows] = size
   const grid = <T>(value: T): T[][] => Array.from({ length: rows }, () => Array<T>(cols).fill(value))
-  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, propPassageMigrated, items, pictures, resizeChanges, doodleApplied, ...map } = source
+  const { terrainEdits, terrainMigratedFrom, terrainMigrationCount, nextOrder, wallPieceOverrides, wallShades, propPassageMigrated, items, pictures, resizeChanges, doodleApplied, ...map } = source
   return writeMapOutput({
     ...withoutMapHeight(map), size, terrain: grid(fill.id), props: [], walls: grid(null), wallPieces: grid(-1),
     actors: [], feet: {}, exits: [], passEdits: [], missingTilesets: [], junctions: 0,
@@ -305,17 +308,22 @@ function extendWall(source: RoomImage, depth: number, left: boolean, right: bool
   return image
 }
 
-export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'terrain' | 'terrains'>,
+export function roomWallSprites(map: Pick<EditableMap, 'version' | 'view' | 'size' | 'tileSize' | 'walls' | 'wallPieces' | 'wallShades' | 'terrain' | 'terrains'>,
   sets: RoomWallSets, floor?: RoomImage['floor']) {
   const result: ReturnType<typeof sprite>[] = []
   if (map.view === 'top-down') {
-    // W93: the piece's bottom on the cell's bottom (rising above it when taller), sorted at the cell centre.
+    for (const { at: [x, y], set, piece } of map.wallShades ?? []) {
+      const image = Object.hasOwn(sets, set) ? sets[set].box?.shades?.[piece] : undefined
+      if (image) result.push(sprite({ image }, [x * map.tileSize, y * map.tileSize], [0, 0], 1, -1, -3, 'wall', y * map.size[0] + x))
+    }
+    // Front pieces rise from the cell's bottom and sort at the cell centre. Box pieces sit flat in their cell.
     map.walls.forEach((row, y) => row.forEach((key, x) => {
       const set = key === null || !Object.hasOwn(sets, key) ? undefined : sets[key]
-      const image = set?.view === 'top-down' ? set.high[map.wallPieces[y][x]] : undefined
+      const row = set?.box ? set.box.variants[boxWallVariant(x, y, set.box.variants.length)] : set?.high
+      const image = set?.view === 'top-down' ? row?.[map.wallPieces[y][x]] : undefined
       if (!image) return
       const at = roomCellFoot(map, [x, y])
-      result.push(sprite({ image }, at, [at[0] - x * map.tileSize, at[1] - (y + 1) * map.tileSize + image.height], 1, -1, 0, 'wall',
+      result.push(sprite({ image }, at, [at[0] - x * map.tileSize, at[1] - (y + 1) * map.tileSize + image.height], 1, -1, set?.box ? -2 : 0, 'wall',
         y * map.size[0] + x))
     }))
     return result
@@ -379,6 +387,24 @@ export function roomExitPicture(exit: MapExit, preview?: RoomExitPreview): RoomE
   return exit.opens === 'key' ? 'lockedFrame' : 'frame'
 }
 
+export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds>, map: RoomPlacement, sets: RoomWallSets, props: RoomSnapshot['props']) {
+  const boxes = new Set(Object.keys(sets).filter((name) => sets[name].box))
+  const floors = new Set(Object.keys(props).filter((name) => props[name].exitLayer === 'floor'))
+  const needs = wallAddonNeeds(map, boxes, floors)
+  const topMissing = needs.TOP_WALL_API > installed.TOP_WALL_API
+  const boxMissing = needs.BOX_WALL_API > installed.BOX_WALL_API
+  if (!topMissing && !boxMissing) return []
+  const wallNames = map.view === 'top-down' ? [...usedWallNames(map.walls)] : []
+  const subjects: { subject: string; particle: string }[] = []
+  if (topMissing && wallNames.some((name) => !boxes.has(name))) subjects.push({ subject: '위에서 본 앞면 벽', particle: '을' })
+  if (topMissing && map.exits.some(({ frameFlip }) => frameFlip)) subjects.push({ subject: '뒤집힌 문틀', particle: '을' })
+  if (boxMissing && wallNames.some((name) => boxes.has(name))) subjects.push({ subject: '상자 벽', particle: '을' })
+  if (boxMissing && map.wallShades?.length) subjects.push({ subject: '벽 그늘', particle: '을' })
+  if (boxMissing && map.exits.some(({ frame }) => frame !== undefined && floors.has(frame)))
+    subjects.push({ subject: '바닥 층 문틀', particle: '을' })
+  return subjects
+}
+
 /** The loader inserts the wall layer before placements at equal Y. */
 export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], actors: RoomSnapshot['actors'] = {},
   preview?: RoomExitPreview, walls: ReturnType<typeof roomWallSprites> = [], items: RoomSnapshot['items'] = {}) {
@@ -414,7 +440,8 @@ export function roomSprites(map: RoomPlacement, props: RoomSnapshot['props'], ac
     const at = map.version === 3 ? projectHeight(map, [x + 0.5, y + 0.5]) : roomCellFoot(map, exit.cell)
     const frameAt = map.view === 'top-down' && exit.framePosition === 'cell' ? roomPropFoot(map, exit.cell, [1, 1]) : at
     // The frame can move while the exit keeps its place in the draw order.
-    placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, side ? -1 : 0, 'exit', index), sortY: at[1] })
+    const floorFrame = exit.frame && Object.hasOwn(props, exit.frame) && props[exit.frame].exitLayer === 'floor'
+    placed.push({ ...sprite(prop, frameAt, prop.anchor, 1, Infinity, floorFrame || side ? -1 : 0, 'exit', index), sortY: at[1] })
   })
   return placed.sort((a, b) => a.layer - b.layer || (side ? 0 : a.sortY - b.sortY) || a.order - b.order)
 }

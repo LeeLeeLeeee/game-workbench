@@ -2842,7 +2842,7 @@ test('skips props and characters while painting or surrounding with walls', asyn
   expect(wallDraft().actors).toMatchObject([{ asset: 'wall_actor', at: roomCellFoot(wallSettings, [4, 0]) }])
 })
 
-test('previews wall strokes and saves on release, undoes them, and keeps existing walls and exits when surrounding a room', async () => {
+test('previews wall strokes and saves on release, undoes them, and keeps existing walls and exits when surrounding a room', async ({}, testInfo) => {
   copyWallRoom(appDir, game)
   await restart()
   await openWallRoom()
@@ -2887,6 +2887,7 @@ test('previews wall strokes and saves on release, undoes them, and keeps existin
   await openMore()
   await expect(moreMenu().getByRole('button', { name: /블록 조각으로 대신 그린 벽 \d+칸/ })).toBeVisible()
   await closeMore()
+  await page.screenshot({ path: testInfo.outputPath('quarter-wall-regression.png') })
   expect(readFileSync(originalMap)).toEqual(original)
 
   await copyRoom()

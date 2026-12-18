@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import { importAixelBundle, planAixelImport } from '../../src/main/assets/aixelI
 import { gameRoomFormats } from '../../src/main/maker/roomEditor'
 import { publishTileBundle, TILE_LIBRARY, tileJson, tilesetRoom } from '../fixtures/aixel-tiles'
 import { topWallSetFiles, TOP_WALL_SET } from '../fixtures/top-wall'
+import { BOX_WALL_SET, boxWallSetFiles } from '../fixtures/box-wall'
 
 let root: string, game: string, library: string
 beforeEach(() => {
@@ -31,6 +32,34 @@ it('installs a top-down wall set (wall.json v2) without walls-low.png', () => {
   const imported = importAixelBundle(bundle, game)
   expect(imported.status).toBe('installed')
   expect(readFileSync(join(game, imported.dir, 'wall.json'))).toEqual(bundleFiles()['wall.json'])
+})
+
+const boxFiles = () => Object.fromEntries(Object.entries(boxWallSetFiles())
+  .map(([path, bytes]) => [path.slice(`assets/${BOX_WALL_SET}/`.length), bytes]))
+
+it('installs a box wall atlas and shade, then removes the shade when the new export has none', () => {
+  const files = boxFiles()
+  const bundle = publishTileBundle(library, 'wall', 1, files)
+  expect(planAixelImport(bundle, game)).toMatchObject({
+    status: 'first-install', bundleSummary: { detail: expect.stringContaining('변형 4') }
+  })
+  const imported = importAixelBundle(bundle, game)
+  expect(imported.status).toBe('installed')
+  const shade = join(game, imported.dir, 'shade.png')
+  expect(readFileSync(shade)).toEqual(files['shade.png'])
+  const { shade: _shade, ...wall } = JSON.parse(files['wall.json'].toString())
+  const next = publishTileBundle(library, 'wall', 2, { 'wall.json': tileJson(wall), 'walls.png': files['walls.png'] })
+  expect(importAixelBundle(next, game).status).toBe('updated')
+  expect(existsSync(shade)).toBe(false)
+})
+
+it('blocks an unknown wall format and a shade strip with the wrong dimensions', () => {
+  const files = boxFiles()
+  const wall = JSON.parse(files['wall.json'].toString())
+  const unknown = publishTileBundle(library, 'wall', 1, { ...files, 'wall.json': tileJson({ ...wall, shape: 'unknown' }) })
+  expect(planAixelImport(unknown, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('판·시점·모양') })
+  const badShade = publishTileBundle(library, 'wall', 2, { ...files, 'shade.png': files['walls.png'] })
+  expect(planAixelImport(badShade, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('shade.png의 크기') })
 })
 
 it('offers 방에 놓기 for a wall set that differs from the make settings when an existing room fits it (W93 review 6)', () => {

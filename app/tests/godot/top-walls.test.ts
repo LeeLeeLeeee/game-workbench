@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { expect, it } from 'vitest'
-import { readPlayAddon, supportsTopWall } from '../../src/main/gym/playAddon'
+import { readPlayAddon } from '../../src/main/gym/playAddon'
 import { TOP_WALL_ROLES, type TopWallRole } from '../../src/shared/maker/topWalls'
 import { topDoorFiles, topDoorName, TOP_DOOR_STATES, TOP_WALL_SET, writeTopWallFixture } from '../fixtures/top-wall'
 
@@ -138,12 +138,11 @@ it('reports TOP_WALL_API support and flags an installed loader without the marke
   try {
     const installed = join(project, 'addons/workbench_play')
     cpSync(addon, installed, { recursive: true })
-    expect(readPlayAddon(project, addon)).toMatchObject({ installed: true, topWall: true, old: [] })
+    expect(readPlayAddon(project, addon)).toMatchObject({ installed: true, wallApis: { TOP_WALL_API: 1 }, old: [] })
     const loader = join(installed, 'map.gd')
     const old = readFileSync(loader, 'utf8').replace(/^const TOP_WALL_API.*\n/m, '')
     writeFileSync(loader, old)
-    expect(supportsTopWall(old)).toBe(false)
-    expect(readPlayAddon(project, addon)).toMatchObject({ installed: true, topWall: false, old: ['map.gd'] })
+    expect(readPlayAddon(project, addon)).toMatchObject({ installed: true, wallApis: { TOP_WALL_API: 0 }, old: ['map.gd'] })
   } finally {
     rmSync(project, { recursive: true, force: true })
   }

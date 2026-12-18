@@ -1,3 +1,4 @@
+import { BOX_SHADE_ROLES } from './boxWalls'
 import heightRules from './heightRules.json'
 import { ASSET_NAME, HEX_COLOR, PLAY_ID, isRecord, readDisplay, type DisplaySpec } from '../validators'
 import { CAMERA_VIEW_IDS, hasOddQuarterTileSize, validFloorThickness, validTileSize, type CameraView } from './kinds'
@@ -107,6 +108,8 @@ export interface MapExit {
   switch?: number
 }
 
+export interface WallShade { at: Point; set: string; piece: number }
+
 export interface MapV2 extends MapLayout {
   version: 2
   tilesets: { name: string; upper: string; lower: string | null }[]
@@ -114,6 +117,7 @@ export interface MapV2 extends MapLayout {
   wallSets: { name: string; height: number; lowHeight: number }[]
   walls: (string | null)[][]
   wallPieces: number[][]
+  wallShades?: WallShade[]
   exits: MapExit[]
   /** `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right). */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing }[]
@@ -290,6 +294,7 @@ export function readMapOutput(v: unknown, s: MapSettings, options?: { allowDupli
   if (!Array.isArray(v.props) || v.props.length > 1024 || !v.props.every((p: unknown) => isRecord(p) && typeof p.name === 'string' && (v.version === 1 ? s.props.includes(p.name) : name(p.name)) && integer(p.x) && integer(p.y) && p.x >= 0 && p.y >= 0 && p.x < s.size[0] && p.y < s.size[1])) return null
   if (!Array.isArray(v.missingTilesets) || !v.missingTilesets.every((p: unknown) => isRecord(p) && typeof p.a === 'string' && ids.has(p.a) && typeof p.b === 'string' && ids.has(p.b)) || !integer(v.junctions) || v.junctions < 0) return null
   if (!isRecord(v.preview) || !point(v.preview.size) || !v.preview.size.every((n) => n > 0) || !point(v.preview.origin) || !v.preview.origin.every((n) => n >= 0)) return null
+  if (v.version === 1 && v.wallShades !== undefined) return null
   if (v.version !== 1 && !validMapV2(v, s, ids, options?.allowDuplicateExitCells ?? false)) return null
   if (v.version === 3 && !readMapHeight(v, s)) return null
   if (v.pictures === undefined) return v as unknown as MapOutput
@@ -335,6 +340,20 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
       (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
     new Set(v.exits.map((e) => e.id)).size !== v.exits.length ||
     (!allowDuplicateExitCells && duplicateExitCells(v.exits).length > 0)) return false
+  if (v.wallShades !== undefined) {
+    if (s.view !== 'top-down' || !Array.isArray(v.wallShades)) return false
+    const occupied = new Set(v.exits.map(({ cell }) => mapCellKey({ x: cell[0], y: cell[1] })))
+    const walls = v.walls as MapV2['walls']
+    for (const shade of v.wallShades) {
+      if (!isRecord(shade) || !point(shade.at) || !onMap(...shade.at) ||
+          !name(shade.set) || !wallNames.has(shade.set) ||
+          !integer(shade.piece) || shade.piece < 0 || shade.piece >= BOX_SHADE_ROLES.length) return false
+      const [x, y] = shade.at
+      const key = mapCellKey({ x, y })
+      if (walls[y][x] !== null || occupied.has(key)) return false
+      occupied.add(key)
+    }
+  }
   if (!Array.isArray(v.actors) || !v.actors.every((a: unknown) => isRecord(a) && name(a.asset) && point(a.at) && scale(a.scale) && typeof a.tag === 'string' && order(a.order) &&
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right')) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
