@@ -77,7 +77,7 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 	# The room's collision layer (map.gd builds it for every view) stops knock-back and shots at walls, so the default
 	# terrain_mask stays.
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
-			{"view": "top", "sprite": fighter.sprite}):
+			_play_options(fighter, "top")):
 		play.queue_free()
 		return null
 	play.skill = _facing_boxes(play.skill)

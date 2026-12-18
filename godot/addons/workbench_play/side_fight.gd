@@ -177,11 +177,21 @@ func _play(fighter: Dictionary, skill_id: String) -> Node2D:
 		play.shot_test = func(x: float, y: float, _radius: float) -> bool:
 			return room.pass_at(room.cell_at(room.to_local(Vector2(x, y)) - Vector2(0, 0.001))) == "block"
 	if not play.configure(fighter.node, SKILLS.path_join(skill_id).path_join("skill.json"), fighter.asset_path,
-			{"view": "side", "sprite": fighter.sprite}):
+			_play_options(fighter, "side")):
 		play.queue_free()
 		return null
 	play.attack_frame.connect(func(motion: String, frame: int, _facing: Vector2) -> void: _show(fighter, motion, frame))
 	return play
+
+func _play_options(fighter: Dictionary, view: String) -> Dictionary:
+	var options := {"view": view, "sprite": fighter.sprite}
+	var pictures := _character_motion(fighter)
+	if pictures != null:
+		options.attackPose = func(motion: String, way: Vector2) -> Dictionary:
+			if view == "side":
+				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
+			return pictures.attack_pose(motion, way)
+	return options
 
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
 func _reach(skill: Dictionary) -> float:

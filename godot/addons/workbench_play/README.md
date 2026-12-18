@@ -164,7 +164,7 @@ func show_damage(defeated: bool) -> void:
 
 이동을 처리한 뒤 매 프레임 `idle`, `move` 또는 `jump`를 알립니다. 공격·피격·패배는 게임이 그 상태에 들어갈 때 한 번 알립니다. 방향을 생략하면 마지막으로 보던 방향을 씁니다. `hit`이나 `defeat`가 `false`를 돌려주면 게임이 기존 깜박임이나 흐려짐을 적용할 수 있습니다. 투사체 발사, 무적 시간, 쓰러짐 판단, 다음 화면은 게임 코드가 처리합니다.
 
-스킬의 공격 그림과 컷을 따르려면 `attack_frame` 신호의 인수로 `report_state("attack", facing, motion, frame)`을 호출하고, 공격이 끝났을 때 `finish_attack()`을 호출합니다. 내보내기에는 게임 폴더의 `workbench-character-motions.json`과 캐릭터의 PNG·`asset.json`을 포함합니다.
+스킬의 공격 그림과 컷을 따르려면 `attack_frame` 신호의 인수로 `report_state("attack", facing, motion, frame)`을 호출하고, 공격이 끝났을 때 `finish_attack()`을 호출합니다. 피격 중에도 이펙트가 공격 그림의 무기 끝을 따라가려면 `WorkbenchPlay.configure` 옵션에 `"attackPose": picture_motion.attack_pose`를 넘깁니다. 내보내기에는 게임 폴더의 `workbench-character-motions.json`과 캐릭터의 PNG·`asset.json`을 포함합니다.
 
 ## 맵 로더
 

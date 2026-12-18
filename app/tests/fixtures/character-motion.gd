@@ -32,14 +32,18 @@ func _check_room(view: String) -> void:
 	var pictures: CharacterMotion = preview.get("character_motion")
 	var life: Node = preview.get("life")
 	var start := sprite.position
+	var base := sprite.texture
+	await _frames(3)
+	_check(sprite.texture == base and not sprite.flip_h, view + " starts with the placed base picture")
 	var second_key := KEY_DOWN if view == "quarter" else KEY_NONE
 	_key(KEY_LEFT, true)
 	if second_key != KEY_NONE:
 		_key(second_key, true)
 	await _frames(6)
-	_check(sprite.position != start and pictures.motion == "걷기", view + " walks")
+	_check(sprite.position != start and pictures.motion == ("뛰기" if view == "side" else "걷기"), view + " walks")
 	_check(sprite.flip_h and sprite.offset.x == -10, view + " mirrors around the feet")
-	_check(sprite.offset.y == (-13 if view == "quarter" else -11), view + " aligns its feet")
+	var expected_y := {"quarter": -13, "top-down": -11, "side": -16}
+	_check(sprite.offset.y == expected_y[view], view + " aligns its feet")
 	_check(sprite.region_rect.position.x == 16, view + " advances the walking frame")
 	_key(KEY_LEFT, false)
 	if second_key != KEY_NONE:
@@ -64,7 +68,7 @@ func _check_room(view: String) -> void:
 
 	_check(life.hit(1) and pictures.motion == "맞음", view + " shows hit")
 	await _frames(7)
-	_check(sprite.region_rect.position.x == 16 and sprite.self_modulate.a == 1.0, view + " plays hit in place")
+	_check(sprite.region_rect.position.x == 20 and sprite.self_modulate.a == 1.0, view + " plays hit in place")
 	_check(not life.hit(1) and life.hp == 4, view + " keeps its existing invulnerability")
 	await _frames(65)
 	_check(life.hit(5) and life.down and pictures.motion == "쓰러짐", view + " shows defeat")
@@ -90,10 +94,73 @@ func _check_missing() -> void:
 	_check(is_equal_approx(sprite.self_modulate.a, 0.45) and sprite.texture == base, "missing defeat fades")
 	preview.free()
 
-func _check_opt_in() -> void:
+func _check_missing_side_defeat() -> void:
+	var preview := _open("missing-side")
+	var sprite := preview.get("player") as Sprite2D
+	var life: Node = preview.get("life")
+	_key(KEY_LEFT, true)
+	await _frames(5)
+	_key(KEY_LEFT, false)
+	var texture := sprite.texture
+	var cut := sprite.region_rect
+	var offset := sprite.offset
+	_check(cut.position.x == 16 and sprite.flip_h, "side defeat starts on a mirrored moving frame")
+	life.hit(5)
+	await _frames(16)
+	_check(sprite.texture == texture and sprite.region_rect == cut and sprite.offset == offset
+		and sprite.flip_h and is_equal_approx(sprite.self_modulate.a, 0.45), "missing side defeat fades the current frame")
+	preview.free()
+
+func _check_skill_during_hit(view: String) -> void:
+	var preview := _open(view)
+	var sprite := preview.get("player") as Sprite2D
+	var pictures: CharacterMotion = preview.get("character_motion")
+	var fight: Node = preview.get("fight")
+	var play: Node2D = fight.get("player_play")
+	if play == null:
+		_check(false, view + " configures the hero's skill")
+		preview.free()
+		return
+	play.set_physics_process(false)
+	var points: Array[Vector2] = []
+	play.effect_requested.connect(func(_id, at, _event): points.append(at))
+	var aim := sprite.global_position + Vector2(100, 100 if view == "quarter" else 0)
+	var input := {"aimX": aim.x, "aimY": aim.y, "dx": 0, "dy": 0, "fire": true}
+	play.step_check(input)
+	input.fire = false
+	var attack_name := "동쪽휘두르기" if view == "top-down" else "휘두르기"
+	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 0, view + " starts the skill facing right")
+	preview.get("life").hit(1)
+	_check(pictures.motion == "맞음" and not sprite.flip_h, view + " shows a hit during the skill")
+	_key(KEY_LEFT, true)
+	if view == "quarter":
+		_key(KEY_DOWN, true)
+	await _frames(5)
+	_key(KEY_LEFT, false)
+	_key(KEY_DOWN, false)
+	if view == "side":
+		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-14, -9), "side hit turns about the feet")
+	for i in 35:
+		play.step_check(input)
+	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(7.5, -8.5), "quarter": Vector2(7.5, -9.5)}
+	_check(points.size() == 1 and points[0].is_equal_approx(sprite.to_global(tip[view])), view + " keeps the attack's weapon cue during the hit")
+	_check(pictures.motion == "맞음" and sprite.hframes == 1, view + " keeps showing the hit after the skill frame changes")
+	await _frames(13)
+	_check(pictures.motion == attack_name and sprite.hframes == 2 and sprite.frame == 1
+		and sprite.flip_h == (view == "side"), view + " restores the latest skill frame without a new signal")
+	for i in 1800:
+		play.step_check(input)
+	await _frames(3)
+	_check(sprite.texture.get_width() == 16 and sprite.flip_h, view + " returns to the last movement direction")
+	preview.free()
+
+func _settings(names: Dictionary) -> void:
 	var file := FileAccess.open("res://workbench-character-motions.json", FileAccess.WRITE)
-	file.store_string('{"version": 1, "names": {"move": "달리기", "hit": "비틀림"}}')
+	file.store_string(JSON.stringify({"version": 1, "names": names}))
 	file.close()
+
+func _check_opt_in() -> void:
+	_settings({"move": "  달리기 \t", "hit": "비틀림"})
 	var preview := _open("side")
 	_key(KEY_RIGHT, true)
 	await _frames(5)
@@ -120,13 +187,55 @@ func _check_opt_in() -> void:
 	_check(sprite.get_rect() == original, "the skill can release the sprite")
 	_check(pictures.report_state("hit") and pictures.motion == "비틀림", "saved name is used on a hit")
 	_check(not pictures.report_state("attack") and pictures.motion == "비틀림", "a hit takes precedence over an attack")
+	_check(pictures.report_state("attack", Vector2.RIGHT, "휘두르기", 1), "skill frame is accepted while hit")
+	pictures.finish_attack()
+	pictures._process(0.3)
+	_check(sprite.get_rect() == original and pictures.motion.is_empty(), "a skill finished during a hit stays finished")
+
+	pictures.report_state("move", Vector2.RIGHT)
+	pictures._process(0.05)
+	var old_walk: Texture2D = pictures._pick("걷기", Vector2.RIGHT).texture
+	_check(pictures.report_state("defeat") and pictures.motion == "쓰러짐", "first asset is defeated")
+	_settings({"move": " \t ", "attack": " \n "})
+	var next := Sprite2D.new()
+	next.texture = ImageTexture.create_from_image(Image.load_from_file("res://top-down/기준그림.png"))
+	root.add_child(next)
+	pictures.setup(next, "res://top-down/asset.json")
+	pictures._process(0.05)
+	_check(pictures.motion.is_empty(), "setup resets defeated and movement states")
+	_check(pictures._pick("걷기", Vector2.ZERO).texture != old_walk, "setup clears cached choices for the previous asset")
+	pictures.report_state("move", Vector2.DOWN)
+	pictures._process(0.01)
+	_check(pictures.motion == "걷기" and next.region_rect.position.x == 0 and next.texture != old_walk,
+		"setup resets names, timings and sheets, and blank names use defaults")
+	_check(pictures.report_state("attack") and pictures.motion == "쏘기", "blank attack name uses its default")
+	_check(pictures.report_state("hit") and pictures.motion == "맞음", "an omitted name clears the previous override")
 	pictures.free()
 	sprite.free()
+	next.free()
+
+func _check_direction_cache() -> void:
+	var preview := _open("top-down")
+	var pictures: CharacterMotion = preview.get("character_motion")
+	var right_fallback := pictures._pick("휘두르기", Vector2(0.1, -1))
+	var left_fallback := pictures._pick("휘두르기", Vector2(-0.1, -1))
+	_check(not right_fallback.flip and left_fallback.flip, "missing north pictures keep their horizontal fallback")
+	_check(pictures._pick("없는동작", Vector2.UP).is_empty(), "missing motions have no sheet")
+	var count := pictures._choices.size()
+	_check(count == 3, "caches both fallback flips and missing motions")
+	for i in range(1, 30):
+		pictures._pick("휘두르기", Vector2(i / 100.0, -1))
+		pictures._pick("없는동작", Vector2(0, -i))
+	_check(pictures._choices.size() == count, "reuses cached choices across angles in the same sector")
+	preview.free()
 
 func _run() -> void:
 	for view in ["top-down", "quarter", "side"]:
 		await _check_room(view)
+		await _check_skill_during_hit(view)
 	await _check_missing()
+	await _check_missing_side_defeat()
+	_check_direction_cache()
 	await _check_opt_in()
 	if not failures.is_empty():
 		printerr(failures)

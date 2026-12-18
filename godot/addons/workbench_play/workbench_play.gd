@@ -33,6 +33,7 @@ var state: Dictionary
 var _core
 var _attacker: Node2D
 var _sprite: Node2D
+var _attack_pose: Callable
 var _motion := {}
 var _motion_ms := 0
 var _uses_weapon := false
@@ -100,6 +101,7 @@ func configure(attacker: Node2D, skill_path: String, character_asset: String, op
 	_attacker = attacker
 	var sprite: Variant = attacker if attacker is Sprite2D or attacker is AnimatedSprite2D else options.get("sprite")
 	_sprite = sprite if sprite is Sprite2D or sprite is AnimatedSprite2D else null
+	_attack_pose = options.get("attackPose", Callable())
 	_motion = motion
 	_motion_ms = durations.reduce(func(total, ms): return total + int(ms), 0)
 	_uses_weapon = data.get("effects", []).any(func(ref): return ref.get("attach") == "weapon") \
@@ -362,7 +364,16 @@ func _weapon_anchor(current: Dictionary, report: bool) -> Vector2:
 	var frame_count: int
 	var flip_h: bool
 	var flip_v: bool
-	if _sprite is Sprite2D:
+	if _attack_pose.is_valid():
+		var pose: Dictionary = _attack_pose.call(skill.motion, current.facing)
+		if pose.is_empty():
+			current.weaponPoint = fallback
+			return fallback
+		rect = pose.rect
+		frame_count = pose.frames
+		flip_h = pose.flip
+		flip_v = _sprite.flip_v
+	elif _sprite is Sprite2D:
 		if _sprite.texture == null:
 			current.weaponPoint = fallback
 			return fallback
