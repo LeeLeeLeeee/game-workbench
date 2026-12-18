@@ -7,7 +7,6 @@ import type { AssetRole, SpriteSheet } from '../../../shared/types'
 import type { AixelFolderSummary, AixelLibraryScreen } from '../../../shared/aixelScreen'
 import { MOTION_USE_LABEL, motionUse } from '../../../shared/motionUse'
 import { usesAixelRoomFormat } from '../../../shared/aixelImport'
-import { DEFAULT_TILE_SIZE, type GameMakeFile } from '../../../shared/maker/kinds'
 import { errorText } from '../../input'
 import { answerAllowed, carryAnswers } from './carry'
 import { AixelRecoveryNotice } from './entry'
@@ -683,25 +682,8 @@ type ValueField = keyof AixelGameValues
 const FIELD_LABEL: Record<ValueField, string> = { displayName: '이름', role: '역할', gameScale: '게임 배율' }
 const sourceKey = (gameId: string, source: AixelSource): string => JSON.stringify([gameId, source.libraryId, source.assetId])
 
-const wallViewLabel: Record<GameMakeFile['view'], string> = { quarter: '쿼터뷰', 'top-down': '위에서 봄', side: '옆보기' }
-
-/** W93 #7: why an imported wall set cannot go in this game's rooms (view or cell size), with what to do next; null when it fits. */
-export function wallRoomProblem(wall: AixelImportPlan['bundleSummary']['wall'], game: GameMakeFile | null): string | null {
-  if (!wall || !game) return null
-  if (wall.view !== game.view) return `${wallViewLabel[wall.view]} 벽 세트 · 이 게임은 ${wallViewLabel[game.view]} · aixel에서 게임 시점으로 다시 만들기`
-  const tile = game.tileSize ?? DEFAULT_TILE_SIZE
-  if (wall.tileSize !== tile) return `벽 세트 ${wall.tileSize}px · 이 게임은 ${tile}px · aixel에서 게임 칸 크기로 다시 만들기`
-  return null
-}
-
 export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImportProps) {
   const [view, setView] = useState<AixelLibraryScreen | null>(null)
-  const [gameMake, setGameMake] = useState<GameMakeFile | null>(null)
-  useEffect(() => {
-    let alive = true
-    void window.wb.makerGameSettings(gameId).then((make) => { if (alive) setGameMake(make) }).catch(() => undefined)
-    return () => { alive = false }
-  }, [gameId])
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null)
   const [planProblem, setPlanProblem] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -1186,7 +1168,6 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
           </section>}
 
           {!imported && plan.notes?.map(note => <p className="ai-sub" key={note}>{note}</p>)}
-          {!imported && wallRoomProblem(plan.bundleSummary.wall, gameMake) && <p className="ai-sub">{wallRoomProblem(plan.bundleSummary.wall, gameMake)}</p>}
           {/* M38: a layer effect plays add blending and timed loops only with the new add-on. */}
           {imported && plan.kind === 'effect' && plan.bundleSummary.detail?.startsWith('레이어 이펙트') && <PlayAddonUpdate gameId={gameId} feature="effectLayers" featureOnly />}
           {plan.kind !== 'character' && plan.status !== 'blocked' && <KindPreview gameId={gameId}
@@ -1256,7 +1237,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         const effect = plan.kind === 'effect' || plan.kind === 'effect-set'
         const fromRoom = from.back.startsWith('방')
         const next = effect ? onSkills && { label: '스킬에 붙이기', go: onSkills } : !fromRoom && onRooms ? { label: '방에 놓기', go: onRooms } : undefined
-        const wallProblem = next && !effect ? wallRoomProblem(plan.bundleSummary.wall, gameMake) : null
+        // W93 #7: a wall set of another view or cell size cannot go in this game's rooms; the list's reason says what to do.
+        const wallProblem = next && plan.kind === 'wall' ? entry?.formatWarning : undefined
         if (wallProblem) return <><span className="ai-sub">{wallProblem}</span>
           <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button></>
         return next ? <><button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>

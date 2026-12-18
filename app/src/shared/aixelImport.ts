@@ -322,8 +322,6 @@ export interface AixelImportPlan {
     motions: { name: string; frames: number; sheet?: AixelImageRef; durations?: number[] }[]
     colors: number
     detail?: string
-    /** W93: a wall set's view and cell size, which 「방에 놓기」 compares with the game's. */
-    wall?: { view: 'quarter' | 'top-down'; tileSize: number }
     /** W75real2-11: a body aixel sized by its length (물개); 방에서의 크기 measures and names its long side. */
     measure?: 'length'
   }

@@ -153,13 +153,13 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     if (!top) throw new Error('wall.json의 위에서 본 조각 구성과 앞면 높이를 확인하세요.')
     const { width, height } = topWallPictureSize(top)
     check('walls.png', width, height)
-    return { motions, wall: { view: 'top-down' as const, tileSize: top.tileSize }, detail: `벽 세트 위에서 봄 · 앞면 ${top.frontHeight}칸 · 조각 ${top.pieces.length}` }
+    return { motions, detail: `벽 세트 위에서 봄 · 앞면 ${top.frontHeight}칸 · 조각 ${top.pieces.length}` }
   }
   const settings = wallSettings(raw)
   const sizes = settings && wallOutputSizes(raw, settings)
   if (!sizes || !settings) throw new Error('wall.json의 조각 구성과 벽 높이를 확인하세요.')
   for (const [motion, { width, height }] of Object.entries(sizes)) check(motion + '.png', width, height)
-  return { motions, wall: { view: settings.view, tileSize: settings.tileSize }, detail: `벽 세트 쿼터뷰 · 높이 ${settings.height}칸 · 조각 ${settings.layout}` }
+  return { motions, detail: `벽 세트 쿼터뷰 · 높이 ${settings.height}칸 · 조각 ${settings.layout}` }
 }
 
 export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials: unknown, read: (path: string) => Buffer) {

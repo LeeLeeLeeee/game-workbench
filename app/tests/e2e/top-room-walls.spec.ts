@@ -251,7 +251,8 @@ test('says why a wall set of another view cannot go in the rooms, and what to do
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: TOP_WALL_TILE }))
   await launch()
   await importWall()
-  await expect(page.getByText('위에서 봄 벽 세트 · 이 게임은 쿼터뷰 · aixel에서 게임 시점으로 다시 만들기', { exact: true })).toBeVisible()
+  const reason = '이 게임의 지금 제작 설정과 다릅니다 · 시점(묶음 탑다운, 게임 쿼터뷰). 새 방에 쓰려면 aixel에서 다시 만드세요.'
+  await expect(page.locator('footer.ai-bar').getByText(reason, { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toHaveCount(0)
   await shot('import-other-view')
 })
