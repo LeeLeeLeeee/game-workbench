@@ -1,3 +1,4 @@
+import { wallPictures } from '../assets/aixelTileBundle'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -118,8 +119,9 @@ function revision(game: string, { kind, name }: Material): string | null {
     const data = readFileSync(config)
     const meta: unknown = JSON.parse(data.toString('utf8'))
     if (!isRecord(meta)) return null
-    // W93: a top-down wall set (wall.json v2) has no walls-low.png.
-    const images = kind === 'wall' ? meta.version === 2 ? ['walls.png'] : ['walls.png', 'walls-low.png'] : tilesetHashPictures(meta)
+    const images = kind === 'tileset' ? tilesetHashPictures(meta)
+      : meta.version === 3 ? wallPictures(meta)
+      : meta.version === 2 ? ['walls.png'] : ['walls.png', 'walls-low.png']
     if (!images) return null
     const read = (name: string) => readFileSync(file(name))
     const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined

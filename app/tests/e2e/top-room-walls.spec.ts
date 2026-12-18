@@ -2,9 +2,9 @@
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { aixelAssetName } from '../../src/main/assets/aixelIdentity'
 import { createRoom } from '../../src/main/maker/roomEditor'
 import { mapCellPosition, mapTileHeight, writeMapOutput, type MapSettings } from '../../src/shared/maker/map'
@@ -16,6 +16,7 @@ import type { AppConfig } from '../../src/shared/types'
 import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileJson } from '../fixtures/aixel-tiles'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
 import { TOP_DOOR_STATES, topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_SET, TOP_WALL_TILE } from '../fixtures/top-wall'
+import { BOX_DOOR_STATES, BOX_WALL_SET, boxDoorFiles, boxDoorName, boxWallSetFiles, type BoxDoorState } from '../fixtures/box-wall'
 import type { ExitSide } from '../../src/shared/maker/topWalls'
 import { MANUAL_AGENTS } from './agents-off'
 
@@ -111,6 +112,19 @@ async function importWall() {
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()
 }
 
+function publishDoor(id: string, name: string, meta: Buffer, image: Buffer) {
+  const folder = join(library, 'exports', id)
+  const files = { 'asset.json': tileJson({ version: 1, kind: 'prop', palette: { file: null, colors: ['#5f8a4f', '#2e648a'] } }),
+    'prop.json': meta, 'prop.png': image }
+  mkdirSync(folder, { recursive: true })
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(folder, file), bytes)
+  writeFileSync(join(folder, 'export.json'), tileJson({
+    version: 2, libraryId: TILE_LIBRARY, assetId: id, exportVersion: 1, kind: 'prop', name,
+    profile: null, motions: {}, exportedAt: '2026-12-08T08:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },
+    files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, createHash('sha256').update(bytes).digest('hex')]))
+  }))
+}
+
 test.beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'wb-top-wall-e2e-'))
   game = join(root, 'game')
@@ -126,18 +140,7 @@ test.beforeEach(() => {
   for (const side of doorSides) {
     for (const state of TOP_DOOR_STATES) {
       const name = topDoorName(side, state)
-      const folder = join(library, 'exports', doorId(side, state))
-      const files: Record<string, Buffer> = { 'asset.json': tileJson({ version: 1, kind: 'prop', palette: { file: null, colors: ['#5f8a4f', '#2e648a'] } }),
-        'prop.json': doors[`assets/${name}/prop.json`], 'prop.png': doors[`assets/${name}/${name}.png`] }
-      for (const [file, bytes] of Object.entries(files)) {
-        mkdirSync(dirname(join(folder, file)), { recursive: true })
-        writeFileSync(join(folder, file), bytes)
-      }
-      writeFileSync(join(folder, 'export.json'), tileJson({
-        version: 2, libraryId: TILE_LIBRARY, assetId: doorId(side, state), exportVersion: 1, kind: 'prop', name: `문틀 ${side} ${state}`,
-        profile: null, motions: {}, exportedAt: '2026-12-08T08:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },
-        files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, createHash('sha256').update(bytes).digest('hex')]))
-      }))
+      publishDoor(doorId(side, state), `문틀 ${side} ${state}`, doors[`assets/${name}/prop.json`], doors[`assets/${name}/${name}.png`])
     }
   }
   writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2] }))
@@ -292,4 +295,112 @@ test('says why a wall set of another view cannot go in the rooms, and what to do
   await expect(page.locator('footer.ai-bar').getByText(reason, { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toHaveCount(0)
   await shot('import-other-view')
+})
+
+test('imports box walls and floor doors, edits the walls and restores the shades on reopen', async () => {
+  test.setTimeout(90_000)
+  writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view: 'top-down', tileSize: TOP_WALL_TILE }))
+  registerRoom('box_source')
+  expect(createRoom(game, 'box_source', 'box_room', size)).toEqual({ ok: true })
+  const oldLoader = join(game, 'addons/workbench_play/map.gd')
+  writeFileSync(oldLoader, readFileSync(oldLoader, 'utf8').replace(/^const BOX_WALL_API .*\n/m, ''))
+  const files = boxWallSetFiles()
+  publishTileBundle(library, 'wall', 1, Object.fromEntries(Object.entries(files)
+    .map(([path, bytes]) => [path.slice(`assets/${BOX_WALL_SET}/`.length), bytes])))
+  for (const side of doorSides) {
+    for (const state of TOP_DOOR_STATES) rmSync(join(library, 'exports', doorId(side, state)), { recursive: true, force: true })
+  }
+  const rightDoorId = (state: BoxDoorState) => `5a0d0000-0000-4000-8000-00000000001${BOX_DOOR_STATES.indexOf(state)}`
+  const frames = boxDoorFiles()
+  for (const state of BOX_DOOR_STATES) {
+    const name = boxDoorName('side-right', state)
+    publishDoor(rightDoorId(state), name, frames[`assets/${name}/prop.json`], frames[`assets/${name}/${name}.png`])
+  }
+  await launch()
+  await importWall()
+  const assets = join(game, 'assets/characters')
+  expect(readFileSync(join(assets, wall, 'shade.png'))).toEqual(files[`assets/${BOX_WALL_SET}/shade.png`])
+  await shot('box-import')
+  await page.getByRole('button', { name: '새로 3개 한꺼번에 가져오기' }).click()
+  const prop = join(assets, aixelAssetName(rightDoorId('closed')), 'prop.json')
+  await expect.poll(() => existsSync(prop)).toBe(true)
+  expect(JSON.parse(readFileSync(prop, 'utf8'))).toMatchObject({ exitSide: 'side-right', exitLayer: 'floor' })
+  await openRoom('make', 'box_room')
+  await roomButton('벽').click()
+  await choose('벽 세트').selectOption(wall)
+  const wallStatus = room().getByRole('status', { name: '벽 상태' })
+  const statusPosition = async () => {
+    const [box, button] = await Promise.all([wallStatus.boundingBox(), roomButton('방 둘레에 벽 두르기').boundingBox()])
+    return box && button && { offset: box.y - (button.y + button.height), height: box.height }
+  }
+  const emptyStatus = await statusPosition()
+  expect(emptyStatus?.height).toBeGreaterThan(0)
+
+  const saved = () => readPlacement(game, 'box_room')
+  const verifyPieces = () => {
+    const current = saved()
+    const expected = topWallPieces(topWallGrid(current), { [wall]: { shape: 'box', shade: true } })
+    expect(current.wallPieces).toEqual(expected.pieces)
+    expect(current.wallShades).toEqual(expected.shades)
+  }
+  await drag([2, 2], [4, 2])
+  await expect(room().getByText('닫히지 않은 벽 3칸', { exact: true })).toBeVisible()
+  expect(await statusPosition()).toEqual(emptyStatus)
+  await shot('box-unclosed')
+  await roomButton('벽 지우기').click()
+  await drag([2, 2], [4, 2])
+  await expect.poll(() => saved().walls[2][3]).toBeNull()
+  await roomButton('방 둘레에 벽 두르기').click()
+  await expect.poll(() => saved().walls[7][9]).toBe(wall)
+  verifyPieces()
+  await expect(room().getByText(/상자 벽, 벽 그늘.*실행 애드온 필요/)).toBeVisible()
+  await shot('box-room')
+
+  await roomButton('벽 그리기').click()
+  await drag([4, 1], [4, 6])
+  await expect(room().getByText(/그릴 수 없는 벽 칸 \d+칸 · 소품으로/)).toBeVisible()
+  expect(await statusPosition()).toEqual(emptyStatus)
+  await shot('box-unfit')
+  await roomButton('벽 지우기').click()
+  await drag([4, 1], [4, 6])
+  await expect.poll(() => saved().walls[6][4]).toBeNull()
+  await roomButton('출입구').click()
+  await roomButton('새 출입구').click()
+  await page.mouse.click(...await cell([9, 3]))
+  await expect.poll(() => saved().exits[0]).toMatchObject({
+    cell: [9, 3], frame: aixelAssetName(rightDoorId('closed')), openFrame: aixelAssetName(rightDoorId('open')),
+    lockedFrame: aixelAssetName(rightDoorId('locked')), framePosition: 'cell'
+  })
+  expect(saved().exits[0].frameFlip).toBeUndefined()
+  verifyPieces()
+  await shot('box-right-door')
+
+  await list()
+  const { wallShades, ...withoutShades } = saved()
+  expect(wallShades?.length).toBeGreaterThan(0)
+  writeFileSync(placementPath(game, 'box_room'), JSON.stringify(withoutShades))
+  await openRoom('make', 'box_room')
+  await expect.poll(() => saved().wallShades).toEqual(wallShades)
+  verifyPieces()
+  await shot('box-reopened')
+
+  const godot = room().getByRole('region', { name: 'Godot에서 해 보기' })
+  const blocked = '상자 벽, 벽 그늘, 바닥 층 문틀 · 게임에서 그리려면 새 실행 애드온이 필요합니다.'
+  await godot.getByRole('button', { name: /^(?:\d+판으로 저장하고 게임에 넣기|저장한 방 \d+판을 게임에 넣기)$/ }).click()
+  await room().getByRole('dialog', { name: / 방을 게임에 넣을까요\?$/ }).getByRole('button', { name: '확인하고 넣기' }).click()
+  const review = room().getByRole('region', { name: '등록 미리보기' })
+  await expect(review.getByText(blocked, { exact: true })).toBeVisible()
+  expect(existsSync(join(registeredRoomPath(game, 'box_room'), 'map.json'))).toBe(false)
+  await shot('box-publish-blocked')
+  await review.getByRole('button', { name: '닫기' }).click()
+
+  // Trying the room uses the add-on bundled with the app. Give it an old loader too.
+  const scripts = join(root, 'godot/addons/workbench_play')
+  cpSync(join(appDir, '../godot/addons/workbench_play'), scripts, { recursive: true })
+  writeFileSync(join(scripts, 'map.gd'), readFileSync(oldLoader))
+  await app!.evaluate(({ app }, appPath) => { app.getAppPath = () => appPath }, join(root, 'app'))
+  await godot.getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+  await expect(room().getByRole('alert').filter({ hasText: blocked })).toHaveText(blocked)
+  expect(existsSync(join(game, 'generated/rooms', 'box_room'))).toBe(false)
+  await shot('box-scene-blocked')
 })

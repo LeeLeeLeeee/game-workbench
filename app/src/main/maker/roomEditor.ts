@@ -14,10 +14,10 @@ import { cleanRoomDoodleApplied, roomDoodleSourceID } from '../../shared/maker/r
 import type { RoomResizeReceipt } from '../../shared/maker/roomResize'
 import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
-import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures } from '../gym/playAddon'
+import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
-import { copyRoomPerimeter, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
 import { newSpec } from '../../shared/maker/spec'
@@ -414,7 +414,7 @@ function openRoomLocked(game: string, name: string, files: RoomFiles, readLegacy
   const originalPreviewMatchesPlacement = !!originalPreview && !!fallback && samePreviewProps(fallback.props, placement.props) &&
     (fallback.version === 1
     ? usedWallNames(placement.walls).size === 0
-    : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces))
+    : equal(fallback.walls, placement.walls) && equal(fallback.wallPieces, placement.wallPieces) && equal(fallback.wallShades, placement.wallShades))
   const store = createMakeStore(game)
   const makerNames = new Set(store.listChars())
   const pictures = roomPictures(game, placement, fromInstalled && !writesWork ? files.installedPicture : files.sourcePicture, resources.warnings)
@@ -499,7 +499,7 @@ function inGameIsDraft(inGame: unknown, made: unknown): boolean {
 
 export function sameRegisteredRoom(a: Record<string, unknown>, b: RoomPlacement): boolean {
   const editable = ['size', 'tileSize', 'view', 'terrain', 'props', 'tilesets', 'pass', 'passEdits', 'wallSets',
-    'walls', 'wallPieces', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
+    'walls', 'wallPieces', 'wallShades', 'exits', 'actors', 'feet', 'seed', 'shadowPalette'] as const
   const heights = ['heightStep', 'heights', 'stairs', 'heightFaces'] as const
   return a.version === b.version && !b.passCheck && editable.every((key) => isDeepStrictEqual(a[key], b[key])) &&
     isDeepStrictEqual(a.terrainOrder, b.terrainOrder) &&
@@ -1456,7 +1456,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     const selectedSettings = roomMapSettings(settings, placement)
     const selectedResources = use === 'mine' ? roomResources(game, selectedSettings, placement, placement.unusedTilesets ?? [], true) : null
     const selected = selectedResources
-      ? checkPlacement(writeMapOutput(placement, roomFootprints(selectedResources.props)), selectedSettings) : current
+      ? checkPlacement(writeMapOutput(refreshBoxWalls(placement, selectedResources.wallSets), roomFootprints(selectedResources.props)), selectedSettings) : current
     if (selectedResources) {
       checkEmptyLowerLinks(selected.tilesets, selectedResources.tiles)
       const footprints = roomFootprints(selectedResources.props)
@@ -1566,7 +1566,7 @@ function recoverRoomDraft(game: string, files: RoomFiles, room: RoomSnapshot, dr
     pictures, pictureAddonOutdated: !!validated.pictures?.length && roomPictureAddonOutdated(game),
     actors: resources.actors, items: resources.items, wallSets: resources.wallSets, warnings: resources.warnings, wallSetProblems: resources.wallSetProblems,
     originalPreviewMatchesPlacement: room.originalPreviewMatchesPlacement && equal(current.walls, validated.walls) &&
-      equal(current.wallPieces, validated.wallPieces) && samePreviewProps(current.props, validated.props),
+      equal(current.wallPieces, validated.wallPieces) && equal(current.wallShades, validated.wallShades) && samePreviewProps(current.props, validated.props),
     ...(conflicts.length ? { recovery: { draft, conflicts } } : { drafts: room.drafts.filter((file) => file !== draft) }),
     originalPreview: sameTerrainDrawing ? room.originalPreview : null,
     originalGround: room.originalGround?.side || (sameTerrain && validated.tilesets.length === 0) ? room.originalGround : null }
@@ -1590,7 +1590,7 @@ export function saveRoom(game: string, name: string, session: string, revision: 
       if (revision !== files.revision()) throw new Error(conflict)
       const settings = roomMapSettings(roomSettings(game, name, placement), placement)
       const previous = checkPlacement(readJsonOptional(files.placement), settings, legacyExitCells)
-      const next = keepRoomOrder(previous, checkPlacement(placement, settings))
+      let next = keepRoomOrder(previous, checkPlacement(placement, settings))
       if (!equal(previous.pictures, next.pictures)) {
         const oldIds = new Set(previous.pictures?.map(({ id }) => id))
         for (const { id, file } of next.pictures ?? []) {
@@ -1600,12 +1600,15 @@ export function saveRoom(game: string, name: string, session: string, revision: 
         }
       }
       const resized = !equal(previous.size, next.size) || !equal(previous.resizeChanges, next.resizeChanges)
-      const needsWalls = resized || !equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls)
+      const needsWalls = resized || !equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls) ||
+        !equal(previous.wallShades, next.wallShades) || (next.view === 'top-down' && !equal(previous.exits, next.exits))
       const resources = needsWalls || next.version === 3 || next.tilesets.some(({ lower }) => lower === null)
         ? roomResources(game, settings, next, next.unusedTilesets ?? []) : null
       if (resources) checkEmptyLowerLinks(next.tilesets, resources.tiles)
       if (needsWalls && resources) {
-        next.wallPieceOverrides = roomWallOverrides(next, resources.wallSets, resized ? undefined : previous)
+        next = refreshBoxWalls(next, resources.wallSets)
+        next.wallPieceOverrides = !equal(previous.wallPieces, next.wallPieces) || !equal(previous.walls, next.walls) || resized
+          ? roomWallOverrides(next, resources.wallSets, resized ? undefined : previous) : previous.wallPieceOverrides
       } else {
         next.wallPieceOverrides = previous.wallPieceOverrides
       }
@@ -1829,9 +1832,9 @@ export function publishRoom(game: string, name: string, revision: string, readLe
           steps: { ...status.steps, [step]: { ...stage, outputs } } })
         // Registration only accepts a published output list. Invalidate it before replacing any files.
         writeStatus([])
-        if (!equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces) ||
+        if (!equal(working.wallShades, map.wallShades) || !equal(working.pass, map.pass) || !equal(working.wallSets, map.wallSets) || !equal(working.wallPieces, map.wallPieces) ||
           !equal(working.wallPieceOverrides, wallPieceOverrides)) {
-          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallPieceOverrides })
+          writeJsonAtomic(files.placement, { ...working, pass: map.pass, wallSets: map.wallSets, wallPieces: map.wallPieces, wallShades: map.wallShades, wallPieceOverrides })
         }
         publishedWork = readJsonOptional(files.placement)
         if (receiptId) receiptId = resizeReceiptId()
@@ -1858,7 +1861,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
     return result.ok ? done(result.backups) : roomRegistrationReview(registrationPreview(game, name), 'prepared', prepared, result.message)
   } catch (error) {
     const message = errorMessage(error)
-    if (message === roomLoaderOldMessage || message === pictureLoaderOldMessage) return { ok: false, message, addonOutdated: true }
+    if (error instanceof RoomWallAddonError || message === roomLoaderOldMessage || message === pictureLoaderOldMessage) return { ok: false, message, addonOutdated: true }
     return message === conflict ? { ok: false, message, conflict: true } : { ok: false, message }
   }
 }
@@ -2063,13 +2066,14 @@ function roomSceneContent(room: RoomSnapshot, loaderApi = ROOM_LIGHT_API,
   })
   const walls = [...usedWallNames(map.walls)].map((name) => {
     const set = room.wallSets[name]
-    return set && [set.height, set.lowHeight, set.masks, set.fallback, imageKeys(set.high), imageKeys(set.low)]
+    return set && [set.height, set.lowHeight, set.masks, set.fallback, imageKeys(set.high), imageKeys(set.low),
+      ...(set.box ? [set.box.variants.map(imageKeys), set.box.shades && imageKeys(set.box.shades)] : [])]
   })
   const faceSet = map.version === 3 ? room.wallSets[map.heightFaces] : undefined
   const faces = map.version === 3 ? [faceSet && [faceSet.lowHeight, faceSet.masks, imageKeys(faceSet.low)]] : []
   const props = [...roomPropNames(map)].map((name) => {
     const prop = room.props[name]
-    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light]
+    return prop && [prop.folder, prop.anchor, prop.footprint, imageKey(prop.image), prop.light, ...(prop.exitLayer ? [prop.exitLayer] : [])]
   })
   const actors = [...new Set(map.actors.map(({ asset }) => asset))].map((name) => {
     const actor = room.actors[name]
@@ -2089,14 +2093,25 @@ function installedOutsideFloor(game: string): boolean {
 
 const roomLoaderOldMessage = '게임의 Godot 애드온이 방 밝기와 빛 내는 소품을 그릴 수 없습니다. 앱의 애드온으로 바꾼 뒤 다시 넣으세요.'
 
+class RoomWallAddonError extends Error {}
+
+function checkWallLoader(room: RoomSnapshot, loader: string): void {
+  const reasons = roomWallAddonMissing(wallAddonApis(loader), room.placement, room.wallSets, room.props)
+  if (!reasons.length) return
+  const names = reasons.map(({ subject }) => subject).join(', ')
+  throw new RoomWallAddonError(`${names} · 게임에서 그리려면 새 실행 애드온이 필요합니다.`)
+}
+
 function checkRoomLoader(game: string, room: RoomSnapshot): void {
   const map = room.placement
   if (map.pictures?.length && roomPictureAddonOutdated(game)) throw new Error(pictureLoaderOldMessage)
+  const file = join(game, 'addons/workbench_play/map.gd')
+  const loader = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  checkWallLoader(room, loader)
   if (map.view !== 'quarter') return
   const lit = (map.brightness ?? 100) !== 100 || [...roomPropNames(map)].some((name) => room.props[name]?.light)
   if (!lit) return
-  const file = join(game, 'addons/workbench_play/map.gd')
-  if (existsSync(file) && roomLoaderApi(readFileSync(file, 'utf8')) >= ROOM_LIGHT_API) return
+  if (roomLoaderApi(loader) >= ROOM_LIGHT_API) return
   throw new Error(roomLoaderOldMessage)
 }
 
@@ -2239,6 +2254,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
       const loader = readFileSync(join(scripts, 'map.gd'))
       const loaderText = loader.toString('utf8')
       if (map.pictures?.length && !supportsRoomPictures(loaderText)) throw new Error(pictureLoaderOldMessage)
+      checkWallLoader(room, loaderText)
       const pictures = (map.pictures ?? []).map(({ file, id }) => {
         const bytes = registrationBytes(game, files.sourcePicture(file))
         if (!bytes || sha256(bytes) !== room.pictures?.[id]?.hash) throw new Error(`방 그림을 읽을 수 없습니다: ${file}`)

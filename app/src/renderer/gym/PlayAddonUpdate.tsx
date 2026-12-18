@@ -35,30 +35,31 @@ const featureAddons = {
   propLayers: { missing: (state: PlayAddonState) => !state.propLayers, subject: '움직이는 소품', particle: '을' },
   effectLayers: { missing: (state: PlayAddonState) => !state.effectLayers, subject: '레이어 이펙트', particle: '를' },
   groundMotion: { missing: (state: PlayAddonState) => !state.groundMotion, subject: '움직이는 바닥', particle: '을' },
-  quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' },
-  topWall: { missing: (state: PlayAddonState) => !state.topWall, subject: '위에서 본 벽과 뒤집힌 문틀', particle: '을' }
+  quarterFloor: { missing: (state: PlayAddonState) => !state.quarterFloor, subject: '쿼터뷰 바닥 두께', particle: '를' }
 }
 
 type AddonFeature = keyof typeof featureAddons
+type AddonSubject = { subject: string; particle: string }
 
-function featureNote(subjects: readonly { subject: string; particle: string }[], update = false): string {
+function featureNote(subjects: readonly AddonSubject[], update = false): string {
   const last = subjects.at(-1)
   if (!last) return ''
   const features = [...subjects.slice(0, -1).map(({ subject }) => subject), last.subject + last.particle].join(', ')
   return `${features} 게임에서 쓰려면 ${update ? '새 ' : ''}실행 애드온 필요`
 }
 
-function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readonly AddonFeature[]): string {
+function oldNote(state: PlayAddonState, legacyOutside: boolean, features: readonly AddonFeature[], wallReasons: readonly AddonSubject[]): string {
   const subjects = (['effects', 'pictures', ...features] satisfies AddonFeature[])
     .filter((key, index, keys) => keys.indexOf(key) === index && featureAddons[key].missing(state))
     .map((key) => { const { subject, particle } = featureAddons[key]; return { subject, particle } })
+  subjects.push(...wallReasons)
   if (legacyOutside) subjects.push({ subject: '쿼터뷰 방 밖 바닥', particle: '을' })
   return featureNote(subjects, true) || '옛 파일 있음 · 게임이 앱과 다르게 돌 수 있음'
 }
 
 /** Feature editors offer an update when the installed add-on lacks support. */
-export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], outside = false, install = features.length > 0, featureOnly = false, compact = false, inline = false, installLabel, addon, onUpdated }: {
-  gameId: string; feature?: AddonFeature; features?: readonly AddonFeature[]; outside?: boolean; install?: boolean; featureOnly?: boolean
+export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature] : [], wallReasons = [], outside = false, install = features.length > 0 || wallReasons.length > 0, featureOnly = false, compact = false, inline = false, installLabel, addon, onUpdated }: {
+  gameId: string; feature?: AddonFeature; features?: readonly AddonFeature[]; wallReasons?: readonly AddonSubject[]; outside?: boolean; install?: boolean; featureOnly?: boolean
   compact?: boolean; inline?: boolean; installLabel?: string
   addon?: ReturnType<typeof usePlayAddon>; onUpdated?: (note: string, state: PlayAddonState) => void
 }) {
@@ -110,12 +111,12 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
       {!inline && message && <p role="alert" className="caption gym-play-reason">{message}</p>}
     </div>
   }
-  const needed = state ? features.map(key => featureAddons[key]).filter(({ missing }) => missing(state)) : []
+  const needed = state ? [...features.map(key => featureAddons[key]).filter(({ missing }) => missing(state)), ...wallReasons] : []
   const legacyOutside = outside && !!state?.installed && !state.outsideFloor
   const outsideInstallNote = outside && state && !state.installed && !state.outsideFloor
     ? '쿼터뷰 방 밖 바닥을 게임에서 쓰려면 실행 애드온 필요' : ''
   if (!state || (!state.installed && !install) ||
-      (!legacyOutside && !outsideInstallNote && (!state.old.length || ((features.length > 0 || featureOnly) && !needed.length)))) {
+      (!legacyOutside && !outsideInstallNote && !wallReasons.length && (!state.old.length || ((features.length > 0 || featureOnly) && !needed.length)))) {
     if (inline) return message ? <div className="play-addon-update" data-inline>
       <p role="status" className="caption gym-play-reason" title={message}>{message}</p>
     </div> : null
@@ -125,10 +126,13 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
       {!message && !features.length && !addon && state?.backup && <p className="caption gym-play-reason">{addonBackupNote(state.backup)}</p>}
     </>
   }
+  if (state.installed && !state.old.length && wallReasons.length && !legacyOutside) {
+    return <p className="caption gym-play-reason" role="status">{featureNote(wallReasons, true)}</p>
+  }
   const needsFeature = !state.installed ? featureNote(needed) : ''
   const edited = state.edited.length > 0
   const details = [
-    state.installed ? `애드온 업데이트 가능${state.old.length ? ` · ${state.old.join(', ')}` : ''}\n${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
+    state.installed ? `애드온 업데이트 가능${state.old.length ? ` · ${state.old.join(', ')}` : ''}\n${oldNote(state, legacyOutside, features, wallReasons)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
     edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',
@@ -138,7 +142,7 @@ export function PlayAddonUpdate({ gameId, feature, features = feature ? [feature
   const summary = message || (edited ? `${label} · 게임에서 고친 파일도 덮어씀` : label)
   // 3-13: what changes in the game first; the file names only behind 「바꿀 파일」.
   const lead = [
-    state.installed ? `${label} · ${oldNote(state, legacyOutside, features)}` : '실행 애드온 없음',
+    state.installed ? `${label} · ${oldNote(state, legacyOutside, features, wallReasons)}` : '실행 애드온 없음',
     outsideInstallNote,
     needsFeature,
     edited ? `게임에서 고친 파일 ${state.edited.join(', ')}도 앱 것으로 덮어씀` : '',

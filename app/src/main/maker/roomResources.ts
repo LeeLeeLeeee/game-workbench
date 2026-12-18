@@ -4,10 +4,12 @@ import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
 import { mapTileHeight, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import type { RoomImage } from '../../shared/maker/roomGround'
 import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFields } from '../../shared/maker/prop'
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
-import { readTopWallOutput, topWallPictureSize } from '../../shared/maker/wall'
+import { readExitLayer } from '../../shared/maker/topWalls'
+import { boxWallPictureSizes, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
@@ -273,7 +275,7 @@ export function roomResources(game: string, settings: MapSettings,
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
-        ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta) } : {}),
+        ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta), ...(readExitLayer(meta) === 'floor' && { exitLayer: 'floor' as const }) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
       if (includePropLayers && installed && meta.layers === PROP_LAYER_API && meta.exitFrame === undefined) {
@@ -344,16 +346,43 @@ export function roomResources(game: string, settings: MapSettings,
         if (!from) throw new Error()
         const metadata = readFileSync(file(from, 'wall.json'))
         const meta: unknown = JSON.parse(metadata.toString('utf8'))
-        // W93: version 1 is a quarter set, version 2 a top-down one (export-bundle-spec.md).
-        if (!isRecord(meta) || (meta.version !== 1 && meta.version !== 2)) throw new Error()
-        const top = meta.version === 2
+        const format = wallFormat(meta)
+        if (!isRecord(meta) || !format) throw new Error()
+        const top = format !== 'quarter'
         const mismatch = (top ? 'top-down' : meta.view) !== settings.view ? '시점이 방과 다릅니다.'
           : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
         if (mismatch) {
           wallSetProblems.push(`${name} · ${mismatch}`)
           throw new Error(mismatch)
         }
-        if (top) {
+        const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
+          const image = new PNG({ width: w, height: pieceHeight })
+          PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)
+          return pixels(image)
+        }
+        if (format === 'top-box') {
+          const output = readBoxWallOutput(meta)
+          if (!output) throw new Error()
+          const displayName = readAssetInfo(dirname(file(from, 'wall.json'))).displayName
+          const { walls, shade } = boxWallPictureSizes(output)
+          const bytes = readFileSync(file(from, 'walls.png'))
+          const atlas = PNG.sync.read(bytes)
+          if (atlas.width !== walls.width || atlas.height !== walls.height) throw new Error()
+          const variants = Array.from({ length: output.variants }, (_, y) => Object.fromEntries(
+            output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, w)])))
+          const shadeBytes = shade ? readFileSync(file(from, 'shade.png')) : null
+          let shades: Record<number, RoomImage> | undefined
+          if (shadeBytes && shade && output.shade) {
+            const strip = PNG.sync.read(shadeBytes)
+            if (strip.width !== shade.width || strip.height !== shade.height) throw new Error()
+            shades = Object.fromEntries(output.shade.map(({ index, atlas: [x] }) => [index, crop(strip, x, 0, w)]))
+          }
+          wallSets[name] = { view: 'top-down', box: { variants, shades }, height: w, lowHeight: w,
+            fallback: -1, masks: {}, high: variants[0], low: {}, displayName }
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, ...(shadeBytes ? [shadeBytes] : []))
+          continue
+        }
+        if (format === 'top-front') {
           const output = readTopWallOutput(meta)
           if (!output) throw new Error()
           const bytes = readFileSync(file(from, 'walls.png'))
@@ -384,11 +413,6 @@ export function roomResources(game: string, settings: MapSettings,
         if (high.width !== columns * w || low.width !== columns * w || high.height % (h + height) ||
             low.height % (h + lowHeight)) throw new Error()
         const set: RoomWallSet = { height, lowHeight, fallback, masks: {}, high: {}, low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
-        const crop = (atlas: PNG, x: number, y: number, pieceHeight: number) => {
-          const image = new PNG({ width: w, height: pieceHeight })
-          PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)
-          return pixels(image)
-        }
         for (const piece of meta.pieces) {
           if (!isRecord(piece) || !propPoint([piece.index, piece.mask]) || !propPoint(piece.atlas)) throw new Error()
           const [x, y] = piece.atlas
