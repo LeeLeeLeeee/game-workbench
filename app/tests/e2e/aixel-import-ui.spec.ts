@@ -148,6 +148,72 @@ test('4-2 first install asks for the name; the import writes the game values wit
   await shot('4-1d-same')
 })
 
+test('first install keeps only chosen values when a new picture edition arrives', async () => {
+  const draftId = randomUUID()
+  const otherId = randomUUID()
+  const latest = readFileSync(join(bundle(), '기준그림.png'))
+  const manifest = JSON.parse(readFileSync(join(bundle(), 'export.json'), 'utf8'))
+  const publishCharacter = (id: string, name: string, exportVersion: number, picture: Buffer, times?: number): void => {
+    const folder = join(library, 'exports', id)
+    mkdirSync(folder, { recursive: true })
+    copyFileSync(join(bundle(), 'asset.json'), join(folder, 'asset.json'))
+    writeFileSync(join(folder, '기준그림.png'), picture)
+    writeFileSync(join(folder, 'export.json'), JSON.stringify({
+      ...manifest, assetId: id, name, exportVersion, files: { ...manifest.files, '기준그림.png': sha(picture) },
+      bodySize: times === undefined ? undefined : { measure: 'height', times }
+    }))
+  }
+  const read = page.getByRole('button', { name: '다시 읽기', exact: true })
+  const install = page.getByRole('button', { name: '가져오기', exact: true })
+  const name = page.getByRole('textbox')
+  const scale = page.locator('.ai-scale span')
+  const reset = page.locator('.ai-stage').getByRole('button', { name: '원래 크기(1배)' })
+  const role = page.locator('.ai-import-role')
+  try {
+    publishCharacter(draftId, '토리 초안', 1, latest, 2)
+    publishCharacter(otherId, '다른 캐릭터', 1, latest)
+    await read.click()
+    await page.getByRole('button', { name: /토리 초안/ }).click()
+    await expect(role).toHaveText('토리 초안 · 적')
+    const priorScale = (await scale.innerText()).split(' · ')[0]
+
+    publishCharacter(draftId, '토리 다음 판', 2, edited(latest, 1, [200, 100, 50]), 3)
+    await expect(install).toBeEnabled()
+    await install.click()
+    await expect(role).toHaveText('토리 다음 판 · 적')
+    await expect(name).toHaveValue('토리 다음 판')
+    await expect.poll(async () => (await scale.innerText()).split(' · ')[0]).not.toBe(priorScale)
+    await expect(install).toBeEnabled()
+
+    await name.fill('내 토리')
+    await reset.click()
+    await expect(scale).toHaveText(/^1배 ·/)
+    await page.getByRole('button', { name: '주인공' }).click()
+    await expect(role).toHaveText('내 토리 · 주인공')
+    await expect(scale).toHaveText(/^1배 ·/)
+
+    publishCharacter(draftId, '토리 마지막 판', 3, edited(latest, 2, [100, 200, 50]), 4)
+    await install.click()
+    await expect(page.locator('.ai-lead')).toContainText('aixel 판 3')
+    await expect(name).toHaveValue('내 토리')
+    await expect(page.getByRole('button', { name: '주인공' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(scale).toHaveText(/^1배 ·/)
+    await expect(install).toBeEnabled()
+    expect(existsSync(join(game, 'assets/characters', aixelAssetName(draftId)))).toBe(false)
+
+    await page.getByRole('button', { name: /다른 캐릭터/ }).click()
+    await expect(role).toHaveText('다른 캐릭터 · 적')
+    await expect(name).toHaveValue('다른 캐릭터')
+    await page.getByRole('button', { name: /토리 마지막 판/ }).click()
+    await expect(role).toHaveText('토리 마지막 판 · 적')
+    await expect(scale).not.toHaveText(/^1배 ·/)
+  } finally {
+    for (const id of [draftId, otherId]) rmSync(join(library, 'exports', id), { recursive: true, force: true })
+    await read.click()
+    await page.getByRole('button', { name: /용암 주술사/ }).click()
+  }
+})
+
 test('batch install uses the newest listed effect after installing its set', async () => {
   const setId = randomUUID()
   const newer = randomUUID()
@@ -252,7 +318,8 @@ test('an open asset gets the new version notice; the update names the values it 
   await expect(page.getByText('aixel 판 2 · 게임 판 1')).toBeVisible()
   await expect(page.locator('.ai-lead')).toContainText(/aixel 판 2 \(\d+월 \d+일 보냄\)/)
   await expect(page.getByText('게임에서 더한 동작 · 대기')).toBeVisible()
-  await expect(page.getByText('게임 값 유지 · 「용암 주술사」 · 보스 · 배율 1배')).toBeVisible()
+  await expect(page.getByText('게임 값 유지 · 배율 1배')).toBeVisible()
+  await expect(page.locator('.ai-import-role')).toHaveText('용암 주술사 · 보스')
   await shot('4-1-newer-no-choices')
   await page.getByRole('button', { name: '가져오기', exact: true }).click()
   await expect(page.getByText('가져옴', { exact: true })).toBeVisible()

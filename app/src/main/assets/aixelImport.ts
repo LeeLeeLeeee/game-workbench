@@ -255,23 +255,36 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
   const height = opaqueHeight(basePicture) ?? bundle.motions.get('기준그림')!.motion.frameHeight
   const library = 'aixelLibrary' in settings && typeof settings.aixelLibrary === 'string' ? settings.aixelLibrary : dirname(dirname(folder))
   let referenceHeight: unknown
+  let creationHeight = bundle.bodyPersonHeight
   let profileHash: string | null = null
   if (bundle.profile && safeRegistrationPath(bundle.profile.gameId) && !bundle.profile.gameId.includes('/')) {
     try {
       const bytes = registrationBytes(library, 'profiles/' + bundle.profile.gameId + '.json')
       const profile: unknown = bytes === null ? null : JSON.parse(bytes.toString('utf8'))
-      if (isRecord(profile) && profile.gameId === bundle.profile.gameId) referenceHeight = profile.referenceHeight
+      if (isRecord(profile) && profile.gameId === bundle.profile.gameId) {
+        referenceHeight = profile.referenceHeight
+        if (creationHeight === null && profile.version === bundle.profile.version && isGameScale(referenceHeight)) {
+          creationHeight = referenceHeight
+        }
+      }
       profileHash = fileHash(bytes)
     } catch { /* A missing profile leaves the source picture at its original size. */ }
   }
   const bodyHeightRatio = bundle.rig.body === 'quadruped' ? 0.5 : 1
-  // W75 size: a body aixel fitted by its game size is scaled so its measured side is `times` the reference height
-  // (a seal one person long stays 1×, not stretched until its height is a person's).
+  // W75 fallback: scale to the body's requested multiple of the reference height, using its height or length.
   const sized = 'bodySize' in bundle ? bundle.bodySize : undefined
   const measured = sized?.measure === 'length' ? opaqueLongSide(basePicture) ?? height : height
   const firstScale = (reference: number) => sized ? reference * sized.times / measured : reference / height * bodyHeightRatio
-  // 두 번째 리뷰 3: made without a profile, a sized body still takes this game's 사람 기준 키 (the settings show it).
-  if (sized && !isGameScale(referenceHeight)) referenceHeight = gameReferenceHeight(getGameMake(productionSettings(game)))
+  const gameHeight = () => gameReferenceHeight(getGameMake(productionSettings(game)))
+  let alreadySized = false
+  // 두 번째 리뷰 3: a sized body without a profile still takes this game's 사람 기준 키.
+  if (sized && !isGameScale(referenceHeight)) {
+    referenceHeight = gameHeight()
+    alreadySized = creationHeight === referenceHeight
+  } else if (!prior && creationHeight !== null) {
+    try { alreadySized = creationHeight === gameHeight() } catch { /* Keep the profile-based suggestion. */ }
+  }
+  const suggestedScale = alreadySized || !isGameScale(referenceHeight) ? 1 : firstScale(referenceHeight)
   const plan = {
     status: previous?.same ? 'same' : prior ? 'update' : 'first-install',
     why: null, source, name: bundle.name, kind: 'character', bundle: folder, exportedAt: bundle.exportedAt,
@@ -284,7 +297,7 @@ function buildCharacterPlan(folder: string, game: string, bundle: Extract<AixelB
       colors: bundle.palette?.colors.length ?? 0, ...(sized?.measure === 'length' ? { measure: 'length' as const } : {}) },
     files, motions, choices, gameKeeps: prior ? { ...keptValues, rooms } : null,
     ...(previous?.handEditFiles.length ? { notes: [migrationHandEditNote] } : {}),
-    suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: isGameScale(referenceHeight) ? firstScale(referenceHeight) : 1 }
+    suggested: prior ? null : { displayName: bundle.name, role: 'enemy', gameScale: suggestedScale }
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...(migrated ? [migrated.check] : []),
     ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))].sort((a, b) => a.path.localeCompare(b.path))
