@@ -158,6 +158,8 @@ export const IPC = {
   bakeEffect: 'wb:bake-effect',
   deleteEffect: 'wb:delete-effect',
   createSkill: 'wb:create-skill',
+  roomPlayerAttack: 'wb:room-player-attack',
+  createRoomPlayerAttack: 'wb:create-room-player-attack',
   saveSkill: 'wb:save-skill',
   deleteSkill: 'wb:delete-skill',
   listExperiments: 'wb:list-experiments',

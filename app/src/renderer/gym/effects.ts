@@ -11,6 +11,7 @@ export type Slot = 'A' | 'B'
 export type Scene = 'hit' | 'miss'
 export type GroupId = 'hit' | 'fx' | 'screen' | 'sound'
 
+export { defaultHitFrame } from '../../shared/playAssets'
 export type { EffectProfile } from '../../shared/lab'
 
 type NumberKey = { [K in keyof EffectProfile]: EffectProfile[K] extends number ? K : never }[keyof EffectProfile]
@@ -630,13 +631,6 @@ export function defaultMotion(candidate: ActorCandidate, role: 'attacker' | 'tar
   for (const name of order) if (names.includes(name)) return name
   if (role === 'attacker') return candidate.motions.find((motion) => motion.frameCount > 1)?.name ?? names[0] ?? ''
   return names[0] ?? ''
-}
-
-/** First frame whose intent names the strike (타격), else the middle frame. */
-export function defaultHitFrame(frameCount: number, intents?: FrameIntent[]): number {
-  const index = intents?.findIndex((item) => item.intent.includes('타격')) ?? -1
-  if (index >= 0 && index < frameCount) return index
-  return Math.floor(Math.max(0, frameCount - 1) / 2)
 }
 
 function score(candidate: ActorCandidate, role: 'attacker' | 'target'): number {

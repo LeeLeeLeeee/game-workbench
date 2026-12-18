@@ -79,6 +79,8 @@ const assets: AssetsApi = {
   bakeEffect: invoke('bakeEffect'),
   deleteEffect: invoke('deleteEffect'),
   createSkill: invoke('createSkill'),
+  roomPlayerAttack: invoke('roomPlayerAttack'),
+  createRoomPlayerAttack: invoke('createRoomPlayerAttack'),
   saveSkill: invoke('saveSkill'),
   deleteSkill: invoke('deleteSkill'),
   diagnoseExportExclusions: invoke('diagnoseExportExclusions'),

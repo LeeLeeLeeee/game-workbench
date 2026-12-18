@@ -10,6 +10,8 @@ import { PNG } from 'pngjs'
 import { mapCanvas, mapCellPosition, mapTerrainName, mapTileHeight, writeMapOutput, type EditableMap, type MapOutput, type MapSettings } from '../../src/shared/maker/map'
 import { projectHeight } from '../../src/shared/maker/heightGeometry'
 import { mapHeight, type MapStair } from '../../src/shared/maker/roomHeight'
+import { createSkill } from '../../src/main/assets/playAssets'
+import { newSkill } from '../../src/shared/playAssets'
 import { IPC } from '../../src/shared/ipc'
 import { importAixelBundle } from '../../src/main/assets/aixelImport'
 import { motionTilesetFiles, publishTileBundle, tileImage, tileJson, tilesetFiles } from '../fixtures/aixel-tiles'
@@ -38,7 +40,7 @@ let root: string, game: string, userData: string, app: ElectronApplication | nul
 async function launch() {
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
     entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-  app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 }
@@ -401,6 +403,79 @@ async function openSentDoodleRoom() {
   await card('registered', sentDoodleRoom).click()
   await openRoomTab()
   await expect(roomCanvas()).toBeVisible()
+}
+
+for (const mode of ['쏘기', '공격', '동작 없음'] as const) {
+  test(`creates a room player attack when available · ${mode}`, async ({}, testInfo) => {
+    const hero = registeredRoomPath(game, 'knight')
+    const enemy = registeredRoomPath(game, 'room_target')
+    mkdirSync(enemy)
+    cpSync(join(hero, 'idle.png'), join(enemy, 'idle.png'))
+    const idle = { frameWidth: 80, frameHeight: 64, frameCount: 4 }
+    writeFileSync(join(enemy, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', motions: { idle } }))
+    if (mode !== '동작 없음') cpSync(join(hero, 'attack.png'), join(hero, mode + '.png'))
+    rmSync(join(hero, 'attack.png'))
+    const motions = mode === '동작 없음' ? { idle } : { idle, [mode]: { ...idle, frameCount: 6 } }
+    writeFileSync(join(hero, 'asset.json'), JSON.stringify({ version: 1, kind: 'character', displayName: '시험 주인공', motions }))
+    const { workFile } = createRoomWithSentDoodle(game, 'top-down')
+    const placement = readPlacement(game, sentDoodleRoom)
+    writeFileSync(workFile, JSON.stringify({ ...placement, actors: [
+      { asset: 'knight', at: [72, 88], scale: 1, tag: 'player', order: 0 },
+      { asset: 'room_target', at: [168, 88], scale: 1, tag: 'enemy', order: 1 }
+    ] }))
+    if (mode === '쏘기') {
+      expect(createSkill(game, newSkill('new', '시험 주인공 쏘기', 'room_target', 'idle', 4, 1, 'melee', 'top')).ok).toBe(true)
+    }
+    await openSentDoodleRoom()
+    const status = () => godotRow().locator('.room-player-start')
+    await expect(status().getByRole('status')).toHaveText('공격 없음')
+    await status().screenshot({ path: testInfo.outputPath('before.png') })
+
+    const create = () => status().getByRole('button')
+    if (mode === '동작 없음') {
+      await expect(create()).toHaveCount(0)
+      expect(existsSync(join(game, 'assets/skills'))).toBe(false)
+      return
+    }
+    await expect(create()).toHaveText(mode === '쏘기' ? '쏘기로 공격 만들기' : '공격 스킬 만들기')
+    await create().click()
+    await expect(status().getByRole('status')).toHaveText('공격 있음')
+    await expect(create()).toHaveCount(0)
+    await status().screenshot({ path: testInfo.outputPath('after.png') })
+
+    const id = mode === '쏘기' ? 'skill-2' : 'skill-1'
+    const skill = JSON.parse(readFileSync(join(game, 'assets/skills', id, 'skill.json'), 'utf8'))
+    expect(skill).toMatchObject({ version: 2, character: 'knight', motion: mode, damage: 1, cooldownMs: 600,
+      name: mode === '쏘기' ? '시험 주인공 쏘기 2' : '시험 주인공 공격',
+      combat: { delivery: { kind: mode === '쏘기' ? 'projectile' : 'melee' } } })
+    expect(skill.effects).toEqual([])
+    expect(skill.combat.delivery.bodyEffect).toBeUndefined()
+
+    await openSentDoodleRoom()
+    await expect(status().getByRole('status')).toHaveText('공격 있음')
+    await expect(create()).toHaveCount(0)
+    if (mode === '공격') return
+    await tryInGodot(1)
+
+    const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
+    if (!existsSync(godot)) return
+    cpSync(join(appDir, 'tests/fixtures/room-player-shot.gd'), join(game, 'room-player-shot.gd'))
+    const args = ['--path', game, '--fixed-fps', '60', '--script', 'res://room-player-shot.gd', '--',
+      `res://generated/rooms/${sentDoodleRoom}/1/room.tscn`, id]
+    const go = promisify(execFile)
+    const headless = await go(godot, ['--headless', ...args], { timeout: 30_000 })
+    expect(headless.stderr).not.toMatch(/SCRIPT ERROR|Parse Error/)
+    expect(headless.stdout).toContain('PROJECTILE_HIT 3 2')
+
+    const capture = testInfo.outputPath('godot-projectile.png')
+    const rendered = await go(godot, ['--rendering-method', 'gl_compatibility', '--resolution', '512x256', ...args, capture], { timeout: 30_000 })
+    expect(rendered.stderr).not.toMatch(/SCRIPT ERROR|Parse Error/)
+    expect(rendered.stdout).toContain('PROJECTILE_HIT 3 2')
+    const { x, y } = /PROJECTILE_PIXEL (?<x>\d+) (?<y>\d+)/.exec(rendered.stdout)?.groups ?? {}
+    const image = PNG.sync.read(readFileSync(capture))
+    const point = (Number(y) * image.width + Number(x)) * 4
+    expect([...image.data.subarray(point, point + 4)]).toEqual([212, 212, 213, 255])
+  })
 }
 
 async function sentDoodleCell(x: number, y: number) {

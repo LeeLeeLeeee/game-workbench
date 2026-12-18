@@ -218,6 +218,7 @@ func _defeat(enemy: Dictionary) -> void:
 
 ## The health bar sits over the drawn picture, which a room with heights lifts above the ground point.
 func _draw() -> void:
+	_draw_player_shots()
 	for enemy in enemies:
 		if not is_instance_valid(enemy.node):
 			continue

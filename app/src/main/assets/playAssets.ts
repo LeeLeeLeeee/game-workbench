@@ -2,7 +2,8 @@ import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import type { CombatView } from '../../shared/play/types'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -289,6 +290,52 @@ export function deleteEffect(game: string, id: string): PlaySaveResult {
     if (users.length) return { ok: false, message: `이 이펙트를 쓰는 스킬이 있어 지울 수 없습니다: ${users.map((skill) => skill.skill?.name ?? skill.id).join(', ')}` }
     rmSync(entryDir(game, 'effects', id), { recursive: true })
     return { ok: true, id }
+  } catch (error) { return fail(error) }
+}
+
+function roomAttackSkills(game: string): SkillFile[] {
+  return ids(game, 'skills').flatMap((id) => readSkill(game, id).skill ?? [])
+}
+
+function isRoomAttack(skill: SkillFile, character: string): boolean {
+  return skill.version === 2 && skill.character === character && ['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')
+}
+
+function roomAttackMotion(actor: ReturnType<typeof getCharacter>) {
+  if (actor?.kind !== 'character') return null
+  const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: string[] }[] = [
+    { label: '쏘기', kind: 'projectile', names: ['쏘기', 'shoot'] },
+    { label: '공격', kind: 'melee', names: ['공격', 'attack'] }
+  ]
+  for (const { label, kind, names } of choices) {
+    const motion = actor.motions.find(({ name }) => names.includes(name))
+      ?? actor.motions.find(({ of }) => of !== undefined && names.includes(of))
+    if (motion) return { motion, label, kind }
+  }
+  return null
+}
+
+export function roomPlayerAttack(game: string, character: string): RoomPlayerAttackStatus {
+  const hasSkill = roomAttackSkills(game).some((skill) => isRoomAttack(skill, character))
+  return { hasSkill, motion: hasSkill ? null : roomAttackMotion(getCharacter(game, character))?.label ?? null }
+}
+
+export function createRoomPlayerAttack(game: string, character: string, view: CombatView): PlaySaveResult {
+  try {
+    const skills = roomAttackSkills(game)
+    const existing = skills.find((skill) => isRoomAttack(skill, character))
+    if (existing) return { ok: true, id: existing.id }
+    const actor = getCharacter(game, character)
+    const attack = roomAttackMotion(actor)
+    if (!attack) return { ok: false, message: '주인공에게 쏘기나 공격 동작이 없습니다.' }
+    const { motion, label, kind } = attack
+    const names = new Set(skills.map(({ name }) => name))
+    const displayName = actor?.displayName ?? character
+    const nameWith = (suffix: string) => displayName.slice(0, 39 - label.length - suffix.length).trimEnd() + ' ' + label + suffix
+    let name = nameWith('')
+    for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
+    const { frameCount } = motion.sheet
+    return createSkill(game, newSkill('new', name, character, motion.name, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
   } catch (error) { return fail(error) }
 }
 

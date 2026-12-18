@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react'
+import type { RoomPlayerAttackStatus } from '../../../shared/playAssets'
+import type { CombatView } from '../../../shared/play/types'
+import { errorText } from '../../input'
+import { Button } from '../../ui'
+
+export function RoomPlayerAttack({ gameId, character, view, disabled }: {
+  gameId: string; character: string; view: CombatView; disabled: boolean
+}) {
+  const [status, setStatus] = useState<RoomPlayerAttackStatus | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    let request = 0
+    const load = (): void => {
+      const id = ++request
+      void window.wb.roomPlayerAttack(gameId, character).then((next) => {
+        if (id === request) setStatus(next)
+      }).catch((error: unknown) => {
+        if (id === request) setProblem(errorText(error))
+      })
+    }
+    load()
+    const off = window.wb.onChanged(({ gameId: changedGame, scope }) => {
+      if (gameId === changedGame && (scope === 'effects' || scope === 'assets' || scope === 'settings')) load()
+    })
+    return () => { request++; off() }
+  }, [gameId, character])
+
+  const create = async (): Promise<void> => {
+    setProblem('')
+    setCreating(true)
+    try {
+      const result = await window.wb.createRoomPlayerAttack(gameId, character, view)
+      if (result.ok) setStatus({ hasSkill: true, motion: null })
+      else setProblem(result.message)
+    } catch (error) { setProblem(errorText(error)) } finally { setCreating(false) }
+  }
+
+  return <div className="room-godot-line room-player-start">
+    <span className="room-chip">주인공</span>
+    <span role="status">{problem || (status ? (status.hasSkill ? '공격 있음' : '공격 없음') : '공격 확인 중…')}</span>
+    {status?.motion && <Button disabled={disabled || creating} onClick={() => void create()}>
+      {creating ? '만드는 중…' : status.motion === '쏘기' ? '쏘기로 공격 만들기' : '공격 스킬 만들기'}
+    </Button>}
+  </div>
+}

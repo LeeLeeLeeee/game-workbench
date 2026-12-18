@@ -459,8 +459,19 @@ func _texture(path: String) -> Texture2D:
 	var image := Image.load_from_file(path)
 	return null if image.is_empty() else ImageTexture.create_from_image(image)
 
+func _draw_player_shots() -> void:
+	if not is_instance_valid(player_play) or player_play.delivery.get("kind") != "projectile":
+		return
+	if player_play.delivery.get("bodyEffect", "") or ("_projectile_picture" in player_play and player_play.get("_projectile_picture")):
+		return
+	for shot: Dictionary in player_play.state.get("shots", []):
+		var center := to_local(Vector2(shot.x, shot.y))
+		var radius := float(player_play.delivery.radius)
+		draw_circle(center, radius, Color("d4d4d5"))
+
 ## A small health bar over each enemy.
 func _draw() -> void:
+	_draw_player_shots()
 	for enemy in enemies:
 		if not is_instance_valid(enemy.node):
 			continue
