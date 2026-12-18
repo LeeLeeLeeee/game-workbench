@@ -29,10 +29,12 @@ from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, 
                           render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
-from map_walls import exit_sprites, framed_cells, material_revision, read_wall, registered_file, resolve_pieces, wall_line, wall_sprites
+from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_top_exits, registered_door_frames,
+                       registered_file, resolve_pieces, top_room, wall_line, wall_sprites)
 from prop_geometry import valid_fix as valid_prop_fix, valid_settings as valid_prop_settings
 from shadow import game_palette
 from tileset_geometry import RULES, entries as tile_entries, material_id, tile_size, valid_settings as valid_tileset_settings, valid_variants
+from top_walls import top_wall_pieces
 
 STEP = "05-map"
 EMPTY_LOWER = "empty:lower"
@@ -397,6 +399,8 @@ def registered_props(d, s, paths, maker_props, frames=()):
             raise ValueError(f"{name}: 등록한 프롭의 타일 크기·기준점을 다시 확인하세요.")
         with Image.open(image_file) as file:
             result[name] = {"image": file.convert("RGBA"), "anchor": anchor, "footprint": footprint, **prop_light_entry(meta)}
+        if s["view"] == "top-down" and footprint == [1, 1] and meta.get("exitFrame") is True and meta.get("exitLayer") == "floor":
+            result[name]["exitLayer"] = "floor"
     return result
 
 
@@ -490,27 +494,34 @@ def arguments(s, placements, no_props, cells, terrains, has_layout):
 
 
 def structure_arguments(s, walls, exits):
-    if walls and s["view"] != "quarter":
-        raise ValueError("벽은 쿼터뷰에서만 세울 수 있습니다.")
+    if walls and s["view"] == "side":
+        raise ValueError("벽은 위에서 본 방과 쿼터뷰에서 세울 수 있습니다.")
     strokes = []
     for key, x1, y1, x2, y2 in walls or []:
+        if s["view"] == "top-down" and key.endswith(":low"):
+            raise ValueError("위에서 본 방은 벽 세트 이름만 씁니다. :low는 쿼터뷰에서만 씁니다.")
         if key != "none" and not asset_name(key.removesuffix(":low")):
             raise ValueError(f"벽 세트 이름을 확인하세요. {key}")
         start, end = point(s, x1, y1, key), point(s, x2, y2, key)
         strokes.extend((cell, None if key == "none" else key) for cell in wall_line(*start, *end))
-    doors = {}
+    doors, manual_doors = {}, set()
     for args in exits or []:
         if not 3 <= len(args) <= 5 or not args[0]:
             raise ValueError("--exit ID X Y [닫힌 문틀] [열린 문틀] 형식으로 입력하세요.")
         name, x, y, *frames = args
+        if frames:
+            manual_doors.add(name)
+        else:
+            manual_doors.discard(name)
         entry = {"id": name, "cell": list(point(s, x, y, name))}
         for key, frame in zip(("frame", "openFrame"), frames):
-            if frame != "none":
-                if not asset_name(frame):
-                    raise ValueError(f"문틀 이름을 확인하세요. {frame}")
-                entry[key] = frame
+            if frame == "none" and (s["view"] != "top-down" or key == "frame"):
+                continue
+            if frame != "none" and not asset_name(frame):
+                raise ValueError(f"문틀 이름을 확인하세요. {frame}")
+            entry[key] = None if frame == "none" else frame
         doors[name] = entry
-    return strokes, doors
+    return strokes, doors, manual_doors
 
 
 def wall_grid(layout):
@@ -554,17 +565,25 @@ def rebase_structure(original, latest, strokes, doors):
     return [(cell, wall) for cell, wall in strokes if cell not in skipped], accepted, sorted(conflicts)
 
 
-def room_structure(d, s, layout, strokes, doors, height):
+def room_structure(d, s, layout, strokes, doors, manual_doors, height):
     previous = wall_grid(layout)
     walls = [row.copy() for row in previous]
     pieces = layout.get("wallPieces", [[-1] * len(row) for row in layout["terrain"]])
     declarations = {entry["name"]: entry for entry in layout.get("wallSets", [])}
-    exits = {entry["id"]: entry for entry in layout.get("exits", [])}
-    # --exit sets the cell and frames; how a kept exit opens and where it leads stay (W60f review 6).
+    old_exits = layout.get("exits", [])
+    exits = {entry["id"]: entry for entry in old_exits}
+    top = s["view"] == "top-down"
     for name, door in doors.items():
-        if name not in exits and s["view"] == "top-down":
-            door = {**door, "framePosition": "cell"}
-        exits[name] = door | {key: value for key, value in exits.get(name, {}).items() if key not in ("id", "cell", "frame", "openFrame")}
+        saved = exits.get(name, {"framePosition": "cell"} if top else {})
+        # The exit keeps its opening condition and link when the command supplies pictures.
+        if not top:
+            replace = {"id", "cell", "frame", "openFrame"}
+            exits[name] = door | {key: value for key, value in saved.items() if key not in replace}
+            continue
+        exits[name] = saved | door
+        if name in manual_doors and "frame" not in door:
+            for key in ("frame", "openFrame", "lockedFrame", "frameFlip"):
+                exits[name].pop(key, None)
     occupied = {tuple(e["cell"]) for e in exits.values()}
     if doors and len(occupied) != len(exits):
         raise ValueError("한 칸에는 출구 하나를 놓을 수 있습니다.")
@@ -582,23 +601,48 @@ def room_structure(d, s, layout, strokes, doors, height):
     sets = {}
     if names or height:
         root = registered_root(d)
-        sets = {name: read_wall(root, s, name) for name in sorted(names)}
+        for name in sorted(names):
+            try:
+                sets[name] = read_wall(root, s, name)
+            except (OSError, ValueError) as exc:
+                if not top:
+                    raise
+                raise ValueError(f"{name} 벽 세트를 읽을 수 없습니다. 시점과 한 칸 크기가 맞는 벽 세트를 aixel에서 만들고 게임에 등록하세요.") from exc
         if height and height["heightFaces"] not in sets:
             name = height["heightFaces"]
             try:
                 sets[name] = read_wall(root, s, name)
             except (OSError, ValueError) as exc:
                 raise ValueError(f"{name}: 낮은 조각 높이가 {height['heightStep']}px인 벽 세트를 단의 옆면으로 고르세요.") from exc
-    fallbacks = 0
     exits = list(exits.values())
+    stats = {"substituted": 0, "unclosed": [], "unfit": []}
+    shades = []
     if strokes or doors:
         for name in sorted(names):
             wall_set = sets[name]
             declarations[name] = {key: wall_set[key] for key in ("name", "height", "lowHeight")}
-        frames = framed_cells(exits)
-        changed.update(frames ^ framed_cells(layout.get("exits", [])))
-        pieces, fallbacks = resolve_pieces(walls, frames, sets, pieces, changed)
-    return {"walls": walls, "wallPieces": pieces, "wallSets": list(declarations.values()), "exits": exits}, sets, fallbacks
+        if top and exits:
+            frames = registered_door_frames(registered_root(d), s["tileSize"])
+            exits = reframe_top_exits(walls, exits, previous, old_exits, frames, manual_doors & doors.keys())
+            for exit in exits:
+                door = doors.get(exit["id"], {})
+                if "openFrame" not in door:
+                    continue
+                if door["openFrame"] is None:
+                    exit.pop("openFrame", None)
+                else:
+                    exit["openFrame"] = door["openFrame"]
+        if not top:
+            frames = framed_cells(exits)
+            changed.update(frames ^ framed_cells(old_exits))
+            pieces, stats["substituted"] = resolve_pieces(walls, frames, sets, pieces, changed)
+    if top and (strokes or doors or "wallShades" in layout or any("shape" in wall_set for wall_set in sets.values())):
+        stats = top_wall_pieces(walls, top_room(walls, exits), sets)
+        pieces, shades = stats["pieces"], stats["shades"]
+    structure = {"walls": walls, "wallPieces": pieces, "wallSets": list(declarations.values()), "exits": exits}
+    if shades:
+        structure["wallShades"] = shades
+    return structure, sets, stats
 
 
 def layout_problem(s, layout, terrains):
@@ -661,7 +705,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
     try:
         paint_terrains = table(d, spec, terrains)["terrains"] if cells and (d / TERRAIN).is_file() else terrains
         placements, changes = arguments(s, placements, no_props, cells, paint_terrains, bool(placement_sources(d) or walls or exits))
-        strokes, doors = structure_arguments(s, walls, exits)
+        strokes, doors, manual_doors = structure_arguments(s, walls, exits)
     except (ValueError, status.Stop) as e:
         print(e)
         return 1
@@ -915,14 +959,20 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 original_layout = layout
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
-            structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors, height)
+            structure, wall_sets, wall_stats = room_structure(d, s, layout, active_strokes, active_doors, manual_doors, height)
             frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame", "lockedFrame") if entry.get(key)}
             placed_props = registered_props(d, s, layout["props"], props, frames)
+            if s["view"] == "top-down" and (wall_sets or frames):
+                root = registered_root(d)
+                files = [file for wall in wall_sets.values() for file in wall["files"]]
+                files.extend(registered_file(root, name, filename) for name in sorted(frames)
+                             for filename in ("prop.json", f"{name}.png"))
+                material_inputs.extend(os.path.relpath(file, d.resolve()) for file in files)
             for entry in active_doors.values():
                 for key in ("frame", "openFrame"):
-                    if key in entry and placed_props[entry[key]]["footprint"] != [1, 1]:
-                        raise ValueError(f"{entry[key]}: 문틀은 1×1칸 프롭이어야 합니다.")
-            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets),
+                    if (frame := entry.get(key)) and placed_props[frame]["footprint"] != [1, 1]:
+                        raise ValueError(f"{frame}: 문틀은 1×1칸 프롭이어야 합니다.")
+            sprites = [*wall_sprites(s, structure["walls"], structure["wallPieces"], wall_sets, structure.get("wallShades", ())),
                        *exit_sprites(s, structure["exits"], placed_props, bool(height))]
             actors, feet = layout.get("actors", []), layout.get("feet", {})
             actor_images = registered_actors(d, actors)
@@ -935,8 +985,12 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 summary += f" · 캐릭터 그림을 읽을 수 없습니다. {', '.join(missing_actors)}"
             if missing_items := sorted({item["asset"] for item in items} - item_images.keys()):
                 summary += f" · 아이템 그림을 읽을 수 없습니다. {', '.join(missing_items)}"
-            if fallbacks:
-                summary += f" · 대신 그린 벽 조각 {fallbacks}칸"
+            if count := wall_stats["substituted"]:
+                summary += f" · 대신 그린 벽 조각 {count}칸"
+            if count := len(wall_stats["unfit"]):
+                summary += f" · 그릴 수 없는 벽 칸 {count}칸"
+            if count := len(wall_stats["unclosed"]):
+                summary += f" · 닫히지 않은 벽 {count}칸"
             if structure_conflicts:
                 coordinates = ", ".join(f"({x}, {y})" for x, y in structure_conflicts)
                 summary += f" · 먼저 저장한 벽·출구를 보존한 칸 {coordinates}"
@@ -1069,7 +1123,8 @@ def main():
     ap.add_argument("--terrain", nargs=3, action="append", metavar=("X", "Y", "TERRAIN"))
     ap.add_argument("--wall", nargs=5, action="append", metavar=("SET[:low]", "X1", "Y1", "X2", "Y2"),
                     help="등록 벽 세트로 한 줄을 칠합니다. 지우려면 세트 이름 자리에 none을 씁니다.")
-    ap.add_argument("--exit", nargs="+", action="append", metavar="VALUE", help="ID X Y [닫힌 문틀] [열린 문틀]")
+    ap.add_argument("--exit", nargs="+", action="append", metavar="VALUE",
+                    help="ID X Y [닫힌 문틀] [열린 문틀]. 위에서 본 방은 생략하면 벽 방향에 맞춰 고릅니다.")
     a = ap.parse_args()
     if a.no_props and a.prop:
         ap.error("--prop과 --no-props 중 하나만 쓰세요.")

@@ -19,7 +19,7 @@ from request_check import spec_matches
 from conftest import PROP_FIXTURE, read
 from layer47.cases import baseline_cases, cover, draw, expected_cases, inputs, motion_cases, pair
 from map_geometry import apply_fix, blob_mask, canvas, classify, colour_map, corner_mask, corner_position, position, render_ground, render_preview, valid_fix, valid_layout, valid_settings
-from map_walls import exit_sprites, piece_for
+from map_walls import exit_sprites, piece_for, wall_sprites
 from tileset_geometry import RULES, entries, tile_mask, tile_size
 
 NOW = "2026-11-05T12:00:00.000Z"
@@ -2093,24 +2093,21 @@ def test_exit_frame_positions(view, tile, raised, legacy_at, cell_at):
     assert legacy[1:3] == legacy_at
     assert fitted[1:3] == cell_at
     if view == "top-down":
-        assert legacy[0][1] == 1.5 * tile
-        assert fitted[0][1] == (48 if tile == 32 else 47)
+        assert legacy[0][1] == fitted[0][1] == (48 if tile == 32 else 47)
     else:
         assert fitted[0] == legacy[0]
 
 
-@pytest.mark.parametrize(("frame_position", "front"), [({}, "prop"), ({"framePosition": "cell"}, "door")])
-def test_exit_frame_draw_order_at_odd_tile_size(frame_position, front):
-    s = {**SETTINGS, "view": "top-down", "tileSize": 31}
-    colours = {"door": (114, 84, 43, 255), "prop": (212, 77, 150, 255)}
-    props = {name: {"anchor": [16, 48], "image": Image.new("RGBA", (32, 56), colour)} for name, colour in colours.items()}
+@pytest.mark.parametrize("frame_position", [{}, {"framePosition": "cell"}])
+def test_exit_frame_draws_over_same_row_front_wall_at_odd_tile_size(frame_position):
+    s = {**SETTINGS, "view": "top-down", "tileSize": 15}
+    props = {"door": {"anchor": [16, 8], "image": Image.new("RGBA", (32, 30), "red")}}
     exits = [{"id": "gate", "cell": [2, 1], "frame": "door", **frame_position}]
-    # The prop foot is at y=47, the rounded centre of the exit's cell.
-    placements = [{"name": "prop", "x": 2, "y": 1, "offset": [0, -15]}]
-    ground = Image.new("RGBA", tuple(cell_count * 31 for cell_count in s["size"]))
-    preview, geometry = render_preview(s, ground, placements, props, exit_sprites(s, exits, props))
-    ox, oy = geometry["origin"]
-    assert preview.getpixel((77 + ox, 32 + oy)) == colours[front]
+    front = {"regions": {0: (0, False)}, "height": 15, "variants": 1, "atlas": Image.new("RGBA", (15, 15), "blue")}
+    walls = list(wall_sprites(s, [[None] * 3, [None, "front", None]], [[-1] * 3, [-1, 0, -1]], {"front": front}))
+    extra = walls + list(exit_sprites(s, exits, props))
+    preview, _ = render_preview(s, Image.new("RGBA", (120, 120)), [], props, extra)
+    assert preview.getpixel((24, 24)) == (255, 0, 0, 255)
 
 
 def test_cli_exit_frame_position_defaults_only_for_new_top_down_exits(map_dir, tmp_path):

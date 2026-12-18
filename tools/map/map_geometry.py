@@ -14,6 +14,7 @@ import numpy as np
 from map_height import RULES as HEIGHT_RULES, height_images, height_sort_y, read_height, unproject
 from shadow import shade_ground, shadow_stamp
 from tileset_geometry import choose_variant, RULES, normalize_blob, tile_mask, tile_size
+from top_walls import BOX
 
 
 def asset_name(value):
@@ -28,7 +29,7 @@ def valid_settings(s):
             and type(s.get("tileSize")) is int and 8 <= s["tileSize"] <= 64
             and s.get("view") in ("side", "top-down", "quarter") and not (s["view"] == "quarter" and s["tileSize"] % 2)
             and names(s.get("tilesets")) and names(s.get("props"))
-            and names(s.get("wallSets", [])) and (s["view"] == "quarter" or not s.get("wallSets"))
+            and names(s.get("wallSets", [])) and (s["view"] != "side" or not s.get("wallSets"))
             and isinstance(s.get("description"), str) and len(s["description"]) <= 2000)
 
 
@@ -118,19 +119,34 @@ def valid_v2(s, layout, ids, in_map):
     if not entries("wallSets", lambda w: asset_name(w.get("name")) and type(w.get("height")) is int
                    and type(w.get("lowHeight")) is int and w["height"] >= w["lowHeight"] > 0):
         return False
-    wall_names = {name for wall in layout["wallSets"] for name in (wall["name"], wall["name"] + ":low")}
-    if not grid("walls", lambda w: w is None or (s["view"] == "quarter" and isinstance(w, str) and w in wall_names)):
+    wall_names = {wall["name"] for wall in layout["wallSets"]}
+    if s["view"] == "quarter":
+        wall_names |= {name + ":low" for name in wall_names}
+    if not grid("walls", lambda w: w is None or (s["view"] != "side" and isinstance(w, str) and w in wall_names)):
         return False
     if not grid("wallPieces", lambda p: type(p) is int and p >= -1):
         return False
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
                    and ("framePosition" not in e or e["framePosition"] == "cell")
+                   and ("frameFlip" not in e or e["frameFlip"] is True)
                    and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key"))
                    and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame", "lockedFrame"))):
         return False
     exits = layout["exits"]
     if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
         return False
+    if "wallShades" in layout:
+        if s["view"] != "top-down" or not entries("wallShades", lambda shade: pair(shade.get("at")) and in_map(*shade["at"])
+                                                   and asset_name(shade.get("set")) and shade["set"] in wall_names
+                                                   and type(shade.get("piece")) is int
+                                                   and 0 <= shade["piece"] < len(BOX["shade"]["roles"])):
+            return False
+        taken = {tuple(e["cell"]) for e in exits}
+        for shade in layout["wallShades"]:
+            x, y = shade["at"]
+            if (x, y) in taken or layout["walls"][y][x] is not None:
+                return False
+            taken.add((x, y))
     if not entries("passEdits", lambda e: in_map(e.get("x"), e.get("y")) and e.get("pass") in allowed):
         return False
     if not entries("actors", lambda a: asset_name(a.get("asset")) and pair(a.get("at"), allow_integral_floats=True) and positive(a.get("scale"))
