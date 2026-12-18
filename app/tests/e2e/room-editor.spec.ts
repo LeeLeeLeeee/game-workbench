@@ -2902,11 +2902,17 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
   await page.screenshot({ path: testInfo.outputPath('after-wall-disabled.png') })
   await roomButton('출입구').click()
   // No exit picked: no empty exit fields, only the way to bring in a frame (W60e).
-  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toHaveCount(0)
+  await expect(room().getByRole('group', { name: '문 그림' })).toHaveCount(0)
   await expect(choose('닫힌 문틀')).toHaveCount(0)
   await expect(roomButton('문틀 소품 가져오기')).toBeEnabled()
 
   copyWallRoom(appDir, game)
+  const keyDir = registeredRoomPath(game, 'brass_key')
+  mkdirSync(keyDir)
+  writeFileSync(join(keyDir, 'item.json'), '{}')
+  const key = new PNG({ width: 8, height: 8 })
+  key.data.fill(255)
+  writeFileSync(join(keyDir, 'brass_key.png'), PNG.sync.write(key))
   const names = { gray_wall: '서고의 오래된 회색 벽 세트', gray_door: '서고의 오래된 회색 나무 문 닫힘',
     gray_door_open: '서고의 오래된 회색 나무 문 열림' }
   for (const [id, displayName] of Object.entries(names)) {
@@ -2948,7 +2954,7 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
     await expect(choose(field)).toHaveAccessibleDescription(names[id])
     await expect(choose(field)).toHaveValue(id)
   }
-  await expect(room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' })).toBeEnabled()
+  await expect(room().getByRole('group', { name: '문 그림' }).getByRole('button', { name: '열림', exact: true })).toBeEnabled()
   await roomButton('출입구 옮기기').press('Enter')
   await expect(roomCanvas()).toHaveAccessibleDescription(/출입구 옮기기 · 빈 칸 고르기/)
   await roomCanvas().press('Escape')
@@ -2962,8 +2968,36 @@ test('explains disabled wall and exit tools and edits cells with the keyboard', 
     { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open' },
     { id: 'exit_2', cell: [0, 1] }
   ])
-  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
+  await room().getByRole('group', { name: '문 그림' }).getByRole('button', { name: '열림', exact: true }).click()
+  await choose('열리는 때').selectOption('key')
+  const pictures = room().getByRole('group', { name: '문 그림' })
+  await expect(pictures.getByRole('button', { name: '잠김' })).toBeEnabled()
+  await expect(choose('잠긴 문틀').locator(':checked')).toHaveText('그림 없음')
+  await pictures.getByRole('button', { name: '잠김' }).click()
+  await expect(pictures.getByRole('button', { name: '잠김' })).toHaveAttribute('aria-pressed', 'true')
+  await choose('잠긴 문틀').selectOption('gray_door')
+  await expect.poll(() => wallDraft().exits).toEqual([
+    { id: 'exit_1', cell: [1, 0], frame: 'gray_door', openFrame: 'gray_door_open', lockedFrame: 'gray_door', opens: 'key' },
+    { id: 'exit_2', cell: [0, 1] }
+  ])
   await page.screenshot({ path: testInfo.outputPath('after-exit.png') })
+  await pictures.getByRole('button', { name: '열림', exact: true }).click()
+  await expect(pictures.getByRole('button', { name: '열림', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await roomButton('출입구 빼기').click()
+  await expect.poll(() => wallDraft().exits.map(({ id }) => id)).toEqual(['exit_2'])
+  await roomButton('새 출입구').click()
+  await wallClick([3, 0])
+  await expect.poll(() => wallDraft().exits.at(-1)).toMatchObject({ id: 'exit_1', cell: [3, 0] })
+  await expect(pictures.getByRole('button', { name: '닫힘', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await roomButton('놓기').click()
+  await pickAsset('brass_key')
+  await wallClick([3, 3])
+  const keyRole = picked().getByRole('checkbox', { name: '열쇠', exact: true })
+  await keyRole.check()
+  await expect.poll(() => wallDraft().items?.[0]?.role).toBe('key')
+  await keyRole.uncheck()
+  await expect.poll(() => wallDraft().items?.[0]).toMatchObject({ asset: 'brass_key' })
+  await expect.poll(() => wallDraft().items?.[0]?.role).toBeUndefined()
 })
 
 test('keeps the placed list still and stays in the room when its save fails while 「그 방 열기」 waits (W60e reviews 3, 7)', async () => {
@@ -3092,7 +3126,7 @@ test('matches wall occlusion in the app and Godot and walks a player through a f
   // A door frame is a prop: no silhouette covers the player through it or tints the frame in front of it.
   expect(rgba(scene, ...doorPixel)).toEqual(wallActorColor)
   expect(rgba(scene, 146, 55)).toEqual([238, 183, 77, 255])
-  await room().getByRole('checkbox', { name: '편집기에서 열린 문으로 보기' }).check()
+  await room().getByRole('group', { name: '문 그림' }).getByRole('button', { name: '열림', exact: true }).click()
   expect(rgba(await appCapture('door-open'), ...doorPixel)).not.toEqual(rgba(shut, ...doorPixel))
   await choose('닫힌 문틀').selectOption('')
   await choose('열린 문틀').selectOption('')

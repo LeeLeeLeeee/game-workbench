@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -21,7 +21,7 @@ import { ASSET_NAME, isRecord } from '../../../shared/validators'
 import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
-import { RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
@@ -474,7 +474,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [exitMode, setExitMode] = useState<'select' | 'move' | 'new'>('new')
   const [exitIndex, setExitIndex] = useState<number | null>(null)
   const [exitDraft, setExitDraft] = useState({ id: '', frame: '', openFrame: '' })
-  const [openExits, setOpenExits] = useState(false)
+  const [exitPreview, setExitPreview] = useState<RoomExitPreview>()
   const [moreOpen, setMoreOpen] = useState(false)
   const [grid, setGrid] = useState(true)
   const [sizeView, setSizeView] = useState(false)
@@ -692,8 +692,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     .filter(({ asset, tag }) => tag === 'player' && asset !== registeredPlayer)
     .map(({ asset }) => asset))] : []
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
-  const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, openExits, wallSprites, initial.items),
-    [initial.props, initial.actors, initial.items, stageMap, openExits, wallSprites])
+  const exit = exitIndex === null ? undefined : map.exits[exitIndex]
+  const preview = tool === 'exit' && exit && exit.id === exitPreview?.id ? exitPreview : undefined
+  const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, preview, wallSprites, initial.items),
+    [initial.props, initial.actors, initial.items, stageMap, preview, wallSprites])
   const passOptions: MapPass[] = settings.view === 'side' ? ['walk', 'block', 'platform'] : ['walk', 'block']
   /** Cells (the brush and one picked cell) can also be hazards; a whole terrain cannot. */
   const cellPassOptions: MapPass[] = [...passOptions, 'hazard']
@@ -802,6 +804,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     onAccept?.()
     latest.current = next
     setMap(next)
+    if (exitPreview && !next.exits.some((exit) => exit.id === exitPreview.id)) setExitPreview(undefined)
     const installed = publishedPlacement.current
     setPublished(installed !== null && sameRoomPlacementIgnoringTerrainLabels(installed, next, 'game'))
     setJustPublished(null)
@@ -1783,7 +1786,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [versions.latest, newestVersion, map])
   const changesSinceVersion = useMemo(() => versions.latest && !currentVersion ? roomChangeCount(versions.latest, map) : 0,
     [versions.latest, currentVersion, map])
-  const exit = exitIndex === null ? undefined : map.exits[exitIndex]
   const frameChoices = useMemo(() => {
     const frames: string[] = []
     const props: string[] = []
@@ -1797,7 +1799,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
     return { frames, props }
   }, [initial.props])
-  const hasOpenFrame = map.exits.some((entry) => !!entry.openFrame)
   function stageInstruction(): string {
     switch (tool) {
       case 'place':
@@ -1808,7 +1809,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       case 'exit':
         if (exitMode === 'move') return '출입구 옮기기 · 빈 칸 고르기 · Esc 취소'
         if (exitMode === 'new') return '새 출입구 · 칸 고르기'
-        if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame
+        if (exit) return frameChoices.frames.length || frameChoices.props.length || exit.frame || exit.openFrame || exit.lockedFrame
           ? '문틀 고르기 · 「출입구 옮기기」' : '「출입구 옮기기」'
         return '출입구 고르기 · 「새 출입구」'
       case 'height': return heightBrush === 'stair' ? '계단 · 층 앞쪽 칸 고르기' : '높이 칠하기 · 칸을 누르거나 끌기'
@@ -1834,8 +1835,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? draggedPickup?.at ?? pictureMove?.at
   const visual = useMemo(() => transient === map ? stageMap : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient,
     [transient, map, stageMap, flatView])
-  const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, openExits, wallSprites, initial.items),
-    [visual, stageMap, sprites, initial.props, initial.actors, initial.items, openExits, wallSprites])
+  const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items),
+    [visual, stageMap, sprites, initial.props, initial.actors, initial.items, preview, wallSprites])
   const unreachable = reachability?.cells
   const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
   // Keep the water's shadow mask and lighting at their saved positions until the placement is dropped.
@@ -2040,6 +2041,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const next = { ...exit, ...patch }
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
+    if (!next.lockedFrame) delete next.lockedFrame
     if (!next.framePosition) delete next.framePosition
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
@@ -2476,8 +2478,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           <select value={exitsToKeep[key] ?? ''} disabled={operationLocked}
             onChange={(event) => setExitsToKeep({ ...exitsToKeep, [key]: event.target.value })}>
             <option value="">출입구 고르기</option>
-            {group.map(({ id, frame, openFrame }) => <option key={id} value={id}>
-              {[id, frame && `닫힌 문틀 ${frame}`, openFrame && `열린 문틀 ${openFrame}`].filter(Boolean).join(' · ')}
+            {group.map(({ id, frame, openFrame, lockedFrame }) => <option key={id} value={id}>
+              {[id, frame && `닫힌 문틀 ${frame}`, openFrame && `열린 문틀 ${openFrame}`, lockedFrame && `잠긴 문틀 ${lockedFrame}`].filter(Boolean).join(' · ')}
             </option>)}
           </select>
         </label>
@@ -2554,10 +2556,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={exitIndex === index}
               onClick={() => { setExitIndex(index); setExitMode('select') }}>{roomExitLabel(entry.id, index)} · 칸 {cellLabel(entry.cell)}</Button>)}
             {/* Only a doodle entrance names its exit before it is placed; a placed exit is edited in 「고른 것」 (W60e). */}
-            {!exit && doodleExit && <RoomExitFields id={exitDraft.id} frame={exitDraft.frame} openFrame={exitDraft.openFrame}
-              choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
-              onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
-              displayName={(name) => initial.props[name]?.displayName}
+            {!exit && doodleExit && <RoomExitFields exit={exitDraft} choices={frameChoices} props={initial.props} disabled={locked}
+              onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
               onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />}
             {!exit && !doodleExit && onNewRoomAsset && <Button variant="text" disabled={locked}
               onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize }))}>문틀 소품 가져오기</Button>}
@@ -2974,10 +2974,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 style={{ left: box.x + box.width / 2, top: box.y, visibility: nameTags ? undefined : 'hidden' }}>
                 {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{actor.tag && ` · ${roomActorTagName(actor.tag)}`}
               </span>)}
-            {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map(({ id, cell }, index) => {
+            {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map((entry, index) => {
+              const { id, cell } = entry
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
-              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}</span>
+              return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}</span>
             })}
             {actorMarks.map(({ sprite, box, foot, size }) => {
               if (!size || !visibleBox(box)) return null
@@ -3075,7 +3076,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               const position = cell ? `칸 ${cellLabel(cell)}` : '방 밖'
               const name = placementName(initial, map, entry)
               const light = prop && initial.props[prop.name]?.light
-              const role = actor && actor.tag ? roomActorTagName(actor.tag) : light ? propLightSummary(light, map.tileSize) : ''
+              const isKey = entry.kind === 'item' && map.items?.[entry.index]?.role === 'key'
+              const role = actor && actor.tag ? roomActorTagName(actor.tag) : light ? propLightSummary(light, map.tileSize) : isKey ? '열쇠' : ''
               return <button type="button" key={`${entry.kind}:${entry.index}`} aria-pressed={tool === 'place' && item?.kind === entry.kind && item.index === entry.index}
                 aria-label={[name, role, position].filter(Boolean).join(' · ')} disabled={locked}
                 data-stage-hovered={canInspectPlacement && sameItem(hoverItem, entry) || undefined}
@@ -3112,13 +3114,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
                 <span>칸 {cellLabel(pickedExit.cell)}</span>
               </div></div>
-              <RoomExitFields id={pickedExit.id} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} frame={pickedExit.frame ?? ''} openFrame={pickedExit.openFrame ?? ''}
-                choices={frameChoices} open={openExits && hasOpenFrame} hasOpenFrame={hasOpenFrame} disabled={locked}
+              <RoomExitFields exit={pickedExit} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} choices={frameChoices} props={initial.props} disabled={locked}
+                condition={<RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />}
+                preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
-                onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })} onOpen={setOpenExits}
-                displayName={(name) => initial.props[name]?.displayName}
+                onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
-              <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []} switches={switchChoices}
+              <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []}
                 disabled={locked} change={updateExit}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {
                   // A failed save keeps this room open with its failure shown: its link to that room was not saved (W60e review 3).

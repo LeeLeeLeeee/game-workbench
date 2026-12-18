@@ -61,8 +61,8 @@ export function roomPropSource(game: string, name: string, store: ReturnType<typ
 }
 
 export function roomPropNames(map: RoomProps): Set<string> {
-  return new Set([...(map.props ?? []).map(({ name }) => name), ...(map.exits ?? []).flatMap(({ frame, openFrame }) =>
-    [frame, openFrame].filter((name): name is string => name !== undefined))])
+  return new Set([...(map.props ?? []).map(({ name }) => name), ...(map.exits ?? []).flatMap(({ frame, openFrame, lockedFrame }) =>
+    [frame, openFrame, lockedFrame].filter((name): name is string => name !== undefined))])
 }
 
 export function roomTerrainMaterialNames(room: Pick<RoomMaterials, 'terrains'>): Set<string> {

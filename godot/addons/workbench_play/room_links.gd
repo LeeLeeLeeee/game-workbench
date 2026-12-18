@@ -3,6 +3,7 @@ extends Node
 
 const MapLoader = preload("map.gd")
 const ARRIVAL := &"workbench_room_arrival"
+const KEY_RUN := "key_run"
 const ENEMY := &"workbench_enemy"
 const PUBLISHED_ROOMS := "res://generated/rooms"
 
@@ -10,8 +11,12 @@ var _host: Node2D
 var _room: MapLoader
 var _label: Label
 var _exits: Dictionary = {}
-## Closed exit id → what opens it ("enemy-clear" or "switch", see room_objects.gd).
+## Closed exit id → what opens it ("enemy-clear", "switch", or "key").
 var _closed: Dictionary = {}
+var _key_run := {"count": 0, "picked": {}, "opened": {}}
+var _picked_keys: Dictionary
+var _opened_key_doors: Dictionary
+var _key_notice: Label
 var _fallback_player: Node2D
 var _mark: Dictionary
 var _asset: Dictionary
@@ -22,6 +27,11 @@ var _changing := false
 
 func add_arriving_player(data: Dictionary, tree: SceneTree, path: String) -> void:
 	var arrival: Dictionary = tree.get_meta(ARRIVAL, {})
+	if arrival.get("path") == path:
+		_key_run = arrival.get(KEY_RUN, _key_run)
+	var room_id := str(data.get("roomId", path))
+	_picked_keys = _key_run.picked.get_or_add(room_id, {})
+	_opened_key_doors = _key_run.opened.get_or_add(room_id, {})
 	if arrival.get("path") != path or not arrival.has("mark"):
 		return
 	for mark: Dictionary in data.get("actors", []):
@@ -50,7 +60,7 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	for exit: Dictionary in exits:
 		_exits[exit.id] = exit
 		var opens: String = str(exit.get("opens", ""))
-		if opens == "enemy-clear" or opens == "switch":
+		if opens == "enemy-clear" or opens == "switch" or (opens == "key" and not _opened_key_doors.has(exit.id)):
 			_closed[exit.id] = opens
 			room.set_exit_blocked(exit.id, true)
 		else:
@@ -69,7 +79,7 @@ func setup(host: Node2D, room: MapLoader, exits: Array, label: Label) -> void:
 	if side_body != null:
 		side_body.set("start", mover.position)
 
-## Opens a closed exit now (all enemies down, or its switch used). Returns false when it was not closed.
+## Opens a closed exit now. Returns false when it was not closed.
 func open_exit(id: String) -> bool:
 	if not _closed.has(id):
 		return false
@@ -77,6 +87,52 @@ func open_exit(id: String) -> bool:
 	_room.set_exit_open(id, true)
 	_room.set_exit_blocked(id, false)
 	return true
+
+func picked_key(key_id: String) -> bool:
+	return _picked_keys.has(key_id)
+
+func take_key(key_id: String) -> void:
+	_picked_keys[key_id] = true
+	_key_run.count += 1
+
+## The same use press goes to a nearby key door first, even when the player is out of keys.
+func try_key_door() -> bool:
+	var mover := _player()
+	if _hero_down() or not is_instance_valid(mover):
+		return false
+	var above := Vector2(0, 0.001)
+	var cell := _room.cell_at(mover.position - above)
+	for id: String in _closed.keys():
+		if _closed[id] != "key":
+			continue
+		var inside := _inside(id)
+		if inside == _room.exit_spot(id) or _room.cell_at(inside - above) != cell:
+			continue
+		if _key_run.count > 0:
+			_key_run.count -= 1
+			_opened_key_doors[id] = true
+			open_exit(id)
+			if is_instance_valid(_key_notice):
+				_key_notice.queue_free()
+		else:
+			_show_key_notice(id)
+		return true
+	return false
+
+func _show_key_notice(id: String) -> void:
+	if is_instance_valid(_key_notice):
+		_key_notice.queue_free()
+	var notice := Label.new()
+	notice.text = "열쇠 필요"
+	notice.z_index = 100
+	notice.add_theme_constant_override("outline_size", 4)
+	_host.add_child(notice)
+	var bounds := notice.get_combined_minimum_size()
+	notice.position = _room.exit_spot(id) - Vector2(bounds.x / 2.0, _room.tile_size + bounds.y)
+	_key_notice = notice
+	var expiry := notice.create_tween()
+	expiry.tween_interval(2.0)
+	expiry.tween_callback(notice.queue_free)
 
 func _player() -> Node2D:
 	var primary: Node2D = _host.get("player")
@@ -170,7 +226,7 @@ func _follow(link: Dictionary) -> void:
 		_notice = "「%s」에 도착할 %s이 없습니다" % [title, door_name(exit)]
 		return
 	var tree := get_tree()
-	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset})
+	tree.set_meta(ARRIVAL, {"path": path, "exit": exit, "mark": _mark, "asset": _asset, KEY_RUN: _key_run})
 	_changing = tree.change_scene_to_packed(packed) == OK
 	if not _changing:
 		tree.remove_meta(ARRIVAL)

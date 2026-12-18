@@ -125,7 +125,8 @@ def valid_v2(s, layout, ids, in_map):
         return False
     if not entries("exits", lambda e: isinstance(e.get("id"), str) and bool(e["id"]) and pair(e.get("cell")) and in_map(*e["cell"])
                    and ("framePosition" not in e or e["framePosition"] == "cell")
-                   and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame"))):
+                   and ("opens" not in e or e["opens"] in ("enemy-clear", "switch", "key"))
+                   and all(k not in e or asset_name(e[k]) for k in ("frame", "openFrame", "lockedFrame"))):
         return False
     exits = layout["exits"]
     if len({e["id"] for e in exits}) != len(exits) or len({tuple(e["cell"]) for e in exits}) != len(exits):
@@ -136,7 +137,8 @@ def valid_v2(s, layout, ids, in_map):
                    and isinstance(a.get("tag"), str) and order(a.get("order"))):
         return False
     if "items" in layout and not entries("items", lambda item: asset_name(item.get("asset"))
-                                        and pair(item.get("at")) and order(item.get("order"))):
+                                        and pair(item.get("at")) and order(item.get("order"))
+                                        and ("role" not in item or item["role"] == "key")):
         return False
     if not entries("tilesets", lambda t: asset_name(t.get("name")) and isinstance(t.get("upper"), str) and t["upper"] in ids
                    and "lower" in t and (t["lower"] is None or (isinstance(t["lower"], str)

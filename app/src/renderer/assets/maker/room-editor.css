@@ -124,6 +124,15 @@
 .room-picked { flex: 0 0 auto; }
 .room-picked label.room-material-select { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
 .room-picked .room-material-select select { width: 100%; max-width: none; }
+.room-exit-pictures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; min-width: 0; border: 0; }
+.room-exit-pictures legend { padding: 0 0 4px; }
+.room-exit-picture { display: grid; gap: 4px; min-width: 0; }
+.room-exit-picture button { display: grid; justify-items: center; gap: 3px; padding: 5px 2px; border: 1px solid var(--iron); border-radius: 6px; background: transparent; color: var(--fog); font: inherit; cursor: pointer; }
+.room-exit-picture button[aria-pressed="true"] { background: var(--graphite); color: var(--white); border-color: var(--fog); }
+.room-exit-picture button:disabled { cursor: default; }
+.room-exit-picture-thumb { display: grid; place-items: center; width: 36px; height: 36px; }
+.room-exit-picture small { font-size: 11px; white-space: nowrap; }
+.room-exit-picture select { width: 100%; min-width: 0; }
 .room-placed { flex: 0 0 clamp(132px, 28vh, 260px); }
 .room-saved { flex: 0 0 160px; }
 .room-picked-body { display: grid; gap: 6px; }

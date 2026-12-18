@@ -916,7 +916,7 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             elif strokes or doors:
                 active_strokes, active_doors, structure_conflicts = rebase_structure(original_layout, layout, strokes, doors)
             structure, wall_sets, fallbacks = room_structure(d, s, layout, active_strokes, active_doors, height)
-            frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame") if entry.get(key)}
+            frames = {entry[key] for entry in structure["exits"] for key in ("frame", "openFrame", "lockedFrame") if entry.get(key)}
             placed_props = registered_props(d, s, layout["props"], props, frames)
             for entry in active_doors.values():
                 for key in ("frame", "openFrame"):

@@ -51,6 +51,19 @@ it('reports only used registered materials whose bytes changed since the room wa
   expect(changedRoomMaterials(game, { ...map, materialRevisions: captureRoomMaterialRevisions(game, map) })).toEqual([])
 })
 
+it('tracks a replaced quarter-room light referenced only by a locked door picture', () => {
+  const room = { ...map, view: 'quarter' as const, exits: [{ id: 'gate', cell: [2, 1] as [number, number],
+    opens: 'key' as const, lockedFrame: 'locked_gate' }] }
+  registered('locked_gate', 'prop.json', '{"light":{"color":"#eecc00","radius":32,"at":[0,0]}}')
+  const baseline = captureRoomMaterialRevisions(game, room)
+  expect(baseline.propLights).toEqual({ locked_gate: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  registered('locked_gate', 'prop.json', '{"light":{"color":"#eeaa00","radius":32,"at":[0,0]}}')
+  expect(changedRoomMaterials(game, { ...room, materialRevisions: baseline })).toEqual([{ kind: 'prop', name: 'locked_gate' }])
+  const replacement = captureRoomMaterialRevisions(game, room)
+  expect(replacement.propLights?.locked_gate).not.toBe(baseline.propLights?.locked_gate)
+  expect(changedRoomMaterials(game, { ...room, materialRevisions: replacement })).toEqual([])
+})
+
 it('handles a preexisting room and detects a material added after publication', () => {
   rmSync(join(game, 'assets/characters/floor_tiles'), { recursive: true })
   const baseline = captureRoomMaterialRevisions(game, map)

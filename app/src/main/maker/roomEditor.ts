@@ -39,7 +39,7 @@ import { installedRoomMaterialChanges, roomMaterialsChangedMessage, roomPropName
 import { checkedMakeDisplayName, makeDisplayName } from './management'
 import { checkRoomDoodleApplication, readRoomDoodleImport } from './roomDoodleImport'
 import { roomResources } from './roomResources'
-import { installedRoomRuntime, previewScripts, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
+import { installedRoomRuntime, previewScripts, refreshInstalledRoomRuntime, writeGeneratedFile, writeInstalledRoomRuntime } from './roomRuntime'
 import { groundMotionPng, roomGroundMotion } from './roomGroundMotion'
 import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoomVersion, roomVersionsView, sceneVersions } from './roomVersionStore'
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
@@ -838,8 +838,7 @@ export function createRoom(game: string, source: string, name: string, size: Poi
       ...original.settings, size,
       tilesets: [...new Set([...original.settings.tilesets, ...original.placement.tilesets.map((t) => t.name), ...original.unlinked])],
       wallSets: [...new Set([...(original.settings.wallSets ?? []), ...original.placement.wallSets.map((set) => set.name)])],
-      props: [...new Set([...original.settings.props, ...original.placement.props.map((prop) => prop.name),
-        ...original.placement.exits.flatMap(({ frame, openFrame }) => [frame, openFrame].filter((name): name is string => name !== undefined))])]
+      props: [...new Set([...original.settings.props, ...roomPropNames(original.placement)])]
     }
     if (!original.registered) throw new Error('게임에 넣은 방을 골라 새 방을 만드세요.')
     if (!isMapSettings(settings)) throw new Error('방 크기는 가로·세로 각각 8–128칸이어야 합니다.')
@@ -1194,7 +1193,7 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     const mine = draftItems.get(before.order)
     draftItems.delete(before.order)
     mergeItem(`item:${before.order}`, before.asset, before, items.get(before.order), mine,
-      ({ asset, at }) => `${asset} · ${at.join(', ')}`, (value) => {
+      ({ asset, at, role }) => [asset, at.join(', '), role === 'key' && '열쇠'].filter(Boolean).join(' · '), (value) => {
         if (!value) items.delete(before.order)
         else if (items.has(before.order)) items.set(before.order, value)
         else added.push({ originalOrder: before.order, save: (order) => items.set(order, { ...value, order }) })
@@ -1224,6 +1223,9 @@ function mergeRoomDraft(base: RoomPlacement, current: RoomPlacement, placement: 
     exit.id, `칸 ${exit.cell.join(', ')}`,
     exit.frame !== other?.frame && `닫힌 문틀 ${exit.frame ?? '없음'}`,
     exit.openFrame !== other?.openFrame && `열린 문틀 ${exit.openFrame ?? '없음'}`,
+    exit.lockedFrame !== other?.lockedFrame && `잠긴 문틀 ${exit.lockedFrame ?? '없음'}`,
+    exit.opens !== other?.opens && (exit.opens === 'key' ? '열쇠' : exit.opens === 'switch' ? '스위치를 누르면'
+      : exit.opens === 'enemy-clear' ? '적을 다 잡으면' : '늘 열림'),
     exit.framePosition !== other?.framePosition && `그림 위치 ${exit.framePosition === 'cell' ? '칸에 맞춤' : '예전 자리'}`
   ].filter(Boolean).join(' · ')
   const repairedExits = new Set<string>()
@@ -1800,7 +1802,7 @@ export function publishRoom(game: string, name: string, revision: string, readLe
         map.tilesets.flatMap(({ name, upper, lower }) => room.tiles[name] ? [{ ...room.tiles[name], upper, lower, name }] : []),
         room.materials, ground.image)
       const stillGround = bakedGround(image)
-      const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets, image.floor), room.items)
+      const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, image.floor), room.items)
       const frame = roomFrame(image, map, room.props, sprites, room.wallSets)
       const preview = roomLitPreview(frame.ground, image, map, frame.sprites, room.pictures, room.outsideFloor)
       const staging = mkdtempSync(files.inMaker('.room-output-'))
@@ -2120,7 +2122,7 @@ function writeInstalledSideScene(game: string, files: RoomFiles, scripts: string
   const actors = knownActors && map.actors.every(({ asset }) => Object.hasOwn(knownActors, asset))
     ? knownActors : roomResources(game, settings, map, []).actors
   const items = map.items?.length ? roomResources(game, settings, map, []).items : undefined
-  const data = { ...map, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
+  const data = { ...map, roomId: files.name, actorAssets: roomActorAssets(map, actors), itemAssets: roomItemAssets(map, items),
     assetRoot: `res://${dirname(files.registered)}` }
   writeInstalledRoomRuntime(game, scripts)
   writeGeneratedFile(installedSideScene(game, files.name), `[gd_scene load_steps=2 format=3]
@@ -2165,6 +2167,7 @@ export function makeRoomScene(game: string, name: string, revision: string, scri
     const files = roomFiles(game, name)
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
+      refreshInstalledRoomRuntime(game, scripts)
       prepareInstalledSideRooms(game, name, scripts)
       return { ok: true, scene: writeRoomScene(game, name, files, room, revision, scripts, () => nextRoomVersion(game, name)) }
     })
@@ -2181,6 +2184,7 @@ export function tryRoomVersion(game: string, name: string, revision: string, scr
     return inRoom(game, files, () => {
       const { room } = openRoomLocked(game, name, files, undefined, undefined, revision)
       if (!existsSync(installedSideScene(game, name))) writeInstalledSideScene(game, files, scripts, room.actors)
+      else refreshInstalledRoomRuntime(game, scripts)
       prepareInstalledSideRooms(game, name, scripts)
       const { placement } = workingPlacement(game, name, files)
       const { versions, latest } = roomVersions(game, name, room.settings)
@@ -2245,7 +2249,7 @@ function writeRoomScene(game: string, name: string, files: RoomFiles, room: Room
         writePng(join(temp, 'map-ground.png'), ground)
         if (motion) writeFileSync(join(temp, MAP_GROUND_MOTION), groundMotionPng(motion.image))
         writePictureCopies(temp, pictures)
-        writeJsonAtomic(join(temp, 'map.json'), { ...map, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, itemAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
+        writeJsonAtomic(join(temp, 'map.json'), { ...map, roomId: name, ground: motion ? { ...stillGround, motion: motion.motion } : stillGround, actorAssets, itemAssets, assetRoot: assets, sourceRevision: revision, sourceContent: content })
         writeFileSync(join(temp, 'map.gd'), loader)
         for (const file of previewScripts) {
           if (file !== 'map.gd') writeFileSync(join(temp, file), readFileSync(join(scripts, file)))

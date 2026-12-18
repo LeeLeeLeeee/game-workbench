@@ -1,0 +1,97 @@
+extends SceneTree
+
+const SOURCE := "res://source/preview.tscn"
+const HOME := "res://generated/rooms/source/published.tscn"
+const OTHER := "res://generated/rooms/other/published.tscn"
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _frames(count: int = 4) -> void:
+	for frame in count:
+		await process_frame
+
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+func _press(pressed: bool, code: Key = KEY_Z) -> void:
+	_key(code, pressed)
+	await _frames()
+
+func _go(at: Vector2) -> void:
+	current_scene.get("player").position = at
+	await _frames()
+
+func _room() -> Node2D:
+	return current_scene.get("room")
+
+func _keys() -> int:
+	return int(current_scene.get("links").get("_key_run").count)
+
+func _shade(id: String) -> int:
+	var door := _room().get_node(id) as Sprite2D
+	return roundi(door.texture.get_image().get_pixel(0, 0).r * 255.0)
+
+func _run() -> void:
+	change_scene_to_file(SOURCE)
+	await scene_changed
+	await _frames()
+	assert(_room().pass_at(Vector2i(5, 2)) == "block" and _shade("gate") == 128)
+	assert(_shade("spare") == 0)
+	await _press(true, KEY_UP)
+	await _go(Vector2(72, 45))
+	await _press(true)
+	var notice := current_scene.get("links").get("_key_notice") as Label
+	assert(notice != null, "Z needs to reach the key door while Up is held")
+	assert(notice.text == "열쇠 필요" and notice.position.y < _room().exit_spot("gate").y)
+	assert(_room().pass_at(Vector2i(5, 2)) == "block")
+	assert(_room().pass_at(Vector2i(5, 3)) == "block")
+	await _press(false, KEY_UP)
+	await _press(false)
+	await _go(Vector2(24, 24))
+	assert(_keys() == 1)
+	await _go(Vector2(56, 40))
+	assert(_keys() == 2)
+	await _go(Vector2(72, 40))
+	_key(KEY_UP, true)
+	_key(KEY_Z, true)
+	await _frames()
+	assert(_keys() == 1 and _room().pass_at(Vector2i(5, 2)) == "walk" and _shade("gate") == 255)
+	assert(_room().pass_at(Vector2i(5, 3)) == "block")
+	await _press(false, KEY_UP)
+	await _go(Vector2(40, 24))
+	assert(_keys() == 1 and _room().pass_at(Vector2i(2, 0)) == "block")
+	await _press(false)
+
+	await _go(_room().exit_spot("gate"))
+	assert(current_scene.scene_file_path == OTHER)
+	assert(_keys() == 1 and _room().pass_at(Vector2i(0, 2)) == "block")
+	assert(_room().has_node("key"))
+	await _go(Vector2(40, 40))
+	assert(_keys() == 2)
+	await _go(Vector2(24, 40))
+	await _press(true)
+	await _press(false)
+	assert(_keys() == 1 and _shade("gate") == 255)
+
+	await _go(_room().exit_spot("gate"))
+	assert(current_scene.scene_file_path == HOME)
+	assert(_keys() == 1 and _shade("gate") == 255)
+	await _go(Vector2(24, 24))
+	assert(_keys() == 1)
+	await _go(Vector2(24, 40))
+	assert(_keys() == 2, "The other key with the same order should still be here")
+	current_scene.get("life").restart()
+	await _frames()
+	assert(_keys() == 0 and _shade("gate") == 128 and _room().has_node("key"))
+	await _go(Vector2(24, 24))
+	assert(_keys() == 1)
+	change_scene_to_file(SOURCE)
+	await scene_changed
+	await _frames()
+	assert(_keys() == 0 and _shade("gate") == 128 and _room().has_node("key"))
+	print("KEY_DOORS_OK")
+	quit()

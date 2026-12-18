@@ -68,7 +68,7 @@ it('composites the editor pixels for transparent raised floors, shadows and wall
     ]
     const { width, height, data } = rgba(composition.ground, ...map.ground.size, 8)
     const ground: RoomImage = { width, height, data: new Uint8Array(data), floor: map.ground.floor }
-    const sprites = roomSprites(map, {}, actors, false, roomWallSprites(map, walls, ground.floor))
+    const sprites = roomSprites(map, {}, actors, undefined, roomWallSprites(map, walls, ground.floor))
     const frame = roomFrame(ground, map, {}, sprites, walls)
     const preview = roomPreview(frame.ground, frame.sprites)
     expect(sprites.filter(({ index, kind }) => kind === 'wall' || (kind === 'actor' && index === 0))

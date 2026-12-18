@@ -95,11 +95,12 @@ export interface MapExit {
   cell: Point
   frame?: string
   openFrame?: string
+  lockedFrame?: string
   /** Top-down only. Omit to keep the original cell-centre placement. */
   framePosition?: 'cell'
   link?: RoomExitLink
-  /** When a closed exit opens in play: all enemies down, or the player using a placed prop (`switch`). */
-  opens?: 'enemy-clear' | 'switch'
+  /** When a closed exit opens in play: all enemies down, a placed prop used, or a key spent. */
+  opens?: 'enemy-clear' | 'switch' | 'key'
   /** With opens 'switch': the placed prop's order (its index when it has none), as map.gd numbers props. */
   switch?: number
 }
@@ -114,7 +115,7 @@ export interface MapV2 extends MapLayout {
   exits: MapExit[]
   /** `facing` 'left' draws the picture mirrored. Missing means the picture as drawn (facing right). */
   actors: { asset: string; at: Point; scale: number; tag: string; order: number; facing?: MapFacing }[]
-  items?: { asset: string; at: Point; order: number }[]
+  items?: { asset: string; at: Point; order: number; role?: 'key' }[]
   feet: Record<string, Point>
   passEdits: { x: number; y: number; pass: MapPass }[]
   pass: string[]
@@ -321,8 +322,9 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
+    (e.lockedFrame === undefined || name(e.lockedFrame)) &&
     (e.framePosition === undefined || e.framePosition === 'cell') &&
-    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch') &&
+    (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
     (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&
       (e.link.roomTitle === undefined || typeof e.link.roomTitle === 'string')))) ||
@@ -332,7 +334,8 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     (a.facing === undefined || a.facing === 'left' || a.facing === 'right')) ||
     !isRecord(v.feet) || !Object.entries(v.feet).every(([asset, at]) => name(asset) && point(at))) return false
   if (v.items !== undefined && (!Array.isArray(v.items) ||
-    !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order)))) return false
+    !v.items.every((item: unknown) => isRecord(item) && name(item.asset) && point(item.at) && order(item.order) &&
+      (item.role === undefined || item.role === 'key')))) return false
   if (!Array.isArray(v.passEdits) || !v.passEdits.every((e: unknown) => isRecord(e) && onMap(e.x, e.y) && pass(e.pass))) return false
   if (v.shadowPalette !== undefined && (!Array.isArray(v.shadowPalette) ||
     !v.shadowPalette.every((color: unknown) => typeof color === 'string' && HEX_COLOR.test(color)))) return false

@@ -2053,6 +2053,30 @@ def test_cli_wall_strokes_and_door_keep_the_layout_and_preview(map_dir, tmp_path
     assert updated["pass"][2][2] == "."
 
 
+def test_cli_moving_key_door_keeps_its_locked_picture_and_key_items(wall_map):
+    map_dir, draft_file = wall_map
+
+    def run(*args):
+        result = subprocess.run([sys.executable, map_tool.__file__, str(map_dir), *args], capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return read(map_dir / "map.json")
+
+    decide(map_dir, "redo")
+    run("--exit", "gate", "2", "2", "gray_door_open", "gray_door_open")
+    draft = read(draft_file)
+    draft["exits"][0].update(opens="key", lockedFrame="gray_door", framePosition="cell")
+    draft["items"] = [{"asset": "brass_key", "at": [64, 32], "order": 0, "role": "key"}]
+    status.write_json_atomic(draft_file, draft)
+    decide(map_dir, "redo")
+    output = run("--exit", "gate", "2", "3", "gray_door_open", "gray_door_open")
+    assert output["exits"] == [{**draft["exits"][0], "cell": [2, 3]}]
+    assert output["items"] == draft["items"]
+    x, y = position({**SETTINGS, "view": "quarter", "tileSize": 32}, 2, 3)
+    ox, oy = output["preview"]["origin"]
+    with Image.open(map_dir / "map-preview.png") as preview:
+        assert preview.getpixel((x + 20 + ox, y - 25 + oy)) == (114, 84, 43, 255)
+
+
 @pytest.mark.parametrize(("view", "tile", "raised", "legacy_at", "cell_at"), [
     ("top-down", 32, False, (64, 0), (64, 16)),
     ("top-down", 31, False, (62, -1), (61, 14)),

@@ -476,7 +476,7 @@ export function registeredPropRooms(gamePath: string, prop: string): NonNullable
       if (room?.kind !== 'map' || room.data.view !== 'quarter') return []
       const { data } = room
       const placements = data.props.filter(placement => placement.name === prop).length
-      const doors = data.version === 2 ? data.exits.filter(exit => exit.frame === prop || exit.openFrame === prop).length : 0
+      const doors = data.version === 1 ? 0 : data.exits.filter(exit => [exit.frame, exit.openFrame, exit.lockedFrame].includes(prop)).length
       const count = placements + doors
       return count ? [{ name: info.displayName ?? name, count, version: data.version }] : []
     })

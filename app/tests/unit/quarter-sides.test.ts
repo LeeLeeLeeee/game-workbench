@@ -128,7 +128,7 @@ it('extends the wall to the floor bottom without moving the top or changing whic
     expect(wall.y + bottom(wall.prop.image, x)).toBe(bottom(flat, wall.x + x))
   }
   map.actors = [9, 11].map((y, order) => ({ asset: 'hero', at: [12, y], scale: 1, tag: '', order }))
-  const sprites = roomSprites(map, {}, { hero: { image: roomImage(2, 4), file: 'hero.png', anchor: [1, 4], visibleBounds: null } }, false, [wall])
+  const sprites = roomSprites(map, {}, { hero: { image: roomImage(2, 4), file: 'hero.png', anchor: [1, 4], visibleBounds: null } }, undefined, [wall])
   expect(sprites.map(s => s.sortY)).toEqual([9, 10, 11])
   expect(sprites[1]).toBe(wall)
 })

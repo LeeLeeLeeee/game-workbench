@@ -12,7 +12,7 @@ function roomPicture(room: RoomSnapshot, map: RoomPlacement) {
   const registered = map.view === 'side' || (!map.tilesets.length && !map.terrains.some(({ material }) => material))
     ? registeredRoomGround(settings, map, room.originalGround, drawn) : null
   const ground = registered ?? drawn
-  const sprites = roomSprites(map, room.props, room.actors, false, roomWallSprites(map, room.wallSets, ground.floor), room.items)
+  const sprites = roomSprites(map, room.props, room.actors, undefined, roomWallSprites(map, room.wallSets, ground.floor), room.items)
   const frame = roomFrame(ground, map, room.props, sprites, room.wallSets)
   return roomPreview(frame.ground, frame.sprites)
 }
