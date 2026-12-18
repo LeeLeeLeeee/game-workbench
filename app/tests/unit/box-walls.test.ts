@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import rules from '../../src/shared/maker/boxWallRules.json'
@@ -54,6 +57,11 @@ const GOLDEN_FIT =
   '11111111010111111010101010101010110111110101111110101010101010101111000011110000101000001010000011110000111100001010000010100000'
 
 describe('boxWallRules.json', () => {
+  it('is the file aixel reads, byte for byte (aixel test_w95_box_wall.py pins the same hash)', () => {
+    const bytes = readFileSync(join(__dirname, '../../src/shared/maker/boxWallRules.json'))
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe('5368260f75857bb66f0e39471f6617a567407f39fe9eb1c74d9470d397720813')
+  })
+
   it('names the first twelve top-down roles in the same order and the version 3 box format', () => {
     expect(rules.roles).toEqual(topRules.pieces.slice(0, topRules.required))
     expect(BOX_WALL_ROLES).toEqual(TOP_WALL_ROLES.slice(0, 12))
