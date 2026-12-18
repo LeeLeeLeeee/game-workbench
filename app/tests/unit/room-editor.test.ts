@@ -431,6 +431,39 @@ it('uses a registered character base picture when there is no motion', () => {
   expect(openRoom(game, legacyRoom).actors.still_knight.file).toBe(join('assets/characters/still_knight', 'walk.png'))
 })
 
+it('uses the imported foot row for actor previews and scenes and lets the room override it', () => {
+  const folder = registeredRoomPath(game, 'still_knight')
+  mkdirSync(folder)
+  cpSync(join(registeredRoomPath(game, 'knight'), 'idle.png'), join(folder, '기준그림.png'))
+  const meta = (groundY?: number) => writeJsonAtomic(join(folder, 'asset.json'), {
+    version: 1, kind: 'character', motions: { 기준그림: { frameWidth: 80, frameHeight: 64, frameCount: 1, groundY } }
+  })
+  meta()
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([40, 64])
+  meta(53)
+  const room = openRoom(game, legacyRoom)
+  const at = roomCellFoot(room.placement, [7, 5])
+  const map: RoomPlacement = {
+    ...room.placement,
+    actors: [
+      { asset: 'still_knight', at, scale: 1, tag: '', order: 0 },
+      { asset: 'still_knight', at, scale: 1, tag: '', order: 1, facing: 'left' }
+    ]
+  }
+  const actorRows = (placement: RoomPlacement) => roomSprites(placement, {}, room.actors)
+    .filter(({ kind }) => kind === 'actor').map(({ y }) => y)
+  expect(actorRows(map)).toEqual([at[1] - 53, at[1] - 53])
+  const feet: RoomPlacement['feet'] = { still_knight: [40, 58] }
+  expect(actorRows({ ...map, feet })).toEqual([at[1] - 58, at[1] - 58])
+
+  const saved = saveRoom(game, legacyRoom, randomUUID(), room.revision, { ...map, feet }, false)
+  if (!saved.ok) throw new Error(saved.message)
+  const scene = makeRoomScene(game, legacyRoom, saved.revision, addonScripts)
+  if (!scene.ok) throw new Error(scene.message)
+  const sceneMap = JSON.parse(readFileSync(join(game, scene.scene.path, '../map.json'), 'utf8'))
+  expect(sceneMap).toMatchObject({ feet, actorAssets: { still_knight: { anchor: [40, 53] } } })
+})
+
 it('recovers placements and exports two numbered scenes without rewriting the registered room', () => {
   const registered = registeredRoomPath(game, legacyRoom)
   const files = ['map.json', 'map-preview.png']

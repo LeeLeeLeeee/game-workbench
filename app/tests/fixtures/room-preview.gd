@@ -15,6 +15,8 @@ func _run() -> void:
 	var side := load("res://side/preview.tscn").instantiate() as Node2D
 	root.add_child(side)
 	await process_frame
+	var side_player := side.get("player") as Sprite2D
+	print("ACTOR_DEFAULT_FEET " + str(side_player.offset.y == -12))
 	var before := _fits_room()
 	root.size = Vector2i(320, 180)
 	await process_frame
@@ -36,7 +38,8 @@ func _run() -> void:
 
 	var top_down := load("res://top-down/preview.tscn").instantiate() as Node2D
 	root.add_child(top_down)
-	var player := top_down.get("player") as Node2D
+	var player := top_down.get("player") as Sprite2D
+	print("ACTOR_ROOM_FEET " + str(player.offset.y == -14))
 	var start := player.position
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_RIGHT

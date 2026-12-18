@@ -25,7 +25,7 @@ import {
   checkLocalHand, editHurtboxes, fileHash, frameMapping, handFitsMotion, lostHandFrames, lostHurtboxes, mergeProductionMotion, moveHand, productionMotion,
   readAixelLayout, renameReactionMotions, sameHand
 } from './aixelMerge'
-import { readDirections } from './layout'
+import { isGroundY, readDirections } from './layout'
 import { lostSkillFrames, readAixelSkills } from './aixelSkills'
 import { registeredDirectoryForWrite } from './registeredDirectory'
 import {
@@ -484,6 +484,9 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
+    const groundY = useLocal ? old?.groundY : motion.groundY
+    delete updated.groundY
+    if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.groundY = groundY
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&
@@ -535,7 +538,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     else if (row.state !== 'unchanged') received.push(bundleName + ' 동작의 그림')
   }
   const retainedDirections = new Set<DirectionId>()
-  function indexDirection(direction: DirectionId, bytes: Buffer | null) {
+  function indexDirection(direction: DirectionId, bytes: Buffer | null, source: 'game' | 'bundle', bundleGroundY?: number) {
     const name = directionName(direction)
     if (!bytes) {
       delete layout.motions[name]
@@ -544,9 +547,13 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const { width, height } = readImage(bytes, name + '.png')
     const old = layout.motions[name]
     const fields = { frameWidth: width, frameHeight: height, frameCount: 1, of: '기준그림', dir: direction }
-    layout.motions[name] = old?.of === '기준그림' && old.frameCount === 1
+    const updated: Record<string, unknown> = old?.of === '기준그림' && old.frameCount === 1
       ? { ...old, ...fields }
       : mergeProductionMotion(old, productionMotion(name, fields))
+    const groundY = source === 'game' ? old?.groundY : bundleGroundY
+    delete updated.groundY
+    if (isGroundY(groundY, height)) updated.groundY = groundY
+    layout.motions[name] = updated
   }
   for (const row of plan.files) {
     if (!bundle.inputs.has(row.path) || row.motion !== null) continue
@@ -554,8 +561,8 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
       answers['file:' + row.path]?.pick === 'keep-game'
     const bytes = useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!
     install(row.path, bytes)
-    const direction = bundle.directionPictures.get(row.path)
-    if (direction) indexDirection(direction, bytes)
+    const picture = bundle.directionPictures.get(row.path)
+    if (picture) indexDirection(picture.direction, bytes, useLocal ? 'game' : 'bundle', picture.groundY)
   }
   for (const choice of removedDirections) {
     if (answers[choice.id]?.pick === 'delete') {
@@ -564,7 +571,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
       received.push(choice.gameName + ' 방향 그림을 지웠습니다.')
     } else {
       const bytes = readAsset(choice.path)
-      indexDirection(choice.direction, bytes)
+      indexDirection(choice.direction, bytes, 'game')
       if (bytes) retainedDirections.add(choice.direction)
       kept.push(choice.gameName + ' 방향 그림을 남겼습니다.')
     }
