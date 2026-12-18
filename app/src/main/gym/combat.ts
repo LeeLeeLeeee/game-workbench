@@ -6,7 +6,7 @@ import { arenaRules } from '../../shared/arenaCombat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, combatSceneProblems, type CaseActual, type CombatCheck, type CombatPrepareResult, type CombatProgressEvent, type CombatRunInput, type CombatRunResult, type SkillChecksFile } from '../../shared/combat'
 import { parseBundle } from '../../shared/experiments'
 import type { SkillCheckMutation } from '../../shared/gymAgent'
-import { canonical, newSkill, parseSkill, skillIssues, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, canonical, newSkill, parseSkill, skillIssues, type SkillFile } from '../../shared/playAssets'
 import { targetReactions } from '../../shared/play/types'
 import type { ActionResult } from '../../shared/types'
 import { getCharacter } from '../assets/scan'
@@ -45,7 +45,7 @@ function combatInput(game: GymGame, input: CombatRunInput, selection: CheckSelec
   const skillPath = `assets/skills/${skill.id}/skill.json`
   const canInspect = !!deliveryOf(skill)
   const attacker = getCharacter(game.path, skill.character)
-  const motion = attacker?.motions.find((m) => m.name === skill.motion)
+  const motion = findSkillMotion(attacker?.motions, skill.motion)
   if (canInspect && (!attacker || !motion)) throw new Error('공격 동작을 찾을 수 없습니다.')
   const issues = motion && canInspect ? skillIssues(skill, motion.sheet.frameCount, new Map(bundle.effects.map((effect) => [effect.id, effect]))) : []
   if (issues.length) throw new Error(issues.join(' · '))

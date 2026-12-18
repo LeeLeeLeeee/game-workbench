@@ -4,6 +4,7 @@
  * seeded shapes of procedural effects. Shared by main (files), renderer (editors, Gym) and tests.
  */
 
+import type { FrameIntent } from './contracts/assets'
 import { parsePathSource } from './paths'
 import { combatSettingsProblems } from './combat'
 import { DISPLAY_EDGE, readDisplay } from './display'
@@ -841,6 +842,21 @@ export function mergeBundles(base: PlayBundle, current: PlayBundle, proposal: Pl
 export function bundleOf(skill: SkillFile, effects: ReadonlyMap<string, EffectFile>): PlayBundle {
   const used = skillEffectIds(skill).flatMap((id) => effects.get(id) ?? [])
   return { skill, effects: used }
+}
+
+/** First frame whose intent names the strike (타격), else the middle frame. */
+export function defaultHitFrame(frameCount: number, intents?: FrameIntent[]): number {
+  const index = intents?.findIndex((item) => item.intent.includes('타격')) ?? -1
+  if (index >= 0 && index < frameCount) return index
+  return Math.floor(Math.max(0, frameCount - 1) / 2)
+}
+
+export type RoomAttackMotion = '쏘기' | '공격'
+export type RoomPlayerAttackStatus = { hasSkill: boolean; motion: RoomAttackMotion | null; missingFrames?: boolean }
+
+export function findSkillMotion<T extends { name: string; of?: string }>(motions: readonly T[] | undefined, name: string | undefined): T | undefined {
+  if (!name) return undefined
+  return motions?.find((motion) => motion.name === name) ?? motions?.find((motion) => motion.of === name)
 }
 
 export function newSkill(id: string, name: string, character: string, motion: string, frameCount: number, hitFrame: number, kind?: Delivery['kind'], view: CombatView = 'side'): SkillFile {

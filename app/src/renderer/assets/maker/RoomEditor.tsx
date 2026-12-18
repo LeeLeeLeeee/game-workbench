@@ -22,6 +22,7 @@ import { errorText, isEditableTarget } from '../../input'
 import { Button, ReadBar, ScreenHeader, Spinner, useScreenHelp, ViewBar, type ScreenHelp } from '../../ui'
 import { StageMark, StageTag, type StageBox } from '../../ui/StageOverlay'
 import { RoomExitConditionFields, RoomExitFields, RoomExitLinkFields, RoomItemFields, RoomPalette, RoomScale, RoomThumb, roomActorHeight, roomActorTagName, roomAssetDrag, roomAssetName, type RoomAsset } from './RoomPlacementPanel'
+import { RoomPlayerAttack } from './RoomPlayerAttack'
 import { RoomCompare } from './RoomCompare'
 import { RoomGroundMotion } from './RoomGroundMotion'
 import { RoomLayeredProp, roomLayeredPropBounds } from './RoomLayeredProp'
@@ -2274,7 +2275,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const placeFirst = [map.actors.length === 0 && !noPlayer && '주인공 없음', map.exits.length === 0 && '출입구 없음']
     .filter((line): line is string => !!line)
   const awaitingResult = !!currentVersion?.check?.sceneOpenedAt && !currentVersion.check.tried
-  const playerStartAlert = noPlayer && <div className="room-godot-line room-player-start">
+  const playerStart = map.actors.filter(({ asset, tag }) => tag === 'player' && initial.actors[asset])
+    .sort((a, b) => a.order - b.order)[0]
+  const playerStartAlert = noPlayer ? <div className="room-godot-line room-player-start">
     <span className="room-chip">알림</span>
     <span>주인공 시작 없음 · 통행은 출입구에서 셈</span>
     {map.actors.length === 0 ? <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>
@@ -2296,7 +2299,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </option>
         })}</select>
         : <Button disabled={locked} onClick={() => setChoosePlayer(true)}>이 방의 주인공 시작 정하기</Button>}
-  </div>
+  </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
+    gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const alerts = <>
     {passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>

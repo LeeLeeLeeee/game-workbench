@@ -2,7 +2,8 @@ import { readImportedEffectSets } from './aixelEffectSetStore'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { effectDefinition, effectLayers, effectPaletteProblems, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import { defaultHitFrame, effectDefinition, effectLayers, effectPaletteProblems, findSkillMotion, newSkill, parseEffect, parseSkill, preserveSkillSounds, PLAY_ID, skillDefinition, skillEffectIds, skillIssues, withEffectLayers, type EffectFile, type RoomAttackMotion, type RoomPlayerAttackStatus, type SheetSpec, type SkillFile } from '../../shared/playAssets'
+import type { CombatView } from '../../shared/play/types'
 import type { EffectEntry, PlayAssetList, PlaySaveResult, SkillEntry } from '../../shared/types'
 import { readAixelManagement } from '../aixel/library'
 import { readSettings, writeJsonAtomic } from '../workbench'
@@ -292,6 +293,60 @@ export function deleteEffect(game: string, id: string): PlaySaveResult {
   } catch (error) { return fail(error) }
 }
 
+function roomAttackSkills(game: string): SkillFile[] {
+  return ids(game, 'skills').flatMap((id) => readSkill(game, id).skill ?? [])
+}
+
+function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[]) {
+  const motions = actor?.kind === 'character' ? actor.motions : []
+  const ready = motions.flatMap((motion) =>
+    motion.expectedFrames !== null && motion.expectedFrames <= motion.sheet.frameCount &&
+    motion.checks.some(({ id, status }) => id === 'size' && status === 'pass')
+      ? [{ ...motion, frameCount: motion.expectedFrames }] : [])
+  const existing = skills.find((skill) => {
+    if (skill.version !== 2 || skill.character !== actor?.name || !['melee', 'dash', 'projectile', 'area'].includes(deliveryOf(skill)?.kind ?? '')) return false
+    const motion = findSkillMotion(ready, skill.motion)
+    return motion !== undefined && skill.activeEnd < motion.frameCount
+  })
+  const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: string[] }[] = [
+    { label: '쏘기', kind: 'projectile', names: ['쏘기', 'shoot'] },
+    { label: '공격', kind: 'melee', names: ['공격', 'attack'] }
+  ]
+  for (const { label, kind, names } of choices) {
+    const motion = ready.find(({ name }) => names.includes(name))
+      ?? ready.find(({ of }) => of !== undefined && names.includes(of))
+    if (motion) return { existing, attack: { motion, label, kind }, missingFrames: false }
+  }
+  const missingFrames = motions.some(({ name, of }) => choices.some(({ names }) => names.includes(of ?? name)))
+  return { existing, attack: null, missingFrames }
+}
+
+const MISSING_ATTACK_FRAMES = '공격 동작의 프레임 정보가 없습니다.'
+
+export function roomPlayerAttack(game: string, character: string): RoomPlayerAttackStatus {
+  const { existing, attack, missingFrames } = roomAttackChoices(getCharacter(game, character), roomAttackSkills(game))
+  if (existing) return { hasSkill: true, motion: null }
+  return { hasSkill: false, motion: attack?.label ?? null, ...(missingFrames ? { missingFrames } : {}) }
+}
+
+export function createRoomPlayerAttack(game: string, character: string, view: CombatView): PlaySaveResult {
+  try {
+    const skills = roomAttackSkills(game)
+    const actor = getCharacter(game, character)
+    const { existing, attack, missingFrames } = roomAttackChoices(actor, skills)
+    if (existing) return { ok: true, id: existing.id }
+    if (!attack) return { ok: false, message: missingFrames ? MISSING_ATTACK_FRAMES : '주인공에게 쏘기나 공격 동작이 없습니다.' }
+    const { motion, label, kind } = attack
+    const names = new Set(skills.map(({ name }) => name))
+    const displayName = actor?.displayName ?? character
+    const nameWith = (suffix: string) => displayName.slice(0, 39 - label.length - suffix.length).trimEnd() + ' ' + label + suffix
+    let name = nameWith('')
+    for (let number = 2; names.has(name); number++) name = nameWith(' ' + number)
+    const { frameCount } = motion
+    return createSkill(game, newSkill('new', name, character, motion.of ?? motion.name, frameCount, defaultHitFrame(frameCount, motion.frameIntents), kind, view))
+  } catch (error) { return fail(error) }
+}
+
 export function createSkill(game: string, draft: SkillFile): PlaySaveResult {
   try {
     if (draft.version !== 2) return { ok: false, message: '공격 방식을 선택한 뒤 v2로 저장하세요.' }
@@ -336,7 +391,7 @@ export function saveSkill(game: string, skill: SkillFile): PlaySaveResult {
 }
 
 function validateSkillReferences(game: string, skill: SkillFile): string[] {
-  const motion = getCharacter(game, skill.character)?.motions.find((m) => m.name === skill.motion)
+  const motion = findSkillMotion(getCharacter(game, skill.character)?.motions, skill.motion)
   if (!motion) return ['등록한 캐릭터와 동작을 선택하세요.']
   const effects = new Map(skillEffectIds(skill).flatMap((id) => {
     const effect = readEffect(game, id).effect

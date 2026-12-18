@@ -26,7 +26,8 @@ import type { RoomResizeReceipt } from '../maker/roomResize'
 import type { AssetSetup, SpecStart } from '../maker/spec'
 import type { StepId } from '../maker/steps'
 import type { AssetOverview } from '../overview'
-import type { SkillFile } from '../playAssets'
+import type { RoomPlayerAttackStatus, SkillFile } from '../playAssets'
+import type { CombatView } from '../play/types'
 import type { SkillNamesImportPreview, SkillNamesImportResult, SkillNamesRead } from '../skillNames'
 import type { SoundDetail, SoundFile, SoundImport } from '../sounds'
 import type { TodoView } from '../todo'
@@ -134,6 +135,8 @@ export interface AssetsApi {
   /** Refused while a skill references it. */
   deleteEffect(gameId: string, id: string): Promise<PlaySaveResult>
   createSkill(gameId: string, draft: SkillFile): Promise<PlaySaveResult>
+  roomPlayerAttack(gameId: string, character: string): Promise<RoomPlayerAttackStatus>
+  createRoomPlayerAttack(gameId: string, character: string, view: CombatView): Promise<PlaySaveResult>
   saveSkill(gameId: string, skill: SkillFile): Promise<PlaySaveResult>
   /** With checkOnly, return whether the skill can be deleted without changing files. */
   deleteSkill(gameId: string, id: string, checkOnly?: boolean): Promise<PlaySaveResult>

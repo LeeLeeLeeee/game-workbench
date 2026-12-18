@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { z } from 'zod'
-import { parseSkill, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, parseSkill, type SkillFile } from '../../shared/playAssets'
 import type { SkillBoxFrame, SkillBoxParts, SkillBoxPartsResult, SkillBoxProposalInput, SkillBoxProposalResult } from '../../shared/skillAgentTools'
 import type { CombatBox } from '../../shared/combat'
 import type { MotionView } from '../../shared/contracts/assets'
@@ -57,7 +57,7 @@ function registeredMotion(game: string, skill: SkillFile) {
   const parsed = parseSkill(skill)
   if (!parsed.ok) throw new Error(parsed.problems.join(' · '))
   const character = getCharacter(game, parsed.value.character)
-  const motion = character?.motions.find((m) => m.name === parsed.value.motion)
+  const motion = findSkillMotion(character?.motions, parsed.value.motion)
   if (!motion) throw new Error('스킬의 등록 동작을 찾지 못했습니다.')
   if (motion.sheet.frameCount > 256) throw new Error('256프레임 이하의 동작에서 상자를 제안할 수 있습니다.')
   return { skill: parsed.value, motion, scale: character?.gameScale ?? 1 }

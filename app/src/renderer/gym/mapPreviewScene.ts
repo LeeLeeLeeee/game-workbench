@@ -1,7 +1,7 @@
 import { ARENA_H, ARENA_W, DEFAULT_ARENA, createArena, deliveryOf } from '../../shared/arena'
 import { activeHurtboxes, arenaRules } from '../../shared/arenaCombat'
 import { DEFAULT_COMBAT, DEFAULT_SCENE, type CombatScene, type CombatView } from '../../shared/combat'
-import { attackBoxes, type SkillFile } from '../../shared/playAssets'
+import { findSkillMotion, attackBoxes, type SkillFile } from '../../shared/playAssets'
 import type { CharacterView } from '../../shared/types'
 
 export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: CharacterView | null, target: CharacterView | null, view: CombatView): CombatScene {
@@ -9,7 +9,7 @@ export function mapPreviewScene(skill: SkillFile, map: string | null, attacker: 
   const scene = { ...DEFAULT_SCENE, map, arena }
   const kind = deliveryOf(skill)?.kind
   if (kind !== 'melee' && kind !== 'dash') return scene
-  const motion = attacker?.motions.find((motion) => motion.name === skill.motion)
+  const motion = findSkillMotion(attacker?.motions, skill.motion)
   if (!motion) return scene
   const durations = motion.durations ?? Array.from({ length: motion.sheet.frameCount }, () => Math.round(1000 / (motion.fps || 10)))
   const times = durations.reduce((ends, duration) => [...ends, ends.at(-1)! + duration], [0])

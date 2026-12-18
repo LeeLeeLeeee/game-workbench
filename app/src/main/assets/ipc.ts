@@ -21,7 +21,7 @@ import { getEffectMaterial } from './effectMaterial'
 import { existsSync } from 'node:fs'
 import { createMakeStore } from '../maker/store'
 import { makeThumb } from '../maker/usecases'
-import { createSkill, deleteEffect, deleteSkill, listPlayAssets, saveSkill } from './playAssets'
+import { createRoomPlayerAttack, createSkill, deleteEffect, deleteSkill, listPlayAssets, roomPlayerAttack, saveSkill } from './playAssets'
 import { scanCleanup, trashCleanup, type CleanupBusy } from '../cleanup'
 import type { AgentTarget } from '../../shared/agents'
 import { diagnoseExportExclusions } from './exportExclusions'
@@ -86,6 +86,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
   handle('deleteEffect', (gameId, id) => deleteEffect(getGame(gameId).path, id))
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
+  handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character))
+  handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view))
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
   handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))

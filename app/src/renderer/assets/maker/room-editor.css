@@ -97,6 +97,9 @@
 .room-godot-status { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; }
 .room-godot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; min-width: 0; font-size: 12px; }
+.room-player-attack { align-items: start; }
+.room-player-attack > span[role="status"] { display: flex; align-items: center; min-height: 36px; }
+.room-player-attack > .room-chip { margin-top: 8px; }
 .room-godot-line:empty { display: none; }
 .room-godot-line > span:not(.room-chip) { flex: 1 1 15ch; }
 .room-godot-line input { flex: 1 1 12ch; min-width: 0; height: 26px; padding: 0 8px; border: 1px solid var(--iron); border-radius: 4px; background: var(--charcoal); color: var(--white); font: inherit; }

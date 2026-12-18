@@ -3,7 +3,7 @@ import { isCharacter } from '../../shared/maker/kinds'
 import type { RequestMotion } from '../assets/AssetsTab'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CharacterRow, CharacterView, MotionView, NewExperiment, PlayAssetList } from '../../shared/types'
-import type { PlayBundle, SkillEffect, SkillStaging } from '../../shared/playAssets'
+import { findSkillMotion, type PlayBundle, type SkillEffect, type SkillStaging } from '../../shared/playAssets'
 import type { LabDraft, LabEntry } from '../../shared/lab'
 import type { CombatScene } from '../../shared/combat'
 import { EffectListFields } from '../assets/play/SkillFields'
@@ -256,7 +256,7 @@ export function EffectsLab({ gameId, assetLocation, onAsset, playLocation, onPla
 
   const aView = actor ? views[actor.name] ?? null : null
   const tView = target ? views[target.name] ?? null : null
-  const aMotion = skill ? aView?.motions.find((m) => m.name === skill.motion) ?? null : pickMotion(aView, actor, 'attacker')
+  const aMotion = skill ? findSkillMotion(aView?.motions, skill.motion) ?? null : pickMotion(aView, actor, 'attacker')
   const tMotion = pickMotion(tView, target, 'target')
   const frameCount = aMotion?.sheet.frameCount ?? 1
   const hitFrame = skill ? Math.min(skill.hitFrame, frameCount - 1)

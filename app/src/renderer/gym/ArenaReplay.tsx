@@ -6,7 +6,7 @@ import { effectMirrored } from '../../shared/effectPixels'
 import { rectangle } from '../../shared/arenaGeometry'
 import { effectAttach, weaponTipPosition } from '../../shared/weapon'
 import { COMBAT_FLOOR, DEFAULT_COMBAT, frameAt, type CombatCheck, type CombatScene, type CombatView } from '../../shared/combat'
-import type { PlayBundle } from '../../shared/playAssets'
+import { findSkillMotion, type PlayBundle } from '../../shared/playAssets'
 import type { SkillLookCapture } from '../../shared/skillAgentTools'
 import { actorSprite, useHeldWeapon } from './heldWeapon'
 import { useSheetBitmap } from '../assets/sprite'
@@ -54,7 +54,7 @@ export function ArenaReplay({ gameId, bundle, scene, attacker, target, item, map
   const damage = item?.combat?.damage
   const rules = useMemo(() => arenaRules(view, scene, target, damage), [view, scene, target, damage])
   const weapon = useHeldWeapon(gameId, item)
-  const attack = attacker?.motions.find((m) => m.name === skill.motion) ?? null
+  const attack = findSkillMotion(attacker?.motions, skill.motion) ?? null
   const idle = attacker?.motions.find((m) => m.name === 'idle') ?? attack
   const victim = target?.motions.find((m) => m.name === 'idle') ?? target?.motions[0] ?? null
   const attackImage = useSheetBitmap(attack?.sheet.image ?? null), idleImage = useSheetBitmap(idle?.sheet.image ?? null)
