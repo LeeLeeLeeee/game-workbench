@@ -19,8 +19,11 @@ export const BOX_NEIGHBOURS = [
 ] as const
 const SIDES = 1 | 4 | 16 | 64
 const NS = 1 | 16, EW = 4 | 64
+/** `adjoins`: the two sides a diagonal lies between, as [diagonal, sides] (north-east lies between north and east). */
+const ADJOINS = Object.entries(rules.adjoins).map(([diagonal, both]) => [Number(diagonal), both] as const)
 /** A side both of whose diagonals are floor while the side itself is not (a wall joins there): [diagonals, side]. */
-const IMPLIED = [[8 | 32, 16], [2 | 128, 1], [2 | 8, 4], [32 | 128, 64]] as const
+const IMPLIED = [1, 4, 16, 64].map((bit) =>
+  [ADJOINS.reduce((mask, [diagonal, both]) => both & bit ? mask | diagonal : mask, 0), bit] as const)
 
 const table = (map: Record<string, string>) => (mask: number): TopWallRole | undefined =>
   Object.hasOwn(map, mask) ? map[String(mask)] as TopWallRole : undefined
@@ -39,7 +42,9 @@ function fromSides(mask: number): TopWallRole | undefined {
 
 /**
  * The piece of a box wall cell from the floor around it (`floorMask`, 0–255). Every mask has an answer:
- * - one floor side: that wall's face (floor south: `top`); two neighbouring floor sides: the inner corner. Both fit.
+ * - one floor side: that wall's face (floor south: `top`); two neighbouring floor sides: the inner corner. Both fit,
+ *   unless a floor diagonal lies beside none of the floor sides: that floor is another room's, whose corner this cell
+ *   cannot show as well (two rooms sharing a wall corner to corner). The piece stays, `fit` is false.
  * - no floor side, one floor diagonal: the outer corner (fits). No floor at all: hidden, `role` null (not drawn).
  * - no floor side, both diagonals of one side floor (a wall joins a straight wall there): that side's face (fits).
  * - anything else does not fit and is still drawn: floor sides facing each other cancel, one side left is that face,
@@ -48,8 +53,11 @@ function fromSides(mask: number): TopWallRole | undefined {
  */
 export function boxWallChoice(floorMask: number): BoxWallChoice {
   const floorSides = floorMask & SIDES
-  if (floorSides) return { role: fromSides(floorSides) ?? null, fit: !!(side(floorSides) ?? sides(floorSides)) }
   const diagonals = floorMask & ~SIDES & 255
+  if (floorSides) {
+    const apart = ADJOINS.some(([bit, both]) => diagonals & bit && !(floorSides & both))
+    return { role: fromSides(floorSides) ?? null, fit: !apart && !!(side(floorSides) ?? sides(floorSides)) }
+  }
   if (!diagonals) return { role: null, fit: true }
   const corner = diagonal(diagonals)
   if (corner) return { role: corner, fit: true }

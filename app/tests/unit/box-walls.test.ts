@@ -5,6 +5,7 @@ import { PNG } from 'pngjs'
 import { describe, expect, it } from 'vitest'
 import rules from '../../src/shared/maker/boxWallRules.json'
 import topRules from '../../src/shared/maker/topWallRules.json'
+import quarterRules from '../../src/shared/maker/wallRules.json'
 import {
   BOX_CROSS_ROOM, BOX_DOOR_ROOM, BOX_DOOR_SET, BOX_FACE_COLOURS, BOX_WALL_COLOURS, BOX_WALL_SET, BOX_WALL_VARIANTS, boxDoorName, boxRoomFixture,
   boxWallFace, boxWallFixture
@@ -53,13 +54,13 @@ const GOLDEN_ROLES =
   '-1612a2a41212a2a000082820000828251512a2a01812a2a00008282000082823b3b21213b3b212193930000939300003b3b21213b3b21219393000093930000' +
   '71112a2a41a12a2a000082820000828231b12a2a91012a2a00008282000082823b3b21213b3b212193930000939300003b3b21213b3b21219393000093930000'
 const GOLDEN_FIT =
-  '11111111111111111010101010101010110111111101111110101010101010101111000011110000101000001010000011110000111100001010000010100000' +
-  '11111111010111111010101010101010110111110101111110101010101010101111000011110000101000001010000011110000111100001010000010100000'
+  '11111111101011111000101010001010100000001000000010001010100010101101000000000000100000001000000011010000000000001000000010000000' +
+  '11110101000001010000000000000000100000000000000000000000000000001101000000000000100000001000000011010000000000001000000010000000'
 
 describe('boxWallRules.json', () => {
   it('is the file aixel reads, byte for byte (aixel test_w95_box_wall.py pins the same hash)', () => {
     const bytes = readFileSync(join(__dirname, '../../src/shared/maker/boxWallRules.json'))
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe('5368260f75857bb66f0e39471f6617a567407f39fe9eb1c74d9470d397720813')
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe('2fd8f60a50e2cfcaa28f37c5e78fe09534129f02585e27986be5df028dc90eb9')
   })
 
   it('names the first twelve top-down roles in the same order and the version 3 box format', () => {
@@ -70,8 +71,9 @@ describe('boxWallRules.json', () => {
   })
 })
 
+const N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128
+
 describe('boxWallChoice', () => {
-  const N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128
 
   it('answers every one of the 256 floor masks, hiding only the cell that touches no floor', () => {
     const digits = '0123456789ab'
@@ -181,6 +183,29 @@ describe('box wall pieces of a room', () => {
     expect(room(['...', '.#.', '...']).roles[1][1]).toBe('top')
   })
 
+  it('draws a wall painted on from a closed room and lists it as unclosed, cell by cell (contract review 2)', () => {
+    const { roles, pieces, unfit, unclosed } = room(['...........', '.####......', '.#..#####..', '.#..#......', '.####......', '...........'])
+    expect(roles[2].slice(4, 9)).toEqual(['right', 'top', 'top', 'top', 'left'])
+    expect(unclosed).toEqual([[5, 2], [6, 2], [7, 2], [8, 2]])
+    expect(unfit).toEqual([])
+    expect(pieces.flat().filter((piece) => piece >= 0)).toHaveLength(16)
+    const thick = room(['.......', '.#####.', '.#####.', '.##.##.', '.#####.', '.#####.', '.......'])
+    expect([thick.role(2, 2), thick.role(3, 2), thick.role(1, 1), thick.role(3, 1)]).toEqual(['outer-top-left', 'top', 'inner-bottom-right', 'bottom'])
+    expect(thick.unclosed).toHaveLength(16)
+    expect(thick.unfit).toEqual([])
+  })
+
+  it('marks the shared corner of two rooms that touch corner to corner as a cell no piece fits (contract review 1)', () => {
+    const { role, unfit } = room(['########', '#..#####', '#..#####', '########', '###..###', '###..###', '########'])
+    expect([role(3, 3), role(2, 3)]).toEqual(['top', 'bottom'])
+    expect(unfit).toEqual([[2, 3], [3, 3]])
+    expect(boxWallChoice(S | SE | NW)).toEqual({ role: 'top', fit: false })
+    expect(boxWallChoice(S | NE)).toEqual({ role: 'top', fit: false })
+    expect(boxWallChoice(S | E | NW)).toEqual({ role: 'inner-top-left', fit: false })
+    expect(boxWallChoice(S | SE | SW)).toEqual({ role: 'top', fit: true })
+    expect(boxWallChoice(S | E | SE | NE | SW)).toEqual({ role: 'inner-top-left', fit: true })
+  })
+
   it('follows each cell\'s own set in a room that mixes both shapes', () => {
     const { role, substituted, unfit } = room(['fffff', '#...#', '#...#', '#####'])
     expect([role(0, 0), role(2, 0), role(4, 0)]).toEqual(['top', 'top', 'top'])
@@ -262,6 +287,20 @@ describe('wall.json formats', () => {
     expect(readBoxWallOutput(front)).toBeNull()
   })
 
+  it('refuses a shape on a version 1 or 2 set in the old readers too (contract review 6)', () => {
+    expect(readTopWallOutput(front)).not.toBeNull()
+    expect(readTopWallOutput({ ...front, shape: 'box' })).toBeNull()
+    expect(readTopWallOutput({ ...front, shape: 'front' })).toBeNull()
+    const settings = { view: 'quarter' as const, tileSize: 16, height: 2, layout: 6 as const }
+    const wall = {
+      version: 1, view: 'quarter', tileSize: 16, tileWidth: 16, tileHeight: 8, columns: 6, fallback: quarterRules.fallback,
+      high: { file: 'walls.png', height: 32 }, low: { file: 'walls-low.png', height: 8 },
+      pieces: quarterRules.pieces.slice(0, 6).map(([role, mask], index) => ({ index, role, mask, atlas: [index, 0] }))
+    }
+    expect(wallOutputSizes(wall, settings)).not.toBeNull()
+    expect(wallOutputSizes({ ...wall, shape: 'box' }, settings)).toBeNull()
+  })
+
   it('reads the box set with its variants and shade, and the picture sizes they need', () => {
     const output = readBoxWallOutput(box())
     expect(output).toMatchObject({ tileSize: 32, columns: 12, variants: BOX_WALL_VARIANTS })
@@ -284,6 +323,12 @@ describe('wall.json formats', () => {
     expect(change((json) => { json.pieces[3].flipX = false })).toBeNull()
     expect(change((json) => { json.pieces.pop() })).toBeNull()
     expect(change((json) => { json.pieces[5].atlas = [4, 0] })).toBeNull()
+    expect(change((json) => { [json.pieces[2].atlas, json.pieces[3].atlas] = [json.pieces[3].atlas, json.pieces[2].atlas] })).toBeNull()
+    expect(change((json) => { [json.shade.pieces[0].atlas, json.shade.pieces[3].atlas] = [json.shade.pieces[3].atlas, json.shade.pieces[0].atlas] })).toBeNull()
+    expect(change((json) => { json.shade.pieces[1].atlas = [1, 1] })).toBeNull()
+    for (const columns of [13, 11, 1e308, 12.5, '12', -12]) expect(change((json) => { json.columns = columns })).toBeNull()
+    expect(change((json) => { json.variants.count = 2.5 })).toBeNull()
+    expect(change((json) => { json.tileSize = 1e308 })).toBeNull()
     expect(change((json) => { json.pieces[5].role = 'tee-up' })).toBeNull()
     expect(change((json) => { json.variants.count = 0 })).toBeNull()
     expect(change((json) => { json.variants.count = rules.variants.max + 1 })).toBeNull()
@@ -341,7 +386,10 @@ describe('wallAddonNeeds', () => {
     expect(wallAddonNeeds(map([['box', null]]), boxSets, none)).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
     expect(wallAddonNeeds(map([['box', 'front']]), boxSets, none)).toEqual({ TOP_WALL_API: 1, BOX_WALL_API: 1 })
     expect(wallAddonNeeds(map([[null]], { wallShades: [{ at: [0, 0], set: 'box', piece: 0 }] }), boxSets, none)).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
-    expect(wallAddonNeeds(map([[null]], { exits: [{ openFrame: 'flat_door' }] }), none, new Set(['flat_door']))).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
+    expect(wallAddonNeeds(map([[null]], { exits: [{ frame: 'flat_door' }] }), none, new Set(['flat_door']))).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 1 })
+    // Open and locked pictures follow the closed frame's layer: a standing closed frame keeps the old addon (review 5).
+    expect(wallAddonNeeds(map([[null]], { exits: [{ frame: 'door', openFrame: 'flat_door', lockedFrame: 'flat_door' }] }), none, new Set(['flat_door'])))
+      .toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 0 })
     expect(wallAddonNeeds(map([[null]], { exits: [{ frame: 'door' }] }), none, new Set(['flat_door']))).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 0 })
   })
 })
@@ -428,5 +476,14 @@ describe('hand-made box wall fixture', () => {
       [3, 0, 'box_door_up_closed'], [0, 2, 'box_door_side_closed'], [6, 2, 'box_door_side_right_closed'], [3, 4, 'box_door_down_closed']
     ])
     expect(doors.walls[0]).toEqual(['box_stone', 'box_stone', 'box_stone', null, 'box_stone', 'box_stone', 'box_stone'])
+  })
+
+  it('makes a room of the cell size of the set it goes with (contract review 8)', () => {
+    for (const size of [16, 32, 48]) {
+      const set = readBoxWallOutput(JSON.parse(boxWallFixture(size)[`assets/${BOX_WALL_SET}/wall.json`].toString()))
+      const room = boxRoomFixture(BOX_DOOR_ROOM, size)
+      expect([room.tileSize, room.wallSets]).toEqual([set?.tileSize, [{ name: BOX_WALL_SET, height: size, lowHeight: size }]])
+    }
+    expect(boxRoomFixture(BOX_DOOR_ROOM).tileSize).toBe(32)
   })
 })

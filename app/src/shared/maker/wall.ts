@@ -42,7 +42,7 @@ export const wallCanvas = (settings: WallSettings): [number, number] => {
 
 export function wallOutputSizes(value: unknown, { view, tileSize, height, layout }: WallSettings) {
   const tileHeight = tileSize / 2
-  if (!isRecord(value) || value.version !== 1 || value.view !== view || value.tileSize !== tileSize ||
+  if (!isRecord(value) || value.version !== 1 || value.shape !== undefined || value.view !== view || value.tileSize !== tileSize ||
       value.tileWidth !== tileSize || value.tileHeight !== tileHeight || value.columns !== layout ||
       !isRecord(value.high) || value.high.file !== 'walls.png' || value.high.height !== height * tileSize ||
       !isRecord(value.low) || value.low.file !== 'walls-low.png' || value.low.height !== tileHeight ||
@@ -65,9 +65,12 @@ export interface TopWallOutput { tileSize: number; frontHeight: 1 | 2; columns: 
 
 export const isTopWallJson = (value: unknown): boolean => isRecord(value) && value.version === 2
 
-/** The v2 set as the bundle spec writes it, or null. One row of pieces in `walls.png`; `frontHeight` missing is 1. */
+/**
+ * The v2 set as the bundle spec writes it, or null. One row of pieces in `walls.png`; `frontHeight` missing is 1.
+ * A `shape` belongs to version 3: with one, this is not a 「앞면만」 set and is refused, as `wallFormat` refuses it.
+ */
 export function readTopWallOutput(value: unknown): TopWallOutput | null {
-  if (!isRecord(value) || value.version !== 2 || value.view !== 'top-down' || !validTileSize(value.tileSize) ||
+  if (!isRecord(value) || value.version !== 2 || value.shape !== undefined || value.view !== 'top-down' || !validTileSize(value.tileSize) ||
       value.file !== 'walls.png' || !Number.isInteger(value.columns) || Number(value.columns) < 1 ||
       !Number.isInteger(value.fallback) || !Array.isArray(value.pieces)) return null
   const frontHeight = value.frontHeight ?? 1
@@ -93,10 +96,11 @@ export const topWallPictureSize = ({ tileSize, frontHeight, columns }: TopWallOu
 /**
  * Which wall set a `wall.json` is, by `version`, `view` and `shape` together (W95 review 5, 7), or null for one this app
  * does not read. A reader made before a format never takes it for an older one: each checks its own `version`.
- * - `quarter`: version 1, view quarter (`wallOutputSizes`).
+ * - `quarter`: version 1, view quarter, no `shape` (`wallOutputSizes`).
  * - `top-front`: version 2, view top-down, no `shape`: W93 「앞면만」 (`readTopWallOutput`).
  * - `top-box`: version 3, view top-down, shape box: W95 「상자 안」 (`readBoxWallOutput`).
- * Version 3 always names a `shape`. Version 3 with view quarter is kept for the new quarter set (W96) and is null here.
+ * Version 3 always names a `shape`; versions 1 and 2 never do, and their readers refuse one too, so no reader takes a
+ * set for another shape. Version 3 with view quarter is kept for the new quarter set (W96) and is null here.
  */
 export type WallFormat = 'quarter' | 'top-front' | 'top-box'
 export function wallFormat(value: unknown): WallFormat | null {
@@ -115,34 +119,36 @@ export interface BoxWallOutput {
   shade: BoxWallPieceOutput[] | null
 }
 
-/** Every role once, in order, each in its own column of the first row; a mirrored piece (`flipX`) is refused. */
-function boxPieces(value: unknown, roles: readonly string[], columns: number): BoxWallPieceOutput[] | null {
+/**
+ * Every role once, in order, piece `index` in column `index` of the first row (`atlas: [index, 0]`), so the picture, the
+ * `index` in `map.json` and the `atlas` can never name different columns. A mirrored piece (`flipX`) is refused.
+ */
+function boxPieces(value: unknown, roles: readonly string[]): BoxWallPieceOutput[] | null {
   if (!Array.isArray(value) || value.length !== roles.length) return null
   const pieces: BoxWallPieceOutput[] = []
   for (const [index, piece] of value.entries()) {
     if (!isRecord(piece) || piece.index !== index || piece.role !== roles[index] || piece.flipX !== undefined ||
-        !Array.isArray(piece.atlas) || piece.atlas.length !== 2 || !Number.isInteger(piece.atlas[0]) || piece.atlas[1] !== 0) return null
-    const x = Number(piece.atlas[0])
-    if (x < 0 || x >= columns || pieces.some(({ atlas }) => atlas[0] === x)) return null
-    pieces.push({ index, atlas: [x, 0] })
+        !Array.isArray(piece.atlas) || piece.atlas.length !== 2 || piece.atlas[0] !== index || piece.atlas[1] !== 0) return null
+    pieces.push({ index, atlas: [index, 0] })
   }
   return pieces
 }
 
 /**
  * The v3 box set as the bundle spec writes it, or null. `walls.png` has one column per piece and one row per variant:
- * variant `v` of a piece is the tile `[atlas[0], v]`. All twelve pieces are there and none is mirrored.
+ * variant `v` of a piece is the tile `[atlas[0], v]`. All twelve pieces are there and none is mirrored, so `columns`
+ * is twelve and nothing else.
  */
 export function readBoxWallOutput(value: unknown): BoxWallOutput | null {
   if (wallFormat(value) !== 'top-box' || !isRecord(value) || !validTileSize(value.tileSize) || value.file !== 'walls.png' ||
-      !Number.isInteger(value.columns) || !isRecord(value.variants) || !Number.isInteger(value.variants.count) ||
+      value.columns !== BOX_WALL_ROLES.length || !isRecord(value.variants) || !Number.isInteger(value.variants.count) ||
       value.variants.pick !== BOX_WALL_VARIANT_PICK) return null
-  const columns = Number(value.columns), variants = Number(value.variants.count)
+  const columns = BOX_WALL_ROLES.length, variants = Number(value.variants.count)
   if (variants < 1 || variants > BOX_WALL_VARIANT_MAX) return null
-  const pieces = boxPieces(value.pieces, BOX_WALL_ROLES, columns)
+  const pieces = boxPieces(value.pieces, BOX_WALL_ROLES)
   if (!pieces) return null
   if (value.shade === undefined) return { tileSize: value.tileSize, columns, variants, pieces, shade: null }
-  const shade = isRecord(value.shade) && value.shade.file === 'shade.png' ? boxPieces(value.shade.pieces, BOX_SHADE_ROLES, BOX_SHADE_ROLES.length) : null
+  const shade = isRecord(value.shade) && value.shade.file === 'shade.png' ? boxPieces(value.shade.pieces, BOX_SHADE_ROLES) : null
   return shade && { tileSize: value.tileSize, columns, variants, pieces, shade }
 }
 

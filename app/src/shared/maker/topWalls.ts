@@ -55,8 +55,9 @@ export interface TopWallRoom {
   exitCell(x: number, y: number): TopWallCell
   /**
    * W95, for a box wall cell: the room floor around it, where no exit is floor (an exit stands in the wall line, with a
-   * frame or without, so the walls beside it stay straight). `closed` is false while the cell's wall group touches no
-   * inside (a wall still being painted): every open cell is its floor then.
+   * frame or without, so the walls beside it stay straight). `closed` is false for a cell that touches no inside (a
+   * wall still being painted, also one drawn on from a closed room): every open cell is its floor then, so a wall that
+   * blocks the way is never left undrawn. Each cell is judged alone, not with the walls it is joined to.
    */
   boxCell(x: number, y: number): { floor: CellTest; closed: boolean }
 }
@@ -141,7 +142,7 @@ export function topWallRoom(grid: TopWallGrid): TopWallRoom {
     inside,
     hidden,
     boxCell: (x, y) => {
-      const closed = facesInside[group[at(x, y)]]
+      const closed = around.some(([dx, dy]) => inside(x + dx, y + dy))
       const roomSide = closed ? inside : open
       return { floor: (dx, dy) => roomSide(x + dx, y + dy), closed }
     },
@@ -234,7 +235,7 @@ export interface WallShade { at: [number, number]; set: string; piece: number }
  * A set missing from `sets` draws nothing. Each cell follows the rule of its own set, so one room may mix both shapes.
  * - 「앞면만」 cells (W93): `topWallRole`; `substituted` counts the cells drawn with another piece.
  * - 「상자 안」 cells (W95): `boxWallChoice` on `TopWallRoom.boxCell`. `unfit` lists the cells no piece fits in a closed
- *   room (「그릴 수 없는 벽 칸」) and `unclosed` the cells of walls that close no room yet (「닫히지 않은 벽」); both
+ *   room (「그릴 수 없는 벽 칸」) and `unclosed` the drawn cells that touch no room inside (「닫히지 않은 벽」); both
  *   are still drawn.
  * `shades` is `wallShades`: for each room floor cell (never an exit or a wall), the shade cast by the drawn box wall
  * cells north, west and north-west of it whose set has a shade, top row first. A cell is floor for a wall as `boxCell`
@@ -289,17 +290,18 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
  * addon by what the room really uses (W95 review 12). `boxSets` are the room's box wall sets and `floorFrames` the door
  * frame props with `exitLayer: "floor"`.
  * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
- * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose frame is drawn on the floor layer.
+ * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose closed frame is drawn on the floor layer
+ *   (an exit's open and locked pictures share the layer of its closed frame, so only that one decides).
  */
 export function wallAddonNeeds(
   map: { view: CameraView; walls: readonly (readonly (string | null)[])[]; wallShades?: readonly unknown[]
-    exits: readonly { frame?: string; openFrame?: string; lockedFrame?: string; frameFlip?: boolean }[] },
+    exits: readonly { frame?: string; frameFlip?: boolean }[] },
   boxSets: ReadonlySet<string>, floorFrames: ReadonlySet<string>
 ): { TOP_WALL_API: number; BOX_WALL_API: number } {
   const cells = map.view === 'top-down' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
   const front = cells.some((key) => !boxSets.has(key)) || map.exits.some((exit) => exit.frameFlip === true)
   const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length ||
-    map.exits.some((exit) => [exit.frame, exit.openFrame, exit.lockedFrame].some((name) => name !== undefined && floorFrames.has(name)))
+    map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
   return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box ? 1 : 0 }
 }
 

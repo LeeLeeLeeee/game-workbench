@@ -138,9 +138,10 @@ export const BOX_DOOR_ROOM = ['###D###', '#.....#', 'D.....D', '#.....#', '###D#
 
 /**
  * The wall fields of a `map.json` for a room drawn in text, as the contract functions fill them: `#` is a `box_stone`
- * wall, `D` an exit with the `box_door` frames of its wall, `d` an exit without a frame, anything else open.
+ * wall, `D` an exit with the `box_door` frames of its wall, `d` an exit without a frame, anything else open. `tile` is
+ * the cell size of the set it is used with (`boxWallFixture(tile)`).
  */
-export function boxRoomFixture(rows: readonly string[]) {
+export function boxRoomFixture(rows: readonly string[], tile = BOX_WALL_TILE) {
   const at = (x: number, y: number) => rows[y]?.[x] ?? ' '
   const size: [number, number] = [Math.max(...rows.map((row) => row.length)), rows.length]
   const grid: TopWallGrid = {
@@ -159,7 +160,7 @@ export function boxRoomFixture(rows: readonly string[]) {
     }
   })
   return {
-    grid, size, tileSize: BOX_WALL_TILE, wallSets: [{ name: BOX_WALL_SET, height: BOX_WALL_TILE, lowHeight: BOX_WALL_TILE }],
+    grid, size, tileSize: tile, wallSets: [{ name: BOX_WALL_SET, height: tile, lowHeight: tile }],
     walls: rows.map((_, y) => Array.from({ length: size[0] }, (_, x) => grid.wall(x, y))), wallPieces: pieces, wallShades: shades, exits
   }
 }

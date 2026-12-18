@@ -180,6 +180,23 @@ describe('W93 review', () => {
     expect(pickClosedFrame(top, { ...top.exits[0], frame: topDoorName('up', 'closed'), frameFlip: true }, props).frameFlip).toBeUndefined()
   })
 
+  it('W95: a side-right frame picked for a right wall is drawn as it is, and the side frame there stays mirrored', () => {
+    const right = Object.fromEntries(TOP_DOOR_STATES.map((state) =>
+      [`${TOP_DOOR_SET}_side_right_${state}`, { exitSide: 'side-right' as const, exitState: state, exitSet: TOP_DOOR_SET }]))
+    const all = { ...props, ...right }
+    const room = place(painted(['########', '#......#', '#......#', '#......#', '########']), [7, 2])
+    expect(frames(room)).toEqual(sideFrames('side', true))
+    const picked = pickClosedFrame(room, { ...room.exits[0], frame: `${TOP_DOOR_SET}_side_right_closed` }, all)
+    expect(picked).toMatchObject({ frame: `${TOP_DOOR_SET}_side_right_closed`, openFrame: `${TOP_DOOR_SET}_side_right_open`,
+      lockedFrame: `${TOP_DOOR_SET}_side_right_locked` })
+    expect(picked.frameFlip).toBeUndefined()
+    const back = pickClosedFrame(room, { ...picked, frame: topDoorName('side', 'closed') }, all)
+    expect(back).toMatchObject(sideFrames('side', true))
+    // On a left wall a side-right frame is not one the wall asks for: the person's mirroring stays.
+    const left = place(painted(['########', '#......#', '#......#', '#......#', '########']), [0, 2])
+    expect(pickClosedFrame(left, { ...left.exits[0], frame: `${TOP_DOOR_SET}_side_right_closed`, frameFlip: true }, all).frameFlip).toBe(true)
+  })
+
   it('5: a hidden cell of a set that is not loaded is −1; its other cells keep their saved piece', () => {
     const room = painted(['########', '########', '#......#', '#......#', '########'])
     const gone = { ...room, walls: room.walls.map((row, y) => row.map((key, x) => (y === 0 && x === 3) || (y === 3 && x === 0) ? 'gone' : key)),

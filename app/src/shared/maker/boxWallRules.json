@@ -9,6 +9,7 @@
   "side": { "16": "top", "1": "bottom", "4": "left", "64": "right" },
   "sides": { "20": "inner-top-left", "80": "inner-top-right", "5": "inner-bottom-left", "65": "inner-bottom-right" },
   "diagonal": { "8": "outer-top-left", "32": "outer-top-right", "2": "outer-bottom-left", "128": "outer-bottom-right" },
+  "adjoins": { "2": 5, "8": 20, "32": 80, "128": 65 },
   "diagonalOrder": [8, 32, 2, 128],
   "opposite": { "17": "top", "68": "left", "85": "top" },
   "shade": {
