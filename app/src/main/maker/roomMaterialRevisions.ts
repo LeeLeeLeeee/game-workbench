@@ -118,7 +118,8 @@ function revision(game: string, { kind, name }: Material): string | null {
     const data = readFileSync(config)
     const meta: unknown = JSON.parse(data.toString('utf8'))
     if (!isRecord(meta)) return null
-    const images = kind === 'wall' ? ['walls.png', 'walls-low.png'] : tilesetHashPictures(meta)
+    // W93: a top-down wall set (wall.json v2) has no walls-low.png.
+    const images = kind === 'wall' ? meta.version === 2 ? ['walls.png'] : ['walls.png', 'walls-low.png'] : tilesetHashPictures(meta)
     if (!images) return null
     const read = (name: string) => readFileSync(file(name))
     const motion = kind === 'tileset' ? readTilesetMotion(meta) : undefined

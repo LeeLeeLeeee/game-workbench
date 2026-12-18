@@ -98,6 +98,8 @@ export interface MapExit {
   lockedFrame?: string
   /** Top-down only. Omit to keep the original cell-centre placement. */
   framePosition?: 'cell'
+  /** W93: draw the exit's frames (closed, open, locked) mirrored about their anchor x, any view. Missing: as drawn. */
+  frameFlip?: true
   link?: RoomExitLink
   /** When a closed exit opens in play: all enemies down, a placed prop used, or a key spent. */
   opens?: 'enemy-clear' | 'switch' | 'key'
@@ -227,7 +229,9 @@ export function screenRoomSize(view: CameraView, tileSize: number, screen: reado
   const cells = screen.map((pixels) => Math.min(128, Math.max(8, Math.ceil(pixels / tileSize))))
   return [cells[0], cells[1]]
 }
-export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (v.view === 'quarter' || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
+/** Views with wall sets (W93: top-down too; side view has none). */
+export const wallView = (view: unknown): boolean => view === 'quarter' || view === 'top-down'
+export const isMapSettings = (v: unknown): v is MapSettings => isRecord(v) && isRoomSize(v.size) && validTileSize(v.tileSize) && CAMERA_VIEW_IDS.some((view) => view === v.view) && !hasOddQuarterTileSize(v.view, v.tileSize) && names(v.tilesets) && (v.wallSets === undefined || (names(v.wallSets) && (wallView(v.view) || !v.wallSets.length))) && names(v.props) && typeof v.description === 'string' && v.description.length <= 2000
 export function isMapFix(v: unknown): v is MapFix {
   if (!isRecord(v) || Object.keys(v).length !== 2 || !Array.isArray(v.terrain) || !Array.isArray(v.props) || v.terrain.length > 128 * 128 || v.props.length > 1024 || v.terrain.length + v.props.length === 0) return false
   return v.terrain.every((t: unknown) => isRecord(t) && integer(t.x) && integer(t.y) && t.x >= 0 && t.y >= 0 && typeof t.terrain === 'string' && t.terrain.length > 0)
@@ -315,15 +319,16 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   if (!Array.isArray(v.tilesets) || !v.tilesets.every((t: unknown) => isRecord(t) && name(t.name) && typeof t.upper === 'string' &&
     ids.has(t.upper) && (t.lower === null || (typeof t.lower === 'string' && ids.has(t.lower) && t.upper !== t.lower)))) return false
   if (!Array.isArray(v.wallSets) || !v.wallSets.every((t: unknown) => isRecord(t) && name(t.name) && integer(t.height) && integer(t.lowHeight) && t.lowHeight > 0 && t.height >= t.lowHeight)) return false
-  const wallNames = new Set(v.wallSets.flatMap((t) => [t.name, `${t.name}:low`]))
-  if (!grid(v.walls, (wall) => wall === null || (s.view === 'quarter' && typeof wall === 'string' && wallNames.has(wall))) ||
+  // W93: a top-down room writes set names only, no `:low`.
+  const wallNames = new Set(v.wallSets.flatMap((t) => s.view === 'quarter' ? [t.name, `${t.name}:low`] : [t.name]))
+  if (!grid(v.walls, (wall) => wall === null || (wallView(s.view) && typeof wall === 'string' && wallNames.has(wall))) ||
     !grid(v.wallPieces, (piece) => integer(piece) && piece >= -1)) return false
   if (v.wallPieceOverrides !== undefined && (!Array.isArray(v.wallPieceOverrides) ||
     !v.wallPieceOverrides.every((cell: unknown) => point(cell) && onMap(...cell)))) return false
   if (!Array.isArray(v.exits) || !v.exits.every((e: unknown) => isRecord(e) && typeof e.id === 'string' && e.id.length > 0 &&
     point(e.cell) && onMap(...e.cell) && (e.frame === undefined || name(e.frame)) && (e.openFrame === undefined || name(e.openFrame)) &&
     (e.lockedFrame === undefined || name(e.lockedFrame)) &&
-    (e.framePosition === undefined || e.framePosition === 'cell') &&
+    (e.framePosition === undefined || e.framePosition === 'cell') && (e.frameFlip === undefined || e.frameFlip === true) &&
     (e.opens === undefined || e.opens === 'enemy-clear' || e.opens === 'switch' || e.opens === 'key') &&
     (e.switch === undefined || (integer(e.switch) && e.switch >= 0)) &&
     (e.link === undefined || (isRecord(e.link) && name(e.link.room) && (e.link.exit === undefined || (typeof e.link.exit === 'string' && e.link.exit.length > 0)) &&

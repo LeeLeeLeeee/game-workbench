@@ -1,10 +1,14 @@
 import type { MapV2 } from './map'
 import type { Point } from './projection'
-import type { RoomPlacement } from './room'
+import type { RoomPlacement, RoomPropImage } from './room'
 import type { RoomImage } from './roomGround'
+import { exitWallSide, TOP_WALL_ROLES, topWallPieces, topWallRoom, type ExitFrameChoice, type TopWallGrid, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
+  /** W93: a top-down set (wall.json v2). `high` holds its pieces by index, already mirrored where `flipX`; `masks` and `low`
+   * are empty and `lowHeight` equals `height` (the piece height). Missing: a quarter set. */
+  view?: 'top-down'
   displayName?: string
   height: number
   lowHeight: number
@@ -56,7 +60,67 @@ function pieceAt(walls: MapV2['walls'], sets: RoomWallSets, frames: Set<string>,
   return roomWallPiece(wallMask(walls, frames, x, y), sets[name])
 }
 
-export function roomWallFallbacks(room: Pick<MapV2, 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
+/** The room as walls and exits for `topWalls.ts`; exits with any frame picture are 「framed」. */
+export function topWallGrid(room: Pick<MapV2, 'size' | 'walls' | 'exits'>): TopWallGrid {
+  const exits = new Map(room.exits.map(({ cell }) => [cellKey(cell), 'open' as 'framed' | 'open']))
+  for (const cell of framedCells(room.exits)) exits.set(cellKey(cell), 'framed')
+  return {
+    size: room.size,
+    wall: (x, y) => {
+      const key = room.walls[y]?.[x] ?? null
+      return key === null ? null : wallName(key)
+    },
+    exit: (x, y) => exits.get(cellKey([x, y])) ?? null
+  }
+}
+
+const topWallSets = (sets: RoomWallSets): Record<string, TopWallSet> => Object.fromEntries(Object.entries(sets)
+  .filter(([, set]) => set.view === 'top-down')
+  .map(([name, set]) => [name, { present: new Set(Object.keys(set.high).map(Number)), fallback: set.fallback }]))
+
+const ALL_TOP_PIECES: ReadonlySet<number> = new Set(TOP_WALL_ROLES.keys())
+/** Stands for a cell `topWallPieces` drew with no piece of its own: never a real index. */
+const NO_PIECE = -2
+
+/**
+ * W93: every piece of a top-down room, as `topWallPieces` picks them (the room's inside decides each cell, so any change
+ * may change any piece), with the cells drawn by another piece (「대신 그린 벽 조각」): those whose piece differs from what a
+ * set with every piece would draw. A cell whose set is not loaded keeps its saved piece unless the contract hides it (−1).
+ */
+export function topRoomWallPieces(room: Pick<MapV2, 'size' | 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets) {
+  const grid = topWallGrid(room)
+  const loaded = topWallSets(sets)
+  const missing = Object.fromEntries([...usedWallNames(room.walls)].filter((name) => !Object.hasOwn(loaded, name))
+    .map((name) => [name, { present: new Set<number>(), fallback: NO_PIECE }]))
+  const drawn = topWallPieces(grid, { ...loaded, ...missing }).pieces
+  const full = topWallPieces(grid, Object.fromEntries(Object.keys(loaded)
+    .map((name) => [name, { present: ALL_TOP_PIECES, fallback: NO_PIECE }]))).pieces
+  const fallbacks: Point[] = []
+  const pieces = drawn.map((row, y) => row.map((piece, x) => {
+    if (piece === NO_PIECE) return room.wallPieces[y]?.[x] ?? -1
+    if (piece >= 0 && (full[y][x] === NO_PIECE || full[y][x] !== piece)) fallbacks.push([x, y])
+    return piece
+  }))
+  return { pieces, fallbacks }
+}
+
+/** Replaces only the changed rows, so an unchanged room stays the same object. */
+function withTopWallPieces(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  const { pieces } = topRoomWallPieces(room, sets)
+  let changed = false
+  const wallPieces = room.wallPieces.map((row, y) => {
+    if (row.every((piece, x) => piece === pieces[y][x])) return row
+    changed = true
+    return pieces[y]
+  })
+  return changed ? { ...room, wallPieces } : room
+}
+
+export function roomWallFallbacks(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'wallPieces' | 'exits'>, sets: RoomWallSets): Point[] {
+  if (room.view === 'top-down') {
+    const { pieces, fallbacks } = topRoomWallPieces(room, sets)
+    return fallbacks.filter(([x, y]) => pieces[y][x] === room.wallPieces[y][x])
+  }
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const cells: Point[] = []
   room.walls.forEach((row, y) => row.forEach((wall, x) => {
@@ -73,6 +137,8 @@ const sixPieceRules = {
 }
 
 export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, before = room): Point[] {
+  // A top-down room's pieces are always the automatic ones.
+  if (room.view === 'top-down') return []
   const saved = new Set(before.wallPieceOverrides?.map(cellKey))
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const expanded = new Set(Object.entries(sets).filter(([, set]) =>
@@ -102,6 +168,13 @@ export function roomWallOverrides(room: RoomPlacement, sets: RoomWallSets, befor
 
 /** Refresh set heights and automatic pieces, preserving valid manual choices. */
 export function refreshRoomWalls(room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
+  if (room.view === 'top-down' && room.wallSets.length) {
+    const wallSets = room.wallSets.map((wall) => {
+      const set = sets[wall.name]
+      return set ? { name: wall.name, height: set.height, lowHeight: set.lowHeight } : wall
+    })
+    return { ...withTopWallPieces({ ...room, wallSets }, sets), wallPieceOverrides: [] }
+  }
   if (room.view !== 'quarter' || !room.wallSets.length) return room
   const frames = new Set(framedCells(room.exits).map(cellKey))
   const wallSets = room.wallSets.map((wall) => {
@@ -144,9 +217,18 @@ function updateWalls(room: RoomPlacement, changes: WallCell[], sets: RoomWallSet
   return { ...room, walls, wallSets: [...wallSets.values()] }
 }
 
+/** Whether `wall` (a set key, or null to erase) may be painted in this room: a set of the room's view, no `:low` top-down. */
+function wallRoom(room: RoomPlacement, wall: string | null, sets: RoomWallSets): boolean {
+  if (room.view !== 'quarter' && room.view !== 'top-down') return false
+  if (wall === null) return true
+  const name = wallName(wall)
+  if (!Object.hasOwn(sets, name)) return false
+  return room.view === 'top-down' ? sets[name].view === 'top-down' && wall === name : sets[name].view === undefined
+}
+
 export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string | null, sets: RoomWallSets,
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
-  if (room.view !== 'quarter' || (wall !== null && !Object.hasOwn(sets, wallName(wall)))) return room
+  if (!wallRoom(room, wall, sets)) return room
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   return updateWalls(room, cells.filter((cell) => room.walls[cell[1]][cell[0]] !== wall && !exits.has(cellKey(cell)) &&
     (wall === null || !isOccupied?.(cell)))
@@ -155,7 +237,9 @@ export function paintRoomWalls(room: RoomPlacement, cells: Point[], wall: string
 
 export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSets,
   isOccupied?: (cell: Point) => boolean): RoomPlacement {
-  if (room.view !== 'quarter' || !Object.hasOwn(sets, name)) return room
+  if (!wallRoom(room, name, sets)) return room
+  // Quarter rooms keep the two front sides low; top-down pieces show their own faces (W93).
+  const low = room.view === 'quarter' ? `${name}:low` : name
   const [cols, rows] = room.size
   const exits = new Set(room.exits.map(({ cell }) => cellKey(cell)))
   const cells: WallCell[] = []
@@ -165,13 +249,13 @@ export function surroundRoom(room: RoomPlacement, name: string, sets: RoomWallSe
   }
   for (let x = 0; x < cols; x++) add(x, 0, name)
   for (let y = 1; y < rows; y++) add(0, y, name)
-  for (let x = 1; x < cols; x++) add(x, rows - 1, `${name}:low`)
-  for (let y = 1; y < rows - 1; y++) add(cols - 1, y, `${name}:low`)
+  for (let x = 1; x < cols; x++) add(x, rows - 1, low)
+  for (let y = 1; y < rows - 1; y++) add(cols - 1, y, low)
   return updateWalls(room, cells, sets)
 }
 
 export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, sets: RoomWallSets): RoomPlacement {
-  if (source.view !== 'quarter') return room
+  if (source.view !== 'quarter' && source.view !== 'top-down') return room
   const [width, height] = room.size
   const [sourceWidth, sourceHeight] = source.size
   const perimeter: Point[] = []
@@ -222,9 +306,10 @@ export function copyRoomPerimeter(source: RoomPlacement, room: RoomPlacement, se
 }
 
 export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previous: RoomPlacement): RoomPlacement {
-  if (room.view !== 'quarter') return room
+  if (room.view !== 'quarter' && room.view !== 'top-down') return room
   const next = updateWalls(room, room.exits.filter(({ cell: [x, y] }) => room.walls[y][x] !== null)
     .map(({ cell }) => ({ cell, wall: null })), sets)
+  if (room.view === 'top-down') return withTopWallPieces(next, sets)
   const affected = new Map<string, Point>()
   const add = (x: number, y: number) => {
     if (next.walls[y]?.[x] !== undefined) affected.set(cellKey([x, y]), [x, y])
@@ -256,4 +341,101 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
     pieces[y][x] = piece.index
   }
   return rows.size ? { ...next, wallPieces: pieces } : next
+}
+
+type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet'>>>
+
+/** W93: the set a door frame prop belongs to, or the room's only set when `frame` is empty. */
+export function exitFrameSet(props: FrameProps, frame?: string): string | undefined {
+  if (frame) return Object.hasOwn(props, frame) ? props[frame].exitSet : undefined
+  const sets = new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
+  return sets.size === 1 ? [...sets][0] : undefined
+}
+
+type ExitFrames = Pick<WallExit, 'frame' | 'openFrame' | 'lockedFrame' | 'frameFlip'>
+
+/**
+ * W93: the frames of `set` for one side of a wall, or null without a closed frame of that side. A missing locked frame
+ * uses the closed one; a missing open frame leaves `openFrame` out (the editor says 「열린 그림 없음」).
+ */
+export function exitSideFrames(props: FrameProps, set: string, side: string | undefined): Omit<ExitFrames, 'frameFlip'> | null {
+  const named = (state: string) => Object.keys(props).sort().find((name) =>
+    props[name].exitSet === set && props[name].exitSide === side && props[name].exitState === state)
+  const frame = named('closed')
+  if (!frame) return null
+  const openFrame = named('open')
+  return { frame, lockedFrame: named('locked') ?? frame, ...(openFrame ? { openFrame } : {}) }
+}
+
+const exitSide = (room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, [x, y]: Point) =>
+  exitWallSide(room.view, topWallRoom(topWallGrid(room)).exitCell(x, y))
+
+function choiceFrames(props: FrameProps, set: string, choice: ExitFrameChoice | null): ExitFrames | null {
+  const frames = choice && exitSideFrames(props, set, choice.side)
+  return frames && { ...frames, ...(choice.flip ? { frameFlip: true } : {}) }
+}
+
+/**
+ * W93 #9: the door frames of `set` for the exit at `cell` (already in `room`), by the wall it stands in (`exitWallSide`).
+ * null leaves the choice to the person: a corner or unclear wall, or no closed frame of that side.
+ */
+export function exitFramePick(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, cell: Point, props: FrameProps, set: string): ExitFrames | null {
+  return choiceFrames(props, set, exitSide(room, cell))
+}
+
+const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a === b || (!!a && !!b && a.side === b.side && a.flip === b.flip)
+
+/**
+ * W93 review 1, 2: after any edit (walls painted or erased, an exit placed or moved), the exits whose wall side changed
+ * from `before` take the frames of their set (`exitFrameSet`) for the new side, with nothing of the old pictures left.
+ * An exit whose side stays keeps its pictures, the person's choice included. An exit is matched by name, then by cell;
+ * a new one counts as changed. Unclear sides and exits without a frame set are left to the person.
+ */
+export function reframeExits(room: RoomPlacement, before: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, props: FrameProps): RoomPlacement {
+  if (room.view !== 'quarter' && room.view !== 'top-down') return room
+  const now = topWallRoom(topWallGrid(room))
+  const then = topWallRoom(topWallGrid(before))
+  let changed = false
+  const exits = room.exits.map((exit) => {
+    const set = exitFrameSet(props, exit.frame)
+    if (!set) return exit
+    const choice = exitWallSide(room.view, now.exitCell(...exit.cell))
+    if (!choice) return exit
+    const previous = before.exits.find(({ id }) => id === exit.id) ??
+      before.exits.find(({ cell: [x, y] }) => x === exit.cell[0] && y === exit.cell[1])
+    if (previous && sameChoice(choice, exitWallSide(before.view, then.exitCell(...previous.cell)))) return exit
+    const frames = choiceFrames(props, set, choice)
+    if (!frames) return exit
+    changed = true
+    const { frame: _frame, openFrame: _open, lockedFrame: _locked, frameFlip: _flip, ...rest } = exit
+    return { ...rest, ...frames }
+  })
+  return changed ? { ...room, exits } : room
+}
+
+/**
+ * W93 review 3, 4: the exit after the person picks its closed frame. A frame of a set brings that set's open and locked
+ * frames of the same side and drops pictures of any other set (a missing open frame stays empty). The mirroring follows
+ * the wall when the frame is the one the wall asks for; otherwise it stays the person's (the 「좌우」 buttons).
+ */
+export function pickClosedFrame<T extends WallExit>(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, exit: T, props: FrameProps): T {
+  if (!exit.frame) return exit
+  const set = exitFrameSet(props, exit.frame)
+  const next = { ...exit }
+  for (const key of ['openFrame', 'lockedFrame'] as const) {
+    const name = next[key]
+    if (name && (!Object.hasOwn(props, name) ? set !== undefined : props[name].exitSet !== set)) delete next[key]
+  }
+  if (!set) return next
+  const choice = exitSide(room, exit.cell)
+  const wanted = choiceFrames(props, set, choice)
+  const own = wanted?.frame === exit.frame ? wanted : exitSideFrames(props, set, props[exit.frame].exitSide)
+  if (!own) return next
+  delete next.openFrame
+  Object.assign(next, own, { frame: exit.frame })
+  if (wanted?.frame === exit.frame) {
+    if (wanted.frameFlip) next.frameFlip = true
+    else delete next.frameFlip
+  }
+  return next
 }

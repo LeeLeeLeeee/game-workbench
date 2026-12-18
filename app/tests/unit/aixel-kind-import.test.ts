@@ -180,6 +180,17 @@ it('marks a registered prop as animated in the room palette when it gains layers
   expect(renderPalette()).toContain('바닥 2×1칸 · 그림 32×16px · 움직임 있음')
 })
 
+it('W93: brings a door frame\'s side, state and set into the room, and blocks a frame with only some of them', () => {
+  const frame = { footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 }, exitFrame: true, exitSide: 'side', exitState: 'open', exitSet: 'top_door' }
+  publish('prop', 1, { 'prop.json': data({ ...frame, exitSet: undefined }), 'prop.png': image(16, 16) })
+  expect(planAixelImport(bundle, game).status).toBe('blocked')
+  publish('prop', 1, { 'prop.json': data(frame), 'prop.png': image(16, 16) })
+  const asset = basename(importAixelBundle(bundle, game).dir)
+  const room = roomResources(game, { view: 'top-down', size: [4, 4], tileSize: 16, tilesets: [], props: [], description: '' },
+    { terrains: [], tilesets: [], props: [], actors: [] }, [])
+  expect(room.props[asset]).toMatchObject({ exitFrame: true, exitSide: 'side', exitState: 'open', exitSet: 'top_door' })
+})
+
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   'recovers the whole prop group when a layer-removing update stops at %s', (checkpoint, state) => {
     const first = layeredOutputs()

@@ -3,10 +3,11 @@ import { dirname, join, relative } from 'node:path'
 import { PNG } from 'pngjs'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { isMaterialSettings } from '../../shared/maker/material'
-import { mapTileHeight, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
-import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint } from '../../shared/maker/prop'
-import type { RoomSnapshot, RoomTilesMotion } from '../../shared/maker/room'
+import { mapTileHeight, wallView, type MapAssets, type MapSettings, type MapV2 } from '../../shared/maker/map'
+import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFields } from '../../shared/maker/prop'
+import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
+import { readTopWallOutput, topWallPictureSize } from '../../shared/maker/wall'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
@@ -272,7 +273,7 @@ export function roomResources(game: string, settings: MapSettings,
       const { width, height, data } = png(from, `${name}.png`)
       props[name] = { image: { width, height, data: new Uint8Array(data) }, footprint: meta.footprint, anchor: meta.anchor,
         ...(isCollisionBox(meta.collision) ? { collision: meta.collision } : {}), ...(installed ? { folder: from, displayName: readAssetInfo(dirname(file(from, 'prop.json'))).displayName } : {}),
-        ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true } : {}),
+        ...(meta.exitFrame === true && meta.footprint.every((size) => size === 1) ? { exitFrame: true, ...readExitFrameFields(meta) } : {}),
         ...(meta.layers === PROP_LAYER_API ? { animated: true } : {}),
         ...(isPropLight(meta.light) ? { light: meta.light } : {}) }
       if (includePropLayers && installed && meta.layers === PROP_LAYER_API && meta.exitFrame === undefined) {
@@ -335,7 +336,7 @@ export function roomResources(game: string, settings: MapSettings,
       if (usedItems.has(name)) warnings.push(`${name} 아이템 그림을 읽을 수 없습니다.`)
     }
   }
-  if (settings.view === 'quarter') {
+  if (wallView(settings.view)) {
     const usedWalls = usedWallNames(map.walls)
     for (const name of new Set([...candidates, ...usedWalls])) {
       try {
@@ -343,12 +344,32 @@ export function roomResources(game: string, settings: MapSettings,
         if (!from) throw new Error()
         const metadata = readFileSync(file(from, 'wall.json'))
         const meta: unknown = JSON.parse(metadata.toString('utf8'))
-        if (!isRecord(meta) || meta.version !== 1) throw new Error()
-        const mismatch = meta.view !== settings.view ? '시점이 방과 다릅니다.'
-          : meta.tileSize !== w || meta.tileWidth !== w || meta.tileHeight !== h ? '한 칸 크기가 방과 다릅니다.' : null
+        // W93: version 1 is a quarter set, version 2 a top-down one (export-bundle-spec.md).
+        if (!isRecord(meta) || (meta.version !== 1 && meta.version !== 2)) throw new Error()
+        const top = meta.version === 2
+        const mismatch = (top ? 'top-down' : meta.view) !== settings.view ? '시점이 방과 다릅니다.'
+          : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
         if (mismatch) {
           wallSetProblems.push(`${name} · ${mismatch}`)
           throw new Error(mismatch)
+        }
+        if (top) {
+          const output = readTopWallOutput(meta)
+          if (!output) throw new Error()
+          const bytes = readFileSync(file(from, 'walls.png'))
+          const atlas = PNG.sync.read(bytes)
+          const { width, height } = topWallPictureSize(output)
+          if (atlas.width !== width || atlas.height !== height) throw new Error()
+          const set: RoomWallSet = { view: 'top-down', height, lowHeight: height, fallback: output.fallback, masks: {}, high: {}, low: {},
+            displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
+          for (const { index, atlas: [x], flipX } of output.pieces) {
+            const image = new PNG({ width: w, height })
+            PNG.bitblt(atlas, image, x * w, 0, w, height, 0, 0)
+            set.high[index] = flipX ? mirroredRoomImage(pixels(image)) : pixels(image)
+          }
+          wallSets[name] = set
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes)
+          continue
         }
         if (!propPoint([meta.columns, meta.fallback]) ||
             !isRecord(meta.high) || !isRecord(meta.low) || !propPoint([meta.high.height, meta.low.height])) throw new Error()

@@ -25,6 +25,7 @@ import { offGamePaletteAssets } from '../assets/scan'
 import { readSettings } from '../workbench'
 import { makeDir } from '../productionFiles'
 import { onGameWatched } from '../watch'
+import { gameRoomFormats } from '../maker/roomEditor'
 
 /** How long after a settings or asset change the profile is rewritten (several saves come in a row). */
 const PROFILE_DEBOUNCE_MS = 2000
@@ -186,11 +187,12 @@ export function registerAixelIpc(ctx: MainContext): void {
   })
   handle('aixelLibrary', (gameId, recover) => {
     const game = getGame(gameId)
-    if (recover !== true) return readLibraryView(game, { gameId: game.id })
+    const roomFormats = () => gameRoomFormats(game.path)
+    if (recover !== true) return readLibraryView(game, { gameId: game.id, roomFormats })
     if (recoverInto(game.id, game.path).length) ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
     const found = recoveredSince.get(game.id) ?? []
     recoveredSince.delete(game.id)
-    return readLibraryView(game, { gameId: game.id, ...describeRecovery(game, found) })
+    return readLibraryView(game, { gameId: game.id, roomFormats, ...describeRecovery(game, found) })
   })
   handle('aixelImage', (gameId, ref, thumb) => {
     const game = getGame(gameId)

@@ -112,7 +112,7 @@ Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방�
 - **문틀 소품 (W93).** `exitFrame: true`인 소품은 선택 필드 `exitSide`, `exitState`, `exitSet`을 함께 넣을 수 있습니다. 셋은 모두 넣거나 모두 뺍니다. 세 필드가 없는 옛 문틀은 지금처럼 사람이 출입구마다 고릅니다.
   - `exitSide`: 문틀이 서는 벽의 방향. `"up"`, `"down"`, `"side"` 중 하나입니다. 위에서 봄은 위쪽 벽(방이 남쪽)이 `up`, 아래쪽 벽이 `down`, 왼쪽 벽(방이 동쪽)이 `side`입니다. 오른쪽 벽은 `side` 그림을 출입구 `frameFlip`으로 뒤집어 씁니다. 쿼터뷰는 화면 오른쪽 위 변(N)이 `up`, 왼쪽 아래 변(S)이 `down`이고, 왼쪽 위 변(W)과 오른쪽 아래 변(E)은 각각 `up`, `down`을 뒤집어 씁니다.
   - `exitState`: `"closed"`, `"open"`, `"locked"` 중 하나입니다. Workbench는 출입구의 `frame`, `openFrame`, `lockedFrame`에 각각 넣습니다.
-  - `exitSet`: 한 벌의 문틀을 묶는 이름입니다. 에셋 이름 규칙을 따릅니다. 한 벌 안에서 `exitSide`와 `exitState`의 짝은 하나씩만 있습니다. 모든 짝이 있을 필요는 없습니다.
+  - `exitSet`: 한 벌의 문틀을 묶는 이름입니다. 에셋 이름 규칙(`^[a-z][a-z0-9_]{1,31}$`, 하이픈 없음. 예: `top_door`)을 따릅니다. 한 벌 안에서 `exitSide`와 `exitState`의 짝은 하나씩만 있습니다. 모든 짝이 있을 필요는 없습니다.
   - **빠진 짝.** Workbench가 벌에서 한 방향의 문틀을 고를 때 다음을 따릅니다.
     - 그 방향의 `closed`가 없으면 그 방향은 벌에 없는 것으로 봅니다. 자동으로 고르지 않고 사람이 고릅니다(`open`이나 `locked`만 있어도 같음).
     - `locked`가 없으면 `lockedFrame`에 `closed`를 넣습니다.

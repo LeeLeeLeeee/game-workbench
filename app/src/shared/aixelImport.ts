@@ -102,6 +102,8 @@ export interface AixelLibraryEntry {
    */
   effect?: { file: EffectFile; sheets: Record<string, string> }
   formatWarning?: string
+  /** W93 review 6: a wall set whose format differs from the make settings (`formatWarning`) but fits an existing room. */
+  fitsRoom?: true
   status: AixelEntryStatus
   /** Korean sentence when status is older or blocked, e.g. 다른 라이브러리에서 들인 같은 ID. */
   blockedWhy: string | null

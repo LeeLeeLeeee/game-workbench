@@ -2,7 +2,7 @@ import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
 import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
-import { isWallSettings, wallOutputSizes } from '../../shared/maker/wall'
+import { isTopWallJson, isWallSettings, readTopWallOutput, topWallPictureSize, wallOutputSizes } from '../../shared/maker/wall'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -148,6 +148,13 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     const moving = motion ? ` · 물결 ${motion.cuts}컷` : ''
     return { motions, lowerEmpty, detail: `타일셋 ${layout}장 · ${tileSize}px · ${camera} · 위 ${materialLabel(materials.upper)}, 아래 ${materialLabel(materials.lower)}${moving}` }
   }
+  if (isTopWallJson(raw)) {
+    const top = readTopWallOutput(raw)
+    if (!top) throw new Error('wall.json의 위에서 본 조각 구성과 앞면 높이를 확인하세요.')
+    const { width, height } = topWallPictureSize(top)
+    check('walls.png', width, height)
+    return { motions, detail: `벽 세트 위에서 봄 · 앞면 ${top.frontHeight}칸 · 조각 ${top.pieces.length}` }
+  }
   const settings = wallSettings(raw)
   const sizes = settings && wallOutputSizes(raw, settings)
   if (!sizes || !settings) throw new Error('wall.json의 조각 구성과 벽 높이를 확인하세요.')
@@ -171,8 +178,11 @@ export function readTileBundle(kind: AixelTileKind, layout: Buffer, rawMaterials
     throw new Error('export.json의 위·아래 재질은 타일셋에만 필요합니다.')
   }
   const metadata = kind + '.json'
-  const paths = kind === 'wall' ? ['walls.png', 'walls-low.png'] : kind === 'tileset' ? ['tiles.png', 'lower.png'] : ['tiles.png']
-  const inputs = new Map([metadata, ...paths].map(path => [path, read(path)]))
+  const meta = read(metadata)
+  // W93: a top-down wall set (wall.json v2) has walls.png only.
+  const paths = kind === 'wall' ? isTopWallJson(tileMetadata(meta, metadata)) ? ['walls.png'] : ['walls.png', 'walls-low.png']
+    : kind === 'tileset' ? ['tiles.png', 'lower.png'] : ['tiles.png']
+  const inputs = new Map([[metadata, meta], ...paths.map(path => [path, read(path)] as const)])
   if (kind === 'tileset' && hasTilesetVariants(tileMetadata(inputs.get(metadata), metadata))) {
     inputs.set(TILESET_VARIANTS, read(TILESET_VARIANTS))
   }

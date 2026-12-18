@@ -1237,6 +1237,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         const effect = plan.kind === 'effect' || plan.kind === 'effect-set'
         const fromRoom = from.back.startsWith('방')
         const next = effect ? onSkills && { label: '스킬에 붙이기', go: onSkills } : !fromRoom && onRooms ? { label: '방에 놓기', go: onRooms } : undefined
+        // W93 #7: a wall set that fits neither the make settings nor any room cannot be placed; the list's reason says what to do.
+        const wallProblem = next && plan.kind === 'wall' && !entry?.fitsRoom ? entry?.formatWarning : undefined
+        if (wallProblem) return <><span className="ai-sub">{wallProblem}</span>
+          <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button></>
         return next ? <><button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>
           <button type="button" className="ai-go" onClick={next.go}>{next.label}</button></>
           : <button type="button" className="ai-go" onClick={from.onBack}>{from.back}</button>

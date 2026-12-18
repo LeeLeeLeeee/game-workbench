@@ -405,8 +405,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   }}>이 방으로 새 방</Button>
   const assetActions = <>{remakeButton}{createRoomButton}</>
   if (isMap && viewTab === 'room') return <RoomEditor key={character.name} gameId={gameId} name={character.name} title={title}
-    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize) => <NewRoomForm gameId={gameId}
-      source={character.name} sourceSize={sourceSize} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
+    tabs={tabs} actions={assetActions} backLabel={backLabel} initialTool={initialRoomTool} onNewRoomAsset={onNewRoomAsset} onOpenMaterial={onMake} onBack={onLibrary} form={creatingRoom ? (sourceSize, perimeterWalls) => <NewRoomForm gameId={gameId}
+      source={character.name} sourceSize={sourceSize} perimeterWalls={perimeterWalls} onCancel={() => setCreatingRoom(false)} onCreated={(name) => {
         setCreatingRoom(false)
         onMake?.(name)
       }} /> : undefined} />

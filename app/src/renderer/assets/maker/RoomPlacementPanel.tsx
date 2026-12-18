@@ -284,13 +284,15 @@ const doorPictures = [
   ['frame', '닫힘', '닫힌 문틀'], ['openFrame', '열림', '열린 문틀'], ['lockedFrame', '잠김', '잠긴 문틀']
 ] as const
 
-export function RoomExitFields({ exit, label, choices, props, condition, preview, disabled, position, onId, onFrame, onNewProp }: {
+export function RoomExitFields({ exit, label, choices, props, condition, preview, disabled, position, flip, onId, onFrame, onNewProp }: {
   /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
   exit: Pick<MapExit, 'id' | 'frame' | 'openFrame' | 'lockedFrame' | 'opens'>; label?: string; disabled: boolean
   choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
   condition?: ReactNode
   preview?: { picture: RoomExitPicture; change: (picture: RoomExitPicture) => void }
   position?: { value: MapExit['framePosition']; change: (value: MapExit['framePosition']) => void }
+  /** W93 review 4: mirrors every door picture (`frameFlip`), for a wall the editor cannot read. */
+  flip?: { value: boolean; change: (value: boolean) => void }
   onId: (id: string) => void; onFrame: (key: RoomExitPicture, name: string) => void; onNewProp?: () => void
 }) {
   // A name the editor gave (exit_1) stays out of the field, or leaving it would rename the exit to 「출구 1」.
@@ -328,12 +330,21 @@ export function RoomExitFields({ exit, label, choices, props, condition, preview
         </div>
       })}
     </fieldset>
-    {position && <dl className="room-picked-rows">
-      <dt>그림 위치</dt>
-      <dd><span className="room-seg" role="group" aria-label="그림 위치">
-        <button type="button" disabled={disabled} aria-pressed={position.value === 'cell'} onClick={() => position.change('cell')}>칸에 맞춤</button>
-        <button type="button" disabled={disabled} aria-pressed={position.value === undefined} onClick={() => position.change(undefined)}>예전 자리</button>
-      </span></dd>
+    {(position || flip) && <dl className="room-picked-rows">
+      {position && <>
+        <dt>그림 위치</dt>
+        <dd><span className="room-seg" role="group" aria-label="그림 위치">
+          <button type="button" disabled={disabled} aria-pressed={position.value === 'cell'} onClick={() => position.change('cell')}>칸에 맞춤</button>
+          <button type="button" disabled={disabled} aria-pressed={position.value === undefined} onClick={() => position.change(undefined)}>예전 자리</button>
+        </span></dd>
+      </>}
+      {flip && <>
+        <dt>좌우</dt>
+        <dd><span className="room-seg" role="group" aria-label="문 그림 좌우">
+          <button type="button" disabled={disabled} aria-pressed={!flip.value} onClick={() => flip.change(false)}>그대로</button>
+          <button type="button" disabled={disabled} aria-pressed={flip.value} onClick={() => flip.change(true)}>뒤집기</button>
+        </span></dd>
+      </>}
     </dl>}
     {onNewProp && <Button variant="text" disabled={disabled} onClick={onNewProp}>문틀 소품 가져오기</Button>}
   </div>
