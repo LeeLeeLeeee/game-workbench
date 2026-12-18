@@ -112,6 +112,10 @@ function blockedPlanText(plan: AixelImportPlan): string {
   return `${why} · ${next}`
 }
 
+const rowName = (row: AixelLibraryEntry): string => row.installed?.displayName ?? row.name
+
+type BatchProblem = { text: string; blockedSource?: string }
+
 function rowLine(entry: AixelLibraryEntry): { versions: string; note: string } {
   const versions = `aixel 판 ${entry.source.exportVersion} · ${entry.installed ? `게임 판 ${entry.installed.exportVersion}` : '게임에 없음'}`
   if (entry.installed?.pendingHandEdit && (entry.status === 'same' || entry.status === 'newer')) {
@@ -725,7 +729,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   /** Interrupted imports recovery finished or rolled back while this screen was open. */
   const [recovery, setRecovery] = useState<{ done: NonNullable<AixelNotices['recovered']>; undone: NonNullable<AixelNotices['rolledBack']> }>({ done: [], undone: [] })
   const [batchNote, setBatchNote] = useState('')
-  const [batchProblems, setBatchProblems] = useState<string[]>([])
+  const [batchProblems, setBatchProblems] = useState<BatchProblem[]>([])
   const [roomTargets, setRoomTargets] = useState<AixelRoomTarget[]>([])
   const [roomNote, setRoomNote] = useState('')
   const [roomProblems, setRoomProblems] = useState<string[]>([])
@@ -746,11 +750,23 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const last = useRef<{ plan: AixelImportPlan | null; answers: Record<string, AixelImportAnswer> }>({ plan: null, answers: {} })
   last.current = { plan, answers }
 
-  const read = useCallback(async () => {
+  const read = useCallback(async (recheck: BatchProblem[] = []) => {
     const ticket = ++libraryTicket.current
     try {
       const next = await window.wb.aixelLibrary(gameId, true)
       if (ticket !== libraryTicket.current) return
+      if (next.state === 'ready' && recheck.length) {
+        const rows = new Map(next.entries.map((row) => [sourceKey(gameId, row.source), row]))
+        const resolved = new Set<BatchProblem>()
+        await Promise.allSettled(recheck.map(async (issue) => {
+          const row = issue.blockedSource && rows.get(issue.blockedSource)
+          if (!row) return
+          const checked = await window.wb.aixelPlan(gameId, row.bundle)
+          if (checked.status !== 'blocked') resolved.add(issue)
+        }))
+        if (ticket !== libraryTicket.current) return
+        if (resolved.size) setBatchProblems((current) => current.filter((issue) => !resolved.has(issue)))
+      }
       setView(next)
       setLibraryProblem(null)
       if (next.state !== 'ready') return
@@ -874,16 +890,17 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     const installed = new Set<string>()
     const installedBySets = new Set<string>()
     const materials: AixelRoomMaterial[] = []
-    const issues: string[] = []
+    const issues: BatchProblem[] = []
     setBusy('batch')
     setBatchNote('')
     setBatchProblems([])
     try {
       for (const row of ordered) {
+        const name = rowName(row)
         try {
           const next = await window.wb.aixelPlan(gameId, row.bundle)
           if (next.status === 'blocked') {
-            issues.push(`${row.name} · 가져오기 불가 · ${blockedPlanText(next)}`)
+            issues.push({ text: `${name} · 가져오기 불가 · ${blockedPlanText(next)}`, blockedSource: sourceKey(gameId, row.source) })
             continue
           }
           const id = row.source.assetId
@@ -899,19 +916,19 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             next.installed.exportVersion === row.installed.exportVersion && next.installed.asset === row.installed.asset
           const firstInstall = row.status === 'new' && next.status === 'first-install'
           if (!listedVersion || !(firstInstall || newerThanSet || listedUpdate)) {
-            issues.push(`${row.name} · 판 선택 필요`)
+            issues.push({ text: `${name} · 판 선택 필요` })
             continue
           }
           const done = await window.wb.aixelApply(gameId, { bundle: row.bundle, planHash: next.planHash, answers: {} })
-          if ('why' in done) { issues.push(`${row.name} · ${done.why}`); continue }
-          if (done.status === 'kept-installed') { issues.push(`${row.name} · ${done.kept.join(' · ')}`); continue }
+          if ('why' in done) { issues.push({ text: `${name} · ${done.why}` }); continue }
+          if (done.status === 'kept-installed') { issues.push({ text: `${name} · ${done.kept.join(' · ')}` }); continue }
           if (done.status === 'already-installed') continue
           installed.add(id)
-          if (row.formatWarning) issues.push(`「${row.name}」 ${row.formatWarning}`)
+          if (row.formatWarning) issues.push({ text: `「${name}」 ${row.formatWarning}` })
           for (const effect of done.installedEffects ?? []) installedBySets.add(effect)
           materials.push({ kind: row.kind, asset: done.asset })
         } catch (e) {
-          issues.push(`${row.name} · ${errorText(e)}`)
+          issues.push({ text: `${name} · ${errorText(e)}` })
         }
       }
       // Like 다시 읽기: the list, then the picked bundle's plan (its bundle and version did not change, only what is installed).
@@ -938,7 +955,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     try {
       const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
-      if (finished) editedValues.current.delete(selectedSource)
+      if (finished) {
+        editedValues.current.delete(selectedSource)
+        setBatchProblems((current) => current.filter((issue) => issue.blockedSource !== selectedSource))
+      }
       if (next.status === 'installed' || next.status === 'updated') await locateRooms([{ asset: next.asset, kind: plan.kind }])
       // A new character done: the next new one opens, with or without 한꺼번에 가져오기 before. The last one stays on
       // screen with its result, so a filter it leaves (새로, 새 판) goes back to 모두.
@@ -1033,7 +1053,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
       <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { void read().then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
+      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { void read(batchProblems).then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
     </> : <span className="ai-grow" />}
     <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
     <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>
@@ -1094,7 +1114,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
           ? '일괄 가져오기 완료' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
-        {batchProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
+        {batchProblems.map(({ text, blockedSource }) => <span className="ai-warn" key={blockedSource ?? text}>{text}</span>)}
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}
@@ -1118,7 +1138,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => setSelected(row.source.assetId)}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">
-                <span><b>{row.installed?.displayName ?? row.name}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
+                <span><b>{rowName(row)}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
                 <span className="ai-sub">{line.versions}</span><span className="ai-sub">{row.partOf && !row.installed ? `「${row.partOf.name}」 묶음에 포함` : line.note}</span>
                 {row.formatWarning && <span className="ai-warn">{row.formatWarning}</span>}
               </span>

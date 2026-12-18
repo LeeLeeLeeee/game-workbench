@@ -11,37 +11,44 @@ import { TOP_WALL_SET, topWallSetFiles } from '../fixtures/top-wall'
 const appDir = join(__dirname, '..', '..')
 const nextStep = 'aixel에서 고쳐 다시 보내기'
 
-function publish(library: string, kind: 'wall' | 'prop', name: string, reason: string, outputs: Record<string, Buffer>) {
-  const assetId = randomUUID()
+function publish(library: string, kind: 'wall' | 'prop', name: string, reason: string, outputs: Record<string, Buffer>,
+  { assetId = randomUUID(), exportVersion = 1, exportedAt = '2026-12-02T00:00:00.000Z' } = {}) {
   const folder = join(library, 'exports', assetId)
   mkdirSync(folder, { recursive: true })
   const files = { 'asset.json': tileJson({ version: 1, kind }), ...outputs }
   for (const [path, bytes] of Object.entries(files)) writeFileSync(join(folder, path), bytes)
   writeFileSync(join(folder, 'export.json'), tileJson({
-    version: 2, libraryId: TILE_LIBRARY, assetId, exportVersion: 1, kind, name, profile: null, motions: {},
+    version: 2, libraryId: TILE_LIBRARY, assetId, exportVersion, exportedAt, kind, name, profile: null, motions: {},
     rig: { body: null, weaponPart: false, hasPartRig: false },
     files: Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, createHash('sha256').update(bytes).digest('hex')]))
   }))
   return { assetId, folder, name, reason }
 }
 
+function propFiles(collisionY = 16) {
+  return {
+    'prop.json': tileJson({ footprint: [1, 1], tileSize: 32, anchor: [16, 81],
+      collision: { x: 0, y: collisionY, width: 32, height: 32 }, exitFrame: true }),
+    'prop.png': tileImage(32, 81)
+  }
+}
+
+function quarterWallFiles(height = 64) {
+  const metadata = JSON.parse(wallFiles()['wall.json'].toString())
+  return {
+    'wall.json': tileJson({ ...metadata, tileSize: 32, tileWidth: 32, tileHeight: 16,
+      high: { file: 'walls.png', height }, low: { file: 'walls-low.png', height: 16 } }),
+    'walls.png': tileImage(192, height + 16),
+    'walls-low.png': tileImage(192, 32)
+  }
+}
+
 function publishBlockedBundles(library: string) {
-  const quarter = wallFiles()
-  const quarterMetadata = JSON.parse(quarter['wall.json'].toString())
   const top = topWallSetFiles()
   const topMetadata = JSON.parse(top[`assets/${TOP_WALL_SET}/wall.json`].toString())
   return [
-    publish(library, 'wall', '회색 벽 세트', 'wall.json의 조각 구성과 벽 높이를 확인하세요.', {
-      'wall.json': tileJson({ ...quarterMetadata, tileSize: 32, tileWidth: 32, tileHeight: 16,
-        high: { file: 'walls.png', height: 65 }, low: { file: 'walls-low.png', height: 16 } }),
-      'walls.png': tileImage(192, 81),
-      'walls-low.png': tileImage(192, 32)
-    }),
-    publish(library, 'prop', '회색 문틀', 'prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.', {
-      'prop.json': tileJson({ footprint: [1, 1], tileSize: 32, anchor: [16, 81],
-        collision: { x: 0, y: 64, width: 32, height: 32 }, exitFrame: true }),
-      'prop.png': tileImage(32, 81)
-    }),
+    publish(library, 'wall', '회색 벽 세트', 'wall.json의 조각 구성과 벽 높이를 확인하세요.', quarterWallFiles(65)),
+    publish(library, 'prop', '회색 문틀', 'prop.json의 칸 크기, 기준점, 충돌 영역과 빛을 확인하세요.', propFiles(64)),
     publish(library, 'wall', '조각 빠진 벽 세트', 'wall.json의 위에서 본 조각 구성과 앞면 높이를 확인하세요.', {
       'wall.json': tileJson({ ...topMetadata, pieces: topMetadata.pieces.slice(0, -1) }),
       'walls.png': top[`assets/${TOP_WALL_SET}/walls.png`]
@@ -49,7 +56,7 @@ function publishBlockedBundles(library: string) {
   ]
 }
 
-for (const mode of ['single', 'batch'] as const) {
+for (const mode of ['single', 'batch', 'named update'] as const) {
   test(`shows why invalid bundles are blocked in ${mode} import`, async ({}, testInfo) => {
     const root = mkdtempSync(join(tmpdir(), 'wb-aixel-blocked-'))
     const game = join(root, 'game')
@@ -63,7 +70,10 @@ for (const mode of ['single', 'batch'] as const) {
     writeFileSync(join(game, '.workbench/settings.json'), tileJson({ characterDir: 'assets/characters' }))
     writeFileSync(join(game, 'art/make/_game.json'), tileJson({ version: 1, tileSize: 32, view: 'quarter' }))
     writeFileSync(join(library, 'library.json'), tileJson({ schemaVersion: 1, libraryId: TILE_LIBRARY, name: '가져오기 시험' }))
-    const bundles = publishBlockedBundles(library)
+    const bundles = mode === 'named update' ? [] : publishBlockedBundles(library)
+    const valid = mode === 'batch' ? publish(library, 'prop', '정상 소품', '', propFiles(), { exportedAt: '2026-12-01T00:00:00.000Z' }) : null
+    const named = mode === 'named update' ? publish(library, 'wall', '돌담', '', quarterWallFiles()) : null
+    const registered = (assetId: string) => existsSync(join(game, 'assets/characters', aixelAssetName(assetId)))
     const config: AppConfig = {
       games: [{ id: 'map', path: game, name: '가져오기 시험', godotPath: null, aixelLibrary: library }],
       godotPath: null, last: { gameId: 'map', tab: 'assets', item: null }
@@ -75,6 +85,10 @@ for (const mode of ['single', 'batch'] as const) {
     try {
       const page = await app.firstWindow()
       await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
+      const list = page.locator('.ai-list')
+      const reread = page.getByRole('button', { name: '다시 읽기', exact: true })
+      const install = page.getByRole('button', { name: '가져오기', exact: true })
+      const issue = (name: string, reason: string) => list.getByText(`${name} · 가져오기 불가 · ${reason} · ${nextStep}`)
       for (const { folder, reason } of bundles) {
         expect(await page.evaluate((path) => window.wb.aixelPlan('map', path), folder)).toMatchObject({ status: 'blocked', why: reason })
       }
@@ -85,20 +99,59 @@ for (const mode of ['single', 'batch'] as const) {
           const status = page.locator('.ai-bar').getByRole('status')
           await expect(status).toContainText(reason, { timeout: 3000 })
           await expect(status).toContainText(nextStep)
-          await expect(page.getByRole('button', { name: '가져오기', exact: true })).toBeDisabled()
+          await expect(install).toBeDisabled()
           await expect(page.getByText('묶음 읽는 중')).toHaveCount(0)
           await page.screenshot({ path: testInfo.outputPath(`single-${index}.png`) })
         }
-      } else {
-        await page.getByRole('button', { name: '새로 3개 한꺼번에 가져오기' }).click()
-        const list = page.locator('.ai-list')
+      } else if (valid) {
+        await page.getByRole('button', { name: '새로 4개 한꺼번에 가져오기' }).click()
         for (const { name, reason } of bundles) {
-          await expect(list.getByText(`${name} · 가져오기 불가 · ${reason} · ${nextStep}`)).toBeVisible({ timeout: 3000 })
+          await expect(issue(name, reason)).toBeVisible({ timeout: 3000 })
         }
+        await expect(list.getByText('1개 가져옴', { exact: true })).toBeVisible()
+        await expect(list.getByText(/정상 소품 · 가져오기 불가/)).toHaveCount(0)
+        expect(registered(valid.assetId)).toBe(true)
+        for (const { assetId } of bundles) expect(registered(assetId)).toBe(false)
         await expect(list.getByText('판 선택 필요', { exact: false })).toHaveCount(0)
         await page.screenshot({ path: testInfo.outputPath('batch.png') })
+
+        const [wall, prop, top] = bundles
+        await list.getByRole('button', { name: new RegExp(top.name) }).click()
+        await test.step('rereading clears only the corrected wall warning', async () => {
+          publish(library, 'wall', wall.name, '', quarterWallFiles(), { assetId: wall.assetId, exportVersion: 2 })
+          await reread.click()
+          await expect(issue(wall.name, wall.reason)).toHaveCount(0)
+          await expect(issue(prop.name, prop.reason)).toBeVisible()
+          await expect(issue(top.name, top.reason)).toBeVisible()
+          expect(registered(wall.assetId)).toBe(false)
+          await page.screenshot({ path: testInfo.outputPath('reread.png') })
+        })
+        await test.step('individual install clears only the installed prop warning', async () => {
+          publish(library, 'prop', prop.name, '', propFiles(), { assetId: prop.assetId })
+          await list.getByRole('button', { name: new RegExp(prop.name) }).click()
+          await expect(issue(prop.name, prop.reason)).toBeVisible()
+          await install.click()
+          await expect(issue(prop.name, prop.reason)).toHaveCount(0)
+          await expect(issue(top.name, top.reason)).toBeVisible()
+          expect(registered(prop.assetId)).toBe(true)
+          await page.screenshot({ path: testInfo.outputPath('installed.png') })
+        })
+      } else if (named) {
+        await install.click()
+        await expect(list.getByRole('button', { name: /돌담.*게임 판 1/ })).toBeVisible()
+        publish(library, 'wall', '회색 벽', '', quarterWallFiles(65), { assetId: named.assetId, exportVersion: 2 })
+        await reread.click()
+        await expect(list.getByRole('button', { name: /돌담.*새 판/ })).toBeVisible()
+        await list.getByRole('button', { name: '방 재료 새 판 1개 한꺼번에 가져오기' }).click()
+        await expect(issue('돌담', 'wall.json의 조각 구성과 벽 높이를 확인하세요.')).toBeVisible()
+        await expect(list.getByText(/회색 벽 · 가져오기 불가/)).toHaveCount(0)
+        await page.screenshot({ path: testInfo.outputPath('named-update.png') })
       }
-      for (const { assetId } of bundles) expect(existsSync(join(game, 'assets/characters', aixelAssetName(assetId)))).toBe(false)
+      if (mode === 'single') {
+        for (const { assetId } of bundles) {
+          expect(registered(assetId)).toBe(false)
+        }
+      }
     } finally {
       await app.close()
       rmSync(root, { recursive: true, force: true })
