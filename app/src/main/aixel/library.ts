@@ -321,6 +321,8 @@ export interface LibraryReadOptions {
   readAt?: Date
   recovered?: Extract<AixelLibraryView, { state: 'ready' }>['recovered']
   rolledBack?: AixelRolledBack[]
+  /** W93 review 6: the formats of the game's rooms, read only when a wall set differs from the make settings. */
+  roomFormats?: () => AixelRoomFormat[]
 }
 
 function gameRoomFormat(game: string): AixelRoomFormat | null {
@@ -330,7 +332,7 @@ function gameRoomFormat(game: string): AixelRoomFormat | null {
   } catch { return null }
 }
 
-function bundleFormatWarning(bundle: LibraryBundle, current: AixelRoomFormat | null): string | undefined {
+function bundleFormat(bundle: LibraryBundle, current: AixelRoomFormat | null): { warning: string; format: AixelRoomFormat } | undefined {
   if (!current || !usesAixelRoomFormat(bundle.kind)) return
   const path = bundle.kind + '.json'
   if (!bundle.files[path]) return
@@ -340,7 +342,7 @@ function bundleFormatWarning(bundle: LibraryBundle, current: AixelRoomFormat | n
     const format = readAixelRoomFormat(bundle.kind, JSON.parse(bytes.toString('utf8')))
     if (!format) return
     const differences = aixelRoomFormatDifferences(format, current, '게임')
-    if (differences.length) return `이 게임의 지금 제작 설정과 다릅니다 · ${differences.join(' · ')}. 새 방에 쓰려면 aixel에서 다시 만드세요.`
+    if (differences.length) return { format, warning: `이 게임의 지금 제작 설정과 다릅니다 · ${differences.join(' · ')}. 새 방에 쓰려면 aixel에서 다시 만드세요.` }
   } catch { /* Full validation when planning the import reports bad bundle files. */ }
 }
 
@@ -355,16 +357,21 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
   const mine = bundles.filter((bundle) => bundle.profile === null || bundle.profile.gameId === options.gameId)
   const sets = new Map(mine.flatMap((set) => set.contains.map((id) => [id, { assetId: set.source.assetId, name: set.name }] as const)))
   const currentFormat = gameRoomFormat(game.path)
+  let roomFormats: AixelRoomFormat[] | undefined
+  const fitsRoom = (format: AixelRoomFormat) => (roomFormats ??= options.roomFormats?.() ?? [])
+    .some((room) => !aixelRoomFormatDifferences(format, room, '방').length)
   const entries = mine.map((bundle): AixelLibraryEntry => {
     const found = byId.get(bundle.source.assetId)
     const partOf = bundle.kind === 'effect' ? sets.get(bundle.source.assetId) : undefined
     const thumbnail = bundleThumbnail(bundle)
     const effect = thumbnail ? null : bundleEffect(bundle)
-    const formatWarning = bundleFormatWarning(bundle, currentFormat)
+    const differs = bundleFormat(bundle, currentFormat)
+    const formatWarning = differs?.warning
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail, ...(effect && { effect }), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
       ...(partOf && { partOf }), ...(formatWarning && { formatWarning }),
+      ...(differs && bundle.kind === 'wall' && fitsRoom(differs.format) && { fitsRoom: true }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
     }

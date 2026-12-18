@@ -14,7 +14,7 @@ import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoo
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
-import { exitFramePick, exitFrameSet, paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
+import { exitFrameSet, exitFramePick, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -693,6 +693,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.terrain, map.terrains, background.floor])
   const wallFallbacks = useMemo(() => roomWallFallbacks({ view: map.view, size: map.size, walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
     initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits])
+  const frameSets = useMemo(() => Object.values(initial.props).some(({ exitSet }) => exitSet), [initial.props])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
   const doodleBlockCount = map.doodleApplied?.pass.length ?? 0
   const registeredPlayer = useMemo(() => {
@@ -977,7 +978,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (!stroke.current) setWallSkipped([...skipped])
       else if (skipped.size) setWallSkipped((names) => [...new Set([...names, ...skipped])])
       if (next === current) return
-      next = resolveRoomWalls(next, initial.wallSets, current)
+      next = resolveWalls(next, current)
     } else {
       next = withCellPass(current, cells, pass)
       if (next === current) return
@@ -1018,8 +1019,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     cancelPointerEdit()
     const current = latest.current
     if (next === current) return false
-    return edit(next.walls !== current.walls || next.exits !== current.exits ? resolveRoomWalls(next, initial.wallSets, current) : next,
+    return edit(next.walls !== current.walls || next.exits !== current.exits ? resolveWalls(next, current) : next,
       false, remember)
+  }
+
+  /** Walls and pieces after an edit, with the door frames of exits whose wall side changed (W93 review 1, 2). */
+  function resolveWalls(next: RoomPlacement, current: RoomPlacement): RoomPlacement {
+    const resolved = resolveRoomWalls(next, initial.wallSets, current)
+    const framed = reframeExits(resolved, current, initial.props)
+    return framed === resolved ? resolved : resolveRoomWalls(framed, initial.wallSets, current)
   }
 
   function replaceRoomPlayer(player: string) {
@@ -1251,19 +1259,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setDoodleExit(cell)
   }
 
-  /**
-   * W93 #9: when an exit is placed or moved, fills its door frames from its frame set (the one its closed frame belongs
-   * to, or the room's only set) by the wall it stands in. An older frame without a set stays the person's choice.
-   */
-  function pickExitFrames(room: RoomPlacement, index: number): { room: RoomPlacement; note: string } {
+  /** W93 #9: what the person still decides about the frames of the exit just placed or moved (`resolveWalls` picks them). */
+  function exitFrameNote(index: number): string {
+    const room = latest.current
     const exit = room.exits[index]
     const set = exit && exitFrameSet(initial.props, exit.frame)
-    if (!exit || !set) return { room, note: '' }
-    const pick = exitFramePick(resolveRoomWalls(room, initial.wallSets, latest.current), exit.cell, initial.props, set)
-    if (!pick) return { room, note: '문틀 방향 모름 · 직접 고르기' }
-    const { frame: _frame, openFrame: _open, lockedFrame: _locked, frameFlip: _flip, ...rest } = exit
-    const exits = room.exits.map((entry, i) => i === index ? { ...rest, ...pick } : entry)
-    return { room: { ...room, exits }, note: pick.openFrame ? '' : '열린 그림 없음' }
+    if (!exit || !set) return ''
+    if (!exitFramePick(room, exit.cell, initial.props, set)) return '문틀 방향 모름 · 직접 고르기'
+    return exit.openFrame ? '' : '열린 그림 없음'
   }
 
   function putExit(cell: Point, fromDoodle = false) {
@@ -1275,10 +1278,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (existing !== exitIndex) setNotice('이미 출입구가 있는 칸')
         return
       }
-      const picked = pickExitFrames({ ...current, exits: current.exits.map((entry, i) => i === exitIndex ? { ...entry, cell } : entry) }, exitIndex ?? -1)
-      if (updatePlacement(picked.room)) {
+      if (updatePlacement({ ...current, exits: current.exits.map((entry, i) => i === exitIndex ? { ...entry, cell } : entry) })) {
         setExitMode('select')
-        if (picked.note) setNotice(picked.note)
+        const note = exitFrameNote(exitIndex ?? -1)
+        if (note) setNotice(note)
       }
       return
     }
@@ -1310,12 +1313,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const applied = roomDoodleApplied(doodleSource, current.doodleApplied)
       next.doodleApplied = { ...applied, exits: [...applied.exits, { id: exitID, cell }] }
     }
-    const picked = pickExitFrames(next, current.exits.length)
-    if (updatePlacement(picked.room)) {
+    if (updatePlacement(next)) {
       setDoodleExit(null)
       setExitIndex(current.exits.length)
       setExitMode('select')
-      if (picked.note) setNotice(picked.note)
+      const note = exitFrameNote(current.exits.length)
+      if (note) setNotice(note)
     }
   }
 
@@ -2083,17 +2086,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       setNotice('다른 출입구와 이름 겹침')
       return
     }
-    const next = { ...exit, ...patch }
+    let next = { ...exit, ...patch }
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
     if (!next.lockedFrame) delete next.lockedFrame
-    if ('frame' in patch) {
-      // W93: a closed frame picked by hand fills its set's other frames when it is the one the wall asks for.
-      delete next.frameFlip
-      const set = next.frame ? exitFrameSet(initial.props, next.frame) : undefined
-      const pick = set ? exitFramePick(map, next.cell, initial.props, set) : null
-      if (pick?.frame === next.frame) Object.assign(next, pick)
-    }
+    if (!next.frameFlip) delete next.frameFlip
+    // W93 review 3: a closed frame picked by hand brings its own set's other frames.
+    if ('frame' in patch) next = pickClosedFrame(map, next, initial.props)
     if (!next.framePosition) delete next.framePosition
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
@@ -3176,9 +3175,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 condition={<RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />}
                 preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
+                flip={map.view === 'top-down' || map.view === 'quarter' ? { value: !!pickedExit.frameFlip, change: (frameFlip) => updateExit({ frameFlip: frameFlip || undefined }) } : undefined}
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
-              {!pickedExit.openFrame && exitFrameSet(initial.props, pickedExit.frame) && <p className="room-reason">열린 그림 없음</p>}
+              {/* W93 review 9: the line keeps its place so the fields below do not move. */}
+              {frameSets && <p className="room-reason" style={{ visibility: !pickedExit.openFrame && exitFrameSet(initial.props, pickedExit.frame) ? undefined : 'hidden' }}>열린 그림 없음</p>}
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []}
                 disabled={locked} change={updateExit}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {

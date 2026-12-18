@@ -3,8 +3,8 @@ import { readMapOutput, writeMapOutput, type MapOutput, type MapSettings } from 
 import { roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import {
-  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom, topWallGrid,
-  type RoomWallSets
+  copyRoomPerimeter, exitFramePick, exitFrameSet, paintRoomWalls, pickClosedFrame, reframeExits, resolveRoomWalls, roomWallFallbacks,
+  surroundRoom, topRoomWallPieces, topWallGrid, type RoomWallSets
 } from '../../src/shared/maker/roomWalls'
 import { TOP_WALL_REQUIRED, topWallPieces, type ExitSide } from '../../src/shared/maker/topWalls'
 import { TOP_DOOR_SET, TOP_DOOR_STATES, TOP_WALL_SET, TOP_WALL_TILE, topDoorName } from '../fixtures/top-wall'
@@ -123,4 +123,69 @@ it('reads a top-down map with set names and frameFlip, and refuses :low keys and
   expect(readMapOutput(output, settings)).not.toBeNull()
   expect(readMapOutput({ ...output, exits: [{ id: 'door', cell: [3, 0], frameFlip: false }] }, settings)).toBeNull()
   expect(readMapOutput({ ...output, walls: output.walls.map((row) => row.map((key) => key && `${key}:low`)) }, settings)).toBeNull()
+})
+
+describe('W93 review', () => {
+  const props = doorProps()
+  /** The editor's `resolveWalls`: walls, then the frames of exits whose wall side changed, then pieces again. */
+  const after = (before: RoomPlacement, next: RoomPlacement) => {
+    const resolved = resolveRoomWalls(next, sets, before)
+    const framed = reframeExits(resolved, before, props)
+    return framed === resolved ? resolved : resolveRoomWalls(framed, sets, before)
+  }
+  const place = (room: RoomPlacement, cell: [number, number]) => after(room, { ...room, exits: [{ id: 'door', cell }] })
+  const frames = (room: RoomPlacement) => {
+    const { frame, openFrame, lockedFrame, frameFlip } = room.exits[0]
+    return { frame, openFrame, lockedFrame, frameFlip }
+  }
+  const sideFrames = (side: ExitSide, flip = false) => ({ frame: topDoorName(side, 'closed'), openFrame: topDoorName(side, 'open'),
+    lockedFrame: topDoorName(side, 'locked'), frameFlip: flip || undefined })
+
+  it('1: picks the door frames again when the walls around a door turn it', () => {
+    const vertical = place(painted(['########', '#..#...#', '#..#...#', '#..#...#', '########']), [3, 2])
+    expect(frames(vertical)).toEqual(sideFrames('side'))
+    const erased = after(vertical, paintRoomWalls(vertical, [[3, 1], [3, 3]], null, sets))
+    const horizontal = after(erased, paintRoomWalls(erased, [[1, 2], [2, 2], [4, 2], [5, 2], [6, 2]], TOP_WALL_SET, sets))
+    expect(frames(horizontal)).toEqual(sideFrames('up'))
+  })
+
+  it('2: keeps the person\'s frames when a door moves along a wall of the same side, and picks again when the side changes', () => {
+    const ring = painted(['########', '#......#', '#......#', '#......#', '########'])
+    const placed = place(ring, [3, 0])
+    const chosen = { ...placed, exits: [{ ...placed.exits[0], openFrame: topDoorName('down', 'open') }] }
+    const moved = after(chosen, { ...chosen, exits: [{ ...chosen.exits[0], cell: [5, 0] }] })
+    expect(frames(moved)).toEqual({ ...sideFrames('up'), openFrame: topDoorName('down', 'open') })
+    const turned = after(moved, { ...moved, exits: [{ ...moved.exits[0], cell: [7, 2] }] })
+    expect(frames(turned)).toEqual(sideFrames('side', true))
+    // Painting a wall elsewhere is no reason to pick again.
+    const painted2 = after(chosen, paintRoomWalls(chosen, [[2, 2]], TOP_WALL_SET, sets))
+    expect(frames(painted2)).toEqual(frames(chosen))
+  })
+
+  it('3: a closed frame of another set brings its own frames and leaves no picture of the old set', () => {
+    const room = place(painted(['########', '#......#', '#......#', '#......#', '########']), [3, 0])
+    const other = { ...props, other_up_closed: { exitSide: 'up' as const, exitState: 'closed' as const, exitSet: 'other' } }
+    const picked = pickClosedFrame(room, { ...room.exits[0], frame: 'other_up_closed' }, other)
+    expect(picked).toMatchObject({ frame: 'other_up_closed', lockedFrame: 'other_up_closed' })
+    expect(picked.openFrame).toBeUndefined()
+  })
+
+  it('4: at a corner the person\'s mirroring stays and the chosen side brings its other frames', () => {
+    const room = place(painted(['########', '#......#', '#......#', '#......#', '########']), [0, 0])
+    expect(frames(room)).toEqual({})
+    const picked = pickClosedFrame(room, { ...room.exits[0], frame: topDoorName('side', 'closed'), frameFlip: true }, props)
+    expect(picked).toMatchObject({ ...sideFrames('side', true) })
+    // The wall asks for this frame unmirrored: the wall decides.
+    const top = place(painted(['########', '#......#', '#......#', '#......#', '########']), [3, 0])
+    expect(pickClosedFrame(top, { ...top.exits[0], frame: topDoorName('up', 'closed'), frameFlip: true }, props).frameFlip).toBeUndefined()
+  })
+
+  it('5: a hidden cell of a set that is not loaded is −1; its other cells keep their saved piece', () => {
+    const room = painted(['########', '########', '#......#', '#......#', '########'])
+    const gone = { ...room, walls: room.walls.map((row, y) => row.map((key, x) => (y === 0 && x === 3) || (y === 3 && x === 0) ? 'gone' : key)),
+      wallPieces: room.wallPieces.map((row, y) => row.map((piece, x) => y === 0 && x === 3 ? 0 : y === 3 && x === 0 ? 2 : piece)) }
+    const { pieces } = topRoomWallPieces(gone, sets)
+    expect(pieces[0][3]).toBe(-1)
+    expect(pieces[3][0]).toBe(2)
+  })
 })

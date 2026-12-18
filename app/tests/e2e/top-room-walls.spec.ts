@@ -1,6 +1,7 @@
 // W93 ③: a top-down wall set from aixel goes into a room: import, wall tool, surround (with the base floor question),
 // partitions and L rooms drawn by the contract, door frames picked by the wall, and the new-room perimeter copy.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -14,12 +15,18 @@ import { TOP_WALL_REQUIRED, topWallPieces } from '../../src/shared/maker/topWall
 import type { AppConfig } from '../../src/shared/types'
 import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileJson } from '../fixtures/aixel-tiles'
 import { copyRoomExample, placementPath, readPlacement, registeredRoomPath } from '../fixtures/rooms'
-import { topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_SET, TOP_WALL_TILE } from '../fixtures/top-wall'
+import { TOP_DOOR_STATES, topDoorFiles, topDoorName, topWallSetFiles, TOP_WALL_SET, TOP_WALL_TILE } from '../fixtures/top-wall'
+import type { ExitSide } from '../../src/shared/maker/topWalls'
 import { MANUAL_AGENTS } from './agents-off'
 
 const appDir = join(__dirname, '../..')
 const SHOTS = process.env.TOP_WALL_SHOTS ?? join(appDir, 'test-results', 'top-wall-shots')
 const wall = aixelAssetName(TILE_ASSETS.wall.id)
+const doorSides: readonly ExitSide[] = ['up', 'side', 'down']
+const doorId = (side: ExitSide, state: string) =>
+  `5a0d0000-0000-4000-8000-${String(doorSides.indexOf(side) * 3 + TOP_DOOR_STATES.indexOf(state as 'closed')).padStart(12, '0')}`
+/** The game's name for a door frame imported from aixel (W93 review 8): `aixel_<ID>`, its set still `top_door`. */
+const door = (side: ExitSide, state: string) => aixelAssetName(doorId(side, state))
 const size: Point = [10, 8]
 const setting: Pick<MapSettings, 'size' | 'tileSize' | 'view'> = { size, tileSize: TOP_WALL_TILE, view: 'top-down' }
 let root: string, game: string, library: string, app: ElectronApplication | null, page: Page
@@ -114,11 +121,24 @@ test.beforeEach(() => {
   const prefix = `assets/${TOP_WALL_SET}/`
   publishTileBundle(library, 'wall', 1, Object.fromEntries(Object.entries(topWallSetFiles())
     .map(([path, bytes]) => [path.slice(prefix.length), bytes])))
-  // Door frames registered in the game's character folder (the fixture keys them under assets/<name>/).
-  for (const [path, bytes] of Object.entries(topDoorFiles())) {
-    const target = join(game, 'assets/characters', path.slice('assets/'.length))
-    mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, bytes)
+  // W93 review 8: the nine door frames are aixel prop bundles, brought in through 「aixel에서 가져오기」.
+  const doors = topDoorFiles()
+  for (const side of doorSides) {
+    for (const state of TOP_DOOR_STATES) {
+      const name = topDoorName(side, state)
+      const folder = join(library, 'exports', doorId(side, state))
+      const files: Record<string, Buffer> = { 'asset.json': tileJson({ version: 1, kind: 'prop', palette: { file: null, colors: ['#5f8a4f', '#2e648a'] } }),
+        'prop.json': doors[`assets/${name}/prop.json`], 'prop.png': doors[`assets/${name}/${name}.png`] }
+      for (const [file, bytes] of Object.entries(files)) {
+        mkdirSync(dirname(join(folder, file)), { recursive: true })
+        writeFileSync(join(folder, file), bytes)
+      }
+      writeFileSync(join(folder, 'export.json'), tileJson({
+        version: 2, libraryId: TILE_LIBRARY, assetId: doorId(side, state), exportVersion: 1, kind: 'prop', name: `문틀 ${side} ${state}`,
+        profile: null, motions: {}, exportedAt: '2026-12-08T08:00:00.000Z', rig: { body: null, weaponPart: false, hasPartRig: false },
+        files: Object.fromEntries(Object.entries(files).map(([file, bytes]) => [file, createHash('sha256').update(bytes).digest('hex')]))
+      }))
+    }
   }
   writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2] }))
   mkdirSync(join(game, 'art/make'), { recursive: true })
@@ -150,6 +170,10 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   await importWall()
   await expect(page.getByRole('button', { name: '방에 놓기', exact: true })).toBeVisible()
   await shot('import-place')
+  await page.getByRole('button', { name: '새로 9개 한꺼번에 가져오기' }).click()
+  await expect.poll(() => doorSides.flatMap((side) => TOP_DOOR_STATES.map((state) => {
+    try { return JSON.parse(readFileSync(join(game, 'assets/characters', door(side, state), 'prop.json'), 'utf8')).exitSet } catch { return null }
+  }))).toEqual(Array(9).fill('top_door'))
 
   await openRoom('make', 'top_room')
   await expect(roomButton('높이')).toHaveCount(0)
@@ -182,8 +206,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
     await roomButton('새 출입구').click()
     await page.mouse.click(...await cell(at))
     await expect.poll(() => readPlacement(game, 'top_room').exits[index]).toMatchObject({
-      cell: at, frame: topDoorName(side as 'up', 'closed'), openFrame: topDoorName(side as 'up', 'open'),
-      lockedFrame: topDoorName(side as 'up', 'locked')
+      cell: at, frame: door(side as 'up', 'closed'), openFrame: door(side as 'up', 'open'), lockedFrame: door(side as 'up', 'locked')
     })
     expect(readPlacement(game, 'top_room').exits[index].frameFlip).toBe(flip ? true : undefined)
   }
@@ -194,6 +217,20 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   await page.mouse.click(...await cell([0, 0]))
   await expect(room().getByText('문틀 방향 모름 · 직접 고르기', { exact: true })).toBeVisible()
   expect(readPlacement(game, 'top_room').exits[4].frame).toBeUndefined()
+  // Review 4: the person picks the side frame and mirrors it; the set's other frames of that side come along.
+  await choose('닫힌 문틀').selectOption(door('side', 'closed'))
+  await expect.poll(() => readPlacement(game, 'top_room').exits[4]).toMatchObject({ frame: door('side', 'closed'), openFrame: door('side', 'open') })
+  await room().getByRole('group', { name: '문 그림 좌우' }).getByRole('button', { name: '뒤집기' }).click()
+  await expect.poll(() => readPlacement(game, 'top_room').exits[4].frameFlip).toBe(true)
+  // Review 9: 「열린 그림 없음」 has its place kept, so the fields below stay put.
+  const linkBox = async () => (await room().getByRole('combobox', { name: /^이어지는 방/ }).boundingBox())?.y
+  const before = await linkBox()
+  await expect(room().getByText('열린 그림 없음', { exact: true })).toBeHidden()
+  await choose('열린 문틀').selectOption('')
+  await expect(room().getByText('열린 그림 없음', { exact: true })).toBeVisible()
+  expect(await linkBox()).toBe(before)
+  expect(readPlacement(game, 'top_room').exits[4].frameFlip).toBe(true)
+  await shot('door-corner-flip')
 
   // Put in the game (the copied add-on draws top-down walls): walls, pieces and the mirrored frame reach map.json.
   await room().getByRole('region', { name: 'Godot에서 해 보기' })
@@ -205,7 +242,7 @@ test('imports a top-down wall set, walls a room with its pieces, picks door fram
   const installed = JSON.parse(readFileSync(join(registeredRoomPath(game, 'top_room'), 'map.json'), 'utf8')) as RoomPlacement
   const saved = readPlacement(game, 'top_room')
   expect(installed).toMatchObject({ view: 'top-down', wallSets: [{ name: wall }], walls: saved.walls, wallPieces: saved.wallPieces })
-  expect(installed.exits[2]).toMatchObject({ cell: [9, 3], frame: topDoorName('side', 'closed'), frameFlip: true })
+  expect(installed.exits[2]).toMatchObject({ cell: [9, 3], frame: door('side', 'closed'), frameFlip: true })
 
   // An L room drawn by hand: the corner cut away on the upper right.
   await openRoom('make', 'top_l')

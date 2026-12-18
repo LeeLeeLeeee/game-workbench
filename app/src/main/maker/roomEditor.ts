@@ -45,7 +45,7 @@ import { addRoomVersion, markRoomCheck, markRoomInGame, nextRoomVersion, readRoo
 import { sameRoomVersion, type RoomCheckMark, type RoomVersions, type RoomVersionSave, type RoomVersionTry } from '../../shared/maker/roomVersions'
 import { createMakeStore } from './store'
 import { getGameMake, productionSettings } from '../productionFiles'
-import { aixelRoomFormatDifferences, readAixelRoomFormat } from '../aixel/roomFormat'
+import { aixelRoomFormatDifferences, readAixelRoomFormat, type AixelRoomFormat } from '../aixel/roomFormat'
 import { getMake } from './usecases'
 
 const step = '05-map'
@@ -704,6 +704,17 @@ function sideRoomNames(game: string, current: string): Map<string, boolean> {
   }
   names.delete(current)
   return names
+}
+
+/** W93 review 6: the cell size and view of each room of the game, so a wall set that fits one can be placed there. */
+export function gameRoomFormats(game: string): AixelRoomFormat[] {
+  return [...sideRoomNames(game, '').keys()].flatMap((name) => {
+    try {
+      const { work, made, inGame } = readRoomData(roomFiles(game, name))
+      const { tileSize, view } = roomSettings(game, name, work ?? inGame ?? made)
+      return [{ tileSize, view }]
+    } catch { return [] }
+  })
 }
 
 function roomLinkTitle(game: string, files: RoomFiles): string {
