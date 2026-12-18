@@ -33,6 +33,7 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
         ground: { file: 'ground.png', size: [1280, 192] },
         // A side room before its player is placed still shows the whole room (review W59a 3).
         actors: folder === 'side-empty' ? [] : [{ asset: 'hero', at: [144, 80], tag: 'player', scale: 1, order: 0 }],
+        ...(folder === 'top-down' ? { feet: { hero: [8, 14] } } : {}),
         actorAssets: { hero: { file: 'res://actor.png', size: [16, 16], anchor: [8, 12] } }
       }))
       writePng(`${folder}/ground.png`, 1280, 192)
@@ -45,6 +46,8 @@ it.skipIf(!existsSync(godot))('fills the window with a wide side room at both wi
     expect(output).toContain('SIDE_ROOM [true,true]')
     expect(output).toContain('SIDE_EMPTY [true,true]')
     expect(output).toContain('TOP_DOWN_WALK true')
+    expect(output).toContain('ACTOR_DEFAULT_FEET true')
+    expect(output).toContain('ACTOR_ROOM_FEET true')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

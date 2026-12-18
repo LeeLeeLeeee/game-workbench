@@ -82,7 +82,11 @@ Workbench는 설치할 때 `.workbench/aixel-imports/<assetId>/registered-v2.jso
 
 방향 그림을 확정했으면 `asset.json.directions`에 `set`, `base`, `drawn`, `flip`을 씁니다. `set`은 `top-down` 또는 `quarter`이며, `drawn`의 첫 항목은 `base`입니다. 기준 방향의 파일은 `기준그림.png`입니다. `drawn`의 나머지 방향에는 `기준그림-<방향>.png`를 한 장씩 넣습니다. 이 그림들의 너비와 높이는 기준 그림과 같습니다. `flip`은 뒤집을 방향을 원본 방향에 대응시키며 별도의 PNG가 필요하지 않습니다. 방향 PNG도 `export.json.files`에 해시를 기록합니다.
 
-Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방향>"]`에 그림의 너비와 높이, `frameCount: 1`, `of: "기준그림"`, `dir`을 기록합니다. 묶음의 방향 PNG에는 별도 동작 ID나 컷 ID가 필요하지 않습니다. 다음 판에서 방향 그림이 빠지면 가져오기 화면에서 파일과 동작 항목을 함께 지울지 고릅니다. 남긴 그림은 뒤에도 게임 파일로 보존합니다. 방향 세트가 같으면 남긴 그림을 게임 방향 목록에서도 계속 씁니다. v1에는 `directions`를 쓸 수 없습니다.
+`directions.groundY`는 그린 방향마다 그림 위에서 0부터 세는 발 줄을 담는 선택 필드입니다. 예를 들어 `{ "s": 62, "e": 62, "n": 59 }`를 기록할 수 있습니다. 가로로 뒤집어 쓰는 방향은 원본 PNG와 같은 값을 씁니다. 값은 해당 PNG 높이보다 작은 정수여야 합니다.
+
+Workbench는 방향 PNG를 설치할 때 `asset.json.motions["기준그림-<방향>"]`에 그림의 너비와 높이, `frameCount: 1`, `of: "기준그림"`, `dir`을 기록합니다. 발 높이가 있으면 각 PNG의 동작 항목에 `directionGroundY`를 기록하며, 기준 방향은 `motions["기준그림"]`에 저장합니다. 게임 PNG를 유지하면 그 그림의 기존 방향 발 높이를 유지합니다. 방향 발 높이가 없는 그림은 종전의 배치 기준을 씁니다.
+
+묶음의 방향 PNG에는 별도 동작 ID나 컷 ID가 필요하지 않습니다. 다음 판에서 방향 그림이 빠지면 가져오기 화면에서 파일과 동작 항목을 함께 지울지 고릅니다. 남긴 그림은 뒤에도 게임 파일로 보존합니다. 방향 세트가 같으면 남긴 그림을 게임 방향 목록에서도 계속 씁니다. v1에는 `directions`를 쓸 수 없습니다.
 
 부위 리그를 쓴 에셋도 v2로 내보냅니다. 묶음에는 합친 기준 그림과 가로 동작 시트, `export.json.rig` 요약을 넣습니다. 요약의 `body`는 몸 종류, `weaponPart`는 무기 부위 유무, `hasPartRig`는 부위 리그 유무입니다. aixel은 편집 원본, `rig.json`, 부위 JSON과 부위 레이어 PNG를 라이브러리에 보관합니다. Workbench는 이전한 캐릭터의 옛 `06-parts`를 보존합니다. aixel 관리 캐릭터의 리그 요약은 가져온 묶음에서 읽고, 새 동작은 aixel에서 만듭니다.
 

@@ -136,6 +136,8 @@ func play_facing(asset: Dictionary, motion: String, facing: Vector2) -> void:
 
 해당 방향 동작이 없으면 기준 동작으로 돌아가고, 왼쪽을 향하면 좌우로 뒤집습니다. 같은 에셋·동작·방향의 누락 경고는 한 번만 냅니다. 방향 벡터가 0이면 기준 동작을 뒤집기 없이 씁니다.
 
+선택한 그림의 동작 항목에 가져온 방향 발 높이(`directionGroundY`)가 있으면 `pick`은 그 값을 `groundY`로 돌려줍니다. 뒤집어도 같은 값입니다. 발밑이 노드의 원점이고 `centered = false`인 스프라이트를 세울 때는 `offset.y = -float(choice.get("groundY", frame_height))`로 발 줄을 원점에 맞춥니다.
+
 ## 맵 로더
 
 `map.gd`의 `open(방 폴더, 옵션)`에 `map.json`이 있는 폴더를 넘깁니다. 모든 위치는 바닥 PNG의 왼쪽 위가 원점인 방 좌표입니다. 옵션 `collision_layer`는 Godot 레이어 번호(기본 1), `side_boundaries`는 옆모습 방의 좌우 벽을 켜는 값(기본 false)입니다. 1판에는 바닥과 통행 정보가 없으므로 경고를 남기고 `cell_at`과 `cell_center`를 제공합니다.

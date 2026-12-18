@@ -9,7 +9,7 @@ import { isAixelTileKind, readTileBundle } from './aixelTileBundle'
 import { AIXEL_SET_PHASES, type AixelAssetKind, type AixelSetPhases } from '../../shared/aixelImport'
 import { parseAixelRig } from './aixelMetadata'
 import { productionMotion, readAixelLayout } from './aixelMerge'
-import { parseProductionPalette, readAssetLayout } from './layout'
+import { isGroundY, parseProductionPalette, readAssetLayout } from './layout'
 import { contractPathProblem, readImage, registrationBytes, registrationJson, safeRegistrationPath } from './registrationOutput'
 import { validHash } from './registrationState'
 
@@ -172,10 +172,14 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     readImage(bytes, file)
     inputs.set(file, bytes)
   }
-  const directionPictures = new Map<string, DirectionId>()
+  const directionPictures = new Map<string, { direction: DirectionId; groundY?: number }>()
+  let baseDirectionGroundY: number | undefined
   if (directions) {
     if (directions.drawn[0] !== directions.base) throw new Error('asset.json의 방향 목록에서 기준 방향을 먼저 적으세요.')
     const base = motions.get('기준그림')!.motion
+    const ground = isRecord(raw.directions) && isRecord(raw.directions.groundY) ? raw.directions.groundY : {}
+    const baseY = ground[directions.base]
+    if (isGroundY(baseY, base.frameHeight)) baseDirectionGroundY = baseY
     for (const direction of directions.drawn) {
       if (direction === directions.base) continue
       const path = `기준그림-${direction}.png`
@@ -183,7 +187,8 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
       const { width, height } = readImage(png, path)
       if (width !== base.frameWidth || height !== base.frameHeight) throw new Error(`기준 그림과 방향 그림의 크기가 다릅니다. ${path}`)
       inputs.set(path, png)
-      directionPictures.set(path, direction)
+      const groundY = ground[direction]
+      directionPictures.set(path, { direction, ...(isGroundY(groundY, height) ? { groundY } : {}) })
     }
   }
   const inputPaths = ['asset.json', ...[...inputs.keys()].sort()]
@@ -204,7 +209,7 @@ function readBasicBundle(folder: string, manifest = registrationJson(folder, 'ex
     ...(cutIds ? { cutIds } : {}) }))
   // The creation height informs first-install suggestions. Keep the digest used by existing registrations.
   const personHeight = isRecord(manifest.bodySize) ? manifest.bodySize.personHeight : undefined
-  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, cutIds,
+  return { ...common, kind, hash, hashes, inputs, motions, palette, directions, directionPictures, baseDirectionGroundY, cutIds,
     bodyPersonHeight: isGameScale(personHeight) ? personHeight : null }
 }
 

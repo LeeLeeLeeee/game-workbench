@@ -10,7 +10,7 @@ import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
-import { readAssetInfo } from '../assets/layout'
+import { isGroundY, readAssetInfo } from '../assets/layout'
 import { readPropLayers } from '../assets/propLayers'
 import { registeredAsset, registeredAssets } from '../assets/scan'
 import { registeredDirectory } from '../assets/transfer'
@@ -315,7 +315,8 @@ export function roomResources(game: string, settings: MapSettings,
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
-        anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), height],
+        anchor: propPoint(registeredAnchor) ? registeredAnchor :
+          [Math.floor(width / 2), isGroundY(frame.directionGroundY, height) ? frame.directionGroundY : height],
         file: join(from, `${motion}.png`)
       }
     } catch {
