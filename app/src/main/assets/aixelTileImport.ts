@@ -131,7 +131,8 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     installed: previous ? { asset: gameAsset, dir, exportVersion: previous.version, displayName,
       importedAt: previous.record.updatedAt, base: 'import' } : null,
     bundleSummary: { base: picture(bundle.inputs.get(primary), join(folder, primary), 1)?.ref ?? null,
-      motions: [], colors: bundle.palette?.colors.length ?? 0, detail: bundle.detail },
+      motions: [], colors: bundle.palette?.colors.length ?? 0, detail: bundle.detail,
+      ...('wall' in bundle && bundle.wall ? { wall: bundle.wall } : {}) },
     files, motions: [], choices, notes, gameKeeps: null, suggested: null
   } satisfies Omit<AixelImportPlan, 'planHash'>
   const checks = [...(previous?.checks ?? []), ...[...reads].map(([path, bytes]) => ({ path, hash: fileHash(bytes) }))]

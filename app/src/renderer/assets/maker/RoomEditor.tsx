@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, use
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
-import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
+import { DESIGN_BACKGROUND_ID, duplicateExitCells, mapCanvas, mapCellAt, mapCellKey, mapCellPosition, mapRegistrationVersionProblem, mapLine, MAP_TERRAIN_LABEL_MAX, mapTerrainName, mapTileHeight, baseWalkTerrain, wallView, trimMapTerrainLabel, roomDimensionLabel, roomPictureOrder, sameHiddenTerrains, writeMapOutput, type MapPass, type MapPicture, type MapSettings } from '../../../shared/maker/map'
 import { heightGrid, heightStrokeCells, heightTileSurfaces, hitRoomHeight, projectHeight, stairChoices, unprojectHeight, unreachableWalkCells } from '../../../shared/maker/heightGeometry'
 import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
@@ -14,7 +14,7 @@ import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoo
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
-import { paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
+import { exitFramePick, exitFrameSet, paintRoomWalls, resolveRoomWalls, roomWallFallbacks, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -147,8 +147,14 @@ async function flushRoomSaves(): Promise<void> {
   await Promise.allSettled(roomSaves)
 }
 
-export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }: {
-  gameId: string; source: string; sourceSize: RoomPlacement['size']; onCreated: (name: string) => void; onCancel: () => void
+/** W93 decision 3: wall cells on the room's edge, which 「둘레 벽도 이어받기」 copies. */
+export function perimeterWallCount({ size: [width, height], walls }: Pick<RoomPlacement, 'size' | 'walls'>): number {
+  return walls.reduce((count, row, y) => count + row.filter((key, x) =>
+    key !== null && (x === 0 || y === 0 || x === width - 1 || y === height - 1)).length, 0)
+}
+
+export function NewRoomForm({ gameId, source, sourceSize, perimeterWalls, onCreated, onCancel }: {
+  gameId: string; source: string; sourceSize: RoomPlacement['size']; perimeterWalls: number; onCreated: (name: string) => void; onCancel: () => void
 }) {
   const [typedName, setName] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState('')
@@ -180,7 +186,7 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
     setBusy(true)
     setProblem('')
     try {
-      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName, copyPerimeter)
+      const result = await window.wb.makerRoomCreate(gameId, source, name, [Number(size[0]), Number(size[1])], displayName, copyPerimeter && perimeterWalls > 0)
       if (result.ok) onCreated(name)
       else setProblem(result.message ?? '방 만들기 실패')
     } catch (error) { setProblem(errorText(error)) }
@@ -188,7 +194,8 @@ export function NewRoomForm({ gameId, source, sourceSize, onCreated, onCancel }:
   }
   return <form className="room-create" aria-label="이 방으로 새 방" onSubmit={submit}>
     <p className="caption">이어받음 지형 종류·재료 · 배치 비움(캐릭터·소품·아이템·출입구)</p>
-    <label><input type="checkbox" checked={copyPerimeter} onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기</label>
+    <label><input type="checkbox" checked={copyPerimeter && perimeterWalls > 0} disabled={perimeterWalls === 0}
+      onChange={(event) => setCopyPerimeter(event.target.checked)} />둘레 벽도 이어받기{perimeterWalls === 0 && <small> · 둘레 벽 없음</small>}</label>
     <div className="room-create-title">
       <label>화면 이름 <input value={displayName} maxLength={80} aria-describedby={`${id}-title`}
         onChange={(event) => setDisplayName(event.target.value)} /></label>
@@ -213,7 +220,7 @@ export type RoomAssetRequest = { room: string } & ({ tool: 'exit'; tileSize: num
 
 interface EditorProps {
   gameId: string; name: string; title?: string; tabs?: ReactNode; actions?: ReactNode
-  form?: (sourceSize: RoomPlacement['size']) => ReactNode
+  form?: (sourceSize: RoomPlacement['size'], perimeterWalls: number) => ReactNode
   onBack: () => void
   onNewRoomAsset?: (request: RoomAssetRequest) => void
   backLabel?: string
@@ -960,7 +967,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       next = paintRoomTerrain(current, cells, terrain)
       if (next === current) return
     } else if (tool === 'wall') {
-      const key = wallBrush === 'erase' ? null : wallBrush === 'low' ? `${wall}:low` : wall
+      // W93: a top-down room has one wall brush; its keys never carry `:low`.
+      const key = wallBrush === 'erase' ? null : wallBrush === 'low' && current.view === 'quarter' ? `${wall}:low` : wall
       const skipped = new Set<string>()
       next = paintRoomWalls(current, cells, key, initial.wallSets, wallOccupancy(current, skipped))
       if (!stroke.current) setWallSkipped([...skipped])
@@ -987,6 +995,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (current.terrains.find((entry) => entry.id === id)?.pass === value) return
     edit({ ...current, terrains: current.terrains.map((entry) => entry.id === id ? { ...entry, pass: value } : entry) },
       false, remember)
+  }
+
+  /** W93 decision 5: asks once whether the cells that just got a top-down wall should take the room's base floor. */
+  function withBaseFloorUnderWalls(current: RoomPlacement, next: RoomPlacement): RoomPlacement {
+    const base = baseWalkTerrain(current.terrain, current.terrains)
+    if (!base) return next
+    const cells: Point[] = []
+    next.walls.forEach((row, y) => row.forEach((key, x) => {
+      if (key !== null && current.walls[y][x] === null && current.terrain[y][x] !== base.id) cells.push([x, y])
+    }))
+    if (!cells.length) return next
+    const label = mapTerrainName(base, current.terrains.indexOf(base))
+    if (!window.confirm(`새 벽 ${cells.length}칸 아래 지형을 기본 바닥(${label})으로 바꿀까요?`)) return next
+    return paintRoomTerrain(next, cells, base.id)
   }
 
   function updatePlacement(next: RoomPlacement): boolean {
@@ -1226,6 +1248,21 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     setDoodleExit(cell)
   }
 
+  /**
+   * W93 #9: when an exit is placed or moved, fills its door frames from its frame set (the one its closed frame belongs
+   * to, or the room's only set) by the wall it stands in. An older frame without a set stays the person's choice.
+   */
+  function pickExitFrames(room: RoomPlacement, index: number): { room: RoomPlacement; note: string } {
+    const exit = room.exits[index]
+    const set = exit && exitFrameSet(initial.props, exit.frame)
+    if (!exit || !set) return { room, note: '' }
+    const pick = exitFramePick(resolveRoomWalls(room, initial.wallSets, latest.current), exit.cell, initial.props, set)
+    if (!pick) return { room, note: '문틀 방향 모름 · 직접 고르기' }
+    const { frame: _frame, openFrame: _open, lockedFrame: _locked, frameFlip: _flip, ...rest } = exit
+    const exits = room.exits.map((entry, i) => i === index ? { ...rest, ...pick } : entry)
+    return { room: { ...room, exits }, note: pick.openFrame ? '' : '열린 그림 없음' }
+  }
+
   function putExit(cell: Point, fromDoodle = false) {
     if (doodleExit && !fromDoodle) return
     const current = latest.current
@@ -1235,8 +1272,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         if (existing !== exitIndex) setNotice('이미 출입구가 있는 칸')
         return
       }
-      if (updatePlacement({ ...current, exits: current.exits.map((entry, i) => i === exitIndex ? { ...entry, cell } : entry) })) {
+      const picked = pickExitFrames({ ...current, exits: current.exits.map((entry, i) => i === exitIndex ? { ...entry, cell } : entry) }, exitIndex ?? -1)
+      if (updatePlacement(picked.room)) {
         setExitMode('select')
+        if (picked.note) setNotice(picked.note)
       }
       return
     }
@@ -1268,10 +1307,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const applied = roomDoodleApplied(doodleSource, current.doodleApplied)
       next.doodleApplied = { ...applied, exits: [...applied.exits, { id: exitID, cell }] }
     }
-    if (updatePlacement(next)) {
+    const picked = pickExitFrames(next, current.exits.length)
+    if (updatePlacement(picked.room)) {
       setDoodleExit(null)
       setExitIndex(current.exits.length)
       setExitMode('select')
+      if (picked.note) setNotice(picked.note)
     }
   }
 
@@ -2043,6 +2084,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     if (!next.frame) delete next.frame
     if (!next.openFrame) delete next.openFrame
     if (!next.lockedFrame) delete next.lockedFrame
+    if ('frame' in patch) {
+      // W93: a closed frame picked by hand fills its set's other frames when it is the one the wall asks for.
+      delete next.frameFlip
+      const set = next.frame ? exitFrameSet(initial.props, next.frame) : undefined
+      const pick = set ? exitFramePick(map, next.cell, initial.props, set) : null
+      if (pick?.frame === next.frame) Object.assign(next, pick)
+    }
     if (!next.framePosition) delete next.framePosition
     if (!next.link) delete next.link
     if (!next.opens) delete next.opens
@@ -2386,7 +2434,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               setLayers(next)
             }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
             {wallFallbacks.length > 0 && <>
-              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>블록 조각으로 대신 그린 벽 {wallFallbacks.length}칸</Button>
+              <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
             </>}
             <Button disabled={!scene} onClick={() => { if (scene) void window.wb.revealInFinder(gameId, scene.path) }}>Godot 장면 폴더 열기</Button>
             {!scene && <p className="room-reason">장면 없음</p>}
@@ -2470,9 +2518,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </form>
     </dialog>
     <RegistrationBackups gameId={gameId} backups={registrationBackups} />
-    {form?.(map.size)}
+    {form?.(map.size, perimeterWallCount(map))}
     {creatingRoom && onRoomCreated && <NewRoomForm gameId={gameId} source={name}
-      sourceSize={map.size} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
+      sourceSize={map.size} perimeterWalls={perimeterWallCount(map)} onCancel={() => setCreatingRoom(false)} onCreated={onRoomCreated} />}
     {hasDuplicateExits && <section className="room-exit-repair" aria-label="같은 칸에 있는 출입구">
       <p>같은 칸에 출입구 둘 이상</p>
       {duplicateExits.map((group) => {
@@ -2497,14 +2545,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         <Button variant="segment" aria-pressed={tool === 'place'} onClick={() => chooseTool('place')}>놓기</Button>
         <Button variant="segment" aria-pressed={tool === 'terrain'} onClick={() => chooseTool('terrain')}>지형</Button>
         <Button variant="segment" aria-pressed={tool === 'pass'} onClick={() => chooseTool('pass')}>통행</Button>
-        {map.view === 'quarter' && <>
-          <Button variant="segment" aria-pressed={tool === 'wall'} onClick={() => chooseTool('wall')}>벽</Button>
-          <Button variant="segment" aria-pressed={tool === 'height'} onClick={() => chooseTool('height')}>높이</Button>
-        </>}
+        {wallView(map.view) && <Button variant="segment" aria-pressed={tool === 'wall'} onClick={() => chooseTool('wall')}>벽</Button>}
+        {map.view === 'quarter' && <Button variant="segment" aria-pressed={tool === 'height'} onClick={() => chooseTool('height')}>높이</Button>}
         <Button variant="segment" aria-pressed={tool === 'exit'} onClick={() => chooseTool('exit')}>출입구</Button>
         <Button variant="segment" aria-pressed={tool === 'picture'} onClick={() => chooseTool('picture')}>방 그림</Button>
       </div>
-      {map.view === 'quarter' && !wallNames.length && <span className="room-reason">벽 세트 없음</span>}
+      {wallView(map.view) && !wallNames.length && <span className="room-reason">벽 세트 없음</span>}
       {toggle('칸 맞춤', snap, setSnap)}
       <span className="room-bar-gap" />
       <span className="room-bar-label">보기</span>
@@ -2575,14 +2621,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {wallNames.map((name) => <option key={name} value={name}>{initial.wallSets[name].displayName || name}{initial.wallSets[name].displayName &&
                 initial.wallSets[name].displayName !== name ? ' · ' + name : ''}</option>)}
             </select>{wall && <small>{initial.wallSets[wall].displayName || wall}</small>}</label>
-            <Button aria-pressed={wallBrush === 'high'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
-            <Button aria-pressed={wallBrush === 'low'} disabled={locked || !wall} onClick={() => setWallBrush('low')}>낮은 벽</Button>
+            {map.view === 'top-down'
+              ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>
+              : <>
+                <Button aria-pressed={wallBrush === 'high'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
+                <Button aria-pressed={wallBrush === 'low'} disabled={locked || !wall} onClick={() => setWallBrush('low')}>낮은 벽</Button>
+              </>}
             <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
             <Button disabled={locked || !wall}
               onClick={() => {
                 const current = latest.current
                 const skipped = new Set<string>()
-                updatePlacement(surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped)))
+                const next = surroundRoom(current, wall, initial.wallSets, wallOccupancy(current, skipped))
+                updatePlacement(current.view === 'top-down' ? withBaseFloorUnderWalls(current, next) : next)
                 setWallSkipped([...skipped])
               }}>방 둘레에 벽 두르기</Button>
             {!wall && <p className="room-tool-hint">벽 세트 없음 · 기존 벽 지우기만</p>}
@@ -3124,6 +3175,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
+              {!pickedExit.openFrame && exitFrameSet(initial.props, pickedExit.frame) && <p className="room-reason">열린 그림 없음</p>}
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []}
                 disabled={locked} change={updateExit}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {

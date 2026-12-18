@@ -1,8 +1,8 @@
 import type { MapV2 } from './map'
 import type { Point } from './projection'
-import type { RoomPlacement } from './room'
+import type { RoomPlacement, RoomPropImage } from './room'
 import type { RoomImage } from './roomGround'
-import { topWallPiece, topWallRole, topWallRoom, type TopWallGrid, type TopWallSet } from './topWalls'
+import { exitWallSide, topWallPiece, topWallRole, topWallRoom, type TopWallGrid, type TopWallSet } from './topWalls'
 import wallRules from './wallRules.json'
 
 export interface RoomWallSet {
@@ -337,4 +337,29 @@ export function resolveRoomWalls(room: RoomPlacement, sets: RoomWallSets, previo
     pieces[y][x] = piece.index
   }
   return rows.size ? { ...next, wallPieces: pieces } : next
+}
+
+type FrameProps = Readonly<Record<string, Pick<RoomPropImage, 'exitSide' | 'exitState' | 'exitSet'>>>
+
+/** W93: the set a door frame prop belongs to, or the room's only set when `frame` is empty. */
+export function exitFrameSet(props: FrameProps, frame?: string): string | undefined {
+  if (frame) return Object.hasOwn(props, frame) ? props[frame].exitSet : undefined
+  const sets = new Set(Object.values(props).flatMap(({ exitSet }) => exitSet ? [exitSet] : []))
+  return sets.size === 1 ? [...sets][0] : undefined
+}
+
+/**
+ * W93 #9: the door frames of `set` for the exit at `cell` (already in `room`), by the wall it stands in (`exitWallSide`).
+ * null leaves the choice to the person: a corner or unclear wall, or no closed frame of that side. A missing locked
+ * frame uses the closed one; a missing open frame leaves `openFrame` out (the editor says 「열린 그림 없음」).
+ */
+export function exitFramePick(room: Pick<MapV2, 'view' | 'size' | 'walls' | 'exits'>, [x, y]: Point, props: FrameProps, set: string) {
+  const choice = exitWallSide(room.view, topWallRoom(topWallGrid(room)).exitCell(x, y))
+  if (!choice) return null
+  const named = (state: string) => Object.keys(props).sort().find((name) =>
+    props[name].exitSet === set && props[name].exitSide === choice.side && props[name].exitState === state)
+  const frame = named('closed')
+  if (!frame) return null
+  const openFrame = named('open')
+  return { frame, lockedFrame: named('locked') ?? frame, ...(openFrame ? { openFrame } : {}), ...(choice.flip ? { frameFlip: true as const } : {}) }
 }
