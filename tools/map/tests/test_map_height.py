@@ -65,7 +65,9 @@ def test_w99_g3_level_is_the_side_face_low_piece():
     settings = {"view": "quarter", "tileSize": 32, "size": [2, 1]}
     layout = {"heights": ["10"], "stairs": [], "heightFaces": "root_wall"}
     assert read_height(settings, {**layout, "heightStep": 8})["heightStep"] == 8
-    for step in (0, 33):
+    assert read_height(settings, {**layout, "heightStep": 4})["heightStep"] == 4
+    # W99 g3 review 2: below one px per tread a stair tread sits flat on the ground.
+    for step in (0, 1, 2, 3, 33):
         with pytest.raises(ValueError):
             read_height(settings, {**layout, "heightStep": step})
     room = {**settings, **layout, "heightStep": 8, "walls": [[None, None]], "props": [], "exits": []}

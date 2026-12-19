@@ -2,7 +2,7 @@ import { ASSET_NAME, isRecord } from '../validators'
 import rules from './heightRules.json'
 import boxRules from './boxWallRules.json'
 import { topWallPieces } from './topWalls'
-import { wallFormat } from './wall'
+import { readQuarterWallOutput, wallFormat } from './wall'
 import type { TopBoxWallSet } from './topWalls'
 import type { EditableMap, MapSettings, MapV3 } from './map'
 import type { Point } from './projection'
@@ -14,7 +14,7 @@ export function readMapHeight(value: { heightStep?: unknown; heights?: unknown; 
   const { heightStep, heights, stairs, heightFaces } = value
   const [cols, rows] = map.size
   // W99 g3 (B14): one level is the side-face set's low piece (checked against it in roomHeightIssue), at most one cell.
-  if (map.view !== 'quarter' || typeof heightStep !== 'number' || !Number.isInteger(heightStep) || heightStep < 1 || heightStep > map.tileSize ||
+  if (map.view !== 'quarter' || typeof heightStep !== 'number' || !Number.isInteger(heightStep) || heightStep < rules.treads || heightStep > map.tileSize ||
       typeof heightFaces !== 'string' || !ASSET_NAME.test(heightFaces) || !Array.isArray(heights) || heights.length !== rows ||
       !heights.every((row: unknown) => typeof row === 'string' && row.length === cols && [...row].every((level) => level >= '0' && level <= String(rules.maxLevel))) ||
       !Array.isArray(stairs) || stairs.length > cols * rows) return null
@@ -66,16 +66,21 @@ type HeightWallSet = { height: number; lowHeight: number; shape?: 'box'; box?: o
 export function wallHeightFacesLine(value: unknown): string | null {
   const format = wallFormat(value)
   if (format === 'quarter-box') return '높이 옆면 못 씀 · 상자 안 벽'
-  if (format !== 'quarter' || !isRecord(value) || !isRecord(value.high) || !isRecord(value.low)) return null
-  const set = { height: Number(value.high.height), lowHeight: Number(value.low.height) }
-  const why = heightFacesWhy(set, Number(value.tileSize))
+  if (format !== 'quarter') return null
+  // W99 g3 review 3: the same reader as the import (aixelTileBundle), so the list never offers a set the import refuses.
+  const read = readQuarterWallOutput(value)
+  if (!read) return '높이 옆면 못 씀 · wall.json 규격 아님'
+  const set = { height: read.settings.height * read.settings.tileSize, lowHeight: read.lowHeight }
+  const why = heightFacesWhy(set, read.settings.tileSize)
   return why ? `높이 옆면 못 씀 · ${why}` : `높이 옆면 가능 · 한 단 ${set.lowHeight}px`
 }
 
 export function heightFacesWhy(set: HeightWallSet | undefined, tileSize: number): string | null {
   if (!set) return '파일 없음'
   if (set.box || set.shape === 'box') return '상자 안 벽 · 옆면으로 못 씀'
-  if (!Number.isInteger(set.lowHeight) || set.lowHeight < 1 || set.lowHeight > tileSize) return `낮은 조각 ${set.lowHeight}px · 한 칸보다 높아 못 씀`
+  // W99 g3 review 2: one px per stair tread at least, or a ground tread sits flat on the floor.
+  if (Number.isInteger(set.lowHeight) && set.lowHeight < rules.treads) return `낮은 조각 ${set.lowHeight}px · ${rules.treads}px보다 낮아 계단 못 그림`
+  if (!Number.isInteger(set.lowHeight) || set.lowHeight > tileSize) return `낮은 조각 ${set.lowHeight}px · 한 칸보다 높아 못 씀`
   return null
 }
 

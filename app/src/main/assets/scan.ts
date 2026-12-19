@@ -30,7 +30,7 @@ import { readAixelManagement, readAixelRegistration } from '../aixel/library'
 import { kindOf, type AssetIds, type ReadyAssetKind } from '../../shared/maker/kinds'
 import { isPropLight, propLightSummary } from '../../shared/maker/prop'
 import { analyzeNormal, analyzeSheet, decodePng, parseGpl, shadeChecks, unreadableNormal, type Rgba } from './checks'
-import { wallShadePicture } from '../../shared/maker/wall'
+import { WALL_SHADE_FILE, wallShadeSize } from '../../shared/maker/wall'
 import { readAssetInfo, readAssetLayout, UNKNOWN_LAYOUT } from './layout'
 import { configuredRegistrationRoot } from './registeredDirectory'
 import { readRegistration } from './registrationState'
@@ -208,7 +208,7 @@ function readKeyPoses(dir: string, layout: SheetLayout): MotionView['keyPoses'] 
 
 /** `normalImage`: fill light.normal with the normal map's data URL (getCharacter only). */
 function readMotion(ctx: AssetContext, character: string, motion: string, normalImage: boolean, layout: SheetLayout, layoutIssue: string | null, production: ProductionPalette | null,
-  shade: ReturnType<typeof wallShadePicture> = null): MotionView | null {
+  shade: ReturnType<typeof wallShadeSize> = null): MotionView | null {
   const file = motionFile(ctx, character, motion)
   if (file === null) return null
   const png = readPng(file)
@@ -225,7 +225,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
   const different = production && gameColors ? analysis.colors.filter((color) => !gameColors.has(color.hex)) : null
   // An _n.png that cannot be read or decoded fails the 노멀맵 row; the motion stays.
   const normalResult = nFile === null ? null : nImage === null ? unreadableNormal() : analyzeNormal(image, nImage, analysis.frameWidth)
-  const sheetChecks = shade && basename(file).toLowerCase() === shade.file.toLowerCase() ? shadeChecks(analysis.checks, image, shade.size) : analysis.checks
+  const sheetChecks = shade && basename(file).toLowerCase() === WALL_SHADE_FILE ? shadeChecks(analysis.checks, image, shade) : analysis.checks
   const checks = normalResult === null ? sheetChecks : [...sheetChecks, normalResult.check]
   const key = judgmentKey(character, motion)
   return {
@@ -284,7 +284,7 @@ function readMotions(ctx: AssetContext, character: string, normalImage = false, 
   if (ctx.charRoot === null) return []
   const layout = manifest ?? readAssetLayout(join(ctx.charRoot, character))
   const production = readProductionPalette(ctx.gamePath, join(ctx.charRoot, character), character)
-  const shade = wallShadePicture(readWallJson(join(ctx.charRoot, character, 'wall.json')))
+  const shade = wallShadeSize(readWallJson(join(ctx.charRoot, character, 'wall.json')))
   return motionNames(ctx, character, Object.keys(layout.motions)).flatMap((motion) => {
     const sheet = Object.hasOwn(layout.motions, motion) ? layout.motions[motion] : UNKNOWN_LAYOUT
     return readMotion(ctx, character, motion, normalImage, sheet, layout.issue, production, shade) ?? []

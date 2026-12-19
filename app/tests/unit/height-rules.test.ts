@@ -45,12 +45,15 @@ it('checks the wall role beside a platform even before the draft piece indices a
 })
 
 // W99 g3 B14: the height brush reads one level from the side-face wall set's lowHeight (wall.json), not 16px at 32px.
-it('W99 g3: a level is the side-face set\'s low piece height, from 1px to one cell', () => {
+it('W99 g3: a level is the side-face set\'s low piece height, from one px per tread to one cell', () => {
   const settings = { size: [2, 1] as [number, number], view: 'quarter' as const, tileSize: 32 }
   const height = { heights: ['10'], stairs: [], heightFaces: 'root_wall' }
   expect(readMapHeight({ ...height, heightStep: 8 }, settings)).toMatchObject({ heightStep: 8 })
   expect(readMapHeight({ ...height, heightStep: 16 }, settings)).toMatchObject({ heightStep: 16 })
   expect(readMapHeight({ ...height, heightStep: 0 }, settings)).toBeNull()
+  // W99 g3 review 2: below one px per tread a stair tread would sit flat on the ground (band -1 in map.gd).
+  expect(readMapHeight({ ...height, heightStep: 4 }, settings)).toMatchObject({ heightStep: 4 })
+  for (const heightStep of [1, 2, 3]) expect(readMapHeight({ ...height, heightStep }, settings)).toBeNull()
   expect(readMapHeight({ ...height, heightStep: 33 }, settings)).toBeNull()
 })
 
@@ -60,6 +63,7 @@ it('W99 g3: a box wall set cannot be the side faces; an ordinary quarter set can
   expect(heightFacesWhy({ height: 48, lowHeight: 8 }, 32)).toBeNull()
   expect(heightFacesWhy({ height: 48, lowHeight: 40 }, 32)).toBe('낮은 조각 40px · 한 칸보다 높아 못 씀')
   expect(heightFacesWhy(undefined, 32)).toBe('파일 없음')
+  expect(heightFacesWhy({ height: 48, lowHeight: 2 }, 32)).toBe('낮은 조각 2px · 4px보다 낮아 계단 못 그림')
   const map = {
     ...readMapOutput(source, { size: [source.size[0], source.size[1]], view: 'quarter', tileSize: 32, props: [], tilesets: [], description: '' }) as MapV3,
     heightStep: 8, heightFaces: 'root_wall'
@@ -72,8 +76,11 @@ it('W99 g3: a box wall set cannot be the side faces; an ordinary quarter set can
 it('W99 g3: the import list says per wall set whether it can draw the height sides, and one level\'s height', async () => {
   const { wallHeightFacesLine } = await import('../../src/shared/maker/roomHeight')
   const { wall } = await import('../fixtures/quarter-box-wall.json')
-  const quarter = { version: 1, tileSize: 32, view: 'quarter', high: { file: 'walls.png', height: 64 }, low: { file: 'walls-low.png', height: 8 } }
+  const { wallFiles } = await import('../fixtures/aixel-tiles')
+  const quarter = JSON.parse(wallFiles()['wall.json'].toString('utf8')) as { low: object }
   expect(wallHeightFacesLine(quarter)).toBe('높이 옆면 가능 · 한 단 8px')
+  // W99 g3 review 3: a low piece the bundle contract (tileSize / 2) refuses is not usable, whatever its height.
+  expect(wallHeightFacesLine({ ...quarter, low: { ...quarter.low, height: 4 } })).toBe('높이 옆면 못 씀 · wall.json 규격 아님')
   expect(wallHeightFacesLine(wall)).toBe('높이 옆면 못 씀 · 상자 안 벽')
   expect(wallHeightFacesLine({ version: 2, view: 'top-down', tileSize: 16 })).toBeNull()
 })

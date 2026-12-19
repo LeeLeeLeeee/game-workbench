@@ -494,6 +494,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [directionCell, setDirectionCell] = useState<Point | null>(null)
   const faceName = map.version === 3 ? map.heightFaces : heightFaces
   const validFaces = !!faceName && !facesWhy(faceName)
+  /** W99 g3 review 1: the side-face set's low piece when it differs from the room's level; the person picks which to keep. */
+  const otherStep = map.version === 3 && validFaces && initial.wallSets[faceName].lowHeight !== map.heightStep ? initial.wallSets[faceName].lowHeight : null
   const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
@@ -991,7 +993,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const prior = mapHeight(current)
     const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
     const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
-    const height = { heightStep: validFaces ? initial.wallSets[faceName].lowHeight : prior?.heightStep ?? 0, heights, stairs: [...stairs.values()], heightFaces: faceName }
+    // W99 g3 review 1: a room keeps its level; only a room's first raised cell takes it from the side-face set.
+    const height = { heightStep: prior?.heightStep ?? initial.wallSets[faceName].lowHeight, heights, stairs: [...stairs.values()], heightFaces: faceName }
     let choiceCell: Point | null = null
     let changed = false
     for (const cell of cells) {
@@ -2802,7 +2805,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               onChange={(event) => {
                 const current = latest.current
                 const name = event.target.value
-                if (current.version === 3) updatePlacement({ ...current, heightFaces: name, ...(!facesWhy(name) && { heightStep: initial.wallSets[name].lowHeight }) })
+                if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
                 setHeightFaces(name)
               }}>
               {!faceName && <option value="" disabled>쓸 수 있는 벽 세트 없음</option>}
@@ -2816,6 +2819,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               })}
             </select></label>
             {!validFaces && <p className="room-tool-hint">옆면으로 쓸 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
+            {map.version === 3 && otherStep !== null && <>
+              <p className="room-tool-hint">한 단 {map.heightStep}px · 옆면 「{initial.wallSets[faceName].displayName || faceName}」 낮은 조각 {otherStep}px · 다름</p>
+              <Button variant="text" disabled={locked} onClick={() => {
+                const current = latest.current
+                if (current.version === 3) updatePlacement({ ...current, heightStep: otherStep })
+              }}>한 단 {otherStep}px로 바꾸기</Button>
+            </>}
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
             {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
               onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}

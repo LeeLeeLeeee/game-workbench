@@ -2031,10 +2031,11 @@ func _valid_pass(rows: Array, dimensions: Vector2, projection: String) -> bool:
 ## upward side and one at its own level on the other side.
 func _height_problem(data: Dictionary, dimensions: Vector2, width: int) -> Array:
 	var rows = data.get("heights")
-	# W99 g3 (B14): one level is the heightFaces set's low piece (checked when the faces are read), at most one cell.
+	# W99 g3 (B14): one level is the heightFaces set's low piece (checked when the faces are read), at most one cell and at
+	# least one px per tread (review 2: a lower ground tread sits at height 0 and its band -1 means every surface).
 	var step = data.get("heightStep")
-	if not (step is float or step is int) or float(step) != floorf(float(step)) or int(step) < 1 or int(step) > width:
-		return ["heightStep is not a whole number of pixels from 1 to the tile size", "한 단 높이(heightStep)가 1px부터 칸 크기까지의 정수가 아닙니다"]
+	if not (step is float or step is int) or float(step) != floorf(float(step)) or int(step) < HEIGHT_TREADS or int(step) > width:
+		return ["heightStep is not a whole number of pixels from one per tread to the tile size", "한 단 높이(heightStep)가 계단 디딤 수(%d)px부터 칸 크기까지의 정수가 아닙니다" % HEIGHT_TREADS]
 	if not rows is Array or rows.size() != int(dimensions.y):
 		return ["heights does not have one row per cell row", "높이 줄 수가 방의 줄 수와 다릅니다"]
 	for y in rows.size():

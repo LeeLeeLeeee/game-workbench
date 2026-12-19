@@ -159,6 +159,22 @@ it('W99 g3: a box wall set checks its shade.png as a shade: half-transparent pix
   expect(shade()?.checks.find(({ id }) => id === 'size')?.detail).toContain('그늘 규격')
 })
 
+// W99 g3 review 4: only a wall.json the box reader accepts makes shade.png a shade; a broken one names no shade at all.
+it('W99 g3 review: a broken wall.json naming walls.png as its shade leaves walls.png and shade.png their ordinary checks', () => {
+  for (const [path, bytes] of Object.entries(boxWallSetFiles())) {
+    mkdirSync(join(h.root, path, '..'), { recursive: true })
+    writeFileSync(join(h.root, path), bytes)
+  }
+  const wallJson = join(h.root, 'assets', BOX_WALL_SET, 'wall.json')
+  const broken = { ...JSON.parse(readFileSync(wallJson, 'utf8')) as object, shade: { file: 'walls.png' }, columns: -1 }
+  writeFileSync(wallJson, JSON.stringify(broken))
+  const motion = (name: string) => getCharacter(h.root, BOX_WALL_SET)?.motions.find((entry) => entry.name === name)
+  for (const name of ['walls', 'shade']) {
+    expect(motion(name)?.checks.some(({ id }) => id === 'palette')).toBe(true)
+    expect(motion(name)?.checks.find(({ id }) => id === 'transparency')?.detail ?? '').not.toContain('그늘')
+  }
+})
+
 it('W99 g3: a quarter box wall set checks its shade.png as a shade of 4 cells × the tile height', () => {
   const dir = join(h.root, 'assets', 'quarter_stone')
   mkdirSync(dir, { recursive: true })
