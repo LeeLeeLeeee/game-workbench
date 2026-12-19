@@ -2039,9 +2039,10 @@ test('shows the registered tileset under review and lets a one-terrain room skip
   await expect(room().getByText(`${roomTiles} · 제작 쪽은 재검수 중`)).toBeVisible()
   await copyRoom()
   const form = room().getByRole('form', { name: '이 방으로 새 방' })
-  await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).check()
-  await expect(form.getByRole('checkbox', { name: '둘레 벽도 이어받기' })).toBeChecked()
-  await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).uncheck()
+  // W93: this room has no walls on its edge, so there is nothing to carry over (top-room-walls copies a perimeter).
+  await expect(form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).toBeDisabled()
+  await expect(form.getByRole('checkbox', { name: /둘레 벽도 이어받기/ })).not.toBeChecked()
+  await expect(form.getByText('· 둘레 벽 없음')).toBeVisible()
   await fillRoomFile(form, blank)
   await form.getByRole('button', { name: '새 방 만들기' }).click()
   await expect(room().getByText(`${legacyRoom} 2`, { exact: true })).toBeVisible()
@@ -5386,11 +5387,18 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   await openLegacy()
   const overlay = appBoard().locator('.room-ground-motion')
   const addonPrompt = room().getByText(/움직이는 소품, 움직이는 바닥을 게임에서 쓰려면/)
+  // W95: the add-on notice is one fixed line (「… · 자세히」); its sentence shows once it is opened, over the board.
+  const addonSummary = room().locator('.room-addon-details > summary')
   await page.clock.runFor(32)
   await expect(overlay).toBeVisible()
   await expect(room().locator('.read-bar').getByText('물결 준비됨', { exact: true })).toBeVisible()
   await expect(room().locator('.view-bar').getByText('물결 준비됨', { exact: true })).toHaveCount(0)
+  await expect(addonSummary).toContainText('애드온')
+  await expect(addonPrompt).toBeHidden()
+  await addonSummary.click()
   await expect(addonPrompt).toBeVisible()
+  await addonSummary.click()
+  await expect(addonPrompt).toBeHidden()
   const first = await overlay.evaluate((node: HTMLCanvasElement) => {
     const { width, height } = node
     const base = node.previousElementSibling as HTMLCanvasElement
@@ -5479,7 +5487,7 @@ test('plays ground motion under room lights, reuses it during a drag, and rebake
   const boardBeforeStroke = await appBoard().boundingBox()
   await page.mouse.down()
   await expect(overlay).toHaveCount(0)
-  await expect(addonPrompt).toBeVisible()
+  await expect(addonSummary).toContainText('애드온')
   expect(await appBoard().boundingBox()).toEqual(boardBeforeStroke)
   await page.mouse.move(...await cell(oldSettings, [5, 4]))
   await page.mouse.up()
