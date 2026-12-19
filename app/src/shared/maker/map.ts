@@ -331,6 +331,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
   const quarterBoxes = new Set<string>()
   const wallNames = new Set<string>()
   for (const set of v.wallSets) {
+    if (wallNames.has(set.name) && (set.shape === 'box' || quarterBoxes.has(set.name))) return false
     wallNames.add(set.name)
     if (set.shape === undefined) {
       if (s.view === 'quarter') wallNames.add(`${set.name}:low`)
@@ -338,6 +339,7 @@ function validMapV2(v: Record<string, unknown>, s: MapSettings, ids: Set<string>
     }
     const { highHeight, lowHeight } = quarterBoxGeometry(s.tileSize)
     if (s.view !== 'quarter' || set.shape !== 'box' || set.height !== highHeight || set.lowHeight !== lowHeight) return false
+    if (v.version === 3 && v.heightFaces === set.name) return false
     quarterBoxes.add(set.name)
   }
   if (!grid(v.walls, (wall) => wall === null || (wallView(s.view) && typeof wall === 'string' && wallNames.has(wall))) ||

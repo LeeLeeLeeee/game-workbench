@@ -192,6 +192,7 @@ export function roomSceneLayout(map: RoomPlacement): string {
     map.walls, map.wallPieces, map.wallSets, map.props, map.actors, map.feet, map.exits, map.pass]
   // Rooms at the default brightness keep the layout key their scenes were made with.
   if ((map.brightness ?? 100) !== 100) layout.push({ brightness: map.brightness })
+  if (map.lowFrontWalls) layout.push({ lowFrontWalls: true })
   if (map.wallShades?.length) layout.push({ wallShades: map.wallShades })
   if (map.terrainOrder !== undefined) layout.push({ terrainOrder: map.terrainOrder })
   if (map.items?.length) layout.push({ items: map.items })
@@ -389,6 +390,9 @@ export function roomExitPicture(exit: MapExit, preview?: RoomExitPreview): RoomE
 
 export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds>, map: RoomPlacement, sets: RoomWallSets, props: RoomSnapshot['props']) {
   const boxes = new Set(Object.keys(sets).filter((name) => sets[name].box))
+  for (const set of map.wallSets) {
+    if (set.shape === 'box') boxes.add(set.name)
+  }
   const floors = new Set(Object.keys(props).filter((name) => props[name].exitLayer === 'floor'))
   const needs = wallAddonNeeds(map, boxes, floors)
   const topMissing = needs.TOP_WALL_API > installed.TOP_WALL_API

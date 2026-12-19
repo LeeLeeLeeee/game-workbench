@@ -5,6 +5,7 @@ import {
   quarterBoxAtlas, quarterBoxFrame, quarterBoxGeometry, quarterBoxWallPieces, quarterMapCell, quarterViewCell,
   type QuarterSide, type QuarterTurn
 } from '../../src/shared/maker/quarterBoxWalls'
+import { roomSceneLayout, roomWallAddonMissing, type RoomPlacement } from '../../src/shared/maker/room'
 import { wallAddonNeeds } from '../../src/shared/maker/topWalls'
 import {
   quarterBoxWallPictureSizes, readBoxWallOutput, readQuarterBoxWallOutput, readTopWallOutput, wallFormat, wallOutputSizes
@@ -93,16 +94,24 @@ it('keeps v1 pieces independent and accepts shades and room height only for the 
     terrains: [{ id: 'floor', name: 'floor', color: '#000000' }], preview: { size: [96, 96], origin: [0, 0] }
   }, {})
   const box = { name: BOX_WALL_SET, height: 48, lowHeight: 4, shape: 'box' as const }
-  const room = { ...base, wallSets: [box, { name: 'old', height: 64, lowHeight: 16 }],
+  const room: RoomPlacement = { ...base, wallSets: [box, { name: 'old', height: 64, lowHeight: 16 }],
     walls: [[BOX_WALL_SET, 'old:low', null], ...base.walls.slice(1)], wallPieces: [[4, 2, -1], ...base.wallPieces.slice(1)],
     wallShades: [{ at: [1, 1], set: BOX_WALL_SET, piece: 3 }], wallPieceOverrides: [[1, 0]] }
   expect(readMapOutput(room, settings)).toEqual(room)
   expect(readMapOutput({ ...room, lowFrontWalls: true }, settings)).toMatchObject({ lowFrontWalls: true })
   for (const patch of [{ lowFrontWalls: 1 }, { wallSets: [{ ...box, lowHeight: 16 }, room.wallSets[1]] },
     { walls: [[BOX_WALL_SET + ':low', null, null], ...room.walls.slice(1)] }, { wallPieceOverrides: [[0, 0]] },
-    { wallPieces: [[12, 2, -1], ...room.wallPieces.slice(1)] }, { wallShades: [{ ...room.wallShades[0], set: 'old' }] }]) {
+    { wallPieces: [[12, 2, -1], ...room.wallPieces.slice(1)] }, { wallShades: [{ ...room.wallShades![0], set: 'old' }] }]) {
     expect(readMapOutput({ ...room, ...patch }, settings)).toBeNull()
   }
+  const raised = { ...room, version: 3, heightStep: 16, heights: ['000', '010', '000'], stairs: [], heightFaces: 'old' }
+  expect(readMapOutput(raised, settings)).toEqual(raised)
+  expect(readMapOutput({ ...raised, heightFaces: BOX_WALL_SET }, settings)).toBeNull()
+  expect(readMapOutput({ ...room, wallSets: [...room.wallSets, { ...box, shape: undefined }] }, settings)).toBeNull()
+  expect(roomSceneLayout({ ...room, lowFrontWalls: false })).toEqual(roomSceneLayout(room))
+  expect(roomSceneLayout({ ...room, lowFrontWalls: true })).not.toEqual(roomSceneLayout(room))
+  expect(roomWallAddonMissing({ TOP_WALL_API: 1, BOX_WALL_API: 1 }, { ...room, wallShades: undefined }, {}, {}))
+    .toContainEqual({ subject: '상자 벽', particle: '을' })
   const boxes = new Set([BOX_WALL_SET])
   expect(wallAddonNeeds(room, boxes, new Set())).toEqual({ TOP_WALL_API: 0, BOX_WALL_API: 2 })
   expect(wallAddonNeeds({ ...room, walls: base.walls }, boxes, new Set()).BOX_WALL_API).toBe(2)
