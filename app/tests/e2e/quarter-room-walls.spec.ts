@@ -15,7 +15,8 @@ import { quarterViewCell, quarterViewSize, type QuarterTurn } from '../../src/sh
 import type { RoomPlacement } from '../../src/shared/maker/room'
 import { quarterRoomWallPieces, reframeExits } from '../../src/shared/maker/roomWalls'
 import type { AppConfig } from '../../src/shared/types'
-import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileJson } from '../fixtures/aixel-tiles'
+import { publishTileBundle, TILE_ASSETS, TILE_LIBRARY, tileImage, tileJson } from '../fixtures/aixel-tiles'
+import wallRules from '../../src/shared/maker/wallRules.json'
 import { fixturePng } from '../fixtures/png'
 import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 import { cases, wall as wallJson } from '../fixtures/quarter-box-wall.json'
@@ -85,6 +86,26 @@ async function setLowFront(on: boolean) {
   await expect.poll(() => !!readPlacement(game, current).lowFrontWalls).toBe(on)
 }
 let current = ''
+const padded = (rows: readonly string[]) => [...rows, ...Array.from({ length: Math.max(0, 8 - rows.length) }, () => ' '.repeat(rows[0].length))]
+
+/** An old quarter set (version 1, six pieces) of the room's tile size, registered in the game. */
+function registerOldWall(name: string) {
+  const folder = registeredRoomPath(game, name)
+  mkdirSync(folder, { recursive: true })
+  const pieces = wallRules.pieces.slice(0, 6).map(([role, mask], index) => ({ role, mask, index, atlas: [index, 0] }))
+  writeFileSync(join(folder, 'wall.json'), JSON.stringify({ version: 1, view: 'quarter', tileSize: T, tileWidth: T, tileHeight: T / 2, columns: 6,
+    high: { file: 'walls.png', height: 2 * T }, low: { file: 'walls-low.png', height: T / 2 }, pieces, fallback: wallRules.fallback }))
+  writeFileSync(join(folder, 'walls.png'), tileImage(6 * T, T / 2 + 2 * T, 200))
+  writeFileSync(join(folder, 'walls-low.png'), tileImage(6 * T, T, 200))
+}
+
+/** A one-cell prop of the room's tile size, filled so a click anywhere on it picks it. */
+function registerCrate(name: string) {
+  const folder = registeredRoomPath(game, name)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'prop.json'), JSON.stringify({ footprint: [1, 1], tileSize: T, anchor: [T / 2, T], collision: { x: 0, y: 0, width: T, height: T } }))
+  writeFileSync(join(folder, `${name}.png`), fixturePng(T, T, (data) => { for (let i = 0; i < data.length; i += 4) data.set([200, 60, 60, 255], i) }))
+}
 
 /** A registered quarter room with plain floor, the source of the new rooms. */
 function registerSource(size: Point) {
@@ -282,7 +303,6 @@ test('shows the fixture rooms in four turns with the front walls high and low', 
   registerSource([15, 9])
   const names = ['rect', 'L', 'cross']
   // Rooms have at least 8×8 cells: a short case gets blank rows below.
-  const padded = (rows: readonly string[]) => [...rows, ...Array.from({ length: Math.max(0, 8 - rows.length) }, () => ' '.repeat(rows[0].length))]
   const sizes = Object.fromEntries(names.map((name) => [name, caseRoom(`q_${name.toLowerCase()}`, padded(cases.find((c) => c.name === name)!.rows))]))
   await launch()
   await importAll()
@@ -324,4 +344,59 @@ test('shows the fixture rooms in four turns with the front walls high and low', 
   }
   await setTurn(0)
   await still()
+})
+
+test('keeps the turn through a stroke and picks, selects and drags on the turned board (review 2, 3, 4)', async () => {
+  test.setTimeout(240_000)
+  registerSource([15, 9])
+  registerOldWall('old_wall')
+  registerCrate('q_crate')
+  current = 'q_rect'
+  const size = caseRoom(current, padded(cases.find((c) => c.name === 'rect')!.rows))
+  const placement = readPlacement(game, current)
+  writeFileSync(placementPath(game, current), JSON.stringify({ ...placement, props: [{ name: 'q_crate', x: 3, y: 6 }] }))
+  await launch()
+  await importAll()
+  await openRoom(current)
+  const canvas = room().getByLabel('방 칸 편집')
+
+  // Review 2: a prop dragged on the turned board is saved on the cell where its foot shows.
+  await roomButton('놓기').click()
+  await setTurn(1)
+  await page.mouse.move(...await cell(size, [3, 6], 1))
+  await page.mouse.down()
+  await page.mouse.move(...await cell(size, [5, 4], 1), { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(() => readPlacement(game, current).props.map(({ x, y }) => [x, y])).toEqual([[5, 4]])
+
+  // Review 4: Enter picks what the turned board shows on the cell, and Delete removes that and nothing else.
+  await page.mouse.click(10, 10)
+  await canvas.focus()
+  await page.mouse.move(...await cell(size, [4, 4], 1))
+  await canvas.press('ArrowRight')
+  await canvas.press('Enter')
+  await expect(room().getByRole('region', { name: '고른 것' }).locator('.room-picked-name')).toHaveText('q_crate')
+  await canvas.press('Delete')
+  await expect.poll(() => readPlacement(game, current).props).toEqual([])
+
+  // Review 3: a stroke of an old set keeps the turn it started with, so the line lands where it was drawn;
+  // the room stops turning only after the stroke ends.
+  await roomButton('벽').click()
+  await choose('벽 세트').selectOption('old_wall')
+  await expect(turnStatus()).toHaveText(' · 방향 90°')
+  const line: Point[] = [[4, 3], [4, 4], [4, 5], [4, 6]]
+  await page.mouse.move(...await cell(size, line[0], 1))
+  await page.mouse.down()
+  for (const at of line.slice(1)) {
+    await page.mouse.move(...await cell(size, at, 1), { steps: 4 })
+    await expect(turnStatus()).toHaveText(' · 방향 90°')
+  }
+  await page.mouse.up()
+  const old = () => readPlacement(game, current).walls.flatMap((row, y) => row.flatMap((key, x) => key === 'old_wall' ? [[x, y]] : []))
+  await expect.poll(old).toEqual(line.map(([x, y]) => [x, y]).sort((a, b) => a[1] - b[1] || a[0] - b[0]))
+  await expect(turnStatus()).toHaveCount(0)
+  // Review 10: a W96 wall next to an old one is counted on the wall status line.
+  await expect(room().getByRole('status', { name: '벽 상태' })).not.toContainText('다른 벽과 맞닿음')
+  await page.mouse.click(...await cell(size, [4, 1]))
+  await expect(room().getByRole('status', { name: '벽 상태' })).toContainText(/다른 벽과 맞닿음 \d+칸 · 그림 이음 없음/)
 })

@@ -3056,7 +3056,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
-                <span className="room-dimensions">{roomDimensionLabel(map)}{turnable && <span role="status" aria-label="방향"> · 방향 {r * 90}°</span>}</span>
+                <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · 방향 {r * 90}°</span>}</span>
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
                   if (kind === 'wall') return null
                   const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index

@@ -244,7 +244,7 @@ it('review 9: a W96 door says every note that applies, with or without a fitting
   }
   expect(found).toBeGreaterThan(0)
   const { room } = paintedRoom(cases[0].rows)
-  const plain = { plain: { footprint: [1, 1] as [number, number] } }
+  const plain = { plain: { exitSide: 'down' as const } }
   expect(quarterExitFrameNote(room, { id: 'k', cell: [7, 8], frame: 'plain', opens: 'key' }, plain, sets)).toBe('잠김 그림 없음')
 })
 
