@@ -163,7 +163,7 @@ test('replays real Sprite Lab 01, 02 and 05 through room registration', async ({
 
     await roomTab.click()
     await draft.click()
-    const placement = page.getByRole('region', { name: '맵 배치 초안', exact: true })
+    const placement = page.getByRole('region', { name: '방 배치 초안', exact: true })
     await expect(placement).toBeVisible()
     await shot('sprite-lab-05')
     const confirm = page.getByRole('button', { name: '확정하고 게임에 넣기', exact: true })
@@ -384,15 +384,15 @@ test.describe('방 구성과 배치', () => {
     await roomTab.click()
     await page.getByRole('region', { name: '이 게임의 방' }).locator('.room-list-row', { hasText: 'large_colour_map' }).click()
     await page.getByRole('list', { name: '제작 단계' }).getByRole('button', { name: /^배치 초안/ }).click()
-    const result = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-    await expect(result.getByText('지형 · 색 블록', { exact: true })).toBeVisible()
+    const result = page.getByRole('region', { name: '방 배치 초안', exact: true })
+    await expect(result.getByText('바닥 전체 · 색 블록', { exact: true })).toBeVisible()
     await expect(result.getByText(/이어 줄 타일셋 없음/)).toHaveCount(0)
     await result.getByRole('button', { name: '칸과 소품 편집', exact: true }).click()
     const terrain = result.getByLabel('칠할 지형', { exact: true })
     await expect(terrain.locator('option')).toHaveText(['색 1', '색 2'])
     await terrain.selectOption('color:#805030')
     await expect(result.locator('.mk-map-swatch')).toHaveCSS('background-color', 'rgb(128, 80, 48)')
-    await page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '4배', exact: true }).click()
+    await page.locator('.view-bar').getByRole('group', { name: '방 배율', exact: true }).getByRole('button', { name: '4배', exact: true }).click()
     const mapStage = result.locator('.mk-map-stage')
     const overflow = await mapStage.evaluate((el) => {
       const box = el as unknown as { scrollLeft: number; scrollTop: number; scrollWidth: number; clientWidth: number; scrollHeight: number; clientHeight: number }
@@ -402,7 +402,7 @@ test.describe('방 구성과 배치', () => {
     })
     expect(overflow[0]).toBeGreaterThan(0)
     expect(overflow[1]).toBeGreaterThan(0)
-    const svg = result.getByLabel('맵 편집 그림', { exact: true })
+    const svg = result.getByLabel('방 편집 그림', { exact: true })
     const lastCell = await svg.evaluate((el) => {
       const drawing = el as SVGSVGElement
       const point = drawing.createSVGPoint()
@@ -414,7 +414,7 @@ test.describe('방 구성과 배치', () => {
     await page.mouse.click(lastCell.x, lastCell.y)
     await expect(result.getByRole('button', { name: '지형 칸', exact: true })).toHaveAttribute('aria-description', /현재 127, 95/)
     await expectNoPageScroll()
-    await page.locator('.view-bar').getByRole('group', { name: '맵 배율', exact: true }).getByRole('button', { name: '맞춤', exact: true }).click()
+    await page.locator('.view-bar').getByRole('group', { name: '방 배율', exact: true }).getByRole('button', { name: '맞춤', exact: true }).click()
     await expect(svg).toBeInViewport({ ratio: 1 })
     await expectNoPageScroll()
     await page.getByRole('region', { name: '다시 요청' }).getByRole('button', { name: '다시 요청', exact: true }).click()

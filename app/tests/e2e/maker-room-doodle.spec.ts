@@ -34,7 +34,7 @@ function addMineTileset(game: string): void {
   writeFileSync(join(dir, 'tiles.png'), PNG.sync.write(atlas))
 }
 
-async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 'side') {
+async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 'side', extraColors = false) {
   const root = mkdtempSync(join(tmpdir(), 'wb-room-doodle-'))
   const game = join(root, 'game')
   const dir = join(game, 'art/make/doodle_map')
@@ -44,6 +44,9 @@ async function openDoodleGame(withTileset = false, view: 'side' | 'quarter' = 's
   writeFileSync(join(game, 'project.godot'), '[application]\nconfig/name="Doodle Test"\n')
   writeFileSync(join(game, 'art/make/_game.json'), JSON.stringify({ version: 1, view, tileSize: 16 }))
   setGamePalette(game)
+  if (extraColors) writeFileSync(join(game, 'palettes/game.gpl'), [
+    'GIMP Palette', 'Name: game', '#', ...Array.from({ length: 12 }, (_, i) => `${16 + i * 14} 56 72`), ''
+  ].join('\n'))
   if (withTileset) addMineTileset(game)
   const config: AppConfig = {
     games: [{ id: 'doodle', path: game, name: 'Doodle Test', godotPath: null }],
@@ -88,6 +91,41 @@ function seedDesignCandidate(dir: string, manifest: string): string {
   }))
   return candidate
 }
+
+test('focuses the multiple-room input and keeps only selected and used doodle colors visible', async () => {
+  const { app, close } = await openDoodleGame(false, 'quarter', true)
+  try {
+    const page = await app.firstWindow()
+    const form = await openMapForm(page)
+    await form.getByText('방 배치 낙서 (선택)', { exact: true }).click()
+    const colors = form.getByRole('group', { name: '낙서 재질과 구조', exact: true })
+    const chips = colors.getByRole('button')
+    const compact = await chips.count()
+    await colors.getByRole('button', { name: '다른 색 보기', exact: true }).click()
+    const expanded = await chips.count()
+    expect(expanded).toBeGreaterThan(compact)
+    const used = colors.getByRole('button', { name: '색 2', exact: true })
+    await used.click()
+    await form.getByLabel('방 배치 낙서 캔버스', { exact: true }).click()
+    await colors.getByRole('button', { name: '색 3', exact: true }).click()
+    await colors.getByRole('button', { name: '색 접기', exact: true }).click()
+    await expect(used).toBeVisible()
+    expect(await chips.count()).toBeLessThan(expanded)
+    const shots = process.env.WB_W2_SHOTS
+    if (shots) await page.screenshot({ path: join(shots, 'g2-doodle-colors.png'), animations: 'disabled' })
+
+    await form.getByRole('button', { name: '여러 개 한꺼번에 만들기', exact: true }).click()
+    const names = form.getByRole('textbox', { name: '한 줄에 하나씩', exact: true })
+    await expect(names).toBeFocused()
+    await expect(names).toBeInViewport()
+    await names.fill('샛길 방: 출입구가 두 개 있는 방')
+    if (shots) await page.screenshot({ path: join(shots, 'g2-batch-rooms.png'), animations: 'disabled' })
+    await form.getByRole('button', { name: '하나만 만들기', exact: true }).click()
+    await expect(form.getByRole('textbox', { name: '보이는 이름', exact: true })).toBeFocused()
+  } finally {
+    await close()
+  }
+})
 
 test('크기를 타이핑하는 동안 칸을 보관하고 저장한 낙서를 최종 맵 크기로 보낸다', async () => {
   const { app, dir, read, close } = await openDoodleGame()

@@ -53,24 +53,38 @@ def preview_map_box(d, path, source_hash, size):
 
 
 
-def run(d, box=None):
+def run(d, box=None, recovery=None):
     d = Path(d)
     _, spec, _, st, _ = status.load(d)
-    status.start(d, STEP)
     design = st["steps"]["01-design"]["outputs"]
+    from map_geometry import colour_map
+    adjusted = None
+    if recovery:
+        file, expected_hash = recovery
+        if (box is None or spec["map"]["view"] != "quarter" or st["steps"][STEP]["state"] != "failed"
+                or not design or design[0]["file"] != file):
+            raise status.Stop("현재 칸 색상표에서 조절할 원본을 찾을 수 없습니다.")
+        source, source_hash = load_design(d / file)
+        if source_hash != expected_hash:
+            raise status.Stop("원본 그림이 바뀌었습니다. 다시 열어 주세요.")
+        try:
+            adjusted = colour_map(source, spec["map"], spec["criteria"]["palette"]["colors"], box)
+        except ValueError:
+            raise status.Stop("마름모를 그림의 바닥 안에 맞춰 주세요.") from None
+    status.start(d, STEP)
     if not design:
         status.finish(d, STEP, "failed", message="고른 디자인이 없습니다. 디자인을 다시 요청하세요.", cause="design")
         return 1
     colors = spec["criteria"]["palette"]["colors"]
     path = Path(design[0]["file"])
-    from map_geometry import colour_map
     from map_terrain import (TERRAIN, classified, colour_edits, overwrite_note, painted,
                              retain_terrains, saved_classification, update_painted)
     tile_hashes = {}
     previous_message = st["steps"][STEP]["message"] or ""
     previous_notice = previous_message if previous_message.startswith("먼저 저장한 지형을 덮어쓴 ") else None
     try:
-        source, source_hash = load_design(d / path)
+        if adjusted is None:
+            source, source_hash = load_design(d / path)
         saved = saved_classification(d, st["manifestSha256"])
         saved_box = preview_map_box(d, path, source_hash, spec["map"]["size"]) if box is None and spec["map"]["view"] == "quarter" else None
         if saved_box is not None:
@@ -79,7 +93,7 @@ def run(d, box=None):
             except ValueError:
                 saved_box = None
         if saved_box is None:
-            image, boundary = colour_map(source, spec["map"], colors, box)
+            image, boundary = adjusted if adjusted is not None else colour_map(source, spec["map"], colors, box)
         active_spec = spec
         if saved:
             active_spec = {**spec, "map": {**spec["map"], "tilesets": [saved["classifiedTileset"]]}}
@@ -121,26 +135,27 @@ def run(d, box=None):
     return 0
 
 
-def preview(d, candidate, box=None):
+def preview(d, candidate, box=None, expected_hash=None):
     """Dry run of 02 on one design candidate, without advancing status."""
     d = Path(d)
     path = Path(candidate)
     if path.is_absolute() or ".." in path.parts or path.suffix != ".png" or not (d / path).is_file():
         print(f"후보는 에셋 폴더 안의 PNG를 상대 경로로 적습니다: {candidate}")
         return 1
-    try:
-        _, spec, _, _, _ = status.load(d)
-        report = preview_report(d, path, spec, box)
-    except (OSError, status.Stop) as e:
-        print(e)
-        return 1
+    _, spec, _, _, _ = status.load(d)
+    report = preview_report(d, path, spec, box, expected_hash)
     print(json.dumps(report, ensure_ascii=False))
     return 0
 
 
 
-def preview_report(d, path, spec, box=None):
+def preview_report(d, path, spec, box=None, expected_hash=None):
     source, source_hash = load_design(d / path)
+    if expected_hash is not None:
+        if source_hash != expected_hash:
+            raise status.Stop("원본 그림이 바뀌었습니다. 다시 열어 주세요.")
+        if box is None or spec["map"]["view"] != "quarter":
+            raise status.Stop("쿼터뷰 바닥 경계를 지정해 주세요.")
     report = {"version": 1, "ok": False, "height": None, "targetHeight": None, "block": None, "fits": False,
               "problems": [], "density": None, "clusters": None}
     from map_geometry import colour_map
@@ -151,6 +166,8 @@ def preview_report(d, path, spec, box=None):
             report["mapBoundary"] = {**boundary, "size": spec["map"]["size"],
                                      "source": {"file": path.as_posix(), "sha256": source_hash}}
     except ValueError as e:
+        if expected_hash is not None:
+            raise status.Stop("마름모를 그림의 바닥 안에 맞춰 주세요.") from None
         report["problems"] = [str(e)]
     status.write_json_atomic(d / path.with_suffix(".preview.json"), report)
     return report
@@ -160,9 +177,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("asset", type=Path)
     parser.add_argument("--box", type=int, nargs=4, metavar=("X", "Y", "W", "H"))
-    parser.add_argument("--preview", metavar="PNG")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview", metavar="PNG")
+    mode.add_argument("--recover", metavar="PNG")
+    parser.add_argument("--source-sha256")
     args = parser.parse_args()
     try:
-        raise SystemExit(preview(args.asset, args.preview, args.box) if args.preview else run(args.asset, args.box))
-    except status.Stop as error:
+        if args.preview:
+            raise SystemExit(preview(args.asset, args.preview, args.box, args.source_sha256))
+        if args.recover and not args.source_sha256:
+            parser.error("--recover requires --source-sha256")
+        recovery = (args.recover, args.source_sha256) if args.recover else None
+        raise SystemExit(run(args.asset, args.box, recovery))
+    except (OSError, status.Stop) as error:
         raise SystemExit(str(error))

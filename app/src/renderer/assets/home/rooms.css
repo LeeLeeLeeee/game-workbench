@@ -58,3 +58,6 @@
   .room-list-columns { display: none; }
   .room-list-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.room-list-panel summary { cursor: pointer; padding-block: var(--space-2); }
+.room-list-actions { position: sticky; bottom: 0; z-index: 1; display: grid; gap: var(--space-1); padding-block: var(--space-2); background: var(--obsidian); }

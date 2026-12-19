@@ -2,6 +2,7 @@ import { assertMakerWritable } from '../aixel/migrationFiles'
 import type { InvokeArgs, InvokeMethod, InvokeResult } from '../../shared/ipc'
 import { readRoomDoodle, roomDoodleProblem, saveRoomDoodle } from './roomDoodle'
 import { existsSync } from 'node:fs'
+import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../shared/maker/files'
 import { readFile } from 'node:fs/promises'
 import { ASSET_NAME, isRecord } from '../../shared/validators'
 import { dirname, join, relative } from 'node:path'
@@ -217,6 +218,50 @@ export function registerMakerIpc(agents: AgentOrchestrator, ctx?: MainContext): 
     return null
   }
   handleMakeWrite('makerSend', (gameId, char) => pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char) ?? thenAgent(gameId, char, sendToAgent(store(gameId), char, now())))
+  handleMakeWrite('makerRoomBoundary', async (gameId, char, file, sha256, box, retry): Promise<MakerActionResult> => {
+    const problem = (message: string): MakerActionResult => ({ ok: false, problems: [{ field: '02-pixel', message }] })
+    if (!ASSET_NAME.test(char) || !/^01-design\/[^/\\]+\.png$/.test(file) || !/^[a-f0-9]{64}$/.test(sha256) ||
+        !Array.isArray(box) || box.length !== 4 || box.some(n => !Number.isSafeInteger(n) || n < 0) || typeof retry !== 'boolean') {
+      return problem('바닥 경계의 원본과 크기를 다시 확인해 주세요.')
+    }
+    const saving = pixelBusy(gameId, char) ?? mapWriteBlocked(gameId, char)
+    if (saving) return saving
+    const target = { kind: 'make' as const, gameId, char }
+    const view = getMake(store(gameId), char, now())
+    if (view?.spec.kind !== 'map' || view.spec.map.view !== 'quarter' || view.stale || view.fileProblem || view.job.broken ||
+        agents.runOf(target)?.state === 'running' || agents.waiting(target) !== null || view.job.steps.some(step => step.state === 'running')) {
+      return problem('지금은 바닥 경계를 조절할 수 없습니다.')
+    }
+    const design = view.job.steps.find(step => step.id === '01-design')
+    const pixel = view.job.steps.find(step => step.id === '02-pixel')
+    const candidateFailed = design?.candidates.includes(file) && view.previews[file]?.problems.some(isRoomBoundaryProblem)
+    const pixelFailed = pixel?.state === 'failed' && design?.outputs.find(output => output.file.endsWith('.png'))?.file === file &&
+      (isRoomBoundaryProblem(pixel.message) || pixel.checks.some(check => isRoomBoundaryProblem(check.detail)))
+    if (retry ? !pixelFailed : !candidateFailed) return problem('바닥 경계를 조절할 그림을 다시 열어 주세요.')
+    const game = getGame(gameId).path
+    const path = join(makeDir(game), char)
+    pixelSaves.set(path, '바닥 경계를 저장하고 있습니다.')
+    try {
+      registrationPath(game, relative(game, join(path, file)))
+      registrationPath(game, relative(game, join(path, file.replace(/\.png$/, '.preview.json'))))
+      const repo = dirname(app.getAppPath())
+      const env = await toolEnv()
+      await new Promise<void>((resolve, reject) => {
+        execFile('python3', [join(repo, 'tools/map/pixel.py'), path, retry ? '--recover' : '--preview', file,
+          '--source-sha256', sha256, '--box', ...box.map(String)], { cwd: repo, env, timeout: 60_000 }, (error, _stdout, stderr) => {
+          if (error) reject(new Error(stderr.trim() ? pythonToolProblem(stderr, error.message) : '칸 색상표를 다시 만들지 못했습니다.'))
+          else resolve()
+        })
+      })
+      return { ok: true }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return problem(isRoomBoundaryProblem(message) ? ROOM_BOUNDARY_NOT_FOUND : message)
+    } finally {
+      pixelSaves.delete(path)
+      ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })
+    }
+  })
   handleMakeWrite('makerMapTerrain', async (gameId, char, draft) => {
     const result = await terrainCommand(gameId, char, draft ? 'reclassify' : 'review', draft)
     if (isRecord(result) && result.retired === true) ctx?.emit(EVENTS.changed, { gameId, scope: 'maker' })

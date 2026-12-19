@@ -20,7 +20,7 @@ const DIRT = 'color:#805030'
 const ABSENT = 'color:#c0a0a0'
 const TERRAINS = [{ id: GRASS, name: '풀', color: '#205020' }, { id: DIRT, name: '흙', color: '#805030' }]
 const STRETCHED_NOTE = '가로세로 비율 다름 · 낙서를 늘려 겹침'
-const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음 · 마름모 경계가 잘리지 않게 다시 요청'
+const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음'
 const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 
 let root: string | undefined
@@ -45,7 +45,7 @@ function image(file: string, width: number, height: number, rgba = 0xffffffff) {
 }
 
 async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: string[] = [],
-  options: { failedPixel?: boolean; diagnosis?: string; finished?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; rejectedDesign?: boolean; delayCandidateHash?: boolean } = {}) {
+  options: { failedPixel?: boolean; diagnosis?: string; finished?: boolean; terrainMatches?: boolean; registeredProp?: boolean; savedDoodleWider?: boolean; quarter?: boolean; adjustBoundary?: boolean; rejectedDesign?: boolean; delayCandidateHash?: boolean } = {}) {
   root = mkdtempSync(join(tmpdir(), 'wb-doodle-review-'))
   const game = join(root, 'game')
   const dir = join(game, 'art', 'make', CHAR)
@@ -93,6 +93,14 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
   }
   image(join(dir, '01-design/a.png'), 160, 80, 0x805030ff)
   image(join(dir, '01-design/b.png'), 128, 128)
+  const boundaryFailure = '컨셉에 맵 영역이 없습니다. --box X Y W H'
+  if (options.adjustBoundary) {
+    const png = new PNG({ width: 160, height: 80 })
+    for (let y = 6; y < 74; y++) for (let x = 12; x < 148; x++) {
+      png.data.writeUInt32BE(0x805030ff, (y * png.width + x) * 4)
+    }
+    write(join(dir, '01-design/a.png'), PNG.sync.write(png))
+  }
   status.steps['01-design'].candidates = ['01-design/a.png', '01-design/b.png']
   if (options.quarter && step === '01-design') {
     const preview = { version: 1, ok: true, fits: true, height: null, targetHeight: null, block: null, problems: [] }
@@ -102,6 +110,12 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     write(join(dir, '01-design/a.preview.json'), JSON.stringify({
       ...preview, mapBoundary: boundary('01-design/a.png', 'front')
     }))
+    if (options.adjustBoundary) {
+      write(join(dir, '01-design/a.preview.json'), JSON.stringify({
+        ...preview, ok: false, fits: false,
+        problems: [boundaryFailure]
+      }))
+    }
     image(join(dir, '01-design/c.png'), 160, 80)
     write(join(dir, '01-design/c.preview.json'), JSON.stringify({
       ...preview, mapBoundary: boundary('01-design/c.png', 'manual')
@@ -123,6 +137,11 @@ async function openReview(step: '01-design' | '02-pixel' | '05-map', tilesets: s
     status.steps['01-design'].outputs = [{ file: '01-design/a.png', label: '고른 디자인' }]
     status.steps['02-pixel'].outputs = [{ file: '02-pixel/pixel.png', label: '칸 색상표' }]
     image(join(dir, '02-pixel/pixel.png'), ...settings.size)
+  }
+  if (step === '02-pixel' && options.adjustBoundary) {
+    status.steps['02-pixel'].message = boundaryFailure
+    status.steps['02-pixel'].cause = 'design'
+    status.steps['02-pixel'].outputs = []
   }
   if (options.diagnosis) {
     status.steps['02-pixel'].cause = 'size'
@@ -324,7 +343,7 @@ test('01 never overlays the prior request on new candidates while the next doodl
 test('02 counts materials and adds bulk paint to the existing draft until confirmed', async () => {
   const { page, terrainPath, dir } = await openReview('02-pixel', [], { savedDoodleWider: true })
   const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
-  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  const canvas = review.getByLabel('방 편집 그림', { exact: true })
   const counts = review.locator('.mk-room-doodle-counts')
   await expect(counts).toContainText('비교한 재질 칸 2개')
   await expect(counts).toContainText('다른 재질 칸 1개')
@@ -429,14 +448,14 @@ test('02 gives the design and terrain grid room to compare at 2x', async () => {
   await expect(stage).toHaveCount(1)
   await expect(review.getByRole('slider', { name: '비교 분할선', exact: true })).toBeVisible()
   expect(await stage.evaluate((panel) => panel.clientHeight)).toBeGreaterThanOrEqual(300)
-  await expect(review.getByLabel('맵 편집 그림', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(review.getByLabel('방 편집 그림', { exact: true })).toBeInViewport({ ratio: 1 })
 })
 
 for (const tilesets of [[], ['ground_a', 'ground_b']]) {
   test(`05 counts unique occupied structure cells with ${tilesets.length} tilesets and no prop PNG`, async () => {
     const { page } = await openReview('05-map', tilesets)
-    const review = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-    const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+    const review = page.getByRole('region', { name: '방 배치 초안', exact: true })
+    const canvas = review.getByLabel('방 편집 그림', { exact: true })
     const counts = review.locator('.mk-room-doodle-counts')
     await expect(counts).toContainText('소품이 걸친 구조 칸 2개')
     await expect(counts).toContainText('다른 재질 칸 1개')
@@ -457,7 +476,7 @@ for (const tilesets of [[], ['ground_a', 'ground_b']]) {
 
 test('05 measures the registered footprint when a placed prop was not selected in the maker', async () => {
   const { page } = await openReview('05-map', [], { registeredProp: true })
-  const review = page.getByRole('region', { name: '맵 배치 초안', exact: true })
+  const review = page.getByRole('region', { name: '방 배치 초안', exact: true })
   const counts = review.locator('.mk-room-doodle-counts')
   await expect(counts).toContainText('소품이 걸친 구조 칸 2개', { timeout: 4_000 })
   await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
@@ -538,21 +557,65 @@ test('quarter 01 keeps candidate bounds while checking the boundary hash', async
   expect(await img.boundingBox()).toEqual(imgBefore)
 })
 
+test('quarter 01 adjusts a failed boundary on the same picture and saves the preview', async () => {
+  const { page, dir } = await openReview('01-design', [], { quarter: true, adjustBoundary: true })
+  const picture = page.getByRole('img', { name: '후보 1', exact: true })
+  const candidate = page.locator('.mk-candidate').filter({ has: picture })
+  await expect(candidate.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true })).toBeVisible()
+  await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
+  const before = await picture.boundingBox()
+  await candidate.getByRole('button', { name: '바닥 경계 조절', exact: true }).click()
+  const diamond = candidate.locator('.mk-room-boundary polygon')
+  await expect(diamond).toBeVisible()
+  expect(await picture.boundingBox()).toEqual(before)
+  await candidate.getByLabel('왼쪽', { exact: true }).fill('20')
+  await candidate.getByLabel('위', { exact: true }).fill('10')
+  await candidate.getByLabel('너비', { exact: true }).fill('120')
+  await expect(diamond).toHaveAttribute('points', '80,10 140,40 80,70 20,40')
+  const shots = process.env.WB_W2_SHOTS
+  if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-adjust.png'), animations: 'disabled' })
+  await candidate.getByRole('button', { name: '경계 적용', exact: true }).click()
+  await expect(candidate.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true })).toHaveCount(0)
+  const report = JSON.parse(readFileSync(join(dir, '01-design/a.preview.json'), 'utf8'))
+  expect(report).toMatchObject({ ok: true, fits: true, mapBoundary: { method: 'manual', box: [20, 10, 120, 60] } })
+  await page.getByRole('button', { name: '낙서 겹쳐 보기', exact: true }).click()
+  await expect(candidate.locator('.mk-room-doodle-overlay')).toHaveCount(1)
+})
+
 test('quarter 01 explains the missing edge even when the only picture failed its check', async () => {
   const { page } = await openReview('01-design', [], { quarter: true, rejectedDesign: true })
   const failed = page.locator('.mk-figure').filter({ has: page.getByRole('img', { name: '제외된 후보 1', exact: true }) })
-  await expect(failed.getByText(BOUNDARY_PROBLEM, { exact: true })).toBeVisible({ timeout: 3_000 })
+  await expect(page.getByText('미리보기: 바닥 경계를 못 찾음', { exact: true }).first()).toBeVisible()
   await expect(failed.getByRole('img')).toBeVisible()
   await expect(failed.locator('.mk-room-doodle-overlay')).toHaveCount(0)
-  await expect(page.getByText('후보 그림에서 맵 바닥을 찾지 못했습니다. 바닥 마름모가 잘리지 않고 빈 곳 없이 보이도록 다시 요청하세요.', { exact: true })).toBeVisible()
   await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
+})
+
+test('quarter 02 retries conversion from the failed picture after adjusting its boundary', async () => {
+  const { page, dir, terrainPath } = await openReview('02-pixel', [], { quarter: true, adjustBoundary: true, failedPixel: true })
+  const failed = page.locator('.mk-figure', {
+    has: page.getByRole('img', { name: '칸 색상표의 원본 방 콘셉트', exact: true })
+  })
+  await expect(page.getByText('바닥 경계를 못 찾음', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('--box X Y W H', { exact: false })).toHaveCount(0)
+  await failed.getByRole('button', { name: '바닥 경계 조절', exact: true }).click()
+  await failed.getByLabel('왼쪽', { exact: true }).fill('20')
+  await failed.getByLabel('위', { exact: true }).fill('10')
+  await failed.getByLabel('너비', { exact: true }).fill('120')
+  const shots = process.env.WB_W2_SHOTS
+  if (shots) await page.screenshot({ path: join(shots, 'g2-boundary-retry.png'), animations: 'disabled' })
+  await failed.getByRole('button', { name: '경계 적용', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^칸 색상표 확정/ })).toBeEnabled()
+  expect(JSON.parse(readFileSync(terrainPath, 'utf8')).designBox).toEqual([20, 10, 120, 60, 160, 80])
+  const status = JSON.parse(readFileSync(join(dir, 'status.json'), 'utf8')) as StatusFile
+  expect(status.steps['02-pixel'].state).toBe('needs_review')
 })
 
 test('quarter 02 paints and undoes logical cells with highlights on the same rounded diamonds as the terrain', async () => {
   const { page } = await openReview('02-pixel', [], { quarter: true })
   const review = page.getByRole('region', { name: '칸 색상표 확인', exact: true })
   const counts = review.locator('.mk-room-doodle-counts')
-  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  const canvas = review.getByLabel('방 편집 그림', { exact: true })
   await expect(counts).toContainText('비교한 재질 칸 2개', { timeout: 3_000 })
   await expect(counts).toContainText('다른 재질 칸 1개')
   await expect(counts).toContainText('현재 재질 목록에 없는 칸 1개')
@@ -576,8 +639,8 @@ test('quarter 02 paints and undoes logical cells with highlights on the same rou
 
 test('quarter 05 aligns both displays to the preview origin and updates overlaps when the prop moves', async () => {
   const { page } = await openReview('05-map', [], { quarter: true })
-  const review = page.getByRole('region', { name: '맵 배치 초안', exact: true })
-  const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+  const review = page.getByRole('region', { name: '방 배치 초안', exact: true })
+  const canvas = review.getByLabel('방 편집 그림', { exact: true })
   const counts = review.locator('.mk-room-doodle-counts')
   await expect(counts).toContainText('소품이 걸친 구조 칸 1개', { timeout: 3_000 })
   await expect(counts).toContainText('다른 재질 칸 1개')
@@ -600,8 +663,8 @@ test('quarter 05 aligns both displays to the preview origin and updates overlaps
 for (const step of ['02-pixel', '05-map'] as const) {
   test(`quarter ${step} picks the rounded 18px diamond near its lower edge`, async () => {
     const { page } = await openReview(step, [], { quarter: true })
-    const review = page.getByRole('region', { name: step === '02-pixel' ? '칸 색상표 확인' : '맵 배치 초안', exact: true })
-    const canvas = review.getByLabel('맵 편집 그림', { exact: true })
+    const review = page.getByRole('region', { name: step === '02-pixel' ? '칸 색상표 확인' : '방 배치 초안', exact: true })
+    const canvas = review.getByLabel('방 편집 그림', { exact: true })
     await page.getByRole('button', { name: '4배', exact: true }).click()
     await review.getByRole('button', { name: step === '02-pixel' ? '칸 편집' : '칸과 소품 편집', exact: true }).click()
     await review.getByLabel('칠할 지형', { exact: true }).selectOption(DIRT)

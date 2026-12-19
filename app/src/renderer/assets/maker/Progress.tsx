@@ -1,3 +1,4 @@
+import { isRoomBoundaryProblem, ROOM_BOUNDARY_NOT_FOUND } from '../../../shared/maker/files'
 import { GameCodeHandoff } from '../GameCodeHandoff'
 import { withHumanCheckReason, type HumanCheckChoices } from '../../../shared/humanCheck'
 import { HumanCheck, HumanCheckRedoNote } from './HumanCheck'
@@ -67,7 +68,7 @@ interface ProgressProps {
   onDecided?: () => void
   /** A pick, a confirm the asset goes on from, 다시 요청 or 수정 요청 was saved (G-103, W29): 할 일 stays on this asset. */
   onRequested?: () => void
-  /** 이 에셋 전체 보기 in the review screen's 화면 머리 (할 일). */
+  /** 방 전체 보기 in the review screen's 화면 머리 (할 일). */
   onOpenAsset?: () => void
   onNewAssetName?: () => void
   onOpenMaterial?: (name: string) => void
@@ -714,8 +715,13 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   const roomDoodle = doodleSnapshot?.doodle
   const [doodleOnDesign, setDoodleOnDesign] = useState(false)
   const designDoodle = designDoodleView && doodleSnapshot?.design ? { doodle: doodleSnapshot.design, shown: doodleOnDesign } : undefined
+  const failedBoundary = failedTerrain && (isRoomBoundaryProblem(step.message) || step.checks.some(check => isRoomBoundaryProblem(check.detail)))
   const image = (file: string, caption: string, box: number, actual = false, boxHeight?: number, failed = step.state === 'failed', overlay?: ImageDoodle, patches?: readonly TouchPatchRect[] | null, stageOverlay?: ImageOverlay) => {
-    const preview = overlay?.doodle.view === 'quarter' ? view.previews[file] : null
+    const preview = quarterMap ? view.previews[file] : null
+    const retryBoundary = failedBoundary && file === failedConcept?.file
+    const previewBoundaryFailed = preview?.problems.some(isRoomBoundaryProblem)
+    const adjustBoundary = quarterMap && !frozen && !view.stale && (retryBoundary ||
+      (designDoodleView && pickStep?.candidates.includes(file) && previewBoundaryFailed))
     return <MakerImage
       key={file}
       gameId={gameId}
@@ -730,7 +736,14 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       roomDoodle={overlay}
       patches={patches}
       stageOverlay={stageOverlay}
-      boundaryReview={quarterMap && designDoodleView && file.startsWith('01-design/')}
+      boundaryReview={quarterMap && designDoodleView && file.startsWith('01-design/') && !previewBoundaryFailed}
+      onSetBoundary={adjustBoundary ? async (sha256, box) => {
+        const result = await window.wb.makerRoomBoundary(gameId, view.char, file, sha256, box, retryBoundary)
+        if (!result.ok) return result.problems.map(({ message }) => message).join(' · ')
+        if (retryBoundary) onRequested?.()
+        await onChanged()
+        return null
+      } : undefined}
       mapBoundary={preview?.ok && preview.fits ? preview.mapBoundary : undefined}
       diagnose={failed ? step.id === '02-pixel' ? 'opaque' : 'binary' : undefined}
     />
@@ -747,7 +760,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
   useScreenHelp(help)
   const narrow = useNarrow()
 
-  const meta = frame?.meta ?? '맵'
+  const meta = frame?.meta ?? '방'
   // Picking for the first time says so; picking again after a failed 픽셀 그림 keeps 멈춤 and its reason first (U1 review).
   const offered = picking && pickStep.canPick && pickStep.waiting === null
   const choosing = offered && stage.id === active.id && !repick
@@ -866,7 +879,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       </dialog>
     </>}
     head={<><ScreenHeader back={frame?.back} title={view.displayName ?? view.char} meta={meta} status={status}
-      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>이 에셋 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
+      actions={<>{frame?.actions}{onOpenAsset && !openRoomForMaterials && !firstRoomPublish && <Button onClick={onOpenAsset}>방 전체 보기</Button>}</>} more={frame?.more} moreLabel="에셋 관리"
       primary={<>
         {view.stale && <Button variant="primary" onClick={onRequests}>요청 다시 저장</Button>}
         {!roomConceptDone && !terrainView && active.state === 'review' && stage.id !== active.id && !view.stale && (
@@ -933,10 +946,10 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
       <div className="mk-picture" data-working={working ? true : undefined}>
         {working ? (working.picture && image(working.picture.file, working.picture.caption, 640)) : <>
         {picking && !failedConcept && candidatesTitle}
-        {failedConcept && <figure className="mk-room-failure-picture">
+        {failedConcept && <div className="mk-room-failure-picture">
           {image(failedConcept.file, '칸 색상표의 원본 방 콘셉트', 640, false, undefined, false)}
-          <figcaption>{redoStep.id === '01-design' ? '칸 색상표 만들기 실패' : '변환 멈춤'}</figcaption>
-        </figure>}
+          <p className="caption">{failedBoundary ? ROOM_BOUNDARY_NOT_FOUND : redoStep.id === '01-design' ? '칸 색상표 만들기 실패' : '변환 멈춤'}</p>
+        </div>}
         {failedConcept && candidateReview ? <details className="mk-room-redo">
           <summary>다른 콘셉트 후보 보기</summary>{candidateReview}
         </details> : candidateReview}
@@ -975,7 +988,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
     </div> : undefined}
     side={<div className="mk-side review-side">
       {failedTerrain && <p id={reasonId + '-terrain-failure'} className="mk-room-failure-note">
-        {redoStep.id === '01-design' ? '방 콘셉트 다시 요청 필요' : '칸 색상표 다시 요청 필요'}
+        {failedBoundary ? ROOM_BOUNDARY_NOT_FOUND : redoStep.id === '01-design' ? '방 콘셉트 다시 요청 필요' : '칸 색상표 다시 요청 필요'}
       </p>}
       {room && ['design', 'pixel', 'finish'].includes(stage.id) && step.checks.length > 0 &&
         <section className="review-section mk-room-checks" aria-label="자동 검사">
@@ -1012,7 +1025,7 @@ export function Progress({ gameId, view, onChanged, onRequests, registered: alre
         {registration.nextAction === 'find-registration' && <RegistrationFinder key={assetKey} gameId={gameId} char={view.char}
           previous={registration.registrationSearchPath} onChanged={onChanged} />}
         {registration.nextAction === 'new-asset-name' && (onNewAssetName || onOpenAsset) &&
-          <Button disabled={busy} onClick={onNewAssetName ?? onOpenAsset}>{onNewAssetName ? '새 에셋' : '이 에셋 전체 보기'}</Button>}
+          <Button disabled={busy} onClick={onNewAssetName ?? onOpenAsset}>{onNewAssetName ? '새 에셋' : '방 전체 보기'}</Button>}
         {registration.guidance && <p className="caption">{registration.guidance}</p>}
         {registration.nextAction === 'review-room-passage' && onOpenAsset && <Button onClick={onOpenAsset}>방 편집에서 통행 확인</Button>}
         {conflict && <div>
