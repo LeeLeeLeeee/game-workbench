@@ -711,8 +711,10 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(actor) and actor.get_parent() == self:
 			_sync_ghost(actor, _ghosts[actor])
 			continue
-		_ghosts[actor].set_pieces([])
-		_ghosts[actor].queue_free()
+		# Typed, so the empty list is an Array[Dictionary]: a call through the untyped _ghosts passes a plain Array.
+		var gone: GhostMask = _ghosts[actor]
+		gone.set_pieces([])
+		gone.queue_free()
 		_ghosts.erase(actor)
 
 func _reset_ghosts() -> void:
