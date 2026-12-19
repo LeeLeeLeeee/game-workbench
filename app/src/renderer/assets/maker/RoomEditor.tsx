@@ -14,7 +14,7 @@ import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoo
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
-import { exitFrameSet, exitFramePick, paintRoomWalls, pickClosedFrame, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
+import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
 import { ASSET_NAME, isRecord } from '../../../shared/validators'
@@ -695,8 +695,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces, wallShades: map.wallShades,
     terrains: map.terrains, terrain: map.terrain }, initial.wallSets, background.floor),
     [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.wallShades, map.terrain, map.terrains, background.floor])
-  const { fallbacks: wallFallbacks, unfit, unclosed } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls, wallPieces: map.wallPieces, exits: map.exits },
-    initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits])
+  const { fallbacks: wallFallbacks, unfit, unclosed } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
+    wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
@@ -709,6 +709,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     .filter(({ asset, tag }) => tag === 'player' && asset !== registeredPlayer)
     .map(({ asset }) => asset))] : []
   const tallestWall = Math.max(0, ...Object.values(initial.wallSets).map((set) => set.height))
+  /** W96: a quarter room that uses or lists a quarter box set has 「앞벽 낮게」 and can be turned. */
+  const quarterBoxRoom = useMemo(() => {
+    const names = quarterBoxNames(map, initial.wallSets)
+    return !!map.lowFrontWalls || map.walls.some((row) => row.some((key) => key !== null && names.has(key)))
+  }, [map, initial.wallSets])
   const exit = exitIndex === null ? undefined : map.exits[exitIndex]
   const preview = tool === 'exit' && exit && exit.id === exitPreview?.id ? exitPreview : undefined
   const sprites = useMemo(() => roomSprites(stageMap, initial.props, initial.actors, preview, wallSprites, initial.items),
@@ -983,7 +988,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       if (next === current) return
     } else if (tool === 'wall') {
       // W93: a top-down room has one wall brush; its keys never carry `:low`.
-      const key = wallBrush === 'erase' ? null : wallBrush === 'low' && current.view === 'quarter' ? `${wall}:low` : wall
+      const key = wallBrush === 'erase' ? null
+        : wallBrush === 'low' && current.view === 'quarter' && !isQuarterBoxSet(initial.wallSets[wall]) ? `${wall}:low` : wall
       const skipped = new Set<string>()
       next = paintRoomWalls(current, cells, key, initial.wallSets, wallOccupancy(current, skipped))
       if (!stroke.current) setWallSkipped([...skipped])
@@ -1275,6 +1281,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const room = latest.current
     const exit = room.exits[index]
     if (!exit) return ''
+    const box = quarterExitFrameNote(room, exit, registeredFrames, initial.wallSets)
+    if (box !== null) return box
     const set = exitFrameSet(registeredFrames, exit.frame)
     if (!set) return ''
     if (!exitFramePick(room, exit.cell, registeredFrames, set)) return '문틀 방향 모름 · 직접 고르기'
@@ -2444,6 +2452,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               setHover(null)
               setFlatView(next)
             })}
+            {quarterBoxRoom && toggle('앞벽 낮게', !!map.lowFrontWalls, (next) => {
+              const current = latest.current
+              const { lowFrontWalls: _, ...rest } = current
+              updatePlacement(reframeExits(next ? { ...rest, lowFrontWalls: true } : rest, current, registeredFrames, initial.wallSets))
+            }, locked)}
             {roomViewLit(map.view) && <label>방 밝기 <select aria-label="방 밝기" value={brightness} disabled={locked} onChange={(event) => {
               const { brightness: _, ...rest } = map
               const value = Number(event.target.value)
@@ -2657,8 +2670,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {map.view === 'top-down'
               ? <Button aria-pressed={wallBrush !== 'erase'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>벽 그리기</Button>
               : <>
-                <Button aria-pressed={wallBrush === 'high'} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
-                <Button aria-pressed={wallBrush === 'low'} disabled={locked || !wall} onClick={() => setWallBrush('low')}>낮은 벽</Button>
+                <Button aria-pressed={wallBrush === 'high' || (wallBrush === 'low' && isQuarterBoxSet(initial.wallSets[wall]))} disabled={locked || !wall} onClick={() => setWallBrush('high')}>높은 벽</Button>
+                <Button aria-pressed={wallBrush === 'low' && !isQuarterBoxSet(initial.wallSets[wall])} disabled={locked || !wall || isQuarterBoxSet(initial.wallSets[wall])}
+                  onClick={() => setWallBrush('low')}>낮은 벽</Button>
               </>}
             <Button aria-pressed={wallBrush === 'erase'} disabled={locked} onClick={() => setWallBrush('erase')}>벽 지우기</Button>
             <Button disabled={locked || !wall}
@@ -3214,7 +3228,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
                 onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />
               {/* W93 review 9: the line keeps its place so the fields below do not move. */}
-              {frameSetCount > 0 && <p className="room-reason" style={{ visibility: !pickedExit.openFrame && exitFrameSet(initial.props, pickedExit.frame) ? undefined : 'hidden' }}>열린 그림 없음</p>}
+              {frameSetCount > 0 && (() => {
+                // W96 doors also say 「높이 이음 없는 문」 and 「잠김 그림 없음」, on the same line.
+                const boxNote = quarterExitFrameNote(map, pickedExit, initial.props, initial.wallSets)
+                const shown = boxNote !== null ? !!boxNote : !pickedExit.openFrame && !!exitFrameSet(initial.props, pickedExit.frame)
+                return <p className="room-reason" style={{ visibility: shown ? undefined : 'hidden' }}>{boxNote || '열린 그림 없음'}</p>
+              })()}
               <RoomExitLinkFields key={pickedExit.id} exit={pickedExit} rooms={initial.linkRooms ?? []}
                 disabled={locked} change={updateExit}
                 openRoom={onOpenMaterial ? (room) => void flushRoomSaves().then(() => {

@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import { readMapOutput, writeMapOutput, type MapSettings, type MapV2 } from '../../src/shared/maker/map'
 import { readExitFrameFields } from '../../src/shared/maker/prop'
-import { quarterBoxAtlas, quarterBoxWallPieces, type QuarterTurn } from '../../src/shared/maker/quarterBoxWalls'
-import { roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { quarterBoxAtlas, quarterBoxFrame, quarterBoxWallPieces, quarterViewCell, quarterViewSize, type QuarterTurn } from '../../src/shared/maker/quarterBoxWalls'
+import { roomCellFoot, roomPropFoot, roomWallSprites, type RoomPlacement } from '../../src/shared/maker/room'
+import { canTurnRoom, turnedRoom, turnRoomPixel, unturnRoomPixel } from '../../src/shared/maker/roomTurn'
 import { roomImage } from '../../src/shared/maker/roomGround'
 import {
   paintRoomWalls, quarterExitFrameNote, quarterRoomWallPieces, reframeExits, refreshRoomWalls, resolveRoomWalls, roomWallOverrides,
@@ -119,4 +120,45 @@ it('frames a W96 door by its side and the room height, and keeps the frame when 
   const locked = { ...low.exits.find(({ cell }) => cell[1] === 8)!, opens: 'key' as const }
   const noLocked = Object.fromEntries(Object.entries(frames).filter(([name]) => !name.endsWith('locked')))
   expect(quarterExitFrameNote(low, { ...locked, lockedFrame: locked.frame }, noLocked, sets)).toBe('잠김 그림 없음')
+})
+
+it('turns board points with their cells and back again', () => {
+  const room = { view: 'quarter' as const, size: [5, 3] as [number, number], tileSize: 32 }
+  for (const r of [0, 1, 2, 3] as const) {
+    const view = { ...room, size: quarterViewSize(room.size, r) }
+    for (const cell of [[0, 0], [4, 2], [2, 1]] as [number, number][]) {
+      expect(turnRoomPixel(room, roomCellFoot(room, cell), r)).toEqual(roomCellFoot(view, quarterViewCell(cell, room.size, r)))
+    }
+    expect(unturnRoomPixel(room, turnRoomPixel(room, [37, 21], r), r).map((n) => Math.round(n * 1e6) / 1e6)).toEqual([37, 21])
+  }
+})
+
+it('turns a W96 room with its walls, shades, door frames and placements, and only such a room', () => {
+  const frames = Object.fromEntries((['up', 'side-right', 'down', 'side'] as const).flatMap((side) => (['high', 'low'] as const)
+    .map((height) => [`${side}-${height}`, { exitSet: 'oak', exitSide: side, exitState: 'closed' as const, exitWallHeight: height, footprint: [1, 1] as [number, number] }])))
+  const crate = { footprint: [2, 1] as [number, number] }
+  const { room: closed } = paintedRoom(cases[0].rows)
+  const room = { ...reframeExits(closed, { ...closed, exits: [] }, frames, sets), lowFrontWalls: true,
+    props: [{ name: 'crate', x: 3, y: 2 }], actors: [{ asset: 'hero', at: roomCellFoot(closed, [4, 5]), scale: 1, tag: 'player', order: 0 }] }
+  expect(canTurnRoom(room, sets)).toBe(true)
+  expect(canTurnRoom({ ...room, walls: room.walls.map((row, y) => y ? row : [ 'old:low', ...row.slice(1)]) }, sets)).toBe(false)
+  expect(turnedRoom(room, 0, sets, frames)).toBe(room)
+  const { grid } = boxRoomFixture(cases[0].rows)
+  for (const r of [1, 2, 3] as const) {
+    const view = turnedRoom(room, r, sets, { ...frames, crate })
+    const expected = quarterBoxWallPieces(grid, { [BOX_WALL_SET]: { shape: 'box', shade: true } }, r)
+    expect(view.size).toEqual(expected.size)
+    expect(view.wallPieces).toEqual(expected.pieces)
+    expect(view.wallShades).toEqual(expected.shades)
+    expect(view.actors[0].at).toEqual(roomCellFoot(view, quarterViewCell([4, 5], room.size, r)))
+    const top = view.exits.find(({ id }) => id === 'exit-7-0')!
+    const want = quarterBoxFrame('top', r, true)
+    expect(top.frame).toBe(`${want.side}-${want.height}`)
+    // The crate stands on the bottom corner of its two cells, wherever they are now.
+    const [a, b] = [quarterViewCell([3, 2], room.size, r), quarterViewCell([4, 2], room.size, r)]
+    const [u, v] = [Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1]
+    const prop = view.props[0]
+    const foot = roomPropFoot(view, [prop.x, prop.y], crate.footprint)
+    expect([foot[0] + (prop.offset?.[0] ?? 0), foot[1] + (prop.offset?.[1] ?? 0)]).toEqual([(u - v + view.size[1]) * T / 2, (u + v) * T / 4])
+  }
 })
