@@ -166,15 +166,30 @@ const SETUP_SAVERS: { [K in ReadyAssetKind]: (spec: SpecByKind[K], checked: Spec
   map: (spec, checked) => replaceMap(spec, checked.map)
 }
 
-export function saveSetup(store: SpecWriter & AssetSources, char: string, setup: AssetSetup): MakerActionResult {
+export function saveSetup(store: SpecWriter & AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, char: string, setup: AssetSetup): MakerActionResult {
   const { kind, ...input } = setup
   return saveSpec(store, char, () => input, (spec, checked) => {
     if (kindOf(spec) !== kind) return refuse([{ field: 'kind', message: '이 에셋의 설정이 아닙니다.' }])
     // Both specs were parsed with this asset's kind above.
     const change = SETUP_SAVERS[kind] as (spec: SpecFile, checked: SpecFile) => Result<SpecFile>
     const next = change(spec, checked)
-    return next.ok ? tilesetPalette(store, next.value) : next
+    return next.ok ? tilesetPalette(store, next.value, droppedTilesetColors(store, spec, next.value)) : next
   })
+}
+
+/** W99 g1 review 9: the colours of the tilesets a room picked before and not now, other than its palette file's. */
+function droppedTilesetColors(store: AssetSources & Pick<MakeLibraryRepo, 'readPalette'>, before: SpecFile, after: SpecFile): Set<string> {
+  if (before.kind !== 'map' || after.kind !== 'map') return new Set()
+  const gone = before.map.tilesets.filter((name) => !after.map.tilesets.includes(name))
+  if (!gone.length) return new Set()
+  const tilesets = listMapAssets(store).tilesets
+  const colors = (names: string[]) => new Set(names.flatMap((name) => tilesets.find((a) => a.name === name)?.terrains ?? [])
+    .map(({ color }) => color.trim().toLowerCase()))
+  const kept = colors(after.map.tilesets)
+  const file = after.criteria.palette.file
+  const read = file === null ? null : store.readPalette(file)
+  for (const color of read?.ok ? read.colors : []) kept.add(color.trim().toLowerCase())
+  return new Set([...colors(gone)].filter((color) => !kept.has(color)))
 }
 
 /**
@@ -300,7 +315,11 @@ function tilesetProblems(store: MaterialSources, spec: SpecFile): Problem[] {
   })
 }
 
-function tilesetPalette(store: AssetSources, spec: SpecFile): Result<SpecFile> {
+/**
+ * `dropped` (W99 g1 review 9): colours of tilesets the room no longer picks, taken out again. A colour the palette file has
+ * stays; colours the person edited stay too, as the swatches change colours and keep the file.
+ */
+function tilesetPalette(store: AssetSources, spec: SpecFile, dropped: ReadonlySet<string> = new Set()): Result<SpecFile> {
   if (spec.kind === 'map') {
     const problems = mapProblems(store, spec)
     if (problems.length) return refuse(problems)
@@ -309,7 +328,8 @@ function tilesetPalette(store: AssetSources, spec: SpecFile): Result<SpecFile> {
     for (const name of spec.map.tilesets) for (const terrain of assets.tilesets.find((a) => a.name === name)?.terrains ?? []) {
       if (!terrains.has(terrain.id)) terrains.set(terrain.id, terrain)
     }
-    const colors = [...new Set([...spec.criteria.palette.colors, ...[...terrains.values()].map((t) => t.color)].map((color) => color.trim().toLowerCase()))]
+    const base = spec.criteria.palette.colors.filter((color) => !dropped.has(color.trim().toLowerCase()))
+    const colors = [...new Set([...base, ...[...terrains.values()].map((t) => t.color)].map((color) => color.trim().toLowerCase()))]
     if (colors.length > 64) return refuse([{ field: 'criteria.palette', message: '고른 지형과 현재 팔레트의 색을 합치면 64색을 넘습니다. 팔레트를 줄여 주세요.' }])
     const palette = { file: spec.criteria.palette.file, colors }
     // A monochrome tileset can seed an incomplete draft; request saving still requires two colours.
@@ -996,8 +1016,10 @@ export function readJson(store: Pick<MakeAssetRepo, 'readJson'>, char: string, r
 
 /** The game's view: _game.json, or the side view when it was never set. */
 /**
- * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else the game's
- * palette file (`gamePalette`, game settings), else nothing chosen yet.
+ * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else nothing chosen
+ * yet. B05 (W99): the colours start from the game's palette file (`gamePalette`, game settings) when it reads, as a room's
+ * palette is the game palette with its own terrains' colours added (`tilesetPalette`), which the next room must not take.
+ * W99 g1 review 10: a game palette file that does not read starts with no colours and says so (`game-unreadable`).
  */
 export function newAssetDefaults(
   store: Pick<MakeAssetRepo, 'listChars' | 'readSpec'> & Pick<MakeLibraryRepo, 'readGame' | 'readPalette'>,
@@ -1014,11 +1036,15 @@ export function newAssetDefaults(
     const spec = specOrNull(store, char)
     return spec !== null && spec.criteria.palette.colors.length >= 2 ? [spec] : []
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  const read = gamePalette === null ? null : store.readPalette(gamePalette)
+  const fromGame = gamePalette === null || read === null ? null : read.ok
+    ? { palette: { file: gamePalette, colors: read.colors }, from: { kind: 'game' as const } }
+    : { palette: null, from: { kind: 'game-unreadable' as const, file: gamePalette } }
   if (latest) {
     const { palette, artStyle, outline } = latest.criteria
-    return { ...base, palette, artStyle: artStyle ?? null, outline: kindOf(latest) === 'character' || kindOf(latest) === 'item' || kindOf(latest) === 'prop' ? outline : 'darkest', from: { kind: 'make', title: displayName(latest.char) } }
+    return { ...base, palette, from: { kind: 'make', title: displayName(latest.char) }, ...fromGame, artStyle: artStyle ?? null,
+      outline: kindOf(latest) === 'character' || kindOf(latest) === 'item' || kindOf(latest) === 'prop' ? outline : 'darkest' }
   }
-  const read = gamePalette === null ? null : store.readPalette(gamePalette)
-  if (read?.ok) return { ...base, palette: { file: gamePalette, colors: read.colors }, artStyle: null, outline: 'darkest', from: { kind: 'game' } }
+  if (fromGame) return { ...base, ...fromGame, artStyle: null, outline: 'darkest' }
   return { ...base, palette: null, artStyle: null, outline: 'darkest', from: null }
 }

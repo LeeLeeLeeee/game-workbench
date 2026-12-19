@@ -2,10 +2,11 @@
 // the game keeps a .gpl copy of one version, so its checks, effect bakes and maker defaults read a plain file as before.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { AixelPaletteChoices, AixelPaletteItem, AixelPaletteUpdate } from '../../shared/aixelImport'
-import type { GameEntry, GameSettings } from '../../shared/types'
+import { paletteRefProblem, type AixelPaletteChoices, type AixelPaletteItem, type AixelPaletteUpdate } from '../../shared/aixelImport'
+import type { AixelPaletteRef, GameEntry, GameSettings } from '../../shared/types'
 import { parseGpl } from '../assets/checks'
 import { within } from '../infra/pathGuard'
+import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { isRecord } from '../workbench'
 
 /** The game's checks take at most this many colours (setCriteria, palette.ts MAX_COLORS). */
@@ -64,12 +65,44 @@ function linkState(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, settings: Gam
     changedColors: latest && latest.version !== link.version ? changedColors(copy, latest.colors) : 0 }
 }
 
+/** B01·B02 (W99): `paletteRefProblem` of the game's reference in `library`, or null when there is none or it fits. */
+export function paletteLinkProblem(library: string, link: AixelPaletteRef | null | undefined): string | null {
+  if (!link) return null
+  let latest: number | null = null
+  try { latest = readCurrent(library, link.paletteId).version } catch { latest = null }
+  return paletteRefProblem({ ...link, latest })
+}
+
+/**
+ * B01 (W99) 「참조 해제」: the game stops naming an aixel palette. Its .gpl copy stays the game palette, and the profile
+ * then carries only those colours (aixel's 「프로필 색」).
+ */
+export function unlinkPalette(gamePath: string): void {
+  saveRegistrationSettings(gamePath, { aixelPalette: null })
+}
+
 /** `why`: the linked library cannot be read (readLibraryInfo). */
-export function paletteChoices(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, settings: GameSettings, why?: string): AixelPaletteChoices {
+export function paletteChoices(game: Pick<GameEntry, 'path' | 'aixelLibrary'> & Partial<Pick<GameEntry, 'id' | 'aixelProfileAuto'>>,
+  settings: GameSettings, why?: string): AixelPaletteChoices {
   const library = game.aixelLibrary ?? null
   const linked = linkState(game, settings)
-  if (!library || why !== undefined) return { library: null, ...(why === undefined ? {} : { why }), palettes: [], unreadable: [], linked }
-  return { library, ...listPalettes(library), linked }
+  if (!library || why !== undefined) return { library: null, ...(why === undefined ? {} : { why }), palettes: [], unreadable: [], linked, unwritten: false }
+  const unwritten = game.aixelProfileAuto === false && game.id !== undefined && paletteUnwritten(library, game.id, settings)
+  return { library, ...listPalettes(library), linked, unwritten }
+}
+
+/**
+ * W99 g1 review 7: the game profile in the library names another palette than the settings (or one they let go), so
+ * aixel's new assets still use it. Only asked when the profile is not written by itself; no profile yet is not this.
+ */
+function paletteUnwritten(library: string, gameId: string, settings: GameSettings): boolean {
+  let profile: unknown
+  try { profile = JSON.parse(readFileSync(join(library, 'profiles', `${gameId}.json`), 'utf8')) } catch { return false }
+  if (!isRecord(profile)) return false
+  const written = isRecord(profile.paletteRef) ? profile.paletteRef : null
+  const wanted = settings.aixelPalette ?? null
+  if (!written || !wanted) return written !== wanted
+  return written.paletteId !== wanted.paletteId || written.version !== wanted.version
 }
 
 /** For the asset list's notice: the game copy is older than the library's palette. */

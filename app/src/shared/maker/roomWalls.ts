@@ -1,4 +1,5 @@
 import type { MapV2 } from './map'
+import { CAMERA_VIEWS, type CameraView } from './kinds'
 import type { Point } from './projection'
 import { QUARTER_BOX_WALL, quarterBoxFrame, quarterBoxWallPieces, type QuarterSide, type QuarterTurn } from './quarterBoxWalls'
 import type { RoomPlacement, RoomPropImage } from './room'
@@ -584,6 +585,44 @@ export function quarterExitFrameNote(room: RoomPlacement, exit: WallExit, props:
     box.mixed && '높이 이음 없는 문', set && !exit.openFrame && '열린 그림 없음',
     exit.opens === 'key' && (!exit.lockedFrame || exit.lockedFrame === exit.frame) && '잠김 그림 없음']
   return notes.filter(Boolean).join(' · ')
+}
+
+type DoorPicture = 'frame' | 'openFrame' | 'lockedFrame'
+const DOOR_PICTURE_STATE: Record<DoorPicture, NonNullable<RoomPropImage['exitState']>> = { frame: 'closed', openFrame: 'open', lockedFrame: 'locked' }
+const DOOR_STATE_LABEL: Record<NonNullable<RoomPropImage['exitState']>, string> = { closed: '닫힘', open: '열림', locked: '잠김' }
+
+/**
+ * B21 (W99): whether a door frame fits the picture of one state of an exit in a room of `view`: drawn for that state (a
+ * locked picture may be the closed frame, 「잠김 그림 없음」), and drawn for the room's view (`frameView`). An older frame
+ * without these fields fits any.
+ */
+export function exitPictureFits(view: CameraView, picture: DoorPicture, prop: FrameViewFields): boolean {
+  if (!exitStateFits(picture, prop)) return false
+  const drawnFor = frameView(prop)
+  return !drawnFor || drawnFor === view
+}
+
+function exitStateFits(picture: DoorPicture, prop: FrameViewFields): boolean {
+  const state = DOOR_PICTURE_STATE[picture]
+  return !prop.exitState || prop.exitState === state || (picture === 'lockedFrame' && prop.exitState === 'closed')
+}
+
+type FrameViewFields = Pick<RoomPropImage, 'exitState' | 'exitWallHeight' | 'exitLayer'>
+/** The view a frame is drawn for: a quarter box wall frame has `exitWallHeight`, a top-down floor frame `exitLayer: floor` (review 11). */
+const frameView = (prop: FrameViewFields): CameraView | null => prop.exitWallHeight ? 'quarter' : prop.exitLayer === 'floor' ? 'top-down' : null
+
+/** B21 (W99): what does not fit in the pictures picked for an exit (`exitPictureFits`), short notes joined by 「 · 」. */
+export function exitPicturesNote(view: CameraView, exit: Pick<WallExit, DoorPicture | 'opens'>,
+  props: Readonly<Record<string, FrameViewFields>>): string {
+  const pictures = (['frame', 'openFrame', ...(exit.opens === 'key' ? ['lockedFrame' as const] : [])] as DoorPicture[])
+    .flatMap((picture) => { const name = exit[picture]; return name && Object.hasOwn(props, name) ? [{ picture, prop: props[name] }] : [] })
+  const notes = pictures.flatMap(({ picture, prop }) => prop.exitState && !exitStateFits(picture, prop)
+    ? [`${DOOR_STATE_LABEL[DOOR_PICTURE_STATE[picture]]}에 ${DOOR_STATE_LABEL[prop.exitState]} 그림`] : [])
+  if (exit.frame && exit.frame === exit.openFrame) notes.push('닫힘·열림 같은 그림')
+  const label = (id: CameraView) => CAMERA_VIEWS.find((entry) => entry.id === id)?.label ?? id
+  const other = pictures.map(({ prop }) => frameView(prop)).find((drawnFor) => drawnFor && drawnFor !== view)
+  if (other) notes.push(`${label(other)} 문틀 · 이 방은 ${label(view)}`)
+  return notes.join(' · ')
 }
 
 const sameChoice = (a: ExitFrameChoice | null, b: ExitFrameChoice | null) => a === b || (!!a && !!b && a.side === b.side && a.flip === b.flip)

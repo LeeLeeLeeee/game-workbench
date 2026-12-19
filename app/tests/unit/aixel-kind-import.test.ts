@@ -191,6 +191,20 @@ it('W93: brings a door frame\'s side, state and set into the room, and blocks a 
   expect(room.props[asset]).toMatchObject({ exitFrame: true, exitSide: 'side', exitState: 'open', exitSet: 'top_door' })
 })
 
+// B08 (W99): each cell of a 문틀 벌 is its own prop bundle; export.json's doorSet ties the cells to their set, whose name
+// is the bundle name before 「 · 」 (export-bundle-spec.md 「문틀 벌 (W96)」).
+it('reads which 문틀 벌 a door cell bundle belongs to', () => {
+  const frame = { footprint: [1, 1], tileSize: 16, anchor: [8, 16], collision: { x: 0, y: 8, width: 16, height: 8 }, exitFrame: true, exitSide: 'down', exitState: 'closed', exitSet: 'cave_door', exitLayer: 'floor' }
+  const set = randomUUID()
+  publish('prop', 1, { 'prop.json': data(frame), 'prop.png': image(16, 16) }, { name: '굴 문틀 · 아래 낮게 닫힘', doorSet: { assetId: set, side: 'down', state: 'closed', height: 'low' } })
+  expect(readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })).toMatchObject({
+    state: 'ready', entries: [{ kind: 'prop', doorSet: { assetId: set, name: '굴 문틀' } }]
+  })
+  publish('prop', 1, { 'prop.json': data(frame), 'prop.png': image(16, 16) }, { doorSet: { side: 'down' } })
+  const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
+  expect(view.state === 'ready' && view.entries[0].doorSet).toBeUndefined()
+})
+
 it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   'recovers the whole prop group when a layer-removing update stops at %s', (checkpoint, state) => {
     const first = layeredOutputs()

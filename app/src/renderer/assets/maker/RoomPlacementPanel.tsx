@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MapExit, MapPass } from '../../../shared/maker/map'
 import type { RoomImage } from '../../../shared/maker/roomGround'
 import type { Point } from '../../../shared/maker/projection'
-import { isEditorExitName, roomActorFoot, roomExitDestination, roomExitLabel, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
+import { isEditorExitName, roomActorFoot, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitRoomMissing, type RoomExitPicture, type RoomItem, type RoomLinkRoom, type RoomPlacement, type RoomSnapshot } from '../../../shared/maker/room'
 import { Button } from '../../ui'
 import { formatGameScale } from '../assetScale'
 import { propSizeLabel } from '../../../shared/maker/prop'
+import { exitPictureFits, exitPicturesNote } from '../../../shared/maker/roomWalls'
+import type { CameraView } from '../../../shared/maker/kinds'
 
 export type RoomAsset = { kind: RoomItem['kind']; name: string }
 export function roomAssetName(room: Pick<RoomSnapshot, 'props' | 'items' | 'actors'>, { kind, name }: RoomAsset): string {
@@ -284,9 +286,11 @@ const doorPictures = [
   ['frame', '닫힘', '닫힌 문틀'], ['openFrame', '열림', '열린 문틀'], ['lockedFrame', '잠김', '잠긴 문틀']
 ] as const
 
-export function RoomExitFields({ exit, label, choices, props, condition, preview, disabled, position, flip, onId, onFrame, onNewProp }: {
+export function RoomExitFields({ exit, label, view, choices, props, condition, preview, disabled, position, flip, onId, onFrame, onNewProp }: {
   /** label: what the editor shows for this exit (「출구 1」), the placeholder while it keeps the name the editor gave (W65d). */
   exit: Pick<MapExit, 'id' | 'frame' | 'openFrame' | 'lockedFrame' | 'opens'>; label?: string; disabled: boolean
+  /** B21 (W99): the room's view, to put the frames that fit first and say when a picked one does not. */
+  view?: CameraView
   choices: { frames: string[]; props: string[] }; props: RoomSnapshot['props']
   condition?: ReactNode
   preview?: { picture: RoomExitPicture; change: (picture: RoomExitPicture) => void }
@@ -300,6 +304,7 @@ export function RoomExitFields({ exit, label, choices, props, condition, preview
   const shown = isEditorExitName(id) ? '' : id
   const hasChoices = choices.frames.length > 0 || choices.props.length > 0
   const option = (name: string) => <option key={name} value={name}>{props[name]?.displayName || name}</option>
+  const pictureNote = view ? exitPicturesNote(view, exit, props) : ''
   return <div className="room-fields">
     <label>출입구 이름 <input aria-label="출입구 이름" key={id} defaultValue={shown} placeholder={label} disabled={disabled}
       onBlur={(event) => { if (event.target.value.trim() !== shown) onId(event.target.value.trim()) }}
@@ -324,12 +329,23 @@ export function RoomExitFields({ exit, label, choices, props, condition, preview
             onChange={(event) => onFrame(key, event.target.value)}>
             <option value="">그림 없음</option>
             {missing && option(selected)}
-            {choices.frames.length > 0 && <optgroup label="출입구 문틀">{choices.frames.map(option)}</optgroup>}
+            {(() => {
+              if (!view || !choices.frames.length) return null
+              const fits = choices.frames.filter((name) => props[name]?.exitState && exitPictureFits(view, key, props[name]))
+              const others = choices.frames.filter((name) => !fits.includes(name))
+              return <>
+                {fits.length > 0 && <optgroup label="맞는 문틀">{fits.map(option)}</optgroup>}
+                {others.length > 0 && <optgroup label={fits.length ? '다른 상태·시점 문틀' : '출입구 문틀'}>{others.map(option)}</optgroup>}
+              </>
+            })()}
+            {!view && choices.frames.length > 0 && <optgroup label="출입구 문틀">{choices.frames.map(option)}</optgroup>}
             {choices.props.length > 0 && <optgroup label="한 칸 소품">{choices.props.map(option)}</optgroup>}
           </select>
         </div>
       })}
     </fieldset>
+    {/* B21 (W99): the note keeps its place, two lines high, while pictures are picked (review 12, 13: also with only plain props). */}
+    {view && hasChoices && <p className="room-reason" role="status" style={{ minHeight: '2lh' }}>{pictureNote}</p>}
     {(position || flip) && <dl className="room-picked-rows">
       {position && <>
         <dt>그림 위치</dt>
@@ -359,29 +375,38 @@ export function RoomExitLinkFields({ exit, rooms, disabled, change, openRoom }: 
 }) {
   // Choosing only the room saves too (W60e): the arrival exit can come later, even from an exit placed there afterwards.
   const destination = roomExitDestination(rooms, exit.link)
+  // B22 (W99): the arrival exit was removed there. The link stays as saved and leads nowhere until an exit is picked.
+  const gone = roomExitArrivalGone(rooms, exit.link)
+  const room = destination ?? gone
+  // W99 g1 review 5: the linked room is not in the list (removed, old format). The link stays as saved and is shown as such.
+  const missing = roomExitRoomMissing(rooms, exit.link) ? exit.link : undefined
+  const missingTitle = missing && (missing.roomTitle ?? missing.room)
 
   return <div className="room-fields">
     <label className="room-material-select">이어지는 방
-      <select value={destination?.name ?? ''} disabled={disabled} onChange={(event) => {
+      <select value={missing?.room ?? room?.name ?? ''} disabled={disabled} onChange={(event) => {
         const room = rooms.find(({ name }) => name === event.target.value)
+        if (missing && event.target.value === missing.room) return
         change({ link: room ? { room: room.name, roomTitle: room.title } : undefined })
       }}>
         <option value="">잇지 않음</option>
+        {missing && <option value={missing.room}>{missingTitle} · 목록에 없음</option>}
         {rooms.map(({ name, title }) => <option key={name} value={name}>{title}</option>)}
       </select>
     </label>
     <label className="room-material-select">도착할 출입구
-      <select value={exit.link?.exit ?? ''} disabled={disabled || !destination?.exits.length} onChange={(event) => {
-        if (destination) change({ link: { room: destination.name, roomTitle: destination.title, ...(event.target.value ? { exit: event.target.value } : {}) } })
+      <select value={gone ? '' : exit.link?.exit ?? ''} disabled={disabled || !room?.exits.length} onChange={(event) => {
+        if (room) change({ link: { room: room.name, roomTitle: room.title, ...(event.target.value ? { exit: event.target.value } : {}) } })
       }}>
-        <option value="">{destination && !destination.exits.length ? '놓인 출입구 없음' : '출입구 고르기'}</option>
-        {destination?.exits.map((id, index) => <option key={id} value={id}>{roomExitLabel(id, index)}</option>)}
+        <option value="">{gone ? '도착 문 사라짐' : room && !room.exits.length ? '놓인 출입구 없음' : '출입구 고르기'}</option>
+        {room?.exits.map((id, index) => <option key={id} value={id}>{roomExitLabel(id, index)}</option>)}
       </select>
     </label>
-    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 이 출입구로 안 넘어감</p>}
-    {destination && !destination.exits.length && <p className="room-tool-hint">「{destination.title}」에 출입구 없음
-      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(destination)}>그 방 열기</Button></>}</p>}
-    {destination && destination.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 넘어가지 않음</p>}
+    {missing && <p className="room-tool-hint">그 방을 읽을 수 없음 · 연결은 저장된 그대로 · 다른 방이나 잇지 않음 고르기</p>}
+    {gone ? <p className="room-tool-hint">다시 고르기 전엔 이 출입구로 안 넘어감</p>
+      : room && room.exits.length > 0 && !exit.link?.exit && <p className="room-tool-hint">도착 출입구 고르기 전 · 이 출입구로 안 넘어감</p>}
+    {room && !room.exits.length && <p className="room-tool-hint">「{room.title}」에 출입구 없음
+      {openRoom && <> · <Button variant="text" disabled={disabled} onClick={() => openRoom(room)}>그 방 열기</Button></>}</p>}
     <p className="room-tool-hint">빈 도착 출입구를 고르면 돌아오는 길도 이어짐</p>
   </div>
 }

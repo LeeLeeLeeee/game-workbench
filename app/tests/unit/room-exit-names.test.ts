@@ -1,7 +1,7 @@
 // One rule for exits the editor named (exit_2) against names the user typed (R1d). room_links.gd door_name uses the
 // same rule in play; room-objects.test.ts checks that side with the same cases (exit_1 → 「문」, back → 「「back」 문」).
 import { describe, expect, it } from 'vitest'
-import { isEditorExitName, roomExitLabel, roomExitMention } from '../../src/shared/maker/room'
+import { isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomExitMention, roomExitNameReserved, roomExitRoomMissing, roomLinkedExitIds, type RoomLinkRoom } from '../../src/shared/maker/room'
 
 describe('exit names', () => {
   it('tells a name the editor gave from one the user typed', () => {
@@ -19,5 +19,54 @@ describe('exit names', () => {
     expect(roomExitMention('exit_3', ['back', 'exit_3'])).toBe('출입구 2')
     expect(roomExitMention('exit_3', ['back'])).toBe('출입구')
     expect(roomExitMention('back', ['back', 'exit_3'])).toBe('출입구 「back」')
+  })
+
+  // B22 (W99): exit_1 was removed here while another room still links to it. A new exit must not take its name, or that
+  // room's link would quietly lead to the new exit.
+  it('does not give a new exit a name another room still links to', () => {
+    expect(nextRoomExitId(new Set())).toBe('exit_1')
+    expect(nextRoomExitId(new Set(['exit_1', 'exit_2']))).toBe('exit_3')
+    expect(nextRoomExitId(roomLinkedExitIds([{ room: 'top', title: '위 방', exit: 'exit_1', to: 'exit_1' }]))).toBe('exit_2')
+  })
+
+  // W99 g1 review 1: a typed name is refused when a removed exit or another room's link holds it, unless this exit held it.
+  it('refuses a typed exit name another exit or link holds', () => {
+    const reserved = new Set(['exit_1', 'exit_2'])
+    expect(roomExitNameReserved('exit_2', reserved, new Set(['exit_1']))).toBe(true)
+    expect(roomExitNameReserved('exit_1', reserved, new Set(['exit_1']))).toBe(false)
+    expect(roomExitNameReserved('west', reserved, new Set())).toBe(false)
+  })
+
+  // W99 g1 review 5: a link to a room the list cannot show (removed, old format) is a broken link, not 「잇지 않음」.
+  it('tells a link whose room is not in the list', () => {
+    const rooms: RoomLinkRoom[] = [{ name: 'q', title: '아래 방', exits: ['exit_4'] }]
+    expect(roomExitRoomMissing(rooms, { room: 'gone', exit: 'exit_1', roomTitle: '지운 방' })).toBe(true)
+    expect(roomExitRoomMissing(rooms, { room: 'q' })).toBe(false)
+    expect(roomExitRoomMissing(rooms, undefined)).toBe(false)
+  })
+
+  it('tells a link whose arrival exit is gone from one still waiting for an exit', () => {
+    const rooms: RoomLinkRoom[] = [{ name: 'q', title: '아래 방', exits: ['exit_4'] }]
+    const gone = { room: 'q', exit: 'exit_1', roomTitle: '아래 방' }
+    expect(roomExitDestination(rooms, gone)).toBeUndefined()
+    expect(roomExitArrivalGone(rooms, gone)).toBe(rooms[0])
+    expect(roomExitArrivalGone(rooms, { room: 'q', roomTitle: '아래 방' })).toBeUndefined()
+    expect(roomExitArrivalGone(rooms, { room: 'q', exit: 'exit_4' })).toBeUndefined()
+    expect(roomExitArrivalGone(rooms, { room: 'gone', exit: 'exit_1' })).toBeUndefined()
+    expect(roomExitArrivalGone(rooms, undefined)).toBeUndefined()
+  })
+})
+
+describe('link fields (W99 g1 review 5)', () => {
+  it('shows a link to a room the list does not have as that room, not 「잇지 않음」', async () => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { RoomExitLinkFields } = await import('../../src/renderer/assets/maker/RoomPlacementPanel')
+    const html = renderToStaticMarkup(createElement(RoomExitLinkFields, {
+      exit: { id: 'exit_1', cell: [0, 0], link: { room: 'gone', exit: 'exit_2', roomTitle: '지운 방' } },
+      rooms: [{ name: 'q', title: '아래 방', exits: ['exit_4'] }], disabled: false, change: () => undefined
+    }))
+    expect(html).toContain('<option value="gone" selected="">지운 방 · 목록에 없음</option>')
+    expect(html).toContain('그 방을 읽을 수 없음 · 연결은 저장된 그대로')
   })
 })

@@ -22,7 +22,17 @@ import { adoptMigration, installedMigration, migrationBundle, recoverMigrationRe
 type Command = 'survey' | 'prepare' | 'compare' | 'publish' | 'release'
 export type MigrationCli = <T>(command: Command, library: string, request: object) => Promise<MigrationCommandResult<T>>
 export type MigrationReplay = (plan: MigrationPlan, entry: MigrationEntry, checks: MigrationPlannedCheck[]) => Promise<MigrationCheckResult[]>
-type Entry = MigrationEntry & { recheck?: MigrationRecheck; releasePending?: 'deferred' | 'abandoned'; abandonedAt?: string; replayVerification?: MigrationComparison }
+/** Review b1 (W99 g1): an entry 「다시 조사」 queued for 「옮기기」, which can still be picked again or dropped. */
+const queued = (entry: MigrationEntry): boolean => entry.status.state === 'pending' && entry.queuedFrom !== undefined
+/** Puts a queued entry back to the 보류 it came from, before it is checked again or dropped. */
+function unqueue(entry: MigrationEntry): void {
+  const from = entry.status.state === 'pending' ? entry.queuedFrom : undefined
+  if (!from) return
+  entry.status = from
+  delete entry.queuedFrom
+}
+
+type Entry = MigrationEntry & { releasePending?: 'deferred' | 'abandoned'; abandonedAt?: string; replayVerification?: MigrationComparison }
 type Options = { cli?: MigrationCli; replay: MigrationReplay; checkpoint?: (where: 'compared' | RegistrationCheckpoint) => void }
 
 const exec = promisify(execFile)
@@ -352,8 +362,9 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
       const entries = plan.entries as Entry[]
       for (const entry of entries) await finishRelease(plan, entry)
       if (action === 'abandon') {
-        const entry = entries.find(item => item.entryId === abandon && item.status.state === 'deferred' && !item.abandonedAt)
+        const entry = entries.find(item => item.entryId === abandon && !item.abandonedAt && (item.status.state === 'deferred' || queued(item)))
         if (!entry || entry.registration || entry.published || entry.ownership) throw new Error('등록이나 관리 기록이 남아 있는 항목은 먼저 복구하세요.')
+        unqueue(entry)
         entry.releasePending = 'abandoned'
         saveMigrationPlan(plan)
         await finishRelease(plan, entry)
@@ -365,9 +376,14 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
         const survey = await surveyCopy(plan, plans.filter(item => item !== plan))
         for (const entry of ordered) {
           const selection = selections.find(item => item.entryId === entry.entryId)
-          if (!selection || entry.status.state !== 'deferred' || entry.abandonedAt) continue
+          if (!selection || entry.abandonedAt) continue
+          // Review b1: a queued entry is checked again as the 보류 it came from, with the new pick.
+          unqueue(entry)
+          if (entry.status.state !== 'deferred') continue
+          const held = entry.status
           if (entry.registration || entry.ownership) {
             entry.status = { state: 'pending' }
+            entry.queuedFrom = held
           } else {
             const fresh = survey.entries.find(item => item.source.originalPath === entry.source.originalPath)
             if (!fresh) {
@@ -386,16 +402,18 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
               entry.source = fresh.source
               entry.status = { state: 'pending' }
               entry.recheck = selection
+              entry.queuedFrom = held
               entry.comparison = null
             } else entry.status = fresh.status
           }
           saveMigrationPlan(plan)
-          if (entry.status.state === 'pending') await processEntry(plan, entry)
         }
+        // s2-F12 (W99): 「다시 조사」 surveys and queues only; 「옮기기」 moves it, after the profile check below.
         return plan
       }
       ensureProfile(plan)
       for (const entry of ordered) {
+        if (action !== 'retry-failed' && entry.status.state === 'pending') delete entry.queuedFrom
         const { state } = entry.status
         if (action === 'retry-failed' ? state === 'failed' : state === 'pending' || state === 'running') await processEntry(plan, entry)
       }

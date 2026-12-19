@@ -14,14 +14,17 @@ const states: Record<MigrationEntry['status']['state'], string> = {
   pending: '대기', running: '진행 중', complete: '완료', deferred: '보류', failed: '실패', managed: '이미 관리 중'
 }
 
-function EntryRow({ entry, lockReason, recheck, abandon }: {
+/** One entry of a plan; exported for its render test. */
+export function MigrationEntryRow({ entry, lockReason, recheck, abandon }: {
   entry: MigrationEntry; lockReason: string | null; recheck: (pick: MigrationRecheck) => void; abandon: () => void
 }) {
-  const [lastEdit, setLastEdit] = useState('')
+  const [lastEdit, setLastEdit] = useState(entry.recheck?.lastEdit ?? '')
   const [headSet, setHeadSet] = useState(false)
   const { status } = entry
   const links = [...new Set(entry.source.references.filter(ref => ref.kind === 'asset').map(ref => ref.value))]
-  const deferred = status.state === 'deferred' && !entry.abandonedAt ? status : null
+  // Review b1 (W99 g1): an entry 「다시 조사」 queued keeps the 보류 it came from, so its pick can be changed or dropped.
+  const queued = status.state === 'pending' && !entry.abandonedAt ? entry.queuedFrom ?? null : null
+  const deferred = status.state === 'deferred' && !entry.abandonedAt ? status : queued
   const candidates = deferred?.candidates ?? []
   const heads = candidates.flatMap((candidate): MigrationPreparedHead[] => {
     const confirmed = /^(.+) v([1-9]\d*)$/.exec(candidate)
@@ -43,7 +46,7 @@ function EntryRow({ entry, lockReason, recheck, abandon }: {
       {entry.source.kind === 'character' && entry.source.destination.mode === 'registered' &&
         isMigrationAseprite(needsSource && lastEdit ? lastEdit : entry.prepared?.lastEdit) && <p>{migrationHandEditNote}</p>}
       {deferred && <>
-        <p>{deferred.fix}</p>
+        <p>{queued ? '다시 조사함 · 「옮기기」에서 옮김' : deferred.fix}</p>
         {needsSource && <label>손질본 <select className="input" value={lastEdit} onChange={event => setLastEdit(event.target.value)}>
           <option value="">고르기</option>{candidates.map(candidate => <option key={candidate}>{candidate}</option>)}
         </select></label>}
@@ -166,7 +169,7 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
           <p role="status">전체 {counts.total} · 완료 {counts.complete} · 보류 {counts.deferred} · 실패 {counts.failed} · 이미 관리 {counts.managed}</p>
           <progress aria-label="처리한 항목 수" max={counts.total || 1} value={counts.complete + counts.deferred + counts.failed} />
           <ul className="mg-entries">
-            {plan.entries.map(entry => <EntryRow key={entry.entryId} entry={entry}
+            {plan.entries.map(entry => <MigrationEntryRow key={entry.entryId} entry={entry}
               lockReason={busy || running ? '이전 진행 중' : needsBackup.has(plan.source.root) ? backupReason : null}
               recheck={pick => batch({ action: 'recheck', ...planTarget(plan.source.root, plan.planId), entries: [pick] })}
               abandon={() => batch({ action: 'abandon', ...planTarget(plan.source.root, plan.planId), entryId: entry.entryId })} />)}

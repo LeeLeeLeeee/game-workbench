@@ -18,7 +18,7 @@ import { migrationReservation } from './migrationFiles'
 import { safeRegistrationPath } from '../assets/registrationOutput'
 import { writeProfile } from './profile'
 import { aixelRequest, findAixelApp, isAixelApp, openInAixel } from './openInAixel'
-import { paletteChoices, writePaletteCopy } from './palettes'
+import { paletteChoices, paletteLinkProblem, unlinkPalette, writePaletteCopy } from './palettes'
 import { dropPendingStyle, hasPendingStyle, pendingStyleWork, styleChoices, styleToUse, syncPendingStyle, writePendingStyle, withStyleLock, writtenStyleRef } from './styles'
 import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { offGamePaletteAssets } from '../assets/scan'
@@ -180,7 +180,8 @@ export function registerAixelIpc(ctx: MainContext): void {
     const profile = next.aixelProfileAuto !== false ? await writeGameProfile(next, folder) : undefined
     if (!profile) await settlePendingStyle(next, folder)
     ctx.emit(EVENTS.changed, { gameId, scope: 'assets' })
-    return profile ? { library: folder, profile } : { library: folder }
+    const palette = paletteLinkProblem(folder, readSettings(next.path).aixelPalette)
+    return { library: folder, ...(profile && { profile }), ...(palette && { palette }) }
   })
   handle('aixelSetProfileAuto', (gameId, on) => {
     setGameAixel(gameId, { aixelProfileAuto: on })
@@ -237,6 +238,11 @@ export function registerAixelIpc(ctx: MainContext): void {
     // The asset checks and the profile (paletteRef) follow the settings change.
     ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
     return { ok: true as const, paletteId, version: palette.version, file: copy.file, colors: palette.colors, offPaletteAssets: offGamePaletteAssets(game.path) }
+  })
+  handle('aixelUnlinkPalette', (gameId) => {
+    unlinkPalette(getGame(gameId).path)
+    // The profile drops paletteRef with the settings change, as after a palette is picked.
+    ctx.emit(EVENTS.changed, { gameId, scope: 'settings' })
   })
   handle('aixelStyles', (gameId) => {
     const game = getGame(gameId)

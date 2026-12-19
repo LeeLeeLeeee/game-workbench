@@ -304,6 +304,48 @@ it('keeps the way back when a linked exit is renamed, and says when the other ro
   expect(openRoom(game, room).placement.exits[0].link?.exit).toBe('gate')
 })
 
+// B22 (W99): removing an exit another room links to leaves that link pointing at a name that is gone. Opening this room
+// says which of its exit names other rooms still name, in any copy, so a new exit does not take one.
+it('lists the exit names other rooms link to, including one removed here', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+  }
+  expect(saveExits(room, [{ id: 'exit_1', cell: [0, 3] }])).toMatchObject({ ok: true })
+  const exit = { id: 'exit_1', cell: [31, 3] as [number, number], link: { room, exit: 'exit_1', roomTitle: '새 방' } }
+  expect(saveExits(sentDoodleRoom, [exit])).toMatchObject({ ok: true, returnLinks: [{ room, exit: 'exit_1' }] })
+  expect(saveExits(room, [])).toMatchObject({ ok: true })
+  const opened = openRoom(game, room)
+  expect(opened.linksHere).toEqual([{ room: sentDoodleRoom, title: expect.any(String), exit: 'exit_1', to: 'exit_1' }])
+  // The other room keeps its link as it was: nobody chose a new arrival exit yet.
+  const other = openRoom(game, sentDoodleRoom)
+  expect(other.placement.exits[0].link).toEqual({ room, exit: 'exit_1', roomTitle: '새 방' })
+  expect(roomExitDestination(other.linkRooms ?? [], other.placement.exits[0].link)).toBeUndefined()
+})
+
+// W99 g1 review 4: a side room whose work copy is old or unreadable is not listed, but its game copy still links here.
+it('keeps the exit names a side room links to from its game copy when its work copy cannot be read', async () => {
+  const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
+  createRoomWithSentDoodle(game, 'side')
+  expect(createRoom(game, sentDoodleRoom, room, [8, 8])).toEqual({ ok: true })
+  const saveExits = (name: string, exits: RoomPlacement['exits']) => {
+    const { placement, revision } = openRoom(game, name)
+    return saveRoom(game, name, randomUUID(), revision, { ...placement, exits }, false)
+  }
+  expect(saveExits(room, [{ id: 'exit_1', cell: [0, 3] }])).toMatchObject({ ok: true })
+  expect(saveExits(sentDoodleRoom, [{ id: 'exit_1', cell: [31, 3], link: { room, exit: 'exit_1', roomTitle: '새 방' } }])).toMatchObject({ ok: true })
+  const side = openRoom(game, sentDoodleRoom)
+  expect(publishRoom(game, sentDoodleRoom, side.revision, undefined, undefined, scripts)).toMatchObject({ ok: true })
+  expect(saveExits(room, [])).toMatchObject({ ok: true })
+  writeFileSync(join(game, 'art/make', sentDoodleRoom, '05-map', 'placement.json'), JSON.stringify({ version: 1, exits: [] }))
+  const opened = openRoom(game, room)
+  expect(opened.linkRooms?.some(({ name }) => name === sentDoodleRoom)).toBe(false)
+  expect(opened.linksHere).toEqual([expect.objectContaining({ room: sentDoodleRoom, exit: 'exit_1', to: 'exit_1' })])
+})
+
 it('saves side exit links, fills an unused return exit, and lists only existing destinations', async () => {
   const { createRoomWithSentDoodle, sentDoodleRoom } = await import('../fixtures/room-doodle-room')
   createRoomWithSentDoodle(game, 'side')

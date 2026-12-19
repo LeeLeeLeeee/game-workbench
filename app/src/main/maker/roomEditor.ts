@@ -16,7 +16,7 @@ import type { Point } from '../../shared/maker/projection'
 import { DISPLAY_EDGE, MAX_RESOLUTION } from '../../shared/display'
 import { addonApi, PICTURE_API, supportsOutsideFloor, supportsRoomPictures, wallAddonApis } from '../gym/playAddon'
 import { OUTSIDE_API, ROOM_LIGHT_API, roomLitPreview } from '../../shared/maker/roomLight'
-import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
+import { emptyRoom, keepRoomOrder, roomFootprints, roomMapMaterials, roomNextOrder, roomFrame, roomSceneLayout, roomSprites, roomWallAddonMissing, roomWallSprites, samePreviewProps, sameRoomPlacementIgnoringTerrainLabels, type MapMaterialBlocker, type RoomConflict, type RoomDraft, type RoomEditRequired, type RoomLayoutChoice, type RoomLinkHere, type RoomLinkRoom, type RoomOpen, type RoomPictureImage, type RoomPictureImport, type RoomPlacement, type RoomRecoveryChoice, type RoomExitRename, type RoomRegistrationMigration, type RoomRenamedLink, type RoomSave, type RoomScene, type RoomSceneResult, type RoomSnapshot, numberedRoomName, roomExitMention } from '../../shared/maker/room'
 import { copyRoomPerimeter, refreshBoxWalls, refreshRoomWalls, resolveRoomWalls, roomWallOverrides, usedWallNames } from '../../shared/maker/roomWalls'
 import { isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight } from '../../shared/maker/roomHeight'
 import { hasDesignBackground, quarterFloor, registeredRoomGround, renderRoomGround, type RoomImage } from '../../shared/maker/roomGround'
@@ -692,7 +692,7 @@ function openSupportedRoom(game: string, name: string, files: RoomFiles, draft?:
     }, revision, layout, !edit && !draft && !layout)
     if ('editRequired' in opened) return opened
     const room = draft ? recoverRoomDraft(game, files, opened.room, draft, choice) : opened.room
-    return { ...room, linkRooms: sideRoomLinkChoices(game, name) }
+    return { ...room, ...sideRoomLinks(game, name) }
   })
 }
 
@@ -722,17 +722,35 @@ function roomLinkTitle(game: string, files: RoomFiles): string {
   return readAssetInfo(registeredDirectory(game, files.name)).displayName ?? makeDisplayName(game, files.name)
 }
 
-function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
-  return [...sideRoomNames(game, current)].flatMap(([name, registered]) => {
+/**
+ * The rooms an exit here can lead to, and the other rooms' exits that lead here (B22, W99). The second counts every copy of
+ * every side room, listed or not (W99 g1 review 4): the game plays its copy until that room goes in again.
+ */
+function sideRoomLinks(game: string, current: string): { linkRooms: RoomLinkRoom[]; linksHere: RoomLinkHere[] } {
+  const linkRooms: RoomLinkRoom[] = []
+  const linksHere = new Map<string, RoomLinkHere>()
+  for (const [name, registered] of sideRoomNames(game, current)) {
     try {
       const files = roomFiles(game, name)
       const { work, made, inGame } = readRoomData(files)
+      let title: string | undefined
+      const titleOf = (): string => title ??= (() => { try { return roomLinkTitle(game, files) } catch { return name } })()
+      for (const copy of [work, inGame, made]) {
+        if (!isRecord(copy) || !Array.isArray(copy.exits)) continue
+        for (const entry of copy.exits) {
+          if (!isRecord(entry) || typeof entry.id !== 'string' || !isRecord(entry.link)) continue
+          const { room, exit } = entry.link
+          if (room === current && typeof exit === 'string') linksHere.set(`${name}\n${entry.id}\n${exit}`, { room: name, title: titleOf(), exit: entry.id, to: exit })
+        }
+      }
       const raw = work ?? inGame ?? made
-      if (!isRecord(raw)) return []
+      if (!isRecord(raw)) continue
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
-      return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id), registered }] : []
-    } catch { return [] }
-  }).sort((a, b) => a.title.localeCompare(b.title, 'ko'))
+      if (!map || map.version === 1) continue
+      linkRooms.push({ name, title: titleOf(), exits: map.exits.map(({ id }) => id), registered })
+    } catch { /* A room that cannot be read is not offered. */ }
+  }
+  return { linkRooms: linkRooms.sort((a, b) => a.title.localeCompare(b.title, 'ko')), linksHere: [...linksHere.values()] }
 }
 
 function addReturnExit(game: string, source: RoomFiles, exit: MapExit): boolean {

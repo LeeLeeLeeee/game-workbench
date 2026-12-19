@@ -188,14 +188,60 @@ describe('aixel migration', () => {
       const plan = await migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })
       expect(migrationView(plan, false).counts).toMatchObject({ total: 1, deferred: 1 })
       const [{ entryId }] = plan.entries
-      const result = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      // s2-F12 (W99): 「다시 조사」 only surveys again and queues the entry; nothing moves until 「옮기기」.
+      const queued = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      expect(queued.entries[0].status).toEqual({ state: 'pending' })
+      expect(calls).toEqual(['survey', 'survey'])
+      expect(readManagedLock(game, 'sword')).toBeNull()
+      // Review b1: while it waits, the entry keeps what it was held for, and its pick can be changed again.
+      expect(queued.entries[0]).toMatchObject({ queuedFrom: { state: 'deferred', reason: 'comparison-differs', candidates: [first, last] }, recheck: { lastEdit: last } })
+      const changed = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: first }])
+      expect(changed.entries[0]).toMatchObject({ status: { state: 'pending' }, recheck: { lastEdit: first } })
+      await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      expect(calls).toEqual(['survey', 'survey', 'survey', 'survey'])
+      const result = await migration.run(game, plan.planId, 'execute')
       expect(migrationView(result, false).counts).toMatchObject({ total: 1, deferred: 0, complete: 1 })
       expect(readManagedLock(game, 'sword')).toMatchObject({ state: 'draft', assetId: result.entries[0].assetId, entryId, planId: plan.planId })
       expect(migrationReservation(game, { maker })).toBe(false)
       expect(assetOverview('copy', game, () => null).makes).toMatchObject([
         { char: 'sword', title: '손질한 검', state: 'moved', task: expect.stringContaining('aixel') }
       ])
-      expect(calls).toEqual(['survey', 'survey', 'prepare', 'compare', 'release'])
+      expect(calls).toEqual(['survey', 'survey', 'survey', 'survey', 'prepare', 'compare', 'release'])
+      expect(result.entries[0]).not.toHaveProperty('queuedFrom')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+  it('drops an entry 「다시 조사」 queued, before 「옮기기」 (review b1)', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'wb-migration-unit-'))
+    try {
+      const maker = 'art/make/sword'
+      const library = { root: join(root, 'library'), libraryId: 'migration-test' }
+      const game = join(root, 'copy')
+      mkdirSync(join(game, maker), { recursive: true })
+      mkdirSync(library.root)
+      writeFileSync(join(library.root, 'library.json'), JSON.stringify({ schemaVersion: 1, libraryId: library.libraryId, name: '작업실', createdAt: '2026-12-08T00:00:00.000Z' }))
+      const first = `${maker}/first.aseprite`
+      const last = `${maker}/last.aseprite`
+      const source: MigrationEntrySource = {
+        originalPath: maker, name: '검', kind: 'item', files: {}, absentPaths: [], references: [],
+        destination: { mode: 'draft', makerDir: maker }, basis: { inputs: [], evidence: [], checks: [] }
+      }
+      const cli: MigrationCli = async <T>(command: Parameters<MigrationCli>[0]): Promise<MigrationCommandResult<T>> => {
+        if (command === 'survey') return { ok: true, value: { retained: [], entries: [{ source, status: {
+          state: 'deferred', step: 'prepare', reason: 'comparison-differs', candidates: [first, last], message: '손질본이 둘입니다.', fix: '하나를 고르세요.'
+        } }] } as T }
+        if (command === 'release') return { ok: true, value: null as T }
+        throw new Error(`no ${command} before 옮기기`)
+      }
+      const migration = createMigration({ cli, replay: async () => { throw new Error('no playback') } })
+      const plan = await migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })
+      const [{ entryId }] = plan.entries
+      await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      expect(migrationReservation(game, { maker })).toBe(true)
+      const dropped = await migration.run(game, plan.planId, 'abandon', [], entryId)
+      expect(dropped.entries[0].abandonedAt).toEqual(expect.any(String))
+      expect(migrationReservation(game, { maker })).toBe(false)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

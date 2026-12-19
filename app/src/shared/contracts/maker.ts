@@ -291,7 +291,8 @@ export interface NewAssetDefaults {
   palette: Criteria['palette'] | null
   artStyle: ArtStyleId | null
   outline: Outline
-  from: { kind: 'make'; title: string | null } | { kind: 'game' } | null
+  /** `game-unreadable` (W99 g1 review 10): the game settings name a palette file that does not read. */
+  from: { kind: 'make'; title: string | null } | { kind: 'game' } | { kind: 'game-unreadable'; file: string } | null
   view: CameraView
   tileSize: number
   characterHeightRatio?: number

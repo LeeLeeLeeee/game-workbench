@@ -5,8 +5,10 @@ import { Button } from '../ui'
 
 /** What a profile write did, in the game's name: the version aixel now reads, or why nothing was written. */
 export function profileWriteText(result: AixelProfileWrite, gameName: string): string {
-  if (result.status === 'written') return `${gameName} 프로필 ${result.version}판 · aixel에 저장됨`
-  if (result.status === 'unchanged') return `${gameName} 프로필 ${result.version}판 · 변경 없음`
+  // B01·B02 (W99): aixel cannot make assets for the game until its palette is picked again or let go.
+  const palette = 'paletteProblem' in result && result.paletteProblem ? ` · ${result.paletteProblem} · 게임 팔레트 다시 고르기` : ''
+  if (result.status === 'written') return `${gameName} 프로필 ${result.version}판 · aixel에 저장됨${palette}`
+  if (result.status === 'unchanged') return `${gameName} 프로필 ${result.version}판 · 변경 없음${palette}`
   if (result.status === 'no-library') return 'aixel 라이브러리 미연결'
   return `게임 프로필 저장 실패 · ${result.why}`
 }
@@ -64,7 +66,8 @@ export function useAixelSettings({ gameId, gameName, onLinked }: {
       setLibrary(picked.library)
       onLinked?.()
       const profile = picked.profile
-      const text = profile ? profileWriteText(profile, gameName) : 'aixel 라이브러리 연결됨'
+      const text = profile ? profileWriteText(profile, gameName)
+        : `aixel 라이브러리 연결됨${picked.palette ? ` · ${picked.palette} · 게임 팔레트 다시 고르기` : ''}`
       setMessage(text)
       setProfileProblem(profile?.status === 'failed' ? text : null)
       return null
