@@ -292,17 +292,18 @@ export function topWallPieces(grid: TopWallGrid, sets: Readonly<Record<string, T
  * - `TOP_WALL_API` 1: a top-down room with a 「앞면만」 wall cell, or an exit with `frameFlip` in any view (W93).
  * - `BOX_WALL_API` 1: a box wall cell, a `wallShades` entry, or an exit whose closed frame is drawn on the floor layer
  *   (an exit's open and locked pictures share the layer of its closed frame, so only that one decides).
+ * - `BOX_WALL_API` 2: a quarter box cell or its shade.
  */
 export function wallAddonNeeds(
   map: { view: CameraView; walls: readonly (readonly (string | null)[])[]; wallShades?: readonly unknown[]
     exits: readonly { frame?: string; frameFlip?: boolean }[] },
   boxSets: ReadonlySet<string>, floorFrames: ReadonlySet<string>
 ): { TOP_WALL_API: number; BOX_WALL_API: number } {
-  const cells = map.view === 'top-down' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
-  const front = cells.some((key) => !boxSets.has(key)) || map.exits.some((exit) => exit.frameFlip === true)
-  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length ||
-    map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
-  return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box ? 1 : 0 }
+  const cells = map.view !== 'side' ? map.walls.flat().flatMap((key) => key === null ? [] : [key]) : []
+  const front = (map.view === 'top-down' && cells.some((key) => !boxSets.has(key))) || map.exits.some((exit) => exit.frameFlip === true)
+  const box = cells.some((key) => boxSets.has(key)) || !!map.wallShades?.length
+  const floor = map.exits.some(({ frame }) => frame !== undefined && floorFrames.has(frame))
+  return { TOP_WALL_API: front ? 1 : 0, BOX_WALL_API: box && map.view === 'quarter' ? 2 : box || floor ? 1 : 0 }
 }
 
 /**

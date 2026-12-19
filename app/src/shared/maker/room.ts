@@ -398,7 +398,7 @@ export function roomWallAddonMissing(installed: ReturnType<typeof wallAddonNeeds
   const subjects: { subject: string; particle: string }[] = []
   if (topMissing && wallNames.some((name) => !boxes.has(name))) subjects.push({ subject: '위에서 본 앞면 벽', particle: '을' })
   if (topMissing && map.exits.some(({ frameFlip }) => frameFlip)) subjects.push({ subject: '뒤집힌 문틀', particle: '을' })
-  if (boxMissing && wallNames.some((name) => boxes.has(name))) subjects.push({ subject: '상자 벽', particle: '을' })
+  if (boxMissing && (needs.BOX_WALL_API === 2 || wallNames.some((name) => boxes.has(name)))) subjects.push({ subject: '상자 벽', particle: '을' })
   if (boxMissing && map.wallShades?.length) subjects.push({ subject: '벽 그늘', particle: '을' })
   if (boxMissing && map.exits.some(({ frame }) => frame !== undefined && floors.has(frame)))
     subjects.push({ subject: '바닥 층 문틀', particle: '을' })

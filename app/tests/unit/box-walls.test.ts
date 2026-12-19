@@ -60,7 +60,7 @@ const GOLDEN_FIT =
 describe('boxWallRules.json', () => {
   it('is the file aixel reads, byte for byte (aixel test_w95_box_wall.py pins the same hash)', () => {
     const bytes = readFileSync(join(__dirname, '../../src/shared/maker/boxWallRules.json'))
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe('2fd8f60a50e2cfcaa28f37c5e78fe09534129f02585e27986be5df028dc90eb9')
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe('e5998876e2e00223e7d1da82f38b9fac9a725a8459ea72387dcd8efc0a69f52c')
   })
 
   it('names the first twelve top-down roles in the same order and the version 3 box format', () => {

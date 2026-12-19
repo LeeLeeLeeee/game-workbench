@@ -347,7 +347,7 @@ export function roomResources(game: string, settings: MapSettings,
         const metadata = readFileSync(file(from, 'wall.json'))
         const meta: unknown = JSON.parse(metadata.toString('utf8'))
         const format = wallFormat(meta)
-        if (!isRecord(meta) || !format) throw new Error()
+        if (!isRecord(meta) || !format || format === 'quarter-box') throw new Error()
         const top = format !== 'quarter'
         const mismatch = (top ? 'top-down' : meta.view) !== settings.view ? '시점이 방과 다릅니다.'
           : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
