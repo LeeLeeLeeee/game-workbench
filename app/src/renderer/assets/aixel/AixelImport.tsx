@@ -103,11 +103,28 @@ export function nextCharacter(entries: AixelLibraryEntry[], imported: string): s
 export type ImportFilter = 'all' | 'newer' | 'new' | 'same'
 const inFilter = (row: AixelLibraryEntry, filter: ImportFilter): boolean => filter === 'all' || row.status === filter
 
-/** The entry the right side shows after a filter is picked: the same one while the list still has it, else the list's first, else none. */
-export function pickInFilter(entries: AixelLibraryEntry[], filter: ImportFilter, selected: string | null): string | null {
+/**
+ * The entry the right side shows after a filter is picked: the same one while the list still has it, else the last one picked
+ * when the list has it again (s2-F09, W99: an empty filter in between does not lose it), else the list's first, else none.
+ */
+export function pickInFilter(entries: AixelLibraryEntry[], filter: ImportFilter, selected: string | null, remembered: string | null = null): string | null {
   const rows = entries.filter((row) => inFilter(row, filter))
-  if (selected !== null && rows.some((row) => row.source.assetId === selected)) return selected
+  const has = (id: string | null): id is string => id !== null && rows.some((row) => row.source.assetId === id)
+  if (has(selected)) return selected
+  if (has(remembered)) return remembered
   return rows[0]?.source.assetId ?? null
+}
+
+/** s2-F15 (W99): when every bundle was made with another game's profile, the games they were sent for. */
+export function otherProfilesLine(others: Extract<AixelLibraryScreen, { state: 'ready' }>['otherProfiles']): string {
+  const counts = new Map<string, number>()
+  for (const { profile } of others) counts.set(profile, (counts.get(profile) ?? 0) + 1)
+  return ['다른 게임 프로필로 보낸 판만 있음', ...[...counts].map(([game, n]) => `「${game}」 ${n}개`)].join(' · ')
+}
+
+/** 구성안 4 (W99): one warning stays open; two or more fold under their count. */
+export function warningsFold(lines: string[]): { open: string[]; folded: string[] } {
+  return lines.length >= 2 ? { open: [], folded: lines } : { open: lines, folded: [] }
 }
 
 function ErrorDetails({ reason }: { reason: string }) {
@@ -723,6 +740,12 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const filterRef = useRef<Filter>('all')
   filterRef.current = filter
   const [selected, setSelected] = useState<string | null>(focus ?? null)
+  /** s2-F09 (W99): the asset last picked on purpose (not by a filter), shown again when a filter lists it. */
+  const lastPicked = useRef<string | null>(focus ?? null)
+  const choose = (id: string): void => { lastPicked.current = id; setSelected(id) }
+  /** s2-F08 (W99): the list is brought to the shown row when the screen opens and when a filter shows it again. */
+  const listRef = useRef<HTMLUListElement>(null)
+  const listScrolled = useRef(false)
   const [plan, setPlan] = useState<AixelImportPlan | null>(null)
   const [answers, setAnswers] = useState<Record<string, AixelImportAnswer>>({})
   const [values, setValues] = useState<AixelGameValues | null>(null)
@@ -786,7 +809,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       setLibraryProblem(null)
       if (next.state !== 'ready') return
       // The pick stays in what the list shows: a filter left empty shows nothing on the right either.
-      setSelected((current) => pickInFilter(next.entries, filterRef.current, current))
+      setSelected((current) => pickInFilter(next.entries, filterRef.current, current, lastPicked.current))
       if (next.recovered.length || next.rolledBack.length) {
         setRecovery((all) => ({ done: [...all.done, ...next.recovered], undone: [...all.undone, ...next.rolledBack] }))
       }
@@ -858,8 +881,19 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
   const pickFilter = (next: Filter): void => {
     filterRef.current = next
     setFilter(next)
-    setSelected((current) => pickInFilter(entries, next, current))
+    listScrolled.current = false
+    setSelected((current) => pickInFilter(entries, next, current, lastPicked.current))
   }
+  useEffect(() => {
+    if (listScrolled.current || selected === null) return
+    const row = listRef.current?.querySelector('[aria-current="true"]')
+    if (!row) return
+    listScrolled.current = true
+    // After the frame: the right side and thumbnails settle the list's height first.
+    const frame = requestAnimationFrame(() => row.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(frame)
+  }, [selected, view, filter])
+  const warnings = warningsFold(batchProblems.map(({ text }) => text))
 
   const pickLibrary = async (): Promise<void> => {
     const picked = await window.wb.aixelPickLibrary(gameId)
@@ -956,7 +990,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       if (characters.length) {
         filterRef.current = 'new'
         setFilter('new')
-        setSelected(characters[0])
+        choose(characters[0])
       }
     } finally {
       setBusy(null)
@@ -981,7 +1015,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       // A new character done: the next new one opens, with or without 한꺼번에 가져오기 before. The last one stays on
       // screen with its result, so a filter it leaves (새로, 새 판) goes back to 모두.
       const following = finished ? nextCharacter(entries, target) : null
-      if (following && shown.current === selectedSource) setSelected(following)
+      if (following && shown.current === selectedSource) choose(following)
       else if (finished && shown.current === selectedSource && (filterRef.current === 'new' || filterRef.current === 'newer')) {
         filterRef.current = 'all'
         setFilter('all')
@@ -1122,8 +1156,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     <div className="ai-body">
       <aside className="ai-list">
         <AixelRecoveryNotice recovered={recovery.done} rolledBack={recovery.undone} />
+        {/* 구성안 4 (W99): the counts are on the filter buttons below, not in a second line here. */}
         <h3>가져올 수 있는 에셋</h3>
-        <span className="ai-sub">{counts.all}개 · 새 판 {counts.newer} · 새로 {counts.new} · 같은 판 {counts.same}</span>
         {/* 7: the count is what one press takes (characters are checked one by one); once that is 0 a line keeps its place. */}
         {batch.ordered.length > 0 ? <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval} onClick={() => void installBatch()}>
           {busy === 'batch' ? '에셋을 가져오는 중…' : batch.updates > 0
@@ -1132,7 +1166,11 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         </button> : <span className="ai-sub" style={{ display: 'flex', alignItems: 'center', minHeight: 26 }}>{batch.characters.length > 0
           ? '일괄 가져오기 완료' : '일괄 가져올 에셋 없음'}</span>}
         {(batchNote || batch.characters.length > 0) && <span className="ai-sub" role="status">{batchNote}{batch.characters.length > 0 && <>{batchNote && ' · '}캐릭터 {batch.characters.length}개 · 역할·배율 확인</>}</span>}
-        {batchProblems.map(({ text, blockedSource }) => <span className="ai-warn" key={blockedSource ?? text}>{text}</span>)}
+        {warnings.open.map((text) => <span className="ai-warn" key={text}>{text}</span>)}
+        {warnings.folded.length > 0 && <details className="ai-others">
+          <summary className="ai-warn">경고 {warnings.folded.length}개</summary>
+          {warnings.folded.map((text) => <span className="ai-warn" key={text}>{text}</span>)}
+        </details>}
         {roomTargets.length > 0 && !confirmRooms && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt} onClick={() => void republishRooms()}>
           {busy === 'rooms' ? '방을 다시 넣는 중…' : `이 재료를 쓰는 방 ${roomTargets.length}개 · 다시 넣기`}
         </button>}
@@ -1147,7 +1185,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         {roomNote && <span className="ai-sub" role="status">{roomNote}</span>}
         {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
         <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => pickFilter(f.id)}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>
-        <ul>
+        <ul ref={listRef}>
           {listOrder(rows).map(({ row, group, doorSet }) => {
             if (!row && doorSet) {
               const count = doorSetCount(entries, doorSet.assetId)
@@ -1161,7 +1199,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
             const line = rowLine(row)
             const on = row.source.assetId === selected
             const inSet = (row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)) || !!row.doorSet
-            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => setSelected(row.source.assetId)}>
+            return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => choose(row.source.assetId)}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">
                 <span><b>{rowName(row)}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
@@ -1185,7 +1223,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
 
       <main className="ai-detail">
         {!entry && (entries.length === 0
-          ? <p className="ai-empty-line">가져올 에셋 없음 · aixel에서 「게임에 보내기」</p>
+          ? view?.state === 'ready' && view.otherProfiles.length > 0
+            ? <p className="ai-empty-line">{otherProfilesLine(view.otherProfiles)}
+              <span className="ai-sub" style={{ display: 'block' }}>그 게임에서 쓰려면 위 「게임」에서 바꾸기 · 이 게임에 쓰려면 aixel에서 이 게임 프로필로 만들어 「게임에 보내기」</span></p>
+            : <p className="ai-empty-line">가져올 에셋 없음 · aixel에서 「게임에 보내기」</p>
           : <p className="ai-empty-line">{rows.length === 0 ? '해당 에셋 없음' : '에셋 선택 필요'}{' '}
             {filter !== 'all' && <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={() => pickFilter('all')}>모두 {counts.all} 보기</button>}</p>)}
         {libraryProblem !== null && <div className="ai-empty-line">

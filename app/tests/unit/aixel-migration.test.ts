@@ -188,7 +188,12 @@ describe('aixel migration', () => {
       const plan = await migration.survey({ source: { mode: 'game', root: game, gameId: 'copy' }, library })
       expect(migrationView(plan, false).counts).toMatchObject({ total: 1, deferred: 1 })
       const [{ entryId }] = plan.entries
-      const result = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      // s2-F12 (W99): 「다시 조사」 only surveys again and queues the entry; nothing moves until 「옮기기」.
+      const queued = await migration.run(game, plan.planId, 'recheck', [{ entryId, lastEdit: last }])
+      expect(queued.entries[0].status).toEqual({ state: 'pending' })
+      expect(calls).toEqual(['survey', 'survey'])
+      expect(readManagedLock(game, 'sword')).toBeNull()
+      const result = await migration.run(game, plan.planId, 'execute')
       expect(migrationView(result, false).counts).toMatchObject({ total: 1, deferred: 0, complete: 1 })
       expect(readManagedLock(game, 'sword')).toMatchObject({ state: 'draft', assetId: result.entries[0].assetId, entryId, planId: plan.planId })
       expect(migrationReservation(game, { maker })).toBe(false)

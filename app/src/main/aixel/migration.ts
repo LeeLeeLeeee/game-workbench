@@ -390,8 +390,8 @@ export function createMigration({ cli = migrationCli(), replay, checkpoint }: Op
             } else entry.status = fresh.status
           }
           saveMigrationPlan(plan)
-          if (entry.status.state === 'pending') await processEntry(plan, entry)
         }
+        // s2-F12 (W99): 「다시 조사」 surveys and queues only; 「옮기기」 moves it, after the profile check below.
         return plan
       }
       ensureProfile(plan)

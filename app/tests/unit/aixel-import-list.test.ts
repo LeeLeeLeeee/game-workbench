@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { AixelLibraryEntry } from '../../src/shared/aixelImport'
-import { doorSetCount, listOrder, opaqueSide, sideText } from '../../src/renderer/assets/aixel/AixelImport'
+import { doorSetCount, listOrder, opaqueSide, otherProfilesLine, pickInFilter, sideText, warningsFold } from '../../src/renderer/assets/aixel/AixelImport'
 import { AixelNewVersionLink } from '../../src/renderer/assets/aixel/entry'
 
 const entry = (assetId: string, extra: Partial<AixelLibraryEntry> = {}): AixelLibraryEntry => ({
@@ -56,4 +56,28 @@ it('W75real2-11: measures the long side of a body sized by its length and names 
   expect(opaqueSide(new Uint8ClampedArray(6 * 4 * 4), 6, 4, 'length')).toBeNull()
   expect(sideText(undefined, 17)).toBe('키 17px')
   expect(sideText('length', 49)).toBe('몸길이 49px')
+})
+
+describe('s2 가져오기 화면 (W99 g1)', () => {
+  const row = (assetId: string, status: AixelLibraryEntry['status']): AixelLibraryEntry => ({
+    source: { type: 'asset-tool', libraryId: 'lib', assetId, exportVersion: 1 }, name: assetId, kind: 'character', bundle: assetId,
+    exportedAt: null, thumbnail: null, status, blockedWhy: null, installed: null, rooms: { rooms: 0, placements: 0 }, profile: { gameId: 'g', version: 1 }
+  })
+  it('s2-F09: after an empty filter the last pick comes back, not the first row', () => {
+    const entries = [row('root', 'same'), row('spider', 'same')]
+    const empty = pickInFilter(entries, 'newer', 'spider', 'spider')
+    expect(empty).toBeNull()
+    expect(pickInFilter(entries, 'same', empty, 'spider')).toBe('spider')
+    expect(pickInFilter(entries, 'all', null, 'gone')).toBe('root')
+  })
+  it('s2-F15: names the games the bundles were sent for when none is for this game', () => {
+    expect(otherProfilesLine([
+      { assetId: 'a', name: 'a', kind: 'prop', profile: '도토리 굴' }, { assetId: 'b', name: 'b', kind: 'prop', profile: '도토리 굴' },
+      { assetId: 'c', name: 'c', kind: 'item', profile: '달빛 숲' }
+    ])).toBe('다른 게임 프로필로 보낸 판만 있음 · 「도토리 굴」 2개 · 「달빛 숲」 1개')
+  })
+  it('구성안 4: two or more warnings fold under their count', () => {
+    expect(warningsFold(['한 줄'])).toEqual({ open: ['한 줄'], folded: [] })
+    expect(warningsFold(['a', 'b'])).toEqual({ open: [], folded: ['a', 'b'] })
+  })
 })
