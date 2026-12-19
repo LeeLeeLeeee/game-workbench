@@ -5467,7 +5467,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await memo.fill('문이 안 열림')
   await godotRow().getByRole('button', { name: '남기기', exact: true }).click()
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
-  await expect(godotRow().locator('.room-chip').first()).toHaveText('문제 있음')
+  await expect(godotRow().getByRole('button', { name: '문제 있음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
   await publish().click()
