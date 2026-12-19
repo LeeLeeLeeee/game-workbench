@@ -61,7 +61,7 @@ static func _motion_timing(entry: Variant, fps: float) -> Dictionary:
 	if times.is_empty() or times.any(func(ms): return not (ms is float or ms is int) or ms <= 0):
 		return {}
 	var result := {"durations": times}
-	for key in ["loop", "hurtboxes", "frameWidth", "frameHeight", "frameCount", "partRig"]:
+	for key in ["loop", "hurtboxes", "frameWidth", "frameHeight", "frameCount", "partRig", "directionGroundY"]:
 		if entry.has(key): result[key] = entry[key]
 	return result
 

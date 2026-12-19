@@ -1216,6 +1216,34 @@ function directionEdition(edition = 1, groundY?: { se: number; ne: number }, pic
   return { path, directions }
 }
 
+it('installs motion foot rows with their sheets and keeps the row of a game-edited sheet', () => {
+  const publish = (edition: number, cut: string, directionGroundY?: number) => {
+    writeCutEdition(edition, [cut])
+    const asset = JSON.parse(readFileSync(join(bundle, 'asset.json'), 'utf8'))
+    asset.motions.attack.directionGroundY = directionGroundY
+    addBundleFiles({ 'asset.json': JSON.stringify(asset) })
+  }
+  const dir = join(game, destination)
+  const installed = () => JSON.parse(readFileSync(join(dir, 'asset.json'), 'utf8')).motions.attack
+  publish(1, 'a', 0)
+  expect(importAixelBundle(bundle, game)).toMatchObject({ status: 'installed' })
+  expect(installed()).toMatchObject({ directionGroundY: 0 })
+  expect(installed()).not.toHaveProperty('hand')
+  expect(installed()).not.toHaveProperty('partRig')
+
+  const edit = cutPicture(['a'], 123)
+  writeFileSync(join(dir, 'attack.png'), edit)
+  publish(2, 'a', 1)
+  expect(apply(planAixelImport(bundle, game))).toMatchObject({ status: 'updated' })
+  expect(readFileSync(join(dir, 'attack.png'))).toEqual(edit)
+  expect(installed()).toMatchObject({ directionGroundY: 0 })
+
+  publish(3, 'b')
+  const answers = { 'file:attack.png': { kind: 'file', pick: 'take-bundle' } } as const
+  expect(apply(planAixelImport(bundle, game), answers)).toMatchObject({ status: 'updated' })
+  expect(installed()).not.toHaveProperty('directionGroundY')
+})
+
 it('registers a direction-only v2 bundle with its drawn PNG and cut IDs', () => {
   const { path, directions } = directionEdition()
   expect(importAixelBundle(bundle, game)).toEqual({ status: 'installed', dir: destination })

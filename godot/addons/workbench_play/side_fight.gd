@@ -5,6 +5,7 @@ extends Node2D
 
 const PLAY := "res://addons/workbench_play/workbench_play.gd"
 const SideBody = preload("side_body.gd")
+const Directions = preload("directions.gd")
 const SKILLS := "res://assets/skills"
 const NAMES := "res://workbench-skills.json"
 const GROUP := "workbench_enemy"
@@ -169,10 +170,12 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var mark: Dictionary = actor.mark
 	var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
 	var file: String = asset.get("file", "")
-	var anchor: Array = data.get("feet", {}).get(mark.asset, asset.get("anchor", [0, 0]))
+	var feet: Dictionary = data.get("feet", {})
+	var anchor: Array = feet.get(mark.asset, asset.get("anchor", [0, 0]))
 	var sprite: Node2D = actor.sprite
 	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
 		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": Vector2(anchor[0], anchor[1]),
+		"room_feet": feet.has(mark.asset),
 		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null}
 	fighter.motions = {}
 	var read: Variant = _read(fighter.asset_path)
@@ -447,6 +450,8 @@ func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO)
 		sprite.hframes = maxi(1, texture.get_width() / width)
 		sprite.vframes = maxi(1, texture.get_height() / height)
 		fighter.sheet = motion
+		var ground: Variant = null if fighter.room_feet else Directions.ground_y(entry)
+		sprite.offset.y = -fighter.anchor.y if ground == null else -float(ground)
 		_face(fighter, left)
 	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
 
@@ -468,6 +473,7 @@ func _settle(fighter: Dictionary, plays: Array) -> void:
 	sprite.texture = fighter.base.texture
 	sprite.region_enabled = fighter.base.region
 	sprite.region_rect = fighter.base.rect
+	sprite.offset.y = -fighter.anchor.y
 	fighter.sheet = ""
 	_face(fighter, left)
 	if is_same(fighter, player) and _body() != null:

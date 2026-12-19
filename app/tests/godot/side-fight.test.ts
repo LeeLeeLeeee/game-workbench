@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PNG } from 'pngjs'
@@ -26,6 +26,10 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     mkdirSync(join(root, 'addons'))
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
     for (const name of ['knight', 'slime_lava']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(root, 'assets/characters', name), { recursive: true })
+    const slimePath = join(root, 'assets/characters/slime_lava/asset.json')
+    const slime = JSON.parse(readFileSync(slimePath, 'utf8'))
+    slime.motions.attack.directionGroundY = 58
+    writeFileSync(slimePath, JSON.stringify(slime))
     for (const [id, character] of [['skill-1', 'knight'], ['skill-2', 'slime_lava']]) {
       mkdirSync(join(root, 'assets/skills', id), { recursive: true })
       writeFileSync(join(root, 'assets/skills', id, 'skill.json'), JSON.stringify(skill(id, character)))
@@ -48,6 +52,7 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
         version: 2, size: [24, 6], view: 'side', tileSize: 16, pass: [...Array(4).fill('.'.repeat(24)), ...Array(2).fill('#'.repeat(24))],
         ground: { file: 'ground.png', size: [384, 96] },
         actors: [{ asset: 'knight', at: [hero, 64], tag: 'player', scale: 1, order: 0 }, { asset: 'slime_lava', at: [enemy, 64], tag: 'enemy', scale: 1, order: 1 }],
+        ...(room === 'far' ? { feet: { slime_lava: [36, 61] } } : {}),
         actorAssets: {
           knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] },
           slime_lava: { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
@@ -60,6 +65,8 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     expect(run.stderr, output).not.toContain('SCRIPT ERROR')
     expect(output).toContain('PICK ["b-2","b-10","","c-3","c-9"]')
     expect(output).toContain('HINT true')
+    expect(output).toContain('ENEMY_GROUND -58 -64')
+    expect(output).toContain('ENEMY_ROOM_FEET -61')
     expect(output).toContain('FIGHT_HP 3 2')
     expect(output).toContain('FIGHT_DEFEATED true')
     expect(output).toContain('CHASE true true')

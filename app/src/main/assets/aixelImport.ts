@@ -494,10 +494,10 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     // A kept sheet can reuse only a rig recorded for those bytes and that frame layout.
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
-    if (isBase && !useLocal) {
-      delete updated.directionGroundY
-      if (bundle.baseDirectionGroundY !== undefined) updated.directionGroundY = bundle.baseDirectionGroundY
-    }
+    const bundleGroundY = (isBase ? bundle.baseDirectionGroundY : undefined) ?? motion.directionGroundY
+    const groundY = useLocal ? old?.directionGroundY : bundleGroundY
+    delete updated.directionGroundY
+    if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
     delete updated.partRig
     delete updated.partRigSheetSha256
     if (rigMotion?.partRig && rigHash && rigHash === (useLocal ? row.game : row.bundle) &&

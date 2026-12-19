@@ -1,6 +1,8 @@
 extends SceneTree
 
 const CharacterMotion = preload("res://character_motion.gd")
+const Assets = preload("res://addons/workbench_play/assets.gd")
+const Directions = preload("res://directions.gd")
 
 var failures: Array[String] = []
 
@@ -65,6 +67,17 @@ func _check_room(view: String) -> void:
 		await _frames(65)
 	await _frames(3)
 	_check(sprite.texture.get_width() == 16, view + " restores base at rest")
+	if view == "top-down":
+		var asset := Assets.read("res://top-down/asset.json")
+		_check(Directions.ground_y(Assets.motion(asset, "베기", 10.0)) == 10, "the add-on's motion reader keeps the foot row")
+		pictures.report_state("attack", Vector2.RIGHT, "베기", 0)
+		_check(sprite.offset.y == -10 and sprite.frame == 0, "the planned strike plants the foot with the sword tip below it")
+		pictures.report_state("attack", Vector2.RIGHT, "베기", 1)
+		_check(sprite.offset.y == -10 and sprite.frame == 1, "the airborne cut keeps the same foot row")
+		pictures.finish_attack()
+		pictures.report_state("attack", Vector2.RIGHT, "쏘기", 0)
+		_check(sprite.offset.y == -16, "the old sheet still uses the base picture's bottom")
+		pictures.finish_attack()
 
 	_check(life.hit(1) and pictures.motion == "맞음", view + " shows hit")
 	await _frames(7)
@@ -142,7 +155,7 @@ func _check_skill_during_hit(view: String) -> void:
 		_check(pictures.motion == "맞음" and sprite.flip_h and sprite.offset == Vector2(-14, -9), "side hit turns about the feet")
 	for i in 35:
 		play.step_check(input)
-	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(7.5, -8.5), "quarter": Vector2(7.5, -9.5)}
+	var tip := {"side": Vector2(-7.5, -6.5), "top-down": Vector2(7.5, -10.5), "quarter": Vector2(7.5, -9.5)}
 	_check(points.size() == 1 and points[0].is_equal_approx(sprite.to_global(tip[view])), view + " keeps the attack's weapon cue during the hit")
 	_check(pictures.motion == "맞음" and sprite.hframes == 1, view + " keeps showing the hit after the skill frame changes")
 	await _frames(13)

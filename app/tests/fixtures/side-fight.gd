@@ -42,6 +42,12 @@ func _run() -> void:
 	var fight = scene.get("fight")
 	print("HINT " + str(fight != null and fight.hint == "Z 공격"))
 	var enemy := _enemy()
+	var fighter: Dictionary = fight.enemies[0]
+	var picture: Sprite2D = fighter.sprite
+	fight._show(fighter, "attack", 0)
+	var attack_y := int(picture.offset.y)
+	fight._settle(fighter, [])
+	print("ENEMY_GROUND %d %d" % [attack_y, int(picture.offset.y)])
 	var before: int = fight.enemy_hp(enemy)
 	_press(KEY_Z, true)
 	await _frames(2)
@@ -72,6 +78,11 @@ func _run() -> void:
 	scene = await _open("far")
 	fight = scene.get("fight")
 	enemy = _enemy()
+	fighter = fight.enemies[0]
+	picture = fighter.sprite
+	fight._show(fighter, "attack", 0)
+	print("ENEMY_ROOM_FEET %d" % int(picture.offset.y))
+	fight._settle(fighter, [])
 	var home := enemy.position.x
 	var low := home
 	var high := home
