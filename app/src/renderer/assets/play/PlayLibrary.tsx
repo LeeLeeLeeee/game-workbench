@@ -1,3 +1,4 @@
+import type { CombatLabStart } from '../../gym/CombatLab'
 import { isCharacter } from '../../../shared/maker/kinds'
 import type { RequestMotion } from '../AssetsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -41,7 +42,7 @@ export function PlayLibrary({ gameId, initial, onOpenSettings, onCombat, onOpenE
   onOpenSettings: (tab?: 'assetFolder') => void
   onRequestMotion: RequestMotion
   /** 스킬·피격 실험 for this skill (the full scene editor). */
-  onCombat: (id: string) => void
+  onCombat: (id: string, start?: CombatLabStart) => void
   onOpenExperiment: (experiment: string, attempt: string | null) => void
   /** 자유 실험 (no skill file). */
   onFree: () => void

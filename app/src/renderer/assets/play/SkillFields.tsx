@@ -218,12 +218,11 @@ export function SkillTimingFields({ draft, set, aMotion, frameCount, effects = [
   </>
 }
 
-/** 피해와 재사용: 피해량 · 재사용 시간 · 공격 영역. */
+/** 재사용 시간과 공격 영역. 기본 피해량은 자주 고치는 값에 있다. */
 export function SkillDamageFields({ draft, set }: { draft: SkillFile; set: Patch }) {
   const delivery = deliveryOf(draft)
   return <>
     <div className="pa-trio">
-      <label className="xp-field"><span className="fx-lbl">피해량</span><NumberInput value={draft.damage} min={0} max={9999} label="피해량" onCommit={(value) => set({ damage: value })} /></label>
       <label className="xp-field"><span className="fx-lbl">재사용 시간 (ms)</span><NumberInput value={draft.cooldownMs} min={0} max={60000} label="재사용 시간 (ms)" onCommit={(value) => set({ cooldownMs: value })} /></label>
     </div>
     {delivery?.kind !== 'area' && delivery?.kind !== 'projectile' && <fieldset className="pa-box"><legend className="fx-lbl">공격 영역 (px · 발밑 가운데 기준)</legend>
