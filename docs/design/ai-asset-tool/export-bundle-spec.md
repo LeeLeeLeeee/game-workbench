@@ -319,7 +319,8 @@ aixel의 「문틀 벌」은 상자 벽 세트 하나에 맞춰 규칙으로 그
 
 - 칸 묶음의 `assetId`는 UUID v5입니다. 이름공간은 고정 값 `652e61a6-c5f4-4e86-a1fb-d171a5bf4350`, 이름은 `<문틀 벌 assetId 소문자>:<방향>:<상태>`입니다. 같은 칸은 늘 같은 ID라 다시 보낸 칸은 같은 소품의 새 판입니다.
 - 칸 묶음의 파일과 필드는 W95 문틀 소품과 같습니다: `kind: "prop"`, `prop.png`(1×1칸), `prop.json`의 `exitFrame: true`, `exitSide`, `exitState`, `exitSet`(벌 이름), `exitLayer: "floor"`. `export.json`의 `name`은 「<문틀 벌 이름> · <방향> <상태>」이고, `doorSet: { assetId, side, state }`를 더합니다. Workbench는 `doorSet`을 읽지 않습니다.
-- 한 번 보낸 칸들은 같은 `exportVersion`을 받습니다.
+- 한 번 보낸 칸들은 같은 `exportVersion`을 받습니다. aixel은 모든 칸을 임시로 쓴 뒤 한꺼번에 바꾸고, 하나라도 실패하면 전 칸 묶음으로 되돌립니다.
+- 문틀 벌의 `exitSet`은 그 벌만 씁니다. aixel은 다른 문틀 벌이나 문틀 소품과 이름이 겹치면 만들기와 보내기를 막습니다. Workbench가 방향과 상태마다 이름순으로 첫 소품을 고르기 때문입니다.
 - 칸이 줄면(잠김을 빼고 다시 보냄) aixel이 그 칸의 묶음 폴더를 지웁니다. Workbench 가져오기 목록에는 그 칸이 aixel에 없는 것으로 나타나고, 이미 들인 소품은 게임에 남습니다. 문틀 벌 에셋을 지우거나 보내기를 거두는 기능이 aixel에 생기면 칸 묶음도 함께 지웁니다.
 - aixel 쪽 그리기 규칙과 검사는 aixel `docs/contracts/w96-box-door.md`에 있습니다.
 
