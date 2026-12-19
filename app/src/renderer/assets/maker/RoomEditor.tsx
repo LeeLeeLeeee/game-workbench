@@ -2658,13 +2658,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
       </div>
-      {turnable && <>
-        <span className="room-bar-label">방향</span>
-        <div role="group" aria-label="방향" className="room-seg">
-          <span className="room-turn-status" role="status">{turnTool ? `${r * 90}°` : '0° · 이 도구는 처음 방향'}</span>
-          <Button variant="segment" disabled={r === 0} onClick={() => setTurn(0)}>처음 방향</Button>
-        </div>
-      </>}
       <span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
@@ -3035,7 +3028,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
-                <span className="room-dimensions">{roomDimensionLabel(map)}</span>
+                <span className="room-dimensions">{roomDimensionLabel(map)}{turnable && <span role="status" aria-label="방향"> · 방향 {r * 90}°</span>}</span>
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
                   if (kind === 'wall') return null
                   const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index
