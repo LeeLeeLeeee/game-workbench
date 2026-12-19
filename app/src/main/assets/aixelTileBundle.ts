@@ -2,7 +2,7 @@ import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
 import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
-import { quarterBoxWallPictureSizes, readQuarterBoxWallOutput, boxWallPictureSizes, isWallSettings, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat, wallOutputSizes } from '../../shared/maker/wall'
+import { quarterBoxWallPictureSizes, readQuarterBoxWallOutput, boxWallPictureSizes, readBoxWallOutput, readQuarterWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -73,12 +73,6 @@ export function tileSettings(raw: unknown) {
   if (!isRecord(raw)) return null
   const settings = { tileSize: raw.tileSize, view: raw.view, layout: raw.layout, upper: emptyMaterial, lower: emptyMaterial }
   return isTilesetSettings(settings) ? settings : null
-}
-
-export function wallSettings(raw: unknown) {
-  if (!isRecord(raw) || !isRecord(raw.high) || typeof raw.high.height !== 'number' || typeof raw.tileSize !== 'number') return null
-  const settings = { view: raw.view, tileSize: raw.tileSize, height: raw.high.height / raw.tileSize, layout: raw.columns }
-  return isWallSettings(settings) ? settings : null
 }
 
 const primaryPictures = { material: 'tiles.png', tileset: 'tiles.png', wall: 'walls.png' } as const
@@ -194,9 +188,9 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     check('walls.png', width, height)
     return { motions, detail: `벽 세트 위에서 봄 · 앞면 ${top.frontHeight}칸 · 조각 ${top.pieces.length}` }
   }
-  const settings = wallSettings(raw)
-  const sizes = settings && wallOutputSizes(raw, settings)
-  if (!sizes || !settings) throw new Error('wall.json의 조각 구성과 벽 높이를 확인하세요.')
+  const read = readQuarterWallOutput(raw)
+  if (!read) throw new Error('wall.json의 조각 구성과 벽 높이를 확인하세요.')
+  const { settings, sizes } = read
   for (const [motion, { width, height }] of Object.entries(sizes)) check(motion + '.png', width, height)
   return { motions, detail: `벽 세트 쿼터뷰 · 높이 ${settings.height}칸 · 조각 ${settings.layout}` }
 }

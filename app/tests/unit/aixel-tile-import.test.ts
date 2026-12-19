@@ -322,3 +322,22 @@ it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
   expect(recoverAixelImports(game)).toEqual([])
 })
+
+// W99 g3 B14: the list says before installing whether a wall set can draw the height sides, and one level's height.
+it('W99 g3: the import list says per wall set whether it can be the height side faces', () => {
+  publishTileBundle(library, 'wall', 1, wallFiles())
+  const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
+  expect(view).toMatchObject({ state: 'ready', entries: [{ kind: 'wall', heightFaces: '높이 옆면 가능 · 한 단 8px' }] })
+})
+
+// W99 g3 review 3: the list line and the import judge a wall set with one reader, so 「가능」 is never refused on import.
+it('W99 g3 review: a wall set the import refuses is never listed as usable for the height sides', () => {
+  const files = wallFiles()
+  const json = JSON.parse(files['wall.json'].toString('utf8')) as { low: { height: number } }
+  files['wall.json'] = tileJson({ ...json, low: { ...json.low, height: 4 } })
+  files['walls-low.png'] = tileImage(96, 12, 0)
+  const bundle = publishTileBundle(library, 'wall', 1, files)
+  const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
+  expect(view).toMatchObject({ state: 'ready', entries: [{ kind: 'wall', heightFaces: '높이 옆면 못 씀 · wall.json 규격 아님' }] })
+  expect(() => importAixelBundle(bundle, game)).toThrow('wall.json의 조각 구성과 벽 높이를 확인하세요.')
+})

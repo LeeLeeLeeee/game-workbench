@@ -7,7 +7,8 @@ import { expect, it } from 'vitest'
 
 const godot = process.env.GODOT_BIN ?? '/Applications/Godot_mono.app/Contents/MacOS/Godot'
 
-it.skipIf(!existsSync(godot))('loops independent prop layers and applies the same height and draw order as the prop', () => {
+// W99 g3 B14: one level is the map's heightStep (the side-face set's low piece), not half the cell: 8px and 4px at 16px.
+it.skipIf(!existsSync(godot)).each([8, 4])('loops independent prop layers and applies the same height and draw order as the prop (one level %ipx)', (heightStep) => {
   const root = mkdtempSync(join(tmpdir(), 'wb-prop-layers-'))
   const json = (path: string, value: unknown) => writeFileSync(join(root, path), JSON.stringify(value))
   const png = (path: string, width: number, height: number) =>
@@ -31,7 +32,7 @@ it.skipIf(!existsSync(godot))('loops independent prop layers and applies the sam
       png(`${name}/layers/spray.png`, 72, 24)
     }
     png('ground.png', 48, 32)
-    json('map.json', { version: 3, size: [2, 2], view: 'quarter', tileSize: 16, heightStep: 8, heights: ['01', '00'],
+    json('map.json', { version: 3, size: [2, 2], view: 'quarter', tileSize: 16, heightStep, heights: ['01', '00'],
       pass: ['..', '..'], heightFaces: '', ground: { file: 'ground.png' }, brightness: 30,
       props: [
         { name: 'water', x: 0, y: 0 }, { name: 'torch', x: 1, y: 0 },
@@ -44,7 +45,8 @@ it.skipIf(!existsSync(godot))('loops independent prop layers and applies the sam
     const line = result.stdout.split('\n').find(line => line.startsWith('PROP_LAYERS:'))
     expect(line, result.stdout + result.stderr).toBeDefined()
     expect(JSON.parse(line!.slice('PROP_LAYERS:'.length))).toEqual({
-      loop: [true, true], sequences: [[0, 1, 2], [0, 1]], atlasSecondRow: true,
+      // One level up: the picture rises the level and its sort share (map.gd _raise, heightRules sortHeightRatio 0.5).
+      torchRaise: heightStep * 1.5, loop: [true, true], sequences: [[0, 1, 2], [0, 1]], atlasSecondRow: true,
       additive: true, normal: true, firstCutAlpha: 0, staticFirstCut: true, brokenFirstCut: true,
       sameHeight: true, sameSortPosition: true, bounds: true, brightness: 0.3
     })

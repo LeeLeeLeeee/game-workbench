@@ -10,6 +10,8 @@ import { registerAssetsIpc } from '../../src/main/assets/ipc'
 import type { AgentOrchestrator } from '../../src/main/agents/orchestrator'
 import { readJudgments, updateJudgments, writeSettings } from '../../src/main/workbench'
 import { IPC } from '../../src/shared/ipc'
+import { BOX_WALL_SET, boxWallSetFiles } from '../fixtures/box-wall'
+import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
 
 const h = vi.hoisted(() => ({
   root: '',
@@ -136,4 +138,48 @@ it('W56c: gives the character view its game scale so previews draw it the size t
   makeAsset('hero', 'character')
   expect(getCharacter(h.root, 'rat')?.gameScale).toBe(4 / 9)
   expect(getCharacter(h.root, 'hero')?.gameScale).toBeUndefined()
+})
+
+// W99 g3 s2-F11: wall.json declares shade.png a semi-transparent shade (export-bundle-spec 그늘 shade), checked by its own size.
+it('W99 g3: a box wall set checks its shade.png as a shade: half-transparent pixels pass, the size comes from wall.json', () => {
+  for (const [path, bytes] of Object.entries(boxWallSetFiles())) {
+    mkdirSync(join(h.root, path, '..'), { recursive: true })
+    writeFileSync(join(h.root, path), bytes)
+  }
+  const shade = () => getCharacter(h.root, BOX_WALL_SET)?.motions.find(({ name }) => name === 'shade')
+  expect(shade()?.autoBadge).not.toBe('fail')
+  expect(shade()?.checks.find(({ id }) => id === 'transparency')).toMatchObject({ status: 'pass' })
+  expect(shade()?.checks.find(({ id }) => id === 'transparency')?.detail).toContain('그늘 · 반투명 허용')
+  expect(shade()?.checks.some(({ id }) => id === 'palette')).toBe(false)
+  // walls.png keeps the ordinary checks.
+  expect(getCharacter(h.root, BOX_WALL_SET)?.motions.find(({ name }) => name === 'walls')?.checks.some(({ id }) => id === 'palette')).toBe(true)
+
+  writeFileSync(join(h.root, 'assets', BOX_WALL_SET, 'shade.png'), PNG.sync.write(new PNG({ width: 8, height: 8 })))
+  expect(shade()?.checks.find(({ id }) => id === 'size')).toMatchObject({ status: 'fail' })
+  expect(shade()?.checks.find(({ id }) => id === 'size')?.detail).toContain('그늘 규격')
+})
+
+// W99 g3 review 4: only a wall.json the box reader accepts makes shade.png a shade; a broken one names no shade at all.
+it('W99 g3 review: a broken wall.json naming walls.png as its shade leaves walls.png and shade.png their ordinary checks', () => {
+  for (const [path, bytes] of Object.entries(boxWallSetFiles())) {
+    mkdirSync(join(h.root, path, '..'), { recursive: true })
+    writeFileSync(join(h.root, path), bytes)
+  }
+  const wallJson = join(h.root, 'assets', BOX_WALL_SET, 'wall.json')
+  const broken = { ...JSON.parse(readFileSync(wallJson, 'utf8')) as object, shade: { file: 'walls.png' }, columns: -1 }
+  writeFileSync(wallJson, JSON.stringify(broken))
+  const motion = (name: string) => getCharacter(h.root, BOX_WALL_SET)?.motions.find((entry) => entry.name === name)
+  for (const name of ['walls', 'shade']) {
+    expect(motion(name)?.checks.some(({ id }) => id === 'palette')).toBe(true)
+    expect(motion(name)?.checks.find(({ id }) => id === 'transparency')?.detail ?? '').not.toContain('그늘')
+  }
+})
+
+it('W99 g3: a quarter box wall set checks its shade.png as a shade of 4 cells × the tile height', () => {
+  const dir = join(h.root, 'assets', 'quarter_stone')
+  mkdirSync(dir, { recursive: true })
+  for (const [file, bytes] of quarterBoxWallFiles()) writeFileSync(join(dir, file), bytes)
+  const shade = getCharacter(h.root, 'quarter_stone')?.motions.find(({ name }) => name === 'shade')
+  expect(shade?.checks.find(({ id }) => id === 'size')).toMatchObject({ status: 'pass' })
+  expect(shade?.checks.find(({ id }) => id === 'transparency')).toMatchObject({ status: 'pass' })
 })

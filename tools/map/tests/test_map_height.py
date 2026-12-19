@@ -55,3 +55,24 @@ def test_rendered_height_pixels():
                                            (entry["at"] for entry in layout["actors"]), grid, corner, brightness=70)
 
         assert [geometry, sha256(preview.tobytes()).hexdigest()] == EXPECTED["heightPreview"][file]
+
+
+def test_w99_g3_level_is_the_side_face_low_piece():
+    """W99 g3 B14: one level is the heightFaces set's lowHeight (1px to one cell), not half the cell."""
+    import pytest
+    from map_height import check_height, read_height
+
+    settings = {"view": "quarter", "tileSize": 32, "size": [2, 1]}
+    layout = {"heights": ["10"], "stairs": [], "heightFaces": "root_wall"}
+    assert read_height(settings, {**layout, "heightStep": 8})["heightStep"] == 8
+    assert read_height(settings, {**layout, "heightStep": 4})["heightStep"] == 4
+    # W99 g3 review 2: below one px per tread a stair tread sits flat on the ground.
+    for step in (0, 1, 2, 3, 33):
+        with pytest.raises(ValueError):
+            read_height(settings, {**layout, "heightStep": step})
+    room = {**settings, **layout, "heightStep": 8, "walls": [[None, None]], "props": [], "exits": []}
+    check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 8}})
+    with pytest.raises(ValueError, match="상자 안 벽 · 옆면으로 못 씀"):
+        check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 8, "shape": "box"}})
+    with pytest.raises(ValueError, match="낮은 조각 높이가 8px"):
+        check_height(room, {}, {"root_wall": {"height": 48, "lowHeight": 16}})

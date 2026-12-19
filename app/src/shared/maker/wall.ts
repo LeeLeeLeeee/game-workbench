@@ -60,6 +60,19 @@ export function wallOutputSizes(value: unknown, { view, tileSize, height, layout
   }
 }
 
+/**
+ * The quarter version 1 set (`wall.json`) as the import reads it: its settings and picture sizes, or null when the bundle
+ * contract refuses it. The 가져오기 list's height line reads it too (W99 g3 review 3).
+ */
+export function readQuarterWallOutput(raw: unknown) {
+  if (!isRecord(raw) || !isRecord(raw.high) || typeof raw.high.height !== 'number' || typeof raw.tileSize !== 'number') return null
+  const settings = { view: raw.view, tileSize: raw.tileSize, height: raw.high.height / raw.tileSize, layout: raw.columns }
+  if (!isWallSettings(settings)) return null
+  const sizes = wallOutputSizes(raw, settings)
+  // The contract's low piece: half a cell (wallOutputSizes checks `low.height`).
+  return sizes && { settings, sizes, lowHeight: settings.tileSize / 2 }
+}
+
 /** W93 top-down wall set, `wall.json` `version: 2` (export-bundle-spec.md 「위에서 본 벽 세트」). */
 export interface TopWallPieceOutput { index: number; atlas: readonly [number, number]; flipX: boolean }
 export interface TopWallOutput { tileSize: number; frontHeight: 1 | 2; columns: number; pieces: TopWallPieceOutput[]; fallback: number }
@@ -186,3 +199,15 @@ export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, c
   walls: { width: columns * tileSize, height: QUARTER_BOX_WALL.banks.length * variants * (highHeight + tileHeight) },
   shade: { width: BOX_SHADE_ROLES.length * tileSize, height: tileHeight }
 })
+
+/**
+ * W99 g3 (s2-F11): a box wall's `shade.png` is a half-transparent shade (export-bundle-spec 그늘 `shade`): its size, or null
+ * unless `wall.json` is a box set the readers accept with a shade (review 4: a broken one names no shade).
+ */
+export const WALL_SHADE_FILE = 'shade.png'
+export function wallShadeSize(value: unknown): { width: number; height: number } | null {
+  const quarter = readQuarterBoxWallOutput(value)
+  if (quarter) return quarterBoxWallPictureSizes(quarter).shade
+  const top = readBoxWallOutput(value)
+  return top ? boxWallPictureSizes(top).shade : null
+}

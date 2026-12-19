@@ -2,6 +2,7 @@ import { readImportedEffectSets } from '../assets/aixelEffectSetStore'
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { readDraftOwnership } from './migrationFiles'
+import { wallHeightFacesLine } from '../../shared/maker/roomHeight'
 import { registrationBytes, registrationJson, registrationPath, REGISTRATION_MARKER, safeRegistrationPath, withRegistrationDirectoryListing } from '../assets/registrationOutput'
 import type { MigrationDraftOwnership } from '../../shared/migration'
 import type {
@@ -336,6 +337,16 @@ function gameRoomFormat(game: string): AixelRoomFormat | null {
   } catch { return null }
 }
 
+/** W99 g3 (B14): a wall set's 「높이 옆면 가능 · 한 단 Npx / 못 씀」, read from its `wall.json` when it matches the bundle's hash. */
+function bundleHeightFaces(bundle: LibraryBundle): string | undefined {
+  if (bundle.kind !== 'wall' || !bundle.files['wall.json']) return
+  try {
+    const bytes = registrationBytes(bundle.folder, 'wall.json')
+    if (!bytes || sha256(bytes) !== bundle.files['wall.json']) return
+    return wallHeightFacesLine(JSON.parse(bytes.toString('utf8'))) ?? undefined
+  } catch { /* Full validation when planning the import reports bad bundle files. */ }
+}
+
 function bundleFormat(bundle: LibraryBundle, current: AixelRoomFormat | null): { warning: string; format: AixelRoomFormat } | undefined {
   if (!current || !usesAixelRoomFormat(bundle.kind)) return
   const path = bundle.kind + '.json'
@@ -371,10 +382,12 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
     const effect = thumbnail ? null : bundleEffect(bundle)
     const differs = bundleFormat(bundle, currentFormat)
     const formatWarning = differs?.warning
+    const heightFaces = bundleHeightFaces(bundle)
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail, ...(effect && { effect }), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
       ...(partOf && { partOf }), ...(bundle.doorSet && { doorSet: bundle.doorSet }), ...(formatWarning && { formatWarning }),
+      ...(heightFaces && { heightFaces }),
       ...(differs && bundle.kind === 'wall' && fitsRoom(differs.format) && { fitsRoom: true }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
