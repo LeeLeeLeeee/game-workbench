@@ -102,10 +102,8 @@
 .room-stage-column { container-type: inline-size; }
 .room-godot {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 30%); gap: 6px 16px; align-items: start; align-content: start;
-  height: min(200px, 40vh); box-sizing: border-box; padding: 10px 12px; border-top: 1px solid var(--graphite); overflow: auto;
+  height: min(144px, 30vh); box-sizing: border-box; padding: 10px 12px; border-top: 1px solid var(--graphite); overflow: auto;
 }
-.room-godot-title { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; grid-column: 1 / -1; }
-.room-godot h2 { margin: 0; font-size: 13px; }
 .room-godot-status { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .room-godot-headline { margin: 0; font-size: 13px; font-weight: 700; }
 .room-godot-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; min-width: 0; font-size: 12px; }
@@ -121,7 +119,7 @@
 .room-godot-actions button { min-height: 36px; justify-content: center; }
 .room-godot-description { grid-column: 1 / -1; }
 @container (max-width: 560px) {
-  .room-godot { grid-template-columns: minmax(0, 1fr); height: min(270px, 46vh); }
+  .room-godot { grid-template-columns: minmax(0, 1fr); height: min(176px, 35vh); }
   .room-godot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
   .room-godot-actions button { flex: 0 1 auto; }
 }
@@ -148,8 +146,8 @@
 .room-exit-picture-thumb { display: grid; place-items: center; width: 36px; height: 36px; }
 .room-exit-picture small { font-size: 11px; white-space: nowrap; }
 .room-exit-picture select { width: 100%; min-width: 0; }
-.room-placed { flex: 0 0 clamp(132px, 28vh, 260px); }
-.room-saved { flex: 0 0 160px; }
+.room-placed { flex: 0 0 clamp(110px, 19vh, 178px); }
+.room-saved { flex: 0 0 104px; }
 .room-picked-body { display: grid; gap: 6px; }
 .room-picked-head { display: flex; gap: 10px; align-items: center; min-height: 56px; }
 .room-picked-head > div { display: grid; gap: 2px; min-width: 0; color: var(--fog); }
@@ -165,7 +163,7 @@
 .room-role { display: grid; gap: 4px; }
 .room-role select, .room-role input { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--graphite); border-radius: 4px; background: var(--obsidian); color: var(--white); font: inherit; }
 .room-picked-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.room-picked-actions button, .room-saved button, .room-more-panel button { border-radius: 6px; }
+.room-picked-actions button, .room-version-actions button, .room-more-panel button { border-radius: 6px; }
 .room-picked-actions button { justify-content: center; }
 .room-picked-fine summary { cursor: pointer; color: var(--fog); }
 .room-screen .room-props { flex: 1; min-height: 0; gap: 0; overflow-y: scroll; }
@@ -175,25 +173,20 @@
 }
 .room-screen .room-props button[aria-pressed="true"] { background: var(--graphite); }
 .room-placed-role { color: var(--fog); overflow: hidden; text-overflow: ellipsis; }
-.room-saved-work { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.room-saved-work > div { display: grid; min-width: 0; color: var(--fog); }
-/* One line each, so a long state or reason never pushes the compare row out of the fixed card. */
-.room-saved-work > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-saved-work strong { color: var(--white); }
 .room-saved-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto; display: grid; align-content: start; gap: 6px; }
 .room-saved-list li { display: grid; gap: 1px; color: var(--fog); }
 .room-saved-list li > div { display: flex; align-items: baseline; gap: 6px; }
 .room-saved-list strong { color: var(--white); }
 .room-saved-check { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.room-saved-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.room-saved-row button { flex: none; justify-content: center; }
-.room-saved-row .room-reason { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .room-publish-dialog .room-publish-warning { color: var(--room-warn); }
 .room-publish-caution { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px; border-radius: 6px; background: var(--graphite); }
 .room-publish-rows { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; margin: 0; font-size: 13px; }
 .room-publish-rows dt { color: var(--fog); }
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
+.room-version-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.room-version-actions button { min-width: 100px; justify-content: center; }
+.room-version-actions [role="status"] { min-width: 16ch; text-align: right; }
 .room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
 .room-screen .read-bar > .room-read-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .room-read-hint > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

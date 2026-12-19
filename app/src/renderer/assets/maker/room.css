@@ -174,11 +174,21 @@
 
 .room-resize-removed { max-block-size: 35vh; overflow: auto; }
 .room-resize-notice ol { margin-block: 0; padding-inline-start: 24px; }
-.room-layers { border: 1px solid var(--graphite); padding: 6px 8px; border-radius: 4px; }
-.room-layers summary { cursor: pointer; font-size: 13px; }
+.room-layers { position: relative; flex: none; }
+.room-layers summary {
+  position: relative; min-width: 116px; box-sizing: border-box; padding: 6px 8px;
+  border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal); font-size: 12px; cursor: pointer;
+}
+.room-layers[open] summary { z-index: 12; }
+.room-layer-shade { position: fixed; inset: 0; z-index: 11; }
+.room-layer-list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; width: 355px; box-sizing: border-box;
+  max-block-size: min(440px, 54vh); overflow: auto; overscroll-behavior: contain;
+  padding: 4px 10px 10px; border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal);
+}
 .room-layers fieldset { margin: 7px 0 0; padding: 0; border: 0; min-inline-size: 0; }
 .room-layers legend { margin-block: 4px; color: var(--fog); font-size: 12px; }
-.room-layer { padding-block: 3px; }
+.room-layer { display: grid; grid-template-columns: 1fr 118px; align-items: center; gap: 6px; padding-block: 3px; }
 .room-layer button {
   display: flex; align-items: center; gap: 5px; text-align: start; padding: 2px 0;
   background: transparent; border: 0; color: inherit; font: inherit; font-size: 12px; cursor: pointer;
@@ -186,7 +196,7 @@
 .room-layer button svg { flex: none; }
 .room-layer button[aria-pressed=false], .room-layer button:disabled { color: var(--fog); }
 .room-layer button:disabled { cursor: default; }
-.room-layer label { display: flex; align-items: center; gap: 5px; padding-inline-start: 20px; font-size: 11px; }
+.room-layer label { display: flex; align-items: center; gap: 5px; font-size: 11px; }
 .room-layer input { flex: 1; min-inline-size: 0; }
 .room-layer label span { min-inline-size: 31px; text-align: end; font-variant-numeric: tabular-nums; }
 .room-dimensions {
@@ -196,7 +206,6 @@
 }
 .room-resize-notice { padding: 8px 12px; }
 .room-resize-notice p { margin-block: 0 4px; }
-.room-layer-list { max-block-size: min(300px, 34vh); overflow-y: auto; }
 .room-addon-slot { position: relative; flex: none; display: flex; align-items: center; gap: 8px; block-size: 36px; padding-inline: 12px; }
 .room-addon-slot > button { flex: none; }
 .room-addon-details { min-inline-size: 0; }

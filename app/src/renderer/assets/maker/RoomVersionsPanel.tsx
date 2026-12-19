@@ -19,36 +19,9 @@ export function roomCheckSummary(check: RoomPlayCheck | undefined): string {
   return `${opened} · ${check?.tried ? `직접 해 봄 · ${triedText(check)}` : '직접 해 본 기록 없음'}`
 }
 
-/** 「저장한 방」: the working file, the numbered versions, and the comparison with the newest one. */
-export function RoomSavedPanel({ versions, current, changes, saveState, disabled, disabledReason, comparing, onSave, onCompare }: {
-  versions: RoomVersions
-  /** The version the working room still is, if any. */
-  current: RoomVersionEntry | undefined
-  changes: number
-  saveState: string
-  disabled: boolean
-  /** Why editing is held right now (saving, a conflict to settle), shown beside the buttons it turns off. */
-  disabledReason?: string
-  comparing: boolean
-  onSave: () => void
-  onCompare: () => void
-}) {
-  const newest = versions.versions.at(0)
-  const work = current ? `${current.version}판과 같음` : newest ? `${newest.version}판 뒤로 ${changes}건 고침` : '아직 판으로 저장하지 않음'
-  const saveReason = disabled ? disabledReason : current ? '저장할 변경 없음' : undefined
-  const compareReason = comparing || !newest ? undefined
-    : !versions.latest ? `${newest.version}판 읽기 실패` : current ? `${current.version}판과 같음` : undefined
+export function RoomSavedPanel({ versions }: { versions: RoomVersions }) {
   return <section className="room-card room-saved" aria-label="저장한 방">
     <h2>저장한 방</h2>
-    <div className="room-saved-work">
-      <div>
-        {/* W96 clip: the save state sits on the title line, so each line stays one line in the fixed card. */}
-        <span><strong>작업 파일</strong> · {saveState}</span>
-        <span title={work}>{work}</span>
-        {saveReason && <span className="room-reason" title={saveReason}>{saveReason}</span>}
-      </div>
-      <Button disabled={disabled || !!current} onClick={onSave}>판으로 저장</Button>
-    </div>
     <ul className="room-saved-list" role="list">
       {versions.versions.map((entry) => <li key={entry.version}>
         <div>
@@ -57,14 +30,8 @@ export function RoomSavedPanel({ versions, current, changes, saveState, disabled
         </div>
         <span className="room-saved-check" title={roomCheckSummary(entry.check)}>{roomCheckSummary(entry.check)}</span>
       </li>)}
-      {!newest && <li><span>저장한 판 없음</span></li>}
+      {!versions.versions.length && <li><span>저장한 판 없음</span></li>}
     </ul>
-    <div className="room-saved-row">
-      <Button disabled={!newest || !versions.latest || (!!current && !comparing)} aria-pressed={comparing} onClick={onCompare}>
-        {comparing ? '견주기 닫기' : newest ? `${newest.version}판과 견주기` : '판과 견주기'}
-      </Button>
-      {compareReason && <span className="room-reason" title={compareReason}>{compareReason}</span>}
-    </div>
   </section>
 }
 
@@ -79,7 +46,7 @@ export interface RoomPublishAction {
 }
 
 /** The 「Godot에서 해 보기」 row under the room. */
-export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, startRoom, onTry, onMark }: {
+export function RoomGodotRow({ versions, current, changes, stale, working, disabled, disabledReason, problem, alerts, playerStartAlert, publish, approvalPending, publishNote, startRoom, onMark }: {
   versions: RoomVersions
   current: RoomVersionEntry | undefined
   changes: number
@@ -99,13 +66,11 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   publishNote: string
   /** W60d: 「게임 시작 방으로 정하기」 and its note, beside putting the room in the game. */
   startRoom?: ReactNode
-  onTry: () => void
   onMark: (mark: RoomCheckMark) => void
 }) {
   const [memo, setMemo] = useState<string | null>(null)
   const check = current?.check
   const tried = check?.tried
-  const chip = working ? '여는 중' : tried ? tried.result === 'ok' ? '문제 없음' : '문제 있음' : check?.sceneOpenedAt ? '장면만 열었음' : '확인 전'
   // Trying an unsaved room saves it as the next version first: the one consequence the button name does not say.
   const headline = working ? `${working}`
     : !current ? `확인 전${versions.versions.length ? ` · 변경 ${changes}건` : ''} · 열면 ${versions.next}판으로 저장`
@@ -116,10 +81,6 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
   const publishFirst = tried?.result === 'ok' && publish && !publish.disabled
   const canMark = !!current && !!check?.sceneOpenedAt && !working
   return <section className="room-godot" aria-label="Godot에서 해 보기">
-    <div className="room-godot-title">
-      <h2>Godot에서 해 보기</h2>
-      <span className="room-chip" data-warn={tried?.result === 'problem' || undefined}>{chip}</span>
-    </div>
     <div className="room-godot-status">
       <p className="room-godot-headline" role="status" title={headline}>{headline}</p>
       <div className="room-godot-line">{alerts}</div>
@@ -142,9 +103,6 @@ export function RoomGodotRow({ versions, current, changes, stale, working, disab
       </form>}
     </div>
     <div className="room-godot-actions">
-      <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined} disabled={disabled || !!working} onClick={onTry}>
-        Godot에서 해 보기
-      </Button>
       {publish ? <>
         <Button variant={!approvalPending && publishFirst ? 'primary' : undefined} disabled={disabled || !!working || publish.disabled}
           aria-describedby={publish.describedBy} onClick={publish.onClick}>{publish.label}</Button>
