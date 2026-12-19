@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from './Icon'
 import './dropdown.css'
+import { labelParts } from './labelParts'
 
 interface Option { value: string; label: string; detail?: string; listDetail?: string; action?: () => void }
 interface Props {
@@ -26,14 +27,6 @@ function place(list: HTMLDivElement, anchor: HTMLInputElement, field: boolean): 
   list.style.maxHeight = `${Math.min(241, Math.max(0, flip ? above : below))}px`
   list.style.top = `${flip ? rect.top - gap - list.offsetHeight : rect.bottom + gap}px`
   list.style.left = `${Math.max(gap, Math.min(rect.left, window.innerWidth - gap - list.offsetWidth))}px`
-}
-
-/** W96 clip: a long name is cut in the middle, so its last word (「2편」) and the detail after it stay readable; the whole text is the title. */
-export function labelParts(label: string, detail?: string): { head: string; tail: string } {
-  const cut = label.lastIndexOf(' ')
-  const word = cut > 0 && label.length - cut <= 9 ? label.slice(cut) : ''
-  const head = word ? label.slice(0, cut) : label
-  return { head, tail: word + (detail ? ` · ${detail}` : '') }
 }
 
 function ShownLabel({ label, detail }: { label: string; detail?: string }) {

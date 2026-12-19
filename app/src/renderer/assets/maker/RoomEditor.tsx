@@ -2595,15 +2595,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           {toggle('움직임 보기', showMotion, setShowMotion)}
         </div>
       </details>
-      <span className="room-bar-label">구도</span>
+      <span className="room-bar-pair"><span className="room-bar-label">구도</span>
       <div role="group" aria-label="구도" className="room-seg">
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
-      </div>
-      <span className="room-bar-label">배율</span>
+      </div></span>
+      <span className="room-bar-pair"><span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
-      </div>
+      </div></span>
     </ViewBar>
     <div className="room-addon-slot">
       {showAddonUpdate ?

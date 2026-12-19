@@ -15,6 +15,8 @@
   .room-view-menu { display: block; }
 }
 .room-bar-label { color: var(--fog); font-size: 12px; flex: none; }
+/* W96 clip: a label wraps to the next line together with its buttons, never alone at the end of the line above. */
+.room-bar-pair { display: inline-flex; align-items: center; gap: inherit; flex: none; }
 .room-bar-gap { flex: 1; min-width: 8px; }
 .room-seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border: 1px solid var(--iron); border-radius: 6px; }
 .room-seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: var(--fog); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }

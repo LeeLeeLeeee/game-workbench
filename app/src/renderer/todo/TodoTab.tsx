@@ -12,6 +12,7 @@ import type { PlayLocation } from '../gym/EffectsLab'
 import { isEditableTarget } from '../input'
 import { ExperimentSheet } from '../skills/ExperimentSheet'
 import { Button, Icon, Keycap, ReviewListContext, ScreenHeader, Spinner, useScreenHelp, type ScreenHelp, type ScreenStatus } from '../ui'
+import { labelParts } from '../ui/labelParts'
 import { RunBatchAction, useRunBatch } from '../ui/RunBatch'
 import { useAutoContinue } from '../ui/useAutoContinue'
 import { useMinutesSince } from '../ui/useAgentRun'
@@ -144,7 +145,8 @@ function Row({ item, label, current, onSelect, onDelete, child = false }: {
     menu.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
   }
   const queued = item.queued !== undefined
-  const title = <span className="todo-row-title">{label}</span>
+  const { head, tail } = labelParts(label)
+  const title = <span className="todo-row-title"><span className="todo-row-head">{head}</span>{tail && <span className="todo-row-tail">{tail}</span>}</span>
   const status = <StatusChip status={rowStatus(item)} />
   const row = <button type="button" data-key={item.key} data-focus-key={item.key} data-group={item.group} data-queued={queued || undefined} className={child ? 'todo-row child' : 'todo-row'}
     title={`${item.title} · ${taskWithoutCommand(item.task)}`} aria-current={current ? 'true' : undefined} data-decision-keys={current ? 'true' : undefined} onClick={onSelect}>

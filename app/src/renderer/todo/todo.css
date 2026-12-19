@@ -17,7 +17,9 @@
 .todo-chip[data-status='작업 중'] { background: var(--todo-running); }
 .todo-chip[data-status='실행 기다림'] { background: var(--todo-idle); }
 /* W96 clip: the short task word (「결과 4」) keeps its width; the title gives way (its whole name is on the sheet it opens). */
-.todo-row-title { flex: 0 1 auto; min-width: 0; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.todo-row-title { flex: 0 1 auto; min-width: 0; display: flex; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; }
+.todo-row-head { flex: 0 1 auto; min-width: 1em; overflow: hidden; text-overflow: ellipsis; }
+.todo-row-tail { flex: none; white-space: pre; }
 .todo-row-task { flex: none; max-width: 45%; font-size: var(--text-sm); color: var(--fog); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .todo-row-wrap { display: flex; align-items: center; position: relative; }
 .todo-row-wrap .todo-row { padding-right: 40px; }
