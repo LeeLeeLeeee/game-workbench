@@ -77,8 +77,16 @@ test('warns about tile formats and asks before replacing a room tileset through 
     await page.getByRole('button', { name: '새로 2개 · 방 재료 새 판 1개 한꺼번에 가져오기' }).click()
     const list = page.locator('.ai-list')
     await expect(list.getByText('2개 가져옴')).toBeVisible()
+    // W99 g1 b2: the tileset waiting for its room check was not brought in, so its line stays open; the format warnings
+    // of what was brought in fold under their count until opened.
     await expect(list.getByText(/강가 타일셋.*강가 방.*묶음 쿼터뷰, 방 탑다운/)).toBeVisible()
-    await expect(list.getByText(/^「돌바닥」.*묶음 16px, 게임 32px/)).toBeVisible()
+    const folded = list.locator('details.ai-others').filter({ has: page.locator('summary', { hasText: /^경고 \d+개$/ }) })
+    await expect(folded).not.toHaveAttribute('open', '')
+    await expect(folded.locator('li').filter({ hasText: /강가 방/ })).toHaveCount(0)
+    const formatWarning = list.getByText(/^「돌바닥」.*묶음 16px, 게임 32px/)
+    await expect(formatWarning).toBeHidden()
+    await folded.locator('summary').click()
+    await expect(formatWarning).toBeVisible()
     await tileset.click()
     const apply = footer.getByRole('button', { name: '가져오기', exact: true })
     await apply.click()
