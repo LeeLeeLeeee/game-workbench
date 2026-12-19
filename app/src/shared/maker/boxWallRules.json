@@ -1,5 +1,14 @@
 {
   "format": { "version": 3, "view": "top-down", "shape": "box" },
+  "quarter": {
+    "format": { "version": 3, "view": "quarter", "shape": "box" },
+    "highHeight": 1.5, "lowHeight": 0.125, "thickness": 0.5, "cornerSteps": 4,
+    "banks": ["high", "low"],
+    "clockwise": ["top", "right", "bottom", "left"],
+    "front": ["bottom", "right"],
+    "transition": ["outer-top-right", "outer-bottom-left", "inner-top-right", "inner-bottom-left"],
+    "exitSide": { "top": "up", "right": "side-right", "bottom": "down", "left": "side" }
+  },
   "roles": [
     "top", "bottom", "left", "right",
     "outer-top-left", "outer-top-right", "outer-bottom-left", "outer-bottom-right",

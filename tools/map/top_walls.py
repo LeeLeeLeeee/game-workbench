@@ -170,7 +170,7 @@ def top_wall_pieces(walls, room, sets):
         # An eligible caster must consider the receiving cell part of its own floor.
         faces = {(dx, dy): bit for bit, (dx, dy) in OFFSETS.items()}
         reverse = {bit: faces[-dx, -dy] for bit, (dx, dy) in OFFSETS.items()}
-        for x, y in sorted(room.open, key=lambda cell: (cell[1], cell[0])):
+        for x, y in sorted(room.inside, key=lambda cell: (cell[1], cell[0])):
             sources = {bit: neighbor((x, y), bit) for bit in shade["from"]}
             sources = {bit: cell for bit, cell in sources.items() if casters.get(cell, 0) & reverse[bit]}
             if not sources:

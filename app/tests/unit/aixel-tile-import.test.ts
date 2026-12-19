@@ -12,6 +12,8 @@ import { registeredAssets } from '../../src/main/assets/scan'
 import { roomMaterialChoices, roomResources } from '../../src/main/maker/roomResources'
 import type { AixelImportApply } from '../../src/shared/aixelImport'
 import { materialFiles, publishTileBundle, TILE_ASSETS, TILE_LIBRARY, TILE_MATERIALS, tileImage, tileJson, tilesetFiles, tilesetRoom, wallFiles } from '../fixtures/aixel-tiles'
+import { quarterBoxWallFiles } from '../fixtures/quarter-box-wall'
+import { quarterBoxGeometry } from '../../src/shared/maker/quarterBoxWalls'
 
 let root: string
 let game: string
@@ -236,6 +238,19 @@ it('rejects the wrong version, extra hashed files, invalid dimensions, and a mis
   writeFileSync(join(bundle, 'walls-low.png'), tileImage(96, 16, 12))
   expect(planAixelImport(bundle, game).status).toBe('blocked')
   expect(registeredAssets(game).assets).toHaveLength(0)
+})
+
+it.each([true, false])('blocks a change of quarter wall format before overwriting an installed set (v1 first: %s)', legacyFirst => {
+  const legacy = wallFiles()
+  const box = Object.fromEntries(quarterBoxWallFiles())
+  box['wall.json'] = tileJson({ ...JSON.parse(box['wall.json'].toString()), tileSize: 16, ...quarterBoxGeometry(16) })
+  box['walls.png'] = tileImage(192, 256, 0)
+  box['shade.png'] = tileImage(64, 8, 0)
+  const installed = legacyFirst ? legacy : box
+  const { dir } = importAixelBundle(publishTileBundle(library, 'wall', 1, installed), game)
+  const next = publishTileBundle(library, 'wall', 2, legacyFirst ? box : legacy)
+  expect(planAixelImport(next, game)).toMatchObject({ status: 'blocked', why: expect.stringContaining('기존 벽 세트와 형식') })
+  for (const [file, bytes] of Object.entries(installed)) expect(readFileSync(join(game, dir, file))).toEqual(bytes)
 })
 
 it('offers one wall picture choice when only the low wall was edited and preserves the old editor file', () => {

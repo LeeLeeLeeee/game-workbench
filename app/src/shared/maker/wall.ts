@@ -3,6 +3,7 @@ import { validTileSize } from './kinds'
 import rules from './wallRules.json'
 import boxRules from './boxWallRules.json'
 import { BOX_SHADE_ROLES, BOX_WALL_ROLES, BOX_WALL_VARIANT_MAX, BOX_WALL_VARIANT_PICK } from './boxWalls'
+import { QUARTER_BOX_WALL, quarterBoxGeometry } from './quarterBoxWalls'
 import { TOP_WALL_REQUIRED, TOP_WALL_ROLES } from './topWalls'
 
 export interface WallSettings {
@@ -99,16 +100,19 @@ export const topWallPictureSize = ({ tileSize, frontHeight, columns }: TopWallOu
  * - `quarter`: version 1, view quarter, no `shape` (`wallOutputSizes`).
  * - `top-front`: version 2, view top-down, no `shape`: W93 「앞면만」 (`readTopWallOutput`).
  * - `top-box`: version 3, view top-down, shape box: W95 「상자 안」 (`readBoxWallOutput`).
+ * - `quarter-box`: version 3, view quarter, shape box: W96 (`readQuarterBoxWallOutput`).
  * Version 3 always names a `shape`; versions 1 and 2 never do, and their readers refuse one too, so no reader takes a
- * set for another shape. Version 3 with view quarter is kept for the new quarter set (W96) and is null here.
+ * set for another shape.
  */
-export type WallFormat = 'quarter' | 'top-front' | 'top-box'
+export type WallFormat = 'quarter' | 'top-front' | 'top-box' | 'quarter-box'
 export function wallFormat(value: unknown): WallFormat | null {
   if (!isRecord(value)) return null
   if (value.version === 1 && value.view === 'quarter' && value.shape === undefined) return 'quarter'
   if (value.version === 2 && value.view === 'top-down' && value.shape === undefined) return 'top-front'
   const { version, view, shape } = boxRules.format
-  return value.version === version && value.view === view && value.shape === shape ? 'top-box' : null
+  if (value.version === version && value.view === view && value.shape === shape) return 'top-box'
+  const q = QUARTER_BOX_WALL.format
+  return value.version === q.version && value.view === q.view && value.shape === q.shape ? 'quarter-box' : null
 }
 
 /** W95 box wall set, `wall.json` `version: 3` (export-bundle-spec.md 「위에서 본 상자 벽 세트」). */
@@ -140,7 +144,11 @@ function boxPieces(value: unknown, roles: readonly string[]): BoxWallPieceOutput
  * is twelve and nothing else.
  */
 export function readBoxWallOutput(value: unknown): BoxWallOutput | null {
-  if (wallFormat(value) !== 'top-box' || !isRecord(value) || !validTileSize(value.tileSize) || value.file !== 'walls.png' ||
+  return wallFormat(value) === 'top-box' ? readBoxFields(value) : null
+}
+
+function readBoxFields(value: unknown): BoxWallOutput | null {
+  if (!isRecord(value) || !validTileSize(value.tileSize) || value.file !== 'walls.png' ||
       value.columns !== BOX_WALL_ROLES.length || !isRecord(value.variants) || !Number.isInteger(value.variants.count) ||
       value.variants.pick !== BOX_WALL_VARIANT_PICK) return null
   const columns = BOX_WALL_ROLES.length, variants = Number(value.variants.count)
@@ -156,4 +164,25 @@ export function readBoxWallOutput(value: unknown): BoxWallOutput | null {
 export const boxWallPictureSizes = ({ tileSize, columns, variants, shade }: BoxWallOutput) => ({
   walls: { width: columns * tileSize, height: variants * tileSize },
   shade: shade && { width: BOX_SHADE_ROLES.length * tileSize, height: tileSize }
+})
+
+/** W96 requires both banks and a separate strip of four diamond shades. */
+export function readQuarterBoxWallOutput(value: unknown) {
+  if (!isRecord(value) || wallFormat(value) !== 'quarter-box' || value.fallback !== undefined ||
+      value.high !== undefined || value.low !== undefined || value.frontHeight !== undefined) return null
+  const box = readBoxFields(value)
+  if (!box?.shade || box.tileSize % 2) return null
+  const geometry = quarterBoxGeometry(box.tileSize)
+  if (value.tileWidth !== geometry.tileWidth || value.tileHeight !== geometry.tileHeight ||
+      value.highHeight !== geometry.highHeight || value.lowHeight !== geometry.lowHeight ||
+      !Array.isArray(value.anchor) || value.anchor.length !== 2 ||
+      value.anchor[0] !== geometry.anchor[0] || value.anchor[1] !== geometry.anchor[1]) return null
+  return { ...box, shade: box.shade, ...geometry }
+}
+
+export type QuarterBoxWallOutput = NonNullable<ReturnType<typeof readQuarterBoxWallOutput>>
+
+export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, columns, variants }: QuarterBoxWallOutput) => ({
+  walls: { width: columns * tileSize, height: QUARTER_BOX_WALL.banks.length * variants * (highHeight + tileHeight) },
+  shade: { width: BOX_SHADE_ROLES.length * tileSize, height: tileHeight }
 })

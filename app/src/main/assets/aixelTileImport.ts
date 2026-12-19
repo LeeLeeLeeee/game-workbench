@@ -4,6 +4,7 @@ import { basename, join, relative, sep } from 'node:path'
 import { aixelRoomImportApproval } from '../maker/roomEditor'
 import { tileMotionKeepNotice, type AixelFileCompare, type AixelImportApply, type AixelImportChoice, type AixelImportPlan } from '../../shared/aixelImport'
 import { isTilesetMotionPath, readTilesetMotion } from '../../shared/maker/tileset'
+import { wallFormat } from '../../shared/maker/wall'
 import { sha256 } from '../infra/jsonStore'
 import { isRecord } from '../workbench'
 import { aixelAssetName, type AixelBundle } from './aixelBundle'
@@ -51,6 +52,16 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
   paths.delete('asset.json')
   const rows = new Map<string, AixelFileCompare>()
   const metadata = kind + '.json'
+  let installedMetadata: unknown
+  if (previous) {
+    const installedBytes = readAsset(metadata)
+    try { installedMetadata = tileMetadata(installedBytes, metadata) }
+    catch { /* An update can replace unreadable metadata. */ }
+  }
+  const format = kind === 'wall' && wallFormat(installedMetadata)
+  if (format && format !== wallFormat(tileMetadata(bundle.inputs.get(metadata), metadata))) {
+    throw new Error('기존 벽 세트와 형식이 다릅니다. aixel에서 다른 이름의 새 벽 세트로 만들어 보내세요.')
+  }
   const oldMaterials = isRecord(previous?.marker) ? readAixelMaterials(previous.marker.materials) : null
   const installedMaterials = readAixelMaterials(previous?.oldMaterials) ?? oldMaterials
   const previousMaterials = readAixelMaterials(previous?.oldBundleMaterials) ?? installedMaterials
@@ -144,7 +155,7 @@ export function buildTilePlan(folder: string, game: string, bundle: TileBundle) 
     .sort((a, b) => a.path.localeCompare(b.path))
   const planHash = sha256(JSON.stringify({ bundle: bundle.hash, manifest: fileHash(registrationBytes(folder, 'export.json')), checks, plan }))
   return { plan: { ...plan, planHash }, previous, bundle, asset, gameAsset, maker, dir, checks, settingsHash,
-    read, readAsset, current, displayName, rows, metadata, oldMaterials, motionTileset, tileMotion }
+    read, readAsset, current, displayName, rows, metadata, installedMetadata, oldMaterials, motionTileset, tileMotion }
 }
 
 export function persistTileKind(game: string, context: ReturnType<typeof buildTilePlan>, answers: AixelImportApply['answers'],
@@ -199,12 +210,8 @@ export function persistTileKind(game: string, context: ReturnType<typeof buildTi
   }
 
   if (previous) {
-    const installedBytes = context.readAsset(metadata)
-    let installedMetadata: unknown
-    try { installedMetadata = tileMetadata(installedBytes, metadata) }
-    catch { /* An update can replace unreadable metadata. */ }
     const pending = aixelRoomImportApproval(game, { asset: gameAsset, kind },
-      { installed: installedMetadata, incoming: tileMetadata(selected.get(metadata), metadata) }, plan.planHash, roomApproval)
+      { installed: context.installedMetadata, incoming: tileMetadata(selected.get(metadata), metadata) }, plan.planHash, roomApproval)
     if (pending) return pending
   }
 

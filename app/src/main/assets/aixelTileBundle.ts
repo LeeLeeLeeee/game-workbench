@@ -2,7 +2,7 @@ import { PNG } from 'pngjs'
 import { CAMERA_VIEWS } from '../../shared/maker/kinds'
 import { isMaterialSettings, readMaterialOutput, REPEAT_DIRECTIONS } from '../../shared/maker/material'
 import { isTilesetMotionPath, isTilesetSettings, readTilesetMotion, readTilesetOutput } from '../../shared/maker/tileset'
-import { boxWallPictureSizes, isWallSettings, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat, wallOutputSizes } from '../../shared/maker/wall'
+import { quarterBoxWallPictureSizes, readQuarterBoxWallOutput, boxWallPictureSizes, isWallSettings, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat, wallOutputSizes } from '../../shared/maker/wall'
 import { isRecord } from '../workbench'
 import { aixelUuid } from './aixelIdentity'
 import { parseProductionPalette } from './layout'
@@ -96,6 +96,9 @@ export function wallPictures(raw: unknown): string[] {
   switch (wallFormat(raw)) {
     case 'quarter': return ['walls.png', 'walls-low.png']
     case 'top-front': return ['walls.png']
+    case 'quarter-box':
+      if (!readQuarterBoxWallOutput(raw)) throw new Error('wall.json의 쿼터뷰 상자 벽 조각, 높이와 그늘 구성을 확인하세요.')
+      return ['walls.png', 'shade.png']
     case 'top-box': {
       const output = readBoxWallOutput(raw)
       if (!output) throw new Error('wall.json의 상자 벽 조각, 변형과 그늘 구성을 확인하세요.')
@@ -170,6 +173,13 @@ export function checkTileFiles(kind: AixelTileKind, files: ReadonlyMap<string, B
     throw new Error('shade.png를 지키려면 그늘을 적은 wall.json도 지켜야 합니다.')
   }
   const format = wallFormat(raw)
+  if (format === 'quarter-box') {
+    const box = readQuarterBoxWallOutput(raw)!
+    const { walls, shade } = quarterBoxWallPictureSizes(box)
+    check('walls.png', walls.width, walls.height)
+    check('shade.png', shade.width, shade.height)
+    return { motions, detail: `벽 세트 쿼터뷰 · 상자 · 조각 ${box.pieces.length} · 변형 ${box.variants}` }
+  }
   if (format === 'top-box') {
     const box = readBoxWallOutput(raw)!
     const { walls, shade } = boxWallPictureSizes(box)

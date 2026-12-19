@@ -26,7 +26,7 @@ from step_state import json_bytes
 from _common.files import replace_bytes, write_png_atomic
 from map_height import RULES as HEIGHT_RULES, HeightGrid, check_height, read_height
 from map_geometry import (actor_sprites, asset_name, canvas, ground_motion_png, pass_rows, representative,
-                          render_ground, render_ground_motion, render_preview, valid_brightness, valid_layout, valid_terrain_order)
+                          render_ground, render_ground_motion, render_preview, valid_brightness, valid_front_walls, valid_layout, valid_terrain_order)
 from map_terrain import TERRAIN, backup_placement_file, merge_cells, merge_paint, migration_note, overwrite_note, painted, placement, placement_sources, recent_files, saved_room_terrains, table, update_painted
 from material_geometry import valid_settings as valid_material_settings
 from map_walls import (exit_sprites, framed_cells, material_revision, read_wall, reframe_top_exits, registered_door_frames,
@@ -839,6 +839,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
             layout = {**layout, "terrain": painted(base, saved)["terrain"]}
             if not valid_brightness(layout.get("brightness", 100)):
                 raise ValueError("방 밝기는 10~100%의 정수여야 합니다. 방 편집에서 밝기를 다시 저장하세요.")
+            if not valid_front_walls(s, layout):
+                raise ValueError("쿼터뷰 방의 앞벽 높이 설정을 확인하세요.")
             problem = layout_problem(s, layout, effective_terrains)
             if problem and placements is None and not no_props:
                 raise ValueError(problem)
@@ -1036,6 +1038,8 @@ def run(d, placements=None, no_props=False, cells=None, walls=None, exits=None):
                 output["pictures"] = layout["pictures"]
             if palette:
                 output["shadowPalette"] = palette
+            if "lowFrontWalls" in layout:
+                output["lowFrontWalls"] = layout["lowFrontWalls"]
             if "brightness" in layout:
                 output["brightness"] = layout["brightness"]
             footprints = {name: prop["footprint"] for name, prop in placed_props.items()}
