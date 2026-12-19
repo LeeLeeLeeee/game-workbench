@@ -75,8 +75,12 @@ export type RoomOpen = RoomSnapshot | RoomEditRequired | { readOnly: string; ori
 /** M41 contract 6-3: cut k of a moving tileset, cut 0 equal to the still pictures. */
 export interface RoomTilesMotion { durations: number[]; cuts: Pick<RoomTiles, 'tiles' | 'lowerImage' | 'variants'>[] }
 
-/** `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2). */
-export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean }
+/**
+ * `registered`: the room has no production request, so it opens in the registered room's editor (W60e review 2).
+ * `linksHere` (B22, W99): that room's exits whose link names an exit of the room open now (`to`), in any of its copies,
+ * even an exit removed here since.
+ */
+export interface RoomLinkRoom { name: string; title: string; exits: string[]; registered?: boolean; linksHere?: { exit: string; to: string }[] }
 
 /** 「큰 종 아래 2」 (W65d): the name, without a number it already ends in, with the first number from 2 not taken. The
  * rule 「이 방으로 새 방」 names a copy by, and the one both new-room forms suggest. Display names are at most 80 letters. */
@@ -103,6 +107,25 @@ export function roomExitMention(id: string, ids: string[]): string {
   if (!isEditorExitName(id)) return `출입구 「${id}」`
   const index = ids.indexOf(id)
   return index >= 0 ? roomExitLabel(id, index) : '출입구'
+}
+
+/** B22 (W99): the exit names of this room other rooms' links name. A new exit does not take one, or that link would lead to it. */
+export function roomLinkedExitIds(rooms: RoomLinkRoom[]): Set<string> {
+  return new Set(rooms.flatMap(({ linksHere }) => linksHere?.map(({ to }) => to) ?? []))
+}
+
+/** The first editor name (exit_1, exit_2, …) not in `taken`. */
+export function nextRoomExitId(taken: ReadonlySet<string>): string {
+  let ordinal = 1
+  while (taken.has(`exit_${ordinal}`)) ordinal++
+  return `exit_${ordinal}`
+}
+
+/** B22 (W99): the linked room when the link names an arrival exit that room no longer has (「도착 문 사라짐」). */
+export function roomExitArrivalGone(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {
+  if (link?.exit === undefined) return undefined
+  const room = rooms.find(({ name }) => name === link.room)
+  return room && !room.exits.includes(link.exit) ? room : undefined
 }
 
 export function roomExitDestination(rooms: RoomLinkRoom[], link: MapV2['exits'][number]['link']): RoomLinkRoom | undefined {

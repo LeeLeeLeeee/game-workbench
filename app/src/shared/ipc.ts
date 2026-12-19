@@ -219,6 +219,7 @@ export const IPC = {
   aixelWriteProfile: 'wb:aixel-write-profile',
   aixelPalettes: 'wb:aixel-palettes',
   aixelUsePalette: 'wb:aixel-use-palette',
+  aixelUnlinkPalette: 'wb:aixel-unlink-palette',
   aixelStyles: 'wb:aixel-styles',
   aixelUseStyle: 'wb:aixel-use-style',
   aixelManagedLock: 'wb:aixel-managed-lock',

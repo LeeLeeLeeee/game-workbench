@@ -9,7 +9,7 @@ import heightRules from '../../../shared/maker/heightRules.json'
 import type { Point } from '../../../shared/maker/projection'
 import { addTilesetTerrains, tilesetLinkDefaults, tilesetPaintsCells, type TilesetTerrainAdd } from '../../../shared/maker/tilesetTerrains'
 import { initialTerrainOrder, moveTerrainInOrder, objectParticle, overlayNotice, syncTerrainOrder, withSyncedTerrainOrder } from '../../../shared/maker/terrainOrder'
-import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, roomExitDestination, roomExitLabel, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
+import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRoomExitId, roomExitArrivalGone, roomExitDestination, roomExitLabel, roomLinkedExitIds, roomExitMention, roomExitPicture, samePreviewProps, roomFloorFrame, roomFootprints, roomFrameSprites, roomMapMaterials, roomNextOrder, roomPropFoot, roomSprites, roomWallAddonMissing, roomWallSprites, snapSideRoomFoot, sameRoomPlacementIgnoringTerrainLabels, type RoomItem, type RoomConflict, type RoomLayoutChoice, type RoomOpen, type RoomPictureImage, type RoomPlacement, type RoomExitPreview, type RoomExitRename, type RoomRecoveryChoice, type RoomSnapshot } from '../../../shared/maker/room'
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
@@ -464,6 +464,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useEffect(() => {
     if (!turnable && strokeTurn === null) setTurn(0)
   }, [turnable, strokeTurn])
+  /** B22 (W99): exit names this room had since it opened or other rooms' links name; a new exit takes none of them. */
+  const givenExitIds = useRef(new Set([...initial.placement.exits.map(({ id }) => id), ...roomLinkedExitIds(initial.linkRooms ?? [])]))
   /** Review 8: grids, wall pieces and shades are turned again only when they change, not while a placement moves. */
   const turnedGrounds = useRef<{ from: unknown[]; ground: TurnedGround } | null>(null)
   /** The board's look of a room, turned by `r` (a turned room is drawn without heights). */
@@ -1292,11 +1294,12 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
+  // B22 (W99): a new exit takes no name this room had since it opened or another room's link still names, so removing an
+  // exit never hands its links to the next one.
   function nextExitID(current: RoomPlacement) {
-    let ordinal = 1
-    const ids = new Set(current.exits.map(({ id }) => id))
-    while (ids.has(`exit_${ordinal}`)) ordinal++
-    return `exit_${ordinal}`
+    const id = nextRoomExitId(new Set([...givenExitIds.current, ...current.exits.map(({ id }) => id)]))
+    givenExitIds.current.add(id)
+    return id
   }
 
   function chooseDoodleAction(action: 'exit' | 'side-pass', cell: Point) {
@@ -1642,9 +1645,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
   function removeExit() {
     if (exitIndex === null) return
-    updatePlacement({ ...map, exits: map.exits.filter((_, index) => index !== exitIndex) })
+    const removed = map.exits[exitIndex]
+    if (!updatePlacement({ ...map, exits: map.exits.filter((_, index) => index !== exitIndex) })) return
     setExitIndex(null)
     setExitMode('select')
+    // B22 (W99): rooms whose link led here keep it, shown there as 「도착 문 사라짐」 until someone picks another exit.
+    const linked = (initial.linkRooms ?? []).filter(({ linksHere }) => linksHere?.some(({ to }) => to === removed?.id))
+    if (linked.length) setNotice(`${linked.map(({ title }) => `「${title}」`).join(', ')}에서 오던 길 끊김 · 그 방에서 다시 고르기`)
   }
 
   function shortcutsDisabled(event: ReactKeyboardEvent<HTMLElement>) {
@@ -2726,7 +2733,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {map.exits.map((entry, index) => <Button key={entry.id} disabled={locked} aria-pressed={exitIndex === index}
               onClick={() => { setExitIndex(index); setExitMode('select') }}>{roomExitLabel(entry.id, index)} · 칸 {cellLabel(entry.cell)}</Button>)}
             {/* Only a doodle entrance names its exit before it is placed; a placed exit is edited in 「고른 것」 (W60e). */}
-            {!exit && doodleExit && <RoomExitFields exit={exitDraft} choices={frameChoices} props={initial.props} disabled={locked}
+            {!exit && doodleExit && <RoomExitFields exit={exitDraft} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
               onId={(id) => updateExit({ id })} onFrame={(key, name) => updateExit({ [key]: name })}
               onNewProp={onNewRoomAsset ? () => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'exit', tileSize: map.tileSize })) : undefined} />}
             {!exit && !doodleExit && onNewRoomAsset && <Button variant="text" disabled={locked}
@@ -3274,7 +3281,9 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             {map.exits.map((entry, index) => {
               const position = `칸 ${cellLabel(entry.cell)}`
               const destination = roomExitDestination(initial.linkRooms ?? [], entry.link)
-              const role = destination ? `출입구 → ${destination.title}` : '출입구'
+              const gone = roomExitArrivalGone(initial.linkRooms ?? [], entry.link)
+              // B22 (W99): short enough to stay whole in the row; the panel names the room.
+              const role = destination ? `출입구 → ${destination.title}` : gone ? '도착 문 사라짐' : '출입구'
               return <button type="button" key={entry.id} disabled={locked} aria-pressed={tool === 'exit' && exitIndex === index}
                 aria-label={`${roomExitLabel(entry.id, index)} · ${role} · ${position}`} onClick={() => { chooseTool('exit'); setExitIndex(index); setExitMode('select') }}>
                 <strong>{roomExitLabel(entry.id, index)}</strong>
@@ -3296,7 +3305,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 <strong className="room-picked-name">{exitTitle(pickedExit.id, exitIndex ?? 0)}</strong>
                 <span>칸 {cellLabel(pickedExit.cell)}</span>
               </div></div>
-              <RoomExitFields exit={pickedExit} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} choices={frameChoices} props={initial.props} disabled={locked}
+              <RoomExitFields exit={pickedExit} label={roomExitLabel(pickedExit.id, exitIndex ?? 0)} view={map.view} choices={frameChoices} props={initial.props} disabled={locked}
                 condition={<RoomExitConditionFields exit={pickedExit} switches={switchChoices} disabled={locked} change={updateExit} />}
                 preview={{ picture: roomExitPicture(pickedExit, preview), change: (picture) => setExitPreview({ id: pickedExit.id, picture }) }}
                 position={map.view === 'top-down' ? { value: pickedExit.framePosition, change: (framePosition) => updateExit({ framePosition }) } : undefined}

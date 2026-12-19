@@ -383,7 +383,8 @@ export interface AixelApi {
   aixelSettings(gameId: string): Promise<{ library: string | null; profileAuto: boolean; app: string | null; profile?: { version: number; writtenAt: string | null } | null }>
   /** Folder dialog; null when cancelled. A folder without library.json is refused with a sentence. */
   /** `profile` is the automatic profile write right after the pick; absent when this game writes it only by hand. */
-  aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite } | { problem: string } | null>
+  /** `palette` (B01·B02, W99): the game's palette reference does not fit the picked library (`paletteRefProblem`). */
+  aixelPickLibrary(gameId: string): Promise<{ library: string; profile?: import('../aixelImport').AixelProfileWrite; palette?: string } | { problem: string } | null>
   /** M36a: folder dialog for the aixel app folder (app-wide); null when cancelled, a sentence when it is not aixel. */
   aixelPickApp(): Promise<{ app: string } | { problem: string } | null>
   /** M36a 「aixel에서 열기」: aixel opens the target's screen (started first when it is not running). */
@@ -405,6 +406,8 @@ export interface AixelApi {
   aixelPalettes(gameId: string): Promise<import('../aixelImport').AixelPaletteChoices>
   /** Copies the library's current version of a palette into the game and links it; also 「게임 팔레트 갱신」. */
   aixelUsePalette(gameId: string, paletteId: string): Promise<import('../aixelImport').AixelPaletteUse>
+  /** B01 (W99) 「참조 해제 (GPL 유지)」: the game stops naming an aixel palette; its .gpl copy stays. */
+  aixelUnlinkPalette(gameId: string): Promise<void>
   /** 게임 설정 › 게임 화풍: the library's styles and the saved version this game names (W79 plan 1절). */
   aixelStyles(gameId: string): Promise<import('../aixelImport').AixelStyleChoices>
   /** Names the library's current version of a style as the game style (also 「N판으로 갱신」); null: 「고르지 않음」. */

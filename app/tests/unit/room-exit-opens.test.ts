@@ -27,3 +27,25 @@ it('shows both exit picture positions and marks the current choice when supporte
   expect(legacy).toContain('aria-pressed="false">칸에 맞춤</button>')
   expect(legacy).toContain('aria-pressed="true">예전 자리</button>')
 })
+
+// B21 (W99): a top-down room took the same quarter 「아래 낮게 열림」 frame for both its closed and open pictures, with no
+// notice. Frames that fit the state and the room's view come first; a picked one that does not is said where it was picked.
+it('says where a door picture picked by hand does not fit its state or the room\'s view', () => {
+  const image = { width: 1, height: 1, data: new Uint8Array(4) }
+  const prop = (exitState: 'closed' | 'open', exitWallHeight?: 'low') => ({ image, footprint: [1, 1] as [number, number], anchor: [0, 0] as [number, number],
+    folder: 'f', exitFrame: true, exitSide: 'down' as const, exitState, exitSet: 'door', ...(exitWallHeight && { exitWallHeight }) })
+  const props = { closed: prop('closed'), open: prop('open'), quarterOpen: prop('open', 'low') }
+  const fields = (view: 'top-down' | 'quarter', frame: string, openFrame: string) => renderToStaticMarkup(createElement(RoomExitFields, {
+    exit: { id: 'gate', frame, openFrame }, view, choices: { frames: ['closed', 'open', 'quarterOpen'], props: [] }, props,
+    disabled: false, onId: () => {}, onFrame: () => {}
+  }))
+  const same = fields('top-down', 'quarterOpen', 'quarterOpen')
+  expect(same).toContain('닫힘에 열림 그림 · 닫힘·열림 같은 그림 · 쿼터뷰 문틀 · 이 방은 탑다운')
+  expect(fields('quarter', 'quarterOpen', 'open')).toContain('닫힘에 열림 그림')
+  expect(fields('quarter', 'quarterOpen', 'open')).not.toContain('이 방은')
+  const fine = fields('top-down', 'closed', 'open')
+  expect(fine).not.toContain('그림 ·')
+  // The closed picture's list starts with the frames drawn closed for this view.
+  expect(fine).toContain('<optgroup label="맞는 문틀"><option value="closed" selected="">closed</option></optgroup>')
+  expect(fine).toContain('<optgroup label="다른 상태·시점 문틀"><option value="open">open</option><option value="quarterOpen">')
+})

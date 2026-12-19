@@ -8,6 +8,7 @@ import { sha256, writeJsonAtomic } from '../infra/jsonStore'
 import { getGameMake, productionSettings } from '../productionFiles'
 import { isRecord, readSettings } from '../workbench'
 import { readLibraryInfo } from './library'
+import { paletteLinkProblem } from './palettes'
 
 /** Workbench profiles include the exact camera preset as well as side/top. */
 export type WrittenProfile = AixelGameProfile & { camera: CameraView }
@@ -101,6 +102,14 @@ const KEEP_VERSIONS = 2
  * and a call without a name keeps the name already written.
  */
 export function writeProfile(gamePath: string, gameId: string, library: string | null | undefined, name?: string): AixelProfileWrite {
+  const result = writeProfileFiles(gamePath, gameId, library, name)
+  if (!library || (result.status !== 'written' && result.status !== 'unchanged')) return result
+  // B01·B02 (W99): the profile is written either way, so aixel shows the game and the same problem; this says it here.
+  const paletteProblem = paletteLinkProblem(library, readSettings(gamePath).aixelPalette)
+  return paletteProblem ? { ...result, paletteProblem } : result
+}
+
+function writeProfileFiles(gamePath: string, gameId: string, library: string | null | undefined, name?: string): AixelProfileWrite {
   if (!library) return { status: 'no-library' }
   try {
     const info = readLibraryInfo(library)

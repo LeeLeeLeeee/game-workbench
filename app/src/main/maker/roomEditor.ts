@@ -730,7 +730,19 @@ function sideRoomLinkChoices(game: string, current: string): RoomLinkRoom[] {
       const raw = work ?? inGame ?? made
       if (!isRecord(raw)) return []
       const map = readRoomMapOutput(raw, roomSettings(game, name, raw))
-      return map && map.version !== 1 ? [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id), registered }] : []
+      if (!map || map.version === 1) return []
+      // B22 (W99): every copy counts, as the game plays its copy until this room goes in again.
+      const linksHere = new Map<string, { exit: string; to: string }>()
+      for (const copy of [work, inGame, made]) {
+        if (!isRecord(copy) || !Array.isArray(copy.exits)) continue
+        for (const entry of copy.exits) {
+          if (!isRecord(entry) || typeof entry.id !== 'string' || !isRecord(entry.link)) continue
+          const { room, exit } = entry.link
+          if (room === current && typeof exit === 'string') linksHere.set(`${entry.id}\n${exit}`, { exit: entry.id, to: exit })
+        }
+      }
+      return [{ name, title: roomLinkTitle(game, files), exits: map.exits.map(({ id }) => id), registered,
+        ...(linksHere.size ? { linksHere: [...linksHere.values()] } : {}) }]
     } catch { return [] }
   }).sort((a, b) => a.title.localeCompare(b.title, 'ko'))
 }

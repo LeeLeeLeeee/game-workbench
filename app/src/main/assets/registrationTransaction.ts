@@ -313,7 +313,8 @@ export function withRegistrationLock<T>(game: string, maker: string | undefined,
   }
 }
 
-export function saveRegistrationSettings(game: string, patch: Partial<GameSettings>, acceptFirstPalette = false) {
+/** `aixelPalette: null` lets the game's aixel palette reference go (B01, W99) and keeps its palette file. */
+export function saveRegistrationSettings(game: string, patch: Partial<Omit<GameSettings, 'aixelPalette'>> & { aixelPalette?: GameSettings['aixelPalette'] | null }, acceptFirstPalette = false) {
   return withRegistrationLock(game, undefined, undefined, () => {
     const previous = readSettings(game)
     // A new palette path is a plain file unless the same patch says which aixel palette it copies.

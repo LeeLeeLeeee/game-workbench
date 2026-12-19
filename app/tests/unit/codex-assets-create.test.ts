@@ -264,6 +264,19 @@ describe('single-button creation and batch failure recovery with real files', ()
 })
 
 describe('starting a room draft', () => {
+  // B05 (W99): the last room's palette is the game palette with its terrains' colours added. A new room starts from the
+  // game palette; sending it adds only the colours of the tilesets it picked.
+  it('starts a new room from the game palette, not the last room\'s merged colours', () => {
+    mkdirSync(join(game, 'palettes'), { recursive: true })
+    writeFileSync(join(game, 'palettes/game.gpl'), 'GIMP Palette\n#\n 16  16  24\tA\n236 232 208\tB\n')
+    createAsset(store(), 'last', { kind: 'map', map: { size: [8, 12], tileSize: 16, view: 'side', tilesets: [], props: [], description: '숲길' } }, NOW)
+    expect(saveCriteria(store(), 'last', { description: '숲길', palette: { file: 'palettes/game.gpl', colors: ['#101018', '#ece8d0', '#403925', '#633e25'] }, artStyle: null })).toMatchObject({ ok: true })
+    expect(newAssetDefaults(store(), 'palettes/game.gpl', (name) => name)).toMatchObject({
+      palette: { file: 'palettes/game.gpl', colors: ['#101018', '#ece8d0'] }, from: { kind: 'game' }
+    })
+    expect(newAssetDefaults(store(), null, (name) => name)).toMatchObject({ palette: { colors: ['#101018', '#ece8d0', '#403925', '#633e25'] }, from: { kind: 'make' } })
+  })
+
   it.each(['quarter', 'top-down'] as const)('saves a new room with the game’s %s view', async (view) => {
     expect(saveGameMake(productionSettings(game), view, 16)).toMatchObject({ ok: true })
     const defaults = await api.makerDefaults()

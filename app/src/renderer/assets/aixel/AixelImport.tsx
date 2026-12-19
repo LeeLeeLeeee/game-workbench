@@ -45,14 +45,23 @@ const dated = (iso: string | null, action: string): string => {
 
 /**
  * The left list: entries with this game's profile first, an effect a listed 스킬 그림 묶음 carries right under that set
- * (1-6), then entries made without a profile under their own heading (1-2). `row: null` is that heading.
+ * (1-6), then entries made without a profile under their own heading (1-2). `row: null` is that heading. The cells of a
+ * 문틀 벌 sit together under a line for the set (`doorSet`, B08), where the first of them would be.
  */
-export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry | null; group?: 'no-profile' }[] {
+export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry | null; group?: 'no-profile'; doorSet?: { assetId: string; name: string } }[] {
   const listed = new Set(rows.map((row) => row.source.assetId))
   const child = (row: AixelLibraryEntry): boolean => !!row.partOf && listed.has(row.partOf.assetId)
-  const out: { row: AixelLibraryEntry | null; group?: 'no-profile' }[] = []
+  const out: { row: AixelLibraryEntry | null; group?: 'no-profile'; doorSet?: { assetId: string; name: string } }[] = []
   const add = (list: AixelLibraryEntry[]): void => {
+    const sets = new Set<string>()
     for (const row of list.filter((row) => !child(row))) {
+      if (row.doorSet) {
+        if (sets.has(row.doorSet.assetId)) continue
+        sets.add(row.doorSet.assetId)
+        out.push({ row: null, doorSet: row.doorSet })
+        for (const cell of list.filter((other) => other.doorSet?.assetId === row.doorSet?.assetId)) out.push({ row: cell })
+        continue
+      }
       out.push({ row })
       for (const inner of rows.filter((other) => other.partOf?.assetId === row.source.assetId)) out.push({ row: inner })
     }
@@ -62,6 +71,12 @@ export function listOrder(rows: AixelLibraryEntry[]): { row: AixelLibraryEntry |
   if (none.length) out.push({ row: null, group: 'no-profile' })
   add(none)
   return out
+}
+
+/** B08 (W99): how many cells of a 문틀 벌 the game has, of those the library holds, and the new ones still to bring in. */
+export function doorSetCount(entries: AixelLibraryEntry[], set: string): { installed: number; total: number; missing: AixelLibraryEntry[] } {
+  const cells = entries.filter((row) => row.doorSet?.assetId === set)
+  return { installed: cells.filter((row) => row.installed).length, total: cells.length, missing: cells.filter((row) => row.status === 'new') }
 }
 
 /**
@@ -884,9 +899,10 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     }
   }
 
-  const installBatch = async (): Promise<void> => {
+  /** `only`: the rows to take instead of the whole 한꺼번에 가져오기 (a 문틀 벌's missing cells, B08). */
+  const installBatch = async (only?: AixelLibraryEntry[]): Promise<void> => {
     if (busy) return
-    const { ordered, characters } = batch
+    const { ordered, characters } = only ? { ordered: only, characters: [] } : batch
     const installed = new Set<string>()
     const installedBySets = new Set<string>()
     const materials: AixelRoomMaterial[] = []
@@ -952,6 +968,8 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
     const target = plan.source.assetId
     const folder = entry?.bundle ?? plan.bundle
     setBusy(target)
+    // B19 (W99): the count of an earlier 한꺼번에 가져오기 is not this install's result.
+    setBatchNote('')
     try {
       const next = await window.wb.aixelApply(gameId, { bundle: folder, planHash: plan.planHash, answers, roomApproval, ...(plan.status === 'first-install' && values ? { gameValues: values } : {}) })
       const finished = next.status === 'installed' || next.status === 'updated' || next.status === 'already-installed'
@@ -1053,7 +1071,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
       <span className="ai-top-info" title={libraryLabel}>{libraryLabel}</span>
       <span className="ai-sub ai-top-info ai-grow" title={profileLabel}>{profileLabel}</span>
       <span className="ai-sub">{when(view.readAt)}에 읽음</span>
-      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { void read(batchProblems).then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
+      <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={!!busy || valueBusy || !!scalePrompt || confirmRooms} onClick={() => { setBatchNote(''); void read(batchProblems).then(() => setReread((n) => n + 1)) }}>다시 읽기</button>
     </> : <span className="ai-grow" />}
     <span className="ai-sub ai-top-info" title={from.label}>{from.label}</span>
     <button type="button" className="ai-small" style={{ minHeight: 36 }} onClick={from.onBack}>{from.back}</button>
@@ -1130,11 +1148,19 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
         {roomProblems.map((line) => <span className="ai-warn" key={line}>{line}</span>)}
         <div className="ai-filters">{FILTERS.map((f) => <button key={f.id} type="button" aria-pressed={filter === f.id} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => pickFilter(f.id)}>{f.label} {counts[f.id]}<Picked on={filter === f.id} /></button>)}</div>
         <ul>
-          {listOrder(rows).map(({ row, group }) => {
+          {listOrder(rows).map(({ row, group, doorSet }) => {
+            if (!row && doorSet) {
+              const count = doorSetCount(entries, doorSet.assetId)
+              return <li key={`door:${doorSet.assetId}`} className="ai-group"><b>{doorSet.name}</b>
+                <span className="ai-sub">문틀 벌 · {count.installed}/{count.total} 설치</span>
+                {count.missing.length > 0 && <button type="button" className="ai-small" style={{ minHeight: 36 }} disabled={installing || valueBusy || !!scalePrompt || confirmRooms || !!roomApproval}
+                  onClick={() => void installBatch(count.missing)}>{busy === 'batch' ? '에셋을 가져오는 중…' : `빠진 ${count.missing.length}개 가져오기`}</button>}
+              </li>
+            }
             if (!row) return <li key={`group:${group}`} className="ai-group"><b>게임 프로필 없음</b><span className="ai-sub">시점·칸 크기 미확인</span></li>
             const line = rowLine(row)
             const on = row.source.assetId === selected
-            const inSet = row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)
+            const inSet = (row.partOf && rows.some((other) => other.source.assetId === row.partOf?.assetId)) || !!row.doorSet
             return <li key={row.source.assetId} className={inSet ? 'ai-in-set' : undefined}><button type="button" aria-current={on ? 'true' : undefined} disabled={busy === 'batch' || valueBusy || !!scalePrompt || confirmRooms} onClick={() => setSelected(row.source.assetId)}>
               <Thumb gameId={gameId} entry={row} stamp={view.readAt} />
               <span className="ai-row-text">

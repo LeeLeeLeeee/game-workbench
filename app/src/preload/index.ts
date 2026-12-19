@@ -253,6 +253,7 @@ const aixel: AixelApi = {
   aixelWriteProfile: invoke('aixelWriteProfile'),
   aixelPalettes: invoke('aixelPalettes'),
   aixelUsePalette: invoke('aixelUsePalette'),
+  aixelUnlinkPalette: invoke('aixelUnlinkPalette'),
   aixelStyles: invoke('aixelStyles'),
   aixelUseStyle: invoke('aixelUseStyle'),
   aixelManagedLock: invoke('aixelManagedLock'),

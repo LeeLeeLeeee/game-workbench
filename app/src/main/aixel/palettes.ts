@@ -2,10 +2,11 @@
 // the game keeps a .gpl copy of one version, so its checks, effect bakes and maker defaults read a plain file as before.
 import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { AixelPaletteChoices, AixelPaletteItem, AixelPaletteUpdate } from '../../shared/aixelImport'
-import type { GameEntry, GameSettings } from '../../shared/types'
+import { paletteRefProblem, type AixelPaletteChoices, type AixelPaletteItem, type AixelPaletteUpdate } from '../../shared/aixelImport'
+import type { AixelPaletteRef, GameEntry, GameSettings } from '../../shared/types'
 import { parseGpl } from '../assets/checks'
 import { within } from '../infra/pathGuard'
+import { saveRegistrationSettings } from '../assets/registrationTransaction'
 import { isRecord } from '../workbench'
 
 /** The game's checks take at most this many colours (setCriteria, palette.ts MAX_COLORS). */
@@ -62,6 +63,22 @@ function linkState(game: Pick<GameEntry, 'path' | 'aixelLibrary'>, settings: Gam
   try { copy = settings.palette ? parseGpl(readFileSync(resolve(game.path, settings.palette), 'utf8')) : [] } catch { copy = [] }
   return { paletteId: link.paletteId, name: latest?.name ?? null, version: link.version, latest: latest?.version ?? null,
     changedColors: latest && latest.version !== link.version ? changedColors(copy, latest.colors) : 0 }
+}
+
+/** B01·B02 (W99): `paletteRefProblem` of the game's reference in `library`, or null when there is none or it fits. */
+export function paletteLinkProblem(library: string, link: AixelPaletteRef | null | undefined): string | null {
+  if (!link) return null
+  let latest: number | null = null
+  try { latest = readCurrent(library, link.paletteId).version } catch { latest = null }
+  return paletteRefProblem({ ...link, latest })
+}
+
+/**
+ * B01 (W99) 「참조 해제」: the game stops naming an aixel palette. Its .gpl copy stays the game palette, and the profile
+ * then carries only those colours (aixel's 「프로필 색」).
+ */
+export function unlinkPalette(gamePath: string): void {
+  saveRegistrationSettings(gamePath, { aixelPalette: null })
 }
 
 /** `why`: the linked library cannot be read (readLibraryInfo). */

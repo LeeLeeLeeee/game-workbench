@@ -996,8 +996,9 @@ export function readJson(store: Pick<MakeAssetRepo, 'readJson'>, char: string, r
 
 /** The game's view: _game.json, or the side view when it was never set. */
 /**
- * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else the game's
- * palette file (`gamePalette`, game settings), else nothing chosen yet.
+ * 새 에셋's starting 그림체와 색: the latest made asset with a palette in this game ("지난번에 쓴 값"), else nothing chosen
+ * yet. B05 (W99): the colours start from the game's palette file (`gamePalette`, game settings) when it reads, as a room's
+ * palette is the game palette with its own terrains' colours added (`tilesetPalette`), which the next room must not take.
  */
 export function newAssetDefaults(
   store: Pick<MakeAssetRepo, 'listChars' | 'readSpec'> & Pick<MakeLibraryRepo, 'readGame' | 'readPalette'>,
@@ -1014,11 +1015,13 @@ export function newAssetDefaults(
     const spec = specOrNull(store, char)
     return spec !== null && spec.criteria.palette.colors.length >= 2 ? [spec] : []
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  const read = gamePalette === null ? null : store.readPalette(gamePalette)
+  const fromGame = read?.ok ? { palette: { file: gamePalette, colors: read.colors }, from: { kind: 'game' as const } } : null
   if (latest) {
     const { palette, artStyle, outline } = latest.criteria
-    return { ...base, palette, artStyle: artStyle ?? null, outline: kindOf(latest) === 'character' || kindOf(latest) === 'item' || kindOf(latest) === 'prop' ? outline : 'darkest', from: { kind: 'make', title: displayName(latest.char) } }
+    return { ...base, palette, from: { kind: 'make', title: displayName(latest.char) }, ...fromGame, artStyle: artStyle ?? null,
+      outline: kindOf(latest) === 'character' || kindOf(latest) === 'item' || kindOf(latest) === 'prop' ? outline : 'darkest' }
   }
-  const read = gamePalette === null ? null : store.readPalette(gamePalette)
-  if (read?.ok) return { ...base, palette: { file: gamePalette, colors: read.colors }, artStyle: null, outline: 'darkest', from: { kind: 'game' } }
+  if (fromGame) return { ...base, ...fromGame, artStyle: null, outline: 'darkest' }
   return { ...base, palette: null, artStyle: null, outline: 'darkest', from: null }
 }

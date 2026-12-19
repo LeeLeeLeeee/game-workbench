@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readNotices } from '../../src/main/aixel/library'
-import { paletteChoices, paletteUpdate, writePaletteCopy } from '../../src/main/aixel/palettes'
+import { paletteChoices, paletteUpdate, unlinkPalette, writePaletteCopy } from '../../src/main/aixel/palettes'
+import { paletteRefProblem } from '../../src/shared/aixelImport'
 import { writeProfile } from '../../src/main/aixel/profile'
 import { saveRegistrationSettings } from '../../src/main/assets/registrationTransaction'
 import { readPaletteFile } from '../../src/main/maker/palette'
@@ -87,4 +88,35 @@ it('a plain file path drops the aixel link, and a palette the game cannot check 
   expect(writePaletteCopy(game, library, 'huge')).toMatchObject({ message: expect.stringContaining('64색 이하') })
   expect(writePaletteCopy(game, library, 'gone')).toMatchObject({ message: expect.stringContaining('찾을 수 없습니다') })
   expect(writePaletteCopy(game, library, '../x')).toMatchObject({ message: expect.stringContaining('올바르지') })
+})
+
+// B01·B02 (W99): the game names 도토리-굴 3판 while the linked library has no such palette, or only up to 2판. The game
+// settings, the library link and the profile write say so, and the person picks again or lets the reference go (the
+// .gpl copy stays, and the profile then carries only its colours).
+it('says when the linked library lacks the game palette or has only older versions, and lets the reference go', () => {
+  palette('dotori', 3, ['#1e1614', '#ece8d0'])
+  use('dotori')
+  rmSync(join(library, 'palettes', 'dotori.json'))
+  const settings = readSettings(game)
+  const missing = paletteChoices({ path: game, aixelLibrary: library }, settings).linked
+  expect(missing && paletteRefProblem(missing)).toBe('게임 팔레트 「dotori」 3판 · 이 라이브러리에 없음')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', paletteProblem: '게임 팔레트 「dotori」 3판 · 이 라이브러리에 없음' })
+  palette('dotori', 2, ['#000000', '#ece8d0'])
+  const older = paletteChoices({ path: game, aixelLibrary: library }, settings).linked
+  expect(older && paletteRefProblem(older)).toBe('게임 3판 · 여기엔 2판까지')
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'unchanged', paletteProblem: '게임 3판 · 여기엔 2판까지' })
+  // A newer library version is 「게임 팔레트 갱신」, not a problem.
+  palette('dotori', 4, ['#000000', '#ece8d0'])
+  const newer = paletteChoices({ path: game, aixelLibrary: library }, settings).linked
+  expect(newer && paletteRefProblem(newer)).toBeNull()
+  expect(writeProfile(game, 'pk', library)).not.toHaveProperty('paletteProblem')
+
+  rmSync(join(library, 'palettes', 'dotori.json'))
+  unlinkPalette(game)
+  expect(readSettings(game)).toMatchObject({ palette: 'palettes/aixel/dotori.gpl' })
+  expect(readSettings(game).aixelPalette).toBeUndefined()
+  expect(writeProfile(game, 'pk', library)).toMatchObject({ status: 'written', version: 2 })
+  const profile = JSON.parse(readFileSync(join(library, 'profiles', 'pk.json'), 'utf8')) as Record<string, unknown>
+  expect(profile.palette).toEqual(['#1e1614', '#ece8d0'])
+  expect(profile).not.toHaveProperty('paletteRef')
 })

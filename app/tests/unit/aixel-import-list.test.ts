@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { AixelLibraryEntry } from '../../src/shared/aixelImport'
-import { listOrder, opaqueSide, sideText } from '../../src/renderer/assets/aixel/AixelImport'
+import { doorSetCount, listOrder, opaqueSide, sideText } from '../../src/renderer/assets/aixel/AixelImport'
 import { AixelNewVersionLink } from '../../src/renderer/assets/aixel/entry'
 
 const entry = (assetId: string, extra: Partial<AixelLibraryEntry> = {}): AixelLibraryEntry => ({
@@ -26,6 +26,19 @@ describe('import list order (1-2, 1-6)', () => {
       entry('old', { profile: null })
     ]
     expect(listOrder(rows).map(({ row, group }) => row?.source.assetId ?? group)).toEqual(['loose', 'set', 'inner', 'no-profile', 'old'])
+  })
+
+  // B08 (W99): the cells of one 문틀 벌 sit together under the set's line, whatever their status, so a set with one cell in
+  // the game shows 1/18.
+  it('puts the cells of a 문틀 벌 together under the set and counts what is in the game', () => {
+    const door = { assetId: 'door', name: '굴 문틀' }
+    const installed = { asset: 'a', dir: 'assets/a', exportVersion: 1, importedAt: '', displayName: '', base: 'import' as const }
+    const rows = [
+      entry('cell1', { kind: 'prop', doorSet: door }), entry('loose'), entry('cell2', { kind: 'prop', doorSet: door }),
+      entry('cell3', { kind: 'prop', doorSet: door, status: 'same', installed })
+    ]
+    expect(listOrder(rows).map(({ row, doorSet }) => row?.source.assetId ?? doorSet?.assetId)).toEqual(['door', 'cell1', 'cell2', 'cell3', 'loose'])
+    expect(doorSetCount(rows, 'door')).toEqual({ installed: 1, total: 3, missing: [rows[0], rows[2]] })
   })
 
   it('shows an effect on its own when its set is filtered out', () => {

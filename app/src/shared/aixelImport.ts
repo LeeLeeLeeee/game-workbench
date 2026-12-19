@@ -124,6 +124,11 @@ export interface AixelLibraryEntry {
   profile: { gameId: string; version: number } | null
   /** 1-6: an effect that a listed 스킬 그림 묶음 carries; importing that set installs it too. */
   partOf?: { assetId: string; name: string }
+  /**
+   * B08 (W99): a cell of an aixel 문틀 벌, which aixel sends one prop bundle per cell (`export.json.doorSet.assetId`). `name`
+   * is the set's name, the bundle name before 「 · 」.
+   */
+  doorSet?: { assetId: string; name: string }
 }
 
 export type AixelLibraryView =
@@ -439,6 +444,16 @@ export interface AixelPaletteChoices {
   linked: null | { paletteId: string; name: string | null; version: number; latest: number | null; changedColors: number }
 }
 
+/**
+ * B01·B02 (W99): what is wrong with the game's aixel palette reference in the linked library: the palette is not there,
+ * or only older versions are (the game copy is of a later one). null when it fits: the same version, or a newer one
+ * (「게임 팔레트 갱신」).
+ */
+export function paletteRefProblem(linked: Pick<NonNullable<AixelPaletteChoices['linked']>, 'paletteId' | 'version' | 'latest'>): string | null {
+  if (linked.latest === null) return `게임 팔레트 「${linked.paletteId}」 ${linked.version}판 · 이 라이브러리에 없음`
+  return linked.latest < linked.version ? `게임 ${linked.version}판 · 여기엔 ${linked.latest}판까지` : null
+}
+
 export type AixelPaletteUse =
   | { ok: true; paletteId: string; version: number; file: string; colors: string[]; offPaletteAssets: string[] }
   | { ok: false; message: string }
@@ -519,9 +534,10 @@ export interface AixelGameProfile {
 }
 
 export type AixelProfileWrite =
-  | { status: 'written'; path: string; version: number }
+  /** `paletteProblem` (B01·B02, W99): the profile names a palette the library lacks (`paletteRefProblem`). */
+  | { status: 'written'; path: string; version: number; paletteProblem?: string }
   /** Same content and display metadata as the file already there. */
-  | { status: 'unchanged'; path: string; version: number }
+  | { status: 'unchanged'; path: string; version: number; paletteProblem?: string }
   | { status: 'no-library' }
   | { status: 'failed'; why: string }
 

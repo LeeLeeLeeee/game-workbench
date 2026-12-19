@@ -61,6 +61,7 @@ export interface LibraryBundle {
   files: Record<string, string>
   /** A 스킬 그림 묶음's inner effect ids (`effects/<UUID>/export.json`); empty for other kinds. */
   contains: string[]
+  doorSet?: AixelLibraryEntry['doorSet']
 }
 
 /** Published bundles under `exports/`; hidden temp folders and unreadable ones are skipped. */
@@ -76,7 +77,10 @@ export function readBundles(library: string): LibraryBundle[] {
     const files: Record<string, string> = {}
     for (const [path, hash] of Object.entries(raw.files)) if (typeof hash === 'string') files[path] = hash
     const exportedAt = aixelBundleExportedAt(folder, raw.exportedAt)
+    const doorSet = raw.kind === 'prop' && isRecord(raw.doorSet) && uuid(raw.doorSet.assetId)
+      ? { assetId: raw.doorSet.assetId, name: raw.name.split(' · ')[0].trim() } : undefined
     bundles.push({
+      ...(doorSet && { doorSet }),
       source: { type: 'asset-tool', libraryId: raw.libraryId, assetId: raw.assetId, exportVersion: raw.exportVersion },
       name: raw.name.trim(), kind: raw.kind, folder, exportedAt, files,
       contains: raw.kind === 'effect-set' ? Object.keys(files).flatMap((path) => /^effects\/([^/]+)\/export\.json$/.exec(path)?.[1] ?? []) : [],
@@ -370,7 +374,7 @@ export function readLibraryView(game: Pick<GameEntry, 'path'> & { aixelLibrary?:
     return {
       source: bundle.source, name: bundle.name, kind: bundle.kind, bundle: bundle.folder, exportedAt: bundle.exportedAt,
       thumbnail, ...(effect && { effect }), ...entryStatus(bundle, found), profile: bundle.profile, rooms: { rooms: 0, placements: 0 },
-      ...(partOf && { partOf }), ...(formatWarning && { formatWarning }),
+      ...(partOf && { partOf }), ...(bundle.doorSet && { doorSet: bundle.doorSet }), ...(formatWarning && { formatWarning }),
       ...(differs && bundle.kind === 'wall' && fitsRoom(differs.format) && { fitsRoom: true }),
       installed: found ? { asset: found.asset, dir: found.dir, exportVersion: found.source.exportVersion, importedAt: found.importedAt, displayName: found.displayName, base: found.base,
         ...(found.pendingHandEdit ? { pendingHandEdit: true } : {}) } : null
