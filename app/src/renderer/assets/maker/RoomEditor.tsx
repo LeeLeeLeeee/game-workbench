@@ -2753,7 +2753,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
       </div></span>
       <span className="room-bar-pair"><span className="room-bar-label">배율</span>
-      <div role="group" aria-label="맵 배율" className="room-seg">
+      <div role="group" aria-label="방 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
       </div></span>
     </ViewBar>
