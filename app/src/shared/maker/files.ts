@@ -374,6 +374,11 @@ export interface StatusFile {
  * <candidate without .png>.preview.json — the agent's dry run of 02 on one 01 candidate (`pixel.py D --preview`). Kinds
  * without a height leave height and targetHeight null; fits covers their size checks. block = the grid cell in source px.
  */
+export const ROOM_BOUNDARY_NOT_FOUND = '바닥 경계를 못 찾음'
+export function isRoomBoundaryProblem(message: string | null | undefined): boolean {
+  return Boolean(message?.includes('--box X Y W H') || message === ROOM_BOUNDARY_NOT_FOUND)
+}
+
 export interface CandidatePreview {
   version: 1
   ok: boolean

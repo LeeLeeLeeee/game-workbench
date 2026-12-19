@@ -391,6 +391,12 @@ def valid_quarter_box(box, width, height):
             and abs(w / h / 2 - 1) <= .1)
 
 
+def project_quarter(cols, rows, x, y):
+    """Project logical coordinates into a unit boundary box."""
+    span = cols + rows
+    return (x - y + rows) / span, (x + y) / span
+
+
 def sample_quarter(a, foreground, cols, rows, box):
     bx, by, bw, bh = box
     height, width = foreground.shape
@@ -399,8 +405,9 @@ def sample_quarter(a, foreground, cols, rows, box):
     samples, masks = [], []
     for dy in (.2, .4, .6, .8):
         for dx in (.2, .4, .6, .8):
-            px = np.clip((bx + (x + dx - y - dy + rows) / (cols + rows) * bw).astype(int), 0, width - 1)
-            py = np.clip((by + (x + dx + y + dy) / (cols + rows) * bh).astype(int), 0, height - 1)
+            u, v = project_quarter(cols, rows, x + dx, y + dy)
+            px = np.clip((bx + u * bw).astype(int), 0, width - 1)
+            py = np.clip((by + v * bh).astype(int), 0, height - 1)
             samples.append(a[py, px])
             masks.append(foreground[py, px])
     weights = np.asarray(masks)

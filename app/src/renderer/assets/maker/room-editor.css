@@ -73,6 +73,16 @@
 .room-size-label { position: absolute; left: 10px; top: -8px; background: var(--white); color: #000; }
 .room-size-reference { position: absolute; right: 0; height: 0; border-top: 1px dashed var(--white); }
 .room-size-reference span { position: absolute; right: 100%; top: -9px; margin-right: 4px; }
+.room-blocked-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.room-blocked-entry-mark {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: #ffd34f;
+  stroke-width: 2;
+}
+.room-blocked-entry-mark[data-entry='inner'] { fill: rgb(255 211 79 / 24%); stroke-dasharray: 3 2; }
 .room-problem-tag { position: absolute; transform: translateY(-100%); }
 .room-screen .stage-mark[data-selected] { border-color: var(--room-accent); }
 

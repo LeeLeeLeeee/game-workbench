@@ -1666,6 +1666,35 @@
   image-rendering: pixelated;
 }
 
+.mk-room-boundary { z-index: 2; }
+.mk-room-boundary polygon {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+  fill: rgb(255 211 79 / 18%);
+  stroke: #ffd34f;
+  stroke-width: 2;
+}
+.mk-room-boundary-controls {
+  position: absolute;
+  z-index: 3;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+  padding: 6px;
+  background: var(--charcoal);
+}
+.mk-room-boundary-controls fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  min-width: 0;
+}
+.mk-room-boundary-controls label { display: inline-flex; align-items: center; gap: 4px; }
+.mk-room-boundary-controls input { width: 64px; }
+
 .mk-diagnostic {
   display: grid;
   justify-items: start;

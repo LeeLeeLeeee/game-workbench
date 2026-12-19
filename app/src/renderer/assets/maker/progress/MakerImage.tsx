@@ -15,7 +15,9 @@ import { TouchPatchOverlay } from '../TouchReview'
 import { dataUrlSha256 } from '../mapBackdrop'
 import { quarterReviewCellPath, RoomDoodleOverlay } from '../RoomDoodleOverlay'
 
-const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음 · 마름모 경계가 잘리지 않게 다시 요청'
+import { RoomBoundary } from './RoomBoundary'
+
+const BOUNDARY_PROBLEM = '낙서를 맞출 경계 없음'
 
 export type Backdrop = 'dark' | 'light'
 export interface ImageDoodle { doodle: RoomDoodleDraft; shown: boolean }
@@ -50,11 +52,13 @@ interface ImageProps {
   boundaryReview?: boolean
   mapBoundary?: CandidatePreview['mapBoundary']
   stageOverlay?: ImageOverlay
+  onSetBoundary?: (sha256: string, box: [number, number, number, number]) => Promise<string | null>
 }
 
 /** A step output read over IPC, enlarged by a whole number (pixel art) or fitted when bigger than the box. */
-export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, patches, boundaryReview, mapBoundary, stageOverlay }: ImageProps) {
+export function MakerImage({ gameId, char, file, version, box, boxHeight = box, caption, backdrop, actual = false, diagnose, roomDoodle, patches, boundaryReview, mapBoundary, stageOverlay, onSetBoundary }: ImageProps) {
   const imageKey = JSON.stringify([gameId, char, file, version])
+  const [boundaryEdit, setBoundaryEdit] = useState<string | null>(null)
   const quarterDoodle = roomDoodle?.doodle.view === 'quarter' ? roomDoodle.doodle : null
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null)
   const src = (quarterDoodle && loaded?.key !== imageKey ? null : loaded?.url) ?? null
@@ -126,6 +130,7 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
     const [x, y, w, h] = checkedBoundary.box
     quarterTransform = `translate(${x} ${y}) scale(${w / width} ${h / height})`
   }
+  const editingBoundary = onSetBoundary && boundaryEdit === imageKey && loaded?.key === imageKey
   const boundaryNote = checkedBoundary?.method === 'front' ? '앞쪽 경계에 맞춤' : showBoundaryProblem ? BOUNDARY_PROBLEM : null
   const width = size ? Math.round(size[0] * scale) : 0
   const height = size ? Math.round(size[1] * scale) : 0
@@ -153,9 +158,11 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
         {size && ` · ${size[0]}×${size[1]}${scale >= 1 ? ` · ${scale}배` : ''}`}
       </figcaption>
       {stretched && <span className="caption" style={{ visibility: roomDoodle.shown ? 'visible' : 'hidden' }}>가로세로 비율 다름 · 낙서를 늘려 겹침</span>}
-      {boundaryReview && <div className="caption mk-map-boundary-note" data-reserve={BOUNDARY_PROBLEM}>
+      {boundaryReview && !onSetBoundary && <div className="caption mk-map-boundary-note" data-reserve={BOUNDARY_PROBLEM}>
         {boundaryNote && <span>{boundaryNote}</span>}
       </div>}
+      {onSetBoundary && src && size && size[0] >= 4 && size[1] >= 2 &&
+        <Button disabled={!!editingBoundary} onClick={() => setBoundaryEdit(imageKey)}>바닥 경계 조절</Button>}
       <div
         ref={stage}
         className="mk-img-stage mk-image-fit"
@@ -167,14 +174,16 @@ export function MakerImage({ gameId, char, file, version, box, boxHeight = box, 
           {picture}
           {size && patches && <TouchPatchOverlay regions={patches} width={size[0]} height={size[1]} className="mk-touch-overlay" />}
         </div>}
-        {size && roomDoodle?.shown && (!quarterDoodle || projection) && <svg aria-hidden="true" className="mk-room-doodle-overlay"
+        {editingBoundary && src && size && <RoomBoundary key={imageKey} gameId={gameId} char={char} src={src} size={size} display={[width, height]}
+          save={onSetBoundary} onClose={() => setBoundaryEdit(null)} />}
+        {size && !editingBoundary && roomDoodle?.shown && (!quarterDoodle || projection) && <svg aria-hidden="true" className="mk-room-doodle-overlay"
           width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)}
           viewBox={`0 0 ${(projection ? size : roomDoodle.doodle.size).join(' ')}`} preserveAspectRatio="none">
           <RoomDoodleOverlay doodle={roomDoodle.doodle} showDoodle transform={quarterTransform}
             cellPath={projection ? ({ x, y }) => quarterReviewCellPath(projection, x, y) : undefined} />
         </svg>}
         {size && diagnostic && showProblems && <svg aria-label="문제 픽셀 위치" className="mk-diagnostic-overlay" width={Math.round(size[0] * scale)} height={Math.round(size[1] * scale)} viewBox={`0 0 ${size[0]} ${size[1]}`}><path d={diagnostic.path} fill="#ff5454" fillOpacity="0.85" /></svg>}
-        {overlay}
+        {!editingBoundary && overlay}
       </div>
       {diagnostic && <div className="mk-diagnostic">
         <Button style={{ minHeight: 36, minWidth: '11em' }} pressed={showProblems} onClick={() => setShowProblems((v) => !v)}>문제 위치 {showProblems ? '숨기기' : '보기'}</Button>

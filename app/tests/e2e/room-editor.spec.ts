@@ -740,6 +740,64 @@ test('places a registered base-picture character and replaces the old room playe
   expect(sha256File(fixture.installedMap)).toBe(installed)
 })
 
+test('quarter room marks a blocked entrance on a color-block floor and opens only its inner cell', async () => {
+  const fixture = createRoomWithSentDoodle(game, 'quarter')
+  const edited = readPlacement(game, sentDoodleRoom)
+  const blocked = [[0, 2], [0, 4], [1, 2], [1, 3], [1, 4]]
+    .map(([x, y]) => ({ x, y, pass: 'block' as const }))
+  const placement = writeMapOutput({ ...edited, exits: [{ id: 'west', cell: [0, 3] }], passEdits: blocked }, {})
+  writeFileSync(fixture.workFile, JSON.stringify(placement))
+  const installed = sha256File(fixture.installedMap)
+  await openSentDoodleRoom()
+  const marks = room().locator('.room-blocked-entry-mark')
+  const callout = room().locator('.room-blocked-entry')
+  await expect(room().getByText('바닥 전체 · 색 블록', { exact: true }).first()).toBeVisible()
+  await expect(roomButton('층으로 겹쳐 그리기')).toHaveCount(0)
+  await expect(callout).toContainText('안쪽 칸 (1, 3)')
+  await expect(marks).toHaveCount(2)
+  const shots = process.env.WB_W2_SHOTS
+  if (shots) await page.screenshot({ path: join(shots, 'g2-blocked-entrance.png'), animations: 'disabled' })
+  await callout.getByRole('button', { name: '안쪽 칸 보기', exact: true }).click()
+  await expect(marks).toHaveCount(2)
+  await callout.getByRole('button', { name: '안쪽 한 칸 열기', exact: true }).click()
+  await expect(marks).toHaveCount(0)
+  const pass = () => readPlacement(game, sentDoodleRoom).pass
+  const opened = placement.pass.map((row, y) => y === 3 ? row.slice(0, 1) + '.' + row.slice(2) : row)
+  await expect.poll(pass).toEqual(opened)
+  if (shots) await page.screenshot({ path: join(shots, 'g2-open-entrance.png'), animations: 'disabled' })
+  await roomButton('되돌리기').click()
+  await expect.poll(pass).toEqual(placement.pass)
+  await expect(marks).toHaveCount(2)
+  expect(sha256File(fixture.installedMap)).toBe(installed)
+})
+
+for (const obstacle of ['wall', 'height'] as const) {
+  test(`quarter room marks an isolated entrance blocked by ${obstacle}`, async () => {
+    const fixture = createRoomWithSentDoodle(game, 'quarter')
+    const edited = readPlacement(game, sentDoodleRoom)
+    const blocked = [[0, 2], [0, 4], [1, 2], [1, 4]]
+      .map(([x, y]) => ({ x, y, pass: 'block' as const }))
+    const base = { ...edited, exits: [{ id: 'west', cell: [0, 3] as Point }], passEdits: blocked }
+    const walls = base.walls.map((row, y) => row.map((wall, x) => x === 1 && y === 3 ? 'gray_wall' : wall))
+    const wallPieces = base.wallPieces.map((row, y) => row.map((piece, x) => x === 1 && y === 3 ? 0 : piece))
+    const heights = base.terrain.map((row, y) => row.map((_, x) => x === 1 && y === 3 ? '1' : '0').join(''))
+    const placement = writeMapOutput(obstacle === 'wall'
+      ? { ...base, walls, wallPieces, wallSets: [{ name: 'gray_wall', height: 32, lowHeight: 8 }] }
+      : { ...base, version: 3, heights, stairs: [], heightStep: base.tileSize / 2, heightFaces: 'gray_wall' }, {})
+    writeFileSync(fixture.workFile, JSON.stringify(placement))
+    if (obstacle === 'height') writeFileSync(join(game, 'workbench-map.json'), JSON.stringify({ version: 1, maps: [2, 3] }))
+    await openSentDoodleRoom()
+    const callout = room().locator('.room-blocked-entry')
+    const marks = room().locator('.room-blocked-entry-mark')
+    await expect(callout).toContainText('안쪽 칸 (1, 3)')
+    await expect(marks).toHaveCount(2)
+    await callout.getByRole('button', { name: '안쪽 칸 보기', exact: true }).click()
+    await expect(marks).toHaveCount(2)
+    await expect(callout.getByRole('button', { name: '안쪽 한 칸 열기', exact: true })).toHaveCount(0)
+    expect(readPlacement(game, sentDoodleRoom).pass).toEqual(placement.pass)
+  })
+}
+
 test('counts side-view props separately from pictures in the room republish dialog', async () => {
   createRoomWithSentDoodle(game, 'side')
   await openSentDoodleRoom()
@@ -2827,7 +2885,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await openLayers()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'false')
   await closeMore()
-  await expect(room().getByRole('group', { name: '맵 배율' }).getByRole('button', { name: '1배', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(room().getByRole('group', { name: '방 배율' }).getByRole('button', { name: '1배', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const afterRaised = await screenshot()
   expect(floorPixels(afterRaised, [3.5, 2.5], 16)).not.toEqual(floorPixels(beforeRaised, [3.5, 2.5], 16))
   expect(floorPixels(afterRaised, [1.5, 2.5])).toEqual(floorPixels(beforeRaised, [1.5, 2.5]))
@@ -3915,7 +3973,7 @@ test('selects every part of a visible game pixel on a half-scale character', asy
   await page.mouse.click(...await raisedPoint([4.5, 3.5]))
   await expect.poll(() => wallDraft().actors[0]?.scale).toBe(0.5)
   await roomCanvas().press('Escape')
-  await room().getByRole('group', { name: '맵 배율' }).getByRole('button', { name: '4배', exact: true }).click()
+  await room().getByRole('group', { name: '방 배율' }).getByRole('button', { name: '4배', exact: true }).click()
 
   const sprite = appBoard().locator('canvas.room-bitmap[width="1"][height="1"]')
   await expect(sprite).toHaveCSS('width', '4px')

@@ -514,6 +514,28 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       : warning || `${start}에서 모든 칸에 갈 수 있음`
     return { cells, warning, message, start }
   }, [map, passage])
+  const blockedEntrances = useMemo(() => {
+    if (map.view !== 'quarter') return []
+    const [width, height] = map.size
+    const walk = ([x, y]: Point) => map.pass[y]?.[x] === '.' || map.pass[y]?.[x] === '!'
+    return map.exits.flatMap(({ id, cell }, index) => {
+      const [x, y] = cell
+      const dx = x === 0 ? 1 : x === width - 1 ? -1 : 0
+      const dy = y === 0 ? 1 : y === height - 1 ? -1 : 0
+      if (Math.abs(dx) + Math.abs(dy) !== 1) return []
+      const inner: Point = [x + dx, y + dy]
+      const neighbors: Point[] = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]
+      if (!passage) neighbors.push([x - 1, y - 1], [x + 1, y - 1], [x - 1, y + 1], [x + 1, y + 1])
+      if (neighbors.some(neighbor => walk(neighbor) && (!passage || passage.edge(cell, neighbor)))) return []
+      let canOpen = map.pass[inner[1]]?.[inner[0]] === '#' && !map.walls[inner[1]]?.[inner[0]]
+      if (canOpen && map.version === 3) {
+        const pass = map.pass.map((row, rowIndex) => rowIndex === inner[1]
+          ? row.slice(0, inner[0]) + '.' + row.slice(inner[0] + 1) : row)
+        canOpen = heightGrid({ ...map, pass }).edge(cell, inner)
+      }
+      return [{ id, cell, inner, index, canOpen }]
+    })
+  }, [map, passage])
   const closedEdges = useMemo(() => passage?.closedEdges() ?? noEdges, [passage])
   const stair = map.version === 3 && directionCell ? map.stairs.find(({ cell }) => cell.join() === directionCell.join()) : undefined
   const directionChoices = stair && map.version === 3 ? stairChoices(map, stair.cell) : []
@@ -685,6 +707,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,
     [r, settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
+  const colorBlockFloor = map.view === 'quarter' && !originalGround && map.tilesets.length === 0 && !map.terrains.some(({ material }) => material && initial.materials?.[material])
   const background = originalGround ?? ground.image
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
   const motionTerrains = useMemo(() => new Set(setData.filter(({ motion }) => motion).flatMap(({ upper, lower }) => [upper, lower])), [setData])
@@ -2398,11 +2421,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const problemCells = reachability?.cells ?? noCells
   const stageProblemCells = unreachable ?? noCells
   const problemKeys = useMemo(() => new Set(problemCells.map((cell) => cell.join())), [problemCells])
-  function showProblemCell() {
+  function showProblemCell(cell = problemCells[0] ?? null) {
     chooseTool('place')
     setItem(null)
     showPass(true)
-    setSelectedCell(problemCells[0] ?? null)
+    setSelectedCell(cell)
     setCellScope('cell')
   }
   function itemCell(current: RoomPlacement, entry: RoomItem): Point | null {
@@ -2436,7 +2459,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }, [item, pickedItemCell, map])
   const draggedCell = draggedProp ? [draggedProp.x, draggedProp.y] as Point
     : draggedActor || draggedPickup ? cellAt((draggedActor ?? draggedPickup)!.at) : null
-  const stageOffer = !!layerOffer && !showOriginal && !comparing
+  const stageOffer = (colorBlockFloor || !!layerOffer) && !showOriginal && !comparing
   const stageNote = moving && draggedItem
     ? `「${placementName(initial, transient, draggedItem)}」 끄는 중 · ${draggedCell ? `칸 ${cellLabel(draggedCell)}` : '방 밖'} · ${snap ? '칸 맞춤 켬' : '칸 맞춤 끔'}`
     : asset ? `「${roomAssetName(initial, asset)}」 놓는 중 · 칸 고르기 · Esc 그만`
@@ -2499,9 +2522,18 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   </div> : playerStart && <RoomPlayerAttack key={JSON.stringify([gameId, playerStart.asset])}
     gameId={gameId} character={playerStart.asset} view={map.view === 'side' ? 'side' : 'top'} disabled={locked} />
   const alerts = <>
+    {blockedEntrances.map(({ id, inner, index, canOpen }) => <div key={id} className="room-blocked-entry">
+      <span className="room-chip" data-warn>막힌 출입구</span>
+      <span>{exitTitle(id, index)} · 안쪽 칸 {cellLabel(inner)}</span>
+      <Button disabled={locked} onClick={() => showProblemCell(inner)}>안쪽 칸 보기</Button>
+      {canOpen && <Button disabled={locked} onClick={() => {
+        showProblemCell(inner)
+        changeCellPass(inner, 'walk')
+      }}>안쪽 한 칸 열기</Button>}
+    </div>)}
     {passNotice ? <>
       <span className="room-chip" data-warn>알림</span> <span id={passHintId}>{passNotice}</span>
-      {problemCells.length > 0 && <Button disabled={locked} onClick={showProblemCell}>칸 보기</Button>}
+      {problemCells.length > 0 && <Button disabled={locked} onClick={() => showProblemCell()}>칸 보기</Button>}
       {needsFooting && <Button disabled={locked} onClick={() => {
         chooseTool(footing?.useDefault ? 'terrain' : 'pass')
         if (footing?.useDefault) setTerrain(footing.id)
@@ -2527,7 +2559,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {map.actors.length === 0 && !noPlayer && <Button disabled={locked} onClick={() => chooseTool('place')}>캐릭터 놓기</Button>}
       {map.exits.length === 0 && <Button disabled={locked} onClick={() => chooseTool('exit')}>출입구 놓기</Button>}
       {/* While a tried version waits for its result, the Godot row above says so; 「알릴 것이 없습니다」 would contradict it. */}
-    </> : !noPlayer && !awaitingResult && <span className="room-reason">알림 없음</span>}
+    </> : !noPlayer && !awaitingResult && !blockedEntrances.length && <span className="room-reason">알림 없음</span>}
   </>
   const motionProblems = map.tilesets.flatMap(({ name }) => {
     const problem = initial.tiles[name]?.motionProblem
@@ -3050,7 +3082,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             if (link === 'unused' || (link === null && !(old && tilesetPaintsCells(current, old)))) unusedTilesets.push(name)
             edit({ ...current, tilesets, unusedTilesets })
           }} />}
-          {map.tilesets.length === 0 ? !originalGround && !showOriginal && <p className="room-tool-hint">타일셋 없음 · 색 블록</p>
+          {map.tilesets.length === 0 ? !originalGround && !showOriginal && (map.view !== 'quarter' || colorBlockFloor) &&
+            <p className="room-tool-hint">{colorBlockFloor ? '바닥 전체 · 색 블록' : '타일셋 없음 · 색 블록'}</p>
             : (ground.missingTilesets.length > 0 || (!!map.terrainOrder && ground.blockedCorners + ground.blockedCells > 0)) && <details className="room-ground-details">
               <summary>{ground.missingJunctionOverlays.length > 0 ? '자세히 · 타일셋이 더 필요한 곳' : '자세히 · 색 블록으로 남은 곳'}</summary>
               <p className="room-tool-hint">{[ground.missingTilesets.length > 0 && `연결 타일셋 없는 쌍 ${ground.missingTilesets.length}개`,
@@ -3214,6 +3247,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 </span>}
               </span>
             })}
+            {marksShown && blockedEntrances.flatMap(({ id, cell, inner }) => [cell, inner].map((point, index) => {
+              const at = viewCell(point)
+              const [left, top] = mapCellPosition(stageMap, ...at)
+              const box = stageBox(left, top - heightCellRise(stageMap, at), map.tileSize, mapTileHeight(stageMap))
+              return visibleBox(box) && <svg key={`blocked:${id}:${index}`} aria-hidden="true" className="room-blocked-entry-mark"
+                data-entry={index === 0 ? 'exit' : 'inner'} width={box.width} height={box.height} viewBox="0 0 100 100"
+                preserveAspectRatio="none" style={{ left: box.x, top: box.y }}>
+                <path d="M50 3 97 50 50 97 3 50Z" vectorEffect="non-scaling-stroke" />
+              </svg>
+            }))}
             {passOpacity > 0 && marksShown && problemCells.length > 0 && (() => {
               const cell = viewCell(problemCells[0])
               const [left, top] = mapCellPosition(stageMap, ...cell)
@@ -3228,8 +3271,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               {stageNote && <p className="room-stage-note room-stage-note-left" role="status">{stageNote}</p>}
               {/* W84: offered over the stage where the color blocks show, in a spot that does not move anything. */}
               {stageOffer && <div className="room-stage-offer">
-                <span role="status">{layerOffer}</span>
-                <Button disabled={locked} onClick={turnLayersOn}>층으로 겹쳐 그리기</Button>
+                <span role="status">{colorBlockFloor ? '바닥 전체 · 색 블록' : layerOffer}</span>
+                {!colorBlockFloor && <Button disabled={locked} onClick={turnLayersOn}>층으로 겹쳐 그리기</Button>}
               </div>}
             </div>}
             {passOpacity > 0 && !stageNote && <p className="room-stage-note room-stage-note-right">

@@ -137,6 +137,13 @@ export function App() {
     void window.wb.setLast({ gameId: nextGameId, tab: nextTab, item: null })
   }
 
+  const [returnReview, setReturnReview] = useState<{ gameId: string; key: string } | null>(null)
+  const openFullRoom = (char: string, key: string): void => {
+    if (!game) return
+    setReturnReview({ gameId: game.id, key })
+    setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'make', char, fromTodo: true } }))
+    setTab('assets')
+  }
   const toAssets = (location: AssetLocation | null, make: string | null = null, newRequest = 0): void => {
     const route: AssetsRoute = newRequest > 0 ? { view: 'aixel-import', focus: null, returnTo: { view: 'home' }, fromLabel: '그림과 동작 가져오기', backLabel: '에셋 목록으로 돌아가기' } : make !== null ? { view: 'make', char: make } : location ? { view: 'registered', name: location.name, location } : { view: 'home' }
     setAssetsRoute((r) => ({ key: r.key + 1, route }))
@@ -252,7 +259,7 @@ export function App() {
   const shownRoute = launchRoute ?? assetsRoute.route
   /** A top menu, or 방 (the asset tab's room list); the guide's 「… 열기」 buttons open them the same way (W77 GG). */
   const openMenu = (next: MenuTarget): void => {
-    if (!game) return
+    if (!game || (next === 'rooms' && tab === 'assets' && shownRoute.view === 'rooms')) return
     leaveNewAsset(() => {
       go(game.id, next === 'rooms' ? 'assets' : next)
       if (next === 'rooms') setAssetsRoute((current) => ({ key: current.key + 1, route: { view: 'rooms' } }))
@@ -327,11 +334,12 @@ export function App() {
         {!error && state && !game && <StartScreen problem={addProblem} onAdd={() => void addGame()} />}
         {!error && game && !game.pathExists && <MissingGame key={game.id} game={game} onPicked={refresh} onRemove={() => removeGame(game.id, true)} />}
         {!error && game?.pathExists && tab === 'todo' && <TodoTab key={game.id} gameId={game.id} todo={todo} refresh={refreshTodo}
-          onOpenMake={(char) => toAssets(null, char)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
+          onOpenMake={(char) => toAssets(null, char)} onOpenFullRoom={openFullRoom} initialReview={returnReview?.gameId === game.id ? returnReview.key : undefined}
+          onRestoredReview={() => setReturnReview(null)} onOpenAsset={toAssets} onLogic={toLogic} onPlayAsset={(location) => toSkills('library', location)} onOpenSettings={() => setSettingsOpen(true)}
           go={{ assets: () => toAssets(null), skills: () => toSkills('library', null), newAsset: () => toAssets(null, null, Date.now()) }} />}
         {!error && game?.pathExists && tab === 'assets' && <AssetsMenu key={`${game.id}-${assetsRoute.key}`} gameId={game.id} leaveGuard={newAssetLeaveGuard}
           // At launch 에셋 reopens the registered asset seen last (as the earlier asset screen did); later visits start at the list.
-          route={shownRoute} onRoomShown={showLaunchRoom}
+          route={shownRoute} onRoomShown={showLaunchRoom} onBackToTodo={() => go(game.id, 'todo')}
           onRoute={(route) => setAssetsRoute((r) => ({ key: r.key + 1, route }))}
           onGym={(location) => toSkills('effects', null, location)} onSkills={() => toSkills('library', null)}
           onOpenSettings={(tab) => setSettingsOpen(tab ?? true)} memory={memoryOf(game.id)} />}
