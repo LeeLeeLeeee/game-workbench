@@ -12,6 +12,8 @@
 .mg-plan p, .mg-entry p { margin: 6px 0; }
 .mg-plan progress { display: block; width: 100%; height: 8px; accent-color: var(--pearl); margin: 12px 0; }
 .mg-entries { list-style: none; padding: 0; }
+.mg-waiting { margin: 12px 0; }
+.mg-waiting summary { cursor: pointer; }
 .mg-entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; padding: 12px 0; border-top: 1px solid var(--graphite); }
 .mg-entry-actions { margin-top: 8px; align-items: flex-start; }
 .mg-notice { min-height: 1.5em; color: var(--fog); white-space: pre-line; }

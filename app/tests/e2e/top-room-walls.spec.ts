@@ -443,7 +443,7 @@ test('imports box walls and floor doors, edits the walls and restores the shades
   cpSync(join(appDir, '../godot/addons/workbench_play'), scripts, { recursive: true })
   writeFileSync(join(scripts, 'map.gd'), readFileSync(oldLoader))
   await app!.evaluate(({ app }, appPath) => { app.getAppPath = () => appPath }, join(root, 'app'))
-  await godot.getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+  await room().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
   await expect(room().getByRole('alert').filter({ hasText: blocked })).toHaveText(blocked)
   expect(existsSync(join(game, 'generated/rooms', 'box_room'))).toBe(false)
   await shot('box-scene-blocked')

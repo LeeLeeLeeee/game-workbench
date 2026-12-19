@@ -88,7 +88,7 @@ const publishDialog = () => room().getByRole('dialog', { name: / 방을 게임�
 const confirmPublish = () => publishDialog().getByRole('button', { name: '확인하고 넣기' })
 const fallbackLabel = (count: number) => `블록 조각으로 대신 그린 벽 ${count}칸`
 const choose = (name: string) => room().getByRole('combobox', { name, exact: true })
-// Less used room work sits in the 「그 밖의 일」 menu: room size, a copy, flat view, brightness, layers, the doodle import.
+// Less used room work sits in the 「그 밖의 일」 menu: room size, a copy, flat view, brightness, the doodle import.
 const moreToggle = () => room().getByRole('button', { name: '그 밖의 일', exact: true })
 const moreMenu = () => room().getByRole('group', { name: '그 밖의 일' })
 async function openMore() {
@@ -141,11 +141,14 @@ async function plainView() {
   }
 }
 const snapToggle = () => room().getByRole('button', { name: /^칸 맞춤 (켬|끔)$/ })
-const layerDock = () => moreMenu().locator('.room-layers')
+const layerDock = () => room().locator('.view-bar .room-layers')
 const layerButton = (name: string) => layerDock().getByRole('button', { name, exact: true })
 async function openLayers() {
-  await openMore()
   if (await layerDock().getAttribute('open') === null) await layerDock().locator('summary').click()
+}
+async function closeLayers() {
+  await layerDock().locator('summary').press('Escape')
+  await expect(layerDock().locator('.room-layer-list')).toBeHidden()
 }
 const palette = () => room().getByRole('region', { name: '놓을 것' })
 /** 「놓을 것」 shows one kind at a time: switch tabs until the card is there. */
@@ -164,7 +167,7 @@ const godotHeadline = () => godotRow().locator('.room-godot-headline')
  * 「Godot에서 해 보기」 saves the room as a numbered version, writes its scene and opens Godot. The tests answer the
  * open with success instead of starting Godot; the scene itself is made by the real IPC.
  */
-async function tryInGodot(version: number, action = godotRow().getByRole('button', { name: /^Godot에서 (다시 )?해 보기$/ })) {
+async function tryInGodot(version: number, action = roomButton('Godot에서 해 보기')) {
   await app!.evaluate(({ ipcMain }, channel) => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => ({ ok: true }))
@@ -262,7 +265,7 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
       await openLayers()
       await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'true')
       await expect(layerButton('게임 화면')).toBeDisabled()
-      await closeMore()
+      await closeLayers()
     }
     await mode('끔').click()
     await expect(frame()).toHaveCount(0)
@@ -270,7 +273,7 @@ for (const view of ['quarter', 'top-down', 'side'] as const) {
       await openLayers()
       await expect(layerButton('게임 화면')).toHaveAttribute('aria-pressed', 'false')
       await layerButton('게임 화면').click()
-      await closeMore()
+      await closeLayers()
       await expect(frame()).toBeVisible()
       await expect(guide()).toHaveCount(0)
     }
@@ -340,10 +343,10 @@ test('Godot launches the room directly and replaces its previous preview on retr
   const lines = () => existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\n') : []
   const scene = /^res:\/\/.*\.tscn$/
   try {
-    await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+    await roomButton('Godot에서 해 보기').click()
     await expect.poll(() => lines().slice(1)).toEqual(['--path', game, '--scene', expect.stringMatching(scene)])
     const first = Number(lines()[0])
-    await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+    await roomButton('Godot에서 해 보기').click()
     await expect.poll(() => lines().slice(6)).toEqual(['--path', game, '--scene', lines()[4]])
     expect(Number(lines()[5])).not.toBe(first)
     await expect.poll(() => {
@@ -821,6 +824,7 @@ test('sent room doodle applies only the selected top-down blocks, then undoes an
   await opacity.press('Home')
   await expect(opacity).toHaveValue('0')
   await passLayer().click()
+  await closeLayers()
 
   await clickMore('낙서에서 가져오기')
   const panel = room().getByRole('region', { name: '보낸 방 배치 낙서' })
@@ -835,7 +839,7 @@ test('sent room doodle applies only the selected top-down blocks, then undoes an
   await expect.poll(edits).toEqual(applied)
   await openLayers()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'true')
-  await closeMore()
+  await closeLayers()
   await expect(room().locator('.room-doodle-overlay path.applied')).toBeVisible()
   await expect(room().getByText('주인공 시작과 출입구 없음', { exact: false })).toBeVisible()
   await expect(room().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
@@ -1239,13 +1243,16 @@ test('makes three walled rooms in a copy of Ink Archive and lists the rooms that
     if (index > 0) await openSource()
     await copyRoom()
     const form = room().getByRole('form', { name: '이 방으로 새 방' })
-    await fillRoomFile(form, name)
     await form.getByLabel('화면 이름').fill(name)
+    await expect(form.getByLabel('화면 이름')).toHaveValue(name)
+    await fillRoomFile(form, name)
+    await expect(form.getByLabel('파일 이름')).toHaveValue(name)
     if (index === 0) {
       await form.getByRole('checkbox', { name: '둘레 벽도 이어받기' }).check()
       await page.screenshot({ path: testInfo.outputPath('copy-perimeter.png') })
     }
     await form.getByRole('button', { name: '새 방 만들기' }).click()
+    await expect(room().getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(roomCanvas()).toBeVisible()
     await expect.poll(() => readPlacement(game, name).walls[11][15]).toBe(index === 0 ? `${v4}:low` : null)
     await roomButton('벽').click()
@@ -1357,7 +1364,7 @@ test('creates a blank room, previews and saves a stroke, reopens from the maker 
   await expect(roomButton('놓기')).toHaveAttribute('aria-pressed', 'true')
   await openLayers()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'true')
-  await closeMore()
+  await closeLayers()
   await expect(roomButton('통행 확인')).toBeEnabled()
   await page.screenshot({ path: testInfo.outputPath('after-pass.png') })
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('button', { name: /^할 일/ }).click()
@@ -1503,7 +1510,7 @@ test('opens the latest layout from a republish conflict', async () => {
   await roomButton('통행').click()
   await wallClick([1, 1])
   await expect.poll(() => readPlacement(game, blank).pass[1][1]).toBe('#')
-  await room().getByRole('region', { name: '저장한 방' }).getByRole('button', { name: '판으로 저장', exact: true }).click()
+  await roomButton('판으로 저장').click()
   await expect(republish()).toHaveText('저장한 방 2판을 게임에 넣기')
 
   const pending = readPlacement(game, blank)
@@ -1537,7 +1544,7 @@ test('highlights only the approval when a room registration needs repair', async
   const roomTab = page.getByRole('tab', { name: '방 편집', exact: true })
   await expect(roomTab.or(roomCanvas()).first()).toBeVisible()
   if (await roomTab.isVisible()) await roomTab.click()
-  const tryButton = godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })
+  const tryButton = roomButton('Godot에서 해 보기')
   const orange = 'rgb(255, 175, 98)'
   await expect(tryButton).toHaveCSS('background-color', orange)
   await republish().click()
@@ -1953,7 +1960,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
       return { ok: true }
     })
   }, IPC.playGodotScene)
-  const tryButton = godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })
+  const tryButton = roomButton('Godot에서 해 보기')
   await tryButton.click()
   await expect(godotHeadline()).toHaveText('Godot을 여는 중…')
   await expect(tryButton).toBeDisabled()
@@ -1968,7 +1975,7 @@ test('guides placement and keeps the list, keyboard edits, and scene actions in 
     delete gate.finishOpeningGodot
   })
   await expect(godotHeadline()).toHaveText(/^저장한 방 1판 · 장면만 열었음/)
-  await expect(godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })).toBeEnabled()
+  await expect(roomButton('Godot에서 해 보기')).toBeEnabled()
   expect(existsSync(join(game, 'generated/rooms', legacyRoom, '1/room.tscn'))).toBe(true)
   await openMore()
   await expect(moreMenu().getByRole('button', { name: 'Godot 장면 폴더 열기' })).toBeEnabled()
@@ -2216,7 +2223,7 @@ test('finishes queued strokes on window close while the first save reply is pend
   await page.mouse.click(...await cell(oldSettings, [1, 0]))
   await expect.poll(() => readPlacement(game, legacyRoom).terrain[0][1]).toBe(lava)
   await page.mouse.click(...await cell(oldSettings, [2, 0]))
-  await expect(room().getByText('저장 중…', { exact: true })).toBeVisible()
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })).toBeVisible()
   expect(readPlacement(game, legacyRoom).terrain[0][2]).toBe(floor)
 
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
@@ -2276,7 +2283,7 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
   await placing()
   await place('extra_rock')
   await place('knight')
-  await room().getByText('저장 중…', { exact: true }).waitFor({ state: 'hidden' })
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   await choose('역할').selectOption('player')
   await footY(54)
   near(pixel(await screenshot()), rock)
@@ -2311,7 +2318,7 @@ test('keeps foot depth and placement order in the app, reopened room and numbere
     })
   }, IPC.makerRoomSave)
   await footY(56)
-  await expect(room().getByText('저장 중…', { exact: true })).toBeVisible()
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })).toBeVisible()
   expect(readPlacement(game, legacyRoom).actors[1].at).toEqual([112, 52])
   near(pixel(await screenshot()), knight)
   await app.evaluate(() => {
@@ -2884,7 +2891,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await expect(godotRow().getByRole('button', { name: '칸 보기', exact: true })).toBeVisible()
   await openLayers()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'false')
-  await closeMore()
+  await closeLayers()
   await expect(room().getByRole('group', { name: '방 배율' }).getByRole('button', { name: '1배', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const afterRaised = await screenshot()
   expect(floorPixels(afterRaised, [3.5, 2.5], 16)).not.toEqual(floorPixels(beforeRaised, [3.5, 2.5], 16))
@@ -2904,7 +2911,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await openLayers()
   await passLayer().click()
   await expect(passLayer()).toHaveAttribute('aria-pressed', 'true')
-  await closeMore()
+  await closeLayers()
   await page.screenshot({ path: testInfo.outputPath('room-height-and-stairs.png') })
   await restart()
   await openWallRoom()
@@ -3095,7 +3102,7 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
   await expect(room().getByText('통행 기호와 닫힌 경계 레이어 숨김')).toBeVisible()
   await expect(layerDock().locator('summary')).toHaveText('레이어')
   await passLayer().click()
-  await closeMore()
+  await closeLayers()
   await roomButton('벽').click()
   await expect(choose('벽 세트')).toHaveValue('gray_wall')
   const wallPixel = async () => {
@@ -3121,6 +3128,7 @@ test('shows saved walls in terrain and pass tools when a v1 room has only a regi
     if (tool === '통행') {
       await openLayers()
       await expect(passLayer()).toHaveAttribute('aria-pressed', 'true')
+      await closeLayers()
     }
     // The tool overlays can tint the wall. Its red channel still stands out from the other channels.
     const [red, green, blue, alpha] = await wallPixel()
@@ -3172,7 +3180,7 @@ test('recovers a wall and its neighbor after the app is killed before saving', a
     ipcMain.handle(channel, () => new Promise(() => {}))
   }, IPC.makerRoomSave)
   await wallClick([4, 3])
-  await expect(room().locator('.read-bar').getByText('저장 중…', { exact: true })).toBeVisible()
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })).toBeVisible()
   await openMore()
   await expect(fallback).toHaveCount(0)
   expect(wallDraft().wallPieces[3].slice(3, 5)).toEqual([3, -1])
@@ -3373,7 +3381,7 @@ test('keeps the placed list still and stays in the room when its save fails whil
   const placedCard = () => room().getByRole('region', { name: '방에 놓은 것', exact: true }).boundingBox()
   const placedBefore = await placedCard()
   await roomButton('출입구 1 · 출입구 · 칸 (0, 0)').press('Enter')
-  await expect(room().getByText(/ · 저절로 저장됨$/)).toBeVisible()
+  await expect(room().locator('.read-bar').getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
   if (!app) throw new Error('The app is missing')
   type Held = typeof globalThis & { failSave?: () => void }
   await app.evaluate(({ ipcMain }, channel) => {
@@ -3388,10 +3396,11 @@ test('keeps the placed list still and stays in the room when its save fails whil
   expect(await placedCard()).toEqual(placedBefore)
   await roomButton('그 방 열기').click()
   await expect.poll(() => app?.evaluate(() => typeof (globalThis as Held).failSave)).toBe('function')
-  // W96 clip review 1: while it saves, each line of the fixed card stays one line and the version list keeps its room.
+  // W96 clip review 1: the save status fits in the fixed bar and the version list keeps its room.
   const savedCard = room().getByRole('region', { name: '저장한 방', exact: true })
-  await expect(savedCard.getByText('작업 파일 · 저장 중…', { exact: true })).toBeVisible()
-  for (const line of await savedCard.locator('.room-saved-work > div > span').all()) expect(await line.evaluate(textLines)).toBe(1)
+  const saving = room().locator('.read-bar').getByText('작업 파일 저장 중…', { exact: true })
+  await expect(saving).toBeInViewport({ ratio: 1 })
+  expect(await saving.evaluate(textLines)).toBe(1)
   expect((await savedCard.locator('.room-saved-list').boundingBox())?.height ?? 0).toBeGreaterThan(20)
   await app.evaluate(() => (globalThis as Held).failSave?.())
   await expect(room().getByText('시험용 저장 실패')).toBeVisible()
@@ -3887,7 +3896,7 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   await expect.poll(pixels).toEqual(defaultPixels)
   await layerButton('지형 바닥').click()
   await expect.poll(pixels).not.toEqual(defaultPixels)
-  await closeMore()
+  await closeLayers()
   await roomButton('지형').click()
   await expect(room().getByText('지형 바닥 레이어 숨김')).toBeVisible()
   await openLayers()
@@ -3895,14 +3904,14 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
   await layerButton('지형 바닥').click()
   await expect(layerDock().locator('summary')).toHaveText('레이어')
   await expect.poll(pixels).toEqual(defaultPixels)
-  await closeMore()
+  await closeLayers()
   await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 900))
   await expect.poll(() => page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([1100, 1100])
   await roomButton('통행').click()
   await expect(room().getByRole('heading', { name: '통행 붓' })).toBeVisible()
   await openLayers()
   await expect(layerDock().locator('summary')).toBeInViewport()
-  await closeMore()
+  await closeLayers()
   expect(watched.map(sha256File)).toEqual(before)
   for (const [width, point] of [[1100, [2, 2]], [1440, [3, 2]]] as const) {
     await app?.evaluate(({ BrowserWindow }, width) => BrowserWindow.getAllWindows()[0].setSize(width, 900), width)
@@ -3914,7 +3923,7 @@ test('keeps the layer dock view-only and the room tools reachable at 1100px', as
     await openLayers()
     await layer.click()
     await layer.click()
-    await closeMore()
+    await closeLayers()
     expect(await roomCanvas().boundingBox()).toEqual(canvas)
     await brush.click()
     const oldTerrain = wallDraft().terrain[point[1]][point[0]]
@@ -3948,7 +3957,7 @@ test('selects a character behind a wall when the wall layer is hidden in a versi
   await expect(footX).toHaveCount(0)
   await openLayers()
   await layerButton('벽').click()
-  await closeMore()
+  await closeLayers()
   await page.mouse.click(...at)
   await openFine()
   await expect(footX).toHaveValue(String(roomCellFoot(wallSettings, [4, 3])[0]))
@@ -5171,7 +5180,7 @@ test('offers the add-on update for quarter floor sides and layered props and sti
   const outside = layerDock().getByRole('slider', { name: '방 밖 바닥 불투명도' })
   await outside.press('Home')
   await expect(outside).toHaveValue('0')
-  await closeMore()
+  await closeLayers()
   const passage = room().getByRole('button', { name: '통행 보기 켬', exact: true })
   if (await passage.isVisible()) await passage.click()
   await room().locator('.room-stage').evaluate(stage => { stage.scrollTop += 120 })
@@ -5312,13 +5321,13 @@ test('matches Phase 3 finished room art on the stage and in the camera', async (
   for (const name of ['캐릭터·아이템', '높은 바닥·계단', '방 그림 뒤']) {
     await openLayers()
     await layerButton(name).click()
-    await closeMore()
+    await closeLayers()
     expect(matchesRoomArt(await camera(), stageGolden('raised-camera')), name).toBe(false)
     await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
     expect(matchesRoomArt(await board(), stageGolden('raised-stage')), name).toBe(false)
     await openLayers()
     await layerButton(name).click()
-    await closeMore()
+    await closeLayers()
     await expectStageGolden('raised-stage', await board())
     await room().getByRole('checkbox', { name: '카메라 미리보기' }).check()
     await expectStageGolden('raised-camera', await camera())
@@ -5343,7 +5352,7 @@ test('composites the old outside floor once on both sides of the ground canvas',
   await outside.press('Home')
   for (let i = 0; i < 5; i++) await outside.press('PageUp')
   await expect(outside).toHaveValue('50')
-  await closeMore()
+  await closeLayers()
   const cameraArt = await camera()
   expect([rgba(cameraArt, 11, 56)[3], rgba(cameraArt, 12, 56)[3]]).toEqual([128, 128])
   await room().getByRole('checkbox', { name: '카메라 미리보기' }).uncheck()
@@ -5384,25 +5393,26 @@ test('turns a character left, saves numbered versions and compares the newest wi
   await expect.poll(() => wallDraft().actors[0]?.facing).toBe('left')
 
   const saved = room().getByRole('region', { name: '저장한 방' })
-  const save = saved.getByRole('button', { name: '판으로 저장', exact: true })
-  const compare = saved.getByRole('button', { name: /판과 견주기$|^견주기 닫기$/ })
+  const save = roomButton('판으로 저장')
+  const footer = room().locator('.read-bar')
+  const compare = footer.getByRole('button', { name: /판과 견주기$|^견주기 닫기$/ })
   await expect(compare).toBeDisabled()
   await expect(saved.getByRole('listitem')).toHaveText(['저장한 판 없음'])
   await save.click()
   await expect(saved.getByRole('listitem').first()).toContainText('1판')
-  await expect(saved).toContainText('1판과 같음')
   await expect(save).toBeDisabled()
-  await expect(saved).toContainText('저장할 변경 없음')
+  await expect.soft(footer.getByText('저장할 변경 없음', { exact: true })).toBeInViewport({ ratio: 1, timeout: 2000 })
   await expect(compare).toBeDisabled()
-  await expect(saved.locator('.room-saved-row')).toContainText('1판과 같음')
+  await expect.soft(footer.getByText('1판과 같음', { exact: true })).toBeInViewport({ ratio: 1, timeout: 2000 })
   await expect(room().locator('.screen-head-status')).toContainText('저장한 방 1판')
   expect(JSON.parse(readFileSync(join(game, roomVersionsFolder(wallRoom), '1.json'), 'utf8')).actors[0].facing).toBe('left')
 
   await picked().getByRole('button', { name: '오른쪽 아래 칸으로' }).click()
   await expect.poll(() => wallDraft().actors[0]?.at).toEqual(roomCellFoot(wallSettings, [5, 3]))
-  await expect(saved).toContainText('1판 뒤로 1건 고침')
   await expect(room().locator('.screen-head-status')).toContainText('저장한 방 1판 뒤로 1건 고침')
   await expect(compare).toHaveText('1판과 견주기')
+  await expect(footer.getByText('저장할 변경 없음', { exact: true })).toHaveCount(0)
+  await expect(footer.getByText('1판과 같음', { exact: true })).toHaveCount(0)
   await compare.click()
   const view = room().getByRole('group', { name: '1판과 지금 방 견주기' })
   await expect(view).toBeVisible()
@@ -5439,7 +5449,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, () => ({ ok: false, message: 'Godot 실행 파일을 찾을 수 없습니다.' }))
   }, IPC.playGodotScene)
-  await godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true }).click()
+  await roomButton('Godot에서 해 보기').click()
   await expect(godotRow().getByRole('alert')).toContainText('Godot 실행 파일을 찾을 수 없습니다.')
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 확인 전')
   expect(existsSync(join(game, 'generated/rooms', name, '1/room.tscn'))).toBe(true)
@@ -5460,7 +5470,7 @@ test('keeps what was tried in Godot for each version and warns before putting in
   await memo.fill('문이 안 열림')
   await godotRow().getByRole('button', { name: '남기기', exact: true }).click()
   await expect(godotHeadline()).toHaveText('저장한 방 1판 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
-  await expect(godotRow().locator('.room-chip').first()).toHaveText('문제 있음')
+  await expect(godotRow().getByRole('button', { name: '문제 있음', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(room().getByRole('region', { name: '저장한 방' }).getByRole('listitem').first())
     .toContainText('장면 열었음 · 직접 해 봄 · 문제 있음 · 문이 안 열림')
   await publish().click()
@@ -5701,19 +5711,16 @@ test('shows an urgent alert under the fixed cards without moving them and points
   expect(await fixed()).toEqual(before)
   // The stroke also asks for a pass check: that button stays, and 「알림 보기」 sits beside it.
   await expect(godotRow().getByRole('button', { name: '통행 확인', exact: true })).toBeVisible()
-  // W96 clip: the card says the failure once, on the work file's line; 「저장 실패로 멈춤」 is not repeated below it.
-  await expect(room().getByRole('region', { name: '저장한 방', exact: true })).toContainText('작업 파일 · 저장 실패')
-  await expect(room().getByRole('region', { name: '저장한 방', exact: true })).not.toContainText('저장 실패로 멈춤')
-  // The longer state and reason stay on their lines: the compare row is still inside the fixed card.
-  const savedCard = await room().getByRole('region', { name: '저장한 방', exact: true }).boundingBox()
-  const compareRow = await room().locator('.room-saved-row').boundingBox()
-  expect(compareRow!.y + compareRow!.height).toBeLessThanOrEqual(savedCard!.y + savedCard!.height)
+  // The error and the fixed version buttons remain visible while the side cards keep their positions.
+  const footer = room().locator('.read-bar')
+  await expect(footer.getByText('작업 파일 저장 실패', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(footer.getByRole('button', { name: '판과 견주기', exact: true })).toBeInViewport({ ratio: 1 })
   await godotRow().getByRole('button', { name: '알림 보기', exact: true }).click()
   await expect(alerts).toBeFocused()
 
   await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 900))
   await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1100)
-  await expect(godotRow().getByRole('button', { name: 'Godot에서 해 보기', exact: true })).toBeVisible()
+  await expect(roomButton('Godot에서 해 보기')).toBeVisible()
   expect(await godotRow().evaluate((row) => {
     const status = row.querySelector('.room-godot-status')!.getBoundingClientRect()
     const actions = row.querySelector('.room-godot-actions')!.getBoundingClientRect()
@@ -5721,4 +5728,93 @@ test('shows an urgent alert under the fixed cards without moving them and points
   })).toBe(true)
   await room().getByText('더 보기', { exact: true }).click()
   await expect(room().getByRole('button', { name: /^이름표 / })).toBeVisible()
+})
+
+
+test('g5 keeps room version actions and layer controls within reach above and below the canvas', async ({}, testInfo) => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 760))
+  await openWallRoom()
+  const footer = room().locator('.read-bar')
+  const save = footer.getByRole('button', { name: '판으로 저장', exact: true })
+  const compare = footer.getByRole('button', { name: '1판과 견주기', exact: true })
+  const run = roomButton('Godot에서 해 보기')
+  const layers = room().locator('.view-bar .room-layers')
+  const toggle = layers.locator('summary')
+  const viewport = { ratio: 1, timeout: 2000 }
+  const shot = (name: string) => page.screenshot({ scale: 'css', path: testInfo.outputPath(`${name}.png`) })
+  await shot('room-workspace')
+  await expect.soft(save).toBeInViewport(viewport)
+  await expect.soft(run).toHaveCount(1, { timeout: 2000 })
+  await expect.soft(room().locator('.screen-head').getByRole('button', { name: 'Godot에서 해 보기' })).toBeInViewport(viewport)
+  await expect.soft(toggle).toBeInViewport(viewport)
+  expect(testInfo.errors).toHaveLength(0)
+
+  await save.click()
+  await setBrightness('50')
+  await expect(footer.getByText('작업 파일 저장됨', { exact: true })).toBeVisible()
+  await expect(compare).toBeInViewport(viewport)
+  await shot('room-numbered')
+  await compare.click()
+  await expect(room().getByRole('group', { name: '1판과 지금 방 견주기' })).toBeVisible()
+  await footer.getByRole('button', { name: '견주기 닫기', exact: true }).click()
+
+  const before = await roomCanvas().boundingBox()
+  await toggle.click()
+  const ground = layers.getByRole('slider', { name: '지형 바닥 불투명도', exact: true })
+  const outside = layers.getByRole('slider', { name: '방 밖 바닥 불투명도', exact: true })
+  await ground.press('ArrowLeft')
+  await outside.press('PageDown')
+  await expect(ground).toHaveValue('99')
+  await expect(outside).toHaveValue('90')
+  await layers.getByRole('button', { name: '지형 바닥', exact: true }).click()
+  await expect(ground).toBeDisabled()
+  await expect(outside).toHaveValue('90')
+  await expect(toggle).toContainText('1개 숨김')
+  await shot('room-layers')
+  await toggle.press('Escape')
+  await expect(ground).toBeHidden()
+  expect(await roomCanvas().boundingBox()).toEqual(before)
+})
+
+test('g5 keeps the layer opacity slider accessible by mouse at 200% zoom', async ({}, testInfo) => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await app!.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    window.setContentSize(1280, 760)
+    window.webContents.setZoomFactor(2)
+  })
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(640)
+  await openWallRoom()
+  await openLayers()
+  const opacity = layerDock().getByRole('slider', { name: '지형 바닥 불투명도', exact: true })
+  await expect(opacity).toBeInViewport({ ratio: 1, timeout: 2000 })
+  const screenshot = await app!.evaluate(async ({ BrowserWindow }) => {
+    const capture = await BrowserWindow.getAllWindows()[0].capturePage()
+    return capture.toPNG().toString('base64')
+  })
+  writeFileSync(testInfo.outputPath('room-layers-200-percent.png'), Buffer.from(screenshot, 'base64'))
+  await opacity.click()
+  await expect(opacity).not.toHaveValue('100')
+})
+
+test('g5 shows why a damaged saved room cannot be compared', async ({}, testInfo) => {
+  copyWallRoom(appDir, game, true)
+  await restart()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 760))
+  await openWallRoom()
+  const footer = room().locator('.read-bar')
+  await footer.getByRole('button', { name: '판으로 저장', exact: true }).click()
+  await expect(footer.getByRole('button', { name: '1판과 견주기', exact: true })).toBeDisabled()
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('room-version-same.png') })
+  writeFileSync(join(game, roomVersionsFolder(wallRoom), '1.json'), '{')
+  await restart()
+  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 760))
+  await openWallRoom()
+  const reopenedFooter = room().locator('.read-bar')
+  await expect(reopenedFooter.getByRole('button', { name: '1판과 견주기', exact: true })).toBeDisabled()
+  await page.screenshot({ scale: 'css', path: testInfo.outputPath('room-version-damaged.png') })
+  await expect(reopenedFooter.getByText('1판 읽기 실패', { exact: true })).toBeInViewport({ ratio: 1, timeout: 2000 })
 })

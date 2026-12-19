@@ -14,6 +14,9 @@ const states: Record<MigrationEntry['status']['state'], string> = {
   pending: '대기', running: '진행 중', complete: '완료', deferred: '보류', failed: '실패', managed: '이미 관리 중'
 }
 
+// 「다시 조사」 queued an entry for 「옮기기」 while its pick can still be revised or dropped.
+const queuedDeferral = (entry: MigrationEntry) => entry.status.state === 'pending' && !entry.abandonedAt ? entry.queuedFrom : undefined
+
 /** One entry of a plan; exported for its render test. */
 export function MigrationEntryRow({ entry, lockReason, recheck, abandon }: {
   entry: MigrationEntry; lockReason: string | null; recheck: (pick: MigrationRecheck) => void; abandon: () => void
@@ -22,8 +25,7 @@ export function MigrationEntryRow({ entry, lockReason, recheck, abandon }: {
   const [headSet, setHeadSet] = useState(false)
   const { status } = entry
   const links = [...new Set(entry.source.references.filter(ref => ref.kind === 'asset').map(ref => ref.value))]
-  // Review b1 (W99 g1): an entry 「다시 조사」 queued keeps the 보류 it came from, so its pick can be changed or dropped.
-  const queued = status.state === 'pending' && !entry.abandonedAt ? entry.queuedFrom ?? null : null
+  const queued = queuedDeferral(entry)
   const deferred = status.state === 'deferred' && !entry.abandonedAt ? status : queued
   const candidates = deferred?.candidates ?? []
   const heads = candidates.flatMap((candidate): MigrationPreparedHead[] => {
@@ -160,26 +162,39 @@ export function MigrationScreen({ gameId, onBack }: { gameId: string; onBack: ()
           </Button>)}
         </div>
         <div className="mg-notice" role="status">{notice || (busy ? '처리 중…' : '')}</div>
-        {data.plans.map(({ plan, counts, busy: running }) => <article className="mg-plan" key={plan.planId} aria-label={`${folderName(plan.source.root)} 계획`}>
-          <div className="mg-heading"><h3>{folderName(plan.source.root)} · {sourceLabels[plan.source.mode]} · {new Date(plan.createdAt).toLocaleString('ko-KR')}</h3>
-            <span>{[
-              plan.source.mode === 'original' && (needsBackup.has(plan.source.root) ? backupReason : '백업 확인됨'),
-              running ? '진행 중' : plan.entries.some(entry => entry.status.state === 'running') && '중단됨'
-            ].filter(Boolean).join(' · ')}</span></div>
-          <p role="status">전체 {counts.total} · 완료 {counts.complete} · 보류 {counts.deferred} · 실패 {counts.failed} · 이미 관리 {counts.managed}</p>
-          <progress aria-label="처리한 항목 수" max={counts.total || 1} value={counts.complete + counts.deferred + counts.failed} />
-          <ul className="mg-entries">
-            {plan.entries.map(entry => <MigrationEntryRow key={entry.entryId} entry={entry}
-              lockReason={busy || running ? '이전 진행 중' : needsBackup.has(plan.source.root) ? backupReason : null}
-              recheck={pick => batch({ action: 'recheck', ...planTarget(plan.source.root, plan.planId), entries: [pick] })}
-              abandon={() => batch({ action: 'abandon', ...planTarget(plan.source.root, plan.planId), entryId: entry.entryId })} />)}
-          </ul>
-          {plan.retained.length > 0 && <details><summary>이전 대상 폴더에 남기는 자료 {plan.retained.length}개</summary>
-            <ul>{plan.retained.map(item => <li key={item.originalPath}>{item.originalPath} · {item.reason}
-              {item.references.length > 0 && <ul>{item.references.map(ref => <li key={`${ref.file}:${ref.value}`}>{ref.file} · {ref.value}</li>)}</ul>}
-            </li>)}</ul>
-          </details>}
-        </article>)}
+        {data.plans.map(({ plan, counts, busy: running }) => {
+          const priority: MigrationEntry[] = []
+          const waiting: MigrationEntry[] = []
+          const other: MigrationEntry[] = []
+          for (const entry of plan.entries) {
+            if (!entry.abandonedAt && (entry.status.state === 'deferred' || queuedDeferral(entry))) priority.push(entry)
+            else if (!entry.abandonedAt && entry.status.state === 'pending') waiting.push(entry)
+            else other.push(entry)
+          }
+          const renderEntry = (entry: MigrationEntry) => <MigrationEntryRow key={entry.entryId} entry={entry}
+            lockReason={busy || running ? '이전 진행 중' : needsBackup.has(plan.source.root) ? backupReason : null}
+            recheck={pick => batch({ action: 'recheck', ...planTarget(plan.source.root, plan.planId), entries: [pick] })}
+            abandon={() => batch({ action: 'abandon', ...planTarget(plan.source.root, plan.planId), entryId: entry.entryId })} />
+          return <article className="mg-plan" key={plan.planId} aria-label={`${folderName(plan.source.root)} 계획`}>
+            <div className="mg-heading"><h3>{folderName(plan.source.root)} · {sourceLabels[plan.source.mode]} · {new Date(plan.createdAt).toLocaleString('ko-KR')}</h3>
+              <span>{[
+                plan.source.mode === 'original' && (needsBackup.has(plan.source.root) ? backupReason : '백업 확인됨'),
+                running ? '진행 중' : plan.entries.some(entry => entry.status.state === 'running') && '중단됨'
+              ].filter(Boolean).join(' · ')}</span></div>
+            <p role="status">전체 {counts.total} · 완료 {counts.complete} · 보류 {counts.deferred} · 실패 {counts.failed} · 이미 관리 {counts.managed}</p>
+            <progress aria-label="처리한 항목 수" max={counts.total || 1} value={counts.complete + counts.deferred + counts.failed} />
+            {(priority.length > 0 || other.length > 0) && <ul className="mg-entries">{[...priority, ...other].map(renderEntry)}</ul>}
+            {waiting.length > 0 && <details className="mg-waiting">
+              <summary>대기 {waiting.length}개</summary>
+              <ul className="mg-entries">{waiting.map(renderEntry)}</ul>
+            </details>}
+            {plan.retained.length > 0 && <details><summary>이전 대상 폴더에 남기는 자료 {plan.retained.length}개</summary>
+              <ul>{plan.retained.map(item => <li key={item.originalPath}>{item.originalPath} · {item.reason}
+                {item.references.length > 0 && <ul>{item.references.map(ref => <li key={`${ref.file}:${ref.value}`}>{ref.file} · {ref.value}</li>)}</ul>}
+              </li>)}</ul>
+            </details>}
+          </article>
+        })}
       </section>
     </div>
   </main>

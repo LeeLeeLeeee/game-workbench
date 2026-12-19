@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { RoomPlacement } from '../../../shared/maker/room'
 
 const groups = [
@@ -36,14 +37,25 @@ export function defaultRoomLayers(pass: boolean): RoomLayersState {
 export function RoomLayers({ layers, onChange, view, hasHeight, baked, forceViewport }: {
   layers: RoomLayersState; onChange: (layers: RoomLayersState) => void; view: RoomPlacement['view']; hasHeight: boolean; baked: boolean; forceViewport: boolean
 }) {
+  const dock = useRef<HTMLDetailsElement>(null)
+  const summary = useRef<HTMLElement>(null)
+  const close = () => {
+    if (dock.current) dock.current.open = false
+    summary.current?.focus()
+  }
   const shownGroups = groups.map(({ label, layers }) => ({
     label, rows: layers.filter(([id]) =>
       (view === 'quarter' || !quarterLayers.has(id) || (view === 'side' && id === 'light')) && (view !== 'side' || id !== 'hatch') && (hasHeight || id !== 'height'))
   })).filter(({ rows }) => rows.length > 0)
   const hidden = shownGroups.reduce((count, { rows }) => count + rows.filter(([id]) =>
     !defaultHidden.has(id) && !isRoomLayerLocked(id, baked) && (!layers[id].visible || layers[id].opacity === 0)).length, 0)
-  return <details className="room-layers">
-    <summary>레이어{hidden > 0 && ` · ${hidden}개 숨김`}</summary>
+  return <details className="room-layers" ref={dock} onKeyDown={(event) => {
+    if (event.key !== 'Escape' || !event.currentTarget.open) return
+    event.stopPropagation()
+    close()
+  }}>
+    <summary ref={summary}>레이어{hidden > 0 && ` · ${hidden}개 숨김`}</summary>
+    <div className="room-layer-shade" onClick={close} />
     <div className="room-layer-list">
       {baked && <p className="caption">잠김 · 게임에 넣은 방 그림에 합쳐짐</p>}
       {shownGroups.map(({ label, rows }) => <fieldset key={label}>

@@ -2305,6 +2305,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '통행 확인 전' : '')
   const passHintId = useId()
   const stageHintId = useId()
+  const saveReasonId = useId()
+  const compareReasonId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
@@ -2385,14 +2387,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const versionLine = currentVersion ? `저장한 방 ${currentVersion.version}판`
     : newestVersion ? `저장한 방 ${newestVersion.version}판 뒤로 ${changesSinceVersion}건 고침` : '아직 판으로 저장하지 않음'
   const gameLine = versions.inGame !== undefined ? `게임에는 ${versions.inGame}판` : gameState
-  const saveState = failure ? '저장 실패' : saving ? '저장 중…' : '저절로 저장됨'
   const publishBlocked = needsPassCheck ? '통행 확인 전' : materialIssues.length ? '재료 확정 전'
     : heightRegistrationProblem ? '게임이 높이 있는 방을 못 읽음' : acknowledgingResize ? '크기 변경 기록 중' : ''
-  // W96 clip: the reasons other than the save itself, which 저장한 방 adds below its own 저장 중… / 저장 실패 line.
   const otherLock = failure ? '' : initial.recovery ? '작업 초안 충돌 · 고르기 전'
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
       : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : ''
   const lockReason = failure ? '저장 실패로 멈춤' : otherLock || (saving ? '저장 중' : '')
+  const saveBlock = locked || saving ? lockReason : undefined
+  const saveReason = !saveBlock && currentVersion ? '저장할 변경 없음' : undefined
+  const compareReason = comparing ? undefined : !newestVersion ? '저장한 판 없음'
+    : !versions.latest ? `${newestVersion.version}판 읽기 실패` : currentVersion ? `${currentVersion.version}판과 같음` : undefined
   const nothingToPublish = published && !materialChanges.length && !outsideSincePublish
   const publishTarget = currentVersion?.version ?? versions.next
   const publishAction = nothingToPublish ? undefined : {
@@ -2403,6 +2407,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     onClick: askPublish
   }
   const publishTried = currentVersion?.check?.tried
+  const approvalPending = !!(registrationReview?.approval || registration?.fileChoices)
+  const publishFirst = publishTried?.result === 'ok' && publishAction && !publishAction.disabled
   const publishCaution = publishTried?.result === 'problem'
     ? `${publishTarget}판은 「문제 있음」으로 남긴 판(${publishTried.note}) · 그래도 넣을까요?`
     : !publishTried ? `${publishTarget}판은 직접 해 본 기록 없음 · 그래도 넣을까요?` : ''
@@ -2577,7 +2583,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       status={justPublished ? { word: published ? justPublished === 'again' ? '게임에 다시 넣었습니다' : '게임에 넣었습니다' : '게임에 넣는 동안 바뀐 작업 파일을 엶', rest: addonNote || `${versionLine} · ${gameLine}`, live: true, wrap: true }
         : materialChanges.length ? { word: roomMaterialNotice(materialChanges), rest: versionLine, wrap: true }
           : { word: versionLine, rest: gameDifference ? `${gameLine} · ${gameDifference}` : gameLine, wrap: !!gameDifference }}
-      actions={<>{actions}<div className="room-more">
+      actions={<>{actions}
+        <Button variant={!approvalPending && !publishFirst ? 'primary' : undefined}
+          disabled={locked || saving || makingScene || !!sceneOpening} onClick={() => void tryInGodot()}>Godot에서 해 보기</Button>
+        <div className="room-more">
         <Button aria-expanded={moreOpen} aria-controls={moreId} onClick={() => setMoreOpen(!moreOpen)}>그 밖의 일</Button>
         {moreOpen && <>
           <div className="room-more-shade" onClick={() => setMoreOpen(false)} />
@@ -2615,10 +2624,6 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 setShowDoodle(!showDoodle)
                 setMoreOpen(false)
               }}>낙서에서 가져오기</Button>}
-            <RoomLayers layers={layers} onChange={(next) => {
-              if (next.pass.visible !== layers.pass.visible) passToggled.current = true
-              setLayers(next)
-            }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
             {wallFallbacks.length > 0 && <>
               <Button aria-pressed={showWallFallbacks} onClick={() => setShowWallFallbacks(!showWallFallbacks)}>{map.view === 'top-down' ? '대신 그린 벽 조각' : '블록 조각으로 대신 그린 벽'} {wallFallbacks.length}칸</Button>
             </>}
@@ -2733,6 +2738,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       {toggle('칸 맞춤', snap, setSnap)}
       <span className="room-bar-gap" />
       <span className="room-bar-label">보기</span>
+      <RoomLayers layers={layers} onChange={(next) => {
+        if (next.pass.visible !== layers.pass.visible) passToggled.current = true
+        setLayers(next)
+      }} view={map.view} hasHeight={map.version === 3} baked={!!showOriginal} forceViewport={showComposition} />
       {toggle('격자', grid, setGrid)}
       {toggle('통행 보기', passOpacity > 0, showPass)}
       {toggle('크기 보기', sizeView, setSizeView)}
@@ -3322,14 +3331,14 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           stale={!!currentVersion && scene?.version === currentVersion.version && !sceneFresh}
           working={makingScene ? '장면 만드는 중…' : sceneOpening} disabled={locked || saving} disabledReason={lockReason}
           problem={sceneOpenError || undefined} alerts={alerts} playerStartAlert={playerStartAlert}
-          publish={publishAction} approvalPending={!!(registrationReview?.approval || registration?.fileChoices)}
+          publish={publishAction} approvalPending={approvalPending}
           publishNote={versions.inGame !== undefined ? `게임에 ${versions.inGame}판 · 최신` : '게임에 든 방과 같음'}
           // Any view can be the start room (side rooms W60d, the others since W62b).
           startRoom={startRoom?.start ? <p className="room-reason" role="status">{startNotice || '게임 시작 방'}</p> : startRoom && <>
             <Button disabled={!!startRoom.blocked || locked} onClick={() => void chooseStartRoom()}>게임 시작 방으로 정하기</Button>
             <p className="room-reason" role="status">{startNotice || startRoom.blocked}</p>
           </>}
-          onTry={() => void tryInGodot()} onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
+          onMark={(mark) => { if (currentVersion) void markTried(currentVersion.version, mark) }} />
       </div>
       <aside className="room-side" aria-label="방 정보">
         <section className="room-card room-placed" aria-label="방에 놓은 것">
@@ -3466,8 +3475,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     {tool !== 'place' && <p className="room-tool-hint">{stageInstruction()}</p>}
                   </div>}
         </section>
-        <RoomSavedPanel versions={versions} current={currentVersion} changes={changesSinceVersion} saveState={saveState}
-          disabled={locked || saving} disabledReason={otherLock} comparing={comparing} onSave={() => void saveVersion()} onCompare={() => setComparing(!comparing)} />
+        <RoomSavedPanel versions={versions} />
         {hasInfo && <section className="room-card room-info" aria-label="알아 둘 것">
           <h2>알아 둘 것</h2>
           {keptPropCount > 0 && <p role="status">지운 칸 위 소품 {keptPropCount}개 남음</p>}
@@ -3544,7 +3552,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           </span>}
         <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
       </div>
-      <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
+      <div className="room-version-actions">
+        <span role="status">{failure ? '작업 파일 저장 실패' : saving ? '작업 파일 저장 중…' : '작업 파일 저장됨'}</span>
+        <div className="room-version-action">
+          <Button disabled={locked || saving || !!currentVersion} title={saveBlock ?? saveReason}
+            aria-description={saveBlock} aria-describedby={saveReason ? saveReasonId : undefined}
+            onClick={() => void saveVersion()}>판으로 저장</Button>
+          <span className="room-version-reason" id={saveReasonId}>{saveReason}</span>
+        </div>
+        <div className="room-version-action">
+          <Button disabled={!newestVersion || !versions.latest || (!!currentVersion && !comparing)} aria-pressed={comparing}
+            title={compareReason} aria-describedby={compareReason ? compareReasonId : undefined} onClick={() => setComparing(!comparing)}>
+            {comparing ? '견주기 닫기' : newestVersion ? `${newestVersion.version}판과 견주기` : '판과 견주기'}
+          </Button>
+          <span className="room-version-reason" id={compareReasonId}>{compareReason}</span>
+        </div>
+      </div>
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
       {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}
       {guideActor && reference !== undefined && placedHeight > reference * 1.5 &&

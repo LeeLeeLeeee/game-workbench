@@ -11,6 +11,7 @@ import type { DecisionsFile, MapSpecFile, StatusFile, StepRecord } from '../../s
 import type { AppConfig } from '../../src/shared/types'
 import type { AssetOverview } from '../../src/shared/overview'
 import { IPC } from '../../src/shared/ipc'
+import type { MigrationBatchCommand, MigrationEntry, MigrationScreenData, MigrationStatus } from '../../src/shared/migration'
 import { MANUAL_AGENTS } from './agents-off'
 
 const APP_DIR = join(__dirname, '..', '..')
@@ -65,6 +66,83 @@ test('an old making link explains how to migrate an item to aixel', async ({}, t
     await detail.getByRole('button', { name: 'aixel로 옮기기' }).click()
     const migrationScreen = page.getByRole('main', { name: 'aixel 일괄 이전' })
     await expect(migrationScreen).toBeVisible()
+    const source = { mode: 'game' as const, root: game, gameId: 'example' }
+    const library = { root: join(root, 'library'), libraryId: 'test-library' }
+    const first = 'art/make/iron_sword/first.aseprite'
+    const last = 'art/make/iron_sword/last.aseprite'
+    const deferred: Extract<MigrationStatus, { state: 'deferred' }> = {
+      state: 'deferred', step: 'prepare', reason: 'ambiguous-source', message: '손질본이 둘입니다.', fix: '하나를 고르세요.',
+      candidates: [first, last]
+    }
+    const entry = (entryId: string, name: string, status: MigrationStatus): MigrationEntry => ({
+      entryId, status, assetId: null, prepared: null, comparison: null, registration: null, ownership: null, published: null,
+      source: { name, kind: 'item', originalPath: `art/make/${entryId}`, files: {}, absentPaths: [], references: [],
+        destination: { mode: 'draft', makerDir: `art/make/${entryId}` }, basis: { checks: [], inputs: [], evidence: [] } }
+    })
+    const data: MigrationScreenData = { copies: [{ source, library }], plans: [{
+      plan: { version: 1, planId: 'plan', createdAt: '2026-11-05T12:00:00.000Z', source, library, retained: [], entries: [
+        entry('waiting', '기다리는 아이템', { state: 'pending' }), entry(char, '손질본 고를 아이템', deferred)
+      ] }, counts: { total: 2, complete: 0, deferred: 1, failed: 0, managed: 0 }, busy: false
+    }] }
+    await app.evaluate(({ ipcMain }, { list, batch, fixture, last }) => {
+      const { data, deferred } = JSON.parse(fixture) as { data: MigrationScreenData; deferred: Extract<MigrationStatus, { state: 'deferred' }> }
+      ipcMain.removeHandler(list)
+      ipcMain.handle(list, () => data)
+      ipcMain.removeHandler(batch)
+      ipcMain.handle(batch, (_event, _gameId, command: MigrationBatchCommand) => {
+        const { plan, counts } = data.plans[0]
+        if (command.action === 'recheck') {
+          const pick = command.entries[0]
+          const entry = plan.entries.find(item => item.entryId === pick.entryId)!
+          entry.status = { state: 'pending' }
+          entry.queuedFrom = deferred
+          entry.recheck = pick
+          counts.deferred = 0
+        }
+        if (command.action === 'execute') {
+          if (!plan.entries.some(entry => entry.recheck?.lastEdit === last)) throw new Error('Expected the revised pick')
+          for (const entry of plan.entries) {
+            entry.status = { state: 'complete', completedAt: new Date().toISOString() }
+            delete entry.queuedFrom
+          }
+          counts.complete = plan.entries.length
+        }
+        return [{ root: plan.source.root, why: null }]
+      })
+    }, { list: IPC.migrationList, batch: IPC.migrationBatch, fixture: JSON.stringify({ data, deferred }), last })
+    const plan = migrationScreen.getByRole('article', { name: 'game 계획' })
+    const waiting = plan.getByText('기다리는 아이템', { exact: true })
+    const waitingToggle = plan.getByText('대기 1개', { exact: true })
+    const recheck = plan.getByRole('button', { name: '다시 조사', exact: true })
+    const abandon = plan.getByRole('button', { name: '이 항목 그만두기' })
+    const pick = plan.getByRole('combobox', { name: '손질본' })
+    const shot = (name: string) => page.screenshot({ scale: 'css', path: testInfo.outputPath(`${name}.png`) })
+    await expect(abandon).toBeEnabled()
+    await shot('migration-priority')
+    await expect.soft(waiting).toBeHidden({ timeout: 2000 })
+    await expect.soft(waitingToggle).toBeVisible({ timeout: 2000 })
+    expect(testInfo.errors).toHaveLength(0)
+    await waitingToggle.click()
+    await expect(waiting).toBeVisible()
+    expect((await recheck.boundingBox())!.y).toBeLessThan((await waiting.boundingBox())!.y)
+    await shot('migration-waiting')
+    await waitingToggle.click()
+    await expect(waiting).toBeHidden()
+
+    await migrationScreen.getByRole('checkbox', { name: /game · 게임 사본/ }).check()
+    await pick.selectOption(first)
+    await recheck.click()
+    await expect(plan.getByText('다시 조사함 · 「옮기기」에서 옮김', { exact: true })).toBeVisible()
+    await expect(pick).toHaveValue(first)
+    await expect(abandon).toBeVisible()
+    await expect(waiting).toBeHidden()
+    await pick.selectOption(last)
+    await recheck.click()
+    await expect(pick).toHaveValue(last)
+    await expect(plan.getByRole('status')).toContainText('완료 0')
+    await shot('migration-rechecked')
+    await migrationScreen.getByRole('button', { name: '옮기기', exact: true }).click()
+    await expect(plan.getByRole('status')).toContainText('완료 2')
     await migrationScreen.getByRole('button', { name: '에셋', exact: true }).click()
     await expect(detail.getByRole('button', { name: 'aixel로 옮기기' })).toBeVisible()
     await expect(detail.getByText('art/make/iron_sword', { exact: true })).toBeVisible()
