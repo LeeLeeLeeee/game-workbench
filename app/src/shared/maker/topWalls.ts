@@ -345,11 +345,10 @@ export function exitWallSide(view: CameraView, cell: TopWallCell): ExitFrameChoi
 }
 
 /**
- * W95: every door frame picture that suits the exit, the best first; the app takes the first one whose set has a closed
- * frame. A top-down right wall wants `side-right` as drawn, then `side` mirrored (the W93 choice, always last, so sets
- * made before W95 are picked as before). Empty where `exitWallSide` is null.
+ * The wall an exit stands in, by the rule of `exitWallSide`: `top` (north), `right` (east), `bottom` (south), `left`
+ * (west), or null where the person decides.
  */
-export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameChoice[] {
+export function exitWallCompass(cell: TopWallCell): 'top' | 'right' | 'bottom' | 'left' | null {
   const floors = sides.filter(([dx, dy]) => cell.floor(dx, dy)).map(([, , bit]) => bit)
   const mask = floors.reduce((sum, bit) => sum | bit, 0)
   const opposite: Record<number, number> = { [N]: S, [S]: N, [E]: W, [W]: E }
@@ -357,8 +356,19 @@ export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameCho
   if (floors.length === 1) compass = opposite[floors[0]]
   else if (mask === (N | S) && cell.wall(1, 0) && cell.wall(-1, 0)) compass = N
   else if (mask === (E | W) && cell.wall(0, 1) && cell.wall(0, -1)) compass = W
-  else return []
-  const side: ExitSide = compass === N ? 'up' : compass === S ? 'down' : compass === W ? 'side' : 'side-right'
+  else return null
+  return compass === N ? 'top' : compass === S ? 'bottom' : compass === W ? 'left' : 'right'
+}
+
+/**
+ * W95: every door frame picture that suits the exit, the best first; the app takes the first one whose set has a closed
+ * frame. A top-down right wall wants `side-right` as drawn, then `side` mirrored (the W93 choice, always last, so sets
+ * made before W95 are picked as before). Empty where `exitWallSide` is null.
+ */
+export function exitWallSides(view: CameraView, cell: TopWallCell): ExitFrameChoice[] {
+  const compass = exitWallCompass(cell)
+  if (!compass) return []
+  const side: ExitSide = compass === 'top' ? 'up' : compass === 'bottom' ? 'down' : compass === 'left' ? 'side' : 'side-right'
   if (view === 'quarter') return [legacyQuarterFrame(side)]
   if (view !== 'top-down') return []
   if (side === 'side-right') return [{ side, flip: false }, { side: 'side', flip: true }]

@@ -9,7 +9,7 @@ import { isCollisionBox, isPropLight, PROP_LAYER_API, propPoint, readExitFrameFi
 import { mirroredRoomImage, type RoomSnapshot, type RoomTilesMotion } from '../../shared/maker/room'
 import { usedWallNames, type RoomWallSet } from '../../shared/maker/roomWalls'
 import { readExitLayer } from '../../shared/maker/topWalls'
-import { boxWallPictureSizes, readBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
+import { boxWallPictureSizes, quarterBoxWallPictureSizes, readBoxWallOutput, readQuarterBoxWallOutput, readTopWallOutput, topWallPictureSize, wallFormat } from '../../shared/maker/wall'
 import { readTilesetMotion, readTilesetOutput, type TileEntry, type TilesetMaterial } from '../../shared/maker/tileset'
 import { aixelMaterialId, materialLabel, readRegisteredTileMaterials, transparentAtlasLower, transparentLower } from '../assets/aixelTileBundle'
 import { REGISTRATION_MARKER, registrationJson } from '../assets/registrationOutput'
@@ -347,8 +347,8 @@ export function roomResources(game: string, settings: MapSettings,
         const metadata = readFileSync(file(from, 'wall.json'))
         const meta: unknown = JSON.parse(metadata.toString('utf8'))
         const format = wallFormat(meta)
-        if (!isRecord(meta) || !format || format === 'quarter-box') throw new Error()
-        const top = format !== 'quarter'
+        if (!isRecord(meta) || !format) throw new Error()
+        const top = format === 'top-front' || format === 'top-box'
         const mismatch = (top ? 'top-down' : meta.view) !== settings.view ? '시점이 방과 다릅니다.'
           : meta.tileSize !== w || (!top && (meta.tileWidth !== w || meta.tileHeight !== h)) ? '한 칸 크기가 방과 다릅니다.' : null
         if (mismatch) {
@@ -359,6 +359,25 @@ export function roomResources(game: string, settings: MapSettings,
           const image = new PNG({ width: w, height: pieceHeight })
           PNG.bitblt(atlas, image, x * w, y * pieceHeight, w, pieceHeight, 0, 0)
           return pixels(image)
+        }
+        if (format === 'quarter-box') {
+          // W96: rows of the high bank, then of the low bank, each piece T × (H + T/2); shades T × T/2.
+          const output = readQuarterBoxWallOutput(meta)
+          if (!output) throw new Error()
+          const { walls, shade } = quarterBoxWallPictureSizes(output)
+          const bytes = readFileSync(file(from, 'walls.png'))
+          const shadeBytes = readFileSync(file(from, 'shade.png'))
+          const atlas = PNG.sync.read(bytes), strip = PNG.sync.read(shadeBytes)
+          if (atlas.width !== walls.width || atlas.height !== walls.height ||
+              strip.width !== shade.width || strip.height !== shade.height) throw new Error()
+          const pieceHeight = output.highHeight + output.tileHeight
+          const variants = Array.from({ length: 2 * output.variants }, (_, y) => Object.fromEntries(
+            output.pieces.map(({ index, atlas: [x] }) => [index, crop(atlas, x, y, pieceHeight)])))
+          const shades = Object.fromEntries(output.shade.map(({ index, atlas: [x] }) => [index, crop(strip, x, 0, output.tileHeight)]))
+          wallSets[name] = { box: { variants, shades }, height: output.highHeight, lowHeight: output.lowHeight,
+            fallback: -1, masks: {}, high: variants[0], low: {}, displayName: readAssetInfo(dirname(file(from, 'wall.json'))).displayName }
+          materialRevisions.wallSets[name] = hashRoomMaterial(metadata, bytes, shadeBytes)
+          continue
         }
         if (format === 'top-box') {
           const output = readBoxWallOutput(meta)
