@@ -313,7 +313,7 @@ export function roomResources(game: string, settings: MapSettings,
       const registeredAnchor = isRecord(frame.anchor) ? [frame.anchor.x, frame.anchor.y] : frame.anchor
       const rigGroundY = isRecord(frame.partRig) ? frame.partRig.groundY : undefined
       const groundY = typeof rigGroundY === 'number' && Number.isInteger(rigGroundY) ? rigGroundY :
-        isGroundY(frame.directionGroundY, height) ? frame.directionGroundY : height
+        isGroundY(frame.directionGroundY, height) ? frame.directionGroundY : undefined
       actors[name] = {
         image: { width, height, data: new Uint8Array(image.data) },
         displayName: typeof meta.displayName === 'string' ? meta.displayName.trim() : undefined,
@@ -321,7 +321,8 @@ export function roomResources(game: string, settings: MapSettings,
             meta.role === 'prop' || meta.role === 'item' ? { role: meta.role } : {}),
         ...(typeof meta.gameScale === 'number' && Number.isFinite(meta.gameScale) && meta.gameScale > 0 ? { gameScale: meta.gameScale } : {}),
         visibleBounds: visibleBounds(image),
-        anchor: propPoint(registeredAnchor) ? registeredAnchor : [Math.floor(width / 2), groundY],
+        anchor: propPoint(registeredAnchor) ? [registeredAnchor[0], groundY ?? registeredAnchor[1]] :
+          [Math.floor(width / 2), groundY ?? height],
         file: join(from, `${motion}.png`)
       }
     } catch {

@@ -19,7 +19,11 @@ export const DEFAULT_COMBAT: CombatSettings = {
   dashDistance: 48, dashMs: 180, hitstopTarget: 'both', stunMs: 320, recoveryMs: 180,
   knockMs: 220, knockEase: 'out', knockDirection: 'away', reaction: 'light', flashColor: '#ffffff', flashStrength: 55
 }
-export interface CombatBox { x: number; y: number; width: number; height: number }
+export interface CombatBox {
+  x: number; y: number; width: number; height: number
+  /** Unscaled sheet row used as y=0 when the box was proposed. */
+  groundY?: number
+}
 export type CombatView = 'side' | 'top'
 export interface FrameBox { id: string; from: number; to: number; box: CombatBox }
 export type ReactionKey = 'light' | 'heavy' | 'down' | 'death'
@@ -191,8 +195,8 @@ export interface SkillFile extends FeedbackFields {
   activeStart: number
   activeEnd: number
   hitFrame: number
-  /** Relative to the attacker frame's bottom centre: +x forward, +y down (px). */
-  hitbox: { x: number; y: number; width: number; height: number }
+  /** Relative to the attacker's feet: +x forward, +y down (px). */
+  hitbox: CombatBox
   hitboxes?: AttackBox[]
   anchors?: Record<string, AnchorKey[]>
   damage: number

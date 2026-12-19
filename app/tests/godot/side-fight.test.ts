@@ -25,12 +25,22 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     writeFileSync(join(root, 'project.godot'), '[application]\nconfig/name="Side fight test"\n')
     mkdirSync(join(root, 'addons'))
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
-    for (const name of ['knight', 'slime_lava']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(root, 'assets/characters', name), { recursive: true })
+    for (const [name, source] of [['knight', 'knight'], ['slime_lava', 'slime_lava'], ['slime_rig', 'slime_lava']]) {
+      cpSync(join(repo, 'examples/sprite-lab/assets/characters', source), join(root, 'assets/characters', name), { recursive: true })
+    }
     const slimePath = join(root, 'assets/characters/slime_lava/asset.json')
     const slime = JSON.parse(readFileSync(slimePath, 'utf8'))
     slime.motions.attack.directionGroundY = 58
+    slime.motions.기준그림.directionGroundY = 58
+    slime.motions.idle.hurtboxes = [{ id: 'body', from: 0, to: 7, box: { x: -8, y: -32, width: 16, height: 32 } }]
     writeFileSync(slimePath, JSON.stringify(slime))
-    for (const [id, character] of [['skill-1', 'knight'], ['skill-2', 'slime_lava']]) {
+    const rig = structuredClone(slime)
+    rig.motions.기준그림.anchor = [36, 58]
+    rig.motions.기준그림.partRig = { groundY: 58 }
+    rig.motions.attack.partRig = { groundY: 58 }
+    rig.motions.attack.directionGroundY = 52
+    writeFileSync(join(root, 'assets/characters/slime_rig/asset.json'), JSON.stringify(rig))
+    for (const [id, character] of [['skill-1', 'knight'], ['skill-2', 'slime_lava'], ['skill-3', 'slime_rig']]) {
       mkdirSync(join(root, 'assets/skills', id), { recursive: true })
       writeFileSync(join(root, 'assets/skills', id, 'skill.json'), JSON.stringify(skill(id, character)))
     }
@@ -38,9 +48,11 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     copyFileSync(join(__dirname, '../fixtures/side-fight.gd'), join(root, 'test.gd'))
     const ground = new PNG({ width: 384, height: 96, fill: true })
     ground.data.fill(255)
-    // Three rooms as the app writes them: the preview scripts copied beside each map.json.
-    for (const [room, hero, enemy] of [['fight', 100, 124], ['chase', 100, 170], ['far', 30, 300]]) {
-      const folder = join(root, 'rooms', room as string)
+    // Rooms as the app writes them: the preview scripts copied beside each map.json.
+    for (const [room, hero, enemy] of [['fight', 100, 124], ['chase', 100, 170], ['far', 30, 300],
+      ['rig', 30, 300], ['tagged', 30, 300], ['scaled', 30, 300]] as const) {
+      const folder = join(root, 'rooms', room)
+      const actor = room === 'rig' ? 'slime_rig' : 'slime_lava'
       mkdirSync(folder, { recursive: true })
       for (const file of previewScripts) copyFileSync(join(addon, file), join(folder, file))
       writeFileSync(join(folder, 'ground.png'), PNG.sync.write(ground))
@@ -51,11 +63,11 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
       writeFileSync(join(folder, 'map.json'), JSON.stringify({
         version: 2, size: [24, 6], view: 'side', tileSize: 16, pass: [...Array(4).fill('.'.repeat(24)), ...Array(2).fill('#'.repeat(24))],
         ground: { file: 'ground.png', size: [384, 96] },
-        actors: [{ asset: 'knight', at: [hero, 64], tag: 'player', scale: 1, order: 0 }, { asset: 'slime_lava', at: [enemy, 64], tag: 'enemy', scale: 1, order: 1 }],
+        actors: [{ asset: 'knight', at: [hero, 64], tag: 'player', scale: 1, order: 0 }, { asset: actor, at: [enemy, 64], tag: 'enemy', scale: room === 'scaled' ? 0.5 : 1, order: 1 }],
         ...(room === 'far' ? { feet: { slime_lava: [36, 61] } } : {}),
         actorAssets: {
           knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] },
-          slime_lava: { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
+          [actor]: { file: `res://assets/characters/${actor}/기준그림.png`, size: [72, 64], anchor: [36, room === 'rig' || room === 'scaled' ? 58 : 64] }
         }
       }))
     }
@@ -65,8 +77,14 @@ it.skipIf(!existsSync(godot))('lets the hero strike with Z and enemies patrol an
     expect(run.stderr, output).not.toContain('SCRIPT ERROR')
     expect(output).toContain('PICK ["b-2","b-10","","c-3","c-9"]')
     expect(output).toContain('HINT true')
-    expect(output).toContain('ENEMY_GROUND -58 -64')
+    expect(output).toContain('ENEMY_GROUND -58 -58')
     expect(output).toContain('ENEMY_ROOM_FEET -61')
+    expect(output).toContain('SIDE_HURT_Y -26')
+    expect(output).toContain('SIDE_ATTACK_Y -34')
+    expect(output).toContain('SIDE_OVERRIDE_ATTACK_Y -40')
+    expect(output).toContain('RIG_BOXES -40 -32')
+    expect(output).toContain('TAGGED_BOXES -34 -26')
+    expect(output).toContain('SCALED_BOXES -37 -29')
     expect(output).toContain('FIGHT_HP 3 2')
     expect(output).toContain('FIGHT_DEFEATED true')
     expect(output).toContain('CHASE true true')

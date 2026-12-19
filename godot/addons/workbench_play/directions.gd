@@ -29,6 +29,21 @@ static func ground_y(entry: Dictionary) -> Variant:
 	return null
 
 
+static func registered_anchor(entry: Dictionary) -> Variant:
+	var anchor: Variant = entry.get("anchor")
+	var x: Variant
+	var y: Variant
+	if anchor is Array and anchor.size() == 2:
+		x = anchor[0]
+		y = anchor[1]
+	elif anchor is Dictionary:
+		x = anchor.get("x")
+		y = anchor.get("y")
+	if (x is int or x is float) and (y is int or y is float) and is_finite(x) and is_finite(y) and x == floor(x) and y == floor(y):
+		return Vector2(x, y)
+	return null
+
+
 static func sector(asset: Dictionary, facing: Vector2) -> String:
 	var directions: Variant = asset.get("directions")
 	if not directions is Dictionary or facing == Vector2.ZERO:

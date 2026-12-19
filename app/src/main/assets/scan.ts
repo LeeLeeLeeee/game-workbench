@@ -244,6 +244,7 @@ function readMotion(ctx: AssetContext, character: string, motion: string, normal
     fps: isAssetFps(ctx.judgments.fps[key]) ? ctx.judgments.fps[key] : DEFAULT_FPS,
     durations: layout.durations,
     ...(layout.of && layout.dir ? { of: layout.of, dir: layout.dir } : {}),
+    groundY: layout.partRig?.groundY ?? layout.directionGroundY,
     hurtboxes: layout.hurtboxes,
     hurtboxProblem: layout.hurtboxProblem,
     hand: isMotionHand(layout.hand, analysis.frameCount, analysis.frameWidth, analysis.frameHeight) ? layout.hand : undefined,

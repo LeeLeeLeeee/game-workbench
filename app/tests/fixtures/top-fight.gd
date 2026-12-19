@@ -70,6 +70,10 @@ func _run() -> void:
 		scene = await _open(view + "_aim")
 		fight = scene.get("fight")
 		enemy = _enemy()
+		var fighter: Dictionary = fight.enemies[0]
+		fight._show(fighter, "attack", 0, Vector2.UP if view == "top" else Vector2(-1, -1))
+		print("ATTACK_DIRECTION %s %s %d %s" % [view, fighter.sheet, int(fighter.sprite.offset.y), str(fighter.sprite.flip_h)])
+		fight._settle(fighter, [])
 		var full: int = fight.enemy_hp(enemy) if fight != null else -1
 		await _swing()
 		var away: int = fight.enemy_hp(enemy) if fight != null else -1

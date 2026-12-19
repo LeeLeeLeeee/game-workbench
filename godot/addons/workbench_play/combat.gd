@@ -161,7 +161,8 @@ func hurt_shapes(t: Dictionary) -> Array:
 	var reaction = t.get("reactions", rules.get("reactions", {})).get(t.get("reaction", ""))
 	var motion = reaction if reaction else t.get("motion", rules.get("idle"))
 	var source: Array
-	if motion and motion.has("hurtboxes"):
+	var registered: bool = motion and motion.has("hurtboxes")
+	if registered:
 		var duration: float = motion.durations.reduce(func(sum, ms): return sum + ms, 0)
 		var age: float = t.age if reaction else t.clock
 		var frame: int = t.get("motionFrame", -1) if not reaction else -1
@@ -170,7 +171,11 @@ func hurt_shapes(t: Dictionary) -> Array:
 		source = motion.hurtboxes.filter(func(b): return b.from <= frame and frame <= b.to)
 	else:
 		source = [{"id":"default-side","box":rules.hurtbox}] if rules.view == "side" else [{"id":"default-top","box":{"x":-8,"y":-8,"width":16,"height":16}}]
-	return source.map(func(b): return {"id":b.id,"shape":rect(b.box, vec(t), t.facing)})
+	var offset: Callable = rules.get("hurtBoxY", {}).get(t.get("id"), Callable())
+	return source.map(func(b):
+		var origin := vec(t)
+		if registered and offset.is_valid(): origin.y += offset.call(b.box)
+		return {"id":b.id,"shape":rect(b.box, origin, t.facing)})
 
 func object_hit_groups(skill: Dictionary, age: int, lifetime: int) -> Array:
 	if skill.version != 2 or not skill.has("hits"): return [1]
@@ -338,7 +343,9 @@ func step(input: Dictionary):
 			for box in boxes:
 				if frame < box.from or frame > box.to: continue
 				if not groups.has(box.group): groups[box.group] = []
-				var shape := rect(box.box, vec(s), cast.facing, skill.version == 1 and not side)
+				var origin := vec(s)
+				if rules.has("attackBoxY"): origin.y += rules.attackBoxY.call(skill.get("motion", ""), box.box)
+				var shape := rect(box.box, origin, cast.facing, skill.version == 1 and not side)
 				groups[box.group].append({"id":box.id,"shape":shape})
 				s.attackShapes.append(shape)
 			var order := groups.keys()

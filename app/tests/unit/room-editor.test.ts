@@ -436,17 +436,19 @@ it('uses the imported foot row for actor previews and scenes and lets the room o
   mkdirSync(folder)
   cpSync(join(registeredRoomPath(game, 'knight'), 'idle.png'), join(folder, '기준그림.png'))
   const sheet = { frameWidth: 80, frameHeight: 64, frameCount: 1, groundY: 53 }
-  const meta = (name: string, directionGroundY?: number, partRig?: { groundY: number }) => writeJsonAtomic(join(folder, 'asset.json'), {
-    version: 1, kind: 'character', motions: { [name]: { ...sheet, directionGroundY, partRig } }
+  const meta = (name: string, directionGroundY?: number, partRig?: { groundY: number }, anchor?: [number, number]) => writeJsonAtomic(join(folder, 'asset.json'), {
+    version: 1, kind: 'character', motions: { [name]: { ...sheet, directionGroundY, partRig, anchor } }
   })
   cpSync(join(folder, '기준그림.png'), join(folder, 'walk.png'))
   meta('walk')
   expect(openRoom(game, legacyRoom).actors.still_knight).toMatchObject({ file: expect.stringMatching(/walk\.png$/), anchor: [40, 64] })
   meta('기준그림', 64)
   expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([40, 64])
-  meta('기준그림', 53, { groundY: 57 })
-  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([40, 57])
-  meta('기준그림', 53)
+  meta('기준그림', undefined, undefined, [39, 60])
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([39, 60])
+  meta('기준그림', 53, { groundY: 57 }, [39, 60])
+  expect(openRoom(game, legacyRoom).actors.still_knight.anchor).toEqual([39, 57])
+  meta('기준그림', 53, undefined, [39, 60])
   const room = openRoom(game, legacyRoom)
   const at = roomCellFoot(room.placement, [7, 5])
   const map: RoomPlacement = {
@@ -467,7 +469,7 @@ it('uses the imported foot row for actor previews and scenes and lets the room o
   const scene = makeRoomScene(game, legacyRoom, saved.revision, addonScripts)
   if (!scene.ok) throw new Error(scene.message)
   const sceneMap = JSON.parse(readFileSync(join(game, scene.scene.path, '../map.json'), 'utf8'))
-  expect(sceneMap).toMatchObject({ feet, actorAssets: { still_knight: { anchor: [40, 53] } } })
+  expect(sceneMap).toMatchObject({ feet, actorAssets: { still_knight: { anchor: [39, 53] } } })
 })
 
 it('recovers placements and exports two numbered scenes without rewriting the registered room', () => {

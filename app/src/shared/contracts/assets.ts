@@ -208,6 +208,8 @@ export interface MotionView {
   durations?: number[]
   hand?: MotionHand
   partRig?: MotionPartRig
+  /** Unscaled image row aligned to the feet in a side view. */
+  groundY?: number
   hurtboxes?: FrameBox[]
   hurtboxProblem?: string
   loop?: boolean

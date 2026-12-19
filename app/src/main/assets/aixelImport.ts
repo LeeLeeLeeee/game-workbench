@@ -495,7 +495,10 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
     const rigMotion = useLocal && row.game !== row.bundle ? old : motion
     const rigHash = rigMotion === motion ? row.bundle : old?.partRigSheetSha256
     const bundleGroundY = (isBase ? bundle.baseDirectionGroundY : undefined) ?? motion.directionGroundY
-    const groundY = useLocal ? old?.directionGroundY : bundleGroundY
+    // PNG encoding changes can retain the local bytes without retaining the old foot row.
+    const sameLayout = updated.frameWidth === motion.frameWidth && updated.frameHeight === motion.frameHeight &&
+      updated.frameCount === motion.frameCount
+    const groundY = useLocal && (row.state !== 'unchanged' || !sameLayout) ? old?.directionGroundY : bundleGroundY
     delete updated.directionGroundY
     if (typeof updated.frameHeight === 'number' && isGroundY(groundY, updated.frameHeight)) updated.directionGroundY = groundY
     delete updated.partRig
@@ -575,7 +578,7 @@ function persist(game: string, context: ImportContext, answers: AixelImportApply
       answers['file:' + row.path]?.pick === 'keep-game'
     const bytes = useLocal ? readAsset(row.path) : bundle.inputs.get(row.path)!
     install(row.path, bytes)
-    if (picture) indexDirection(picture.direction, bytes, useLocal ? 'game' : 'bundle', picture.groundY)
+    if (picture) indexDirection(picture.direction, bytes, useLocal && row.state !== 'unchanged' ? 'game' : 'bundle', picture.groundY)
   }
   for (const choice of removedDirections) {
     if (answers[choice.id]?.pick === 'delete') {

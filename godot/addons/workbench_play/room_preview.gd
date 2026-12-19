@@ -9,6 +9,7 @@ const RoomLinks = preload("room_links.gd")
 const RoomObjects = preload("room_objects.gd")
 const PlayerLife = preload("player_life.gd")
 const CharacterMotion = preload("character_motion.gd")
+const Directions = preload("directions.gd")
 @export var walk_speed := 80.0
 @export var shadows := true
 @export var silhouettes := true
@@ -116,18 +117,36 @@ func _ready() -> void:
 		if texture == null:
 			push_warning("Cannot read character: " + mark.asset)
 			continue
-		var anchor: Array = data.get("feet", {}).get(mark.asset, asset.anchor)
+		var feet: Dictionary = data.get("feet", {})
+		var room_feet := feet.has(mark.asset)
+		var saved: Array = feet.get(mark.asset, asset.anchor)
+		var anchor := Vector2(saved[0], saved[1])
+		var registration := CharacterMotion._read(texture_path.get_base_dir().path_join("asset.json"))
+		var motions: Variant = registration.get("motions")
+		var entry: Variant = motions.get(texture_path.get_file().get_basename()) if motions is Dictionary else null
+		var box_anchor_y := anchor.y
+		if not room_feet and entry is Dictionary:
+			var registered: Variant = Directions.registered_anchor(entry)
+			var ground: Variant = Directions.ground_y(entry)
+			if registered != null:
+				anchor = registered
+				box_anchor_y = anchor.y
+			elif ground != null:
+				# A snapshot may already have resolved groundY. Old boxes used the bottom row in that case.
+				box_anchor_y = asset.size[1]
+			if ground != null:
+				anchor.y = float(ground)
 		var sprite := Sprite2D.new()
 		sprite.name = mark.asset
 		sprite.centered = false
 		sprite.texture = texture
 		sprite.region_enabled = true
 		sprite.region_rect = Rect2(0, 0, asset.size[0], asset.size[1])
-		sprite.offset = -Vector2(anchor[0], anchor[1])
+		sprite.offset = -anchor
 		if mark.get("facing", "right") == "left":
 			# The room editor's 「보는 쪽: 왼쪽」: the same picture mirrored about its foot point.
 			sprite.flip_h = true
-			sprite.offset.x = float(anchor[0]) - float(asset.size[0])
+			sprite.offset.x = anchor.x - float(asset.size[0])
 		sprite.scale = Vector2.ONE * float(mark.scale)
 		var order := int(mark.order)
 		var actor: Node2D = sprite
@@ -143,13 +162,14 @@ func _ready() -> void:
 			room.add_actor(sprite, order)
 		if room_links != null:
 			room_links.offer_player(actor, mark, asset)
-		placed.append({"node": actor, "sprite": sprite, "mark": mark})
+		placed.append({"node": actor, "sprite": sprite, "mark": mark, "registration": registration,
+			"anchor": anchor, "box_anchor_y": box_anchor_y, "room_feet": room_feet})
 		if mark.tag == "player" and (player == null or order < player_order):
 			player = actor
 			player_order = order
 			player_file = texture_path
 			player_picture = sprite
-			player_room_feet = data.get("feet", {}).has(mark.asset)
+			player_room_feet = room_feet
 	if player != null:
 		character_motion = CharacterMotion.new()
 		add_child(character_motion)

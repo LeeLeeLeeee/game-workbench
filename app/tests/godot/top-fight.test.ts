@@ -48,7 +48,17 @@ it.skipIf(!existsSync(godot))('fights in a room seen from above and in a quarter
     write('project.godot', '[application]\nconfig/name="Top fight test"\n')
     cpSync(addon, join(root, 'addons/workbench_play'), { recursive: true })
     for (const name of ['knight', 'slime_lava']) cpSync(join(repo, 'examples/sprite-lab/assets/characters', name), join(root, 'assets/characters', name), { recursive: true })
-    for (const [id, character] of [['skill-1', 'knight'], ['skill-2', 'slime_lava']]) write(`assets/skills/${id}/skill.json`, JSON.stringify(skill(id, character)))
+    for (const [id, direction, set, base] of [['slime_north', 'n', 'top-down', 'e'], ['slime_quarter', 'ne', 'quarter', 'se']]) {
+      const path = 'assets/characters/' + id
+      cpSync(join(root, 'assets/characters/slime_lava'), join(root, path), { recursive: true })
+      const meta = JSON.parse(readFileSync(join(root, path, 'asset.json'), 'utf8'))
+      meta.directions = { set, base, drawn: [base, direction], flip: set === 'quarter' ? { nw: 'ne' } : {} }
+      meta.motions.attack.directionGroundY = 58
+      meta.motions['attack-' + direction] = { ...meta.motions.attack, of: 'attack', dir: direction, directionGroundY: 49 }
+      write(path + '/asset.json', JSON.stringify(meta))
+      write(path + '/attack-' + direction + '.png', readFileSync(join(root, path, 'attack.png')))
+    }
+    for (const [id, character] of [['skill-1', 'knight'], ['skill-2', 'slime_lava'], ['skill-3', 'slime_north'], ['skill-4', 'slime_quarter']]) write(`assets/skills/${id}/skill.json`, JSON.stringify(skill(id, character)))
     write('workbench-skills.json', JSON.stringify({ version: 1, skills: {} }))
     write('test.gd', readFileSync(join(__dirname, '../fixtures/top-fight.gd')))
     for (const frame of ['closed', 'open']) {
@@ -65,14 +75,15 @@ it.skipIf(!existsSync(godot))('fights in a room seen from above and in a quarter
           '', '[node name="RoomPreview" type="Node2D"]', 'script = ExtResource("1")', ''
         ].join('\n'))
         const [hero, enemy] = room[check]
+        const enemyAsset = check === 'aim' ? (name === 'quarter' ? 'slime_quarter' : 'slime_north') : 'slime_lava'
         write(`${folder}/map.json`, JSON.stringify({
           version: 2, size: room.size, view: room.view, tileSize: room.tileSize, assetRoot: 'res://assets',
           pass: Array(room.size[1]).fill('.'.repeat(room.size[0])),
           ground: { file: 'ground.png', size: room.ground },
-          actors: [{ asset: 'knight', at: hero, tag: 'player', scale: 1, order: 0 }, { asset: 'slime_lava', at: enemy, tag: 'enemy', scale: 1, order: 1 }],
+          actors: [{ asset: 'knight', at: hero, tag: 'player', scale: 1, order: 0 }, { asset: enemyAsset, at: enemy, tag: 'enemy', scale: 1, order: 1 }],
           actorAssets: {
             knight: { file: 'res://assets/characters/knight/idle.png', size: [80, 64], anchor: [40, 64] },
-            slime_lava: { file: 'res://assets/characters/slime_lava/기준그림.png', size: [72, 64], anchor: [36, 64] }
+            [enemyAsset]: { file: `res://assets/characters/${enemyAsset}/기준그림.png`, size: [72, 64], anchor: [36, 64] }
           },
           exits: [{ id: 'gate', cell: room.gate, frame: 'closed', openFrame: 'open', opens: 'enemy-clear' }]
         }))
@@ -91,6 +102,7 @@ it.skipIf(!existsSync(godot))('fights in a room seen from above and in a quarter
       expect(output).toContain(`GATE_OPEN ${view} true`)
       expect(output).toContain(`CHASE ${view} true true`)
       expect(output).toContain(`AIM ${view} 3 3 2`)
+      expect(output).toContain(view === 'top' ? 'ATTACK_DIRECTION top attack-n -49 false' : 'ATTACK_DIRECTION quarter attack-ne -49 true')
     }
   } finally {
     rmSync(root, { recursive: true, force: true })

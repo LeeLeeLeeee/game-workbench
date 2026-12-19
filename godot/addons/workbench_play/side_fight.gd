@@ -108,7 +108,7 @@ static func used_skills() -> Dictionary:
 				used[entry.skill] = true
 	return used
 
-## actors: {node, sprite, mark} for every placed character, in placing order.
+## Actors carry their placed picture and its anchor, in placing order.
 func start(host: Node, data: Dictionary, actors: Array) -> void:
 	room = host.room
 	_host = host
@@ -150,7 +150,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 		enemy.body.setup(room, enemy.node)
 		enemy.node.add_to_group(GROUP)
 		if player_play != null:
-			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp)
+			player_play.add_target(enemy.id, enemy.node, enemy.asset_path, enemy.hp, {"hurtBoxY": _hurt_box_y.bind(enemy)})
 		if player.is_empty():
 			continue
 		var chosen := _pick_for(enemy, skills.values(), used)
@@ -160,7 +160,7 @@ func start(host: Node, data: Dictionary, actors: Array) -> void:
 			var play := _play(enemy, id)
 			if play == null:
 				continue
-			play.add_target("player", player.node, player.asset_path, PLAYER_HP)
+			play.add_target("player", player.node, player.asset_path, PLAYER_HP, {"hurtBoxY": _hurt_box_y.bind(player)})
 			play.hit_received.connect(_on_player_hit.bind(play))
 			enemy.plays.append({"play": play, "reach": _reach(skills[id]), "thrown": _kind(skills[id]) == "projectile"})
 	if _life() != null:
@@ -170,17 +170,13 @@ func _fighter(actor: Dictionary, data: Dictionary) -> Dictionary:
 	var mark: Dictionary = actor.mark
 	var asset: Dictionary = data.get("actorAssets", {}).get(mark.asset, {})
 	var file: String = asset.get("file", "")
-	var feet: Dictionary = data.get("feet", {})
-	var anchor: Array = feet.get(mark.asset, asset.get("anchor", [0, 0]))
 	var sprite: Node2D = actor.sprite
+	var motions: Variant = actor.registration.get("motions")
 	var fighter := {"node": actor.node, "sprite": sprite, "mark": mark, "folder": file.get_base_dir(),
-		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": Vector2(anchor[0], anchor[1]),
-		"room_feet": feet.has(mark.asset),
-		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null}
-	fighter.motions = {}
-	var read: Variant = _read(fighter.asset_path)
-	if read is Dictionary and read.get("motions") is Dictionary:
-		fighter.motions = read.motions
+		"asset_path": file.get_base_dir().path_join("asset.json"), "anchor": actor.anchor,
+		"room_feet": actor.room_feet, "box_anchor_y": actor.box_anchor_y,
+		"height": float(asset.get("size", [0, 32])[1]) * float(mark.get("scale", 1.0)), "sheet": "", "left": false, "tween": null,
+		"asset": actor.registration, "motions": motions if motions is Dictionary else {}, "pictures": {}}
 	if sprite is Sprite2D:
 		fighter.left = sprite.flip_h
 		fighter.base = {"texture": sprite.texture, "region": sprite.region_enabled, "rect": sprite.region_rect}
@@ -215,7 +211,34 @@ func _play_options(fighter: Dictionary, view: String) -> Dictionary:
 			if view == "side":
 				way = Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
 			return pictures.attack_pose(motion, way)
+	if view == "side":
+		options.attackBoxY = _attack_box_y.bind(fighter)
 	return options
+
+func _attack_box_y(motion: String, box: Dictionary, fighter: Dictionary) -> float:
+	var pictures := _character_motion(fighter)
+	var ground: float = fighter.anchor.y
+	if pictures != null:
+		var way := Vector2.LEFT if _facing_left(fighter) else Vector2.RIGHT
+		var pose: Dictionary = pictures.attack_pose(motion, way)
+		if not pose.is_empty():
+			ground = -pose.rect.position.y
+	else:
+		var picture := _attack_picture(fighter, motion, Vector2.ZERO)
+		if not picture.is_empty():
+			ground = _picture_ground(fighter, picture)
+	return _box_delta_y(fighter, box, ground)
+
+func _hurt_box_y(box: Dictionary, fighter: Dictionary) -> float:
+	var sprite: Variant = fighter.sprite
+	var ground: float = -sprite.get_rect().position.y if sprite is Sprite2D else fighter.anchor.y
+	return _box_delta_y(fighter, box, ground)
+
+func _box_delta_y(fighter: Dictionary, box: Dictionary, picture_ground: float) -> float:
+	var ground: Variant = box.get("groundY", fighter.box_anchor_y)
+	if not (ground is int or ground is float) or not is_finite(ground):
+		ground = fighter.box_anchor_y
+	return (float(ground) - picture_ground) * fighter.sprite.global_transform.y.length()
 
 ## How far ahead the skill strikes, in room pixels: the farthest hit box edge (and dash) for a hit, the boss's range for a shot.
 func _reach(skill: Dictionary) -> float:
@@ -435,25 +458,59 @@ func _show(fighter: Dictionary, motion: String, frame: int, way := Vector2.ZERO)
 	var sprite: Variant = fighter.sprite
 	if not sprite is Sprite2D:
 		return
-	if fighter.sheet != motion:
-		var entry: Dictionary = fighter.motions.get(motion, {})
-		var texture := _texture(fighter.folder.path_join(motion + ".png"))
-		var width := int(entry.get("frameWidth", 0))
-		var height := int(entry.get("frameHeight", 0))
-		if texture == null or width <= 0 or height <= 0:
-			return
-		var left := _facing_left(fighter)
+	var picture := _attack_picture(fighter, motion, way)
+	if picture.is_empty():
+		return
+	if fighter.sheet != picture.motion or sprite.flip_h != picture.flip:
 		if is_same(fighter, player) and _body() != null:
 			_body().set("animate", false) # side_body.gd leaves the picture to the swing.
-		sprite.texture = texture
+		sprite.texture = picture.texture
 		sprite.region_enabled = false
-		sprite.hframes = maxi(1, texture.get_width() / width)
-		sprite.vframes = maxi(1, texture.get_height() / height)
-		fighter.sheet = motion
-		var ground: Variant = null if fighter.room_feet else Directions.ground_y(entry)
-		sprite.offset.y = -fighter.anchor.y if ground == null else -float(ground)
-		_face(fighter, left)
+		sprite.hframes = picture.columns
+		sprite.vframes = picture.rows
+		fighter.sheet = picture.motion
+		sprite.flip_h = picture.flip
+		var x: float = fighter.anchor.x - picture.width if picture.flip else -fighter.anchor.x
+		sprite.offset = Vector2(x, -_picture_ground(fighter, picture))
 	sprite.frame = clampi(frame, 0, sprite.hframes * sprite.vframes - 1)
+
+func _attack_picture(fighter: Dictionary, motion: String, way: Vector2) -> Dictionary:
+	var left: bool = fighter.left if way == Vector2.ZERO else way.x < 0.0
+	var base := Directions.choice(fighter.motions, motion, left)
+	var choice := base if way == Vector2.ZERO else Directions.pick(fighter.asset, motion, way)
+	var picture := _motion_picture(fighter, choice)
+	if picture.is_empty() and choice.motion != base.motion:
+		picture = _motion_picture(fighter, base)
+	if not picture.is_empty():
+		return picture
+	for variant: String in fighter.motions:
+		var entry: Variant = fighter.motions[variant]
+		if not entry is Dictionary or entry.get("of") != motion or not entry.get("dir") in Directions.TOP_DOWN + Directions.QUARTER:
+			continue
+		picture = _motion_picture(fighter, Directions.choice(fighter.motions, variant, left))
+		if not picture.is_empty():
+			return picture
+	return {}
+
+func _motion_picture(fighter: Dictionary, choice: Dictionary) -> Dictionary:
+	var name: String = choice.motion
+	if not fighter.pictures.has(name):
+		var entry: Variant = fighter.motions.get(name)
+		var sheet := {}
+		if entry is Dictionary:
+			var width := int(entry.get("frameWidth", 0))
+			var height := int(entry.get("frameHeight", 0))
+			if width > 0 and height > 0:
+				var texture := _texture(fighter.folder.path_join(name + ".png"))
+				if texture != null:
+					sheet = {"texture": texture, "width": width,
+						"columns": maxi(1, texture.get_width() / width), "rows": maxi(1, texture.get_height() / height)}
+		fighter.pictures[name] = sheet
+	var picture: Dictionary = fighter.pictures[name]
+	return picture.merged(choice) if not picture.is_empty() else {}
+
+func _picture_ground(fighter: Dictionary, picture: Dictionary) -> float:
+	return fighter.anchor.y if fighter.room_feet else float(picture.get("groundY", fighter.anchor.y))
 
 ## Back to the placed picture once the swing and its cooldown are over.
 func _settle(fighter: Dictionary, plays: Array) -> void:
@@ -466,7 +523,6 @@ func _settle(fighter: Dictionary, plays: Array) -> void:
 	if fighter.sheet.is_empty():
 		return
 	var sprite: Sprite2D = fighter.sprite
-	var left := _facing_left(fighter)
 	sprite.frame = 0
 	sprite.hframes = 1
 	sprite.vframes = 1
@@ -475,7 +531,7 @@ func _settle(fighter: Dictionary, plays: Array) -> void:
 	sprite.region_rect = fighter.base.rect
 	sprite.offset.y = -fighter.anchor.y
 	fighter.sheet = ""
-	_face(fighter, left)
+	_face(fighter, fighter.left)
 	if is_same(fighter, player) and _body() != null:
 		_body().set("motion", "") # side_body.gd puts its motion sheet back on the next frame.
 		_body().set("animate", true)

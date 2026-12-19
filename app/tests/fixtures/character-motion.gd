@@ -95,10 +95,12 @@ func _check_missing() -> void:
 	var life: Node = preview.get("life")
 	var start := sprite.position
 	var base := sprite.texture
+	_check(sprite.offset.y == -10, "initial picture uses the rig foot row before its saved anchor")
 	_key(KEY_RIGHT, true)
 	await _frames(5)
 	_key(KEY_RIGHT, false)
 	_check(sprite.position.x > start.x and sprite.texture == base, "missing walk preserves movement and picture")
+	_check(sprite.offset.y == -10, "first move keeps the same foot row")
 	life.hit(1)
 	await _frames(8)
 	_check(is_equal_approx(sprite.self_modulate.a, 0.3), "missing hit blinks")
