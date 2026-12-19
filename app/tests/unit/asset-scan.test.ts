@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, write
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getCharacter, registeredAssets } from '../../src/main/assets/scan'
@@ -15,6 +16,9 @@ const h = vi.hoisted(() => ({
   trash: vi.fn<(dir: string) => Promise<void>>(),
   handlers: new Map<string, (event: null, ...args: unknown[]) => unknown>()
 }))
+vi.mock('../../src/shared/motionNames.json?asset', () => ({
+  default: fileURLToPath(new URL('../../src/shared/motionNames.json', import.meta.url))
+}))
 vi.mock('../../src/main/config', async (original) => ({
   ...await original<typeof import('../../src/main/config')>(),
   getGame: (id: string) => ({ id, path: h.root, name: 'Game', godotPath: null })
@@ -22,7 +26,7 @@ vi.mock('../../src/main/config', async (original) => ({
 vi.mock('electron', () => ({
   app: { getAppPath: () => '/workbench/app', getPath: () => h.root },
   BrowserWindow: {}, dialog: {}, shell: { trashItem: h.trash },
-  ipcMain: { handle: (channel: string, handler: (event: null, ...args: unknown[]) => unknown) => h.handlers.set(channel, handler) }
+  ipcMain: { on: vi.fn(), handle: (channel: string, handler: (event: null, ...args: unknown[]) => unknown) => h.handlers.set(channel, handler) }
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>()
