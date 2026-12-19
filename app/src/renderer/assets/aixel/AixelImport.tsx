@@ -1235,6 +1235,7 @@ export function AixelImport({ gameId, from, focus, onRooms, onSkills }: AixelImp
                 <span><b>{rowName(row)}</b> <span className="ai-sub">{KIND_LABEL[row.kind]}</span>{CHIP[row.status] && <span className="ai-chip">{CHIP[row.status]}</span>}</span>
                 <span className="ai-sub">{line.versions}</span><span className="ai-sub">{row.partOf && !row.installed ? `「${row.partOf.name}」 묶음에 포함` : line.note}</span>
                 {row.formatWarning && <span className="ai-warn">{row.formatWarning}</span>}
+                {row.heightFaces && <span className="ai-sub">{row.heightFaces}</span>}
               </span>
               <span className="ai-seeing">{on ? '보는 중' : ''}</span>
             </button></li>

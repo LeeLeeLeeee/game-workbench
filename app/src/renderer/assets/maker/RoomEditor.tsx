@@ -13,7 +13,7 @@ import { keepRoomOrder, paintRoomTerrain, roomCellFoot, isEditorExitName, nextRo
 import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoodleCoordinateProblem, roomDoodleImportCells } from '../../../shared/maker/roomDoodleImport'
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
-import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
+import { heightFacesWhy, heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
 import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
 import { addTurn, canTurnRoom, turnedGround, turnedRoom, unturnPropFoot, unturnRoomPixel, type TurnedGround } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
@@ -150,6 +150,14 @@ async function flushRoomSaves(): Promise<void> {
 }
 
 /** W93 decision 3: wall cells on the room's edge, which 「둘레 벽도 이어받기」 copies. */
+/**
+ * W99 g3 (B15): the room's turn as the board shows it. `editing`: the tool that shows a turned room at 0° for now (방 그림,
+ * 높이, 낙서), and `kept` the turn it goes back to there.
+ */
+export function roomTurnLabel(shown: QuarterTurn, kept: QuarterTurn, editing: string | null): string {
+  return editing && kept && !shown ? `방향 0° · ${editing} 편집 중 · 다른 도구에서 ${kept * 90}°` : `방향 ${shown * 90}°`
+}
+
 export function perimeterWallCount({ size: [width, height], walls }: Pick<RoomPlacement, 'size' | 'walls'>): number {
   return walls.reduce((count, row, y) => count + row.filter((key, x) =>
     key !== null && (x === 0 || y === 0 || x === width - 1 || y === height - 1)).length, 0)
@@ -448,9 +456,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const wallNames = useMemo(() => Object.keys(initial.wallSets).sort(), [initial.wallSets])
   const [wall, setWall] = useState(() => initial.settings.wallSets?.find((name) => Object.hasOwn(initial.wallSets, name)) ?? wallNames[0] ?? '')
   const [wallBrush, setWallBrush] = useState<'high' | 'low' | 'erase'>(wall ? 'high' : 'erase')
-  const stepHeight = map.tileSize * heightRules.stepRatio
   const [heightBrush, setHeightBrush] = useState<number | 'stair'>(1)
-  const [heightFaces, setHeightFaces] = useState(() => wallNames.find((id) => initial.wallSets[id].lowHeight === stepHeight) ?? '')
+  /** W99 g3 (B14): one level is the side-face set's low piece (`wall.json` lowHeight), not a fixed share of the cell. */
+  const facesWhy = (id: string): string | null => heightFacesWhy(Object.hasOwn(initial.wallSets, id) ? initial.wallSets[id] : undefined, map.tileSize)
+  const [heightFaces, setHeightFaces] = useState(() => wallNames.find((id) => !facesWhy(id)) ?? '')
   const [flatView, setFlatView] = useState(false)
   /** W96 「돌려 보기」: clockwise 90° turns of the view, never saved; only W96 rooms, and not while pictures, heights or a
    * doodle are edited (they have no turned form). */
@@ -484,7 +493,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const viewCell = useCallback((cell: Point): Point => r ? quarterViewCell(cell, map.size, r) : cell, [r, map.size])
   const [directionCell, setDirectionCell] = useState<Point | null>(null)
   const faceName = map.version === 3 ? map.heightFaces : heightFaces
-  const validFaces = !!faceName && initial.wallSets[faceName]?.lowHeight === stepHeight
+  const validFaces = !!faceName && !facesWhy(faceName)
   const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
@@ -982,7 +991,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const prior = mapHeight(current)
     const heights = prior?.heights.slice() ?? current.terrain.map((row) => '0'.repeat(row.length))
     const stairs = new Map(prior?.stairs.map((stair) => [stair.cell.join(), stair]))
-    const height = { heightStep: stepHeight, heights, stairs: [...stairs.values()], heightFaces: faceName }
+    const height = { heightStep: validFaces ? initial.wallSets[faceName].lowHeight : prior?.heightStep ?? 0, heights, stairs: [...stairs.values()], heightFaces: faceName }
     let choiceCell: Point | null = null
     let changed = false
     for (const cell of cells) {
@@ -2793,19 +2802,20 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               onChange={(event) => {
                 const current = latest.current
                 const name = event.target.value
-                if (current.version === 3) updatePlacement({ ...current, heightFaces: name })
+                if (current.version === 3) updatePlacement({ ...current, heightFaces: name, ...(!facesWhy(name) && { heightStep: initial.wallSets[name].lowHeight }) })
                 setHeightFaces(name)
               }}>
               {!faceName && <option value="" disabled>쓸 수 있는 벽 세트 없음</option>}
               {faceName && !Object.hasOwn(initial.wallSets, faceName) && <option value={faceName} disabled>{faceName} · 파일 없음</option>}
               {wallNames.map((id) => {
                 const faces = initial.wallSets[id]
-                return <option key={id} value={id} disabled={faces.lowHeight !== stepHeight}>
-                  {faces.displayName || id} · 낮은 조각 {faces.lowHeight}px (필요 {stepHeight}px)
+                const why = facesWhy(id)
+                return <option key={id} value={id} disabled={!!why}>
+                  {faces.displayName || id} · {why ?? `한 단 ${faces.lowHeight}px`}
                 </option>
               })}
             </select></label>
-            {!validFaces && <p className="room-tool-hint">낮은 조각 {stepHeight}px 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
+            {!validFaces && <p className="room-tool-hint">옆면으로 쓸 벽 세트 없음 · 기존 높이 낮추기와 지우기만</p>}
             {initial.wallSetProblems.map((message) => <p className="room-tool-hint" key={message}>{message}</p>)}
             {!validFaces && onNewRoomAsset && <Button variant="text" disabled={locked}
               onClick={() => void flushRoomSaves().then(() => onNewRoomAsset({ room: name, tool: 'wall' }))}>벽 세트 가져오기</Button>}
@@ -3079,7 +3089,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
             </div> : <div className="room-stage-pad" style={{ paddingTop: picturePadTop, paddingLeft: picturePadLeft }}>
               <div className="room-board" ref={boardRef} style={{ width: width * zoom, height: height * zoom }}>
                 {!showOriginal && roomArt(roomOrigin, stageMargin, [-padSide, -padTop])}
-                <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · 방향 {r * 90}°</span>}</span>
+                <span className="room-dimensions">{roomDimensionLabel(map)}{(turnable || strokeTurn !== null) && <span role="status" aria-label="방향"> · {roomTurnLabel(r, turn,
+                  strokeTurn !== null || turnTool ? null : tool === 'picture' ? '방 그림' : tool === 'height' ? '높이' : '낙서')}</span>}</span>
                 {!showOriginal && displayed.map(({ prop, screenAt, x, y, scale, kind, index }) => {
                   if (kind === 'wall') return null
                   const selected = ghost?.selected.kind === kind && ghost.selected.index === index || moving && drag?.item.kind === kind && drag.item.index === index

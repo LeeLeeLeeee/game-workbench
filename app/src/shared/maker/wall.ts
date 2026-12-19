@@ -186,3 +186,14 @@ export const quarterBoxWallPictureSizes = ({ tileSize, tileHeight, highHeight, c
   walls: { width: columns * tileSize, height: QUARTER_BOX_WALL.banks.length * variants * (highHeight + tileHeight) },
   shade: { width: BOX_SHADE_ROLES.length * tileSize, height: tileHeight }
 })
+
+/**
+ * W99 g3 (s2-F11): a box wall's `shade.png` is a half-transparent shade (export-bundle-spec 그늘 `shade`): null when
+ * `wall.json` names no shade; `size` null when it names one but the set cannot be read for its size.
+ */
+export function wallShadePicture(value: unknown): { file: string; size: { width: number; height: number } | null } | null {
+  if (!isRecord(value) || !isRecord(value.shade) || typeof value.shade.file !== 'string') return null
+  const quarter = readQuarterBoxWallOutput(value)
+  const top = quarter ? null : readBoxWallOutput(value)
+  return { file: value.shade.file, size: quarter ? quarterBoxWallPictureSizes(quarter).shade : top ? boxWallPictureSizes(top).shade : null }
+}

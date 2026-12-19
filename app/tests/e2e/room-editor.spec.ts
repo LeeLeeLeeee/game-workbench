@@ -2708,7 +2708,7 @@ test('paints room height and stairs and validates the whole room in either edit 
   await roomButton('높이').click()
   await expect(room().locator('.room-tool-hint[role="status"]')).toContainText('주인공 시작과 출입구 없음')
   await expect(choose('옆면 벽 세트')).toHaveValue('gray_wall')
-  await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/낮은 조각 16px \(필요 16px\)/)
+  await expect(choose('옆면 벽 세트').locator(':checked')).toHaveText(/ · 한 단 16px$/)
   const flat = { check: () => setFlat(true), uncheck: () => setFlat(false) }
   const click = async (point: Point, rise = 0) => page.mouse.click(...await raisedPoint(point, rise))
   await click([3.5, 2.5])

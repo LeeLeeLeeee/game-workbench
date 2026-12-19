@@ -39,8 +39,11 @@ test('warns about tile formats and asks before replacing a room tileset through 
     await page.getByRole('main', { name: '에셋 목록' }).getByRole('button', { name: /^aixel에서 가져오기/ }).click()
     const detail = page.locator('.ai-detail')
     const preview = detail.locator('.ai-frame > span')
+    // W99 g3 B14: before installing, the list says whether a wall set can draw the height sides, and one level's height.
+    await expect(page.getByRole('button', { name: /^돌담 세트/ }).getByText(/^높이 옆면 가능 · 한 단 \d+px$/)).toBeVisible()
     await page.getByRole('button', { name: /^돌담 세트/ }).click()
     await expect(detail.getByText('벽 세트 쿼터뷰 · 높이 2칸 · 조각 6')).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath('w99-g3-height-faces.png') })
     await page.getByRole('button', { name: /^돌바닥/ }).click()
     await expect(detail.getByText('재질 16px · 모두 반복 · 변형 3')).toBeVisible()
     const tileset = page.getByRole('button', { name: /^강가 타일셋/ })

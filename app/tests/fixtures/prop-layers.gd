@@ -33,6 +33,7 @@ func _check() -> void:
 	var bounds: Rect2 = room.camera_bounds(Vector2(48, 32))
 	var ground_foot: Vector2 = torch.get_meta("workbench_ground_foot", Vector2.INF)
 	var output := {
+		"torchRaise": absf(torch_raise.position.y),
 		"loop": [flow.frame == start[0], spray.frame == start[1]],
 		"sequences": observed,
 		"atlasSecondRow": third.region == Rect2(0, 24, 36, 24),
@@ -42,8 +43,9 @@ func _check() -> void:
 		"staticFirstCut": still.self_modulate.a == 1 and still.get_node_or_null("Raise") == null,
 		"brokenFirstCut": broken.self_modulate.a == 1 and broken.get_node_or_null("Raise") == null,
 		"sameHeight": is_equal_approx(torch_raise.position.y + torch_raise.get_child(0).position.y, torch.offset.y - 24),
-		"sameSortPosition": room.y_sort_enabled and not torch.y_sort_enabled and torch.position.y == ground_foot.y + 4,
-		"bounds": bounds.position.x <= -24 and bounds.position.y < -36,
+		# One level is the map's heightStep (W99 g3): the sort share is half of it, the layers reach up the level and its share.
+		"sameSortPosition": room.y_sort_enabled and not torch.y_sort_enabled and torch.position.y == ground_foot.y + room._height_step * 0.5,
+		"bounds": bounds.position.x <= -24 and bounds.position.y < -24 - room._height_step * 1.5,
 		"brightness": room.get_node("Brightness").color.r as float
 	}
 	output.brightness = snappedf(output.brightness, 0.01)

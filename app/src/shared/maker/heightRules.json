@@ -1,8 +1,10 @@
 {
   "maxLevel": 3,
-  "stepRatio": 0.5,
   "treads": 4,
   "sortHeightRatio": 0.5,
-  "stairDirections": ["N", "W"],
+  "stairDirections": [
+    "N",
+    "W"
+  ],
   "mapVersion": 3
 }

@@ -322,3 +322,10 @@ it.each([['after-publish', 'restored'], ['after-commit', 'complete']] as const)(
   expect(planAixelImport(bundle, game).status).toBe(state === 'complete' ? 'same' : 'first-install')
   expect(recoverAixelImports(game)).toEqual([])
 })
+
+// W99 g3 B14: the list says before installing whether a wall set can draw the height sides, and one level's height.
+it('W99 g3: the import list says per wall set whether it can be the height side faces', () => {
+  publishTileBundle(library, 'wall', 1, wallFiles())
+  const view = readLibraryView({ path: game, aixelLibrary: library }, { gameId: 'game' })
+  expect(view).toMatchObject({ state: 'ready', entries: [{ kind: 'wall', heightFaces: expect.stringMatching(/^높이 옆면 가능 · 한 단 \d+px$/) }] })
+})

@@ -36,7 +36,8 @@ function playerControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.as-frame, .as-play') !== null
 }
 
-export interface AssetLocation { name: string; motion: string; frame: number }
+/** `side`: the 검사·장비 tab beside the picture (W99 g3: kept over 「aixel에서 가져오기」). */
+export interface AssetLocation { name: string; motion: string; frame: number; side?: 'checks' | 'equipment' }
 export type RequestMotion = (character: string, motionName: string) => void
 
 interface AssetsTabProps {
@@ -55,7 +56,8 @@ interface AssetsTabProps {
   onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   /** aixel에서 가져오기 at one aixel asset (새 판 알림). */
   onMigration?: () => void
-  onAixelImport?: (assetId: string | null) => void
+  /** `at`: the motion, cut and side tab shown, to come back to (W99 g3). */
+  onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
   /** W60d: the asset shown is a room (the app reopened on it), so the top bar can light 「방」. */
   onRoomShown?: () => void
 }
@@ -183,7 +185,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   onReload: () => void
   onGym: (location: AssetLocation) => void; onOpenSettings: (tab?: 'palette') => void; onLibrary: () => void; backLabel: string; initialRoomTool?: RoomAssetRequest['tool']; onNewRoomAsset?: (request: RoomAssetRequest) => void; onMake?: (char: string, registered?: boolean, roomTool?: RoomAssetRequest['tool']) => void
   onMigration?: () => void
-  onAixelImport?: (assetId: string | null) => void
+  onAixelImport?: (assetId: string | null, at?: AssetLocation) => void
 }) {
   const aixelNew = useAixelNotices(gameId).notices?.newVersions.find((entry) => entry.asset === character.name)
   const { overview } = useAssetOverview(gameId)
@@ -195,7 +197,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const [scale, setScale] = useState(0)
   const [room, setRoom] = useState({ width: 0, height: 0 })
   const [effectRoom, setEffectRoom] = useState({ width: 0, height: 0 })
-  const [sideTab, setSideTab] = useState<'checks' | 'equipment'>('checks')
+  const [sideTab, setSideTab] = useState<'checks' | 'equipment'>(initialLocation?.name === character.name ? initialLocation.side ?? 'checks' : 'checks')
   const [highlight, setHighlight] = useState<Highlight>(null)
   const [fpsDraft, setFpsDraft] = useState('')
   const staticState = useStaticState()
@@ -222,6 +224,8 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   const motionKey = motion ? `${character.name}/${motion.name}` : null
   const count = Math.max(1, motion?.sheet.frameCount ?? 1)
   const shown = frame % count
+  const importHere = onAixelImport && ((assetId: string | null): void =>
+    onAixelImport(assetId, motion ? { name: character.name, motion: motion.name, frame: shown, side: sideTab } : undefined))
   const typedFps = positiveInt(fpsDraft)
   const fps = isAssetFps(typedFps) ? typedFps : (motion?.fps ?? 12)
   const durations = motion ? motion.durations ?? Array.from({ length: count }, () => Math.round(1000 / fps)) : []
@@ -387,7 +391,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
   // 1-8: the status already says 「aixel에서 관리」; the ID moved to 「…」 so the name keeps its room.
   const aixelGuide = !isMap && (character.aixelManaged ? <>
     {character.aixelAssetId && <AixelOpenButton gameId={gameId} target={{ screen: 'asset', assetId: character.aixelAssetId }} />}
-    {onAixelImport && character.aixelAssetId && <Button onClick={() => onAixelImport(character.aixelAssetId ?? null)}>aixel에서 가져오기</Button>}
+    {importHere && character.aixelAssetId && <Button onClick={() => importHere(character.aixelAssetId ?? null)}>aixel에서 가져오기</Button>}
   </> : onMigration && <Button onClick={onMigration}>aixel로 옮기기</Button>)
   const more: MoreItem[] = [
     { label: '이름 변경', onSelect: () => setRenaming(true) },
@@ -465,7 +469,7 @@ function AssetSheet({ gameId, character, weapons, registeredAssets, initialLocat
       : { word: kind === 'material' ? '등록함' : '게임에 넣음', rest: checks.every((c) => c.status === 'pass') ? '자동 검사 모두 통과' : '자동 검사 통과 · 확인할 줄 있음' })
   const combatMotions = isCharacter && (character.role === 'player' || character.role === 'enemy') ? combatMotionLine(motions) : ''
   const head = (headerStatus = status, primary?: ReactNode): ReactNode => <ScreenHeader back={back} title={title} meta={`${kindLabel} · ${character.summary}`}
-    notice={onAixelImport && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={onAixelImport} /> : undefined}
+    notice={importHere && aixelNew ? <AixelNewVersionLink notice={aixelNew} onOpen={importHere} /> : undefined}
     status={headerStatus} more={more}
     primary={primary}
     actions={<>
