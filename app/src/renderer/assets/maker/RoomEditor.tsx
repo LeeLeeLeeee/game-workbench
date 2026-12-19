@@ -1,5 +1,5 @@
 import { GameCodeHandoff } from '../GameCodeHandoff'
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FocusEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { assetId, suggestId } from '../home/NewAsset'
 import { roomMaterialNotice, roomMaterialSummary, type MakerRegistrationBackup, type MaterialRecoveryChoice, type RoomPublishApproval, type RoomPublishResult } from '../../../shared/contracts/maker'
 import { mapCompatibilityWarning } from '../../../shared/maker/mapCompatibility'
@@ -14,6 +14,8 @@ import { cleanRoomDoodleApplied, quarterDoodleNotice, roomDoodleApplied, roomDoo
 import { renderGroundMotion } from '../../../shared/maker/groundMotion'
 import { hasDesignBackground, registeredRoomGround, renderRoomGround, roomImage, type Layer47Stop, type RoomImage, type RoomTiles } from '../../../shared/maker/roomGround'
 import { heightLevel, isLoweringHeight, mapHeight, roomHeightProblem, withMapHeight, withoutMapHeight, type MapStair } from '../../../shared/maker/roomHeight'
+import { quarterMapCell, quarterViewCell, type QuarterTurn } from '../../../shared/maker/quarterBoxWalls'
+import { addTurn, canTurnRoom, turnedRoom, unturnRoomPixel } from '../../../shared/maker/roomTurn'
 import { exitFrameSet, exitFramePick, isQuarterBoxSet, paintRoomWalls, pickClosedFrame, quarterBoxNames, quarterExitFrameNote, reframeExits, refreshBoxWalls, registeredExitFrameProps, resolveRoomWalls, roomWallStatus, surroundRoom } from '../../../shared/maker/roomWalls'
 import { lightRoomImage, mixRoomLight, roomLights, roomOutsideFloor, roomSpriteSample, roomViewLit, scaleRoomSprite, type RoomLight } from '../../../shared/maker/roomLight'
 import { propLightSummary } from '../../../shared/maker/prop'
@@ -251,6 +253,9 @@ function joinRenames(earlier: RoomExitRename[], later: RoomExitRename[]): RoomEx
 /** An exit on the stage and in 「고른 것」 (W65d): 「출구 1」 for a name the editor gave, 「출구 · 정문」 for a typed one. */
 const exitTitle = (id: string, index: number): string => isEditorExitName(id) ? roomExitLabel(id, index) : `출입구 · ${id}`
 
+/** Screen pixels of horizontal drag per 90° turn of the view (W96 「돌려 보기」). */
+const TURN_STEP = 48
+
 export function RoomEditor(props: EditorProps) {
   const { gameId, name, title, onBack, backLabel = '에셋', tabs, actions } = props
   const [{ attempt, edit }, setRequest] = useState({ attempt: 0, edit: false })
@@ -447,10 +452,22 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [heightBrush, setHeightBrush] = useState<number | 'stair'>(1)
   const [heightFaces, setHeightFaces] = useState(() => wallNames.find((id) => initial.wallSets[id].lowHeight === stepHeight) ?? '')
   const [flatView, setFlatView] = useState(false)
+  /** W96 「돌려 보기」: clockwise 90° turns of the view, never saved; only W96 rooms, and not while pictures, heights or a
+   * doodle are edited (they have no turned form). */
+  const [turn, setTurn] = useState<QuarterTurn>(0)
+  const turning = useRef<{ pointer: number; x: number; from: QuarterTurn } | null>(null)
+  const turnable = useMemo(() => canTurnRoom(map, initial.wallSets), [map, initial.wallSets])
+  const turnTool = tool !== 'picture' && tool !== 'height' && !showDoodle && !cameraPreview
+  const r: QuarterTurn = turnable && turnTool ? turn : 0
+  /** The board's look of a room, turned by `r` (a turned room is drawn without heights). */
+  const turnView = useCallback((room: RoomPlacement): RoomPlacement => r
+    ? turnedRoom(room.version === 3 ? withoutMapHeight(room) : room, r, initial.wallSets, initial.props) : room, [r, initial.wallSets, initial.props])
+  /** A saved cell where the turned board shows it. */
+  const viewCell = useCallback((cell: Point): Point => r ? quarterViewCell(cell, map.size, r) : cell, [r, map.size])
   const [directionCell, setDirectionCell] = useState<Point | null>(null)
   const faceName = map.version === 3 ? map.heightFaces : heightFaces
   const validFaces = !!faceName && initial.wallSets[faceName]?.lowHeight === stepHeight
-  const stageMap = useMemo(() => flatView && map.version === 3 ? withoutMapHeight(map) : map, [flatView, map])
+  const stageMap = useMemo(() => r ? turnView(map) : flatView && map.version === 3 ? withoutMapHeight(map) : map, [r, turnView, flatView, map])
   const above = stageMap.version === 3 ? stageMap.heightStep * heightRules.maxLevel : 0
   const passage = useMemo(() => map.version === 3 ? heightGrid(map) : null, [map])
   const reachability = useMemo(() => {
@@ -608,9 +625,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     initial.tiles[name] ? [{ ...initial.tiles[name], name, upper, lower }] : []), [initial.tiles, map.tilesets])
   const stageHeights = stageMap.version === 3 ? stageMap.heights : undefined
   const stageStairs = stageMap.version === 3 ? stageMap.stairs : undefined
-  const ground = useMemo(() => renderRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, seed: map.seed, pictures: map.pictures,
+  const stageSettings = useMemo(() => r ? { ...settings, size: stageMap.size } : settings, [r, settings, stageMap.size])
+  const ground = useMemo(() => renderRoomGround(stageSettings, { terrain: stageMap.terrain, terrains: map.terrains, seed: map.seed, pictures: stageMap.pictures,
     heights: stageHeights, stairs: stageStairs, terrainOrder: map.terrainOrder }, setData, undefined, initial.materials),
-    [settings, map.terrain, map.terrains, map.terrainOrder, map.seed, map.pictures, stageHeights, stageStairs, setData, initial.materials])
+    [stageSettings, stageMap.terrain, map.terrains, map.terrainOrder, map.seed, stageMap.pictures, stageHeights, stageStairs, setData, initial.materials])
   const blockedNotices = useMemo(() => ground.blockedTilesets.map(({ reason, name }) => ({
     key: `${reason},${name}`,
     text: blockedNotice(reason, name, initial.tiles, map, initial.materials,
@@ -634,10 +652,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const canShuffleGround = setData.some(({ variants }) => variants && [variants.upper, variants.lower]
     .some(({ weights }) => weights.filter((weight) => weight > 0).length > 1))
   const useOriginalGround = map.tilesets.length === 0 && !map.terrains.some(({ material }) => material) && map.terrain === initial.placement.terrain
-  const originalGround = useMemo(() => useOriginalGround || initial.originalGround?.side
+  const originalGround = useMemo(() => !r && (useOriginalGround || initial.originalGround?.side)
     ? registeredRoomGround(settings, { terrain: map.terrain, terrains: map.terrains, tilesets: map.tilesets, resizeChanges: map.resizeChanges, pictures: map.pictures },
       initial.originalGround, ground.image) : null,
-    [settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
+    [r, settings, useOriginalGround, map.terrain, map.terrains, map.tilesets, map.resizeChanges, map.pictures, initial.originalGround, ground.image])
   const background = originalGround ?? ground.image
   const heightTiles = useMemo(() => stageMap.version === 3 ? heightTileSurfaces(stageMap, background.floor) : [], [stageMap, background.floor])
   const motionTerrains = useMemo(() => new Set(setData.filter(({ motion }) => motion).flatMap(({ upper, lower }) => [upper, lower])), [setData])
@@ -651,7 +669,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const [bakedMotion, setBakedMotion] = useState<{
     request: typeof motionRequest; value: ReturnType<typeof renderGroundMotion>
   } | null>(null)
-  const hasMotionTiles = motionTerrains.size > 0 && !designGround
+  const hasMotionTiles = motionTerrains.size > 0 && !designGround && !r
   const motionReady = hasMotionTiles && !paintingGround && bakedMotion?.request === motionRequest
   const motionPending = hasMotionTiles && !paintingGround && !motionReady
   const groundMotion = motionReady ? bakedMotion.value : null
@@ -692,11 +710,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     map.props === initial.placement.props && map.actors.length === 0 && !map.items?.length && map.exits.length === 0 &&
     // The registered picture is baked, so lighting and layered props need the live stage.
     (map.brightness ?? 100) === 100 && !map.props.some(({ name }) => initial.props[name]?.light || initial.props[name]?.layers)
-  const wallSprites = useMemo(() => roomWallSprites({ ...settings, version: map.version, walls: map.walls, wallPieces: map.wallPieces, wallShades: map.wallShades,
-    terrains: map.terrains, terrain: map.terrain }, initial.wallSets, background.floor),
-    [settings, initial.wallSets, map.version, map.walls, map.wallPieces, map.wallShades, map.terrain, map.terrains, background.floor])
+  const wallSprites = useMemo(() => roomWallSprites({ ...stageSettings, version: stageMap.version, walls: stageMap.walls, wallPieces: stageMap.wallPieces,
+    wallShades: stageMap.wallShades, terrains: map.terrains, terrain: stageMap.terrain, lowFrontWalls: map.lowFrontWalls }, initial.wallSets, background.floor),
+    [stageSettings, initial.wallSets, stageMap.version, stageMap.walls, stageMap.wallPieces, stageMap.wallShades, stageMap.terrain, map.terrains, map.lowFrontWalls, background.floor])
   const { fallbacks: wallFallbacks, unfit, unclosed } = useMemo(() => roomWallStatus({ view: map.view, size: map.size, walls: map.walls,
-    wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets])
+    wallPieces: map.wallPieces, exits: map.exits, wallSets: map.wallSets }, initial.wallSets, r), [initial.wallSets, map.view, map.size, map.walls, map.wallPieces, map.exits, map.wallSets, r])
   const registeredFrames = useMemo(() => registeredExitFrameProps(initial.props), [initial.props])
   const frameSetCount = useMemo(() => new Set(Object.values(registeredFrames).map(({ exitSet }) => exitSet)).size, [registeredFrames])
   const wallCount = useMemo(() => map.walls.reduce((count, row) => count + row.filter(Boolean).length, 0), [map.walls])
@@ -1128,6 +1146,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   function stageHit(at: Point): { cell: Point; ground: Point } | null {
     const raised = hitRoomHeight(heightTiles, at)
     if (raised) return { cell: raised.cell, ground: roomGroundPixel(map, raised.cell, raised.ground) }
+    if (r) {
+      const seen = mapCellAt(stageSettings, ...at)
+      return seen && { cell: quarterMapCell(seen, map.size, r), ground: unturnRoomPixel(map, at, r) }
+    }
     const cell = cellAt(at)
     if (!cell || heightCellRise(stageMap, cell) > 0) return null
     return { cell, ground: at }
@@ -1369,7 +1391,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     }
   }
 
+  /** W96 「돌려 보기」: a drag with the right button (or Alt and the left one) turns the view 90° per step. */
+  function startTurning(event: PointerEvent<HTMLCanvasElement>): boolean {
+    if (!turnable || !turnTool || stroke.current || draggingItem.current || !(event.button === 2 || (event.button === 0 && event.altKey))) return false
+    turning.current = { pointer: event.pointerId, x: event.clientX, from: turn }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    return true
+  }
   function down(event: PointerEvent<HTMLCanvasElement>) {
+    if (startTurning(event)) return
     if (event.button !== 0 || locked || stroke.current || draggingItem.current) return
     event.currentTarget.focus({ preventScroll: true })
     setKeyboardCell(null)
@@ -1432,6 +1462,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function move(event: PointerEvent<HTMLCanvasElement>) {
+    const turnDrag = turning.current
+    if (turnDrag?.pointer === event.pointerId) {
+      setTurn(addTurn(turnDrag.from, Math.trunc((event.clientX - turnDrag.x) / TURN_STEP)))
+      return
+    }
     rememberStagePointer(event)
     const at = mapPoint(event)
     const point = updatePointerHover(at)
@@ -1461,6 +1496,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       const [cx, cy] = roomCellFoot(current, [0, 0])
       shift = [fx - cx, fy - cy]
     }
+    if (r) {
+      const saved = unturnRoomPixel(current, foot, r)
+      return moved(current, drag.item, saved, cellAt([saved[0] - shift[0], saved[1] - shift[1]]), snap)
+    }
     const anchor: Point = [foot[0] - shift[0], foot[1] - shift[1] - (current.view === 'side' ? 0.5 : 0)]
     const hit = stageHit(anchor)
     if (stageMap.version !== 3) return moved(current, drag.item, foot, hit?.cell ?? null, snap)
@@ -1469,6 +1508,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   }
 
   function end(event: PointerEvent<HTMLCanvasElement>) {
+    if (turning.current?.pointer === event.pointerId) {
+      turning.current = null
+      return
+    }
     const active = stroke.current
     const drag = draggingItem.current
     const ownsStroke = active?.pointer === event.pointerId
@@ -1921,11 +1964,11 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const draggedActor = draggedItem?.kind === 'actor' ? transient.actors[draggedItem.index] : undefined
   const draggedPickup = draggedItem?.kind === 'item' ? transient.items?.[draggedItem.index] : undefined
   const dragPosition = draggedProp ? [draggedProp.x, draggedProp.y] : draggedActor?.at ?? draggedPickup?.at ?? pictureMove?.at
-  const visual = useMemo(() => transient === map ? stageMap : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient,
-    [transient, map, stageMap, flatView])
+  const visual = useMemo(() => transient === map ? stageMap : r ? turnView(transient)
+    : flatView && transient.version === 3 ? withoutMapHeight(transient) : transient, [transient, map, stageMap, flatView, r, turnView])
   const displayed = useMemo(() => visual === stageMap ? sprites : roomSprites(visual, initial.props, initial.actors, preview, wallSprites, initial.items),
     [visual, stageMap, sprites, initial.props, initial.actors, initial.items, preview, wallSprites])
-  const unreachable = reachability?.cells
+  const unreachable = useMemo((): Point[] | undefined => r ? reachability?.cells.map(viewCell) : reachability?.cells, [r, reachability, viewCell])
   const animateGround = showMotion && groundOpacity > 0 && !!groundMotion
   // Keep the water's shadow mask and lighting at their saved positions until the placement is dropped.
   const holdFloor = moving && animateGround
@@ -1942,8 +1985,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   useEffect(() => { motionClock.play(animateProps || animateGround) }, [motionClock, animateProps, animateGround])
   const hasBackPictures = stagePictures.some((picture) => picture.layer === 'back')
   const outsideMap = useMemo(() => ({
-    view: map.view, size: map.size, tileSize: map.tileSize, terrain: map.terrain, terrains: map.terrains, heights
-  }), [map.view, map.size, map.tileSize, map.terrain, map.terrains, heights])
+    view: map.view, size: stageMap.size, tileSize: map.tileSize, terrain: stageMap.terrain, terrains: map.terrains, heights: r ? undefined : heights
+  }), [map.view, stageMap.size, map.tileSize, stageMap.terrain, map.terrains, heights, r])
   // With a faded floor, draw the outside separately so the base and its moving pixels fade together.
   const combinedOutside = map.view === 'quarter' && !hasBackPictures && !outsideFloor &&
     (!hasMotionTiles || groundOpacity === 1)
@@ -2048,9 +2091,10 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     const pass = map.pass[y]?.[x]
     if (index < 0 || (pass !== '.' && pass !== '#' && pass !== '=' && pass !== '!')) return null
     const terrain = map.terrains[index]
-    const [left, top] = mapCellPosition(stageMap, x, y)
-    return { cell, terrain, name: mapTerrainName(terrain, index), pass,
-      box: stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap)) } as const
+    const seen = viewCell(cell)
+    const [left, top] = mapCellPosition(stageMap, ...seen)
+    return { cell, seen, terrain, name: mapTerrainName(terrain, index), pass,
+      box: stageBox(left, top - heightCellRise(stageMap, seen), map.tileSize, mapTileHeight(stageMap)) } as const
   }
   const pickedCell = cellInfo(selectedCell)
   const hoveredCell = !drag && !hoverItem && cursor?.join() !== selectedCell?.join() ? cellInfo(cursor) : null
@@ -2097,8 +2141,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const guideSprite = guideActor && displayed.find((sprite) => sprite.kind === 'actor' && sprite.index === highlight?.index)
   const guideBounds = guideActor && initial.actors[guideActor.asset]?.visibleBounds
   const guideCell = keyboardCell ?? hover
-  let guideAt = referenceHeight !== undefined && guideCell ? roomCellFoot(map, guideCell) : null
-  if (guideAt && guideCell) guideAt = [guideAt[0], guideAt[1] - heightCellRise(stageMap, guideCell)]
+  let guideAt = referenceHeight !== undefined && guideCell ? roomCellFoot(stageMap, viewCell(guideCell)) : null
+  if (guideAt && guideCell) guideAt = [guideAt[0], guideAt[1] - heightCellRise(stageMap, viewCell(guideCell))]
   if (guideSprite && guideBounds) {
     const right = guideSprite.x + guideBounds.right * guideSprite.scale + 4
     const left = guideSprite.x + guideBounds.left * guideSprite.scale - 12
@@ -2290,6 +2334,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     return { walk: all.split('.').length - 1, block: all.split('#').length - 1, platform: all.split('=').length - 1, hazard: all.split('!').length - 1 }
   }, [map.pass])
   const problemCells = reachability?.cells ?? noCells
+  const stageProblemCells = unreachable ?? noCells
   const problemKeys = useMemo(() => new Set(problemCells.map((cell) => cell.join())), [problemCells])
   function showProblemCell() {
     chooseTool('place')
@@ -2613,6 +2658,13 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
         {compositionModes.map(([mode, label]) => <Button key={mode} variant="segment" aria-pressed={composition === mode}
           onClick={() => chooseComposition(mode)}>{label}</Button>)}
       </div>
+      {turnable && <>
+        <span className="room-bar-label">방향</span>
+        <div role="group" aria-label="방향" className="room-seg">
+          <span className="room-turn-status" role="status">{turnTool ? `${r * 90}°` : '0° · 이 도구는 처음 방향'}</span>
+          <Button variant="segment" disabled={r === 0} onClick={() => setTurn(0)}>처음 방향</Button>
+        </div>
+      </>}
       <span className="room-bar-label">배율</span>
       <div role="group" aria-label="맵 배율" className="room-seg">
         {zoomLevels.map((level) => <Button key={level} variant="segment" aria-pressed={zoom === level} onClick={() => setZoom(level)}>{level}배</Button>)}
@@ -2995,15 +3047,15 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     }} />}
                   </div>
                 })}
-                {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={cell} zoom={zoom}
+                {tool === 'exit' && map.exits.map(({ cell, id }, index) => <CellOutline key={id} map={stageMap} cell={viewCell(cell)} zoom={zoom}
                   className={exitIndex === index ? 'room-cell selected' : 'room-cell exit'} />)}
-                {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={map} cell={first.cell}
+                {duplicateExits.map(([first]) => <CellOutline key={first.cell.join()} map={stageMap} cell={viewCell(first.cell)}
                   zoom={zoom} className="room-cell exit-conflict" />)}
-                {cells.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={cell} zoom={zoom} className="room-cell" />)}
+                {cells.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={viewCell(cell)} zoom={zoom} className="room-cell" />)}
                 {showOriginal && <img className="room-original" alt="등록된 방 그림" src={initial.originalPreview ?? undefined}
                   style={{ left: -map.preview.origin[0] * zoom, top: -map.preview.origin[1] * zoom,
                     width: map.preview.size[0] * zoom, height: map.preview.size[1] * zoom }} />}
-                {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={map} cell={cell}
+                {showWallFallbacks && wallFallbacks.map((cell) => <CellOutline key={cell.join(',')} map={stageMap} cell={viewCell(cell)}
                   zoom={zoom} className="room-cell fallback" />)}
                 {referenceHeight !== undefined && guideAt && !sizeView && (asset || moving) && <span className="room-height-guide" aria-hidden="true"
                   style={{ left: guideAt[0] * zoom, top: (guideAt[1] - referenceHeight) * zoom, height: referenceHeight * zoom }}>
@@ -3014,15 +3066,16 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                     <RoomDoodleImportOverlay cells={passOpacity > 0
                       ? (map.doodleApplied?.pass ?? []).map((cell) => ({ ...cell, status: 'applied' })) : []}
                       selected={doodleExit ?? doodlePass} tileSize={map.tileSize * zoom} />}
-                {pickedCell && <CellOutline cell={pickedCell.cell} map={stageMap} zoom={zoom} className="room-cell room-picked-cell" />}
+                {pickedCell && <CellOutline cell={pickedCell.seen} map={stageMap} zoom={zoom} className="room-cell room-picked-cell" />}
                 <RoomOverlay map={stageMap} zoom={zoom} above={above} grid={grid && !showOriginal}
-                  problemCells={passOpacity > 0 ? problemCells : noCells} hitPadding={canInspectPlacement ? hitPadding : undefined}
+                  problemCells={passOpacity > 0 ? stageProblemCells : noCells} hitPadding={canInspectPlacement ? hitPadding : undefined}
                   passOpacity={passOpacity} heightLabels={tool === 'height' ? map : null}
-                  heightTiles={heightTiles} closedEdges={closedEdges} tabIndex={0}
+                  heightTiles={heightTiles} closedEdges={r ? noEdges : closedEdges} tabIndex={0}
                   aria-describedby={stageHintId} onKeyDown={stageKeys}
                   onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) setKeyboardCell(hover ?? [0, 0]) }}
                   onBlur={() => setKeyboardCell(null)}
                   onPointerEnter={rememberStagePointer} onPointerDown={down} onPointerMove={move} onPointerUp={end} onLostPointerCapture={end}
+                  onContextMenu={(event) => { if (turnable) event.preventDefault() }}
                   onPointerLeave={() => { stagePointer.current = null; updatePointerHover(null); setTarget(null) }}
                   onDragOver={(event) => {
                     if (locked || inspectingDoodle || !event.dataTransfer.types.includes(roomAssetDrag)) return
@@ -3081,7 +3134,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
                 {roomAssetName(initial, { kind: 'actor', name: actor.asset })}{actor.tag && ` · ${roomActorTagName(actor.tag)}`}
               </span>)}
             {nameTags && marksShown && layerOpacity('exit') > 0 && map.exits.map((entry, index) => {
-              const { id, cell } = entry
+              const cell = viewCell(entry.cell), { id } = entry
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
               return visibleBox(box) && <span key={`exit:${id}`} className="room-name-tag" style={{ left: box.x + box.width / 2, top: box.y }}>{exitTitle(id, index)}{roomExitPicture(entry, preview) === 'lockedFrame' && ' · 잠김'}</span>
@@ -3097,7 +3150,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
               </span>
             })}
             {passOpacity > 0 && marksShown && problemCells.length > 0 && (() => {
-              const cell = problemCells[0]
+              const cell = viewCell(problemCells[0])
               const [left, top] = mapCellPosition(stageMap, ...cell)
               const box = stageBox(left, top - heightCellRise(stageMap, cell), map.tileSize, mapTileHeight(stageMap))
               return visibleBox(box) && <span className="room-chip room-problem-tag" data-warn style={{ left: box.x + box.width, top: box.y }}>문제 · 갈 수 없는 칸 {problemCells.length}칸</span>
@@ -3378,7 +3431,7 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
           : hasMotionTiles && <span className="room-motion-status" role="status">
             {motionPending ? '물결 다시 굽는 중' : motionReady && groundMotion ? '물결 준비됨' : ''}
           </span>}
-        <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}</span>
+        <span id={stageHintId}>{inspectingDoodle ? '칸 고르기 · 방향키와 Enter' : stageInstruction()}{turnable && turnTool && ' · 오른쪽 단추로 끌어 돌리기'}</span>
       </div>
       <span role="status">{failure ? '저장 실패' : saving ? '저장 중…' : '작업 파일 저장됨'}</span>
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
@@ -3617,6 +3670,7 @@ function RoomOverlay({ map, zoom, above, grid, problemCells, hitPadding, passOpa
   onPointerUp: (event: PointerEvent<HTMLCanvasElement>) => void
   onLostPointerCapture: (event: PointerEvent<HTMLCanvasElement>) => void
   onPointerLeave: () => void
+  onContextMenu: (event: MouseEvent<HTMLCanvasElement>) => void
   onDragOver: (event: DragEvent<HTMLCanvasElement>) => void
   onDragLeave: () => void
   onDrop: (event: DragEvent<HTMLCanvasElement>) => void
