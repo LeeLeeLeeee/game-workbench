@@ -2305,6 +2305,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
   const passNotice = footingWarning || reachability?.warning || (needsPassCheck ? '통행 확인 전' : '')
   const passHintId = useId()
   const stageHintId = useId()
+  const saveReasonId = useId()
+  const compareReasonId = useId()
   const publishTitleId = useId()
   const publishCopyId = useId()
   const publishCompatibilityId = useId()
@@ -2391,7 +2393,8 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
     : hasDuplicateExits ? '같은 칸에 출입구 둘 이상' : recovering ? '작업 초안 복구 중'
       : publishing ? '게임에 넣는 중' : makingScene ? '장면 만드는 중' : ''
   const lockReason = failure ? '저장 실패로 멈춤' : otherLock || (saving ? '저장 중' : '')
-  const saveReason = locked || saving ? lockReason : currentVersion ? '저장할 변경 없음' : undefined
+  const saveBlock = locked || saving ? lockReason : undefined
+  const saveReason = !saveBlock && currentVersion ? '저장할 변경 없음' : undefined
   const compareReason = comparing ? undefined : !newestVersion ? '저장한 판 없음'
     : !versions.latest ? `${newestVersion.version}판 읽기 실패` : currentVersion ? `${currentVersion.version}판과 같음` : undefined
   const nothingToPublish = published && !materialChanges.length && !outsideSincePublish
@@ -3551,12 +3554,19 @@ function RoomWork({ gameId, name, title, tabs, actions, form, loaded, reloadNoti
       </div>
       <div className="room-version-actions">
         <span role="status">{failure ? '작업 파일 저장 실패' : saving ? '작업 파일 저장 중…' : '작업 파일 저장됨'}</span>
-        <Button disabled={locked || saving || !!currentVersion} title={saveReason} aria-description={saveReason}
-          onClick={() => void saveVersion()}>판으로 저장</Button>
-        <Button disabled={!newestVersion || !versions.latest || (!!currentVersion && !comparing)} aria-pressed={comparing}
-          title={compareReason} aria-description={compareReason} onClick={() => setComparing(!comparing)}>
-          {comparing ? '견주기 닫기' : newestVersion ? `${newestVersion.version}판과 견주기` : '판과 견주기'}
-        </Button>
+        <div className="room-version-action">
+          <Button disabled={locked || saving || !!currentVersion} title={saveBlock ?? saveReason}
+            aria-description={saveBlock} aria-describedby={saveReason ? saveReasonId : undefined}
+            onClick={() => void saveVersion()}>판으로 저장</Button>
+          <span className="room-version-reason" id={saveReasonId}>{saveReason}</span>
+        </div>
+        <div className="room-version-action">
+          <Button disabled={!newestVersion || !versions.latest || (!!currentVersion && !comparing)} aria-pressed={comparing}
+            title={compareReason} aria-describedby={compareReason ? compareReasonId : undefined} onClick={() => setComparing(!comparing)}>
+            {comparing ? '견주기 닫기' : newestVersion ? `${newestVersion.version}판과 견주기` : '판과 견주기'}
+          </Button>
+          <span className="room-version-reason" id={compareReasonId}>{compareReason}</span>
+        </div>
       </div>
       {hiddenTool && <span role="status" className="room-height-notice">{hiddenTool} 레이어 숨김</span>}
       {map.version === 3 && !flatView && layerOpacity('height') === 0 && <span className="room-height-notice">높은 바닥은 「평면으로 보기」에서</span>}

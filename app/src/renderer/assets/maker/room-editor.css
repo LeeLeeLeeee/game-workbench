@@ -185,8 +185,10 @@
 .room-publish-rows dt { color: var(--fog); }
 .room-publish-rows dd { margin: 0; overflow-wrap: anywhere; }
 .room-version-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.room-version-action { display: grid; }
 .room-version-actions button { min-width: 100px; justify-content: center; }
 .room-version-actions [role="status"] { min-width: 16ch; text-align: right; }
+.room-version-reason { min-height: 1lh; color: var(--fog); font-size: 11px; text-align: center; }
 .room-read-undo, .room-read-hint { color: var(--fog); font-size: 12px; }
 .room-screen .read-bar > .room-read-hint { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .room-read-hint > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

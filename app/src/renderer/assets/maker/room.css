@@ -176,13 +176,17 @@
 .room-resize-notice ol { margin-block: 0; padding-inline-start: 24px; }
 .room-layers { position: relative; flex: none; }
 .room-layers summary {
-  position: relative; min-width: 116px; box-sizing: border-box; padding: 6px 8px;
+  position: relative; anchor-name: --room-layer-toggle; min-width: 116px; box-sizing: border-box; padding: 6px 8px;
   border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal); font-size: 12px; cursor: pointer;
 }
 .room-layers[open] summary { z-index: 12; }
 .room-layer-shade { position: fixed; inset: 0; z-index: 11; }
 .room-layer-list {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 12; width: 355px; box-sizing: border-box;
+  --layer-list-width: 355px;
+  position: fixed; position-anchor: --room-layer-toggle; z-index: 12;
+  top: calc(anchor(bottom) + 4px);
+  left: clamp(8px, anchor(left), calc(100% - var(--layer-list-width) - 8px));
+  width: min(var(--layer-list-width), calc(100% - 16px)); box-sizing: border-box;
   max-block-size: min(440px, 54vh); overflow: auto; overscroll-behavior: contain;
   padding: 4px 10px 10px; border: 1px solid var(--iron); border-radius: 6px; background: var(--charcoal);
 }
