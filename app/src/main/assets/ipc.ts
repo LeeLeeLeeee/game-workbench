@@ -8,7 +8,7 @@ import { equipment, saveEquipment, weaponItems } from './equipment'
 import { bakeEffect, effectBakeStatus } from './effectBake'
 import type { AgentOrchestrator } from '../agents/orchestrator'
 import { getGame } from '../config'
-import { BrowserWindow, dialog, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { ActionResult } from '../../shared/types'
 import { handle } from '../context'
 import { gameCodeHandoff } from './gameCodeHandoff'
@@ -86,8 +86,8 @@ export function registerAssetsIpc(agents: AgentOrchestrator): void {
   handle('saveHurtboxes', (gameId, character, motion, hurtboxes) => saveHurtboxes(getGame(gameId).path, character, motion, hurtboxes))
   handle('deleteEffect', (gameId, id) => deleteEffect(getGame(gameId).path, id))
   handle('createSkill', (gameId, draft) => createSkill(getGame(gameId).path, draft))
-  handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character))
-  handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view))
+  handle('roomPlayerAttack', (gameId, character) => roomPlayerAttack(getGame(gameId).path, character, app.getAppPath()))
+  handle('createRoomPlayerAttack', (gameId, character, view) => createRoomPlayerAttack(getGame(gameId).path, character, view, app.getAppPath()))
   handle('saveSkill', (gameId, skill) => saveSkill(getGame(gameId).path, skill))
   handle('deleteSkill', (gameId, id, checkOnly) => deleteSkill(getGame(gameId).path, id, checkOnly))
   handle('diagnoseExportExclusions', gameId => diagnoseExportExclusions(getGame(gameId).path))

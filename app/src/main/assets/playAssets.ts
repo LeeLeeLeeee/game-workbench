@@ -297,7 +297,7 @@ function roomAttackSkills(game: string): SkillFile[] {
   return ids(game, 'skills').flatMap((id) => readSkill(game, id).skill ?? [])
 }
 
-function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[]) {
+function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: SkillFile[], resourceRoot: string) {
   const motions = actor?.kind === 'character' ? actor.motions : []
   const ready = motions.flatMap((motion) =>
     motion.expectedFrames !== null && motion.expectedFrames <= motion.sheet.frameCount &&
@@ -308,9 +308,21 @@ function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: Skill
     const motion = findSkillMotion(ready, skill.motion)
     return motion !== undefined && skill.activeEnd < motion.frameCount
   })
+  if (existing) return { existing, attack: null, missingFrames: false }
+  const rules = readJson(join(resourceRoot, 'resources/rules/motionNames.json'))
+  if ('problem' in rules) {
+    const reason = rules.problem === '파일이 없습니다' ? '파일이 없습니다.' : '파일을 읽을 수 없습니다.'
+    throw new Error('공격 동작 이름 규칙 ' + reason)
+  }
+  const { value } = rules
+  const validNames = (names: unknown): names is string[] =>
+    Array.isArray(names) && names.length > 0 && names.every((name: unknown) => typeof name === 'string' && name.trim())
+  if (!isRecord(value) || !validNames(value.shoot) || !validNames(value.attack)) {
+    throw new Error('공격 동작 이름 규칙 · 쏘기와 공격의 이름 목록이 필요합니다.')
+  }
   const choices: { label: RoomAttackMotion; kind: 'projectile' | 'melee'; names: string[] }[] = [
-    { label: '쏘기', kind: 'projectile', names: ['쏘기', 'shoot'] },
-    { label: '공격', kind: 'melee', names: ['공격', 'attack'] }
+    { label: '쏘기', kind: 'projectile', names: value.shoot },
+    { label: '공격', kind: 'melee', names: value.attack }
   ]
   for (const { label, kind, names } of choices) {
     const motion = ready.find(({ name }) => names.includes(name))
@@ -323,17 +335,17 @@ function roomAttackChoices(actor: ReturnType<typeof getCharacter>, skills: Skill
 
 const MISSING_ATTACK_FRAMES = '공격 동작의 프레임 정보가 없습니다.'
 
-export function roomPlayerAttack(game: string, character: string): RoomPlayerAttackStatus {
-  const { existing, attack, missingFrames } = roomAttackChoices(getCharacter(game, character), roomAttackSkills(game))
+export function roomPlayerAttack(game: string, character: string, resourceRoot = process.cwd()): RoomPlayerAttackStatus {
+  const { existing, attack, missingFrames } = roomAttackChoices(getCharacter(game, character), roomAttackSkills(game), resourceRoot)
   if (existing) return { hasSkill: true, motion: null }
   return { hasSkill: false, motion: attack?.label ?? null, ...(missingFrames ? { missingFrames } : {}) }
 }
 
-export function createRoomPlayerAttack(game: string, character: string, view: CombatView): PlaySaveResult {
+export function createRoomPlayerAttack(game: string, character: string, view: CombatView, resourceRoot = process.cwd()): PlaySaveResult {
   try {
     const skills = roomAttackSkills(game)
     const actor = getCharacter(game, character)
-    const { existing, attack, missingFrames } = roomAttackChoices(actor, skills)
+    const { existing, attack, missingFrames } = roomAttackChoices(actor, skills, resourceRoot)
     if (existing) return { ok: true, id: existing.id }
     if (!attack) return { ok: false, message: missingFrames ? MISSING_ATTACK_FRAMES : '주인공에게 쏘기나 공격 동작이 없습니다.' }
     const { motion, label, kind } = attack

@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
@@ -45,10 +45,10 @@ const settings: MapSettings = { size: [8, 9], tileSize: 16, view: 'quarter', til
 const oldSettings: MapSettings = { ...settings, size: [16, 12] }
 let root: string, game: string, userData: string, app: ElectronApplication | null, page: Page
 
-async function launch() {
+async function launch(cwd = appDir) {
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] =>
     entry[0] !== 'ELECTRON_RENDERER_URL' && entry[1] !== undefined))
-  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd: appDir, env: { ...env, WB_USER_DATA: userData } })
+  app = await electron.launch({ args: [`--user-data-dir=${userData}`, '.'], cwd, env: { ...env, WB_USER_DATA: userData } })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
 }
@@ -71,10 +71,10 @@ test.afterEach(async () => {
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
-async function restart() {
+async function restart(cwd = appDir) {
   await app?.close()
   app = null
-  await launch()
+  await launch(cwd)
 }
 
 const room = () => page.getByRole('region', { name: '방 편집', exact: true })
@@ -405,8 +405,8 @@ test('sent room doodle gives a quarter-view notice even with a quarter-view sent
   await expect(moreMenu().getByRole('button', { name: '낙서에서 가져오기' })).toHaveCount(0)
 })
 
-async function openSentDoodleRoom() {
-  await restart()
+async function openSentDoodleRoom(cwd = appDir) {
+  await restart(cwd)
   await list()
   await card('registered', sentDoodleRoom).click()
   await openRoomTab()
@@ -502,6 +502,29 @@ for (const mode of ['쏘기', '공격', '동작 없음', '프레임 정보 없�
     await expect(attackButton()).toHaveCount(0)
   })
 }
+
+test('room player attack explains unavailable name rules', async ({}, testInfo) => {
+  prepareRoomAttack('쏘기')
+  const cwd = join(root, 'app')
+  mkdirSync(cwd)
+  for (const entry of ['package.json', 'out', 'resources']) cpSync(join(appDir, entry), join(cwd, entry), { recursive: true })
+  symlinkSync(join(appDir, 'node_modules'), join(cwd, 'node_modules'), 'dir')
+  const rules = join(cwd, 'resources', 'rules', 'motionNames.json')
+  rmSync(rules, { force: true })
+  await openSentDoodleRoom(cwd)
+  await expect(attackStatus()).toHaveText('공격 동작 이름 규칙 파일이 없습니다.')
+  await expect(attackButton()).toHaveCount(0)
+  await attackRow().screenshot({ path: testInfo.outputPath('missing-motion-names.png') })
+
+  writeFileSync(rules, '{}')
+  await openSentDoodleRoom(cwd)
+  await expect(attackStatus()).toHaveText('공격 동작 이름 규칙 · 쏘기와 공격의 이름 목록이 필요합니다.')
+  await expect(attackButton()).toHaveCount(0)
+  await attackRow().screenshot({ path: testInfo.outputPath('invalid-motion-names.png') })
+  expect(createRoomPlayerAttack(game, 'knight', 'top', cwd)).toEqual({
+    ok: false, message: '공격 동작 이름 규칙 · 쏘기와 공격의 이름 목록이 필요합니다.'
+  })
+})
 
 test('clears a room player attack lookup error after a successful reload', async () => {
   prepareRoomAttack('동작 없음')
