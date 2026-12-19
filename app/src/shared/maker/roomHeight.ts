@@ -1,5 +1,8 @@
 import { ASSET_NAME, isRecord } from '../validators'
 import rules from './heightRules.json'
+import boxRules from './boxWallRules.json'
+import { topWallPieces } from './topWalls'
+import type { TopBoxWallSet } from './topWalls'
 import type { EditableMap, MapSettings, MapV3 } from './map'
 import type { Point } from './projection'
 
@@ -48,19 +51,33 @@ type RoomHeightIssue = { message: string } & (
   { kind: 'height' } | { kind: 'wall'; cell: Point } | { kind: 'prop'; index: number } | { kind: 'exit'; id: string }
 )
 
+type HeightWallSet = { height: number; lowHeight: number; shape?: 'box'; box?: object }
+
 export function roomHeightProblem(map: EditableMap, footprints: Readonly<Record<string, Point>>,
-  wallSets: Readonly<Record<string, { height: number; lowHeight: number }>>, checkFaces = true): string | undefined {
+  wallSets: Readonly<Record<string, HeightWallSet>>, checkFaces = true): string | undefined {
   return roomHeightIssue(map, footprints, wallSets, checkFaces)?.message
 }
 
 export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<string, Point>>,
-  wallSets: Readonly<Record<string, { height: number; lowHeight: number }>>, checkFaces = true): RoomHeightIssue | undefined {
+  wallSets: Readonly<Record<string, HeightWallSet>>, checkFaces = true): RoomHeightIssue | undefined {
   if (map.version !== 3) return
   const [cols, rows] = map.size
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows
   const stairs = new Map(map.stairs.map((stair) => [stairKey(stair.cell), stair]))
   const exits = new Map(map.exits.map(({ cell, id }) => [stairKey(cell), id]))
   const level = (x: number, y: number) => heightLevel(map, x, y)
+  const declared = new Map(map.wallSets.map((set) => [set.name, set]))
+  const boxSets: Record<string, TopBoxWallSet> = Object.create(null)
+  if (map.lowFrontWalls) {
+    for (const [name, set] of Object.entries(wallSets)) {
+      if (set.box || set.shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+    }
+    for (const { name, shape } of map.wallSets) {
+      if (shape === 'box') boxSets[name] = { shape: 'box', shade: false }
+    }
+  }
+  // Height edits can validate a draft before its saved piece indices have been refreshed.
+  let boxPieces: number[][] | undefined
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       const stair = stairs.get(stairKey([x, y]))
@@ -81,9 +98,18 @@ export function roomHeightIssue(map: EditableMap, footprints: Readonly<Record<st
         const wall = map.walls[b]?.[a]
         if (!wall) continue
         const [name, variant] = wall.split(':')
-        const set = (Object.hasOwn(wallSets, name) ? wallSets[name] : undefined) ?? map.wallSets.find((entry) => entry.name === name)
+        const set = (Object.hasOwn(wallSets, name) ? wallSets[name] : undefined) ?? declared.get(name)
+        let low = variant === 'low'
+        if (boxSets[name]) {
+          boxPieces ??= topWallPieces({
+            size: map.size, wall: (x, y) => map.walls[y][x]?.split(':')[0] ?? null,
+            exit: (x, y) => exits.has(stairKey([x, y])) ? 'open' : null
+          }, boxSets).pieces
+          const role = boxRules.roles[boxPieces[b][a]]
+          low = !!role && role.replace(/^(outer|inner)-/, '').split('-').every((side) => boxRules.quarter.front.includes(side))
+        }
         const h = (k + (stair ? 1 : 0)) * map.heightStep
-        if (!set || (variant === 'low' ? set.lowHeight : set.height) > h) {
+        if (!set || (low ? set.lowHeight : set.height) > h) {
           return { kind: 'wall', cell: [a, b], message: `${coordinate(a, b)}의 벽이 ${coordinate(x, y)}의 단·계단보다 높습니다. 앞쪽 벽을 낮추거나 지우세요.` }
         }
       }
