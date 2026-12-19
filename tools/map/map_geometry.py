@@ -37,11 +37,16 @@ def valid_brightness(value):
     return type(value) is int and 10 <= value <= 100
 
 
+def valid_front_walls(s, layout):
+    return "lowFrontWalls" not in layout or (s["view"] == "quarter" and layout.get("version") in (2, 3)
+                                              and type(layout["lowFrontWalls"]) is bool)
+
+
 def valid_layout(s, layout, ids):
     def point(x, y):
         return type(x) is int and type(y) is int and 0 <= x < s["size"][0] and 0 <= y < s["size"][1]
     if not (isinstance(layout, dict) and layout.get("version", 1) in (1, 2, HEIGHT_RULES["mapVersion"])
-            and valid_brightness(layout.get("brightness", 100))
+            and valid_brightness(layout.get("brightness", 100)) and valid_front_walls(s, layout)
             and isinstance(layout.get("terrain"), list) and len(layout["terrain"]) == s["size"][1]
             and all(isinstance(row, list) and len(row) == s["size"][0] and all(isinstance(t, str) and t in ids for t in row) for row in layout["terrain"])
             and isinstance(layout.get("props"), list) and len(layout["props"]) <= 1024

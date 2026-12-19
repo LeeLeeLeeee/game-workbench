@@ -357,6 +357,21 @@ def test_room_brightness_reaches_the_game_map(map_dir):
     assert read(map_dir / "05-map/placement.json")["brightness"] == 55
 
 
+@pytest.mark.parametrize("low", [True, False])
+def test_quarter_front_wall_preference_survives_redo_before_painting_walls(map_dir, low):
+    settings(map_dir, {**SETTINGS, "view": "quarter"})
+    base(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    path = map_dir / "05-map/placement.json"
+    assert "lowFrontWalls" not in read(path)
+    status.write_json_atomic(path, {**read(path), "lowFrontWalls": low})
+    decide(map_dir, "redo")
+    status.prepare(map_dir)
+    assert map_tool.run(map_dir, no_props=True) == 0
+    assert read(map_dir / "map.json")["lowFrontWalls"] is low
+    assert read(path)["lowFrontWalls"] is low
+
+
 def test_quarter_map_embeds_the_production_palette_for_packaged_shadows(map_dir):
     settings(map_dir, {**SETTINGS, "view": "quarter"})
     palette = map_dir.parents[2] / "palettes/game.gpl"
